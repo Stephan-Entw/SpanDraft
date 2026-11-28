@@ -4,12 +4,21 @@ using SpanDraft.Desktop.Resources;
 
 namespace SpanDraft.Desktop.Activation;
 
-/// <summary>Visible failure of a Secondary start before any Avalonia or settings exist; uses the system UI culture.</summary>
+/// <summary>Visible failure of a start before any Avalonia or settings exist; uses the system UI culture.</summary>
 internal static class StartupErrorReporter
 {
-    public static void Report(InstanceOutcomeKind kind)
+    public static void Report(InstanceOutcomeKind kind) =>
+        Show(kind == InstanceOutcomeKind.Rejected ? Strings.InstanceRequestRejected : Strings.InstanceNotReachable);
+
+    /// <summary>A packaged start whose own data area cannot be determined; it never falls back to a shared area.</summary>
+    public static void ReportDataAreaUnavailable(Exception error)
     {
-        string message = kind == InstanceOutcomeKind.Rejected ? Strings.InstanceRequestRejected : Strings.InstanceNotReachable;
+        Console.Error.WriteLine(error.Message);
+        Show(Strings.DataAreaUnavailable);
+    }
+
+    private static void Show(string message)
+    {
         Console.Error.WriteLine(message);
         try
         {

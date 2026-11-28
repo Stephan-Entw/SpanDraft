@@ -31,7 +31,7 @@ public sealed class LocalSettingsStore(IProjectFileStore files, string path, Act
 
     public static LocalSettingsStore Local(IProjectFileStore files)
     {
-        string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SpanDraft");
+        string directory = LocalDataArea.Directory;
         return new(files, Path.Combine(directory, "settings.json"), () => Directory.CreateDirectory(directory));
     }
 

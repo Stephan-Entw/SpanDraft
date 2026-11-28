@@ -8,7 +8,7 @@ public sealed class SectionLibraryStore(IProjectFileStore files, string path, Ac
 
     public static SectionLibraryStore Local(IProjectFileStore files)
     {
-        string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SpanDraft");
+        string directory = LocalDataArea.Directory;
         return new(files, Path.Combine(directory, "section-library.json"), () => Directory.CreateDirectory(directory));
     }
 

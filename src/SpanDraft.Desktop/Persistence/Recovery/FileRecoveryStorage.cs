@@ -10,8 +10,7 @@ public sealed class FileRecoveryStorage(string dataDirectory) : IRecoveryStorage
     private string RecoveryDirectory => Path.Combine(_root, "Recovery");
     private string DiscardedDirectory => Path.Combine(RecoveryDirectory, "Discarded");
 
-    public static FileRecoveryStorage Local() => new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SpanDraft"));
+    public static FileRecoveryStorage Local() => new(LocalDataArea.Directory);
 
     public string PathOf(RecoverySlot slot) => Path.Combine(slot.IsLegacy ? _root : RecoveryDirectory, slot.FileName);
 
