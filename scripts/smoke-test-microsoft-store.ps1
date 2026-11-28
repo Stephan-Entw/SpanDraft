@@ -71,7 +71,7 @@ foreach ($hive in @([Microsoft.Win32.RegistryHive]::CurrentUser, [Microsoft.Win3
     foreach ($view in @([Microsoft.Win32.RegistryView]::Registry32, [Microsoft.Win32.RegistryView]::Registry64)) {
         $registry = [Microsoft.Win32.RegistryKey]::OpenBaseKey($hive, $view)
         try {
-            foreach ($subkey in @('Software\Microsoft\Windows\CurrentVersion\Uninstall\SpanDraft_is1', $ProtocolKey, $UrlUserChoiceKey)) {
+            foreach ($subkey in @('Software\Microsoft\Windows\CurrentVersion\Uninstall\SpanDraft_is1', 'Software\Classes\.spandraft', $ProtocolKey, $UrlUserChoiceKey)) {
                 $key = $registry.OpenSubKey($subkey)
                 if ($key) { $key.Dispose(); throw "Existing SpanDraft installation or spandraft:// registration found: $hive/$subkey. Use a disposable test account or VM." }
             }
@@ -193,6 +193,7 @@ try {
     if (Get-AppxPackage -Name $identity) { throw 'Package registration remains after uninstallation.' }
     if (-not (Test-NoResolution -Kind Protocol -Name 'spandraft')) { throw 'spandraft:// still resolves after uninstallation.' }
     $installationAttempted = $false
+    Remove-PackageResidue
     Write-Host 'MSIX smoke test passed: package contract and signature, installation and payload, registered launch, spandraft:// cold and warm start with unchanged arguments, invalid-link handling, optional update with package data and DataScopeId, uninstallation.'
     Write-Host 'Help links, message texts, unsaved projects, file association, settings across a real update and Store/installer coexistence still require the manual checks in docs/RELEASING.md.'
 } finally {
@@ -203,6 +204,7 @@ try {
                 ($null -eq $ownedPackageFamily -or $remaining.PackageFamilyName -ceq $ownedPackageFamily)) {
                 Remove-AppxPackage -Package $remaining.PackageFullName -ErrorAction Stop
             }
+            Remove-PackageResidue -Cleanup
         }
     }
 }

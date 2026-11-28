@@ -143,6 +143,13 @@ begin
     and ValueIs(View, ProtocolKey + '\shell\open\command', '', ProtocolCommand(Directory));
 end;
 
+{ What Windows leaves after removing a package that declared spandraft://: only an empty "URL Protocol" value and no handler. }
+function PackageResidueInView(Root: Integer; View: DWORD): Boolean;
+begin
+  Result := KeyHas(Root, ProtocolKey, 1, 'URL Protocol', '', 0, '', '')
+    and ValueIs(View, ProtocolKey, 'URL Protocol', '');
+end;
+
 function OwnedBy(const Directory: String): Boolean;
 begin
   Result := (Directory <> '') and OwnedInView(HKCU32, View32, Directory) and OwnedInView(HKCU64, View64, Directory);
@@ -163,6 +170,11 @@ begin
   end
   else if not (RegKeyExists(HKCU32, ProtocolKey) or RegKeyExists(HKCU64, ProtocolKey)) then
     ProtocolAllowed := True
+  else if PackageResidueInView(HKCU32, View32) and PackageResidueInView(HKCU64, View64) then
+  begin
+    ProtocolAllowed := True;
+    Log('spandraft:// holds only the residue of a removed package; it is registered for this installation.');
+  end
   else if OwnedBy(AppDirectory) or OwnedBy(PreviousDirectory) then
     ProtocolAllowed := True
   else
