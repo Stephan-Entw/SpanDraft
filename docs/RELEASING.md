@@ -47,11 +47,13 @@ automatically, without another approval.**
    Ordinary commits finish successfully with `is_release=false`. Malformed
    release-preparation subjects fail.
 5. On `windows-2025`, the existing packaging script builds the installer once.
-   The automated smoke test installs that EXE, checks the installed contents and
-   shortcuts, verifies the project icon and per-user file association, then opens
-   a fixture project through the Windows shell. It verifies startup and the
-   expected project title, then stops the application and uninstalls it,
-   checking association cleanup as well.
+   The automated smoke test installs that EXE, checks the installed contents,
+   bundled help examples and shortcuts, verifies the project icon, the per-user
+   file association and the exact `spandraft://` registration, then opens a
+   fixture project through the Windows shell. It verifies startup and the
+   expected project title, opens an example through the `spandraft://` shell
+   handler in a cold and a warm start, closes the application regularly and
+   uninstalls it, checking that its own registrations are removed.
 6. Only after that test passes, the EXE is hashed with SHA-256 and transferred as
    an internal Actions artifact. The publish job verifies its exact filename and
    hash before publishing that same EXE.
@@ -115,7 +117,55 @@ pwsh ./scripts/smoke-test-windows-installer.ps1 -InstallerPath artifacts/windows
 The packaging script checks notices, builds and validates offline help, publishes
 the self-contained `win-x64` application and invokes Inno Setup. The installer
 registers the `.spandraft` icon and open command per user; Windows controls the
-user's default-app choice. The app icon identifies SpanDraft itself and is generated
+user's default-app choice.
+
+The installer also registers `spandraft://` per user under
+`HKCU\Software\Classes\spandraft`: the default value `URL:SpanDraft Protocol`, an empty
+`URL Protocol` value, `DefaultIcon` = `"<app>\SpanDraft.Desktop.exe",0` and
+`shell\open\command` = `"<app>\SpanDraft.Desktop.exe" "%1"`, all `REG_SZ`. The
+installation owns that registration only while the complete subtree, including
+value names and types, is exactly this pattern for its directory. Setup decides
+once before it writes anything:
+
+1. If `HKLM\Software\Classes\spandraft` exists in either registry view, nothing is
+   written and the per-user registration is left unchanged, even if it is
+   SpanDraft's own.
+2. If no per-user key exists, the registration is written.
+3. If the subtree is exactly the pattern for the target or the previous
+   installation directory (an update, also with a changed directory), it is
+   rewritten for the target directory.
+4. Every other state (foreign, incomplete or changed values, other value types,
+   additional verbs or values) is left unchanged and noted in the setup log.
+
+Uninstallation removes the registration only if it is still exactly the pattern
+for the installed directory, deleting its four values and then the keys left
+empty; it never deletes a subtree recursively. An installation aborted while
+writing the registry can leave a partial subtree, which then counts as state 4.
+The installer never writes `UserChoice`, HKLM or other keys and does not set a
+default app. Portable and development builds never register themselves.
+
+The default `Release` scenario of the installer smoke test is the release gate.
+The other scenarios are explicit platform integration checks for a disposable
+Windows profile without SpanDraft data; each starts from the same preflight and
+cleans up only what it created:
+
+```powershell
+pwsh ./scripts/smoke-test-windows-installer.ps1 -InstallerPath $setup -Scenario Update -PreviousInstallerPath $olderSetup
+pwsh ./scripts/smoke-test-windows-installer.ps1 -InstallerPath $setup -Scenario PathChange
+pwsh ./scripts/smoke-test-windows-installer.ps1 -InstallerPath $setup -Scenario RegistryConflicts
+pwsh ./scripts/smoke-test-windows-installer.ps1 -InstallerPath $setup -Scenario UriHandover
+# elevated, because it writes and removes a test machine handler:
+pwsh ./scripts/smoke-test-windows-installer.ps1 -InstallerPath $setup -Scenario MachineHandler
+```
+
+`Update` installs an older installer without protocol registration, updates
+without uninstalling and reinstalls the same build. `PathChange` reinstalls to
+another directory and checks that the registration follows it; Inno Setup keeps
+the previous directory, which the test reports before removing its own copy.
+`RegistryConflicts` checks six changed registrations against installation and
+uninstallation, `MachineHandler` the precedence of a machine handler, and
+`UriHandover` that the shell hands encoded, dot-segment, query, fragment and
+case variants to SpanDraft as the single unchanged argument. The app icon identifies SpanDraft itself and is generated
 from the SVG masters in `Assets/AppIcon/Source` by `scripts/update-app-icons.cs`.
 
 The app icon generator and its `--check` mode run separately from `./scripts/agent verify`.
@@ -134,7 +184,9 @@ The macOS CI job verifies both ICNS files and their inclusion in the development
 app bundle.
 
 The Windows installer smoke test requires no existing SpanDraft
-installation, conflicting shortcuts or file associations, running application
+installation, conflicting shortcuts, file associations or `spandraft://`
+registrations (per user or machine, both registry views, including a
+`UserChoice`), running application
 or active recovery slots (the legacy `recovery.json`/`setup-recovery.json` and the
 `project-<id>.json`/`setup-<id>.json` slots in `%LOCALAPPDATA%\SpanDraft\Recovery`;
 `Recovery\Discarded` alone does not count). It only looks at the slot file names and

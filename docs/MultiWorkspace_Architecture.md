@@ -1454,8 +1454,9 @@ Der Secondary lädt vorher keine fachlichen SpanDraft-Daten wie Settings, Librar
 
 | Distribution | Registrierung von `spandraft://` |
 |---|---|
-| MSIX / Microsoft Store | über `uap:Protocol` im AppxManifest |
-| installierte klassische Windows-Version | durch den Installer |
+| MSIX / Microsoft Store | über `uap3:Protocol` mit `Parameters="&quot;%1&quot;"` im AppxManifest |
+| installierte klassische Windows-Version | durch den Installer unter HKCU, nur solange die Registrierung exakt die eigene ist (`docs/RELEASING.md`) |
+| macOS-Bundle | über `CFBundleURLTypes`, registriert durch LaunchServices |
 | portable/dev Build ohne Installer | keine automatische systemweite Registrierung |
 
 Eine portable/dev Version schreibt sich nicht ungefragt selbst nach HKCU.

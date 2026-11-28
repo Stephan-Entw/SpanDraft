@@ -1,19 +1,29 @@
 param(
     [Parameter(Mandatory)]
-    [string] $InstallerPath
+    [string] $InstallerPath,
+    # Release is the compact release gate; the other scenarios are explicit platform integration checks (docs/RELEASING.md).
+    [ValidateSet('Release', 'Update', 'PathChange', 'RegistryConflicts', 'MachineHandler', 'UriHandover')]
+    [string] $Scenario = 'Release',
+    [string] $PreviousInstallerPath
 )
 
 $ErrorActionPreference = 'Stop'
 
 if (-not $IsWindows) { throw 'The installer smoke test requires Windows and PowerShell 7.' }
+if (($Scenario -eq 'Update') -eq [string]::IsNullOrEmpty($PreviousInstallerPath)) {
+    throw '-PreviousInstallerPath is required for, and only valid with, -Scenario Update.'
+}
+$elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if ($Scenario -eq 'MachineHandler' -and -not $elevated) { throw 'The MachineHandler scenario writes a test handler to HKLM and needs an elevated PowerShell.' }
 $installer = Get-Item -LiteralPath $InstallerPath
 if ($installer.PSIsContainer -or $installer.Length -eq 0) { throw 'Expected a non-empty installer file.' }
+$previousInstaller = if ($PreviousInstallerPath) { Get-Item -LiteralPath $PreviousInstallerPath } else { $null }
+if ($previousInstaller -and ($previousInstaller.PSIsContainer -or $previousInstaller.Length -eq 0)) { throw 'Expected a non-empty previous installer file.' }
 
-$installDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs/SpanDraft'
-$executable = Join-Path $installDirectory 'SpanDraft.Desktop.exe'
-$projectIcon = Join-Path $installDirectory 'spandraft-project.ico'
-$uninstaller = Join-Path $installDirectory 'unins000.exe'
 $repoRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'smoke-test-windows-common.ps1')
+$installDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs/SpanDraft'
+$alternateDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "Programs/SpanDraft smoke $([Guid]::NewGuid().ToString('N'))"
 $sourceIcon = Join-Path $repoRoot 'src/SpanDraft.Desktop/Assets/ProjectFileIcon/spandraft-project.ico'
 $fixture = Get-Item -LiteralPath (Join-Path $repoRoot 'tests/SpanDraft.Tests/Fixtures/V1/rectangle.spandraft')
 $testDirectory = Join-Path ([IO.Path]::GetTempPath()) "SpanDraft smoke $([Guid]::NewGuid().ToString('N'))"
@@ -27,11 +37,15 @@ $desktopShortcuts = @(
     (Join-Path ([Environment]::GetFolderPath('DesktopDirectory', 'DoNotVerify')) 'SpanDraft.lnk')
     (Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory', 'DoNotVerify')) 'SpanDraft.lnk')
 )
+$exampleUri = 'spandraft://beispiel/kragarm'
+$exampleTitles = @(Get-ExampleTitles -RepoRoot $repoRoot -ResourceName 'ExampleCantilever')
+$startTitle = @(Get-ResourceString -RepoRoot $repoRoot -Name 'ApplicationTitle')[0]
+$foreignExecutable = 'C:\SpanDraft smoke foreign handler\Other.exe'
 
-foreach ($path in @($installDirectory, $startMenuShortcut) + $desktopShortcuts) {
+foreach ($path in @($installDirectory, $alternateDirectory, $startMenuShortcut) + $desktopShortcuts) {
     if (Test-Path -LiteralPath $path) { throw "Refusing to touch an existing installation or shortcut: $path" }
 }
-if (Get-Process -Name 'SpanDraft.Desktop' -ErrorAction SilentlyContinue) { throw 'Refusing to run while SpanDraft is already running.' }
+if ((Get-SpanDraftProcesses).Count -ne 0) { throw 'Refusing to run while SpanDraft is already running.' }
 # Active recovery slots are the two legacy files next to the data and project-/setup-<id>.json directly in Recovery\.
 # Only file names are inspected: the smoke test never reads, moves or deletes recovery data. Recovery\Discarded alone is no active slot.
 $dataDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'SpanDraft'
@@ -58,11 +72,13 @@ foreach ($hive in @([Microsoft.Win32.RegistryHive]::CurrentUser, [Microsoft.Win3
                 'Software\Classes\.spandraft'
                 'Software\Classes\SpanDraft.Project'
                 'Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.spandraft\UserChoice'
+                $ProtocolKey
+                $UrlUserChoiceKey
             )) {
                 $key = $registry.OpenSubKey($subkey)
                 if ($key) {
                     $key.Dispose()
-                    throw "Refusing to touch an existing installation or file association: $hive/$subkey"
+                    throw "Refusing to touch an existing installation, file association or spandraft:// registration: $hive/$subkey"
                 }
             }
         } finally {
@@ -70,6 +86,13 @@ foreach ($hive in @([Microsoft.Win32.RegistryHive]::CurrentUser, [Microsoft.Win3
         }
     }
 }
+$dataDirectoryExisted = Test-Path -LiteralPath $dataDirectory
+if ($Scenario -ne 'Release') {
+    if ($dataDirectoryExisted) { throw "Integration scenarios need a disposable profile without SpanDraft data: $dataDirectory" }
+    if (-not (Test-NoResolution -Kind Protocol -Name 'spandraft')) { throw 'Another spandraft:// handler resolves in this profile. Use a disposable profile.' }
+}
+
+function Get-Executable { param([string] $Directory) Join-Path $Directory 'SpanDraft.Desktop.exe' }
 
 function Assert-AssociationValue {
     param([string] $Path, [string] $Expected)
@@ -82,98 +105,303 @@ function Assert-AssociationValue {
     }
 }
 
-function Stop-TestApplication {
-    param([System.Diagnostics.Process] $Process)
-    if ($null -eq $Process -or $Process.HasExited) { return }
-    $null = $Process.CloseMainWindow()
-    if (-not $Process.WaitForExit(5000)) {
-        $Process.Kill()
-        if (-not $Process.WaitForExit(5000)) { throw 'The smoke-test application could not be stopped.' }
-    }
+$script:application = $null
+$script:installCount = 0
+$script:installedDirectories = [Collections.Generic.List[string]]::new()
+$script:ownedRegistryFakes = [Collections.Generic.List[object]]::new()
+$script:ownedDirectories = [Collections.Generic.List[string]]::new()
+
+function Install-TestApplication {
+    param([IO.FileInfo] $Setup, [string] $Directory = $installDirectory)
+    $script:installCount++
+    $log = Join-Path $testDirectory "setup-$($script:installCount).log"
+    $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/LOG=`"$log`"")
+    if ($Directory -ne $installDirectory) { $arguments += "/DIR=`"$Directory`"" }
+    if (-not $script:installedDirectories.Contains($Directory)) { $script:installedDirectories.Add($Directory) }
+    $setup = Start-Process -FilePath $Setup.FullName -ArgumentList $arguments -PassThru -Wait
+    if ($setup.ExitCode -ne 0) { throw "Installation failed (exit code $($setup.ExitCode)); see $log." }
 }
 
 function Uninstall-TestApplication {
-    $process = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
-    if ($process.ExitCode -ne 0) { throw "Uninstallation failed (exit code $($process.ExitCode))." }
+    param([string] $Directory = $installDirectory, [switch] $ExpectProtocolRemoved)
+    $log = Join-Path $testDirectory "uninstall-$([Guid]::NewGuid().ToString('N')).log"
+    $process = Start-Process -FilePath (Join-Path $Directory 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"" -PassThru -Wait
+    if ($process.ExitCode -ne 0) { throw "Uninstallation failed (exit code $($process.ExitCode)); see $log." }
+    $null = $script:installedDirectories.Remove($Directory)
     # Inno's temporary uninstaller can finish removing files after its launcher exits.
-    for ($attempt = 0; $attempt -lt 20; $attempt++) {
-        $remaining = @(@($executable, $projectIcon, $startMenuShortcut) + $associationKeys |
+    $null = Wait-Until -Seconds 10 -Description 'installed files, shortcut and own registrations to be removed' {
+        $remaining = @(@((Get-Executable $Directory), (Join-Path $Directory 'spandraft-project.ico'), $startMenuShortcut) + $associationKeys |
             Where-Object { Test-Path -LiteralPath $_ })
-        if ($remaining.Count -eq 0) { return }
-        Start-Sleep -Milliseconds 500
+        $remaining.Count -eq 0 -and (-not $ExpectProtocolRemoved -or @(Get-RegistrySnapshot -Hive CurrentUser -Path $ProtocolKey).Count -eq 0)
     }
-    throw "Installed files, shortcut or associations remain after uninstallation: $($remaining -join ', ')"
 }
 
-$application = $null
-$installationAttempted = $false
-$uninstalled = $false
-try {
-    $installationAttempted = $true
-    $setup = Start-Process -FilePath $installer.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-' -PassThru -Wait
-    if ($setup.ExitCode -ne 0) { throw "Installation failed (exit code $($setup.ExitCode))." }
-
+function Assert-InstalledFiles {
+    param([string] $Directory)
     foreach ($relativePath in @('SpanDraft.Desktop.exe', 'spandraft-project.ico', 'THIRD_PARTY_NOTICES.txt', 'LICENSE', 'Help/de/index.html', 'Help/en/index.html', 'unins000.exe')) {
-        $path = Join-Path $installDirectory $relativePath
+        $path = Join-Path $Directory $relativePath
         if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) {
             throw "Missing or empty installed file: $path"
         }
     }
-    $installedLicense = Join-Path $installDirectory 'LICENSE'
-    $sourceLicense = Join-Path $repoRoot 'LICENSE'
-    if ((Get-FileHash -LiteralPath $installedLicense).Hash -cne (Get-FileHash -LiteralPath $sourceLicense).Hash) {
-        throw 'The installed license differs from the repository LICENSE.'
+    $copies = [Collections.Generic.List[object]]::new()
+    $copies.Add([pscustomobject]@{ Installed = (Join-Path $Directory 'LICENSE'); Source = (Join-Path $repoRoot 'LICENSE'); Message = 'The installed license differs from the repository LICENSE.' })
+    $copies.Add([pscustomobject]@{ Installed = (Join-Path $Directory 'spandraft-project.ico'); Source = $sourceIcon; Message = 'The installed project icon differs from the checked-in ICO.' })
+    # The examples the offline help links as spandraft://beispiel/<id> and offers as file fallback.
+    $examples = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'help/assets') -Filter '*.spandraft' -Recurse -File)
+    if ($examples.Count -ne 6) { throw "Expected the six bundled help examples in help/assets, found $($examples.Count)." }
+    foreach ($example in $examples) {
+        $relative = [IO.Path]::GetRelativePath((Join-Path $repoRoot 'help/assets'), $example.FullName)
+        $copies.Add([pscustomobject]@{ Installed = (Join-Path $Directory "Help/assets/$relative"); Source = $example.FullName; Message = "Missing or changed bundled example: $relative" })
     }
-    if ((Get-FileHash -LiteralPath $projectIcon).Hash -cne (Get-FileHash -LiteralPath $sourceIcon).Hash) {
-        throw 'The installed project icon differs from the checked-in ICO.'
+    foreach ($copy in $copies) {
+        if (-not (Test-Path -LiteralPath $copy.Installed -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $copy.Installed).Hash -cne (Get-FileHash -LiteralPath $copy.Source).Hash) { throw $copy.Message }
     }
+}
+
+function Assert-FileAssociation {
+    param([string] $Directory)
     Assert-AssociationValue -Path $associationKeys[0] -Expected 'SpanDraft.Project'
     Assert-AssociationValue -Path $associationKeys[1] -Expected 'SpanDraft Project'
-    Assert-AssociationValue -Path "$($associationKeys[1])\DefaultIcon" -Expected "`"$projectIcon`",0"
-    Assert-AssociationValue -Path "$($associationKeys[1])\shell\open\command" -Expected "`"$executable`" `"%1`""
-    if (-not (Test-Path -LiteralPath $startMenuShortcut -PathType Leaf)) { throw 'The Start menu shortcut is missing.' }
-    foreach ($path in $desktopShortcuts) {
-        if (Test-Path -LiteralPath $path) { throw "Silent installation unexpectedly created a desktop shortcut: $path" }
-    }
+    Assert-AssociationValue -Path "$($associationKeys[1])\DefaultIcon" -Expected "`"$(Join-Path $Directory 'spandraft-project.ico')`",0"
+    Assert-AssociationValue -Path "$($associationKeys[1])\shell\open\command" -Expected "`"$(Get-Executable $Directory)`" `"%1`""
+}
 
-    $null = New-Item -ItemType Directory -Path $testDirectory
-    Copy-Item -LiteralPath $fixture.FullName -Destination $projectPath
+function Get-ProtocolSnapshot { Get-RegistrySnapshot -Hive CurrentUser -Path $ProtocolKey }
+
+function Assert-OwnedProtocol {
+    param([string] $Directory)
+    Assert-RegistrySnapshot -Expected @(Get-OwnedProtocolSnapshot -Directory $Directory) -Actual @(Get-ProtocolSnapshot) -Description "the own spandraft:// registration for $Directory"
+}
+
+function Test-ProjectShellOpen {
+    param([string] $Directory)
+    Copy-Item -LiteralPath $fixture.FullName -Destination $projectPath -Force
     $start = [System.Diagnostics.ProcessStartInfo]::new()
     $start.FileName = $projectPath
     $start.WorkingDirectory = $testDirectory
     $start.UseShellExecute = $true
     $start.Verb = 'open'
-    $application = [System.Diagnostics.Process]::Start($start)
-    if ($null -eq $application) { throw 'The Windows shell did not return a SpanDraft process.' }
-    if ($application.WaitForExit(5000)) {
-        throw "The installed application exited during startup (exit code $($application.ExitCode))."
+    $script:application = [System.Diagnostics.Process]::Start($start)
+    if ($null -eq $script:application) { throw 'The Windows shell did not return a SpanDraft process.' }
+    $null = $script:application.Handle
+    if ($script:application.WaitForExit(5000)) {
+        throw "The installed application exited during startup (exit code $($script:application.ExitCode))."
     }
-    $expectedTitle = "$([IO.Path]::GetFileName($projectPath)) — SpanDraft"
-    $deadline = [DateTime]::UtcNow.AddSeconds(30)
-    do {
-        $application.Refresh()
-        if ($application.HasExited) { throw 'SpanDraft exited before loading the shell-opened project.' }
-        if ($application.MainWindowTitle -ceq $expectedTitle) { break }
-        Start-Sleep -Milliseconds 250
-    } while ([DateTime]::UtcNow -lt $deadline)
-    if ($application.MainModule.FileName -ine $executable -or $application.MainWindowTitle -cne $expectedTitle) {
-        throw "Shell-open did not load the expected project in the installed application. Window title: '$($application.MainWindowTitle)'"
+    $expectedTitle = "$([IO.Path]::GetFileName($projectPath)) — $startTitle"
+    $null = Wait-Until -Description "the shell-opened project window '$expectedTitle'" {
+        $script:application.Refresh()
+        if ($script:application.HasExited) { throw 'SpanDraft exited before loading the shell-opened project.' }
+        $script:application.MainWindowTitle -ceq $expectedTitle
     }
-    Stop-TestApplication -Process $application
-    Uninstall-TestApplication
-    $uninstalled = $true
-    Write-Host 'Installer smoke test passed: install, verify associations and icon, shell-open project, stop and uninstall.'
+    if ($script:application.MainModule.FileName -ine (Get-Executable $Directory)) {
+        throw "Shell-open started '$($script:application.MainModule.FileName)' instead of the installed application."
+    }
+    Close-ProcessGracefully -Process $script:application
+}
+
+function Test-UriActivation {
+    param([string] $Directory)
+    $primary = Start-UriPrimary -Uri $exampleUri -Executable (Get-Executable $Directory)
+    $script:application = $primary.Process
+    $null = Wait-ExampleWindow -Primary $primary -Titles $exampleTitles
+    Invoke-WarmUri -Primary $primary -Uri $exampleUri -Titles $exampleTitles
+    Close-ProcessGracefully -Process $primary.Process
+}
+
+function Get-RawProtocolResolution {
+    $value = $null
+    $result = [SpanDraftSmoke.Native]::QueryAssociation([uint32] (0x400 -bor 0x20 -bor 0x1000), [uint32] 1, 'spandraft', [ref] $value)
+    '0x{0:X8}|{1}' -f $result, $value
+}
+
+# A registration this test writes itself; it is removed again only while it is still exactly what the test wrote.
+function New-OwnedRegistryFake {
+    param([Microsoft.Win32.RegistryHive] $Hive, [scriptblock] $Write)
+    $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey($Hive, [Microsoft.Win32.RegistryView]::Registry64)
+    try {
+        $root = $base.CreateSubKey($ProtocolKey)
+        try { & $Write $root } finally { $root.Dispose() }
+    } finally {
+        $base.Dispose()
+    }
+    $fake = [pscustomobject]@{ Hive = $Hive; Snapshot = @(Get-RegistrySnapshot -Hive $Hive -Path $ProtocolKey) }
+    $script:ownedRegistryFakes.Add($fake)
+    $fake
+}
+
+function Remove-OwnedRegistryFake {
+    param($Fake)
+    $actual = @(Get-RegistrySnapshot -Hive $Fake.Hive -Path $ProtocolKey)
+    if (($actual -join "`n") -cne ($Fake.Snapshot -join "`n")) {
+        throw "The test-owned $($Fake.Hive) spandraft:// registration changed; it is left in place."
+    }
+    $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey($Fake.Hive, [Microsoft.Win32.RegistryView]::Registry64)
+    try { $base.DeleteSubKeyTree($ProtocolKey) } finally { $base.Dispose() }
+    $null = $script:ownedRegistryFakes.Remove($Fake)
+}
+
+function Write-ProtocolTree {
+    param([Microsoft.Win32.RegistryKey] $Root, [string] $Description, [string] $Executable, [switch] $WithIcon)
+    $Root.SetValue('', $Description, [Microsoft.Win32.RegistryValueKind]::String)
+    $Root.SetValue('URL Protocol', '', [Microsoft.Win32.RegistryValueKind]::String)
+    if ($WithIcon) {
+        $icon = $Root.CreateSubKey('DefaultIcon')
+        try { $icon.SetValue('', "`"$Executable`",0", [Microsoft.Win32.RegistryValueKind]::String) } finally { $icon.Dispose() }
+    }
+    $command = $Root.CreateSubKey('shell\open\command')
+    try { $command.SetValue('', "`"$Executable`" `"%1`"", [Microsoft.Win32.RegistryValueKind]::String) } finally { $command.Dispose() }
+}
+
+# Each variant breaks exactly one condition of the installer's ownership contract for the default installation directory.
+$conflictVariants = [ordered]@{
+    'foreign command' = { param($root) Write-ProtocolTree -Root $root -Description 'URL:SpanDraft Protocol' -Executable (Get-Executable $installDirectory) -WithIcon
+        $command = $root.OpenSubKey('shell\open\command', $true); try { $command.SetValue('', "`"$foreignExecutable`" `"%1`"", 'String') } finally { $command.Dispose() } }
+    'incomplete' = { param($root) Write-ProtocolTree -Root $root -Description 'URL:SpanDraft Protocol' -Executable (Get-Executable $installDirectory) -WithIcon
+        $command = $root.OpenSubKey('shell\open\command', $true); try { $command.DeleteValue('') } finally { $command.Dispose() } }
+    'additional verb' = { param($root) Write-ProtocolTree -Root $root -Description 'URL:SpanDraft Protocol' -Executable (Get-Executable $installDirectory) -WithIcon
+        $verb = $root.CreateSubKey('shell\edit\command'); try { $verb.SetValue('', "`"$foreignExecutable`" `"%1`"", 'String') } finally { $verb.Dispose() } }
+    'additional value' = { param($root) Write-ProtocolTree -Root $root -Description 'URL:SpanDraft Protocol' -Executable (Get-Executable $installDirectory) -WithIcon
+        $root.SetValue('EditFlags', 2, [Microsoft.Win32.RegistryValueKind]::DWord) }
+    'expandable command' = { param($root) Write-ProtocolTree -Root $root -Description 'URL:SpanDraft Protocol' -Executable (Get-Executable $installDirectory) -WithIcon
+        $command = $root.OpenSubKey('shell\open\command', $true)
+        try { $command.SetValue('', "`"$(Get-Executable $installDirectory)`" `"%1`"", [Microsoft.Win32.RegistryValueKind]::ExpandString) } finally { $command.Dispose() } }
+    'foreign icon' = { param($root) Write-ProtocolTree -Root $root -Description 'URL:SpanDraft Protocol' -Executable (Get-Executable $installDirectory) -WithIcon
+        $icon = $root.OpenSubKey('DefaultIcon', $true); try { $icon.SetValue('', "`"$foreignExecutable`",0", 'String') } finally { $icon.Dispose() } }
+}
+
+$uriHandoverCases = @(
+    @{ Uri = 'SpanDraft://Beispiel/kragarm'; Opens = $true }
+    @{ Uri = 'spandraft://beispiel/unbekannt'; Opens = $false }
+    @{ Uri = 'spandraft://beispiel/%65infeldtraeger'; Opens = $false }
+    @{ Uri = 'spandraft://beispiel/./einfeldtraeger'; Opens = $false }
+    @{ Uri = 'spandraft://beispiel/einfeldtraeger/'; Opens = $false }
+    @{ Uri = 'spandraft://beispiel/einfeldtraeger?x=1'; Opens = $false }
+    @{ Uri = 'spandraft://beispiel/einfeldtraeger#top'; Opens = $false }
+)
+
+$succeeded = $false
+try {
+    $null = New-Item -ItemType Directory -Path $testDirectory
+    switch ($Scenario) {
+        'Release' {
+            Install-TestApplication -Setup $installer
+            Assert-InstalledFiles -Directory $installDirectory
+            Assert-FileAssociation -Directory $installDirectory
+            Assert-OwnedProtocol -Directory $installDirectory
+            if (-not (Test-Path -LiteralPath $startMenuShortcut -PathType Leaf)) { throw 'The Start menu shortcut is missing.' }
+            foreach ($path in $desktopShortcuts) {
+                if (Test-Path -LiteralPath $path) { throw "Silent installation unexpectedly created a desktop shortcut: $path" }
+            }
+            Test-ProjectShellOpen -Directory $installDirectory
+            Test-UriActivation -Directory $installDirectory
+            Uninstall-TestApplication -ExpectProtocolRemoved
+        }
+        'Update' {
+            Install-TestApplication -Setup $previousInstaller
+            if (@(Get-ProtocolSnapshot).Count -ne 0) { throw 'The previous installer already registers spandraft://; it cannot prove the update path.' }
+            Install-TestApplication -Setup $installer
+            Assert-InstalledFiles -Directory $installDirectory
+            Assert-FileAssociation -Directory $installDirectory
+            Assert-OwnedProtocol -Directory $installDirectory
+            Test-UriActivation -Directory $installDirectory
+            Install-TestApplication -Setup $installer
+            Assert-OwnedProtocol -Directory $installDirectory
+            Uninstall-TestApplication -ExpectProtocolRemoved
+        }
+        'PathChange' {
+            Install-TestApplication -Setup $installer
+            $script:ownedDirectories.Add($installDirectory)
+            Assert-OwnedProtocol -Directory $installDirectory
+            Install-TestApplication -Setup $installer -Directory $alternateDirectory
+            $script:ownedDirectories.Add($alternateDirectory)
+            Assert-OwnedProtocol -Directory $alternateDirectory
+            Assert-FileAssociation -Directory $alternateDirectory
+            Test-UriActivation -Directory $alternateDirectory
+            # Inno Setup installs into the new directory and does not move or remove the previous one.
+            if (Test-Path -LiteralPath (Get-Executable $installDirectory)) {
+                Write-Host "Observation: the previous installation directory remains after installing elsewhere: $installDirectory"
+            }
+            $null = $script:installedDirectories.Remove($installDirectory)
+            Uninstall-TestApplication -Directory $alternateDirectory -ExpectProtocolRemoved
+        }
+        'RegistryConflicts' {
+            foreach ($variant in $conflictVariants.GetEnumerator()) {
+                $fake = New-OwnedRegistryFake -Hive CurrentUser -Write $variant.Value
+                $resolution = Get-RawProtocolResolution
+                Install-TestApplication -Setup $installer
+                Assert-RegistrySnapshot -Expected $fake.Snapshot -Actual @(Get-ProtocolSnapshot) -Description "'$($variant.Key)' after installation"
+                if ((Get-RawProtocolResolution) -cne $resolution) { throw "The spandraft:// resolution changed for '$($variant.Key)' after installation." }
+                Uninstall-TestApplication
+                Assert-RegistrySnapshot -Expected $fake.Snapshot -Actual @(Get-ProtocolSnapshot) -Description "'$($variant.Key)' after uninstallation"
+                Remove-OwnedRegistryFake -Fake $fake
+                Write-Host "Registry conflict '$($variant.Key)' left unchanged by installation and uninstallation."
+            }
+        }
+        'MachineHandler' {
+            $writeMachineHandler = { param($root) Write-ProtocolTree -Root $root -Description 'URL:Machine handler' -Executable $foreignExecutable }
+            $machine = New-OwnedRegistryFake -Hive LocalMachine -Write $writeMachineHandler
+            if ((Get-Association -Kind Protocol -Name 'spandraft' -Property Command).Value -cne "`"$foreignExecutable`" `"%1`"") {
+                throw 'The test machine handler does not resolve; the scenario cannot prove precedence.'
+            }
+            Install-TestApplication -Setup $installer
+            if (@(Get-ProtocolSnapshot).Count -ne 0) { throw 'The installer created a per-user registration although a machine handler exists.' }
+            Assert-RegistrySnapshot -Expected $machine.Snapshot -Actual @(Get-RegistrySnapshot -Hive LocalMachine -Path $ProtocolKey) -Description 'the machine handler'
+            Uninstall-TestApplication
+            if (@(Get-ProtocolSnapshot).Count -ne 0) { throw 'A per-user registration appeared during uninstallation.' }
+            Remove-OwnedRegistryFake -Fake $machine
+
+            Install-TestApplication -Setup $installer
+            Assert-OwnedProtocol -Directory $installDirectory
+            $machine = New-OwnedRegistryFake -Hive LocalMachine -Write $writeMachineHandler
+            Install-TestApplication -Setup $installer
+            Assert-OwnedProtocol -Directory $installDirectory
+            Assert-RegistrySnapshot -Expected $machine.Snapshot -Actual @(Get-RegistrySnapshot -Hive LocalMachine -Path $ProtocolKey) -Description 'the machine handler'
+            Uninstall-TestApplication -ExpectProtocolRemoved
+            Assert-RegistrySnapshot -Expected $machine.Snapshot -Actual @(Get-RegistrySnapshot -Hive LocalMachine -Path $ProtocolKey) -Description 'the machine handler'
+            Remove-OwnedRegistryFake -Fake $machine
+        }
+        'UriHandover' {
+            Install-TestApplication -Setup $installer
+            Assert-OwnedProtocol -Directory $installDirectory
+            foreach ($case in $uriHandoverCases) {
+                $primary = Start-UriPrimary -Uri $case.Uri -Executable (Get-Executable $installDirectory)
+                $script:application = $primary.Process
+                if ($case.Opens) { $null = Wait-ExampleWindow -Primary $primary -Titles $exampleTitles }
+                else { Close-RequestMessage -Primary $primary -StartTitle $startTitle }
+                Close-ProcessGracefully -Process $primary.Process
+                Write-Host "Handed over unchanged: $($case.Uri)"
+            }
+            Uninstall-TestApplication -ExpectProtocolRemoved
+        }
+    }
+    $succeeded = $true
+    Write-Host "Installer smoke test passed ($Scenario)."
 } finally {
     try {
-        Stop-TestApplication -Process $application
+        Stop-ProcessForCleanup -Process $script:application
     } catch {
         Write-Warning "Smoke-test process cleanup failed: $($_.Exception.Message)"
     }
-    if ($installationAttempted -and -not $uninstalled -and (Test-Path -LiteralPath $uninstaller -PathType Leaf)) {
-        try {
-            Uninstall-TestApplication
-        } catch {
-            Write-Warning "Smoke-test installation cleanup failed: $($_.Exception.Message)"
+    foreach ($directory in @($script:installedDirectories)) {
+        if (Test-Path -LiteralPath (Join-Path $directory 'unins000.exe') -PathType Leaf) {
+            try { Uninstall-TestApplication -Directory $directory } catch { Write-Warning "Smoke-test installation cleanup failed: $($_.Exception.Message)" }
+        }
+    }
+    foreach ($fake in @($script:ownedRegistryFakes)) {
+        try { Remove-OwnedRegistryFake -Fake $fake } catch { Write-Warning $_.Exception.Message }
+    }
+    foreach ($directory in @($script:ownedDirectories)) {
+        if (Test-Path -LiteralPath $directory) { Remove-Item -LiteralPath $directory -Recurse -Force }
+    }
+    if (-not $dataDirectoryExisted -and (Test-Path -LiteralPath $dataDirectory) -and (Get-SpanDraftProcesses).Count -eq 0) {
+        Remove-Item -LiteralPath $dataDirectory -Recurse -Force
+    }
+    if (-not $succeeded) {
+        foreach ($log in @(Get-ChildItem -LiteralPath $testDirectory -Filter '*.log' -File -ErrorAction SilentlyContinue)) {
+            Write-Host "---- $($log.Name) (last 40 lines)"
+            Get-Content -LiteralPath $log.FullName -Tail 40 | Write-Host
         }
     }
     if (Test-Path -LiteralPath $testDirectory) { Remove-Item -LiteralPath $testDirectory -Recurse -Force }

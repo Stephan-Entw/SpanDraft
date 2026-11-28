@@ -463,6 +463,8 @@ Do not create a large native GUI end-to-end suite to repeat behavior already cov
 
 Platform-specific integration must be tested on the relevant operating system when an inert or cross-platform test environment cannot prove the same contract.
 
+The Windows installer release smoke test also proves the per-user `spandraft://` registration and URI cold and warm starts through the shell handler. Update, registry-conflict, machine-handler and URI hand-over scenarios run only explicitly, as platform integration checks in a disposable profile (see `docs/RELEASING.md`).
+
 ## 21. Parallelization
 
 Parallelization is an execution optimization, not a coverage mechanism.
