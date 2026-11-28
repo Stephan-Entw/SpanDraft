@@ -273,7 +273,8 @@ $conflictVariants = [ordered]@{
 }
 
 $uriHandoverCases = @(
-    @{ Uri = 'SpanDraft://Beispiel/kragarm'; Opens = $true }
+    # Observed on Windows 11: the shell lowercases the scheme and passes everything after it unchanged.
+    @{ Uri = 'SpanDraft://Beispiel/kragarm'; Argument = 'spandraft://Beispiel/kragarm'; Opens = $true }
     @{ Uri = 'spandraft://beispiel/unbekannt'; Opens = $false }
     @{ Uri = 'spandraft://beispiel/%65infeldtraeger'; Opens = $false }
     @{ Uri = 'spandraft://beispiel/./einfeldtraeger'; Opens = $false }
@@ -301,7 +302,12 @@ try {
         }
         'Update' {
             Install-TestApplication -Setup $previousInstaller
-            if (@(Get-ProtocolSnapshot).Count -ne 0) { throw 'The previous installer already registers spandraft://; it cannot prove the update path.' }
+            # Windows can write the empty residue back on the association change of this installation; it is no handler.
+            $previousState = @(Get-ProtocolSnapshot)
+            if ($previousState.Count -ne 0 -and ($previousState -join "`n") -cne (@(Get-PackageResidueSnapshot -Kind Protocol) -join "`n")) {
+                throw 'The previous installer already registers spandraft://; it cannot prove the update path.'
+            }
+            if ($previousState.Count -ne 0) { Write-Host 'Observation: Windows wrote the empty spandraft residue during the previous installation.' }
             Install-TestApplication -Setup $installer
             Assert-InstalledFiles -Directory $installDirectory
             Assert-FileAssociation -Directory $installDirectory
@@ -378,7 +384,8 @@ try {
             Install-TestApplication -Setup $installer
             Assert-OwnedProtocol -Directory $installDirectory
             foreach ($case in $uriHandoverCases) {
-                $primary = Start-UriPrimary -Uri $case.Uri -Executable (Get-Executable $installDirectory)
+                $argument = if ($case.Argument) { $case.Argument } else { $case.Uri }
+                $primary = Start-UriPrimary -Uri $case.Uri -Argument $argument -Executable (Get-Executable $installDirectory)
                 $script:application = $primary.Process
                 if ($case.Opens) { $null = Wait-ExampleWindow -Primary $primary -Titles $exampleTitles }
                 else { Close-RequestMessage -Primary $primary -StartTitle $startTitle }

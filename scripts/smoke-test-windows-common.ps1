@@ -170,8 +170,9 @@ function Assert-UriArguments {
 }
 
 # Cold start through the Windows shell handler: the one new process is the primary, started from the expected executable.
+# $Argument is what the shell is expected to pass; it equals $Uri unless a caller documents an observed OS normalization.
 function Start-UriPrimary {
-    param([Parameter(Mandatory)] [string] $Uri, [Parameter(Mandatory)] [string] $Executable)
+    param([Parameter(Mandatory)] [string] $Uri, [Parameter(Mandatory)] [string] $Executable, [string] $Argument = $Uri)
     if ((Get-SpanDraftProcesses).Count -ne 0) { throw 'A URI cold start requires that no SpanDraft process runs.' }
     $started = [DateTime]::Now.AddSeconds(-1)
     Invoke-ShellUri -Uri $Uri
@@ -180,7 +181,7 @@ function Start-UriPrimary {
         if ($candidates.Count -eq 1 -and $candidates[0].Path -ieq $Executable -and $candidates[0].StartTime -ge $started) { $candidates[0] }
     }
     $null = $process.Handle # keeps the exit code readable after the process ends
-    Assert-UriArguments -Process $process -Uri $Uri
+    try { Assert-UriArguments -Process $process -Uri $Argument } catch { Stop-ProcessForCleanup -Process $process; throw }
     [pscustomobject]@{ Process = $process; Id = $process.Id; StartTime = $process.StartTime }
 }
 
@@ -355,8 +356,9 @@ function Get-OwnedProtocolSnapshot {
     }
 }
 
-# What Windows leaves for the current user after removing a package that declared spandraft:// and .spandraft (native probe in
-# docs/RELEASING.md): no command and no AppId, so nothing resolves. The installer treats the protocol residue as absent.
+# What Windows leaves for the current user after removing a package that declared spandraft:// and .spandraft, and what it can
+# write back after a launched spandraft:// handler was removed (native probe in docs/RELEASING.md): no command and no AppId, so
+# nothing resolves. The installer treats the protocol residue as absent.
 function Get-PackageResidueSnapshot {
     param([Parameter(Mandatory)] [ValidateSet('Protocol', 'Extension')] [string] $Kind)
     foreach ($view in @('Registry32', 'Registry64')) {
