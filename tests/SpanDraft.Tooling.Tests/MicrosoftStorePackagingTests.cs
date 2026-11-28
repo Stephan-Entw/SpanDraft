@@ -156,7 +156,6 @@ public sealed class MicrosoftStorePackagingTests : IDisposable
     [InlineData("Application", "uap10:RuntimeBehavior", "windowsApp")]
     [InlineData("Application", "uap10:TrustLevel", "appContainer")]
     [InlineData("Capability", "Name", "internetClient")]
-    [InlineData("Extension", "Category", "windows.protocol")]
     [InlineData("FileTypeAssociation", "Parameters", "%1")]
     [InlineData("FileTypeAssociation", "MultiSelectModel", "Player")]
     [InlineData("VisualElements", "Square44x44Logo", "Missing.png")]
@@ -169,6 +168,119 @@ public sealed class MicrosoftStorePackagingTests : IDisposable
         manifest.Descendants().Single(e => e.Name.LocalName == element).SetAttributeValue(name, value);
         manifest.Save(path);
         Assert.Throws<InvalidDataException>(() => PackageRules.Verify(Pack(staging), "0.2.0", staging));
+    }
+
+    // The application declares exactly the .spandraft file association and the spandraft:// protocol; each structural
+    // deviation must be rejected by its own contract check, which the exact message proves.
+    [Theory]
+    [InlineData("no-extensions", "Expected exactly one application Extensions element.")]
+    [InlineData("second-extensions", "Expected exactly one application Extensions element.")]
+    [InlineData("no-protocol-extension", "Expected exactly the uap3 file type association and protocol extensions.")]
+    [InlineData("duplicate-protocol-extension", "Expected exactly the uap3 file type association and protocol extensions.")]
+    [InlineData("no-file-type-extension", "Expected exactly the uap3 file type association and protocol extensions.")]
+    [InlineData("third-extension", "Expected exactly the uap3 file type association and protocol extensions.")]
+    [InlineData("uap-extension", "Expected exactly the uap3 file type association and protocol extensions.")]
+    [InlineData("package-extension", "Expected no extensions outside the application's uap3 extensions.")]
+    [InlineData("protocol-category-case", "Expected exactly one windows.protocol extension.")]
+    [InlineData("file-type-category-protocol", "Expected exactly one windows.fileTypeAssociation extension.")]
+    [InlineData("protocol-executable", "Extensions must declare only their Category.")]
+    [InlineData("protocol-entry-point", "Extensions must declare only their Category.")]
+    [InlineData("protocol-uap10-parameters", "Extensions must declare only their Category.")]
+    [InlineData("file-type-entry-point", "Extensions must declare only their Category.")]
+    [InlineData("no-protocol", "Expected exactly one uap3 Protocol in the protocol extension.")]
+    [InlineData("duplicate-protocol", "Expected exactly one uap3 Protocol in the protocol extension.")]
+    [InlineData("uap-protocol", "Expected exactly one uap3 Protocol in the protocol extension.")]
+    [InlineData("protocol-under-file-type", "Expected only the uap3 FileTypeAssociation in the file type association extension.")]
+    [InlineData("protocol-name-other", "Expected Protocol/@Name = 'spandraft'.")]
+    [InlineData("protocol-name-case", "Expected Protocol/@Name = 'spandraft'.")]
+    [InlineData("parameters-unquoted", "Expected Protocol/@Parameters = '\"%1\"'.")]
+    [InlineData("parameters-other-argument", "Expected Protocol/@Parameters = '\"%1\"'.")]
+    [InlineData("parameters-extra-argument", "Expected Protocol/@Parameters = '\"%1\"'.")]
+    [InlineData("parameters-empty", "Expected Protocol/@Parameters = '\"%1\"'.")]
+    [InlineData("parameters-missing", "Expected only the Name and Parameters attributes on the protocol.")]
+    [InlineData("protocol-return-results", "Expected only the Name and Parameters attributes on the protocol.")]
+    [InlineData("protocol-display-name", "The protocol declaration must not have content.")]
+    [InlineData("protocol-text", "The protocol declaration must not have content.")]
+    public void RejectsAlteredActivationExtensions(string mutation, string expectedMessage)
+    {
+        string staging = Stage();
+        MutateManifest(staging, ExtensionMutation(mutation));
+        var error = Assert.Throws<InvalidDataException>(() => PackageRules.Verify(Pack(staging)));
+        Assert.Equal(expectedMessage, error.Message);
+    }
+
+    [Fact]
+    public void AcceptsTheActivationExtensionsInEitherOrder()
+    {
+        string staging = Stage();
+        MutateManifest(staging, manifest =>
+        {
+            var protocol = Extension(manifest, "windows.protocol");
+            protocol.Remove();
+            AppExtensions(manifest).AddFirst(protocol);
+        });
+        Assert.Equal("windows.protocol", (string?)AppExtensions(XDocument.Load(Path.Combine(staging, "AppxManifest.xml"))).Elements().First().Attribute("Category"));
+        Assert.Equal("0.2.0.0", PackageRules.Verify(Pack(staging)).Version);
+    }
+
+    [Fact]
+    public void PackagesExactlyTheBundledHelpExamples()
+    {
+        string assets = Path.Combine(Repository(), "help", "assets");
+        var bundled = Directory.EnumerateFiles(assets, "*.spandraft", SearchOption.AllDirectories)
+            .Select(file => "Help/assets/" + Path.GetRelativePath(assets, file).Replace('\\', '/')).Order(StringComparer.Ordinal);
+        var required = PackageRules.RequiredFiles.Where(file => file.EndsWith(".spandraft", StringComparison.Ordinal)).Order(StringComparer.Ordinal);
+        Assert.Equal(bundled, required);
+    }
+
+    private static Action<XDocument> ExtensionMutation(string mutation) => mutation switch
+    {
+        "no-extensions" => manifest => AppExtensions(manifest).Remove(),
+        "second-extensions" => manifest => Application(manifest).Add(new XElement(PackageRules.Foundation + "Extensions")),
+        "no-protocol-extension" => manifest => Extension(manifest, "windows.protocol").Remove(),
+        "duplicate-protocol-extension" => manifest => AppExtensions(manifest).Add(new XElement(Extension(manifest, "windows.protocol"))),
+        "no-file-type-extension" => manifest => Extension(manifest, "windows.fileTypeAssociation").Remove(),
+        "third-extension" => manifest => AppExtensions(manifest).Add(
+            new XElement(PackageRules.Uap3 + "Extension", new XAttribute("Category", "windows.appExecutionAlias"))),
+        "uap-extension" => manifest => Extension(manifest, "windows.protocol").Name = PackageRules.Uap + "Extension",
+        "package-extension" => manifest => manifest.Root!.Add(new XElement(PackageRules.Foundation + "Extensions",
+            new XElement(PackageRules.Uap3 + "Extension", new XAttribute("Category", "windows.protocol")))),
+        "protocol-category-case" => manifest => Extension(manifest, "windows.protocol").SetAttributeValue("Category", "Windows.Protocol"),
+        "file-type-category-protocol" => manifest => Extension(manifest, "windows.fileTypeAssociation").SetAttributeValue("Category", "windows.protocol"),
+        "protocol-executable" => manifest => Extension(manifest, "windows.protocol").SetAttributeValue("Executable", "Other.exe"),
+        "protocol-entry-point" => manifest => Extension(manifest, "windows.protocol").SetAttributeValue("EntryPoint", "Windows.FullTrustApplication"),
+        "protocol-uap10-parameters" => manifest => Extension(manifest, "windows.protocol").SetAttributeValue(PackageRules.Uap10 + "Parameters", "--other"),
+        "file-type-entry-point" => manifest => Extension(manifest, "windows.fileTypeAssociation").SetAttributeValue("EntryPoint", "Windows.FullTrustApplication"),
+        "no-protocol" => manifest => Protocol(manifest).Remove(),
+        "duplicate-protocol" => manifest => Extension(manifest, "windows.protocol").Add(new XElement(Protocol(manifest))),
+        "uap-protocol" => manifest => Protocol(manifest).Name = PackageRules.Uap + "Protocol",
+        "protocol-under-file-type" => manifest => Extension(manifest, "windows.fileTypeAssociation").Add(new XElement(Protocol(manifest))),
+        "protocol-name-other" => manifest => Protocol(manifest).SetAttributeValue("Name", "other"),
+        "protocol-name-case" => manifest => Protocol(manifest).SetAttributeValue("Name", "SpanDraft"),
+        "parameters-unquoted" => manifest => Protocol(manifest).SetAttributeValue("Parameters", "%1"),
+        "parameters-other-argument" => manifest => Protocol(manifest).SetAttributeValue("Parameters", "\"%2\""),
+        "parameters-extra-argument" => manifest => Protocol(manifest).SetAttributeValue("Parameters", "\"%1\" --other"),
+        "parameters-empty" => manifest => Protocol(manifest).SetAttributeValue("Parameters", ""),
+        "parameters-missing" => manifest => Protocol(manifest).Attribute("Parameters")!.Remove(),
+        "protocol-return-results" => manifest => Protocol(manifest).SetAttributeValue("ReturnResults", "none"),
+        "protocol-display-name" => manifest => Protocol(manifest).Add(new XElement(PackageRules.Uap3 + "DisplayName", "SpanDraft")),
+        "protocol-text" => manifest => Protocol(manifest).Value = "spandraft",
+        _ => throw new ArgumentOutOfRangeException(nameof(mutation), mutation, null)
+    };
+
+    // Navigation over the valid staged manifest; a mutation must never fail before the validator runs.
+    private static XElement Application(XDocument manifest) => manifest.Descendants(PackageRules.Foundation + "Application").Single();
+    private static XElement AppExtensions(XDocument manifest) => Application(manifest).Elements(PackageRules.Foundation + "Extensions").Single();
+    private static XElement Extension(XDocument manifest, string category) =>
+        AppExtensions(manifest).Elements(PackageRules.Uap3 + "Extension").Single(e => (string?)e.Attribute("Category") == category);
+    private static XElement Protocol(XDocument manifest) => Extension(manifest, "windows.protocol").Elements(PackageRules.Uap3 + "Protocol").Single();
+
+    private static void MutateManifest(string staging, Action<XDocument> mutate)
+    {
+        string path = Path.Combine(staging, "AppxManifest.xml");
+        var manifest = XDocument.Load(path);
+        mutate(manifest);
+        manifest.Save(path);
     }
 
     [Theory]
@@ -220,6 +332,7 @@ public sealed class MicrosoftStorePackagingTests : IDisposable
     [InlineData("Help/assets/shared/lager-festlager.png")]
     [InlineData("Help/assets/de/diagramm-durchbiegung.png")]
     [InlineData("Help/assets/en/diagramm-durchbiegung.png")]
+    [InlineData("Help/assets/de/examples/kragarm.spandraft")]
     [InlineData("LICENSE")]
     [InlineData("THIRD_PARTY_NOTICES.txt")]
     [InlineData("Assets/StoreLogo.png")]

@@ -218,8 +218,12 @@ same `MaxVersionTested`. It declares `packagedClassicApp`, `mediumIL` and
 `runFullTrust`, following Microsoft's
 [packaged desktop configuration](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-manual-conversion).
 Its [file association](https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-uap3-filetypeassociation)
-passes one quoted `.spandraft` path to the existing desktop startup code. Windows
-controls the user's default app choice. There are no MSIX-specific registry writes
+passes one quoted `.spandraft` path to the existing desktop startup code, and its
+[`uap3:Protocol`](https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-uap3-protocol)
+declaration (`Name="spandraft"`, `Parameters="&quot;%1&quot;"`) passes the full
+`spandraft://` URI the same way. The package validator accepts exactly these two
+extensions, each with only its `Category`, so no additional attribute can change
+the activation target. Windows controls the user's default app choice. There are no MSIX-specific registry writes
 or application/persistence branches. Package-specific AppData virtualization is
 accepted; sharing or migrating data with Inno installations is not supported.
 
@@ -253,26 +257,39 @@ pwsh ./scripts/smoke-test-microsoft-store.ps1 -PackagePath $signed
 ```
 
 The smoke test validates the package and trusted signature, installs it with
-`Add-AppxPackage`, checks registered identity/version/architecture and installed
-files, launches via the registered application ID, verifies a fresh process
-starts successfully from the package install location, and uninstalls its
-own test installation. It uses the Windows PowerShell Appx module through
-PowerShell 7 compatibility. It does not inspect or automate the UI.
+`Add-AppxPackage`, checks registered identity/version/architecture and that every
+payload file is installed unchanged, launches via the registered application ID
+and from the package install location, opens an example through the `spandraft://`
+shell handler in a cold and a warm start, checks that the URI arrives as the single
+unchanged argument, handles an invalid link without opening a workspace and
+uninstalls its own test installation, after which `spandraft://` no longer
+resolves. It uses the Windows PowerShell Appx module through PowerShell 7
+compatibility. It identifies windows only by process, handle, owner and title;
+message texts and other UI content are manual checks.
 
 To exercise an update, retain a signed older package and sign the newer package
 with the same certificate/identity. Build each from its corresponding source
-version; do not add a separate package version or override the central version:
+version; do not add a separate package version or override the central version.
+`-PreviousSourceRoot` is the clean checkout the older package was built from; its
+own packaging helper validates that package, so an older package is checked
+against its own contract rather than the current one:
 
 ```powershell
 pwsh ./scripts/smoke-test-microsoft-store.ps1 `
   -PreviousPackagePath artifacts/microsoft-store/local-tests/SpanDraft-OLDER-x64-test.msix `
+  -PreviousSourceRoot ../SpanDraft-OLDER `
   -PackagePath artifacts/microsoft-store/local-tests/SpanDraft-NEWER-x64-test.msix
 ```
 
 This installs and launches the older version, writes a unique marker in its
-package LocalState, updates to the strictly newer version, verifies unchanged
-package family and marker, launches again and uninstalls. The marker checks OS
-package-data retention; it does not prove real settings/library behavior.
+package LocalState, updates to the strictly newer version without uninstalling,
+verifies unchanged package family and marker and the newer payload, checks that
+the package-private instance metadata holds a valid DataScopeId that survives a
+restart, opens `spandraft://` links and uninstalls. With two development builds
+this is a development update test; the update of an actual release candidate
+from the published version remains part of the manual acceptance below. The
+marker checks OS package-data retention; it does not prove real settings/library
+behavior.
 
 ### Manual Windows and Store acceptance
 
@@ -297,8 +314,34 @@ account. The automated smoke test uninstalls its package, so it is a separate ru
   signed package without uninstalling the older one, and verify actual settings,
   libraries, recents, projects and recovery survive. Repeat open/save/PDF checks.
 - Uninstall through Windows Settings and confirm registration is removed and
-  external project/PDF files remain. No data-migration or Inno/MSIX side-by-side
-  acceptance is required.
+  external project/PDF files remain. No data-migration acceptance is required.
+- Open the offline help from the application, choose **Open example in
+  SpanDraft** in the browser and allow the browser prompt; the example opens in
+  the running instance. Trigger `spandraft://beispiel/unbekannt` and
+  `spandraft://beispiel/%65infeldtraeger`; the message must read exactly
+  `ExampleUnknown` and `ExampleLinkInvalid` of `Strings*.resx`, and no workspace
+  window opens.
+- With an unsaved changed project open (title marked `*`), open an example link:
+  exactly one new window opens, the original window keeps its handle, `*`, the
+  changed value and its file on disk, and closing it still asks to save.
+- For a release candidate, update from the published version with a non-default
+  setting (for example significant digits) and confirm the setting survives and
+  `instance.json` stays stable across restarts.
+- In a portable build without installation, the help's protocol link opens
+  nothing, its file fallback points to the bundled example file, that file
+  opens in SpanDraft, and the portable run creates no registry entries.
+- Side by side with the Inno installation, Windows alone chooses the
+  `spandraft://` handler. Verify isolation in fresh profiles in both
+  installation orders: the first distribution stores a non-default setting
+  before the second starts for the first time; the second must show defaults,
+  create its own DataScopeId and leave the first one's files unchanged; both
+  run at the same time as separate primaries with two different
+  `\\.\pipe\SpanDraft-<id>` endpoints; values and DataScopeIds persist per
+  distribution across restarts; and links sent directly to each distribution
+  (`"<exe>" "<uri>"`, `Invoke-CommandInDesktopPackage … -Args "<uri>"`) open in
+  that distribution's own primary. A shared primary, shared data or a changed
+  file of the other distribution is a stop finding for DEV-85, not a test to
+  adjust.
 
 Optionally run the installed Windows App Certification Kit (WACK) against the
 test package and review its report. It is an additional local check, never a

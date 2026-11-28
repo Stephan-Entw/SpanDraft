@@ -27,7 +27,10 @@ internal static class PackageRules
         "LICENSE", "THIRD_PARTY_NOTICES.txt", "Help/de/index.html", "Help/en/index.html",
         "Help/de/js/spandraft-help.js", "Help/en/js/spandraft-help.js",
         "Help/de/js/iframe-worker-shim.js", "Help/en/js/iframe-worker-shim.js",
-        "Help/assets/shared/lager-festlager.png", "Help/assets/de/diagramm-durchbiegung.png", "Help/assets/en/diagramm-durchbiegung.png"
+        "Help/assets/shared/lager-festlager.png", "Help/assets/de/diagramm-durchbiegung.png", "Help/assets/en/diagramm-durchbiegung.png",
+        // The bundled examples that the offline help links as spandraft://beispiel/<id> and offers as file fallback.
+        "Help/assets/de/examples/einfeldtraeger.spandraft", "Help/assets/de/examples/kragarm.spandraft", "Help/assets/de/examples/abgesetzte-welle.spandraft",
+        "Help/assets/en/examples/einfeldtraeger.spandraft", "Help/assets/en/examples/kragarm.spandraft", "Help/assets/en/examples/abgesetzte-welle.spandraft"
     ];
 
     private static (string Path, int Size)[] CreateAssets()
@@ -148,7 +151,9 @@ internal static class PackageRules
     {
         using var input = new MemoryStream(read("AppxManifest.xml"));
         var manifest = XDocument.Load(input);
-        var identity = manifest.Root!.Element(Foundation + "Identity")!;
+        var package = manifest.Root!;
+        Require(package.Name == Foundation + "Package", "Expected a Package manifest root.");
+        var identity = RequireSingle(package, Foundation + "Identity");
         string actualVersion = (string?)identity.Attribute("Version") ?? "";
         Require(actualVersion.EndsWith(".0", StringComparison.Ordinal), "MSIX revision must be zero.");
         string expectedVersion = MsixVersion(version ?? actualVersion[..^2]);
@@ -156,32 +161,24 @@ internal static class PackageRules
         Expect(identity, "Publisher", Publisher);
         Expect(identity, "Version", expectedVersion);
         Expect(identity, "ProcessorArchitecture", "x64");
-        var properties = manifest.Root.Element(Foundation + "Properties")!;
+        var properties = RequireSingle(package, Foundation + "Properties");
         Require((string?)properties.Element(Foundation + "PublisherDisplayName") == "S. Antipin", "Unexpected PublisherDisplayName.");
         Require((string?)properties.Element(Foundation + "Logo") == @"Assets\StoreLogo.png", "Unexpected package logo.");
-        var family = manifest.Descendants(Foundation + "TargetDeviceFamily").Single();
+        var family = RequireSingle(manifest, Foundation + "TargetDeviceFamily");
         Expect(family, "Name", "Windows.Desktop");
         Expect(family, "MinVersion", "10.0.19041.0");
         Expect(family, "MaxVersionTested", "10.0.19041.0");
-        var app = manifest.Descendants(Foundation + "Application").Single();
+        var app = RequireSingle(manifest, Foundation + "Application");
         Expect(app, "Id", "SpanDraft");
         Expect(app, "Executable", "SpanDraft.Desktop.exe");
         Expect(app, Uap10 + "RuntimeBehavior", "packagedClassicApp");
         Expect(app, Uap10 + "TrustLevel", "mediumIL");
         Require(app.Attribute("EntryPoint") is null, "Use modern packaged-classic activation without a redundant EntryPoint.");
-        var capability = manifest.Descendants(Rescap + "Capability").Single();
+        var capability = RequireSingle(manifest, Rescap + "Capability");
         Expect(capability, "Name", "runFullTrust");
-        var extension = app.Descendants(Uap3 + "Extension").Single();
-        Expect(extension, "Category", "windows.fileTypeAssociation");
-        var association = extension.Element(Uap3 + "FileTypeAssociation")!;
-        Expect(association, "Name", "spandraft");
-        Expect(association, "Parameters", "\"%1\"");
-        Expect(association, "MultiSelectModel", "Single");
-        Require((string?)association.Element(Uap + "Logo") == @"Assets\ProjectFileLogo.png", "Expected the project file icon for the .spandraft association.");
-        Require(association.Element(Uap + "SupportedFileTypes")?.Elements(Uap + "FileType").Select(e => e.Value).SequenceEqual([".spandraft"]) == true,
-            "Expected only the .spandraft association in the uap namespace.");
+        ValidateExtensions(manifest, app);
         Require(!manifest.Descendants().Attributes().Any(a => a.Name.LocalName == "AllowSilentDefaultTakeOver"), "Default-app takeover is not allowed.");
-        var visual = app.Element(Uap + "VisualElements")!;
+        var visual = RequireSingle(app, Uap + "VisualElements");
         Expect(visual, "Square44x44Logo", @"Assets\Square44x44Logo.png");
         Expect(visual, "Square150x150Logo", @"Assets\Square150x150Logo.png");
         foreach (string path in RequiredFiles) Require(read(path).Length > 0, $"Empty package file: {path}");
@@ -198,6 +195,64 @@ internal static class PackageRules
         executable.BaseStream.Position = peOffset;
         Require(executable.ReadUInt32() == 0x4550 && executable.ReadUInt16() == 0x8664, "Expected an x64 Windows executable.");
         return new(IdentityName, Publisher, expectedVersion, "x64", "SpanDraft");
+    }
+
+    // The application declares exactly the .spandraft file type association and the spandraft:// protocol. Both extensions
+    // carry only their Category, because Executable, EntryPoint, StartPage or uap10:Parameters could change the activation target.
+    private static void ValidateExtensions(XDocument manifest, XElement app)
+    {
+        var extensions = RequireSingle(app, Foundation + "Extensions", "application Extensions");
+        var children = extensions.Elements().ToList();
+        Require(children.Count == 2 && children.All(e => e.Name == Uap3 + "Extension"),
+            "Expected exactly the uap3 file type association and protocol extensions.");
+        Require(manifest.Descendants().Count(e => e.Name.LocalName == "Extensions") == 1
+            && manifest.Descendants().Count(e => e.Name.LocalName == "Extension") == 2,
+            "Expected no extensions outside the application's uap3 extensions.");
+        foreach (var extension in children)
+            Require(extension.Attributes().Where(a => !a.IsNamespaceDeclaration).Select(a => a.Name).SequenceEqual([(XName)"Category"]),
+                "Extensions must declare only their Category.");
+        ValidateFileTypeAssociation(ExtensionWithCategory(children, "windows.fileTypeAssociation"));
+        ValidateProtocol(manifest, ExtensionWithCategory(children, "windows.protocol"));
+    }
+
+    private static XElement ExtensionWithCategory(List<XElement> extensions, string category)
+    {
+        var matches = extensions.Where(e => (string?)e.Attribute("Category") == category).ToList();
+        Require(matches.Count == 1, $"Expected exactly one {category} extension.");
+        return matches[0];
+    }
+
+    private static void ValidateFileTypeAssociation(XElement extension)
+    {
+        Require(extension.Elements().Count() == 1, "Expected only the uap3 FileTypeAssociation in the file type association extension.");
+        var association = RequireSingle(extension, Uap3 + "FileTypeAssociation");
+        Expect(association, "Name", "spandraft");
+        Expect(association, "Parameters", "\"%1\"");
+        Expect(association, "MultiSelectModel", "Single");
+        Require((string?)association.Element(Uap + "Logo") == @"Assets\ProjectFileLogo.png", "Expected the project file icon for the .spandraft association.");
+        Require(association.Element(Uap + "SupportedFileTypes")?.Elements(Uap + "FileType").Select(e => e.Value).SequenceEqual([".spandraft"]) == true,
+            "Expected only the .spandraft association in the uap namespace.");
+    }
+
+    // The full URI must reach the existing startup code as one quoted command-line argument, like the file association path.
+    private static void ValidateProtocol(XDocument manifest, XElement extension)
+    {
+        var children = extension.Elements().ToList();
+        Require(children.Count == 1 && children[0].Name == Uap3 + "Protocol", "Expected exactly one uap3 Protocol in the protocol extension.");
+        Require(manifest.Descendants().Count(e => e.Name.LocalName == "Protocol") == 1, "Expected no protocol declaration besides spandraft.");
+        var protocol = children[0];
+        Require(protocol.Attributes().Where(a => !a.IsNamespaceDeclaration).Select(a => a.Name.ToString()).Order(StringComparer.Ordinal)
+            .SequenceEqual(["Name", "Parameters"]), "Expected only the Name and Parameters attributes on the protocol.");
+        Expect(protocol, "Name", "spandraft");
+        Expect(protocol, "Parameters", "\"%1\"");
+        Require(!protocol.Nodes().Any(), "The protocol declaration must not have content.");
+    }
+
+    private static XElement RequireSingle(XContainer parent, XName name, string? description = null)
+    {
+        var matches = (parent is XDocument ? parent.Descendants(name) : parent.Elements(name)).Take(2).ToList();
+        Require(matches.Count == 1, $"Expected exactly one {description ?? name.LocalName} element.");
+        return matches[0];
     }
 
     private static void Expect(XElement element, XName attribute, string value) =>
