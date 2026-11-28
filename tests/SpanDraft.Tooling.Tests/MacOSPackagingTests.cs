@@ -10,7 +10,7 @@ public sealed class MacOSPackagingTests
     public static bool IsMacOS => OperatingSystem.IsMacOS();
 
     [Fact(Skip = "The development app bundle is built on macOS.", SkipUnless = nameof(IsMacOS))]
-    public void DevelopmentBundleIncludesTheProjectAndApplicationIcons()
+    public void DevelopmentBundleDeclaresTheProjectDocumentIconsAndUrlScheme()
     {
         string desktop = DesktopProjectDirectory();
         string configuration = typeof(MacOSPackagingTests).Assembly
@@ -31,6 +31,11 @@ public sealed class MacOSPackagingTests
         Assert.Equal("Editor", Value(projectType, "CFBundleTypeRole").Value);
         Assert.Equal("spandraft-project.icns", Value(projectType, "CFBundleTypeIconFile").Value);
         Assert.Equal("SpanDraft.icns", Value(plist, "CFBundleIconFile").Value);
+
+        // LaunchServices registers spandraft:// from this declaration; the application never registers itself.
+        var urlType = Assert.Single(Value(plist, "CFBundleURLTypes").Elements("dict"));
+        Assert.Equal("SpanDraft", Value(urlType, "CFBundleURLName").Value);
+        Assert.Equal("spandraft", Assert.Single(Value(urlType, "CFBundleURLSchemes").Elements("string")).Value);
 
         Assert.Equal(
             File.ReadAllBytes(Path.Combine(desktop, "Assets", "ProjectFileIcon", "spandraft-project.icns")),

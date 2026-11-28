@@ -181,7 +181,12 @@ for `spandraft-project.icns`, which the macOS app bundle uses for project docume
 Generating or checking the ICNS files requires macOS. On macOS agent
 environments, use `./scripts/agent app-icons` or `./scripts/agent app-icons --check`.
 The macOS CI job verifies both ICNS files and their inclusion in the development
-app bundle.
+app bundle, and that the built bundle declares the `spandraft` URL scheme.
+LaunchServices registers that declaration; the application never registers
+itself. For a native check, use a disposable macOS account whose LaunchServices
+database knows only the tested bundle, and confirm with
+`NSWorkspace.urlForApplication(toOpen:)` and the started process path that this
+bundle handles `spandraft://` before opening example links.
 
 The Windows installer smoke test requires no existing SpanDraft
 installation, conflicting shortcuts, file associations or `spandraft://`
