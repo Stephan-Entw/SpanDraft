@@ -13,7 +13,14 @@ internal static class Program
         var request = LaunchRequest.FromArguments(args);
         var systemCulture = CultureInfo.CurrentCulture;
         var systemUiCulture = CultureInfo.CurrentUICulture;
-        return DesktopBootstrap.Run(DataScope.Local(), request,
+        DataScope scope;
+        try { scope = DataScope.Local(); }
+        catch (DataAreaUnavailableException error)
+        {
+            StartupErrorReporter.ReportDataAreaUnavailable(error);
+            return 1;
+        }
+        return DesktopBootstrap.Run(scope, request,
             () =>
             {
                 var files = new ProjectFileStore();

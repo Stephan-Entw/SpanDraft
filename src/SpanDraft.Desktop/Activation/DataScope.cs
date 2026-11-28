@@ -9,8 +9,8 @@ public sealed class DataScope(string directory)
     public string LockPath => Path.Combine(Directory, "instance.lock");
     public string MetadataPath => Path.Combine(Directory, "instance.json");
 
-    public static DataScope Local() => new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SpanDraft"));
+    /// <summary>The data area of this process (<see cref="SpanDraft.Desktop.Persistence.LocalDataArea"/>).</summary>
+    public static DataScope Local() => new(SpanDraft.Desktop.Persistence.LocalDataArea.Directory);
 }
 
 /// <summary>The only data a Secondary may read: stable scope identity and the IPC endpoint derived from it.</summary>

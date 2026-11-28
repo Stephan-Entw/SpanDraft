@@ -14,7 +14,7 @@ public sealed class RecentProjectsStore(IProjectFileStore files, string path,
 
     public static RecentProjectsStore Local(IProjectFileStore files)
     {
-        string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SpanDraft");
+        string directory = LocalDataArea.Directory;
         return new(files, Path.Combine(directory, "recent-projects.json"), ensureDirectory: () => Directory.CreateDirectory(directory));
     }
 

@@ -8,7 +8,7 @@ public sealed class MaterialLibraryStore(IProjectFileStore files, string path, A
 
     public static MaterialLibraryStore Local(IProjectFileStore files)
     {
-        string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SpanDraft");
+        string directory = LocalDataArea.Directory;
         return new(files, Path.Combine(directory, "material-library.json"), () => Directory.CreateDirectory(directory));
     }
 
