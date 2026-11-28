@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Reflection;
 using Avalonia.Controls.ApplicationLifetimes;
 using SpanDraft.Desktop.Activation;
+using SpanDraft.Desktop.Examples;
 using Xunit;
 using static SpanDraft.Tests.ProjectTestSupport;
 
@@ -533,6 +534,38 @@ public sealed class ActivationTests : IDisposable
         Assert.Equal([LaunchRequest.OpenUri("spandraft://open/x")],
             MacActivationSource.ToRequests(new ProtocolActivatedEventArgs(new Uri("spandraft://open/x"))));
         Assert.Empty(MacActivationSource.ToRequests(new ProtocolActivatedEventArgs(new Uri("https://example.com"))));
+    }
+
+    // Every source hands the spandraft:// string on unchanged, so only ExampleCatalog decides on the original text;
+    // what the OS or a browser delivers is covered by the native packaging checks, not here.
+    [Theory]
+    [InlineData("spandraft://beispiel/kragarm", ExampleRouteStatus.Example)]
+    [InlineData("SpanDraft://Beispiel/kragarm", ExampleRouteStatus.Example)]
+    [InlineData("spandraft://beispiel/Kragarm", ExampleRouteStatus.UnknownExample)]
+    [InlineData("spandraft://beispiel/unbekannt", ExampleRouteStatus.UnknownExample)]
+    [InlineData("spandraft://beispiel/%65infeldtraeger", ExampleRouteStatus.InvalidLink)]
+    [InlineData("spandraft://beispiel/./einfeldtraeger", ExampleRouteStatus.InvalidLink)]
+    [InlineData("spandraft://beispiel/other/../einfeldtraeger", ExampleRouteStatus.InvalidLink)]
+    [InlineData("spandraft://beispiel/%2e%2e/einfeldtraeger", ExampleRouteStatus.InvalidLink)]
+    [InlineData("spandraft://beispiel/einfeldtraeger/", ExampleRouteStatus.InvalidLink)]
+    [InlineData("spandraft://beispiel/einfeldtraeger?x=1", ExampleRouteStatus.InvalidLink)]
+    [InlineData("spandraft://beispiel/einfeldtraeger#top", ExampleRouteStatus.InvalidLink)]
+    [InlineData("spandraft://beispiel/C:/temp/x.spandraft", ExampleRouteStatus.InvalidLink)]
+    internal void EverySourceHandsTheUriOnVerbatim(string uri, ExampleRouteStatus expected)
+    {
+        var request = LaunchRequest.OpenUri(uri);
+        Assert.Equal(request, LaunchRequest.FromArguments([uri]));
+        Assert.Equal(request, BrokerProtocol.DecodeRequest(BrokerProtocol.EncodeRequest("scope1", request), "scope1"));
+        Assert.Equal([request], MacActivationSource.ToRequests(new ProtocolActivatedEventArgs(new Uri(uri))));
+        Assert.Equal(expected, ExampleCatalog.Parse(request.Value).Status);
+    }
+
+    [Fact]
+    public void UriArgumentsThatAreNotOneParsableUriOnlyActivate()
+    {
+        Assert.Equal(LaunchRequest.Activate, LaunchRequest.FromArguments(["spandraft://beispiel/kragarm", "spandraft://beispiel/kragarm"]));
+        Assert.Equal(LaunchRequest.Activate, LaunchRequest.FromArguments(["spandraft://beispiel/kragarm", "--x"]));
+        Assert.Equal(LaunchRequest.Activate, LaunchRequest.FromArguments(["spandraft://beispiel:x/a"]));
     }
 
     private static async Task<BrokerStatus?> SendRawAsync(string endpoint, byte[] payload)
