@@ -338,6 +338,17 @@ try {
                 Remove-OwnedRegistryFake -Fake $fake
                 Write-Host "Registry conflict '$($variant.Key)' left unchanged by installation and uninstallation."
             }
+            # The residue of a removed package is no handler: the installer registers over it and removes it with its own registration.
+            $residue = New-OwnedRegistryFake -Hive CurrentUser -Write { param($root) $root.SetValue('URL Protocol', '', [Microsoft.Win32.RegistryValueKind]::String) }
+            Assert-RegistrySnapshot -Expected @(Get-PackageResidueSnapshot -Kind Protocol) -Actual $residue.Snapshot -Description 'the package residue fake'
+            Install-TestApplication -Setup $installer
+            $null = $script:ownedRegistryFakes.Remove($residue)
+            Assert-OwnedProtocol -Directory $installDirectory
+            if ((Get-Association -Kind Protocol -Name 'spandraft' -Property Command).Value -cne "`"$(Get-Executable $installDirectory)`" `"%1`"") {
+                throw 'spandraft:// does not resolve to the installation registered over the package residue.'
+            }
+            Uninstall-TestApplication -ExpectProtocolRemoved
+            Write-Host 'The residue of a removed package was replaced by the own registration and removed with it.'
         }
         'MachineHandler' {
             $writeMachineHandler = { param($root) Write-ProtocolTree -Root $root -Description 'URL:Machine handler' -Executable $foreignExecutable }

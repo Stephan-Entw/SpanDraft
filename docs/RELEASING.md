@@ -130,7 +130,10 @@ once before it writes anything:
 1. If `HKLM\Software\Classes\spandraft` exists in either registry view, nothing is
    written and the per-user registration is left unchanged, even if it is
    SpanDraft's own.
-2. If no per-user key exists, the registration is written.
+2. If no per-user key exists, the registration is written. The same applies when
+   the key holds only what Windows leaves after removing a package that declared
+   `spandraft://`: an empty `URL Protocol` value without other values or subkeys,
+   which resolves nothing.
 3. If the subtree is exactly the pattern for the target or the previous
    installation directory (an update, also with a changed directory), it is
    rewritten for the target directory.
@@ -163,7 +166,8 @@ without uninstalling and reinstalls the same build. `PathChange` reinstalls to
 another directory and checks that the registration follows it; Inno Setup keeps
 the previous directory, which the test reports before removing its own copy.
 `RegistryConflicts` checks six changed registrations against installation and
-uninstallation, `MachineHandler` the precedence of a machine handler, and
+uninstallation and that the residue of a removed package is replaced by the own
+registration, `MachineHandler` the precedence of a machine handler, and
 `UriHandover` that the shell hands encoded, dot-segment, query, fragment and
 case variants to SpanDraft as the single unchanged argument. The app icon identifies SpanDraft itself and is generated
 from the SVG masters in `Assets/AppIcon/Source` by `scripts/update-app-icons.cs`.
@@ -320,7 +324,9 @@ and from the package install location, opens an example through the `spandraft:/
 shell handler in a cold and a warm start, checks that the URI arrives as the single
 unchanged argument, handles an invalid link without opening a workspace and
 uninstalls its own test installation, after which `spandraft://` no longer
-resolves. It uses the Windows PowerShell Appx module through PowerShell 7
+resolves. Windows leaves an empty `HKCU\Software\Classes\spandraft` key with only
+`URL Protocol` and an empty `.spandraft\OpenWithProgids` key behind; the smoke test
+removes exactly that residue of its own removal and fails on any other state. It uses the Windows PowerShell Appx module through PowerShell 7
 compatibility. It identifies windows only by process, handle, owner and title;
 message texts and other UI content are manual checks.
 

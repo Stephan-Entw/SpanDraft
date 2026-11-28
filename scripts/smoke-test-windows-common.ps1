@@ -100,6 +100,7 @@ $script:UrlUserChoiceKey = 'Software\Microsoft\Windows\Shell\Associations\UrlAss
 # no such codes; only values recorded by the native probe in docs/RELEASING.md belong here. Every other code is a query error.
 $script:AbsentAssociationResults = @(
     -2147023741 # 0x80070483 HRESULT_FROM_WIN32(ERROR_NO_ASSOCIATION)
+    -2147024894 # 0x80070002 HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND): the AppId of a classic handler, and spandraft:// after a package removal left only its residue
 )
 
 function Wait-Until {
@@ -351,5 +352,33 @@ function Get-OwnedProtocolSnapshot {
         "$prefix|$key\shell\open"
         "$prefix|$key\shell\open\command"
         "$prefix|$key\shell\open\command||String|`"$executable`" `"%1`""
+    }
+}
+
+# What Windows leaves for the current user after removing a package that declared spandraft:// and .spandraft (native probe in
+# docs/RELEASING.md): no command and no AppId, so nothing resolves. The installer treats the protocol residue as absent.
+function Get-PackageResidueSnapshot {
+    param([Parameter(Mandatory)] [ValidateSet('Protocol', 'Extension')] [string] $Kind)
+    foreach ($view in @('Registry32', 'Registry64')) {
+        $prefix = "CurrentUser/$view"
+        if ($Kind -eq 'Protocol') { "$prefix|$script:ProtocolKey"; "$prefix|$script:ProtocolKey|URL Protocol|String|" }
+        else { "$prefix|Software\Classes\.spandraft"; "$prefix|Software\Classes\.spandraft\OpenWithProgids" }
+    }
+}
+
+# Removes the residue of a package removal the calling test performed itself, and only while it is exactly that residue.
+function Remove-PackageResidue {
+    param([switch] $Cleanup)
+    foreach ($entry in @(@{ Kind = 'Protocol'; Path = $script:ProtocolKey }, @{ Kind = 'Extension'; Path = 'Software\Classes\.spandraft' })) {
+        $actual = @(Get-RegistrySnapshot -Hive CurrentUser -Path $entry.Path)
+        if ($actual.Count -eq 0) { continue }
+        if (($actual -join "`n") -cne (@(Get-PackageResidueSnapshot -Kind $entry.Kind) -join "`n")) {
+            $message = "Unexpected registration after the package removal at HKCU\$($entry.Path); it is left in place:`n$($actual -join "`n")"
+            if ($Cleanup) { Write-Warning $message; continue }
+            throw $message
+        }
+        $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey('CurrentUser', 'Registry64')
+        try { $base.DeleteSubKeyTree($entry.Path) } finally { $base.Dispose() }
+        Write-Host "Removed the residue Windows left at HKCU\$($entry.Path) after the package removal."
     }
 }
