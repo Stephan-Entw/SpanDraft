@@ -129,12 +129,25 @@ function Uninstall-TestApplication {
     $process = Start-Process -FilePath (Join-Path $Directory 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"" -PassThru -Wait
     if ($process.ExitCode -ne 0) { throw "Uninstallation failed (exit code $($process.ExitCode)); see $log." }
     $null = $script:installedDirectories.Remove($Directory)
-    # Inno's temporary uninstaller can finish removing files after its launcher exits.
-    $null = Wait-Until -Seconds 10 -Description 'installed files, shortcut and own registrations to be removed' {
-        $remaining = @(@((Get-Executable $Directory), (Join-Path $Directory 'spandraft-project.ico'), $startMenuShortcut) + $associationKeys |
-            Where-Object { Test-Path -LiteralPath $_ })
-        $remaining.Count -eq 0 -and (-not $ExpectProtocolRemoved -or @(Get-RegistrySnapshot -Hive CurrentUser -Path $ProtocolKey).Count -eq 0)
+    # Inno's temporary uninstaller can finish removing files after its launcher exits. The own registration counts as removed
+    # once the key was seen absent: Windows can write the empty residue back afterwards (Test-NoUserHandler).
+    $progress = @{ ProtocolGone = -not $ExpectProtocolRemoved; Remaining = @() }
+    try {
+        $null = Wait-Until -Seconds 20 -Description 'installed files, shortcut and own registrations to be removed' {
+            $progress.Remaining = @(@((Get-Executable $Directory), (Join-Path $Directory 'spandraft-project.ico'), $startMenuShortcut) + $associationKeys |
+                Where-Object { Test-Path -LiteralPath $_ })
+            if (-not $progress.ProtocolGone -and @(Get-ProtocolSnapshot).Count -eq 0) { $progress.ProtocolGone = $true }
+            $progress.Remaining.Count -eq 0 -and $progress.ProtocolGone
+        }
+    } catch {
+        throw "$($_.Exception.Message) Remaining: $(if ($progress.Remaining) { $progress.Remaining -join ', ' } else { 'none' }); own registration seen removed: $($progress.ProtocolGone); spandraft now: $(@(Get-ProtocolSnapshot) -join ' ; ')"
     }
+}
+
+# No per-user handler: the key is absent or holds only the empty residue Windows writes back (see Get-PackageResidueSnapshot).
+function Test-NoUserHandler {
+    $snapshot = @(Get-ProtocolSnapshot)
+    $snapshot.Count -eq 0 -or ($snapshot -join "`n") -ceq (@(Get-PackageResidueSnapshot -Kind Protocol) -join "`n")
 }
 
 function Assert-InstalledFiles {
@@ -274,10 +287,11 @@ $conflictVariants = [ordered]@{
 
 $uriHandoverCases = @(
     # Observed on Windows 11: the shell lowercases the scheme and passes everything after it unchanged.
-    @{ Uri = 'SpanDraft://Beispiel/kragarm'; Argument = 'spandraft://Beispiel/kragarm'; Opens = $true }
+    @{ Uri = 'SpanDraft://Beispiel/kragarm'; Argument = 'spandraft://Beispiel/kragarm'; Opens = 'ExampleCantilever' }
     @{ Uri = 'spandraft://beispiel/unbekannt'; Opens = $false }
     @{ Uri = 'spandraft://beispiel/%65infeldtraeger'; Opens = $false }
-    @{ Uri = 'spandraft://beispiel/./einfeldtraeger'; Opens = $false }
+    # Observed on Windows 11: the shell removes the dot segment, so the equivalent valid link arrives and opens the example.
+    @{ Uri = 'spandraft://beispiel/./einfeldtraeger'; Argument = 'spandraft://beispiel/einfeldtraeger'; Opens = 'ExampleSimplySupportedBeam' }
     @{ Uri = 'spandraft://beispiel/einfeldtraeger/'; Opens = $false }
     @{ Uri = 'spandraft://beispiel/einfeldtraeger?x=1'; Opens = $false }
     @{ Uri = 'spandraft://beispiel/einfeldtraeger#top'; Opens = $false }
@@ -303,11 +317,8 @@ try {
         'Update' {
             Install-TestApplication -Setup $previousInstaller
             # Windows can write the empty residue back on the association change of this installation; it is no handler.
-            $previousState = @(Get-ProtocolSnapshot)
-            if ($previousState.Count -ne 0 -and ($previousState -join "`n") -cne (@(Get-PackageResidueSnapshot -Kind Protocol) -join "`n")) {
-                throw 'The previous installer already registers spandraft://; it cannot prove the update path.'
-            }
-            if ($previousState.Count -ne 0) { Write-Host 'Observation: Windows wrote the empty spandraft residue during the previous installation.' }
+            if (-not (Test-NoUserHandler)) { throw 'The previous installer already registers spandraft://; it cannot prove the update path.' }
+            if (@(Get-ProtocolSnapshot).Count -ne 0) { Write-Host 'Observation: Windows wrote the empty spandraft residue during the previous installation.' }
             Install-TestApplication -Setup $installer
             Assert-InstalledFiles -Directory $installDirectory
             Assert-FileAssociation -Directory $installDirectory
@@ -364,10 +375,10 @@ try {
                 throw 'The test machine handler does not resolve; the scenario cannot prove precedence.'
             }
             Install-TestApplication -Setup $installer
-            if (@(Get-ProtocolSnapshot).Count -ne 0) { throw 'The installer created a per-user registration although a machine handler exists.' }
+            if (-not (Test-NoUserHandler)) { throw 'The installer created a per-user registration although a machine handler exists.' }
             Assert-RegistrySnapshot -Expected $machine.Snapshot -Actual @(Get-RegistrySnapshot -Hive LocalMachine -Path $ProtocolKey) -Description 'the machine handler'
             Uninstall-TestApplication
-            if (@(Get-ProtocolSnapshot).Count -ne 0) { throw 'A per-user registration appeared during uninstallation.' }
+            if (-not (Test-NoUserHandler)) { throw 'A per-user registration appeared during uninstallation.' }
             Remove-OwnedRegistryFake -Fake $machine
 
             Install-TestApplication -Setup $installer
@@ -389,7 +400,7 @@ try {
                 $outcome = @(try {
                     $primary = Start-UriPrimary -Uri $case.Uri -Argument $argument -Executable (Get-Executable $installDirectory)
                     $script:application = $primary.Process
-                    if ($case.Opens) { $null = Wait-ExampleWindow -Primary $primary -Titles $exampleTitles }
+                    if ($case.Opens) { $null = Wait-ExampleWindow -Primary $primary -Titles @(Get-ExampleTitles -RepoRoot $repoRoot -ResourceName $case.Opens) }
                     else { Close-RequestMessage -Primary $primary -StartTitle $startTitle }
                     Close-ProcessGracefully -Process $primary.Process
                     'passed'
