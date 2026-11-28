@@ -288,9 +288,14 @@ passes one quoted `.spandraft` path to the existing desktop startup code, and it
 declaration (`Name="spandraft"`, `Parameters="&quot;%1&quot;"`) passes the full
 `spandraft://` URI the same way. The package validator accepts exactly these two
 extensions, each with only its `Category`, so no additional attribute can change
-the activation target. Windows controls the user's default app choice. There are no MSIX-specific registry writes
-or application/persistence branches. Package-specific AppData virtualization is
-accepted; sharing or migrating data with Inno installations is not supported.
+the activation target. Windows controls the user's default app choice. There are no MSIX-specific registry writes.
+The packaged app keeps all local data in its package-private area, which
+`LocalDataArea` determines explicitly from the package identity and the redirection
+target Windows reports for the packaged LocalAppData
+(`%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalCache\Local\SpanDraft`), so it
+never reads or changes the data of an installer, portable or development build in
+`%LOCALAPPDATA%\SpanDraft`, whichever edition was installed or started first. Data is
+not migrated between the two areas.
 
 ### Separate local test signing and smoke tests
 

@@ -1463,7 +1463,7 @@ Eine portable/dev Version schreibt sich nicht ungefragt selbst nach HKCU.
 
 Unabhängig von der OS-Registrierung bleibt `OpenUri` intern vollständig testbar und verwendet denselben `ActivationDispatcher`.
 
-Sind mehrere installierte SpanDraft-Distributionen auf demselben Windows-System registriert, entscheidet Windows anhand seiner aktuellen Datei-/Protokollzuordnung, welche Distribution eine `.spandraft`-Datei oder `spandraft://`-URI erhält. Getrennte tatsächlich verwendete App-Datenbereiche bleiben durch ihre jeweilige `DataScopeId` und Primary vollständig isoliert. DEV-85 führt keine Weiterleitung zwischen Store-, Installer- oder anderen getrennten Installationen ein und entscheidet nicht, welche davon der Betriebssystem-Handler ist.
+Sind mehrere installierte SpanDraft-Distributionen auf demselben Windows-System registriert, entscheidet Windows anhand seiner aktuellen Datei-/Protokollzuordnung, welche Distribution eine `.spandraft`-Datei oder `spandraft://`-URI erhält. Store-/MSIX- und klassische Version verwenden getrennte Datenbereiche (§66) und bleiben durch ihre jeweilige `DataScopeId` und Primary vollständig isoliert. DEV-85 führt keine Weiterleitung zwischen Store-, Installer- oder anderen getrennten Installationen ein und entscheidet nicht, welche davon der Betriebssystem-Handler ist.
 
 Für DEV-64 folgt daraus: Eine SpanDraft-Meldungsbox kann nur Fehler behandeln, nachdem eine `spandraft://`-Aktivierung die Anwendung tatsächlich erreicht hat. Ist für die aktuelle Umgebung kein Protocol-Handler registriert, muss die Website/Hilfe diesen Fall selbst verständlich behandeln; die konkrete UX dafür gehört zu DEV-64, nicht zu DEV-85.
 
@@ -1513,7 +1513,9 @@ Eigenschaften:
 
 Die erstmalige Initialisierung der Instance-Metadaten erfolgt unter dieser exklusiven Election. Damit können zwei gleichzeitig gestartete erste Prozesse nicht unabhängig unterschiedliche Metadaten für denselben Datenbereich anlegen.
 
-Die konkrete Implementierung muss sicherstellen, dass Store-/MSIX- und andere Distributionsformen nur dann dieselbe Primary teilen, wenn sie tatsächlich denselben Datenbereich verwenden.
+Den Datenbereich bestimmt ausschließlich `LocalDataArea`; Election-Lock, Instance-Metadaten, Settings, Recovery, Libraries und Recents verwenden ihn ohne eigene Pfadermittlung. Ein Prozess mit Paketidentität (`GetCurrentPackageFamilyName`) verwendet explizit seinen paketprivaten Bereich `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalCache\Local\SpanDraft`: Windows nennt ihn als Umleitungsziel von `SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_RETURN_FILTER_REDIRECTION_TARGET)`, und `LocalDataArea` verwendet ihn nur, wenn er genau diesem Bereich entspricht. Alle anderen Windows-Prozesse (Installer, Portable, Dev) sowie macOS den bisherigen lokalen Anwendungsdatenordner `SpanDraft`. Die Trennung hängt damit nicht von der AppData-Virtualisierung ab, die bereits vorhandene echte Dateien liest und verändert. Lässt sich die Paketidentität oder das Umleitungsziel nicht sicher bestimmen, startet die paketierte Version mit Fehlermeldung und weicht nicht auf den gemeinsamen Ordner aus.
+
+Bis zu dieser Korrektur nutzte eine Store-Version, die nach einer bereits gestarteten klassischen Version zum ersten Mal lief, deren Datenbereich mit. Diese Daten werden nicht migriert: Vorhandene paketprivate Daten werden unverändert weiterverwendet, fehlen sie, startet die Store-Version mit Standardwerten, und die Daten der klassischen Version bleiben unberührt.
 
 ---
 
@@ -1557,7 +1559,7 @@ Ein Secondary darf als ausdrücklich begrenzte Ausnahme zur allgemeinen Datenzug
 - Recovery,
 - Projektzustände.
 
-Bei getrennten tatsächlich verwendeten MSIX-/Desktop-Datenbereichen entstehen dadurch automatisch unterschiedliche DataScopeIds.
+Da MSIX- und Desktop-Version getrennte Datenbereiche verwenden (§66), entstehen dadurch automatisch unterschiedliche DataScopeIds.
 
 ---
 

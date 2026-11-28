@@ -67,3 +67,9 @@ Sehr kleine Nichtnullwerte bleiben sichtbar, bei automatischer technischer Schre
 ## Wiederherstellung nach einem Absturz
 
 Nach einem unerwarteten Abbruch kann SpanDraft einen lokalen, ungespeicherten Bearbeitungsstand zur Wiederherstellung anbieten. Die ursprüngliche Projektdatei wird dabei nicht automatisch überschrieben. Prüfen Sie den wiederhergestellten Stand und speichern Sie ihn anschließend bewusst.
+
+## Store-Version und klassische Version
+
+Die Version aus dem Microsoft Store und die mit dem Installationsprogramm oder als portable Version installierte klassische Version verwenden getrennte lokale Daten: Einstellungen, Bibliotheken, zuletzt geöffnete Projekte und Wiederherstellungen gehören jeweils nur zu einer Version. Daten werden nicht zwischen den Versionen übernommen.
+
+Haben Sie früher beide Versionen auf demselben Konto verwendet, können Ihre bisherigen Einstellungen, Bibliotheken und ungespeicherten Wiederherstellungen bei der klassischen Version liegen. Starten Sie dann die klassische oder portable Version: Sie zeigt diese Daten weiterhin an und bietet die Wiederherstellung an. Speichern Sie wiederhergestellte Projekte als Datei; Projektdateien lassen sich in jeder Version öffnen.
