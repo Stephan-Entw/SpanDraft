@@ -73,3 +73,9 @@ Very small nonzero values remain visible. With automatic engineering notation, t
 After an unexpected shutdown, SpanDraft may offer to restore a local unsaved editing state.
 
 The original project file is not overwritten automatically. Review the restored state and then save it deliberately.
+
+## Store edition and classic edition
+
+The edition from the Microsoft Store and the classic edition installed with the setup program or used as a portable version keep separate local data: settings, libraries, recent projects and recovery states each belong to one edition only. Data is not transferred between the editions.
+
+If you used both editions on the same account before, your previous settings, libraries and unsaved recovery states may be stored with the classic edition. In that case, start the classic or portable edition: it still shows this data and offers the recovery. Save recovered projects as files; project files open in either edition.
