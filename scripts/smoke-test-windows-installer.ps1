@@ -383,15 +383,25 @@ try {
         'UriHandover' {
             Install-TestApplication -Setup $installer
             Assert-OwnedProtocol -Directory $installDirectory
-            foreach ($case in $uriHandoverCases) {
+            # Every case runs even after a failure, so one run reports what the shell hands over for all of them.
+            $results = foreach ($case in $uriHandoverCases) {
                 $argument = if ($case.Argument) { $case.Argument } else { $case.Uri }
-                $primary = Start-UriPrimary -Uri $case.Uri -Argument $argument -Executable (Get-Executable $installDirectory)
-                $script:application = $primary.Process
-                if ($case.Opens) { $null = Wait-ExampleWindow -Primary $primary -Titles $exampleTitles }
-                else { Close-RequestMessage -Primary $primary -StartTitle $startTitle }
-                Close-ProcessGracefully -Process $primary.Process
-                Write-Host "Handed over unchanged: $($case.Uri)"
+                $outcome = @(try {
+                    $primary = Start-UriPrimary -Uri $case.Uri -Argument $argument -Executable (Get-Executable $installDirectory)
+                    $script:application = $primary.Process
+                    if ($case.Opens) { $null = Wait-ExampleWindow -Primary $primary -Titles $exampleTitles }
+                    else { Close-RequestMessage -Primary $primary -StartTitle $startTitle }
+                    Close-ProcessGracefully -Process $primary.Process
+                    'passed'
+                } catch {
+                    $message = $_.Exception.Message
+                    foreach ($process in @(Get-SpanDraftProcesses)) { Stop-ProcessForCleanup -Process $process }
+                    "FAILED: $message"
+                })[-1]
+                '{0,-45} {1}' -f $case.Uri, $outcome
             }
+            $results | ForEach-Object { Write-Host $_ }
+            if (@($results | Where-Object { $_ -match ' FAILED: ' }).Count -ne 0) { throw 'At least one URI hand-over case failed; see the table above.' }
             Uninstall-TestApplication -ExpectProtocolRemoved
         }
     }
