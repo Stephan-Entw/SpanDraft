@@ -169,7 +169,10 @@ the previous directory, which the test reports before removing its own copy.
 uninstallation and that the residue of a removed package is replaced by the own
 registration, `MachineHandler` the precedence of a machine handler, and
 `UriHandover` that the shell hands encoded, dot-segment, query, fragment and
-case variants to SpanDraft as the single unchanged argument. The app icon identifies SpanDraft itself and is generated
+case variants to SpanDraft as the single argument, unchanged except that Windows 11
+lowercases the scheme. Windows can also write the empty `URL Protocol` residue
+back a few seconds after a launched handler was removed or associations changed;
+it resolves nothing, and the installer treats it as absent. The app icon identifies SpanDraft itself and is generated
 from the SVG masters in `Assets/AppIcon/Source` by `scripts/update-app-icons.cs`.
 
 The app icon generator and its `--check` mode run separately from `./scripts/agent verify`.
