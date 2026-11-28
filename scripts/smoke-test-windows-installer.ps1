@@ -118,8 +118,9 @@ function Install-TestApplication {
     $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/LOG=`"$log`"")
     if ($Directory -ne $installDirectory) { $arguments += "/DIR=`"$Directory`"" }
     if (-not $script:installedDirectories.Contains($Directory)) { $script:installedDirectories.Add($Directory) }
-    $setup = Start-Process -FilePath $Setup.FullName -ArgumentList $arguments -PassThru -Wait
-    if ($setup.ExitCode -ne 0) { throw "Installation failed (exit code $($setup.ExitCode)); see $log." }
+    # Not $setup: PowerShell names are case-insensitive, so that would assign to the typed parameter $Setup.
+    $run = Start-Process -FilePath $Setup.FullName -ArgumentList $arguments -PassThru -Wait
+    if ($run.ExitCode -ne 0) { throw "Installation failed (exit code $($run.ExitCode)); see $log." }
 }
 
 function Uninstall-TestApplication {
