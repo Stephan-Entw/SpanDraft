@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Contracts that need real OS semantics without Avalonia: processes, IPC transport, election locks,
+       the productive local data area and native file-system behavior (docs/TESTING.md). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/SpanDraft.Desktop/SpanDraft.Desktop.csproj" />
+    <!-- Built and copied next to the tests; ActivationProcessTests start it as separate OS processes. -->
+    <ProjectReference Include="../SpanDraft.Activation.ProcessHost/SpanDraft.Activation.ProcessHost.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Support/ProjectTestSupport.cs" Link="Support/ProjectTestSupport.cs" />
+    <Compile Include="../Support/SharedServicesTestSupport.cs" Link="Support/SharedServicesTestSupport.cs" />
+    <Compile Include="../Support/TestRecoveryStorage.cs" Link="Support/TestRecoveryStorage.cs" />
+  </ItemGroup>
+</Project>
