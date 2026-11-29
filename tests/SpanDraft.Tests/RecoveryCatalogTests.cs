@@ -54,6 +54,44 @@ public sealed class RecoveryCatalogTests
         Assert.Equal(RecoveryCatalogState.Loaded, f.Catalog.State); Assert.False(f.Catalog.HasUndecided); Assert.Empty(f.Catalog.Candidates);
     }
 
+    // Replaces a JSON string value by text that cannot be decoded: a byte that is not UTF-8, or a lone surrogate.
+    private static byte[] Unreadable(byte[] json, string value, string defect)
+    {
+        var literal = Encoding.UTF8.GetBytes("\"" + value + "\"");
+        int start = json.AsSpan().IndexOf(literal);
+        Assert.True(start >= 0, value);
+        if (defect == "surrogate")
+            return [.. json[..start], .. Encoding.UTF8.GetBytes("\"\\uD800\""), .. json[(start + literal.Length)..]];
+        var damaged = json.ToArray();
+        damaged[start + 1] = 0xFC;
+        return damaged;
+    }
+
+    [Theory]
+    [InlineData("byte")]
+    [InlineData("surrogate")]
+    public async Task ASlotWithUnreadableTextIsDamagedAndTheRestIsStillOffered(string defect)
+    {
+        var f = new Fixture(); var good = f.Project("a.spandraft"); var bad = f.Project(null);
+        f.Storage.Put(bad, Unreadable(f.Storage.Data[bad], ProjectFileCodec.Format, defect));
+        await f.Load();
+        Assert.True(f.Of(bad).IsDamaged); Assert.False(f.Of(good).IsDamaged); Assert.Equal(2, f.Catalog.Undecided.Count);
+    }
+
+    [Theory]
+    [InlineData("byte")]
+    [InlineData("surrogate")]
+    public async Task AnOriginalWithUnreadableTextNeverMakesItsRecoveryRedundant(string defect)
+    {
+        // Intact, this original would equal the recovery and remove it.
+        var f = new Fixture(); var slot = f.Project("a.spandraft");
+        f.Files.Data[TestPath("a.spandraft")] = Unreadable(ProjectFileCodec.Serialize(State(2)), ProjectFileCodec.Format, defect);
+        await f.Load();
+        Assert.False(f.Of(slot).IsDamaged); Assert.Equal(RecoveryCandidateState.Orphaned, f.Of(slot).State);
+        Assert.True(f.Storage.Data.ContainsKey(slot));
+        Assert.Equal(ProjectPathState.RecoveryPending, f.Registry.StateOf(f.Identity("a.spandraft")));
+    }
+
     [Theory]
     [InlineData("{")]
     [InlineData("null")]

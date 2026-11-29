@@ -1,5 +1,7 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using SpanDraft.Core.Sections;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.State;
@@ -340,5 +342,96 @@ public sealed class ProjectRecoveryTests
         await WaitFor(flush);
         Assert.Equal(TestPath("flushed.spandraft"), (await recovery.ReadAsync())!.OriginalFilePath);
         delay.ReleaseAll(); await WaitFor(recovery.DrainAsync());
+    }
+
+    // One state per section type, so that every branch of the section converter reads damaged text.
+    private static IEnumerable<ProjectState> StatePerSectionType()
+    {
+        var document = State().Document;
+        for (int kind = 0; kind <= 8; kind++)
+        {
+            ISectionDefinition section = kind == 8 ? State(4).Document.Segments[0].Section : SectionTestShapes.Shape(kind);
+            var first = document.Segments[0];
+            var segment = new EditorSegment(first.Material, section, section.Axes[0].AxisDesignation) { Length = first.Length };
+            yield return State() with
+            {
+                Document = new EditorDocument([segment], document.Supports, document.Loads, document.NamingState, document.DistributedLoads)
+            };
+        }
+    }
+
+    private static (byte[] Bytes, Action<byte[]> Decode) TextDocument(string kind, ProjectState state, string title)
+    {
+        var segment = state.Document.Segments[0];
+        var further = new SetupSegmentDraft(M(1), segment.Material, segment.Section, segment.BendingAxis, "Further");
+        return kind switch
+        {
+            "project file" => (ProjectFileCodec.Serialize(state), b => ProjectFileCodec.Deserialize(b)),
+            "project slot" => (ProjectRecovery.Encode(new(state, TestPath("text.spandraft"), Now)), b => ProjectRecovery.Decode(b)),
+            _ => (ProjectSetupRecovery.Encode(new(new ProjectSetupDraft(M(1), segment.Material, segment.Section, segment.BendingAxis,
+                "Name", title, FurtherSegments: [further]), Now)), b => ProjectSetupRecovery.Decode(b))
+        };
+    }
+
+    private static List<(int Start, int Length)> StringLiterals(byte[] json)
+    {
+        var literals = new List<(int, int)>();
+        var reader = new Utf8JsonReader(json);
+        while (reader.Read())
+            if (reader.TokenType is JsonTokenType.PropertyName or JsonTokenType.String)
+                literals.Add(((int)reader.TokenStartIndex, reader.ValueSpan.Length + 2));
+        return literals;
+    }
+
+    [Theory]
+    [InlineData("project file")]
+    [InlineData("project slot")]
+    [InlineData("setup slot")]
+    public void UnreadableTextInAnyStringIsAtMostAFormatError(string kind)
+    {
+        foreach (var state in StatePerSectionType())
+        {
+            var (bytes, decode) = TextDocument(kind, state, "Title");
+            decode(bytes);
+            var literals = StringLiterals(bytes);
+            Assert.NotEmpty(literals);
+            foreach (var (start, length) in literals)
+            {
+                List<byte[]> damaged =
+                [
+                    [.. bytes[..start], .. "\"\\uD800\""u8.ToArray(), .. bytes[(start + length)..]],
+                    [.. bytes[..start], .. "\"\\uDC00\""u8.ToArray(), .. bytes[(start + length)..]]
+                ];
+                if (length > 2)
+                {
+                    var invalid = bytes.ToArray();
+                    invalid[start + 1] = 0xFC;
+                    damaged.Add(invalid);
+                }
+                foreach (var input in damaged)
+                {
+                    var error = Record.Exception(() => decode(input));
+                    Assert.True(error is null or ProjectFormatException,
+                        $"{error?.GetType().Name} for {Encoding.UTF8.GetString(bytes, start, length)}: {error?.Message}");
+                }
+            }
+        }
+    }
+
+    // Compatibility: what was accepted before stays accepted.
+    [Theory]
+    [InlineData("project file")]
+    [InlineData("project slot")]
+    [InlineData("setup slot")]
+    public void ValidUnicodeAndTextThatIsNeverReadStayAccepted(string kind)
+    {
+        const string title = "Träger 😀";
+        var state = State() with { Info = new(title, null, null, null) };
+        var (bytes, decode) = TextDocument(kind, state, title);
+        decode(bytes);
+        int body = Array.IndexOf(bytes, (byte)'{') + 1;
+        // Raw non-ASCII text, and bytes that are not UTF-8 in the value of a property nobody reads.
+        decode([.. bytes[..body], .. Encoding.UTF8.GetBytes($"\"unread\":\"{title}\","), .. bytes[body..]]);
+        decode([.. bytes[..body], .. "\"unread\":\""u8.ToArray(), 0xFC, .. "\","u8.ToArray(), .. bytes[body..]]);
     }
 }

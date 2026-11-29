@@ -1,8 +1,12 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using SpanDraft.Analysis;
+using SpanDraft.Core.Sections;
+using SpanDraft.Core.Units;
 using SpanDraft.Desktop;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.Presentation;
@@ -304,6 +308,196 @@ public sealed class RecoveryCenterWorkspaceTests
             }
             finally { host.Recovery.Changed -= OnChanged; }
         }
+    }
+
+    // A project that reads back correctly and then fails the analysis with its own data.
+    private static ProjectState Unanalyzable()
+    {
+        var state = State(4);
+        var section = new CustomSection(Area.FromSquareMeters(0.01), SecondMomentOfArea.FromMetersToTheFourth(1e-5),
+            SectionModulus.FromCubicMeters(1e-320));
+        var first = state.Document.Segments[0];
+        var segment = new EditorSegment(first.Material, section, first.BendingAxis) { Length = first.Length };
+        var document = state.Document;
+        return state with
+        {
+            Document = new EditorDocument([segment], document.Supports, document.Loads, document.NamingState, document.DistributedLoads)
+        };
+    }
+
+    private static (RecoverySlot Slot, byte[] Bytes) SeedState(TestRecoveryStorage storage, ProjectState state, string originalPath)
+    {
+        var slot = RecoverySlot.Project(RecoveryId.New());
+        var bytes = ProjectRecovery.Encode(new(state, originalPath, Now));
+        storage.Put(slot, bytes);
+        return (slot, bytes);
+    }
+
+    // Starts a restore that is expected to stop at its error dialog; nothing here waits without a bound.
+    private static Task<bool> BeginRestore(Func<Task<bool>> restore)
+    {
+        Task<bool> pending = null!;
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
+        try { pending = restore(); }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); }
+        Flush(); Flush();
+        return pending;
+    }
+
+    private static void ConfirmError(WorkspaceWindowHandle owner)
+    {
+        var dialog = Assert.Single(owner.Window.OwnedWindows);
+        dialog.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, Strings.OK))
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Flush(); Flush();
+    }
+
+    private static RecoveryCandidate CandidateFor(DesktopApplicationHost host, string path) =>
+        host.Recovery.Candidates.Single(c => c.OriginalFilePath == path);
+
+    private static void AssertStillOffered(DesktopApplicationHost host, TestRecoveryStorage storage,
+        (RecoverySlot Slot, byte[] Bytes) seeded, string path)
+    {
+        Assert.Equal(seeded.Bytes, storage.Data[seeded.Slot]);
+        Assert.Equal(RecoveryCandidateState.Orphaned, CandidateFor(host, path).State);
+        Assert.Equal(ProjectPathState.RecoveryPending, host.ProjectPaths.StateOf(Identities.Resolve(path)));
+    }
+
+    private static void AssertDiscards(DesktopApplicationHost host, TestRecoveryStorage storage, RecoveryCenterViewModel center,
+        RecoverySlot slot, string path)
+    {
+        Assert.True(Run(() => center.DiscardAsync(CandidateFor(host, path).CandidateId)));
+        Flush();
+        Assert.False(storage.Data.ContainsKey(slot));
+        Assert.Equal(ProjectPathState.Free, host.ProjectPaths.StateOf(Identities.Resolve(path)));
+    }
+
+    [Fact]
+    public void AFailedRestoreIntoANewWorkspaceIsRolledBackCompletely()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var storage = new TestRecoveryStorage();
+        string goodPath = TestPath("rollback-a.spandraft"), badPath = TestPath("rollback-b.spandraft");
+        SeedState(storage, State(1), goodPath);
+        var bad = SeedState(storage, State(2), badPath);
+        SeedState(storage, State(3), TestPath("rollback-c.spandraft"));
+        var host = Host(new Files(), storage);
+        bool armed = false;
+        int handlesAtFailure = 0;
+        host.AnalyzeProject = model =>
+        {
+            if (!armed) return BeamAnalysis.Analyze(model);
+            handlesAtFailure = host.Workspaces.Handles.Count;
+            throw new ArgumentOutOfRangeException(nameof(model), "Injected analysis failure.");
+        };
+        var source = Start(host);
+        ShowCenter(source);
+        var center = Center(source);
+        Assert.True(Run(() => center.RestoreAsync(CandidateFor(host, goodPath).CandidateId)));
+        Flush();
+        var project = Assert.Single(host.Workspaces.Handles, h => h != source);
+        var session = project.Model!.Session!;
+        var revision = session.CurrentRevision;
+        var editor = project.Model.Editor;
+        var handles = host.Workspaces.Handles.ToArray();
+
+        armed = true;
+        var restoring = BeginRestore(() => center.RestoreAsync(CandidateFor(host, badPath).CandidateId));
+        Assert.False(restoring.IsFaulted, restoring.Exception?.GetBaseException().ToString());
+        ConfirmError(source);
+        Assert.True(restoring.IsCompletedSuccessfully);
+        Assert.False(restoring.Result);
+
+        // A workspace was made for the restore and is gone again.
+        Assert.Equal(handles.Length + 1, handlesAtFailure);
+        Assert.Equal(handles, host.Workspaces.Handles);
+        AssertStillOffered(host, storage, bad, badPath);
+        Assert.Same(session, project.Model.Session);
+        Assert.Equal(revision, session.CurrentRevision);
+        Assert.True(session.IsDirty);
+        Assert.Same(editor, project.Model.Editor);
+        Assert.Equal(MainViewMode.Editor, project.Model.Mode);
+        Assert.Equal(Identities.Resolve(goodPath), host.ProjectPaths.IdentityOwnedBy(project.WindowId));
+
+        armed = false;
+        AssertDiscards(host, storage, center, bad.Slot, badPath);
+    }
+
+    [Fact]
+    public void AFailedRestoreOfTheLastCandidateLeavesTheRecoveryCenterWindowUsable()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var storage = new TestRecoveryStorage();
+        string path = TestPath("unanalyzable.spandraft");
+        var state = Unanalyzable();
+        Assert.Throws<ArgumentOutOfRangeException>(() => BeamAnalysis.Analyze(state.Document.ToBeamModel()));
+        var seeded = SeedState(storage, state, path);
+        var host = Host(new Files(), storage);
+        var window = Start(host);
+        ShowCenter(window);
+        var center = Center(window);
+
+        var restoring = BeginRestore(() => center.RestoreAsync(CandidateFor(host, path).CandidateId));
+        Assert.False(restoring.IsFaulted, restoring.Exception?.GetBaseException().ToString());
+        ConfirmError(window);
+        Assert.True(restoring.IsCompletedSuccessfully);
+        Assert.False(restoring.Result);
+
+        Assert.Same(window, Assert.Single(host.Workspaces.Handles));
+        var model = window.Model!;
+        Assert.Equal(MainViewMode.Start, model.Mode);
+        Assert.False(model.IsWorkspaceBusy);
+        Assert.True(model.CanNewProject);
+        Assert.True(model.CanOpenProject);
+        Assert.True(model.NewCommand.CanExecute(null));
+        Assert.True(model.OpenCommand.CanExecute(null));
+        Assert.True(model.ShowRecoveryCommand.CanExecute(null));
+        Assert.Equal(1, host.Workspaces.StartSlotCount);
+        Assert.Null(model.Session);
+        AssertStillOffered(host, storage, seeded, path);
+        Assert.Null(host.ProjectPaths.IdentityOwnedBy(window.WindowId));
+
+        ShowCenter(window);
+        var reopened = Center(window);
+        Assert.NotSame(center, reopened);
+        Assert.Equal(path, Assert.Single(reopened.Items).Candidate.OriginalFilePath);
+        AssertDiscards(host, storage, reopened, seeded.Slot, path);
+        Assert.True(Run(() => model.NewAsync()));
+    }
+
+    [Fact]
+    public void RestoreAllContinuesPastACandidateThatCannotBeAnalyzed()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var storage = new TestRecoveryStorage();
+        string first = TestPath("all-a.spandraft"), second = TestPath("all-b.spandraft"), third = TestPath("all-c.spandraft");
+        SeedState(storage, State(1), first);
+        var bad = SeedState(storage, Unanalyzable(), second);
+        SeedState(storage, State(3), third);
+        var host = Host(new Files(), storage);
+        var source = Start(host);
+        ShowCenter(source);
+        var center = Center(source);
+        Assert.Equal(new[] { first, second, third }, center.Items.Select(i => i.Candidate.OriginalFilePath));
+
+        DesktopControlEnvironment.RunOnDispatcher(() =>
+        {
+            Assert.True(center.RestoreAllCommand.CanExecute(null));
+            center.RestoreAllCommand.Execute(null);
+            return Task.CompletedTask;
+        });
+        Flush(); Flush();
+        ConfirmError(source);
+        Assert.False(center.IsBusy);
+
+        Assert.Equal(3, host.Workspaces.Handles.Count);
+        Assert.Equal(new[] { first, third }.Order(),
+            host.Workspaces.Handles.Where(h => h != source).Select(h => h.Model!.Session!.RecoveryOriginPath ?? h.Model.Session.FilePath!).Order());
+        Assert.Equal(MainViewMode.RecoveryCenter, source.Model!.Mode);
+        AssertStillOffered(host, storage, bad, second);
+        Assert.Equal(second, Assert.Single(center.Items).Candidate.OriginalFilePath);
+        AssertDiscards(host, storage, center, bad.Slot, second);
     }
 
     [Fact]
