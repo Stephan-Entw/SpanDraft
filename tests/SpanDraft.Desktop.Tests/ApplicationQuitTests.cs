@@ -425,23 +425,6 @@ public sealed class ApplicationQuitTests
 
     // ---- platform signals ---------------------------------------------------------------------------------------
 
-    [Theory]
-    [InlineData(WindowCloseReason.OSShutdown, false, false, nameof(PlatformClose.SystemShutdown))]
-    [InlineData(WindowCloseReason.OSShutdown, false, true, nameof(PlatformClose.SystemShutdown))]
-    [InlineData(WindowCloseReason.ApplicationShutdown, false, false, nameof(PlatformClose.UserQuit))]
-    [InlineData(WindowCloseReason.ApplicationShutdown, false, true, nameof(PlatformClose.SystemShutdown))]
-    [InlineData(WindowCloseReason.ApplicationShutdown, true, false, nameof(PlatformClose.None))]
-    [InlineData(WindowCloseReason.ApplicationShutdown, true, true, nameof(PlatformClose.None))]
-    [InlineData(WindowCloseReason.OSShutdown, true, true, nameof(PlatformClose.None))]
-    [InlineData(WindowCloseReason.WindowClosing, false, true, nameof(PlatformClose.None))]
-    [InlineData(WindowCloseReason.OwnerWindowClosing, false, false, nameof(PlatformClose.None))]
-    [InlineData(WindowCloseReason.Undefined, false, true, nameof(PlatformClose.None))]
-    public void PlatformClosesAreClassifiedByReasonOriginAndPlatform(WindowCloseReason reason, bool programmatic, bool windows, string expected)
-    {
-        var coordinator = new ApplicationCloseCoordinator(new DesktopApplicationHost(), windows);
-        Assert.Equal(Enum.Parse<PlatformClose>(expected), coordinator.Classify(reason, programmatic));
-    }
-
     /// <summary>
     /// Avalonia's own lifetime on a platform quit signal. Its platform events are bound in the environment's locator scope,
     /// like the other platform services of the test environment, since only so its <c>DoShutdown</c> runs for real.

@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -199,6 +200,56 @@ public sealed class DesktopMenuControlTests
                 Key = key,
                 KeyModifiers = modifiers
             });
+    }
+
+    [Fact]
+    public void AboutUnderlineRendersAfterAnAboutWindowOnAnotherDispatcher()
+    {
+        var (firstWorker, originalUnderline) = OnFreshWorker(() =>
+        {
+            using (var environment = new DesktopControlEnvironment())
+                new AboutWindow().Close();
+            return (Thread.CurrentThread, Assert.Single(TextDecorations.Underline));
+        });
+
+        var restoredUnderline = OnFreshWorker(() =>
+        {
+            Assert.NotSame(firstWorker, Thread.CurrentThread);
+            using (var environment = new DesktopControlEnvironment())
+            {
+                var window = new AboutWindow { WindowStartupLocation = WindowStartupLocation.Manual };
+                try
+                {
+                    window.Show();
+                    Arrange(window, 380, 400);
+                    var link = ((Control)window.Content!).GetVisualDescendants().OfType<Button>().First();
+                    var caption = Assert.IsType<TextBlock>(link.Content);
+                    Assert.Equal(TextDecorationLocation.Underline, Assert.Single(caption.TextDecorations!).Location);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            }
+            return Assert.Single(TextDecorations.Underline);
+        });
+        Assert.Same(originalUnderline, restoredUnderline);
+
+        static T OnFreshWorker<T>(Func<T> work)
+        {
+            T result = default!;
+            ExceptionDispatchInfo? error = null;
+            var worker = new Thread(() =>
+            {
+                try { result = work(); }
+                catch (Exception exception) { error = ExceptionDispatchInfo.Capture(exception); }
+            });
+            // Keep xUnit's continuation on its own worker after the two dispatcher scopes.
+            worker.Start();
+            worker.Join();
+            error?.Throw();
+            return result;
+        }
     }
 
     [Fact]
