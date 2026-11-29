@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Reflection;
 using Avalonia.Controls.ApplicationLifetimes;
 using SpanDraft.Desktop.Activation;
@@ -114,7 +113,7 @@ public sealed class ActivationTests : IDisposable
     }
 
     [Fact]
-    public async Task StartingEndpointAnswersRetryThenAcceptedAfterHandlerSwitch()
+    public async Task StartingEndpointAnswersRetryAndThenUsesTheInstalledHandler()
     {
         var scope = Scope();
         var primary = Track(PrimaryInstance.TryAcquire(scope)!);
@@ -129,50 +128,91 @@ public sealed class ActivationTests : IDisposable
         using var unexpectedPrimary = outcome.Primary;
         Assert.Equal(InstanceOutcomeKind.Forwarded, outcome.Kind);
         Assert.Equal(request, Assert.Single(received));
+
+        broker.Handler = _ => BrokerStatus.Rejected;
+        Assert.Equal(BrokerStatus.Rejected, await BrokerClient.SendAsync(primary.Metadata, request, Fast.ConnectTimeout,
+            TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task RetryKeepsTheSecondaryWaitingWithoutTimeoutAndNeverCreatesASecondPrimary()
     {
         var scope = Scope();
-        var primary = Track(PrimaryInstance.TryAcquire(scope)!);
+        using var primary = PrimaryInstance.TryAcquire(scope)!;
         var request = LaunchRequest.OpenProject(Path.Combine(_root, "retry.spandraft"));
-        var broker = Track(BrokerServer.Start(primary.Metadata));
-        var retries = new ConcurrentQueue<LaunchRequest>();
-        var retriedPastBootstrap = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var retryTime = new Stopwatch();
-        broker.Handler = received =>
-        {
-            retries.Enqueue(received);
-            // By the second request the first IPC attempt has finished, even if it saw no reply.
-            if (retries.Count == 2) retryTime.Start();
-            if (retries.Count >= 4 && retryTime.Elapsed > Fast.BootstrapTimeout)
-                retriedPastBootstrap.TrySetResult();
-            return BrokerStatus.Retry;
-        };
+        var beyondBootstrap = Fast.BootstrapTimeout + TimeSpan.FromTicks(1);
+        await AssertBrokerResolutionAsync(scope, primary, request, InstanceOutcomeKind.Forwarded,
+            (BrokerStatus.Retry, TimeSpan.Zero), (BrokerStatus.Retry, beyondBootstrap),
+            (BrokerStatus.Retry, TimeSpan.Zero), (BrokerStatus.Retry, TimeSpan.Zero),
+            (BrokerStatus.Accepted, TimeSpan.Zero));
 
-        using var stop = ResolutionDeadline();
-        var waiting = InstanceCoordinator.ResolveAsync(scope, request, Fast, stop.Token);
-        try
-        {
-            await WaitFor(Task.WhenAny(retriedPastBootstrap.Task, waiting));
-            Assert.True(retriedPastBootstrap.Task.IsCompletedSuccessfully,
-                $"Expected repeated broker requests beyond the bootstrap timeout. Saw {retries.Count}; secondary task: {waiting.Status}.");
-            Assert.False(waiting.IsCompleted, "The secondary stopped while the primary was still answering Retry.");
-            using var unexpectedWhileWaiting = PrimaryInstance.TryAcquire(scope);
-            Assert.Null(unexpectedWhileWaiting);
+        using var unexpectedAfterForwarding = PrimaryInstance.TryAcquire(scope);
+        Assert.Null(unexpectedAfterForwarding);
+    }
 
-            var accepted = new TaskCompletionSource<LaunchRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
-            broker.Handler = received => { accepted.TrySetResult(received); return BrokerStatus.Accepted; };
-            var outcome = await waiting;
-            Assert.Equal(InstanceOutcomeKind.Forwarded, outcome.Kind);
-            Assert.Null(outcome.Primary);
-            Assert.Equal(request, await WaitFor(accepted.Task));
-            Assert.All(retries, retried => Assert.Equal(request, retried));
-            using var unexpectedAfterForwarding = PrimaryInstance.TryAcquire(scope);
-            Assert.Null(unexpectedAfterForwarding);
-        }
-        finally { await StopResolutionsAsync(stop, waiting); }
+    [Fact]
+    public async Task RetryDuringConfirmationLetsTheNextFailureStartAFreshUnreachablePeriod()
+    {
+        var scope = Scope();
+        using var primary = PrimaryInstance.TryAcquire(scope)!;
+        var backoff = TimeSpan.FromMilliseconds(1);
+        // After Retry, the next failed attempt uses the entire fresh period before the following failure can expire it.
+        await AssertBrokerResolutionAsync(scope, primary, LaunchRequest.Activate, InstanceOutcomeKind.Forwarded,
+            new AdvancingBackoffTime(), backoff,
+            (null, Fast.BootstrapTimeout + backoff), (BrokerStatus.Retry, TimeSpan.Zero),
+            (null, Fast.BootstrapTimeout), (null, TimeSpan.Zero), (BrokerStatus.Accepted, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public async Task RejectedEndsTheAttemptWithoutBecomingPrimary()
+    {
+        var scope = Scope();
+        using var primary = PrimaryInstance.TryAcquire(scope)!;
+        await AssertBrokerResolutionAsync(scope, primary, LaunchRequest.Activate, InstanceOutcomeKind.Rejected,
+            (BrokerStatus.Rejected, TimeSpan.Zero));
+    }
+
+    [Theory]
+    [InlineData(null, InstanceOutcomeKind.CommunicationFailure)]
+    [InlineData(BrokerStatus.Accepted, InstanceOutcomeKind.Forwarded)]
+    [InlineData(BrokerStatus.Rejected, InstanceOutcomeKind.Rejected)]
+    public async Task BootstrapExpiryUsesAStrictBoundaryAndMakesOneConfirmationAttempt(
+        BrokerStatus? confirmation, InstanceOutcomeKind expected)
+    {
+        var scope = Scope();
+        using var primary = PrimaryInstance.TryAcquire(scope)!;
+        var tick = TimeSpan.FromTicks(1);
+        // Measure the boundary from the start of the first failed attempt, including its elapsed tick.
+        await AssertBrokerResolutionAsync(scope, primary, LaunchRequest.Activate, expected,
+            (null, tick), (null, Fast.BootstrapTimeout - tick), (null, tick), (confirmation, TimeSpan.Zero));
+    }
+
+    private static Task AssertBrokerResolutionAsync(DataScope scope, PrimaryInstance primary, LaunchRequest request,
+        InstanceOutcomeKind expected, params (BrokerStatus? Status, TimeSpan Elapsed)[] replies) =>
+        AssertBrokerResolutionAsync(scope, primary, request, expected, new ActivationTime(), TimeSpan.Zero, replies);
+
+    private static async Task AssertBrokerResolutionAsync(DataScope scope, PrimaryInstance primary, LaunchRequest request,
+        InstanceOutcomeKind expected, ActivationTime time, TimeSpan backoff,
+        params (BrokerStatus? Status, TimeSpan Elapsed)[] replies)
+    {
+        var options = Fast with { InitialBackoff = backoff, MaxBackoff = backoff, Time = time };
+        int attempts = 0;
+        var outcome = await InstanceCoordinator.ResolveAsync(scope, request, options, TestContext.Current.CancellationToken,
+            (metadata, received, _, _) =>
+            {
+                Assert.True(attempts < replies.Length, $"Unexpected broker attempt {attempts + 1}.");
+                Assert.Equal(primary.Metadata, metadata);
+                Assert.Equal(request, received);
+                using var unexpectedPrimary = PrimaryInstance.TryAcquire(scope);
+                Assert.Null(unexpectedPrimary);
+                var reply = replies[attempts++];
+                time.Advance(reply.Elapsed);
+                return Task.FromResult(reply.Status);
+            });
+        using var unexpectedOutcomePrimary = outcome.Primary;
+        Assert.Equal(expected, outcome.Kind);
+        Assert.Equal(replies.Length, attempts);
+        Assert.Null(outcome.Primary);
     }
 
     [Fact]
@@ -254,7 +294,7 @@ public sealed class ActivationTests : IDisposable
         var r1 = LaunchRequest.OpenProject(Path.Combine(_root, "handoff1.spandraft"));
         var r2 = LaunchRequest.OpenProject(Path.Combine(_root, "handoff2.spandraft"));
         using var stop = ResolutionDeadline();
-        var time = new HandoffTime();
+        var time = new ActivationTime();
         var options = Fast with { Time = time };
 
         System.IO.Pipes.NamedPipeServerStream OldConnection() => new(old.Metadata.Endpoint,
@@ -317,11 +357,22 @@ public sealed class ActivationTests : IDisposable
         }
     }
 
-    private sealed class HandoffTime : TimeProvider
+    private class ActivationTime : TimeProvider
     {
         private long _ticks;
         public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddTicks(Interlocked.Read(ref _ticks));
         public void Advance(TimeSpan elapsed) => Interlocked.Add(ref _ticks, elapsed.Ticks);
+    }
+
+    private sealed class AdvancingBackoffTime : ActivationTime
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            // Complete the delay in virtual time and return an unarmed timer for Task.Delay to dispose.
+            Advance(dueTime);
+            callback(state);
+            return new Timer(callback);
+        }
     }
 
     [Fact]
@@ -355,45 +406,24 @@ public sealed class ActivationTests : IDisposable
     }
 
     [Fact]
-    public async Task RejectedEndsTheAttemptWithoutBecomingPrimary()
-    {
-        var scope = Scope();
-        var primary = Track(PrimaryInstance.TryAcquire(scope)!);
-        var broker = Track(BrokerServer.Start(primary.Metadata));
-        broker.Handler = _ => BrokerStatus.Rejected;
-        using var stop = ResolutionDeadline();
-        var outcome = await InstanceCoordinator.ResolveAsync(scope, LaunchRequest.Activate, Fast, stop.Token);
-        using var unexpectedPrimary = outcome.Primary;
-        Assert.Equal(InstanceOutcomeKind.Rejected, outcome.Kind);
-    }
-
-    [Fact]
-    public async Task BootstrapRaceIsToleratedAndAHungLockHolderEndsInCommunicationFailure()
+    public async Task BrokerAppearingAfterAFailedConnectionCanStillForwardTheRequest()
     {
         var scope = Scope();
         var primary = Track(PrimaryInstance.TryAcquire(scope)!);
         // Lock and metadata exist, endpoint not yet: the endpoint appears within the timeout, so no failure.
         var time = new BackoffObserver();
-        using (var stop = ResolutionDeadline())
+        using var stop = ResolutionDeadline();
+        var waiting = InstanceCoordinator.ResolveAsync(scope, LaunchRequest.Activate,
+            Fast with { BootstrapTimeout = TimeSpan.FromSeconds(5), Time = time }, stop.Token);
+        try
         {
-            var waiting = InstanceCoordinator.ResolveAsync(scope, LaunchRequest.Activate,
-                Fast with { BootstrapTimeout = TimeSpan.FromSeconds(5), Time = time }, stop.Token);
-            try
-            {
-                await WaitForCheckpoint(time.BackoffStarted.Task, waiting);
-                Assert.False(waiting.IsCompleted);
-                using var broker = BrokerServer.Start(primary.Metadata);
-                broker.Handler = _ => BrokerStatus.Accepted;
-                Assert.Equal(InstanceOutcomeKind.Forwarded, (await waiting).Kind);
-            }
-            finally { await StopResolutionsAsync(stop, waiting); }
+            await WaitForCheckpoint(time.BackoffStarted.Task, waiting);
+            Assert.False(waiting.IsCompleted);
+            using var broker = BrokerServer.Start(primary.Metadata);
+            broker.Handler = _ => BrokerStatus.Accepted;
+            Assert.Equal(InstanceOutcomeKind.Forwarded, (await waiting).Kind);
         }
-
-        using var failureDeadline = ResolutionDeadline();
-        var failure = await InstanceCoordinator.ResolveAsync(scope, LaunchRequest.Activate, Fast, failureDeadline.Token);
-        using var unexpectedPrimary = failure.Primary;
-        Assert.Equal(InstanceOutcomeKind.CommunicationFailure, failure.Kind);
-        Assert.Null(failure.Primary);
+        finally { await StopResolutionsAsync(stop, waiting); }
     }
 
     private sealed class BackoffObserver : TimeProvider

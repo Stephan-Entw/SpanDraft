@@ -107,8 +107,32 @@ public sealed class DesktopDiagnosticsControlTests
 
         // The project stays operable while the window is open; its entry arrives through the notification.
         Assert.True(main.IsEffectivelyEnabled);
-        Assert.True(editor.SetAnnotationOffset(SupportId, new(1, 2)));
-        WaitForRows(main, view, 1);
+        var host = main.FindControl<ContentControl>("WorkspaceContent")!;
+        var compositor = ElementComposition.GetElementVisual(host)!.Compositor;
+        // Pending batches from either window can hold up the next commit in the shared media context.
+        Render(compositor);
+        Render(ElementComposition.GetElementVisual(diagnostics)!.Compositor);
+
+        var finished = new TaskCompletionSource<InteractionPerformanceEntry?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void MeasurementFinished(InteractionPerformanceEntry? entry) => finished.TrySetResult(entry);
+        main.MeasurementFinished += MeasurementFinished;
+        try
+        {
+            Assert.False(finished.Task.IsCompleted, "A measurement finished before the annotation change.");
+            Assert.True(editor.SetAnnotationOffset(SupportId, new(1, 2)));
+            Dispatcher.UIThread.RunJobs();
+            Render(compositor);
+            DesktopControlEnvironment.RunOnDispatcher(async () =>
+            {
+                var entry = await finished.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+                Assert.NotNull(entry);
+                Assert.Equal(InteractionAction.AnnotationOffset, entry.Action);
+            });
+        }
+        finally { main.MeasurementFinished -= MeasurementFinished; }
+
+        // The recorder posts the diagnostics refresh before reporting the terminal measurement.
+        Dispatcher.UIThread.RunJobs();
         var row = Assert.Single(view.Rows);
         Assert.Equal(Strings.DiagnosticsActionAnnotationOffset, row.Action);
         Assert.Equal("0.0", row.Analysis); // Non-mechanical: no analysis phase.
@@ -122,23 +146,6 @@ public sealed class DesktopDiagnosticsControlTests
         Assert.NotSame(view, reopened);
         Assert.Equal(row, Assert.Single(reopened.Rows));
         main.Close(); Dispatcher.UIThread.RunJobs();
-    }
-
-    private static void WaitForRows(MainWindow main, DiagnosticsViewModel model, int count)
-    {
-        var host = main.FindControl<ContentControl>("WorkspaceContent")!;
-        var compositor = ElementComposition.GetElementVisual(host)!.Compositor;
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        // Frame requests, the rendered batch and the recorder's continuation each need their own turn.
-        while (model.Rows.Count < count)
-        {
-            Dispatcher.UIThread.RunJobs();
-            Render(compositor);
-            Dispatcher.UIThread.RunJobs();
-            if (model.Rows.Count >= count) break;
-            Thread.Yield(); // The recorder continues on its own thread; the UI thread must stay this one.
-            Assert.False(timeout.IsCancellationRequested, $"Expected {count} diagnostics rows, found {model.Rows.Count}.");
-        }
     }
 
     [Theory]

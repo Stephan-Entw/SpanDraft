@@ -18,8 +18,13 @@ public sealed record InstanceCoordinatorOptions
 /// <summary>Primary/Secondary election and the Secondary-side request ownership (Accepted/Retry/Rejected).</summary>
 public static class InstanceCoordinator
 {
-    public static async Task<InstanceOutcome> ResolveAsync(DataScope scope, LaunchRequest request,
-        InstanceCoordinatorOptions? options = null, CancellationToken cancellationToken = default)
+    public static Task<InstanceOutcome> ResolveAsync(DataScope scope, LaunchRequest request,
+        InstanceCoordinatorOptions? options = null, CancellationToken cancellationToken = default) =>
+        ResolveAsync(scope, request, options, cancellationToken, BrokerClient.SendAsync);
+
+    internal static async Task<InstanceOutcome> ResolveAsync(DataScope scope, LaunchRequest request,
+        InstanceCoordinatorOptions? options, CancellationToken cancellationToken,
+        Func<InstanceMetadata, LaunchRequest, TimeSpan, CancellationToken, Task<BrokerStatus?>> sendAsync)
     {
         options ??= new();
         var backoff = options.InitialBackoff;
@@ -33,7 +38,7 @@ public static class InstanceCoordinator
             if (PrimaryInstance.TryAcquire(scope) is { } primary) return new(InstanceOutcomeKind.Primary, primary);
             var metadata = InstanceMetadata.TryRead(scope);
             var status = metadata is null ? null
-                : await BrokerClient.SendAsync(metadata, request, options.ConnectTimeout, cancellationToken);
+                : await sendAsync(metadata, request, options.ConnectTimeout, cancellationToken);
             switch (status)
             {
                 case BrokerStatus.Accepted: return new(InstanceOutcomeKind.Forwarded);
