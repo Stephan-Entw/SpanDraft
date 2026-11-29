@@ -30,6 +30,71 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
+      # The Numerics marker records only that SpanDraft.Numerics.Tests passed in full for exactly
+      # this key. An exact hit skips that module; any other outcome runs it in full (docs/TESTING.md).
+      # NumericsDependencyClosureTests keeps the key paths and the marker-hit module list complete.
+      - name: Identify Numerics marker
+        id: numerics-key
+        shell: pwsh
+        run: |
+          $paths = @(
+            'tests/SpanDraft.Numerics.Tests'
+            'tests/Support/SolverTestSupport.cs'
+            'tests/Support/SectionAxisTestSupport.cs'
+            'src/SpanDraft.Core'
+            'src/SpanDraft.Solver'
+            'Directory.Build.props'
+            'global.json'
+            'SpanDraft.sln'
+            '.gitattributes'
+            '.github/workflows/ci.yml'
+          )
+          $inputs = @(git ls-tree HEAD -- $paths)
+          if ($LASTEXITCODE -ne 0 -or $inputs.Count -ne $paths.Count) { throw 'Cannot identify every Numerics marker input.' }
+          $sdk = dotnet --version
+          if ($LASTEXITCODE -ne 0 -or -not $sdk) { throw 'Cannot identify the .NET SDK.' }
+          $runtimes = @(dotnet --list-runtimes)
+          if ($LASTEXITCODE -ne 0 -or $runtimes.Count -eq 0) { throw 'Cannot identify the .NET runtimes.' }
+          $material = @('schema=1', "os=$env:RUNNER_OS", "arch=$env:RUNNER_ARCH",
+                        "image=$env:ImageOS $env:ImageVersion", "sdk=$sdk") +
+                      @($runtimes | ForEach-Object { "runtime=$_" }) + @($inputs | ForEach-Object { "input=$_" })
+          $material | ForEach-Object { Write-Host $_ }
+          $bytes = [Text.Encoding]::UTF8.GetBytes(($material -join "`n") + "`n")
+          $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+          $key = "numerics-marker-v1-$env:RUNNER_OS-$env:RUNNER_ARCH-$hash"
+          $usable = [bool]$env:ImageOS -and [bool]$env:ImageVersion
+          if (-not $usable) { Write-Host '::warning::The runner image is unknown, so the Numerics marker is disabled and Numerics runs in full.' }
+          Write-Host "Numerics marker key: $key"
+          "key=$key" | Add-Content $env:GITHUB_OUTPUT
+          "usable=$($usable.ToString().ToLowerInvariant())" | Add-Content $env:GITHUB_OUTPUT
+      - name: Look up Numerics marker
+        id: marker
+        if: steps.numerics-key.outputs.usable == 'true'
+        continue-on-error: true
+        uses: actions/cache/restore@v5
+        with:
+          path: .artifacts/numerics-marker
+          key: ${{ steps.numerics-key.outputs.key }}
+          lookup-only: true
+      - name: Decide Numerics run
+        id: numerics
+        shell: pwsh
+        env:
+          MARKER_KEY: ${{ steps.numerics-key.outputs.key }}
+          MARKER_OUTCOME: ${{ steps.marker.outcome }}
+          MARKER_HIT: ${{ steps.marker.outputs.cache-hit }}
+          MARKER_MATCHED_KEY: ${{ steps.marker.outputs.cache-matched-key }}
+        run: |
+          $reuse = $env:MARKER_KEY -and $env:MARKER_OUTCOME -ceq 'success' -and $env:MARKER_HIT -ceq 'true' -and
+                   $env:MARKER_MATCHED_KEY -ceq $env:MARKER_KEY
+          if ($reuse) {
+              $message = "Numerics marker HIT $($env:MARKER_KEY): reusing the recorded successful full SpanDraft.Numerics.Tests run; the module is not executed."
+          } else {
+              $message = "Numerics marker MISS $($env:MARKER_KEY) (lookup '$($env:MARKER_OUTCOME)', cache-hit '$($env:MARKER_HIT)', matched key '$($env:MARKER_MATCHED_KEY)'): running the full SpanDraft.Numerics.Tests module."
+          }
+          Write-Host $message
+          $message | Add-Content $env:GITHUB_STEP_SUMMARY
+          "reuse=$($reuse.ToString().ToLowerInvariant())" | Add-Content $env:GITHUB_OUTPUT
       - name: Restore product solution
         run: dotnet restore SpanDraft.sln
       - name: Identify icon converter cache
@@ -53,9 +118,41 @@ jobs:
       - name: Build product solution
         run: dotnet build SpanDraft.sln --configuration Release --no-restore
       - name: Run Product, Numerics, Desktop, Platform, Rendering and Tooling tests
+        id: full-tests
+        if: steps.numerics.outputs.reuse != 'true'
         run: >-
           dotnet test --solution SpanDraft.sln --configuration Release --no-build --no-restore
           --max-parallel-test-modules 2 --report-xunit-xml --results-directory artifacts/test-results
+      - name: Run Product, Desktop, Platform, Rendering and Tooling tests (Numerics marker hit)
+        if: steps.numerics.outputs.reuse == 'true'
+        shell: pwsh
+        env:
+          MARKER_HIT_TEST_MODULES: tests/SpanDraft.Tests/bin/Release/net10.0/SpanDraft.Tests.dll;tests/SpanDraft.Desktop.Tests/bin/Release/net10.0/SpanDraft.Desktop.Tests.dll;tests/SpanDraft.Platform.Tests/bin/Release/net10.0/SpanDraft.Platform.Tests.dll;tests/SpanDraft.Rendering.Tests/bin/Release/net10.0/SpanDraft.Rendering.Tests.dll;tests/SpanDraft.Tooling.Tests/bin/Release/net10.0/SpanDraft.Tooling.Tests.dll
+        run: |
+          foreach ($module in $env:MARKER_HIT_TEST_MODULES.Split(';')) {
+              if (-not (Test-Path -LiteralPath $module -PathType Leaf)) { throw "Missing test module $module." }
+          }
+          dotnet test --test-modules $env:MARKER_HIT_TEST_MODULES --max-parallel-test-modules 2 --report-xunit-xml --results-directory artifacts/test-results
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Write Numerics marker
+        id: write-marker
+        if: ${{ !cancelled() && steps.full-tests.outcome == 'success' && steps.numerics-key.outputs.usable == 'true' }}
+        shell: pwsh
+        env:
+          MARKER_KEY: ${{ steps.numerics-key.outputs.key }}
+        run: |
+          # Diagnostic only: the exact cache entry is the record, its content is never read.
+          New-Item -ItemType Directory -Force -Path .artifacts/numerics-marker | Out-Null
+          @("key=$env:MARKER_KEY", "sha=$env:GITHUB_SHA",
+            "run=$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID/attempts/$env:GITHUB_RUN_ATTEMPT") |
+              Set-Content -LiteralPath .artifacts/numerics-marker/marker.txt
+      - name: Record Numerics marker
+        if: ${{ !cancelled() && steps.write-marker.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: .artifacts/numerics-marker
+          key: ${{ steps.numerics-key.outputs.key }}
       - name: Upload test diagnostics
         if: always()
         uses: actions/upload-artifact@v7

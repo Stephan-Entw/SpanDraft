@@ -79,9 +79,54 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write(f'is_release=true\nversion={version}\ntag=v{version}\n')
 
+  # Runs the complete Numerics module fresh for the release commit. It never uses the CI
+  # Numerics marker, a cache or an earlier run; packaging is unreachable without its success.
+  numerics:
+    name: Run fresh Numerics for release commit
+    needs: gate
+    if: needs.gate.outputs.is_release == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RELEASE_SHA: ${{ needs.gate.outputs.release_sha }}
+    steps:
+      - name: Checkout release commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.gate.outputs.release_sha }}
+          persist-credentials: false
+      - name: Confirm release commit
+        run: |
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:RELEASE_SHA) { throw 'The checked-out commit is not the release commit.' }
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore Numerics tests
+        run: dotnet restore tests/SpanDraft.Numerics.Tests/SpanDraft.Numerics.Tests.csproj
+      - name: Build Numerics tests
+        run: dotnet build tests/SpanDraft.Numerics.Tests/SpanDraft.Numerics.Tests.csproj --configuration Release --no-restore
+      - name: Run complete Numerics tests
+        run: >-
+          dotnet test --project tests/SpanDraft.Numerics.Tests/SpanDraft.Numerics.Tests.csproj
+          --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
+          -- --minimum-expected-tests 984
+      - name: Upload test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-numerics-test-results
+          path: artifacts/test-results
+          if-no-files-found: warn
+          retention-days: 7
+
   package:
     name: Package and smoke-test Windows installer
-    needs: gate
+    needs: [gate, numerics]
     if: needs.gate.outputs.is_release == 'true'
     runs-on: windows-2025
     timeout-minutes: 25

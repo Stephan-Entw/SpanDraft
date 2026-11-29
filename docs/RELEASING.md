@@ -20,8 +20,13 @@ subject.
 Pushing that commit to `main` authorizes automatic publication. The
 [CI quality gate](TESTING.md#ci-and-platform-acceptance) must succeed on
 that push. The [Release workflow](../.github/workflows/release.yml) ignores
-ordinary commits, rejects malformed release preparation and builds the
-Windows x64 installer once. Its release smoke test installs that EXE and
+ordinary commits and rejects malformed release preparation. It then checks
+out the release commit and builds and runs the complete Numerics module
+fresh with at least 984 executed cases. This run uses no cache and never
+relies on the CI Numerics marker or an earlier run
+([TESTING.md](TESTING.md#ci-and-platform-acceptance)). Only after it
+succeeds does packaging build the Windows x64 installer, once. Its release
+smoke test installs that EXE and
 checks the asset, file and URI activation, startup, orderly close and
 uninstall. The publish job checks the installer name and SHA-256 and
 publishes that same EXE as the only custom asset, with the tag on the
