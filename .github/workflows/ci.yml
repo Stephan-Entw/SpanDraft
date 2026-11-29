@@ -52,7 +52,7 @@ jobs:
         run: dotnet run --file scripts/update-icons.cs -- --check
       - name: Build product solution
         run: dotnet build SpanDraft.sln --configuration Release --no-restore
-      - name: Run Product, Desktop, Rendering and Tooling tests
+      - name: Run Product, Desktop, Platform, Rendering and Tooling tests
         run: >-
           dotnet test --solution SpanDraft.sln --configuration Release --no-build --no-restore
           --max-parallel-test-modules 2 --report-xunit-xml --results-directory artifacts/test-results
@@ -168,6 +168,69 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: product-macos-test-results
+          path: artifacts/test-results
+          if-no-files-found: warn
+          retention-days: 7
+
+  macos-platform:
+    name: macOS platform contracts (macos-latest, shadow)
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore product solution
+        run: dotnet restore SpanDraft.sln
+      - name: Verify generated app and project document icons
+        run: dotnet run --project tools/SpanDraft.AppIconBuild --configuration Release -- --check
+      - name: Build product solution
+        run: dotnet build SpanDraft.sln --configuration Release --no-restore
+      # Each step runs exactly the cases that need macOS, Unix or ARM64 semantics. A minimum
+      # counts only executed cases, so a renamed, removed or skipped case fails the step.
+      - name: Run Platform tests
+        run: >-
+          dotnet test --project tests/SpanDraft.Platform.Tests/SpanDraft.Platform.Tests.csproj
+          --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
+          -- --minimum-expected-tests 24
+      - name: Run macOS path casing and ARM64 numerics Product tests
+        run: >-
+          dotnet test --project tests/SpanDraft.Tests/SpanDraft.Tests.csproj
+          --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
+          -- --filter-method SpanDraft.Tests.RecentProjectsTests.PathCasingFollowsTheOperatingSystem
+          --filter-method SpanDraft.Tests.RecentProjectsTests.RemovePathCasingFollowsTheOperatingSystem
+          --filter-method 'SpanDraft.Tests.SolverBinary64Tests.*'
+          --filter-method 'SpanDraft.Tests.SolverProductChainTests.*'
+          --minimum-expected-tests 70
+      - name: Run macOS shortcut Desktop tests
+        run: >-
+          dotnet test --project tests/SpanDraft.Desktop.Tests/SpanDraft.Desktop.Tests.csproj
+          --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
+          -- --filter-method SpanDraft.Tests.DesktopShellCommandTests.KeyboardHistoryRoutesToTheVisibleWorkspaceAndTextBoxesKeepNativeUndo
+          --filter-method SpanDraft.Tests.WorkspaceWindowManagerTests.FileMenuAndShortcutsOpenBesideADirtyProject
+          --filter-method SpanDraft.Tests.DesktopMenuControlTests.MainMenuRemainsAtTheSamePositionAcrossEveryWorkspace
+          --minimum-expected-tests 8
+      - name: Run macOS print availability Rendering tests
+        run: >-
+          dotnet test --project tests/SpanDraft.Rendering.Tests/SpanDraft.Rendering.Tests.csproj
+          --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
+          -- --filter-method SpanDraft.Tests.ReportToolbarRenderingTests.PreviewToolbarFitsTheMainWorkspaceInBothThemes
+          --minimum-expected-tests 8
+      - name: Run macOS bundle and symbolic link Tooling tests
+        run: >-
+          dotnet test --project tests/SpanDraft.Tooling.Tests/SpanDraft.Tooling.Tests.csproj
+          --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
+          -- --filter-method SpanDraft.Tests.MacOSPackagingTests.DevelopmentBundleDeclaresTheProjectDocumentIconsAndUrlScheme
+          --filter-method SpanDraft.Tests.ScreenshotTests.FileBoundaryRejectsSymbolicLinksBeforeAccessingTheStore
+          --minimum-expected-tests 3
+      - name: Upload test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-platform-test-results
           path: artifacts/test-results
           if-no-files-found: warn
           retention-days: 7
