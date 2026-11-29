@@ -1,8 +1,10 @@
 # Literatur-Audit der Solver-Architektur
 
+> Historical literature audit and derivations in the original language.
+
 Stand: 10. November 2026, nach dem Closure-Pass. Dauerhaftes internes Audit- und Quellendokument zu
-[`docs/SOLVER_ARCHITEKTUR.md`](../../../docs/SOLVER_ARCHITEKTUR.md) und zum
-[Gleitkomma-Vertrag](FLOATING_POINT_CONTRACT.md). Es ist **keine normative Spezifikation**: Normativ
+[`docs/SOLVER_ARCHITEKTUR.md`](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/docs/SOLVER_ARCHITEKTUR.md) und zum
+[Gleitkomma-Vertrag](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/validation/investigations/solver-rework/FLOATING_POINT_CONTRACT.md). Es ist **keine normative Spezifikation**: Normativ
 sind die Solver-Architektur und der Gleitkomma-Vertrag. Dieses Dokument
 
 1. belegt, auf welchen etablierten Verfahren und Quellen die numerischen Entscheidungen beruhen,
@@ -465,8 +467,8 @@ C#-Abnahme (Extremwerte gegen exakte Isolation), nicht Produktcode.
 
 Dieser Abschnitt ist der aktuelle Teil des Dokuments. Er ersetzt bei Widersprüchen die historischen
 Aussagen der Abschnitte 1 bis 3. Normativ bleiben die
-[Solver-Architektur](../../../docs/SOLVER_ARCHITEKTUR.md) und der
-[Gleitkomma-Vertrag](FLOATING_POINT_CONTRACT.md) (im Folgenden [GV]).
+[Solver-Architektur](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/docs/SOLVER_ARCHITEKTUR.md) und der
+[Gleitkomma-Vertrag](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/validation/investigations/solver-rework/FLOATING_POINT_CONTRACT.md) (im Folgenden [GV]).
 
 ### 4.1 Begriffe
 
@@ -550,7 +552,7 @@ Die Aussagen bleiben in den Abschnitten 1 bis 3 als Historie stehen. Heute gilt 
 | O3 | Pessimistische Ablehnungen bleiben möglich. Akzeptiertes Risiko | Folge verifizierter Schranken. Zahlen zu Ablehnungen in der Architektur 7.6 |
 | O4 | Vollständiger belasteter Axialvertrag, zweite unabhängige Referenz und Axialfedergesetz sind Teil von DEV-12. Die heutige axiale Nullsemantik gehört zur Migration | **[state-fpc-axial-baseline]**; keine Literaturgrundlage nötig |
 | O5 | Geschlossen mit Variante B | Nr. 14 |
-| O6 | Fachliche Regeln für neue Feature-Koinzidenzen, etwa Gelenk/Lager, Feder/starres Lager und Abschnittswechsel/Halterung. Unterschiedliche starre Lagertypen am selben Ort gehören mit vereinigten Sperren und gemeinsamer Stationsreaktion zur Migration. | [Architektur §4.4](../../../docs/SOLVER_ARCHITEKTUR.md#44-gleiche-position-und-teilpunkte), [Migrationsabnahme §12](../../../docs/SOLVER_ARCHITEKTUR.md#12-migration-a10) |
+| O6 | Fachliche Regeln für neue Feature-Koinzidenzen, etwa Gelenk/Lager, Feder/starres Lager und Abschnittswechsel/Halterung. Unterschiedliche starre Lagertypen am selben Ort gehören mit vereinigten Sperren und gemeinsamer Stationsreaktion zur Migration. | [Architektur §4.4](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/docs/SOLVER_ARCHITEKTUR.md#44-gleiche-position-und-teilpunkte), [Migrationsabnahme §12](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/docs/SOLVER_ARCHITEKTUR.md#12-migration-a10) |
 | O9 | Aufwandsschätzung. Modellgröße und Latenz nach C#-Messung | Nr. 17 |
 | O12, O19 | Fachliche Entscheidungen, Schranken, τ und Fehlerklassen gelten je Plattform. Primitives auf x64 und ARM64 prüfen | Nr. 16 |
 | O17 | Lokale Kopplung und polynomiale Übertragung. Neubewertung im betroffenen Track | Nr. 18 |
@@ -560,7 +562,7 @@ Die Aussagen bleiben in den Abschnitten 1 bis 3 als Historie stehen. Heute gilt 
 
 Die folgenden numerischen Befunde stammen aus der Python-Referenz gegen
 exakte Bruchrechnung. **[state-fpc-summary]** indiziert die Protokolle.
-Die kanonischen [Closure-Kriterien C1–C13](../../../docs/SOLVER_ARCHITEKTUR.md#closure-kriterien-c1c13)
+Die kanonischen [Closure-Kriterien C1–C13](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/docs/SOLVER_ARCHITEKTUR.md#closure-kriterien-c1c13)
 verknüpfen sie mit den weiteren Nachweisen.
 
 - Stufe A: Primitives und lokale Formeln A1 bis A4 und A6 bis A9 ohne Verletzung in beiden Unterlaufmodi.
@@ -575,7 +577,7 @@ verknüpfen sie mit den weiteren Nachweisen.
 ## 5. Gleitkomma-Vertrag und Closure-Nachweis (aktuell)
 
 Dieser Abschnitt fasst die Literaturgrundlage des Closure-Passes zusammen. Der Vertrag selbst steht
-im [Gleitkomma-Vertrag](FLOATING_POINT_CONTRACT.md).
+im [Gleitkomma-Vertrag](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/validation/investigations/solver-rework/FLOATING_POINT_CONTRACT.md).
 
 [Hi02] trägt das Modell normaler Koeffizienten und das allgemeine
 γ_k. Dynamische Rundungszahlen benötigen die gerichtete Auswertung
@@ -600,7 +602,7 @@ durch die tatsächlich verwendeten Operationen fortgepflanzt.
 Die Abschnitte 1–3 halten Befunde zu früheren Prototypen fest.
 Der aktuelle Vertrag, die Primitives, die Prüfung A–F und die
 reproduzierbaren Protokolle stehen im
-[Gleitkomma-Vertrag](FLOATING_POINT_CONTRACT.md). Die vorhandenen
+[Gleitkomma-Vertrag](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/validation/investigations/solver-rework/FLOATING_POINT_CONTRACT.md). Die vorhandenen
 Quellen reichen für die Herleitungen dieses Passes aus.
 
 ## 6. Hinweise für die spätere öffentliche Dokumentation

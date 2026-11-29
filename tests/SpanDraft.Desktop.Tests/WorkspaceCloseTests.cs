@@ -18,7 +18,7 @@ using static SpanDraft.Tests.ProjectTestSupport;
 namespace SpanDraft.Tests;
 
 /// <summary>
-/// Phase 7 through the real production path: <see cref="Window.Close()"/>, the leave and pending-request dialogs, the
+/// The real production close path: <see cref="Window.Close()"/>, the leave and pending-request dialogs, the
 /// workspace manager's last-window arbitration and the final cleanup. Storage faults are injected, never timed.
 /// </summary>
 [Collection("Avalonia")]

@@ -7,7 +7,7 @@ namespace SpanDraft.Desktop.Persistence;
 /// The one local SpanDraft data area of this process and the only place that decides where it is. Instance metadata,
 /// election lock, settings, recovery, libraries and recents all live in it. A packaged (MSIX) process uses its
 /// package-private area explicitly and never the real <c>%LOCALAPPDATA%\SpanDraft</c>, independent of the Windows AppData
-/// virtualization, so Store and installer editions never share data or a Primary (docs/MultiWorkspace_Architecture.md §66).
+/// virtualization, so Store and installer editions never share data or a Primary (docs/DESKTOP.md#local-data-area).
 /// </summary>
 internal static class LocalDataArea
 {

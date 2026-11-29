@@ -9,7 +9,7 @@ using static SpanDraft.Tests.ProjectTestSupport;
 namespace SpanDraft.Tests;
 
 /// <summary>
-/// Phase 7 on view model level: the WorkspaceCloseTransaction without a window, RecoveryFaulted and its remediation, and
+/// At the view model level: the WorkspaceCloseTransaction without a window, RecoveryFaulted and its remediation, and
 /// the owner release of the path registry. The window lifecycle on top of it is covered by the desktop WorkspaceCloseTests.
 /// </summary>
 public sealed class WorkspaceCloseTransactionTests

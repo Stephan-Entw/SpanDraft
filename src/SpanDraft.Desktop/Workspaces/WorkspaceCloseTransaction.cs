@@ -5,7 +5,7 @@ using RecoveryLeave = SpanDraft.Desktop.Persistence.WorkspaceRecoveryContext.Rec
 namespace SpanDraft.Desktop.Workspaces;
 
 /// <summary>
-/// The close of one workspace (§16), shared by the window close, Close Project and the later application quit:
+/// The close of one workspace, shared by the window close, Close Project and application quit:
 /// <c>Preflight → Reservation/Freeze → decision → Prepare → Commit/Rollback</c>.
 /// </summary>
 /// <remarks>

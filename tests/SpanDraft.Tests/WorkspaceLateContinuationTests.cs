@@ -9,7 +9,7 @@ using static SpanDraft.Tests.ProjectTestSupport;
 namespace SpanDraft.Tests;
 
 /// <summary>
-/// Phase 8 (§76): a workspace that is disposed while one of its operations waits (its window was closed by a system
+/// A workspace that is disposed while one of its operations waits (its window was closed by a system
 /// shutdown). A held gate is released only after the disposal: a running atomic write or a decided transition completes,
 /// nothing is decided, committed, owned or shown for the workspace afterwards, and every reservation is released.
 /// </summary>
@@ -291,7 +291,7 @@ public sealed class WorkspaceLateContinuationTests
     {
         var w = new Workspace(); await w.CreateProject();
         var slot = w.Storage.OnlySlot(RecoverySlotKind.Project); var session = w.Main.Session!;
-        // Create over the unsaved project (transition until Phase 9): the user discards it, the discard is held.
+        // Create directly on the view model with an unsaved project: the user discards it, the discard is held.
         Assert.True(await w.Main.NewAsync()); CompleteSetup(w.Main);
         w.Dialogs.Leave = LeaveDecision.Discard; var gate = Gate(); w.Storage.BeforeDiscard = _ => gate.Task;
         var create = w.Main.Setup.ConfirmAsync();

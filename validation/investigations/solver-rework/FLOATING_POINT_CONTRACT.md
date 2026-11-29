@@ -1,317 +1,234 @@
-# Gleitkomma-Vertrag des Rechenkerns (O2)
+# Floating-point contract
 
-Vertrag des Architekturentwurfs für die Biegung im heutigen Migrationsumfang. Die
-ausführbare Referenz ist `state/fpc.py`. Maßstab ist die exakte Mechanik auf den
-gespeicherten Binary64-Solvereingaben. Der Adapter liefert EI. Die Untersuchung
-schließt zusätzlich den Fehler des gerundeten Produkts E·I gegenüber dem
-exakten Produkt ein. Die mechanischen Formeln und die Migration stehen in
-[der Solver-Architektur](../../../docs/SOLVER_ARCHITEKTUR.md), die Quellen in
-[der Literaturprüfung](LITERATURE_AUDIT.md).
+This is the numerical contract for the bending solver. The reference is the
+exact mechanics on the stored Binary64 inputs, with the error of rounding the
+adapter's E · I product also enclosed. Upstream input preparation, such as
+unit conversion and derivation of section properties, is outside this error
+budget. The product mechanics are defined in [SOLVER.md](../../../docs/SOLVER.md).
+The independent research implementation is [state/fpc.py](state/fpc.py).
+See the [literature audit](LITERATURE_AUDIT.md) for the sources and research
+history.
 
-## 1. Ergebnis und Fehlergrößen
+## Preconditions and operation order
 
-- `RawBound` ist die unmittelbare adjungierte Schranke für den Residualanteil.
-- `VerifiedStateBound` schließt den Zustandsfehler nach Verifikation ein.
-- `VerifiedOutputBound` schließt den Fehler des veröffentlichten SI-Werts ein,
-  einschließlich Zustands-, Funktional-, Daten-, Auswertungs- und Skalierungsfehlern.
+The model must pass domain validation and exact kinematic stability checks.
+The exact reduced bending operator must be nonsingular. Certified scalar
+operations use Binary64 round-to-nearest, ties-to-even. Where a subnormal
+operand matters, read its stored value or enclose its possible loss.
+The directed primitives need sign-correct neighbors, exact binary
+decomposition and scaling independent of denormals-are-zero (DAZ).
 
-Für jede gelieferte Größe gilt
-`|y_computed − y_exact| ≤ VerifiedOutputBound ≤ τ · ReferenceScale`.
-`τ = 1/100_000_000` ist ein exakter mathematischer Produktwert (O1).
-Bei exakt null Anregung und bestandenem Modell- und Aufbaucheck liefert der
-Nullpfad exakte Nullen ohne relatives Maß.
+Materialize operations where range, flush, rounding counts or directed bounds
+are checked. This applies to scaling and classification, residual products
+and accumulators, and individual bound operations. Fused operations can
+generate candidates in factorization, substitution and refinement. In the
+proof path, fusion needs a bound for the fused sequence and must satisfy the
+same range assumptions. The contract has no global JIT or FMA assumption.
 
-## 2. Voraussetzungen und Operationsfolgen
+## Primitives and local bounds
 
-- Binary64 mit Rundung zur nächsten Zahl, bei Gleichstand zur geraden, für die
-  zertifizierten skalaren Operationen. Subnormale Eingaben und Zwischenergebnisse
-  werden dort, wo ihr Betrag oder ihre Bits benötigt werden, ausdrücklich
-  gelesen oder mit ihrer Verlustschranke behandelt.
-- Die gerichteten Primitives lesen den maßgeblichen gespeicherten Wert unabhängig
-  von DAZ. Erforderlich sind vorzeichenrichtige Nachbarn, exakte binäre Zerlegung
-  und korrektes Skalieren. Die Referenz nutzt dafür Host-Binary64 und emuliert
-  FTZ und DAZ nur an den modellierten Operationen. Die Portierung muss diese
-  Primitives unabhängig vom Unterlaufmodus realisieren.
-- Die exakte kinematische Rangprüfung hat bestanden. Der exakt reduzierte
-  Biegeoperator ist regulär. Modellgültigkeit einschließlich fachlicher
-  Koinzidenzregeln liegt vor dem numerischen Vertrag.
-- Zwischenwerte, an denen Range, Flush, Rundungszählung oder eine gerichtete
-  Schranke geprüft werden, müssen mit der modellierten Semantik materialisiert
-  werden. Das betrifft insbesondere Skalierung und Klassifikation, Produkte
-  und Akkumulatoren im verifizierenden Residual sowie einzelne Operationen
-  in der Schrankenarithmetik. Fusion ist für Kandidatenerzeugung in LU,
-  Rücksubstitution und Nachiteration zulässig. In einer zertifizierten Formel
-  darf sie eingesetzt werden, wenn die gleiche Schranke für die fusionierte
-  Folge hergeleitet ist und alle Range-Prämissen erhalten bleiben. Die
-  Abnahme braucht keine globale JIT-Annahme über FMA.
+**Scaling.** `PowerOfTwoExponent(x) = floor(log₂(x))` for a positive finite
+stored value, determined by binary decomposition. `ScaleByPowerOfTwo`
+applies the integer exponent directly. It is exact when the exact result is
+normal and representable. Underflow is checked or enclosed by an absolute
+term. Overflow on a required path is a range failure. The reference power
+itself is never materialized as a double.
 
-## 3. Primitives und Lemmata
+**Directed enclosure.** Let λ = 2⁻¹⁰²² be the smallest positive normal value.
+For a correctly rounded result, take the directional Binary64 neighbor and
+project subnormal bounds outward as follows.
 
-**Exponenten und Skalierung.** `PowerOfTwoExponent(x) = floor(log₂(x))` für
-positive endliche gespeicherte Werte, binär zerlegt. Die mathematische Notation
-beschreibt die Funktion. Die Implementierung benutzt keinen Logarithmus.
-`ScaleByPowerOfTwo` skaliert den Operanden mit einem ganzzahligen Exponenten
-in einem Schritt. Bei normalem exaktem Ergebnis im darstellbaren Bereich ist
-die Skalierung exakt. Im Grenzbereich wird Unterlauf geprüft oder durch einen
-absoluten Term eingeschlossen. Überlauf auf einem erforderlichen Wertepfad
-ergibt einen Bereichsfehler. Keine Referenzpotenz wird als Double materialisiert.
+| Rounded value | Lower bound | Upper bound |
+| --- | --- | --- |
+| Proven exact zero | 0 | 0 |
+| Rounded ±0 of uncertain sign | −λ | λ |
+| Positive subnormal | 0 | λ |
+| Negative subnormal | −λ | 0 |
+| +λ | 0 | Next higher normal |
+| −λ | Next lower normal | 0 |
+| Other finite normal | Predecessor | Successor |
+| +∞ | MaxDouble | +∞ |
+| −∞ | −∞ | −MaxDouble |
 
-**Gerichtete Schranken.** Für ein korrekt auf Binary64 gerundetes Ergebnis
-bildet `outward` den gerichteten Nachbarn. Subnormale Nachbarn werden nach
-außen projiziert. Die folgende Tabelle spezifiziert die Grenzfälle. Null in
-der Tabelle ist eine gespeicherte exakte null als Schrankenwert.
+Directed scaling retains the known sign through underflow and preserves
+exact normal results. Bounds can be normal, zero or infinite. Bounds used
+for acceptance must be finite. NaN causes rejection.
 
-| Gerundeter Wert | Untere Schranke | Obere Schranke |
-|---|---|---|
-| Sicher exakte null | 0 | 0 |
-| Gerundete ±0 ohne gesichertes Vorzeichen | −λ | λ |
-| Subnormal positiv bzw. negativ | 0 bzw. −λ | λ bzw. 0 |
-| +λ | 0 | nächster größerer Normalwert |
-| −λ | nächster kleinerer Normalwert | 0 |
-| Endlich normal außerhalb ±λ | Vorgänger | Nachfolger |
-| +∞ bzw. −∞ | MaxDouble bzw. −∞ | +∞ bzw. −MaxDouble |
+**Relative error.** For normal, cancellation-free coefficient chains, use
+`u = 2⁻⁵³` and `γ_k = ku/(1 − ku)`. Products and quotients add the operands'
+rounding counts and one. Same-sign addition uses the maximum count plus one.
+Exact binary scaling adds no rounding. Summing m positive normally scaled
+spring coefficients requires at most m − 1 addition roundings. For
+`0 < k < 2⁵³` the product ku is exact. The upper gamma bound rounds the
+denominator down and the quotient up. Zero roundings give zero. Reject
+`ku ≥ 1` and require `γ̄ < 1` to apply the directed
+`γ̄/(1 − γ̄)` bound to the computed magnitude.
 
-Das ist eine äußere Einschließung, auch wenn eine Überlaufrundung Unendlichkeit
-ergibt. NaN führt zur Ablehnung. Für gerichtete Skalierung einer bekannten
-vorzeichenbehafteten Zahl ist das Vorzeichen auch beim Unterlauf auf null
-bekannt. Exakt darstellbare normale Skalierungsergebnisse werden übernommen.
-Gespeicherte Schranken sind normal, null oder unendlich. Für die Freigabe
-müssen die verwendeten Schranken endlich sein.
+**Absolute error.** Each bounded operand carries a computed value, a
+magnitude bound A and an absolute error bound a. Potential DAZ loss adds at
+most `min(A, λ)` to a. Addition and subtraction sum the operand errors.
+Multiplication uses `a(B + b) + A b`. Division with stored normal divisor
+magnitude d and positive lower bound `d_low ≤ |d_exact|` uses
+`(a + (A/d)b)/d_low`. Each operation adds an outward bound for
+`u × operationMagnitude + λ` and includes the local rounding contribution
+in the new magnitude bound. Shortcuts for zero require proven exact zero.
+The absolute term covers gradual underflow and flush-to-zero (FTZ), including
+results at λ. Within an open piece, the error expressions are monotone in
+the growing distances and the active divisors are constant. The other side
+of an event has its own check.
 
-**Relative Schranken.** Für normale, auslöschungsfreie Koeffizientenketten
-gilt [Hi02] mit `u = 2^-53` und `γ_k = ku/(1−ku)`. Bei Produkt und Quotient
-addieren sich die Rundungszahlen der Operanden und die neue Rundung. Bei einer
-gleichvorzeichigen Addition genügt das Maximum plus eins. Exakte
-Zweierpotenzskalierungen erhöhen die Zahl nicht. Eine rekursive Summe von
-`m` positiven normal skalierten Federkoeffizienten hat höchstens `m−1`
-Rundungen. Bei `0 < k < 2^53` ist `ku` exakt darstellbar. `GammaUpper`
-rundet den Nenner nach unten und den Quotienten nach oben. Null Rundungen
-ergeben null. Ab `ku ≥ 1` liegt ein Bereichsfehler vor. Die Umrechnung auf
-den berechneten Betrag verwendet `γ̄/(1−γ̄)` gerichtet und erfordert
-`γ̄ < 1`. Damit bleibt auch die dynamische Rundungszahl gültig.
+## Range and normalization
 
-**Absolute Fortpflanzung.** Für die lokalen Last- und Feldformeln führt
-`Bounded` den berechneten Wert, eine Obergrenze seines Betrags `A` und eine
-Schranke `a` für seinen absoluten Fehler. Kann ein Operand durch DAZ verloren
-gehen, erhöht sich `a` um höchstens `min(A, λ)`. Bei Addition und Subtraktion
-addieren sich die beiden Fehler. Bei Multiplikation begrenzt
-`a·(B+b)+A·b` den Datenfehler, wobei `A,B` die Betragsmajoranten und
-`a,b` die Fehler einschließlich möglicher DAZ-Verluste sind. Bei Division
-mit normalem gespeichertem Divisorbetrag `d` und positiver Untergrenze
-`d_low ≤ |d_exact|` ist der Datenfehler höchstens
-`(a + (A/d)·b)/d_low`. Dazu kommt pro Operation
-`u·operationMagnitude + λ`, gerichtet berechnet. Die neue Betragsmajorante
-enthält den lokalen Rundungsanteil. Nullabkürzungen verlangen einen
-nachgewiesenen exakten Nulloperanden. Der absolute Term deckt graduellen
-und abrupten Unterlauf ab, einschließlich Ergebnissen an der Grenze λ.
+- Each nonzero scalar passed to the kernel must be finite and normal. Compare the
+  exact product E · I with `[λ, MaxDouble]` before rounding.
+  Length and each EI must be positive, finite and normal. Require
+  `L ≥ 2⁻⁹⁶⁸ m`. Consecutive mechanical stations must be farther apart
+  than λ in stored SI coordinates.
+- Use `e_L = ilogb(L)` and `e_EI = ilogb(max EI)`. Scaled reference length
+  and maximum stiffness lie in [1, 2), and every scaled EI must be normal.
+  Translational and rotational stiffness use the exact factors
+  `2^(3e_L − e_EI)` and `2^(e_L − e_EI)` and must stay normal.
+  Distances use stored global positions. The local field distance error
+  includes the bound `u |d̂| + λ 2^(−e_L) + λ`.
+- Each nonzero normalized load primitive must be finite and have magnitude
+  strictly above λ. Original and clipped distributed-load widths must be
+  at least 2⁻⁹⁶⁹ in normalized coordinates. Transfer coefficients use the
+  ordered forms `a/e`, `((a*a)/2)/e` and `(((a*a)*a)/6)/e` and require
+  normally representable nonzero intermediates. Load terms apply intensities
+  before distance powers.
+  The interior ramp uses `rise·(n/d)·n^p` with an explicit divisor check.
+  Clipped load intensities propagate their interpolation error.
+- Ruiz row and column factors are integer exponents. The correction
+  approximates the square root of the maximum using its binary scale.
+  Each matrix entry is scaled by the sum of its row and column exponents.
+  A subnormal right-hand side is allowed when its loss is in the data bound.
+  The primary and adjoint candidates undergo refinement. Back-scaling
+  loss for state and output functionals is enclosed separately.
 
-Die Betrags- und Fehlerausdrücke sind innerhalb eines Stücks monoton in den
-wachsenden Abständen. Die Divisoren der aktiven Last- und Feldformeln sind je
-Stück konstant. Die Vorzeichen der Summanden und Auslöschung beeinflussen die
-Majoranten nicht. Der Wert an einem Ereignis auf der anderen Seite gehört zum
-separaten Stationsgate.
+## Excitation and reference scales
 
-## 4. Beweiskette und Abnahmestufen
+Excitation is zero exactly when all stored point forces, applied moments
+and both intensities of every distributed load are zero. Otherwise use
 
-| Stufe | Vertrag | Unabhängige Gegenprobe |
-|---|---|---|
-| A | Primitives und lokale Formeln schließen ihren tatsächlichen Fehler ein | Exakte rationale Produkte, Quotienten, Summen und Grenzwerte |
-| B | `|Ŝ−S_exact| ≤ δS`, `|ŝb−sb_exact| ≤ δsb`, `|r_exact| ≤ d` | Matrix, RHS und Residual einzeln |
-| C | `|I−R·S_exact| ≤ M`, `Mv ≤ μv`, `v > 0`, `μ < 1` | Exakte Matrixprodukte und Kontraktion |
-| D | Zustand innerhalb von `VerifiedStateBound` | Exakte Lösung des reduzierten Systems |
-| E | Veröffentlichte Werte innerhalb von `VerifiedOutputBound` | Unabhängige Übertragungsreferenz, Feldstücke, Reaktionen und Kandidatenwerte |
-| F | SI-Bereiche und mathematische Schwelle eingehalten | Exakte Bezugsskalen, Gate, gezielte Range-Fälle |
+```text
+F_exc = Σ |P| + Σ ((|q_a| + |q_b|)/2) l + Σ |C|/L
+```
 
-## 5. Operationsvertrag
+Here l is the load length. The trapezoid term uses absolute end intensities
+even across a sign change, so it can differ from the integral of |q|.
+Mantissas and exponents permit directed accumulation, retaining contributions
+that would vanish if formed directly. An exact comparison selects the
+exponent if the enclosure straddles a power of two.
 
-1. **Eingaben und Steifigkeit.** Jede verwendete Referenzgröße ist vor
-   `ILogB` positiv, endlich und normal. Für E·I wird das exakte Produkt
-   aus binären Signifikanden und Exponenten mit `[λ, MaxDouble]`
-   verglichen. Außerhalb gilt `NumericalRange`, innerhalb erfolgt eine
-   normale Rundung. Dieselbe Adapterregel gilt später für E·A.
-2. **Normierung.** `e_L = ILogB(L)`, `e_EI = ILogB(max EI)`.
-   Für den späteren Axialpfad gilt `e_EA = ILogB(max EA)`. Die
-   entsprechenden normierten Referenzgrößen liegen in `[1,2)`.
-   Geometrische Abstände werden aus gespeicherten globalen Koordinaten
-   gebildet. Die lokale Feldformel schließt die geschützte Differenz
-   und das Skalieren mit `u·|d̂| + λ·2^-e_L + λ` nach oben ein.
-3. **Anregung.** `unloaded` testet jedes gespeicherte Lastprimitiv auf
-   exakte null, unabhängig vom Akkumulator. Biegeanregung ist
-   `Σ|P| + Σ((|q_a|+|q_b|)/2)·l + Σ|C|/L`. Die Trapeznorm ist auch
-   bei Vorzeichenwechsel positiv. Faktoren werden vor Produkt und
-   Division binär zerlegt. Die Mantissen der Beiträge werden relativ zum
-   größten Exponenten gerichtet summiert. Nicht darstellbare Restbeiträge
-   bleiben in der Einschließung. Überspannt die Einschließung eine
-   Zweierpotenzgrenze, entscheidet ein exakter Vergleich. Die
-   eingeschlossene Summe liefert `e_F` und die gerichteten Referenzskalen.
-4. **Assembly und Felder.** Normale Übertragungskoeffizienten werden als
-   `a/e`, `((a*a)/2)/e`, `(((a*a)*a)/6)/e` gebildet. Nicht-null
-   Zwischenergebnisse im Unterlaufbereich und Unterlauf auf null führen
-   zu `NumericalRange`. Lastterme folgen den Punktkraft-, Punktmoment-,
-   Difference- und Ramp-Polynomen. Intensitäten gehen vor den
-   Abstandspotenzen ein. Die innere Rampe verwendet `rise·(n/d)·n^p`
-   mit expliziter Divisorprüfung. Abgeschnittene Intensitäten werden aus
-   globalen Abständen interpoliert und ihre Fehler fortgepflanzt.
-   Stationslasten, Rechte-Seiten-Summen, Feldrekonstruktion und
-   Reaktionsauswertung verwenden die absoluten Regeln aus Abschnitt 3.
-5. **Ruiz und Lösen.** Zeilen- und Spaltenfaktoren sind ganzzahlige
-   Exponenten. Ruiz wählt aus den Maxima eine gerundete binäre
-   Korrektur für die Quadratwurzel des Maximums ohne Materialisierung
-   der Wurzel oder der Korrekturpotenz. Matrixeinträge werden mit der
-   Summe der beiden Exponenten skaliert. Für die RHS ist ein
-   subnormales Ergebnis erlaubt, wenn sein Verlust in `δsb` steht.
-   Primärlösung und Adjungierte erhalten mindestens einen
-   Nachiterationsschritt. Die verifizierende Rechnung verwendet das
-   resultierende gespeicherte Ergebnis. Unterlauf beim Rückskalieren
-   des Zustands oder eines Reaktionsfunktionals wird separat eingeschlossen.
-6. **SI und Gate.** Einen subnormalen normierten Ausgabewert vor der
-   Skalierung kontrolliert auf null setzen und den Verlust in der
-   normierten Schranke einschließen. Nach dem Skalieren einen weiteren
-   absoluten SI-Term λ für Werte an oder unter der Normalgrenze
-   berücksichtigen. Für eine ganze Stückmajorante beide Verluste
-   konservativ vorab budgetieren.
+Let A_M, A_θ and A_w be the respective exact maximum absolute values at
+event stations, including each physically available side. For a segment
+stiffness scale K the exact reference formulas are
 
-## 6. Residual, Adjungierte und verifizierte Schranken
+```text
+S_M = max(A_M, F_exc L)
+S_V = max(S_M/L, F_exc)
+S_θ = max(A_θ, S_M L/K)
+S_w = max(A_w, S_M L²/K, S_θ L)
+```
 
-Sei `r̂` das Residual auf der gespeicherten Matrix. In der gemeinsamen
-Residualprimitive stehen nur normale oder nullwertige Matrix- und
-Lösungsoperanden. Eine subnormale RHS wird kontrolliert auf null
-gesetzt und mit λ budgetiert. Für jedes nichttriviale Produkt und
-jede tatsächlich ausgeführte Subtraktion gilt:
+For the tight error reference use the largest section stiffness for K.
+For the range upper reference use the smallest. The solver encloses both
+references using directed bounds on station magnitudes, excitation and
+length. The lower-scale divisor is an upper bound on the largest EI.
+The upper-scale divisor is a lower bound on the smallest EI. For w and θ
+use the corresponding reference scale. For shear, moment and their
+reactions the reference also includes the local exact magnitude through
+the maximum of the scale and that magnitude.
 
-- Bei einem Ergebnisbetrag über λ schließt `u·|result|` die normale
-  Rundung relativ zum gespeicherten Ergebnis ein.
-- Bei einem Ergebnis an oder unter λ deckt λ sowohl die
-  Unterlaufrundung als auch den möglichen Flush ab. Produkt und
-  Akkumulator werden vor weiterer Verwendung kontrolliert geflusht.
-  Damit kann DAZ keinen unbudgetierten Operandenverlust verursachen.
+## Residual and contraction proof
 
-Die gespeicherten Zwischenfehler gehen mit Koeffizient ±1 in die
-Additions-/Subtraktionskette ein. Die gerichtete Summe der lokalen
-Schranken `δr` erfasst daher den gesamten Rundungsfehler dieser
-Kette. Andere Formeln verwenden die Multiplikations- und
-Divisionsfortpflanzung aus Abschnitt 3. Einschließlich Assembly gilt
-`d ≥ |r̂| + δr + δS·|ŷ| + δsb ≥ |sb_exact − S_exact·ŷ|`.
+Let Ŝ and ŝb be the computed equilibrated matrix and right-hand side, with
+data error bounds δS and δsb. For the stored candidate ŷ, form the residual
+r̂ using normal or zero matrix and solution operands. A subnormal
+right-hand side is flushed in a controlled way and budgeted by λ. For
+each nontrivial product and subtraction, use `u |result|` above λ and
+use λ at or below λ. In the latter case, flush the stored product or
+accumulator before reuse so that DAZ cannot introduce an unbudgeted loss.
+Intermediate errors enter the addition chain with coefficient ±1. Their
+directed sum δr gives
 
-Die Zeilen von `R` sind die gespeicherten adjungierten Lösungen.
-Ihr verifiziertes Residual auf Ŝ liefert `SB`. Dann gilt
-`|I−R·S_exact| ≤ M := SB + |R|·δS`. Für
-`e = y_exact − ŷ` folgt
-`|e| ≤ RawBound + M·|e|` mit `RawBound ≥ |R|·d`.
-Für endliches `v > 0`, `v ≥ RawBound` und gerichtet bewiesenem
-`Mv ≤ μv`, `μ < 1`, gilt
-`max_i |e_i|/v_i ≤ 1/(1−μ)`. Damit ist
-`VerifiedStateBound = RawBound + Mv/(1−μ)` nach oben auszuwerten.
-Ohne Verifikation wird kein Output-Bound gebildet.
+```text
+d ≥ |r̂| + δr + δS |ŷ| + δsb ≥ |sb_exact − S_exact ŷ|.
+```
 
-Für ein Reaktionsfunktional wird derselbe Residualnachweis auf dessen
-Adjungierte angewendet. Die Abweichung des Funktionals von seinem
-Adjungiertenprodukt wird gegen `VerifiedStateBound` multipliziert.
-Koeffizienten-, Konstanten- und Auswertungsfehler kommen getrennt hinzu.
-Dabei muss das Funktional zwei Skalierungsfehler unterscheiden. Der
-Verlust beim Rückskalieren des gespeicherten Zustands geht mit dem
-Betrag des Funktionalkoeffizienten ein. Der Verlust beim Skalieren des
-adjungierten RHS-Koeffizienten wird mit dem verifizierten Zustandsfehler
-im äquilibrierten System multipliziert.
-Die Forschung kann zusätzlich eine unabhängig eingeschlossene
-Federreaktion über das Federgesetz auswählen.
+The rows of R are stored adjoint solutions. A verified adjoint residual
+bound SB gives `|I − R S_exact| ≤ M = SB + |R| δS`. For the actual error
+`e = y_exact − ŷ`,
 
-## 7. Bereiche und kontinuierliches Gate
+```text
+|e| ≤ RawBound + M |e|,    RawBound ≥ |R| d.
+```
 
-Die Range-Policy prüft Eingaben, normal vorausgesetzte Zwischenwerte,
-Pivots, Skalierungen und SI-Referenzgrößen. Ein Nullpivot im exakt
-stabilen belasteten System ist `ZeroPivot`. Ein nicht-null Pivot an
-oder unter λ ist `NumericalRange`. Ein fehlender Kontraktionsnachweis
-ergibt `NotVerified`, eine überschrittene Akzeptanzschwelle `Gate`.
-Bei verletzter Range-Regel wird kein Ersatzwert geliefert.
+Prove componentwise `Mv ≤ μv` with a finite vector `v > 0` satisfying
+`v ≥ RawBound` and with μ < 1. Then
+`max_i |e_i|/v_i ≤ 1/(1 − μ)` and the upward evaluation of
+`RawBound + Mv/(1 − μ)` is `VerifiedStateBound`. A candidate with no
+contraction proof cannot yield a verified output bound. Iteration limits
+and weight selection affect which candidates can be certified.
 
-Variante C bestimmt pro Stück eine obere Fehlermajorante `B` aus den
-inneren Randseiten. Die absoluten Fehlermajoranten aus Abschnitt 3
-bleiben im Stück monoton. Ereignissprünge werden separat geprüft.
-Für M und V verbessern gerichtete Untergrenzen von `min |Q_exact|`
-die Referenzskala. Dazu die geschätzten Randwerte um ihren verifizierten
-Fehler und die maximal mögliche Änderung absenken. Die Änderung folgt
-aus `V' = q` und `M' = V` mit einer Obergrenze für die Summe der
-exakten absoluten Intensitäten. Diese umfasst die Datenfehler der
-abgeschnittenen Endintensitäten. Der Abzug von 2B summiert die
-Randwertunsicherheit und die Fehlermajorante im Inneren. Damit gilt
-die Untergrenze sowohl für den exakten als auch für den berechneten
-Betrag im Stück. Mit denselben Bewegungsschranken
-und `|θ'| = |M|/EI`, `|w'| = |θ|` werden die Beträge im gesamten
-Stück nach oben eingeschlossen und in SI auf den Bereich geprüft.
+For a reaction functional, apply the residual proof to its adjoint and
+multiply the discrepancy from the adjoint product by the state bound.
+Add coefficient, constant and evaluation errors separately. When
+back-scaling the stored state, multiply its loss by the functional
+coefficient's magnitude. For scaling the adjoint right-hand-side
+coefficient, multiply the loss by the equilibrated state error bound.
+The field and reaction bounds also include evaluation and conversion to SI.
 
-Sei `D` die gerichtete untere SI-Bezugsskala. Der Wertvergleich lautet
-`B_SI ≤ ThresholdDown(D)`. `ThresholdDown` bildet den nächsten
-Binary64-Wert zu `D/100_000_000`, prüft durch exakten Ganzzahlvergleich
-der binären Signifikanden und Exponenten eine eventuelle Aufrundung
-und geht dann zum Vorgänger. Eine positive subnormale Schwelle wird
-auf null projiziert. So gilt `ThresholdDown(D) ≤ τ·ReferenceScale`
-auch an der exakten Grenze. Der gerundete diagnostische Quotient
-entscheidet die Akzeptanz nicht.
+## Continuous gate and SI checks
 
-## 8. Konstanten
+`VerifiedOutputBound` encloses the output error in SI. Require
+`|y_computed − y_exact| ≤ VerifiedOutputBound ≤ τ × ReferenceScale`, with
+the exact `τ = 1/100_000_000`. The verified unloaded path returns exact
+zeros after validation and setup and needs no relative test.
 
-| Kategorie | Größen | Begründung |
-|---|---|---|
-| Korrektheitsgrenze | `u = 2^-53`, `λ = 2^-1022`, `ku < 1`, `γ̄ < 1`, `μ < 1` | Binary64-Rundung und Normalgrenze, positiver Nenner der jeweiligen Schranke, Kontraktionsbeweis |
-| Korrektheitsgrenze | `τ = 1/100_000_000`, gerichteter Schwellenvergleich | Exakte Produktanforderung und deren konservative Umsetzung |
-| Korrektheitsgrenze | Vorzeichen, Integrationsfaktoren und Fakultäten, Exponentenkombinationen, Faktoren der Bewegungsgrenzen | Folgen aus Zustandsübertragung, analytischen Lastintegralen, Einheiten und Integration der Feldableitungen |
-| Range-Policy | `[λ, MaxDouble]` für Adapterprodukte, strikte Normalitätsregeln für Koeffizienten, Skalierungen und Pivots | Schützt die relativen Prämissen und macht Grenzentscheidungen explizit |
-| Range-Policy | `L ≥ 2^-968`, normierte Lastlänge `≥ 2^-969`, SI-Skalen in `[2^-969, 2^1000]` und SI-Wertmajorante `≤ 2^1000` | Begrenzt verstärkten absoluten Unterlauf und lässt Abstand zum SI-Überlauf. Bei der SI-Untergrenze ist `λ/S ≤ u` |
-| Strategie | 8 Ruiz-Durchgänge, höchstens 5 Nachiterationsschritte, Abbruch mit `1/2`, `2u` und `1/16`, `2^-200` im Startgewicht und 3 Neumann-Schritte | Bestimmen die Kandidaten. Scheitert die verifizierte Schranke, folgt Ablehnung oder ein anderer Kandidat |
-| Strategie | Root-Finder einschließlich `32ε`, `64ε` und Iterationslimit | Randzuordnung, Nähe, Clustering und Deduplizierung. Validierung über unabhängige Root-Oracles nach O5 |
+Event sides and reactions are checked individually. For an open piece
+take an upper error bound B from the two inner endpoint sides. The
+monotonicity of the absolute error expressions encloses the interior.
+For V and M, improve the lower scale with a lower bound for the absolute
+value over the piece. Bound the maximum change using V′ = q, M′ = V and
+an upper bound on the sum of exact absolute load intensities, including
+clipped-intensity data error. The deduction of 2B covers uncertainty at
+an endpoint and error inside the piece, so the bound applies to both
+the exact and computed magnitudes. The same change bounds, with
+`|θ′| = |M|/EI` and `|w′| = |θ|`, also bound magnitudes inside the piece.
 
-Die früheren pauschalen absoluten Faktoren wie 64 in Last- und Feldbounds
-sind durch die Fortpflanzung aus Abschnitt 3 ersetzt.
+Enclose the loss of flushing subnormal normalized outputs before
+scaling, then include the absolute SI term λ at or below the normal
+boundary. Budget both terms in the continuous bound. SI reference scales
+must lie in `[2⁻⁹⁶⁹, 2¹⁰⁰⁰]` and SI magnitude bounds must not exceed
+2¹⁰⁰⁰. At the lower scale limit λ/S ≤ u.
 
-## 9. Prüfung der Kette
+For directed lower SI scale D, compare the outward SI bound with
+`ThresholdDown(D)`. The threshold starts with the nearest Binary64
+value to D/100,000,000. An exact integer comparison detects upward
+rounding and selects the predecessor in that case. A positive subnormal
+threshold is projected to zero. Thus the comparison is conservative
+against the mathematical threshold. The rounded diagnostic ratio has no
+role in acceptance. The [public error contract](../../../docs/SOLVER.md#public-errors)
+maps range, pivot, proof and gate failures.
 
-Die reproduzierbaren Befehle stehen im [Untersuchungs-README](README.md).
-`state-fpc-boundary.log` prüft die Primitives und drei bestätigte Fehler
-an festen Grenzwerten und weist die Erkennung der Primitive-Mutanten
-nach. `state-fpc-summary.log` indiziert die Formel-, Ketten- und
-Regressionsprotokolle. Die exakten Vergleiche prüfen konkrete Fälle und
-ergänzen die mathematischen Voraussetzungen aus Abschnitten 2–7.
-Die vier Unterlaufmodi werden im Residual und in den gezielten
-Unterlauffällen getrennt geprüft. Das frühere Modell `state.py`
-bleibt in A5 als Vergleich für den bereits bekannten Datenfehler
-abgeschnittener Linearlasten erhalten. A5 gehört zur historischen
-Vergleichsevidenz, A4 prüft den aktuellen Vertrag.
+## Independent checks
 
-## 10. Verifikationsstrategie
+| Stage | Independently checked quantity |
+| --- | --- |
+| A | Primitive and local formula bounds against rational results and boundary values. |
+| B | Matrix, right-hand-side and residual enclosures against exact data. |
+| C | Adjoint matrix products and the contraction inequality. |
+| D | State bound against the exact reduced-system solution. |
+| E | Output bounds against independent fields, reactions and candidate values. |
+| F | SI ranges and the exact acceptance threshold, including boundary rejections. |
 
-Gewichte starten bei `RawBound + 2^-200 D` und können mit drei
-Neumann-Schritten verbessert werden. Maßgeblich sind die verifizierten
-Ungleichungen aus Abschnitt 6. Die beiden aus Runde 4 bekannten Fälle
-werden in `state-fpc-unverified.log` separat nachvollzogen.
-
-## 11. Extremwerte (O5)
-
-Variante B ist beschlossen. `PolynomialRoots` bleibt der unabhängig
-validierte Produktalgorithmus. Yun/Sturm und die vorhandene unabhängige
-Gegenprobe bleiben Validierungsoracles. Der Wert an einem gefundenen
-Kandidaten fällt unter denselben Bound wie jeder Feldwert am ausgegebenen
-Ort und auf der ausgegebenen Seite. Fehler des Ortes und Vollständigkeit
-der Kandidaten sind getrennte Validierungsgrößen.
-
-## 12. Aufwand (O9)
-
-Die Operationsanalyse `state-o9-sizing.log` bleibt eine
-Größenordnungsschätzung. Die endgültige Modellgrößen- und Latenzgrenze
-folgt aus Messungen der C#-Implementierung. Die Verifikation bleibt bei
-festgehaltener Bandbreite quadratisch in der Zahl der Unbekannten,
-weil die adjungierten Lösungen im Allgemeinen voll besetzt sind.
-
-## 13. Abnahme und Feature-Tracks
-
-Die C#-Abnahme wiederholt A–F mit festen exakten Sollwerten. Auf jeder
-unterstützten Plattform müssen die fachlichen Entscheidungen,
-Fehlerklassen, Schranken und das mathematische Gate gelten.
-Bitvergleiche sind diagnostisch. Die Primitives und benötigten
-Zwischenwerte werden insbesondere auf x64 und ARM64 geprüft.
-
-Zur Migration gehört die exakte axiale Nullsemantik des heutigen
-öffentlichen Umfangs. `u` und `N` sind null. An axial gehaltenen
-Knoten ist `ReactionX` nullwertig, an freien fehlt die Reaktion.
-Der belastete Axialvertrag, die zweite unabhängige Referenz und das
-Axialfedergesetz gehören zu DEV-12.
+The certified decision and bounds apply on each supported platform.
+Bitwise comparisons can diagnose discrepancies. Exact comparisons of test
+cases complement the proof. The research evidence exercises four underflow
+modes and keeps historical comparisons distinct from current kernel checks.
+The independent piece oracle uses square-free decomposition and Sturm
+sequences over rationals, with dyadic isolation and multiplicities. It
+checks root completeness and position error separately from the output
+bound at a rounded candidate. See the [investigation record](README.md)
+and the [validation evidence](../../../docs/VALIDATION.md).

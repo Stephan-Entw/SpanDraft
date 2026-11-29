@@ -310,7 +310,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     internal Func<bool>? CanRequestProjectHandler { get; set; }
     private bool CanRequestProject => CanRequestProjectHandler?.Invoke() ?? true;
     /// <summary>
-    /// Close Project through the workspace owner (§14: start page or close, decided by its <c>WorkspaceCloseTransaction</c>).
+    /// Close Project through the workspace owner (start page or close, decided by its <c>WorkspaceCloseTransaction</c>).
     /// Without an owner the same transaction runs here and always returns to the start page.
     /// </summary>
     internal Func<Task<bool>>? CloseWorkspaceHandler { get; set; }
@@ -777,7 +777,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         : RunOperationAsync(() => SaveCurrentAsync(saveAs), fileTransaction: true);
 
     /// <summary>
-    /// Close Project (§14) runs the workspace's <c>WorkspaceCloseTransaction</c>: through its owner, which also decides between
+    /// Close Project runs the workspace's <c>WorkspaceCloseTransaction</c>: through its owner, which also decides between
     /// start page and window close, or here without an owner, ending on the start page.
     /// </summary>
     public async Task<bool> CloseProjectAsync()

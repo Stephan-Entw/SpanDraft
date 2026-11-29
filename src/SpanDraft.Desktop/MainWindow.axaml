@@ -54,7 +54,7 @@
         <MenuItem Header="{x:Static resources:Strings.About}" IsEnabled="{Binding !IsWorkspaceBusy}" Click="ShowAbout" />
       </MenuItem>
     </Menu>
-    <!-- Only while the recovery of this workspace is faulted (§60); it cannot be dismissed and takes no space otherwise. -->
+    <!-- Only while the recovery of this workspace is faulted; it cannot be dismissed and takes no space otherwise. -->
     <Border x:Name="RecoveryFaultedNotice" Grid.Row="1" IsVisible="{Binding IsRecoveryFaulted}" Background="{DynamicResource ErrorSubtle}"
             BorderBrush="{DynamicResource Error}" BorderThickness="0,0,0,1" Padding="12,8">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Space12}">

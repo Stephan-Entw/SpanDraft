@@ -1,20 +1,22 @@
 # Untersuchung Solver-Umbau (nur Entwicklung)
 
+> Historical research record. The current numerical contract is defined separately.
+
 Dieser Ordner enthält Entwicklungswerkzeuge und dauerhafte Evidenz für den
 Architektur- und Gleitkomma-Closure. Er liegt außerhalb des Produktcodes
-und der normalen Produkt-CI. Den Umbauplan beschreibt [`docs/SOLVER_UMBAU.md`](../../../docs/SOLVER_UMBAU.md).
+und der normalen Produkt-CI. Den Umbauplan beschreibt [`docs/SOLVER_UMBAU.md`](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/docs/SOLVER_UMBAU.md).
 
 - **Historische Prototyp- und Variantenuntersuchungen.** Die folgenden
   Abschnitte halten Werkzeuge, Befehle und damalige Ergebnisse fest.
   Die Messungen des frühen C#-Prototyps wurden auf macOS (arm64) erzeugt.
 - **Architektur- und Literatur-Evidenz.** [`LITERATURE_AUDIT.md`](LITERATURE_AUDIT.md)
   hält Quellen, Herkunft und Begründung der Entscheidungen dauerhaft als
-  interne Auditgrundlage fest. Die [Solver-Architektur](../../../docs/SOLVER_ARCHITEKTUR.md)
+  interne Auditgrundlage fest. Die [Solver-Architektur](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/docs/SOLVER_ARCHITEKTUR.md)
   definiert das Zielmodell.
-- **Numerischer Vertrag und Closure-Nachweise.** [`FLOATING_POINT_CONTRACT.md`](FLOATING_POINT_CONTRACT.md)
+- **Numerischer Vertrag und Closure-Nachweise.** [`FLOATING_POINT_CONTRACT.md`](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/validation/investigations/solver-rework/FLOATING_POINT_CONTRACT.md)
   ist der normative numerische Vertrag des Entwurfs. `state/fpc.py` ist seine
   ausführbare Python-Referenz. Die
-  [Closure-Kriterien C1–C13](../../../docs/SOLVER_ARCHITEKTUR.md#closure-kriterien-c1c13)
+  [Closure-Kriterien C1–C13](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/docs/SOLVER_ARCHITEKTUR.md#closure-kriterien-c1c13)
   verknüpfen den Vertrag mit den abgelegten Nachweisen.
 - **C#-Produkt- und Plattformabnahme.** Die [M2-Abnahmeakte](M2_ACCEPTANCE.md)
   ordnet die Kernelnachweise zu; die aktuelle öffentliche Produktabnahme steht
@@ -96,7 +98,7 @@ steifen Federn im Nanometerabstand (5 von 6.000 beziehungsweise 13 von 4.000 Zuf
 ## Zustandsformulierung (Architekturentwurf)
 
 Der Ordner `state/` prüft die Zielformulierung aus
-[`docs/SOLVER_ARCHITEKTUR.md`](../../../docs/SOLVER_ARCHITEKTUR.md): lokale Zustände je
+[`docs/SOLVER_ARCHITEKTUR.md`](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/docs/SOLVER_ARCHITEKTUR.md): lokale Zustände je
 mechanischem Abschnitt, Elimination vorgeschriebener Zustandskomponenten, Reaktionen aus Sprüngen.
 Es ist eine Gleitkomma-Implementierung in Python (IEEE double wie .NET), kein Produktionscode. Sie
 wird gegen die exakte Referenz `transfer_ref.py` verglichen. Es wird nur die Standardbibliothek
@@ -230,7 +232,7 @@ Bruchrechnungsreferenz in Python zu langsam, dort messen `stressgrowth` nur Stru
 
 # Closure des Gleitkomma-Vertrags (O2)
 
-[`FLOATING_POINT_CONTRACT.md`](FLOATING_POINT_CONTRACT.md) definiert Vertrag
+[`FLOATING_POINT_CONTRACT.md`](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/validation/investigations/solver-rework/FLOATING_POINT_CONTRACT.md) definiert Vertrag
 und Beweiskette. Die folgenden Läufe verwenden reines Python ohne numpy.
 
 ```sh

@@ -20,7 +20,7 @@ using static SpanDraft.Tests.ProjectTestSupport;
 namespace SpanDraft.Tests;
 
 /// <summary>
-/// Phase 8 through the real production path: the application quit over several workspace windows, its recovery
+/// The production application quit across several workspace windows, its recovery
 /// checkpoint, the shutdown commit, the application dialogs, the platform quit signals and the system shutdown. Debounces
 /// are held and storage gates injected; nothing is timed.
 /// </summary>

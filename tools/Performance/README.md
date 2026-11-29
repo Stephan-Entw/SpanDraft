@@ -6,6 +6,18 @@ explicit result file is written to disk. It uses the existing DEV-75 recorder an
 native Avalonia `Rendered` endpoint; it does not drive input devices, inspect
 screenshots, force visual invalidation or substitute solver timings.
 
+The in-app recorder measures confirmed changes, including metadata,
+presentation and undo/redo. It excludes opening, initial creation and
+unconfirmed input. Preparation, analysis, presentation and frame completion
+use one monotonic timeline. Changes without mechanical impact have no
+analysis phase. If the relevant frame cannot be identified, discard the sample.
+A rendered frame does not imply physical display output.
+
+The application keeps only a bounded per-window history of UTC start time,
+technical action type and durations in memory. It collects no project
+content and sends no telemetry. Only an explicitly launched runner writes
+technical samples and statistics to a local output file.
+
 ## Build and run
 
 Use .NET 10 and an interactive Windows, macOS or Linux desktop. Keep the application

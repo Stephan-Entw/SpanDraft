@@ -345,7 +345,7 @@ public sealed class WorkspaceRecoveryContextTests
         Assert.Equal(RecoverySlotKind.Project, Assert.Single(f.Storage.Slots()).Kind);
     }
 
-    // ---- Phase 7: leave (PrepareDiscard, rollback, RecoveryFaulted) ---------------------------------------------
+    // ---- Leave (PrepareDiscard, rollback, RecoveryFaulted) ---------------------------------------------
 
     private static async Task<WorkspaceRecoveryContext.RecoveryLeave> Leave(Fixture f, RecoveryLeaveScope scope, bool discard,
         ProjectSession? session = null, ProjectSetupDraft? draft = null) =>
@@ -590,7 +590,7 @@ public sealed class WorkspaceRecoveryContextTests
         if (!republishFails) Assert.Equal([RecoverySlot.Project(id)], f.Storage.Slots());
     }
 
-    // ---- quit checkpoint (§74) --------------------------------------------------------------------------------
+    // ---- quit checkpoint --------------------------------------------------------------------------------
 
     [Fact]
     public async Task TheCheckpointPublishesAPendingProjectChangeAtOnceInItsOneSlot()
@@ -624,7 +624,7 @@ public sealed class WorkspaceRecoveryContextTests
         await WaitFor(empty.Context.CheckpointAsync(ProjectSession.Open(State(), TestPath("clean.spandraft")), null));
         Assert.Empty(empty.Storage.Slots()); Assert.Equal(WorkspaceRecoveryState.None, empty.Context.State);
 
-        // New over unsaved work (transition until Phase 9): only the project slot is published, never a draft slot.
+        // New on the same view model with unsaved work: only the project slot is published, never a draft slot.
         var f = new Fixture(); var session = Dirty(); f.Context.ProjectChanged(session);
         f.Context.SetupDraftChanged(new ProjectSetupDraft { CalculationTitle = "Over" });
         await WaitFor(f.Context.CheckpointAsync(session, new ProjectSetupDraft { CalculationTitle = "Over" }));

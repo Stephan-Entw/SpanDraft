@@ -162,7 +162,7 @@ public sealed partial class WorkspaceWindowManagerTests
         WithUiContext(() =>
         {
             var (host, files, start, editor) = StartAndProject("settings");
-            // An open Settings dialog of one workspace leaves the others usable (§82).
+            // An open Settings dialog of one workspace leaves the others usable.
             var settingsItem = editor.Window.GetLogicalDescendants().OfType<MenuItem>().Single(i => Equals(i.Header, Strings.Settings));
             settingsItem.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.MenuItem.ClickEvent)); Flush();
             var dialog = Assert.Single(editor.Window.OwnedWindows, w => w.IsVisible);
@@ -250,7 +250,7 @@ public sealed partial class WorkspaceWindowManagerTests
             ClickButton(StartButton(start.Window, "RecoveryBackButton"));
             Assert.Equal(MainViewMode.Start, start.Model.Mode);
             AssertStartUsable(start.Window);
-            // The remaining candidate stays reachable from the start page and the menu (§82).
+            // The remaining candidate stays reachable from the start page and the menu.
             AssertButton(StartButton(start.Window, "RecoveryReviewButton"), true);
             AssertMenu(start.Window, "RecoveryMenuItem", true);
             ClickMenu(start.Window, "RecoveryMenuItem");
