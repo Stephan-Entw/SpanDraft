@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Globalization;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.Presentation;
@@ -50,6 +51,36 @@ public sealed class SettingsServiceTests
         Assert.True(UserSettings.Default.ContentEquals(service.CurrentSettings));
         Assert.Null(service.LastPersistedSettings);
         Assert.Equal(Damaged, files.Data[Path_]);
+        Assert.Empty(files.Writes);
+    }
+
+    // The legacy author is read by hand, so unreadable text there surfaces as an InvalidOperationException.
+    [Theory]
+    [InlineData("byte")]
+    [InlineData("surrogate")]
+    public async Task UnreadableTextInTheLegacyAuthorIsInvalidContentAndKeepsTheOriginalBytes(string defect)
+    {
+        var stored = UserSettings.Default.Select(UnitProfileKind.UnitedStates);
+        var json = JsonNode.Parse(SettingsCodec.Serialize(stored))!.AsObject();
+        json["version"] = 3; json.Remove("lastAuthor"); json["defaultAuthor"] = "Ada";
+        byte[] intact = Encoding.UTF8.GetBytes(json.ToJsonString());
+        // Premise: the intact file takes the legacy path and differs from the defaults.
+        var accepted = SettingsCodec.Deserialize(intact);
+        Assert.Equal("Ada", accepted.LastAuthor);
+        Assert.False(UserSettings.Default.ContentEquals(accepted));
+
+        byte[] damaged = intact.ToArray();
+        if (defect == "byte") damaged[damaged.AsSpan().IndexOf("Ada"u8)] = 0xFC;
+        else damaged = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(intact).Replace("\"Ada\"", "\"\\uD800\""));
+        var files = new Files();
+        files.Data[Path_] = damaged.ToArray();
+
+        var load = await new LocalSettingsStore(files, Path_).LoadDetailedAsync();
+
+        Assert.Equal(SettingsLoadState.RecoveredFromInvalidSettings, load.State);
+        Assert.True(UserSettings.Default.ContentEquals(load.Settings));
+        Assert.Equal(damaged, load.InvalidContent);
+        Assert.Equal(damaged, files.Data[Path_]);
         Assert.Empty(files.Writes);
     }
 

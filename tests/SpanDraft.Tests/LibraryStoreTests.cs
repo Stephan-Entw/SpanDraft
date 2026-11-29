@@ -1,5 +1,11 @@
 using System.Text;
+using System.Text.Json;
+using SpanDraft.Core.Materials;
+using SpanDraft.Core.Sections;
+using SpanDraft.Core.Units;
+using SpanDraft.Desktop.Libraries;
 using SpanDraft.Desktop.Persistence;
+using SpanDraft.Desktop.Services;
 using Xunit;
 using static SpanDraft.Tests.LibraryTestSupport;
 using static SpanDraft.Tests.ProjectTestSupport;
@@ -49,6 +55,10 @@ public sealed class LibraryStoreTests
     [InlineData(true, "version")]
     [InlineData(false, "domain")]
     [InlineData(true, "domain")]
+    [InlineData(false, "byte")]
+    [InlineData(true, "byte")]
+    [InlineData(false, "surrogate")]
+    [InlineData(true, "surrogate")]
     public async Task DamagedFilesAreNeverReplacedEvenAfterFailedLoadOrWithANewStore(bool material, string failure)
     {
         var files = new Files();
@@ -56,6 +66,7 @@ public sealed class LibraryStoreTests
         string json = Encoding.UTF8.GetString(files.Data["library"]);
         files.Data["library"] = failure switch
         {
+            "byte" or "surrogate" => UnreadableFormat(files.Data["library"], failure),
             "broken" => Encoding.UTF8.GetBytes("{"),
             "version" => Encoding.UTF8.GetBytes(json.Replace("\"formatVersion\": 1", "\"formatVersion\": 99")),
             _ => Encoding.UTF8.GetBytes(material ? json.Replace("\"yieldStrength\": 2345678.901234567", "\"yieldStrength\": -1")
@@ -67,6 +78,114 @@ public sealed class LibraryStoreTests
         await Assert.ThrowsAsync<LibraryFormatException>(() => guarded.Save(TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<LibraryFormatException>(() => Store(material, files, "library").Save(TestContext.Current.CancellationToken));
         Assert.Equal(original, files.Data["library"]); Assert.Empty(files.Writes); Assert.Equal(0, directories);
+    }
+
+    // The format value is read by hand, before the serializer sees the file.
+    private static byte[] UnreadableFormat(byte[] json, string defect)
+    {
+        string format = Encoding.UTF8.GetString(json).Contains(MaterialLibraryCodec.Format)
+            ? MaterialLibraryCodec.Format : SectionLibraryCodec.Format;
+        if (defect == "surrogate")
+            return Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(json).Replace($"\"{format}\"", "\"\\uD800\""));
+        var damaged = json.ToArray();
+        damaged[damaged.AsSpan().IndexOf(Encoding.UTF8.GetBytes(format))] = 0xFC;
+        return damaged;
+    }
+
+    // Startup awaits both libraries, so a file nobody can read must close its library instead of failing the load.
+    [Theory]
+    [InlineData("byte")]
+    [InlineData("surrogate")]
+    public async Task UnreadableTextInBothLibrariesLeavesThemUnavailableAndStartupContinues(string defect)
+    {
+        var files = new Files();
+        files.Data["materials"] = UnreadableFormat(MaterialLibraryCodec.Serialize(new([MaterialEntry()])), defect);
+        files.Data["sections"] = UnreadableFormat(
+            SectionLibraryCodec.Serialize(new([new("Fixture section", SectionTestShapes.Shape(4))])), defect);
+        var services = TestServices.Create(materialStore: new(files, "materials"), sectionStore: new(files, "sections"), load: false);
+
+        await WaitFor(services.InitializeAsync());
+
+        Assert.Equal(LibraryFailureKind.Format, services.Materials.State.Failure?.Kind);
+        Assert.Equal(LibraryFailureKind.Format, services.Sections.State.Failure?.Kind);
+        Assert.False(services.Materials.CanMutate);
+        Assert.False(services.Sections.CanMutate);
+        Assert.NotNull(services.Materials.BuiltIns);
+        Assert.Empty(files.Writes);
+    }
+
+    // A document of each format that uses every string-carrying member, including every section type.
+    private static (byte[] Bytes, Action<byte[]> Decode) TextDocument(string kind, string text)
+    {
+        var material = MaterialNoteTestSupport.WithNote(
+            WithMetadata(MaterialEntry(text), MaterialCategory.StainlessSteel, "1.2345", ["Standard"]),
+            new MaterialNote("Note", new Dictionary<string, string> { ["de"] = "Hinweis" }));
+        var manual = new ManualSectionDefinition(Area.FromSquareMeters(.001),
+            new(SectionAxisDesignation.Y, SecondMomentOfArea.FromMetersToTheFourth(1e-7), SectionModulus.FromCubicMeters(2e-5)),
+            new(SectionAxisDesignation.Z, SecondMomentOfArea.FromMetersToTheFourth(3e-7), SectionModulus.FromCubicMeters(4e-5)));
+        byte[] materials = MaterialLibraryCodec.Serialize(new([material]));
+        return kind switch
+        {
+            "material library" => (materials, b => MaterialLibraryCodec.Deserialize(b)),
+            "material catalog" => (Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(materials)
+                .Replace(MaterialLibraryCodec.Format, MaterialCatalogCodec.Format)), b => MaterialCatalogCodec.Deserialize(b)),
+            _ => (SectionLibraryCodec.Serialize(new(Enumerable.Range(0, 8)
+                    .Select(i => new SectionLibraryEntry($"{text} {i}", SectionTestShapes.Shape(i)))
+                    .Append(new SectionLibraryEntry(text, manual)))),
+                b => SectionLibraryCodec.Deserialize(b))
+        };
+    }
+
+    [Theory]
+    [InlineData("material library")]
+    [InlineData("material catalog")]
+    [InlineData("section library")]
+    public void UnreadableTextInAnyStringIsAtMostAFormatError(string kind)
+    {
+        var (bytes, decode) = TextDocument(kind, "Name");
+        decode(bytes);
+        var literals = new List<(int Start, int Length)>();
+        var reader = new Utf8JsonReader(bytes);
+        while (reader.Read())
+            if (reader.TokenType is JsonTokenType.PropertyName or JsonTokenType.String)
+                literals.Add(((int)reader.TokenStartIndex, reader.ValueSpan.Length + 2));
+        Assert.NotEmpty(literals);
+        foreach (var (start, length) in literals)
+        {
+            List<byte[]> damaged =
+            [
+                [.. bytes[..start], .. "\"\\uD800\""u8.ToArray(), .. bytes[(start + length)..]],
+                [.. bytes[..start], .. "\"\\uDC00\""u8.ToArray(), .. bytes[(start + length)..]]
+            ];
+            if (length > 2)
+            {
+                var invalid = bytes.ToArray();
+                invalid[start + 1] = 0xFC;
+                damaged.Add(invalid);
+            }
+            foreach (var input in damaged)
+            {
+                var error = Record.Exception(() => decode(input));
+                Assert.True(error is null or LibraryFormatException,
+                    $"{error?.GetType().Name} for {Encoding.UTF8.GetString(bytes, start, length)}: {error?.Message}");
+            }
+        }
+    }
+
+    // Compatibility: what was accepted before stays accepted.
+    [Theory]
+    [InlineData("material library")]
+    [InlineData("material catalog")]
+    [InlineData("section library")]
+    public void ValidUnicodeAndTextThatIsNeverReadStayAccepted(string kind)
+    {
+        const string text = "Träger 😀";
+        var (bytes, decode) = TextDocument(kind, text);
+        decode(bytes);
+        int body = Array.IndexOf(bytes, (byte)'{') + 1;
+        // Raw non-ASCII text, and bytes that are not UTF-8 in the value of a property nobody reads.
+        decode([.. bytes[..body], .. Encoding.UTF8.GetBytes($"\"unread\":\"{text}\","), .. bytes[body..]]);
+        decode([.. bytes[..body], .. "\"unread\":\""u8.ToArray(), 0xFC, .. "\","u8.ToArray(), .. bytes[body..]]);
     }
 
     [Theory]

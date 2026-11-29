@@ -21,6 +21,21 @@ internal static class LibraryJson
     {
         try
         {
+            var root = ReadHeader(bytes, expectedFormat, expectedVersion);
+            return map(Required(root.Deserialize<TFile>(Options), "library"));
+        }
+        catch (Exception e) when (e is JsonException or ArgumentException or OverflowException)
+        {
+            throw new LibraryFormatException("Invalid library data: " + e.Message, e);
+        }
+    }
+
+    // The only place that reads JsonElement values by hand: invalid UTF-8 or a lone surrogate surfaces here as an
+    // InvalidOperationException, while the serializer reports the same defect as a JsonException.
+    private static JsonElement ReadHeader(ReadOnlySpan<byte> bytes, string expectedFormat, int expectedVersion)
+    {
+        try
+        {
             var root = JsonElement.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("format", out var format)
                 || format.ValueKind != JsonValueKind.String || format.GetString() != expectedFormat)
@@ -28,9 +43,9 @@ internal static class LibraryJson
             if (!root.TryGetProperty("formatVersion", out var version) || version.ValueKind != JsonValueKind.Number
                 || !version.TryGetInt32(out var number) || number != expectedVersion)
                 throw new LibraryFormatException("Missing or unsupported library format version.");
-            return map(Required(root.Deserialize<TFile>(Options), "library"));
+            return root;
         }
-        catch (Exception e) when (e is JsonException or ArgumentException or OverflowException)
+        catch (InvalidOperationException e)
         {
             throw new LibraryFormatException("Invalid library data: " + e.Message, e);
         }
