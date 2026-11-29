@@ -37,15 +37,7 @@ public static class ProjectFileCodec
     {
         try
         {
-            var root = JsonElement.Parse(json, new JsonDocumentOptions { AllowDuplicateProperties = false });
-            if (root.ValueKind != JsonValueKind.Object)
-                throw new ProjectFormatException("Project root must be an object.");
-            if (!root.TryGetProperty("format", out var format) || format.ValueKind != JsonValueKind.String
-                || format.GetString() != Format)
-                throw new ProjectFormatException("Not a SpanDraft project.");
-            if (!root.TryGetProperty("formatVersion", out var version) || version.ValueKind != JsonValueKind.Number
-                || !version.TryGetInt32(out var number))
-                throw new ProjectFormatException("Missing or invalid project format version.");
+            var (root, number) = ReadHeader(json);
             return number switch
             {
                 1 => FromDto(root.Deserialize<ProjectFileV1>(JsonOptions)!),
@@ -57,6 +49,29 @@ public static class ProjectFileCodec
             };
         }
         catch (Exception e) when (e is JsonException or ArgumentException or OverflowException)
+        {
+            throw new ProjectFormatException("Invalid project data: " + e.Message, e);
+        }
+    }
+
+    // The only place that reads JsonElement values by hand: invalid UTF-8 or a lone surrogate surfaces here as an
+    // InvalidOperationException, while the serializer reports the same defect as a JsonException.
+    private static (JsonElement Root, int Version) ReadHeader(ReadOnlySpan<byte> json)
+    {
+        try
+        {
+            var root = JsonElement.Parse(json, new JsonDocumentOptions { AllowDuplicateProperties = false });
+            if (root.ValueKind != JsonValueKind.Object)
+                throw new ProjectFormatException("Project root must be an object.");
+            if (!root.TryGetProperty("format", out var format) || format.ValueKind != JsonValueKind.String
+                || format.GetString() != Format)
+                throw new ProjectFormatException("Not a SpanDraft project.");
+            if (!root.TryGetProperty("formatVersion", out var version) || version.ValueKind != JsonValueKind.Number
+                || !version.TryGetInt32(out var number))
+                throw new ProjectFormatException("Missing or invalid project format version.");
+            return (root, number);
+        }
+        catch (InvalidOperationException e)
         {
             throw new ProjectFormatException("Invalid project data: " + e.Message, e);
         }

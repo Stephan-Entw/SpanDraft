@@ -106,7 +106,19 @@ public sealed class RecoveryCenterViewModel : ObservableObject, IDisposable
         return result;
     }
 
-    internal Task<bool> RestoreAsync(Guid candidateId) => RunAsync(() => _restore(candidateId));
+    internal Task<bool> RestoreAsync(Guid candidateId) => RunAsync(() => TryRestoreAsync(candidateId));
+
+    // Restoring reads and analyzes a candidate's data like opening a file does, so it expects the same errors. The
+    // coordinator has already rolled back, so the candidate stays offered.
+    private async Task<bool> TryRestoreAsync(Guid candidateId)
+    {
+        try { return await _restore(candidateId); }
+        catch (Exception e) when (MainWindowViewModel.IsFileError(e) || e is InvalidOperationException)
+        {
+            await _reportError(e);
+            return false;
+        }
+    }
 
     internal Task<bool> DiscardAsync(Guid candidateId) => RunAsync(() => _catalog.DiscardAsync(candidateId));
 
@@ -117,9 +129,7 @@ public sealed class RecoveryCenterViewModel : ObservableObject, IDisposable
         foreach (var id in Items.Where(static i => i.CanRestore).Select(static i => i.CandidateId).ToList())
         {
             if (_disposed) break;
-            try { any |= await _restore(id); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ProjectFormatException)
-            { await _reportError(e); }
+            any |= await TryRestoreAsync(id);
         }
         return any;
     });

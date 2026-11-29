@@ -83,9 +83,16 @@ public sealed class ProjectRecovery
             if (envelope.OriginalFilePath is { } path && (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)))
                 throw new ProjectFormatException("Invalid recovery file path.");
             if (envelope.Project.ValueKind != JsonValueKind.Object) throw new ProjectFormatException("Missing recovery project.");
-            return new(ProjectFileCodec.Deserialize(System.Text.Encoding.UTF8.GetBytes(envelope.Project.GetRawText())), envelope.OriginalFilePath, envelope.WrittenAtUtc);
+            return new(ProjectFileCodec.Deserialize(System.Text.Encoding.UTF8.GetBytes(RawText(envelope.Project))), envelope.OriginalFilePath, envelope.WrittenAtUtc);
         }
         catch (JsonException e) { throw new ProjectFormatException("Invalid recovery data: " + e.Message, e); }
+    }
+
+    // The envelope keeps the embedded project unread, so bytes that are not UTF-8 only surface when its text is taken.
+    private static string RawText(JsonElement project)
+    {
+        try { return project.GetRawText(); }
+        catch (InvalidOperationException e) { throw new ProjectFormatException("Invalid recovery data: " + e.Message, e); }
     }
 
     public static byte[] Encode(RecoverySnapshot snapshot) => JsonSerializer.SerializeToUtf8Bytes(new RecoveryEnvelopeV1
