@@ -61,7 +61,7 @@ public partial class MainWindow : Window
         SaveMenuItem.InputGesture = new(Key.S, _primary);
         SaveAsMenuItem.InputGesture = new(Key.S, _primary | KeyModifiers.Shift);
         ReportMenuItem.InputGesture = new(Key.P, _primary);
-        // Quit is the application quit (§74), not the close of this window: one coordinator for every quit source.
+        // Quit is the application quit, not the close of this window: one coordinator for every quit source.
         var quitCommand = new ActionCommand(() => host.Quit.RequestQuit(),
             () => !_initializing && !_model.IsWorkspaceBusy && !IsWorkspaceClosing);
         QuitMenuItem.Command = quitCommand;
@@ -229,7 +229,7 @@ public partial class MainWindow : Window
         return true;
     }
 
-    // One Settings dialog for the application (§77): an open one is activated, whichever workspace owns it.
+    // One Settings dialog for the application: an open one is activated, whichever workspace owns it.
     private async void ShowSettings(object? sender, RoutedEventArgs e)
     {
         if (_initializing || _model.IsWorkspaceBusy || IsWorkspaceClosing || IsOpenTarget

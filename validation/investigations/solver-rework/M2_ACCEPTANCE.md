@@ -1,10 +1,12 @@
 # DEV-58: M2-Abnahmeakte
 
+> Historical M2 acceptance record in the original language.
+
 Baseline des vor Änderungen durchgeführten Audits:
 `3552a815eb91b99d5f8472a161bc2e6d312448c9`, Branch `features/solver-umbau`.
 Normative Basis: [DEV-58](https://linear.app/stephan-projects/issue/DEV-58),
-[Architektur](../../../docs/SOLVER_ARCHITEKTUR.md),
-[Umbau](../../../docs/SOLVER_UMBAU.md), [Floating-Point-Vertrag](FLOATING_POINT_CONTRACT.md).
+[Architektur](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/docs/SOLVER_ARCHITEKTUR.md),
+[Umbau](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/docs/SOLVER_UMBAU.md), [Floating-Point-Vertrag](https://github.com/Stephan-Entw/SpanDraft/blob/95e06e355552f27b28bacfc9c1f9dd64c5c223da/validation/investigations/solver-rework/FLOATING_POINT_CONTRACT.md).
 Diese Akte indiziert Evidenz; sie verändert keinen Vertrag.
 
 ## Coverage-Audit vor Änderungen und gezielter Abschluss

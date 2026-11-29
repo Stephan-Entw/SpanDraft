@@ -5,7 +5,7 @@ using SpanDraft.Desktop.Activation;
 
 namespace SpanDraft.Desktop.Workspaces;
 
-/// <summary>What a platform close of a window means for the application (§74, §76).</summary>
+/// <summary>What a platform close of a window means for the application.</summary>
 internal enum PlatformClose { None, UserQuit, SystemShutdown }
 
 /// <summary>
@@ -36,10 +36,10 @@ internal sealed class QuitRun(IReadOnlyList<WorkspaceWindowHandle> order)
 }
 
 /// <summary>
-/// The application quit (§18, §74–§76): the one owner of the host's quit and shutdown commit. A user quit is preflighted and
+/// The application quit: the one owner of the host's quit and shutdown commit. A user quit is preflighted and
 /// reserved synchronously, then closes workspace after workspace with their own <see cref="WorkspaceCloseTransaction"/>,
-/// the active one first; a cancel or failure ends it and keeps everything not closed yet. The last-window close of
-/// Fenster-X arbitrates its quit here as well. A system shutdown is never refused: it stops mutations, asks nothing and
+/// the active one first; a cancel or failure ends it and keeps everything not closed yet. The last-window close
+/// arbitrates application exit here as well. A system shutdown is never refused: it stops mutations, asks nothing and
 /// gives up no recovery.
 /// </summary>
 /// <remarks>
@@ -181,7 +181,7 @@ internal sealed class ApplicationCloseCoordinator
     }
 
     /// <summary>
-    /// The recovery checkpoint before the first question (§74): every workspace publishes its confirmed state now. A failure
+    /// The recovery checkpoint before the first question: every workspace publishes its confirmed state now. A failure
     /// of one keeps neither the others from their checkpoint nor the quit from going on; it is shown once and traced.
     /// </summary>
     private async Task CheckpointAsync(QuitRun run)
@@ -281,7 +281,7 @@ internal sealed class ApplicationCloseCoordinator
     // ---- system shutdown -----------------------------------------------------------------------------------------
 
     /// <summary>
-    /// The OS ends the session (§76): never refused. Synchronously new mutations stop (every workspace is frozen), a running
+    /// The OS ends the session: never refused. Synchronously new mutations stop (every workspace is frozen), a running
     /// user quit is superseded and the host shuts down (no request is taken any more). No dialog is opened and no recovery
     /// is given up: the platform closes the windows itself. A best-effort checkpoint of the workspaces without a running close,
     /// leave or operation of their own is started before the platform closes the windows, without waiting for publication.

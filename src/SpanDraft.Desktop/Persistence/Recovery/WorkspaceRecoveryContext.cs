@@ -8,7 +8,7 @@ public enum WorkspaceRecoveryState { None, CreateDraftRecovery, ProjectRecovery 
 public enum RecoveryLeaveScope { Project, Draft, Workspace }
 
 /// <summary>
-/// Which protection is faulted (§60): only set when a close or discard already lifted the recovery protection, could not
+/// Which protection is faulted: only set when a close or discard already lifted the recovery protection, could not
 /// complete and the protection could not be restored. Normal recovery write failures never set it.
 /// </summary>
 public enum RecoveryFault { None, Project, Draft }
@@ -209,7 +209,7 @@ public sealed class WorkspaceRecoveryContext
     public Task DrainAsync() => Task.WhenAll(_project?.DrainAsync() ?? Task.CompletedTask, _setup?.DrainAsync() ?? Task.CompletedTask);
 
     /// <summary>
-    /// The quit checkpoint (§74): the current confirmed state is published now instead of after its debounce. Only the
+    /// The quit checkpoint: the current confirmed state is published now instead of after its debounce. Only the
     /// slots the normal rules already own are written: the project slot of a dirty session (also under a transitional New
     /// over that project, whose draft never gets a slot), the Create draft's own slot, or a faulted protection, which is
     /// restored like "Save recovery data again". Everything else only drains. A storage failure is thrown and never faults
@@ -254,7 +254,7 @@ public sealed class WorkspaceRecoveryContext
     /// <remarks>
     /// On failure the storage transitions that really happened decide: if the previous protection was lifted (the active slot
     /// was moved, or the companion that was the only crash fallback of a never published project slot) the current confirmed
-    /// state is published again, and if that fails too the context becomes faulted (§60). Otherwise the current state is only
+    /// state is published again, and if that fails too the context becomes faulted. Otherwise the current state is only
     /// scheduled again. The failure is thrown in either case.
     /// </remarks>
     public Task<RecoveryLeave> PrepareLeaveAsync(RecoveryLeaveScope scope, bool discardProject, ProjectSession? session,

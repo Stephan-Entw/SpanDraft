@@ -1,8 +1,6 @@
 # Contributing to SpanDraft
 
-Thanks for your interest in SpanDraft!
-
-At this stage, the best way to contribute to the project is by reporting bugs, suggesting improvements, and sharing ideas through GitHub Issues.
+Use GitHub Issues to report bugs or suggest improvements.
 
 ## Reporting bugs
 
@@ -29,5 +27,3 @@ Before opening a new Issue, please check whether a similar one already exists.
 ## Code contributions
 
 SpanDraft is currently not accepting unsolicited code contributions.
-
-This may change as the project develops.

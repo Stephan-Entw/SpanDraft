@@ -9,7 +9,7 @@ using static SpanDraft.Tests.ProjectTestSupport;
 namespace SpanDraft.Tests;
 
 /// <summary>
-/// Phase 8 on view model level: the application quit's freeze of a workspace (its global reservation), the handover to and
+/// At the view model level: the application quit's freeze of a workspace (its global reservation), the handover to and
 /// from the workspace's own close reservation, and recovery errors deferred meanwhile.
 /// </summary>
 public sealed class WorkspaceQuitFreezeTests

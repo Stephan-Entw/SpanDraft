@@ -1,0 +1,166 @@
+# Desktop architecture and interaction
+
+The application host owns process lifetime, activation and workspace
+coordination. Settings, recent projects, the [libraries](LIBRARIES.md),
+project path ownership and the recovery catalog are shared within the
+Primary. Each workspace owns its window, at most one project session, setup
+and editor drafts, undo/redo, analysis results, report output and recovery
+context. A setup view can edit an existing session without replacing it.
+
+There is at most one reusable Start workspace. New, Open, example activation
+and recovery can reuse an available Start workspace or open a separate
+window. Existing work stays in its own workspace. Duplicate opens activate
+the already open project. Application-wide dialogs such as Settings, About
+and What's New have one instance per kind. Asking again activates the
+existing dialog with its current owner. A modal dialog blocks only that
+owner, so other workspaces stay usable. Project-specific dialogs belong
+to their workspace.
+
+## Local data area
+
+The exclusive instance lock (`instance.lock`) and stable instance metadata
+(`instance.json`) live in the same local data area as settings, recent
+projects, libraries and recovery. One process is elected Primary per area.
+Only it uses application data. A Secondary uses the instance metadata and
+lock for election and delivery. The operating system releases the lock on
+process exit. The Primary creates a missing scope ID atomically under the
+lock.
+
+Unpackaged builds use `<LocalApplicationData>/SpanDraft`. On Windows this
+includes installer, portable and development builds. Windows MSIX uses
+`%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalCache\Local\SpanDraft`.
+The app checks the package family and the redirection target reported by
+Windows explicitly. An invalid or unavailable target stops startup. This
+keeps MSIX data and Primary separate from unpackaged builds regardless of
+installation order or Windows virtualization. Each area retains its own
+settings and recovery across restarts. There is no cross-area migration.
+
+## Project identity and ownership
+
+Project identity is a canonical path interpreted using the containing
+directory's case and name-equivalence rules. Resolve links to existing
+files and resolve the real directory for a prospective save target.
+Applicable normalization includes canonical Unicode aliases on APFS.
+A dangling link or unresolvable directory fails explicitly. Hard links
+are outside the identity guarantee.
+
+Within one Primary, a path is free, protected by pending recovery,
+reserved for an in-flight open or save, or owned by an open session.
+The application arbitrates these states before work starts. Concurrent
+opens share the outcome and never create duplicate sessions. Opening
+a path owned by a closing workspace or reserved by a save waits for
+the outcome and arbitrates again. An open that meets pending recovery
+offers the relevant candidate.
+
+Save As reserves a free destination before writing. The previous path
+stays owned until the new save commits. A destination owned by another
+workspace, reserved or protected by recovery is rejected. Saving to the
+session's own identity is a normal save. The target file is replaced
+atomically before ownership and the savepoint change. If writing fails,
+release the destination and attempt to restore the prior association of
+any recovery prepared for that target. A write already underway can finish
+after its window is disposed, without transferring ownership.
+The [project format](PROJECT_FORMAT.md) defines file contents and recovery
+compatibility.
+
+A savepoint identifies a specific revision. Undo can return to that
+revision. A new branch with identical content is still unsaved. Saving
+advances the savepoint and preserves undo history.
+
+## Activation and help examples
+
+Startup establishes the broker immediately after election and before
+settings and UI initialization. Command-line and platform activation feed
+the same request flow for activate, open project and open URI.
+The same-user broker derives its endpoint from the stable data scope ID.
+Delivery checks the scope and protocol version independently of project
+file versions.
+`Accepted` means the Primary has queued the request and owns its outcome.
+`Retry` during startup or quit leaves the request with the Secondary.
+It checks election again and can take the request as its own startup
+request if it becomes Primary. An unpublished endpoint or instance
+record during bootstrap is transient.
+A persistently unreachable lock holder or a rejected or incompatible
+request ends visibly, without forcing a second Primary.
+
+A queued open stays pending while routing is temporarily blocked.
+Application quit pauses acceptance and manages existing requests as part
+of shutdown. The Primary owns presenting failures for accepted requests.
+[RELEASING.md](RELEASING.md#platform-registration-and-portable-builds)
+defines how distributions register file and URI handlers.
+
+The internal route `spandraft://beispiel/<id>` accepts a known bundled
+example ID. The route prefix is case-insensitive and the ID is exact.
+An unrecognized ID made of ASCII letters, digits or hyphens gets an
+unknown-ID error. Extra path components, escapes, a query or a fragment
+are invalid. Neither error opens a workspace. A valid example is read
+and validated before a target is chosen. It opens as a clean editable
+copy with no project-file ownership or recent-project entry. Saving it
+requires Save As. The bundled source is never the save target. A downloaded
+example file opened as a normal project uses ordinary file ownership.
+
+## Settings and workspace interaction
+
+Application settings patches apply to the latest shared state and retain
+fields outside the patch. Before persisting a change, the application
+reserves all affected workspaces together and validates the proposed settings
+against their current state. It rejects the change if any reservation or
+validation fails. An explicit change becomes visible after persistence
+succeeds. Numeric presentation updates all workspaces. Interface
+language and regional culture are established separately at startup and
+stay fixed for the life of the process. Damaged settings can be used with
+runtime defaults. An incidental write cannot replace the file. An explicit
+replacement first attempts to retain a diagnostic copy.
+
+The sketch is the primary editor and exact numeric entry is available
+for geometry and loads. Keep confirmed project state, partial input,
+drag previews and derived results separate. The shared commit boundary
+decides when to reanalyze. Metadata and presentation changes can belong
+to undo history without changing the calculation, and results always
+describe confirmed input. [PROJECT_FORMAT.md](PROJECT_FORMAT.md#recovery)
+defines the recovery scopes for Create and Edit Setup.
+
+A schematic layout remaps coordinates for readability. Drawing, axes
+and hit testing share the same reversible map, which is frozen during
+a drag. Grouped load symbols retain the individual editable loads.
+Label positions are offsets from automatic anchors, so layout changes
+keep labels attached to their objects.
+
+A section form has its own uncommitted inputs, axis, preview and name.
+Only the confirmed form enters the snapshot. A new distributed-load
+draft lets the end intensity follow the start until edited independently.
+For segment-relative positions, changing the reference preserves the
+global position and recomputes the displayed offset. The
+[domain rules](DOMAIN.md#segments-and-position-references) define what
+happens on placement, drag and segment changes.
+
+Opening a report freezes the confirmed project, results and presentation.
+Preview, PDF and Windows print use that snapshot while editor inputs
+stay separate. [ENGINEERING.md](ENGINEERING.md#number-presentation)
+defines numeric presentation.
+
+## Closing, quitting and system shutdown
+
+Close Project, window close and application quit share one workspace close
+transaction. Reserve the workspace and path before deciding, prepare
+recovery before committing, and restore routing and ownership on
+cancellation or failure. A successful save during the decision remains
+committed. Close Project returns to Start unless another workspace owns
+the Start slot, in which case it closes the window. User close of the last
+window also arbitrates application exit and pending requests.
+
+A busy workspace or a noninterruptible dialog can prevent user quit and
+is surfaced to the user. A quit reserves the application, attempts a
+recovery checkpoint before prompting and closes workspaces sequentially,
+active first, then by registration order. A cancellation or failure stops
+the sequence. Previously closed workspaces stay closed. Accepted pending
+requests require a discard decision before shutdown commits, and a
+cancelled quit resumes routing undecided requests.
+
+System shutdown supersedes user quit. It immediately stops new mutations
+and acceptance. It neither prompts nor discards recovery protection.
+It starts best-effort checkpoints for eligible workspaces without waiting
+for disk I/O. The platform controls when the process exits. Use the
+platform window-closing reason to distinguish a macOS user quit from
+Windows logoff and operating-system shutdown. Late continuations cannot
+publish new decisions for a disposed workspace.

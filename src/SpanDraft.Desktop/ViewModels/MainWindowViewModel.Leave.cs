@@ -114,7 +114,7 @@ public sealed partial class MainWindowViewModel
     }
 
     /// <summary>
-    /// The quit checkpoint of this workspace (§74). Either outcome supersedes a recovery error deferred before it: after
+    /// The quit checkpoint of this workspace. Either outcome supersedes a recovery error deferred before it: after
     /// success the current state is published, after a failure this failure is the one to report. The failure is returned
     /// for the coordinator to show once; it never faults the workspace.
     /// </summary>
@@ -233,7 +233,7 @@ public sealed partial class MainWindowViewModel
 
     // ---- RecoveryFaulted --------------------------------------------------------------------------------------
 
-    /// <summary>The recovery protection was lifted by an aborted close and could not be restored (§60).</summary>
+    /// <summary>The recovery protection was lifted by an aborted close and could not be restored.</summary>
     public bool IsRecoveryFaulted => _recovery is { Fault: not RecoveryFault.None };
 
     /// <summary>The workspace content takes input: nothing runs and no faulted recovery forbids changes.</summary>

@@ -1,17 +1,47 @@
-# SpanDraft – Solvervalidierung
+# Independent solver validation
 
-Die Nachweise sind nach dem jeweils geprüften Solverstand getrennt:
+## Current acceptance
 
-1. [Historische externe V1-Abnahme](#1-historische-externe-v1-abnahme) vom 03.10.2026.
-2. [M1/M2-Kernelnachweise](#2-m1m2-nachweise-des-neuen-kernels).
-3. [M3-Produktintegration](#3-m3-produktintegration).
-4. [Finale M4-Produktabnahme](#4-finale-m4-produktabnahme).
-5. [Linear veränderliche Streckenlasten](#5-linear-veränderliche-streckenlasten-dev-6).
+Independent acceptance exercises the public solver with the versioned
+neutral SI cases and golden references under [validation/](../validation/README.md).
+The validation solution is separate from the product solution. It uses the
+public domain and solver APIs and does not reuse assembly or result
+extraction from the kernel to generate reference values.
 
-Der aktuelle Produktvertrag steht in [SOLVER.md](SOLVER.md), die Befehle zur
-Reproduktion in [validation/README.md](../validation/README.md). Historische
-Reports werden bei neuen Abnahmen nicht überschrieben. Testzahlen und
-Plattformangaben gehören ausschließlich zu den jeweils ausgewiesenen Läufen.
+Exact or analytical references, applicable PyCBA and IndeterminateBeam
+comparisons, physical invariants and metamorphic checks are complementary.
+Use comparisons only where the reference solver represents the same
+mechanics. Multi-segment and hinge cases use PyCBA and analytical references.
+Some spring cases need an analytical reference because a reference solver
+does not support the restraint or loses the required precision. The V14
+exception is limited to six IndeterminateBeam extremum positions for
+physically zero fields. The corresponding extremum-value checks remain
+mandatory. The records below document the reference assumptions, the reasons
+for exclusions and the reproduction evidence.
+
+The [validation instructions](../validation/README.md) give the commands.
+Run a fresh comparison through the current public entry point for
+acceptance. Product tests of numerical boundaries and exact kernel behavior
+also remain part of the quality gate. The [CI workflow](../.github/workflows/ci.yml)
+pins the expected solver source hash and checks a fresh report against it.
+The hash is computed by `Acceptance.SolverHash()` from the Core and Solver
+sources and project files, using deterministic file order and versioned LF
+checkout rules. A change to those inputs requires fresh acceptance and an
+explicit baseline update. Routine runs write local output and leave reviewed
+reports untouched.
+
+[The latest accepted source report](../validation/results/acceptance-review-fixes.json)
+records the baseline used by the current CI configuration. Consult each dated
+report for its exact inputs, version, run environment and comparison outcomes.
+The [solver contract](SOLVER.md) defines what the current product computes.
+Validation of these cases supplies no evidence of actual component safety
+or of engineering capabilities outside that contract.
+
+## Historical acceptance records
+
+The original records below retain their language, measurements and
+instructions as evidence of the checked revisions. Use the current
+instructions above for new runs.
 
 ## 1. Historische externe V1-Abnahme
 
@@ -37,8 +67,8 @@ alle 45 Golden References nicht verändert.
 
 ### Zweck, Ausgangsbasis und Grenzen
 
-Die Ausgangsbasis bilden [KONZEPT.md](KONZEPT.md), [DOMAIN.md](DOMAIN.md),
-[SOLVER.md](SOLVER.md), README und die bestehende Implementierung samt ihren
+Die Ausgangsbasis bilden [KONZEPT.md](https://github.com/Stephan-Entw/SpanDraft/blob/1201eee83a58edcc5f7bc6b30546ded10e3e7053/docs/KONZEPT.md), [DOMAIN.md](https://github.com/Stephan-Entw/SpanDraft/blob/1201eee83a58edcc5f7bc6b30546ded10e3e7053/docs/DOMAIN.md),
+[SOLVER.md](https://github.com/Stephan-Entw/SpanDraft/blob/1201eee83a58edcc5f7bc6b30546ded10e3e7053/docs/SOLVER.md), [README](https://github.com/Stephan-Entw/SpanDraft/blob/1201eee83a58edcc5f7bc6b30546ded10e3e7053/README.md) und die bestehende Implementierung samt ihren
 damals 200 Tests. Diese Validierung ergänzt Entwicklungsnachweise; sie erweitert keine
 Produktfunktion. Die .NET-Prüfungen verwenden ausschließlich öffentliche
 Domain-/Solver-APIs. Kein interner Assembly-Schritt, keine Solvermatrix und keine
@@ -579,7 +609,7 @@ Damit derselbe Commit auf jeder Plattform dieselben Bytes liefert, checkt
 `.gitattributes` diese Dateien mit LF aus. Die Festlegung wurde nach M4 ergänzt
 und ändert weder die eingecheckten Bytes noch den Hash.
 Die CI-Baseline ist separat als `expected_hash` in
-[ci.yml](../.github/workflows/ci.yml) festgeschrieben und stimmt bei M4 exakt mit
+[ci.yml](https://github.com/Stephan-Entw/SpanDraft/blob/cf60b42171cb080658f7cb21af7ebffb1b1fdeab/.github/workflows/ci.yml) festgeschrieben und stimmt bei M4 exakt mit
 dem Report überein. CI erzeugt einen eigenen aktuellen Report und vergleicht
 dessen Hash mit dieser Baseline; die temporäre Branch-Ausnahme ist entfernt.
 Der gespeicherte M4-Report ist keine dauerhafte CI-Hashquelle.
@@ -726,7 +756,7 @@ Alle Mutanten werden von mindestens einem Test erkannt:
 e65af778b7c5a42522a8bbaa86e6bbdb49d1a8d1d8202be000490f2ff39ea050
 ```
 
-Dieser Hash ist die neue CI-Baseline in [ci.yml](../.github/workflows/ci.yml). Der Report
+Dieser Hash ist die neue CI-Baseline in [ci.yml](https://github.com/Stephan-Entw/SpanDraft/blob/cc64f8d467978f2770b045f8ec23f998c904409d/.github/workflows/ci.yml). Der Report
 der M4-Abnahme bleibt als historische Evidenz unverändert und gehört zum Stand davor.
 
 ## 6. Federlager (DEV-19)
@@ -950,7 +980,7 @@ Validierungs-Suite (353 Tests) bestanden vollständig. Die Abnahme auf Windows s
 2fba8f23fe250bc359083be10150f312efaf644b00e5b0ec04719215275e15a2
 ```
 
-Dieser Hash ist die neue CI-Baseline in [ci.yml](../.github/workflows/ci.yml). Die Reports der
+Dieser Hash ist die neue CI-Baseline in [ci.yml](https://github.com/Stephan-Entw/SpanDraft/blob/e0a06d3e19403b0f5c9a7dc654111a435d48bc2e/.github/workflows/ci.yml). Die Reports der
 Federlager-, Linearlast- und M4-Abnahme bleiben als historische Evidenz unverändert.
 
 ## 8. Innere Gelenke (DEV-20)
@@ -1088,7 +1118,7 @@ Validierungs-Suite (433 Tests) bestanden vollständig. Die Abnahme auf Windows s
 c22a5e106b68b71d71cabd3078de4230d09b67a587220d72df43526b688df33c
 ```
 
-Dieser Hash ist die neue CI-Baseline in [ci.yml](../.github/workflows/ci.yml). Die Reports der
+Dieser Hash ist die neue CI-Baseline in [ci.yml](https://github.com/Stephan-Entw/SpanDraft/blob/37cc1aaa039a0d1cb9fc38a003e799bbfb456731/.github/workflows/ci.yml). Die Reports der
 Mehrsegment-, Federlager-, Linearlast- und M4-Abnahme bleiben als historische Evidenz unverändert.
 
 **Abnahme nach den Review-Korrekturen.** Vier Refactorings und Korrekturen an Core und Solver aus
@@ -1107,5 +1137,5 @@ Validierungs-Suite (469 Tests) bestanden vollständig. Die Abnahme auf Windows s
 a3d403dee40da845700c885a9f189bba8c1b1a27255058752d05941d90bb158b
 ```
 
-Dieser Hash ist die neue CI-Baseline in [ci.yml](../.github/workflows/ci.yml). Die Reports der
+Dieser Hash ist die neue CI-Baseline in [ci.yml](https://github.com/Stephan-Entw/SpanDraft/blob/8802b73dd7f7536575fe4c238a3021a6bf654433/.github/workflows/ci.yml). Die Reports der
 Gelenk-, Mehrsegment-, Federlager-, Linearlast- und M4-Abnahme bleiben als historische Evidenz unverändert.

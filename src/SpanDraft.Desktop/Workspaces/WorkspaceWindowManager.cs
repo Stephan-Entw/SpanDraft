@@ -8,7 +8,7 @@ using SpanDraft.Desktop.ViewModels;
 
 namespace SpanDraft.Desktop.Workspaces;
 
-/// <summary>Why a workspace is closed: its window (Fenster-X, Quit command) or Close Project (§14).</summary>
+/// <summary>Why a workspace is closed: its window (close button or Quit) or Close Project.</summary>
 internal enum WorkspaceCloseReason { Window, CloseProject }
 
 internal enum WorkspaceCloseOutcome { Cancelled, Closed, ShowsStart }
@@ -46,7 +46,7 @@ internal sealed class WorkspaceWindowManager
         && handle.Model is { IsDisposed: false } && _handles.Contains(handle);
 
     /// <summary>
-    /// The order of an application quit (§75): the active workspace first, then the others in registration order. Read from
+    /// The order of an application quit: the active workspace first, then the others in registration order. Read from
     /// the registry itself, since <see cref="Active"/> no longer answers once the quit holds the workspaces.
     /// </summary>
     internal IReadOnlyList<WorkspaceWindowHandle> QuitOrder()
@@ -384,7 +384,7 @@ internal sealed class WorkspaceWindowManager
     /// the first await. A window close of the last surviving workspace also arbitrates the application quit with the
     /// <see cref="ApplicationCloseCoordinator"/>: waiting open requests are asked about before the decision, and again
     /// atomically with the shutdown commit; whether it is the last one is decided anew after every await. Close Project decides
-    /// at the commit boundary between start page and close (§14). While an application quit runs only that quit closes
+    /// at the commit boundary between start page and close. While an application quit runs only that quit closes
     /// workspaces (<paramref name="quit"/>); it hands its freeze of the workspace to the close and asked about the requests
     /// already. A workspace cleaned up meanwhile by a system shutdown (orphaned transaction) decides nothing any more.
     /// </summary>
@@ -611,7 +611,7 @@ internal sealed class WorkspaceWindowManager
     }
 
     /// <summary>
-    /// Opens the example a <c>spandraft://</c> link names (§33): resolved, read and validated before any target is chosen or
+    /// Opens the example a <c>spandraft://</c> link names: resolved, read and validated before any target is chosen or
     /// created, then published as an independent template session in a free start workspace or a new one. No path is
     /// registered or arbitrated. <see cref="ProjectOpenStatus.Unavailable"/> only when nothing can take the request now; it
     /// stays queued. A failure (route, file or editor initialization) decides the open; only its message is left to show.

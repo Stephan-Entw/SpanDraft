@@ -4,11 +4,11 @@ using SpanDraft.Desktop.ViewModels;
 
 namespace SpanDraft.Desktop;
 
-/// <summary>The application-wide dialogs (§77).</summary>
+/// <summary>The application-wide dialogs.</summary>
 internal enum AppDialogKind { Settings, About, WhatsNew }
 
 /// <summary>
-/// The application-wide dialogs (§77): at most one instance of each kind. Asking for one that is open activates it instead
+/// The application-wide dialogs: at most one instance of each kind. Asking for one that is open activates it instead
 /// (it keeps its owner); each is modal to its owner only, so other workspaces stay usable. Workspace-owned dialogs, pickers,
 /// the report preview and Diagnostics are not managed here.
 /// </summary>

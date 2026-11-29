@@ -2,17 +2,21 @@
 
 ## Sources of truth
 
-- `docs/KONZEPT.md` defines product vision, scope and roadmap.
-- Durable technical contracts belong in their dedicated documents:
-  `docs/DOMAIN.md`, `docs/SOLVER.md`, `docs/ENGINEERING.md`, `docs/ANALYSIS.md`,
-  `docs/PROJECT_FORMAT.md`, `docs/LIBRARIES.md` and `docs/VALIDATION.md`.
-- Read only the documentation relevant to the current task.
-- `docs/UI.md` contains rationale that code and tests do not adequately explain.
-  Do not mirror routine control, menu, dialog or layout changes there.
-- `docs/TESTING.md` defines the testing strategy. Read it before changing test
-  structure, coverage, tolerances, isolation or test levels.
-- Do not duplicate implementation details, milestone histories or changing test
-  counts across documentation. Prefer code and tests for implementation details.
+- Keep one authoritative documentation location for each technical contract.
+  Use links when another document needs to refer to it. The README is the
+  entry point to the references under `docs/`.
+- Update documentation when a durable contract, major architecture decision,
+  product capability or necessary workflow changes. Use code and tests for
+  implementation details and test cases. Keep routine UI changes in code
+  and tests. Read only the documentation relevant to the current task.
+- Track requirements, ideas, planning, roadmap and progress in Linear.
+  Consolidate completed planning documents into the relevant references and
+  remove the plans when their purpose is fulfilled. Git retains their history.
+- Write all active developer documentation in clear, internationally
+  understandable technical English. Preserve historical evidence in its
+  original form and link to immutable Git revisions when needed.
+- Read `docs/TESTING.md` before changing test structure, coverage, tolerances,
+  isolation or test levels.
 
 ## Architecture and UI
 

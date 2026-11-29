@@ -53,9 +53,9 @@ public sealed class DesktopApplicationHost
     internal SpanDraft.Desktop.Examples.IExampleProjectSource Examples { get; }
     /// <summary>The one workspace/window registry of the process.</summary>
     internal WorkspaceWindowManager Workspaces { get; }
-    /// <summary>The application quit and shutdown commit (§74–§76); the only owner of the quit state transitions.</summary>
+    /// <summary>The application quit and shutdown commit; the only owner of the quit state transitions.</summary>
     internal ApplicationCloseCoordinator Quit { get; }
-    /// <summary>The application-wide dialogs (§77): Settings, About, What's new; at most one of each.</summary>
+    /// <summary>The application-wide dialogs: Settings, About, What's new; at most one of each.</summary>
     internal AppDialogCoordinator AppDialogs { get; }
     /// <summary>The persistence bundle the services were built from; the recovery storage is shared by the catalog and all workspaces.</summary>
     public DesktopStateStores StateStores { get; }

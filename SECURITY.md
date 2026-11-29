@@ -2,8 +2,6 @@
 
 ## Supported Versions
 
-SpanDraft has reached its first stable release and remains under active development.
-
 Security fixes are applied to the current version on the `main` branch.
 
 ## Reporting a Vulnerability

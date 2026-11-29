@@ -804,7 +804,7 @@ public sealed partial class WorkspaceWindowManagerTests
         Assert.Equal(0, host.Workspaces.StartSlotCount);
         var b = Run(() => host.Workspaces.RequestNewProjectAsync(start))!;
         Assert.Equal(WorkspaceCreationReason.NewProject, b.Reason);
-        // Closing the project of `start` while b holds no start slot makes `start` the start page again (§14).
+        // Closing the project of `start` while b holds no start slot makes `start` the start page again.
         Assert.True(Run(() => start.Model!.CloseProjectAsync()));
         Assert.Equal(WorkspaceKind.StartOnly, start.Kind);
         Assert.Equal(1, host.Workspaces.StartSlotCount);

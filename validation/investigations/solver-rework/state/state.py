@@ -1,6 +1,6 @@
 """Local state formulation (multiple shooting) of a straight Euler-Bernoulli beam in IEEE double.
 
-Research implementation for docs/SOLVER_ARCHITEKTUR.md, not production code. Input is the case
+Research implementation of the historical local-state design. See ../README.md for its source. Input is the case
 dictionary of ../transfer_ref.py (same sign conventions: EI w'' = M, M' = V, V' = q, a force adds +P
 to V, a couple adds -C to M).
 
