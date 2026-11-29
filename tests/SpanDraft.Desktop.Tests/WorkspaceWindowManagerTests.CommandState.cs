@@ -171,7 +171,7 @@ public sealed partial class WorkspaceWindowManagerTests
             start.Model!.Setup.CancelCommand.Execute(null); Flush(); Flush();
             AssertStartUsable(start.Window);
             dialog.Close(); Flush(); Flush();
-            Assert.Empty(editor.Window.OwnedWindows.Where(w => w.IsVisible));
+            Assert.DoesNotContain(editor.Window.OwnedWindows, w => w.IsVisible);
 
             var write = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             files.BeforeWrite = (path, _, _) => path == "settings" ? write.Task : Task.CompletedTask;
@@ -241,7 +241,7 @@ public sealed partial class WorkspaceWindowManagerTests
             AssertEnabled(start.Window, "OpenMenuItem");
 
             ClickButton(RecoveryButtons(start.Window, "secondary").First());
-            Assert.Equal(1, host.Recovery.Undecided.Count);
+            Assert.Single(host.Recovery.Undecided);
             var restored = Assert.Single(host.Workspaces.Handles, handle => handle != start);
             Assert.NotNull(restored.Model!.Session);
             AssertEnabled(restored.Window, "SaveAsMenuItem", "CloseProjectMenuItem", "QuitMenuItem");
