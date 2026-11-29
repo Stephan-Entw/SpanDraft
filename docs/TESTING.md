@@ -133,6 +133,23 @@ concrete quality need. Use test counts and line coverage diagnostically.
 
 - Windows Product builds and runs Product, Numerics, Desktop, Platform,
   Rendering and Tooling tests and checks generated Toolbar and Fluent icons.
+  It may reuse an exact Numerics marker. The marker is a GitHub Actions
+  cache entry without restore keys. Its key covers the following inputs:
+  - the Numerics, Core and Solver sources and project files and the two
+    linked support files;
+  - the root build and SDK files, the solution, `.gitattributes` and
+    `ci.yml`;
+  - the runner OS, architecture and image, the .NET SDK and the installed
+    runtimes.
+
+  The job records the marker only after a complete successful test run
+  that includes Numerics. Its content is never read. On an exact hit, the
+  job runs the explicitly listed other five modules and logs the hit and
+  the key. A miss, a lookup failure or an unknown runner image always runs
+  all six modules. `NumericsDependencyClosureTests` keeps the Numerics
+  dependency closure inside the key. It also checks that the solution's
+  test modules are exactly the listed five plus Numerics. Release never
+  uses this marker ([RELEASING.md](RELEASING.md)).
 - macOS platform contracts checks the generated app and document icons,
   builds Release, runs the complete Platform module and runs only the
   selected Product, Numerics, Desktop, Rendering and Tooling cases whose
