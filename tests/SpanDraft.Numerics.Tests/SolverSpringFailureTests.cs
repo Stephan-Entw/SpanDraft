@@ -1,4 +1,3 @@
-using SpanDraft.Analysis;
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
@@ -97,22 +96,6 @@ public sealed class SolverSpringFailureTests
         // The mechanism check reads neither the stiffness nor the loads.
         BeamSolverException exception = Reject(Beam([Spring(1, 1e-300)], [Point(0.5, -1)]));
         Assert.Equal(SolverErrorCode.UnstableModel, exception.Code);
-    }
-
-    [Fact]
-    public void AnalysisReturnsTheSpringRejectionsAsFailures()
-    {
-        foreach (var (beam, code) in new[]
-        {
-            (Beam([Spring(1, 1e5)]), BeamAnalysisFailureCode.UnstableModel),
-            (Beam([SupportAt(1, SupportType.Fixed), Spring(1, 1e5)]), BeamAnalysisFailureCode.InvalidModel),
-            (Beam([SupportAt(0, SupportType.Pinned), Spring(L, 1e-300)], [Point(1, -1000)]), BeamAnalysisFailureCode.NumericalFailure)
-        })
-        {
-            BeamAnalysisOutcome outcome = BeamAnalysis.Analyze(beam);
-            Assert.Null(outcome.Result);
-            Assert.Equal(code, outcome.Failure!.Code);
-        }
     }
 
     [Fact]

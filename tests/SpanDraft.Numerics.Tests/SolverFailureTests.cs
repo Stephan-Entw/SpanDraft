@@ -5,7 +5,6 @@ using SpanDraft.Core.Sections;
 using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
 using SpanDraft.Core.Validation;
-using SpanDraft.Analysis;
 using SpanDraft.Solver;
 using SpanDraft.Solver.Kernel;
 using Xunit;
@@ -217,24 +216,6 @@ public class SolverFailureTests
             exception = Assert.Throws<BeamSolverException>(() => Solve(unstable));
             Assert.Equal(SolverErrorCode.UnstableModel, exception.Code);
             Assert.False(Assert.IsType<MechanicalMechanismException>(exception.InnerException).Stability.IsStable);
-        }
-    }
-
-    [Fact]
-    public void AnalysisReturnsEveryExpectedSolverRejectionAsAFailure()
-    {
-        foreach (var (beam, code) in new[]
-        {
-            (Beam(supports: []), BeamAnalysisFailureCode.InvalidModel),
-            (Beam([SupportAt(1, SupportType.Pinned)]), BeamAnalysisFailureCode.UnstableModel),
-            (Beam([SupportAt(1, SupportType.Pinned), SupportAt(1 + Math.ScaleB(1, -28), SupportType.Roller)],
-                [Uniform(0.25, 1.75, 3)]), BeamAnalysisFailureCode.IllConditionedSystem),
-            (Extreme(1e300, 1, 1e100), BeamAnalysisFailureCode.NumericalFailure)
-        })
-        {
-            BeamAnalysisOutcome outcome = BeamAnalysis.Analyze(beam);
-            Assert.Null(outcome.Result);
-            Assert.Equal(code, outcome.Failure!.Code);
         }
     }
 

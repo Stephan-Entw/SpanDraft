@@ -52,7 +52,8 @@ assertions while diagnosing the environment.
 
 | Level | Use it to verify |
 | --- | --- |
-| Product | Domain, equations, state, ViewModels, formatting, persistence, compatibility and workflows that can be proved without Avalonia controls or rendering. |
+| Product | Domain, equations, state, ViewModels, formatting, persistence, compatibility and workflows that can be proved without Avalonia controls or rendering, including analysis and engineering orchestration. |
+| Numerics | Numerical solver contracts through Core and Solver only: exact and rational oracles, directed rounding, analytical references, invariants, acceptance matrices and the frozen comparison solvers. |
 | Desktop | Contracts that depend on Avalonia templates, layout, bindings, visual tree, focus or input. Use an inert platform when it reproduces the required framework behavior. |
 | Platform | Contracts that need real operating-system semantics without Avalonia: separate processes, IPC transport, election locks, the wiring of the local data area and native file-system behavior such as case rules, symbolic links and access denial. |
 | Rendering | Skia output, fonts, glyphs, diagram geometry, report layout and pagination. |
@@ -80,7 +81,7 @@ invariants, and [independent validation](VALIDATION.md). Each addresses
 different risks. Keep expected results independent of the production
 operation being tested. Pin or version external solvers, tools and input
 data. The former finite-element solver and solver-rework prototype are
-frozen test-only comparisons in `tests/SpanDraft.Tests/SolverReference`.
+frozen test-only comparisons in `tests/SpanDraft.Numerics.Tests/SolverReference`.
 Production code must not depend on them.
 
 Use exact equality for discrete and exactly representable contracts.
@@ -130,13 +131,13 @@ concrete quality need. Use test counts and line coverage diagnostically.
 [CI](../.github/workflows/ci.yml) runs on branch pushes, pull requests into
 `main` and manual dispatch. Its independent jobs are:
 
-- Windows Product builds and runs Product, Desktop, Platform, Rendering and
-  Tooling tests and checks generated Toolbar and Fluent icons.
+- Windows Product builds and runs Product, Numerics, Desktop, Platform,
+  Rendering and Tooling tests and checks generated Toolbar and Fluent icons.
 - macOS platform contracts checks the generated app and document icons,
   builds Release, runs the complete Platform module and runs only the
-  selected Product, Desktop, Rendering and Tooling cases whose contract
-  needs macOS, Unix or ARM64 semantics. A test runs on macOS only for such a
-  contract. Add new cases of this kind to the filter list of this job;
+  selected Product, Numerics, Desktop, Rendering and Tooling cases whose
+  contract needs macOS, Unix or ARM64 semantics. A test runs on macOS only
+  for such a contract. Add new cases of this kind to the filter list of this job;
   [ci.yml](../.github/workflows/ci.yml) is the only source of that selection.
   Each step sets a minimum of executed cases, so a renamed, removed or
   skipped case fails the job.

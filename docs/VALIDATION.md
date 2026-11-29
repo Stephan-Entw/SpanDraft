@@ -21,7 +21,7 @@ for exclusions and the reproduction evidence.
 
 The [validation instructions](../validation/README.md) give the commands.
 Run a fresh comparison through the current public entry point for
-acceptance. Product tests of numerical boundaries and exact kernel behavior
+acceptance. Numerics tests of numerical boundaries and exact kernel behavior
 also remain part of the quality gate. The [CI workflow](../.github/workflows/ci.yml)
 pins the expected solver source hash and checks a fresh report against it.
 The hash is computed by `Acceptance.SolverHash()` from the Core and Solver
@@ -30,7 +30,7 @@ checkout rules. A change to those inputs requires fresh acceptance and an
 explicit baseline update. Routine runs write local output and leave reviewed
 reports untouched.
 
-[The latest accepted source report](../validation/results/acceptance-review-fixes.json)
+[The latest accepted source report](../validation/results/acceptance-numerics-split.json)
 records the baseline used by the current CI configuration. Consult each dated
 report for its exact inputs, version, run environment and comparison outcomes.
 The [solver contract](SOLVER.md) defines what the current product computes.
@@ -1139,3 +1139,25 @@ a3d403dee40da845700c885a9f189bba8c1b1a27255058752d05941d90bb158b
 
 Dieser Hash ist die neue CI-Baseline in [ci.yml](https://github.com/Stephan-Entw/SpanDraft/blob/8802b73dd7f7536575fe4c238a3021a6bf654433/.github/workflows/ci.yml). Die Reports der
 Gelenk-, Mehrsegment-, Federlager-, Linearlast- und M4-Abnahme bleiben als historische Evidenz unverändert.
+
+**Acceptance after the Numerics test split (DEV-93).** The new test project
+`SpanDraft.Numerics.Tests` needs access to the internal solver kernel. The only source change is the
+friend-assembly entry `<InternalsVisibleTo Include="SpanDraft.Numerics.Tests" />` in
+`src/SpanDraft.Solver/SpanDraft.Solver.csproj`. It changes the source hash because the hash covers the
+Core and Solver project files. No Core or Solver `.cs` source and no solver numerics changed. A fresh
+`compare` without `--actual` produced
+[`acceptance-numerics-split.json`](../validation/results/acceptance-numerics-split.json)
+(2026-11-29T15:02:54Z, macOS ARM64, `entryPoint` `EulerBernoulliBeamSolver`): 40 cases,
+5088 external and 3137 analytical scalar comparisons, 228 metamorphic checks, `validated = true`.
+Apart from `generatedAt` and `solverSourceSha256` the report is identical to
+`acceptance-review-fixes.json`. The Product (4562 tests), Numerics (984 tests) and separate
+validation (469 tests) suites passed. Windows acceptance is pending in CI.
+
+**SolverSourceSha256:**
+
+```text
+4e95f6cc3c2567bd04574b39639e3353e2e99190231c72fb2789190219e7451e
+```
+
+This hash is the new CI baseline in [ci.yml](../.github/workflows/ci.yml). The earlier acceptance
+reports remain unchanged as historical evidence.

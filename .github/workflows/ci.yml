@@ -52,7 +52,7 @@ jobs:
         run: dotnet run --file scripts/update-icons.cs -- --check
       - name: Build product solution
         run: dotnet build SpanDraft.sln --configuration Release --no-restore
-      - name: Run Product, Desktop, Platform, Rendering and Tooling tests
+      - name: Run Product, Numerics, Desktop, Platform, Rendering and Tooling tests
         run: >-
           dotnet test --solution SpanDraft.sln --configuration Release --no-build --no-restore
           --max-parallel-test-modules 2 --report-xunit-xml --results-directory artifacts/test-results
@@ -93,7 +93,7 @@ jobs:
       - name: Verify solver source hash
         shell: bash
         run: |
-          expected_hash='a3d403dee40da845700c885a9f189bba8c1b1a27255058752d05941d90bb158b'
+          expected_hash='4e95f6cc3c2567bd04574b39639e3353e2e99190231c72fb2789190219e7451e'
           actual_hash=$(jq -er '.solverSourceSha256' \
             "${RUNNER_TEMP}/spandraft-validation-report.json")
 
@@ -166,15 +166,20 @@ jobs:
           dotnet test --project tests/SpanDraft.Platform.Tests/SpanDraft.Platform.Tests.csproj
           --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
           -- --minimum-expected-tests 24
-      - name: Run macOS path casing and ARM64 numerics Product tests
+      - name: Run macOS path casing and ARM64 product chain Product tests
         run: >-
           dotnet test --project tests/SpanDraft.Tests/SpanDraft.Tests.csproj
           --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
           -- --filter-method SpanDraft.Tests.RecentProjectsTests.PathCasingFollowsTheOperatingSystem
           --filter-method SpanDraft.Tests.RecentProjectsTests.RemovePathCasingFollowsTheOperatingSystem
-          --filter-method 'SpanDraft.Tests.SolverBinary64Tests.*'
           --filter-method 'SpanDraft.Tests.SolverProductChainTests.*'
-          --minimum-expected-tests 70
+          --minimum-expected-tests 19
+      - name: Run ARM64 binary64 Numerics tests
+        run: >-
+          dotnet test --project tests/SpanDraft.Numerics.Tests/SpanDraft.Numerics.Tests.csproj
+          --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
+          -- --filter-method 'SpanDraft.Tests.SolverBinary64Tests.*'
+          --minimum-expected-tests 51
       - name: Run macOS shortcut Desktop tests
         run: >-
           dotnet test --project tests/SpanDraft.Desktop.Tests/SpanDraft.Desktop.Tests.csproj

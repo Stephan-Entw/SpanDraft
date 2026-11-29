@@ -1,4 +1,3 @@
-using SpanDraft.Analysis;
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Loads;
 using SpanDraft.Core.Materials;
@@ -448,15 +447,6 @@ public sealed class SolverMomentReleaseTests
         Assert.Equal(SolverErrorCode.InvalidModel, exception.Code);
         Assert.Equal(code, Assert.Single(exception.ValidationErrors).Code);
         Assert.Equal(BeamModelValidator.Validate(beam), exception.ValidationErrors);
-    }
-
-    [Fact]
-    public void AnalysisReturnsTheReleaseRejectionsAsFailures()
-    {
-        BeamAnalysisOutcome unstable = BeamAnalysis.Analyze(Released(2, [Clamp(0)], [Point(1.9, -1)], 1));
-        BeamAnalysisOutcome invalid = BeamAnalysis.Analyze(Released(2, [Pin(0), Roller(2)], [], 0));
-        Assert.Equal(BeamAnalysisFailureCode.UnstableModel, Assert.IsType<BeamAnalysisFailure>(unstable.Failure).Code);
-        Assert.Equal(BeamAnalysisFailureCode.InvalidModel, Assert.IsType<BeamAnalysisFailure>(invalid.Failure).Code);
     }
 
     [Fact]
