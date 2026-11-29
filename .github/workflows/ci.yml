@@ -142,38 +142,8 @@ jobs:
             }
           }
 
-  product-macos:
-    name: Product tests (macos-latest)
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '10.0.x'
-      - name: Restore product solution
-        run: dotnet restore SpanDraft.sln
-      - name: Verify generated app and project document icons
-        run: dotnet run --project tools/SpanDraft.AppIconBuild --configuration Release -- --check
-      - name: Build product solution
-        run: dotnet build SpanDraft.sln --configuration Release --no-restore
-      - name: Run Product, Desktop, Rendering and Tooling tests
-        run: >-
-          dotnet test --solution SpanDraft.sln --configuration Release --no-build --no-restore
-          --max-parallel-test-modules 2 --report-xunit-xml --results-directory artifacts/test-results
-      - name: Upload test diagnostics
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: product-macos-test-results
-          path: artifacts/test-results
-          if-no-files-found: warn
-          retention-days: 7
-
   macos-platform:
-    name: macOS platform contracts (macos-latest, shadow)
+    name: macOS platform contracts (macos-latest)
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
