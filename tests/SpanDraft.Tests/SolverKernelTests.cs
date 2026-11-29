@@ -7,7 +7,6 @@ using SpanDraft.Engineering;
 using SpanDraft.Reporting.Notation;
 using SpanDraft.Solver;
 using SpanDraft.Solver.Kernel;
-using SpanDraft.Tests.SolverReference;
 using Xunit;
 
 namespace SpanDraft.Tests;
@@ -75,7 +74,15 @@ public sealed class SolverKernelTests
     [Fact]
     public void FrozenReferenceSolversAndMathNetAreOutsideEveryProductAssembly()
     {
-        Assembly tests = typeof(ReferenceBeamSolver).Assembly;
+        // The frozen comparison solvers live in SpanDraft.Numerics.Tests (FrozenReferenceBoundaryTests checks their
+        // location, visibility and Math.NET use there). Their type names are therefore listed here as text.
+        string[] testAssemblies = ["SpanDraft.Tests", "SpanDraft.Numerics.Tests"];
+        string[] references =
+        [
+            "ReferenceBeamSolver", "ReferenceBeamSolution", "SupportSpanSolver", "SolverLoads", "SolverModel", "DofMap",
+            "BeamAssembly", "ReducedSystemSolver", "EulerBernoulliElement", "ElementField"
+        ];
+        Assembly tests = typeof(SolverKernelTests).Assembly;
         Assembly[] product =
         [
             typeof(BeamModel).Assembly, Solver, typeof(BeamEngineeringAnalysis).Assembly, typeof(BeamAnalysis).Assembly,
@@ -83,20 +90,11 @@ public sealed class SolverKernelTests
         ];
         Assert.Equal(product.Length, product.Distinct().Count());
         Assert.DoesNotContain(tests, product);
-        foreach (Type reference in new[]
-        {
-            typeof(ReferenceBeamSolver), typeof(ReferenceBeamSolution), typeof(SupportSpanSolver), typeof(SolverLoads),
-            typeof(SolverModel), typeof(DofMap), typeof(BeamAssembly), typeof(ReducedSystemSolver),
-            typeof(EulerBernoulliElement), typeof(ElementField)
-        })
-        {
-            Assert.Same(tests, reference.Assembly);
-            Assert.True(reference.IsNotPublic);
-            Assert.All(product, assembly => Assert.DoesNotContain(assembly.GetTypes(), t => t.Name == reference.Name));
-        }
+        foreach (string reference in references)
+            Assert.All(product, assembly => Assert.DoesNotContain(assembly.GetTypes(), t => t.Name == reference));
         Assert.All(product, assembly => Assert.DoesNotContain(assembly.GetReferencedAssemblies(),
-            name => name.Name!.StartsWith("MathNet", StringComparison.OrdinalIgnoreCase) || name.Name == tests.GetName().Name));
-        Assert.Contains(tests.GetReferencedAssemblies(), name => name.Name == "MathNet.Numerics");
+            name => name.Name!.StartsWith("MathNet", StringComparison.OrdinalIgnoreCase) || testAssemblies.Contains(name.Name)));
+        Assert.DoesNotContain(tests.GetReferencedAssemblies(), name => name.Name == "MathNet.Numerics");
     }
 
     [Fact]

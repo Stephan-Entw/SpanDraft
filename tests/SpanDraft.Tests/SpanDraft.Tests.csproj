@@ -14,8 +14,6 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.1" />
-    <!-- Only the frozen comparison solvers in SolverReference use Math.NET; the product does not. -->
-    <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Support/DesktopDistributedLoadRenderingTestSupport.cs" Link="Support/DesktopDistributedLoadRenderingTestSupport.cs" />
@@ -29,6 +27,7 @@
     <Compile Include="../Support/PresentationTestProfiles.cs" Link="Support/PresentationTestProfiles.cs" />
     <Compile Include="../Support/ProbeTestProjects.cs" Link="Support/ProbeTestProjects.cs" />
     <Compile Include="../Support/ProcessCultureScope.cs" Link="Support/ProcessCultureScope.cs" />
+    <Compile Include="../Support/SectionAxisTestSupport.cs" Link="Support/SectionAxisTestSupport.cs" />
     <Compile Include="../Support/SolverTestSupport.cs" Link="Support/SolverTestSupport.cs" />
     <Compile Include="../Support/SectionTestShapes.cs" Link="Support/SectionTestShapes.cs" />
     <Compile Include="../Support/ProjectTemplates.cs" Link="Support/ProjectTemplates.cs" />

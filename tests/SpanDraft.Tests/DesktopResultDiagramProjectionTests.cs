@@ -1,3 +1,8 @@
+using SpanDraft.Core.Beams;
+using SpanDraft.Core.Loads;
+using SpanDraft.Core.Materials;
+using SpanDraft.Core.Releases;
+using SpanDraft.Core.Sections;
 using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Controls;
@@ -134,7 +139,7 @@ public sealed class DesktopResultDiagramProjectionTests
     public void AMomentReleaseShowsAKinkInTheDeflectionAndNoJumpInTheOtherDiagrams()
     {
         // The hinge at 1 m sits on the middle support of two spans, with a load on each.
-        var solution = Solve(SolverMomentReleaseTests.Released(2, [SupportAt(0, SupportType.Pinned), SupportAt(1, SupportType.Roller),
+        var solution = Solve(Released(2, [SupportAt(0, SupportType.Pinned), SupportAt(1, SupportType.Roller),
             SupportAt(2, SupportType.Roller)], [Point(.5, -1000), Point(1.5, -400)], 1));
         var deflection = Project(solution, ResultDiagramKind.TransverseDisplacement);
         var left = deflection.Sections.Last(section => section[^1].Position == M(1));
@@ -181,7 +186,7 @@ public sealed class DesktopResultDiagramProjectionTests
     public void ASpringSupportProducesAShearJumpEqualToItsForceAndNoMomentJump()
     {
         var solution = Solve(Beam([SupportAt(0, SupportType.Pinned), SupportAt(L, SupportType.Roller),
-            SolverSpringAnalyticalTests.Spring(1, 5e4)], [Point(.5, -1000), Point(1.5, -400)]));
+            Support.CreateSpring(M(1), TranslationalStiffness.FromNewtonsPerMeter(5e4), null)], [Point(.5, -1000), Point(1.5, -400)]));
         var jump = Assert.Single(Project(solution, ResultDiagramKind.ShearForce).Jumps, j => j.Left.Position == M(1));
         Close(At(solution, 1).ReactionY!.Value.Newtons, jump.Right.Value - jump.Left.Value, 1e-6);
         Assert.NotEqual(0, At(solution, 1).ReactionY!.Value.Newtons);
@@ -192,7 +197,7 @@ public sealed class DesktopResultDiagramProjectionTests
     public void ARotationalSpringProducesAMomentJumpEqualToMinusItsSupportMomentAndNoShearJump()
     {
         var solution = Solve(Beam([SupportAt(0, SupportType.Pinned), SupportAt(L, SupportType.Roller),
-            SolverRotationalSpringTests.Rotational(1, 2e4)], [Point(.5, -1000)]));
+            Support.CreateSpring(M(1), null, RotationalStiffness.FromNewtonMetersPerRadian(2e4))], [Point(.5, -1000)]));
         var jump = Assert.Single(Project(solution, ResultDiagramKind.BendingMoment).Jumps, j => j.Left.Position == M(1));
         Close(-At(solution, 1).ReactionMoment!.Value.NewtonMeters, jump.Right.Value - jump.Left.Value, 1e-6);
         Assert.NotEqual(0, At(solution, 1).ReactionMoment!.Value.NewtonMeters);
@@ -419,4 +424,13 @@ public sealed class DesktopResultDiagramProjectionTests
         var moment = minimum ? extrema.MinimumBendingMoment : extrema.MaximumBendingMoment;
         return (moment.Value.NewtonMeters, moment.Position, moment.Side);
     }
+
+    // Copied from SolverMomentReleaseTests (Numerics module).
+    private static Material Steel() => new("Test steel", Pressure.FromPascals(E), Pressure.FromMegapascals(235), MaterialStrengthType.Re);
+    private static Section Rectangle() => new RectangleSection(Length.FromMillimeters(40), Length.FromMillimeters(80));
+
+    private static BeamModel Released(double length, IEnumerable<Support> supports, IEnumerable<BeamLoad> loads,
+        params double[] releases) =>
+        new(M(length), [new BeamSegment(default, M(length), Steel(), Rectangle(), SectionAxisDesignation.Y)], supports, loads,
+            releases.Select(x => new MomentRelease(M(x))));
 }

@@ -2,5 +2,6 @@
   <ItemGroup>
     <ProjectReference Include="../SpanDraft.Core/SpanDraft.Core.csproj" />
     <InternalsVisibleTo Include="SpanDraft.Tests" />
+    <InternalsVisibleTo Include="SpanDraft.Numerics.Tests" />
   </ItemGroup>
 </Project>
