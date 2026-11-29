@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Test-only helper: one real OS process taking part in the Single-Instance election (see ActivationProcessTests). -->
+  <!-- Test-only helper: one real OS process taking part in the Single-Instance election (see SpanDraft.Platform.Tests/ActivationProcessTests). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>

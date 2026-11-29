@@ -1,10 +1,11 @@
+using SpanDraft.Desktop;
 using SpanDraft.Desktop.Activation;
 using SpanDraft.Desktop.Persistence;
 using Xunit;
 
-namespace SpanDraft.Desktop.Tests;
+namespace SpanDraft.Platform.Tests;
 
-public sealed class LocalDataAreaTests
+public sealed class LocalDataAreaWiringTests
 {
     [Fact]
     public void InstanceManagementAndEveryLocalStoreUseTheOneDataArea()

@@ -181,4 +181,128 @@ public sealed class DesktopApplicationHostTests
         host.CancelQuit();
         Assert.Equal([false, false, false], heldDuringNotification);
     }
+
+    [Fact]
+    public void HostOnlyAcceptsExternalRequestsWhenReady()
+    {
+        var host = new DesktopApplicationHost();
+        int retryServed = 0;
+        host.RetryServed += () => retryServed++;
+        var request = LaunchRequest.Activate;
+        Assert.Equal(BrokerStatus.Retry, host.HandleBrokerRequest(request));
+        Assert.Equal(0, host.Activation.Count);
+        Assert.Equal(1, retryServed);
+
+        host.MarkReady();
+        Assert.Equal(BrokerStatus.Accepted, host.HandleBrokerRequest(request));
+        Assert.Equal(1, host.Activation.Count);
+
+        host.BeginQuit();
+        Assert.Equal(BrokerStatus.Retry, host.HandleBrokerRequest(request));
+        Assert.Equal(1, host.Activation.Count);
+    }
+
+    [Fact]
+    public async Task AcceptedRequestsNeverSlipPastBeginQuit()
+    {
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var lifecycleLock = typeof(DesktopApplicationHost).GetField("_gate", flags)!;
+        var queueLock = typeof(ActivationDispatcher).GetField("_gate", flags)!;
+        for (int round = 0; round < 200; round++)
+        {
+            var host = new DesktopApplicationHost();
+            host.MarkReady();
+            int acceptedBeforeRace = round % 7;
+            for (int i = 0; i < acceptedBeforeRace; i++)
+                Assert.Equal(BrokerStatus.Accepted, host.HandleBrokerRequest(LaunchRequest.Activate));
+
+            var enqueued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var release = new ManualResetEventSlim();
+            var cancellation = TestContext.Current.CancellationToken;
+            host.Activation.Enqueued += () =>
+            {
+                enqueued.TrySetResult();
+                if (!release.Wait(TimeSpan.FromSeconds(5), cancellation))
+                    throw new TimeoutException("BeginQuit did not release the in-flight broker request.");
+            };
+            var lifecycleGate = lifecycleLock.GetValue(host)!;
+            var queueGate = queueLock.GetValue(host.Activation)!;
+            Task<(BrokerStatus, BrokerStatus)>? producer = null;
+            int queuedAtQuit;
+            try
+            {
+                // Block the queue write and check that it is still inside the lifecycle transaction.
+                lock (queueGate)
+                {
+                    producer = Task.Run(() =>
+                    {
+                        var inFlight = host.HandleBrokerRequest(LaunchRequest.Activate);
+                        var afterQuit = host.HandleBrokerRequest(LaunchRequest.Activate);
+                        return (inFlight, afterQuit);
+                    }, cancellation);
+                    Assert.True(SpinWait.SpinUntil(() =>
+                    {
+                        cancellation.ThrowIfCancellationRequested();
+                        if (!Monitor.TryEnter(lifecycleGate)) return true;
+                        Monitor.Exit(lifecycleGate);
+                        return false;
+                    }, TimeSpan.FromSeconds(5)), "The broker must hold the lifecycle gate while waiting to enqueue.");
+                }
+                await WaitForCheckpoint(enqueued.Task, producer);
+                Assert.False(producer.IsCompleted);
+                host.BeginQuit();
+                queuedAtQuit = host.Activation.Count;
+            }
+            finally
+            {
+                release.Set();
+                if (producer is not null) await producer.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+            }
+            var (inFlight, afterQuit) = await producer;
+            Assert.Equal(BrokerStatus.Accepted, inFlight);
+            Assert.Equal(BrokerStatus.Retry, afterQuit);
+            Assert.Equal(acceptedBeforeRace + 1, host.Activation.Count);
+            Assert.Equal(queuedAtQuit, host.Activation.Count);
+            Assert.Equal(BrokerStatus.Retry, host.HandleBrokerRequest(LaunchRequest.Activate));
+        }
+    }
+
+    [Fact]
+    public async Task RequestAcceptedBeforeQuitIsProcessedAfterCancelQuitAndNothingIsAcceptedDuringShutdown()
+    {
+        var host = new DesktopApplicationHost();
+        host.MarkReady();
+        var request = Open("q.spandraft");
+        Assert.Equal(BrokerStatus.Accepted, host.HandleBrokerRequest(request));
+        host.BeginQuit();
+        Assert.Equal(BrokerStatus.Retry, host.HandleBrokerRequest(LaunchRequest.Activate));
+        host.CancelQuit();
+        var seen = new List<LaunchRequest>();
+        host.Activation.SetConsumer(r => { seen.Add(r); return Task.FromResult(true); });
+        await host.Activation.PumpAsync();
+        Assert.Equal([request], seen);
+        host.BeginShutdown();
+        Assert.Equal(BrokerStatus.Retry, host.HandleBrokerRequest(LaunchRequest.Activate));
+        Assert.Equal(0, host.Activation.Count);
+    }
+
+    [Fact]
+    public void CommittedShutdownDropsConfirmedRequestsAndAcceptsNothingAfterwards()
+    {
+        var host = new DesktopApplicationHost();
+        var confirmed = Open("confirmed.spandraft");
+        Assert.True(host.SubmitPlatformActivation(confirmed));
+        Assert.True(host.SubmitPlatformActivation(LaunchRequest.Activate));
+        bool consumed = false;
+        host.Activation.SetConsumer(_ => { consumed = true; return Task.FromResult(true); });
+
+        Assert.True(host.TryCommitShutdown(new HashSet<LaunchRequest>(ReferenceEqualityComparer.Instance) { confirmed }));
+        Assert.Equal(DesktopApplicationState.ShuttingDown, host.State);
+        Assert.Equal(0, host.Activation.Count);
+        Assert.False(host.SubmitPlatformActivation(Open("late.spandraft")));
+        Assert.Equal(BrokerStatus.Retry, host.HandleBrokerRequest(Open("late.spandraft")));
+        Assert.Equal(0, host.Activation.Count);
+        Assert.True(host.Activation.PumpAsync().IsCompletedSuccessfully);
+        Assert.False(consumed);
+    }
 }

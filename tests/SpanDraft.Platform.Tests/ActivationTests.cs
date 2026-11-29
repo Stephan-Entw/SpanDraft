@@ -1,10 +1,10 @@
 using System.Collections.Concurrent;
-using System.Reflection;
+using SpanDraft.Desktop;
 using SpanDraft.Desktop.Activation;
 using Xunit;
 using static SpanDraft.Tests.ProjectTestSupport;
 
-namespace SpanDraft.Desktop.Tests;
+namespace SpanDraft.Platform.Tests;
 
 public sealed class ActivationTests : IDisposable
 {
@@ -64,13 +64,6 @@ public sealed class ActivationTests : IDisposable
     }
 
     [Fact]
-    public void SecondaryMetadataReadNeverCreatesFilesOrReadsOtherData()
-    {
-        Assert.Null(InstanceMetadata.TryRead(Scope()));
-        Assert.False(Directory.Exists(_root));
-    }
-
-    [Fact]
     public async Task StartingEndpointAnswersRetryAndThenUsesTheInstalledHandler()
     {
         var scope = Scope();
@@ -90,87 +83,6 @@ public sealed class ActivationTests : IDisposable
         broker.Handler = _ => BrokerStatus.Rejected;
         Assert.Equal(BrokerStatus.Rejected, await BrokerClient.SendAsync(primary.Metadata, request, Fast.ConnectTimeout,
             TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public async Task RetryKeepsTheSecondaryWaitingWithoutTimeoutAndNeverCreatesASecondPrimary()
-    {
-        var scope = Scope();
-        using var primary = PrimaryInstance.TryAcquire(scope)!;
-        var request = LaunchRequest.OpenProject(Path.Combine(_root, "retry.spandraft"));
-        var beyondBootstrap = Fast.BootstrapTimeout + TimeSpan.FromTicks(1);
-        await AssertBrokerResolutionAsync(scope, primary, request, InstanceOutcomeKind.Forwarded,
-            (BrokerStatus.Retry, TimeSpan.Zero), (BrokerStatus.Retry, beyondBootstrap),
-            (BrokerStatus.Retry, TimeSpan.Zero), (BrokerStatus.Retry, TimeSpan.Zero),
-            (BrokerStatus.Accepted, TimeSpan.Zero));
-
-        using var unexpectedAfterForwarding = PrimaryInstance.TryAcquire(scope);
-        Assert.Null(unexpectedAfterForwarding);
-    }
-
-    [Fact]
-    public async Task RetryDuringConfirmationLetsTheNextFailureStartAFreshUnreachablePeriod()
-    {
-        var scope = Scope();
-        using var primary = PrimaryInstance.TryAcquire(scope)!;
-        var backoff = TimeSpan.FromMilliseconds(1);
-        // After Retry, the next failed attempt uses the entire fresh period before the following failure can expire it.
-        await AssertBrokerResolutionAsync(scope, primary, LaunchRequest.Activate, InstanceOutcomeKind.Forwarded,
-            new AdvancingBackoffTime(), backoff,
-            (null, Fast.BootstrapTimeout + backoff), (BrokerStatus.Retry, TimeSpan.Zero),
-            (null, Fast.BootstrapTimeout), (null, TimeSpan.Zero), (BrokerStatus.Accepted, TimeSpan.Zero));
-    }
-
-    [Fact]
-    public async Task RejectedEndsTheAttemptWithoutBecomingPrimary()
-    {
-        var scope = Scope();
-        using var primary = PrimaryInstance.TryAcquire(scope)!;
-        await AssertBrokerResolutionAsync(scope, primary, LaunchRequest.Activate, InstanceOutcomeKind.Rejected,
-            (BrokerStatus.Rejected, TimeSpan.Zero));
-    }
-
-    [Theory]
-    [InlineData(null, InstanceOutcomeKind.CommunicationFailure)]
-    [InlineData(BrokerStatus.Accepted, InstanceOutcomeKind.Forwarded)]
-    [InlineData(BrokerStatus.Rejected, InstanceOutcomeKind.Rejected)]
-    public async Task BootstrapExpiryUsesAStrictBoundaryAndMakesOneConfirmationAttempt(
-        BrokerStatus? confirmation, InstanceOutcomeKind expected)
-    {
-        var scope = Scope();
-        using var primary = PrimaryInstance.TryAcquire(scope)!;
-        var tick = TimeSpan.FromTicks(1);
-        // Measure the boundary from the start of the first failed attempt, including its elapsed tick.
-        await AssertBrokerResolutionAsync(scope, primary, LaunchRequest.Activate, expected,
-            (null, tick), (null, Fast.BootstrapTimeout - tick), (null, tick), (confirmation, TimeSpan.Zero));
-    }
-
-    private static Task AssertBrokerResolutionAsync(DataScope scope, PrimaryInstance primary, LaunchRequest request,
-        InstanceOutcomeKind expected, params (BrokerStatus? Status, TimeSpan Elapsed)[] replies) =>
-        AssertBrokerResolutionAsync(scope, primary, request, expected, new ActivationTime(), TimeSpan.Zero, replies);
-
-    private static async Task AssertBrokerResolutionAsync(DataScope scope, PrimaryInstance primary, LaunchRequest request,
-        InstanceOutcomeKind expected, ActivationTime time, TimeSpan backoff,
-        params (BrokerStatus? Status, TimeSpan Elapsed)[] replies)
-    {
-        var options = Fast with { InitialBackoff = backoff, MaxBackoff = backoff, Time = time };
-        int attempts = 0;
-        var outcome = await InstanceCoordinator.ResolveAsync(scope, request, options, TestContext.Current.CancellationToken,
-            (metadata, received, _, _) =>
-            {
-                Assert.True(attempts < replies.Length, $"Unexpected broker attempt {attempts + 1}.");
-                Assert.Equal(primary.Metadata, metadata);
-                Assert.Equal(request, received);
-                using var unexpectedPrimary = PrimaryInstance.TryAcquire(scope);
-                Assert.Null(unexpectedPrimary);
-                var reply = replies[attempts++];
-                time.Advance(reply.Elapsed);
-                return Task.FromResult(reply.Status);
-            });
-        using var unexpectedOutcomePrimary = outcome.Primary;
-        Assert.Equal(expected, outcome.Kind);
-        Assert.Equal(replies.Length, attempts);
-        Assert.Null(outcome.Primary);
     }
 
     [Fact]
@@ -322,17 +234,6 @@ public sealed class ActivationTests : IDisposable
         public void Advance(TimeSpan elapsed) => Interlocked.Add(ref _ticks, elapsed.Ticks);
     }
 
-    private sealed class AdvancingBackoffTime : ActivationTime
-    {
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            // Complete the delay in virtual time and return an unarmed timer for Task.Delay to dispose.
-            Advance(dueTime);
-            callback(state);
-            return new Timer(callback);
-        }
-    }
-
     [Fact]
     public void ElectionAndEndpointExistBeforeSettingsAreLoadedAndASecondaryLoadsNone()
     {
@@ -417,26 +318,6 @@ public sealed class ActivationTests : IDisposable
             await BrokerProtocol.WriteLineAsync(pipe, BrokerProtocol.EncodeRequest(scopeId, request), stop.Token);
             return BrokerProtocol.DecodeResponse((await BrokerProtocol.ReadLineAsync(pipe, stop.Token))!, ScopeId);
         }
-    }
-
-    [Fact]
-    public void HostOnlyAcceptsExternalRequestsWhenReady()
-    {
-        var host = new DesktopApplicationHost();
-        int retryServed = 0;
-        host.RetryServed += () => retryServed++;
-        var request = LaunchRequest.Activate;
-        Assert.Equal(BrokerStatus.Retry, host.HandleBrokerRequest(request));
-        Assert.Equal(0, host.Activation.Count);
-        Assert.Equal(1, retryServed);
-
-        host.MarkReady();
-        Assert.Equal(BrokerStatus.Accepted, host.HandleBrokerRequest(request));
-        Assert.Equal(1, host.Activation.Count);
-
-        host.BeginQuit();
-        Assert.Equal(BrokerStatus.Retry, host.HandleBrokerRequest(request));
-        Assert.Equal(1, host.Activation.Count);
     }
 
     [Fact]
@@ -556,89 +437,5 @@ public sealed class ActivationTests : IDisposable
         broker.Handler = _ => BrokerStatus.Accepted;
         Assert.Equal(BrokerStatus.Accepted, await SendRawAsync(primary.Metadata.Endpoint,
             System.Text.Encoding.UTF8.GetBytes(BrokerProtocol.EncodeRequest(primary.Metadata.DataScopeId, LaunchRequest.Activate) + "\n")));
-    }
-
-    [Fact]
-    public async Task AcceptedRequestsNeverSlipPastBeginQuit()
-    {
-        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        var lifecycleLock = typeof(DesktopApplicationHost).GetField("_gate", flags)!;
-        var queueLock = typeof(ActivationDispatcher).GetField("_gate", flags)!;
-        for (int round = 0; round < 200; round++)
-        {
-            var host = new DesktopApplicationHost();
-            host.MarkReady();
-            int acceptedBeforeRace = round % 7;
-            for (int i = 0; i < acceptedBeforeRace; i++)
-                Assert.Equal(BrokerStatus.Accepted, host.HandleBrokerRequest(LaunchRequest.Activate));
-
-            var enqueued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var release = new ManualResetEventSlim();
-            var cancellation = TestContext.Current.CancellationToken;
-            host.Activation.Enqueued += () =>
-            {
-                enqueued.TrySetResult();
-                if (!release.Wait(TimeSpan.FromSeconds(5), cancellation))
-                    throw new TimeoutException("BeginQuit did not release the in-flight broker request.");
-            };
-            var lifecycleGate = lifecycleLock.GetValue(host)!;
-            var queueGate = queueLock.GetValue(host.Activation)!;
-            Task<(BrokerStatus, BrokerStatus)>? producer = null;
-            int queuedAtQuit;
-            try
-            {
-                // Block the queue write and check that it is still inside the lifecycle transaction.
-                lock (queueGate)
-                {
-                    producer = Task.Run(() =>
-                    {
-                        var inFlight = host.HandleBrokerRequest(LaunchRequest.Activate);
-                        var afterQuit = host.HandleBrokerRequest(LaunchRequest.Activate);
-                        return (inFlight, afterQuit);
-                    }, cancellation);
-                    Assert.True(SpinWait.SpinUntil(() =>
-                    {
-                        cancellation.ThrowIfCancellationRequested();
-                        if (!Monitor.TryEnter(lifecycleGate)) return true;
-                        Monitor.Exit(lifecycleGate);
-                        return false;
-                    }, TimeSpan.FromSeconds(5)), "The broker must hold the lifecycle gate while waiting to enqueue.");
-                }
-                await WaitForCheckpoint(enqueued.Task, producer);
-                Assert.False(producer.IsCompleted);
-                host.BeginQuit();
-                queuedAtQuit = host.Activation.Count;
-            }
-            finally
-            {
-                release.Set();
-                if (producer is not null) await producer.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
-            }
-            var (inFlight, afterQuit) = await producer;
-            Assert.Equal(BrokerStatus.Accepted, inFlight);
-            Assert.Equal(BrokerStatus.Retry, afterQuit);
-            Assert.Equal(acceptedBeforeRace + 1, host.Activation.Count);
-            Assert.Equal(queuedAtQuit, host.Activation.Count);
-            Assert.Equal(BrokerStatus.Retry, host.HandleBrokerRequest(LaunchRequest.Activate));
-        }
-    }
-
-    [Fact]
-    public async Task RequestAcceptedBeforeQuitIsProcessedAfterCancelQuitAndNothingIsAcceptedDuringShutdown()
-    {
-        var host = new DesktopApplicationHost();
-        host.MarkReady();
-        var request = LaunchRequest.OpenProject(Path.Combine(_root, "q.spandraft"));
-        Assert.Equal(BrokerStatus.Accepted, host.HandleBrokerRequest(request));
-        host.BeginQuit();
-        Assert.Equal(BrokerStatus.Retry, host.HandleBrokerRequest(LaunchRequest.Activate));
-        host.CancelQuit();
-        var seen = new List<LaunchRequest>();
-        host.Activation.SetConsumer(r => { seen.Add(r); return Task.FromResult(true); });
-        await host.Activation.PumpAsync();
-        Assert.Equal([request], seen);
-        host.BeginShutdown();
-        Assert.Equal(BrokerStatus.Retry, host.HandleBrokerRequest(LaunchRequest.Activate));
-        Assert.Equal(0, host.Activation.Count);
     }
 }

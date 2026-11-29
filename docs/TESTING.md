@@ -37,8 +37,9 @@ no pass result.
 
 ### Execution environment
 
-Desktop activation and multi-process tests use real IPC, including
-Unix-domain sockets for .NET named pipes on macOS.
+Platform tests and one Desktop activation test use real IPC, including
+Unix-domain sockets for .NET named pipes on macOS. The Platform module also
+starts separate test processes.
 `./scripts/agent ui-launch` needs an interactive macOS display session.
 Request host access directly when the sandbox blocks these requirements.
 An explicit sandbox denial identifies an environment failure. A timeout
@@ -52,6 +53,7 @@ assertions while diagnosing the environment.
 | --- | --- |
 | Product | Domain, equations, state, ViewModels, formatting, persistence, compatibility and workflows that can be proved without Avalonia controls or rendering. |
 | Desktop | Contracts that depend on Avalonia templates, layout, bindings, visual tree, focus or input. Use an inert platform when it reproduces the required framework behavior. |
+| Platform | Contracts that need real operating-system semantics without Avalonia: separate processes, IPC transport, election locks, the wiring of the local data area and native file-system behavior such as case rules, symbolic links and access denial. |
 | Rendering | Skia output, fonts, glyphs, diagram geometry, report layout and pagination. |
 | Tooling | Generators, screenshot and Store tooling, packaging helpers and other build or release infrastructure. |
 | Validation | Separate numerical acceptance through the public solver boundary. |
@@ -127,8 +129,8 @@ concrete quality need. Use test counts and line coverage diagnostically.
 [CI](../.github/workflows/ci.yml) runs on branch pushes, pull requests into
 `main` and manual dispatch. Its independent jobs are:
 
-- Windows Product builds and runs Product, Desktop, Rendering and Tooling
-  tests and checks generated Toolbar and Fluent icons.
+- Windows Product builds and runs Product, Desktop, Platform, Rendering and
+  Tooling tests and checks generated Toolbar and Fluent icons.
 - macOS Product checks the generated app and document icons, builds Release
   and runs the same test modules.
 - Ubuntu Validation builds and tests the independent solution, runs fresh

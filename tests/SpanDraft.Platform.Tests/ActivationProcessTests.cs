@@ -5,7 +5,7 @@ using System.Threading.Channels;
 using SpanDraft.Desktop.Activation;
 using Xunit;
 
-namespace SpanDraft.Desktop.Tests;
+namespace SpanDraft.Platform.Tests;
 
 /// <summary>
 /// The Single-Instance contract across real OS process boundaries. Each participant is a separate

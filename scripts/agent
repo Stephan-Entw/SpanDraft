@@ -13,7 +13,7 @@ Usage: ./scripts/agent <command>
                                              Sandboxed agents must use escalated execution with host GUI access
   verify <step>                              Run one local check
 
-Modules: product, desktop, rendering, tooling (or the full test project name).
+Modules: product, desktop, platform, rendering, tooling (or the full test project name).
 xUnit filters take a fully qualified name or wildcard.
 Verify steps: validation, diff, ignored-sources, notices, help-assets.
 EOF
@@ -44,7 +44,7 @@ export AVALONIA_TELEMETRY_OPTOUT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 export DOTNET_CLI_UI_LANGUAGE=en-US
 framework=net10.0
 solution=SpanDraft.sln
-modules=(SpanDraft.Tests SpanDraft.Desktop.Tests SpanDraft.Rendering.Tests SpanDraft.Tooling.Tests)
+modules=(SpanDraft.Tests SpanDraft.Desktop.Tests SpanDraft.Platform.Tests SpanDraft.Rendering.Tests SpanDraft.Tooling.Tests)
 build_options=(--disable-build-servers -m:1 -nr:false -p:UseSharedCompilation=false --tl:off)
 scratch=
 
@@ -133,6 +133,7 @@ test_command() {
         case "$1" in
             product|SpanDraft.Tests) modules=(SpanDraft.Tests) ;;
             desktop|SpanDraft.Desktop.Tests) modules=(SpanDraft.Desktop.Tests) ;;
+            platform|SpanDraft.Platform.Tests) modules=(SpanDraft.Platform.Tests) ;;
             rendering|SpanDraft.Rendering.Tests) modules=(SpanDraft.Rendering.Tests) ;;
             tooling|SpanDraft.Tooling.Tests) modules=(SpanDraft.Tooling.Tests) ;;
             *) usage_error "Unknown test module '$1'." ;;
