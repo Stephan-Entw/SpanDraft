@@ -37,9 +37,10 @@ no pass result.
 
 ### Execution environment
 
-Platform tests and one Desktop activation test use real IPC, including
-Unix-domain sockets for .NET named pipes on macOS. The Platform module also
-starts separate test processes.
+Platform tests use real IPC, including Unix-domain sockets for .NET named
+pipes on macOS, and start separate test processes. One Desktop activation
+test also uses a real broker endpoint; CI runs it on Windows, while the
+Platform module supplies the Unix-domain socket evidence.
 `./scripts/agent ui-launch` needs an interactive macOS display session.
 Request host access directly when the sandbox blocks these requirements.
 An explicit sandbox denial identifies an environment failure. A timeout
@@ -131,8 +132,14 @@ concrete quality need. Use test counts and line coverage diagnostically.
 
 - Windows Product builds and runs Product, Desktop, Platform, Rendering and
   Tooling tests and checks generated Toolbar and Fluent icons.
-- macOS Product checks the generated app and document icons, builds Release
-  and runs the same test modules.
+- macOS platform contracts checks the generated app and document icons,
+  builds Release, runs the complete Platform module and runs only the
+  selected Product, Desktop, Rendering and Tooling cases whose contract
+  needs macOS, Unix or ARM64 semantics. A test runs on macOS only for such a
+  contract. Add new cases of this kind to the filter list of this job;
+  [ci.yml](../.github/workflows/ci.yml) is the only source of that selection.
+  Each step sets a minimum of executed cases, so a renamed, removed or
+  skipped case fails the job.
 - Ubuntu Validation builds and tests the independent solution, runs fresh
   acceptance and compares the solver source hash with the pinned baseline.
 - Windows Help checks release notes and Store tooling, regenerates and
