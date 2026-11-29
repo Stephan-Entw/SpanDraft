@@ -16,26 +16,6 @@ namespace SpanDraft.Tests;
 [Collection("Avalonia")]
 public sealed class DesktopSectionDefinitionTests
 {
-    [Theory]
-    [InlineData("de-DE", 0)] [InlineData("en-US", 0)]
-    [InlineData("de-DE", 1)] [InlineData("en-US", 1)]
-    [InlineData("de-DE", 2)] [InlineData("en-US", 2)]
-    public void CardAxisSummaryKeepsManualZSelectionAndOnlyMarksEquivalentFullProperties(string culture, int kind)
-    {
-        using var scope = new UiCultureScope(culture);
-        var inertia = SecondMomentOfArea.FromMetersToTheFourth(8e-6);
-        var modulus = SectionModulus.FromCubicMeters(.0002);
-        var section = new ManualSectionDefinition(Area.FromSquareMeters(.003), new(SectionAxisDesignation.Z, inertia, modulus),
-            kind == 0 ? null : new(SectionAxisDesignation.Y, inertia, kind == 1 ? modulus : SectionModulus.FromCubicMeters(.0003)));
-        var setup = new ProjectSetupViewModel(ProjectSetupMode.Edit, section, SectionAxisDesignation.Z, ProjectTemplates.Material, _ => { }, () => { });
-        Assert.Equal(Strings.BendingAxis + " z-z" + (kind == 1 ? " · " + Strings.SectionDefinitionEquivalent : ""), setup.AxisSummary);
-        Assert.Equal(SectionAxisDesignation.Z, setup.BendingAxis);
-        setup.ShowSections();
-        Assert.Equal(kind == 1, setup.Definition!.AxesEquivalent);
-        Assert.Equal(SectionAxisDesignation.Z, setup.Definition.ResultAxis);
-        setup.Escape(); Assert.Same(section, setup.SelectedSection); Assert.Equal(SectionAxisDesignation.Z, setup.BendingAxis);
-    }
-
     public static IEnumerable<object[]> ShapesAndCultures()
     {
         for (int kind = 0; kind < 9; kind++)

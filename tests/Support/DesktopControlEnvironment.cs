@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Rendering;
 using Avalonia.Rendering.Composition;
@@ -17,6 +18,7 @@ public sealed class DesktopControlEnvironment : IDisposable
     // Avalonia 12 hides platform service registration from its public reference assemblies.
     // Access it only here so the product needs no test hooks or headless package.
     private readonly IDisposable _scope = (IDisposable)typeof(AvaloniaLocator).GetMethod("EnterScope")!.Invoke(null, null)!;
+    private readonly TextDecoration? _previousUnderline;
 
     public DesktopControlEnvironment(double renderScaling = 1)
     {
@@ -52,6 +54,15 @@ public sealed class DesktopControlEnvironment : IDisposable
         foreach (string service in new[] { "IGlobalStyles", "IGlobalDataTemplates", "IThemeVariantHost" })
             Bind(typeof(Application).GetInterfaces().Single(i => i.Name == service), app);
         app.Initialize();
+
+        // Temporary workaround for AvaloniaUI/Avalonia#21469. The static underline
+        // keeps its original test worker's dispatcher across headless test scopes.
+        var underline = TextDecorations.Underline;
+        if (!underline[0].CheckAccess())
+        {
+            _previousUnderline = underline[0];
+            underline[0] = new TextDecoration { Location = TextDecorationLocation.Underline };
+        }
     }
 
     public static void ShowInitialized(MainWindow window) => RunOnDispatcher(() =>
@@ -93,6 +104,8 @@ public sealed class DesktopControlEnvironment : IDisposable
 
     public void Dispose()
     {
+        if (_previousUnderline is not null)
+            TextDecorations.Underline[0] = _previousUnderline;
         _scope.Dispose();
     }
 

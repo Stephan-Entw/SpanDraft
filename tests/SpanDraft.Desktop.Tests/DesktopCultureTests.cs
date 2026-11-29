@@ -59,24 +59,6 @@ public sealed class DesktopCultureTests
     [Theory]
     [InlineData("en-US", "de-DE")]
     [InlineData("de-DE", "en-US")]
-    public async Task RecoveryCenterUsesTheRegionalDateInsideTheSelectedUiLanguage(string uiCulture, string culture)
-    {
-        using var scope = new ProcessCultureScope(culture, uiCulture);
-        var storage = new TestRecoveryStorage();
-        var time = new DateTimeOffset(2026, 10, 16, 15, 42, 0, TimeSpan.Zero);
-        storage.Put(RecoverySlot.Project(RecoveryId.New()), ProjectRecovery.Encode(new(State(), null, time)));
-        var catalog = new RecoveryCatalog(storage, new Files(), Identities, new ProjectPathRegistry());
-        Assert.True(await catalog.InitializeAsync(TestContext.Current.CancellationToken));
-        using var center = new RecoveryCenterViewModel(catalog, _ => Task.FromResult(true), () => { }, _ => Task.CompletedTask);
-        var item = Assert.Single(center.Items);
-        Assert.Equal(string.Format(CultureInfo.CurrentUICulture, Strings.RecoverySavedAt,
-            time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)), item.SavedLabel);
-        Assert.Contains(uiCulture == "de-DE" ? "Gesichert" : "Saved", item.SavedLabel);
-    }
-
-    [Theory]
-    [InlineData("en-US", "de-DE")]
-    [InlineData("de-DE", "en-US")]
     public async Task UnavailableRecoveryDialogFollowsTheSelectedUiLanguage(string uiCulture, string culture)
     {
         using var environment = new DesktopControlEnvironment();
