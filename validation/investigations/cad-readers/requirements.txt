@@ -1,0 +1,3 @@
+# Optional. The ACadSharp fixture verifier only uses the Python standard library.
+ezdxf==1.4.3
+numpy==2.5.5

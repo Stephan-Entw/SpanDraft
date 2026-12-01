@@ -86,3 +86,7 @@ Neither tests nor CI promote candidates. Promotion makes no commit.
 - `python/` contains independent adapters and reference tooling.
 - `dotnet/` contains public solver comparisons, tests and the runner.
 - `results/` contains reviewed reports and ignored local output.
+
+## CAD reader investigation
+
+[DEV-79](investigations/cad-readers/README.md) records the DXF/DWG reader decision and the standalone synthetic regression procedure. It runs separately from solver validation.

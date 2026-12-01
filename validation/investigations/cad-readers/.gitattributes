@@ -1,0 +1,6 @@
+# Fixture hashes cover the exact committed CAD bytes, including text DXF.
+fixtures/*.dxf binary
+fixtures/*.dwg binary
+fixtures/SHA256SUMS text eol=lf
+fixtures/*.json text eol=lf
+results/*.csv text eol=lf

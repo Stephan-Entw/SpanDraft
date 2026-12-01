@@ -1,0 +1,28 @@
+[package]
+name = "spandraft-cad-spike"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+render-spike = ["acadrust/render"]
+
+[[bin]]
+name = "acadrust-adapter"
+path = "src/acadrust_adapter.rs"
+
+[[bin]]
+name = "cadkit-adapter"
+path = "src/cadkit_adapter.rs"
+
+[dependencies]
+acadrust = { version = "=0.6.9", features = ["serde"] }
+cadkit = { version = "=0.5.4", default-features = false, features = ["dwg", "dxf", "json"] }
+cadkit-core = "=0.5.4"
+cadkit-dwg = "=0.5.4"
+cadkit-dxf = "=0.5.4"
+serde_json = "1"
+
+[profile.release]
+opt-level = 1
+codegen-units = 16
