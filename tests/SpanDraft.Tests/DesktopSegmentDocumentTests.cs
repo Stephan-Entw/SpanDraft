@@ -56,6 +56,42 @@ public sealed class DesktopSegmentDocumentTests
     }
 
     [Fact]
+    public void BoundariesLengthAndSegmentPositionsAreTheDecimalSumsOfTheEnteredLengths()
+    {
+        // Negative control: binary addition misses the decimal sum, which the display marked as rounded (≈ 300 mm).
+        Assert.NotEqual(0.3, 0.1 + 0.1 + 0.1);
+        Assert.NotEqual(0.3, 0.1 + 0.2);
+        EditorDocument Chain(params double[] lengths) => new(lengths.Select(length => Segment() with { Length = M(length) }));
+
+        var thirds = Chain(0.1, 0.1, 0.1);
+        Assert.Equal([M(0.1), M(0.2)], thirds.SegmentBoundaries);
+        Assert.Equal(M(0.3), thirds.Length);
+        var shaft = Chain(0.1, 0.2, 0.1);
+        Assert.Equal([M(0.1), M(0.3)], shaft.SegmentBoundaries);
+        Assert.Equal(M(0.4), shaft.Length);
+        Assert.Equal([M(0.075), M(0.225)], Chain(0.075, 0.15, 0.075).SegmentBoundaries);
+
+        // A distance from a segment start lands on the decimal position too (0.1 + 0.05 would be 0.15000000000000002).
+        var load = new EditorPointForce(Guid.NewGuid(), M(0.15), Force.FromNewtons(-1000), "F1")
+            { Reference = new PositionRef.FromSegmentStart(shaft.Segments[1].Id, M(0.05)) };
+        Assert.Equal(M(0.15), shaft.WithLoads([load]).Loads[0].Position);
+        Assert.Equal(new PositionRef.FromSegmentStart(shaft.Segments[1].Id, M(0.05)), PositionReferences.InSegment(shaft, 1, M(0.15)));
+    }
+
+    [Fact]
+    public void ExactLengthSumsCorrectOnlyRoundingNoise()
+    {
+        // Values without a short decimal form keep their binary sum up to a few ulps; tiny and huge values keep it exactly.
+        foreach (var (a, b) in new[] { (1 / 3d, 2 / 3d), (Math.PI, Math.E), (1e-13, 2e-13), (1e13, 3e13), (0d, 0.1) })
+        {
+            double sum = LengthSums.Add(a, b);
+            Assert.True(Math.Abs(sum - (a + b)) <= 4 * (Math.BitIncrement(a + b) - (a + b)), $"{a} + {b}");
+        }
+        Assert.Equal(1e-13 + 2e-13, LengthSums.Add(1e-13, 2e-13));
+        Assert.Equal(0.3, LengthSums.Sum([0.1, 0.1, 0.1]));
+    }
+
+    [Fact]
     public void TheLengthCannotShrinkToTheLastBoundary()
     {
         EditorDocument document = Three();

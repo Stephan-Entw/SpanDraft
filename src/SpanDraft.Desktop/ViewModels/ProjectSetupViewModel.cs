@@ -151,7 +151,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
     public bool HasLengthError => LengthError is not null;
     /// <summary>The beam length, the sum of the lengths entered so far; null while none is.</summary>
     public Length? TotalLength => _segments.Any(g => g.Length is not null)
-        ? Length.FromMeters(_segments.Sum(g => g.Length?.Meters ?? 0)) : null;
+        ? Length.FromMeters(LengthSums.Sum(_segments.Select(g => g.Length?.Meters ?? 0))) : null;
     public bool CanApply => IsOverview && !IsBusy && HasValidInfoInput
         && AllSegments().All(g => g.Section is not null && g.Material?.StrengthType is not null
             && ValidateProjectMaterial(g.Material) is null)
@@ -270,7 +270,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
         // The established message for a beam that has become too short for elements that are all measured from its start.
         var elements = document.Supports.Cast<object>().Concat(document.Loads).Concat(document.DistributedLoads).Concat(document.MomentReleases);
         if (change.Conflicts.All(c => c.Kind == GeometryConflictKind.RuleViolation) && elements.All(IsFixedFromStart)
-            && BeamLengthConstraints.Error(document, Length.FromMeters(segments.Sum(g => g.Length.Meters)), []) is { } legacy)
+            && BeamLengthConstraints.Error(document, Length.FromMeters(LengthSums.Sum(segments.Select(g => g.Length.Meters))), []) is { } legacy)
             return legacy;
         return string.Format(CultureInfo.CurrentCulture, Strings.SegmentChangeBlocked,
             string.Join(", ", change.Conflicts.Select(c => c.EntityName)));

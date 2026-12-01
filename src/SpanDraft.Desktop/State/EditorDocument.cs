@@ -143,7 +143,7 @@ public sealed record EditorDocument
         double end = 0;
         for (int i = 0; i < segments.Length; i++)
         {
-            end += segments[i].Length.Meters;
+            end = LengthSums.Add(end, segments[i].Length.Meters);
             if (i < boundaries.Length) boundaries[i] = Length.FromMeters(end);
         }
         return (boundaries, Length.FromMeters(end));
@@ -162,7 +162,7 @@ public sealed record EditorDocument
         get => _length;
         init
         {
-            double before = _segments.Take(_segments.Length - 1).Sum(segment => segment.Length.Meters);
+            double before = LengthSums.Sum(_segments.Take(_segments.Length - 1).Select(segment => segment.Length.Meters));
             if (!(value.Meters > before))
                 throw new ArgumentException("The beam must extend beyond its last segment boundary.", nameof(Length));
             var segments = _segments.ToArray();
@@ -217,7 +217,7 @@ public sealed record EditorDocument
                 // The full length of the segment is its end itself; start + length can be an ulp beside it where the
                 // beam length was set directly.
                 position = from.Offset.Meters == _segments[index].Length.Meters
-                    ? SegmentRange(index).End : Length.FromMeters(start.Meters + from.Offset.Meters);
+                    ? SegmentRange(index).End : Length.FromMeters(LengthSums.Add(start.Meters, from.Offset.Meters));
                 return true;
             }
             case PositionRef.AtSegmentEnd end:

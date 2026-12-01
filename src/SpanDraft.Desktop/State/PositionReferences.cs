@@ -50,9 +50,10 @@ public static class PositionReferences
         // value is preferred, because a point placed on a millimetre must not show up as 338.9999999999997 mm.
         double offset = position.Meters - start.Meters;
         foreach (double rounded in new[] { Math.Round(offset * 1000, 6) / 1000, Math.Round(offset, 9) })
-            if (rounded >= 0 && rounded <= segment.Length.Meters && start.Meters + rounded == position.Meters)
+            if (rounded >= 0 && rounded <= segment.Length.Meters && LengthSums.Add(start.Meters, rounded) == position.Meters)
                 return new(segment.Id, Length.FromMeters(rounded));
-        for (int i = 0; i < 4 && start.Meters + offset != position.Meters; i++) offset += position.Meters - (start.Meters + offset);
+        for (int i = 0; i < 4 && LengthSums.Add(start.Meters, offset) != position.Meters; i++)
+            offset += position.Meters - LengthSums.Add(start.Meters, offset);
         return new(segment.Id, Length.FromMeters(Math.Clamp(offset, 0, segment.Length.Meters)));
     }
 
