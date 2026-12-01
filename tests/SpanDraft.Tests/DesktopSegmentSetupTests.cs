@@ -294,6 +294,23 @@ public sealed class DesktopSegmentSetupTests
         Assert.False(setup.HasPendingChanges);
     }
 
+    [Theory]
+    [InlineData(2, "200", "100 … 300 mm")]
+    [InlineData(3, "100", "200 … 300 mm")]
+    public void PreviewAndConfirmedLengthAgreeAtThreeHundredMillimetres(int count, string last, string range)
+    {
+        var setup = Setup(new EditorDocument(Enumerable.Range(1, count).Select(i => Segment($"S{i}", 0.1))));
+        var input = setup.Cards[^1].LengthInput;
+        input.Begin();
+        input.Text = last;
+        Assert.Equal("300 mm", setup.TotalText);
+        Assert.Equal(range, setup.Cards[^1].Range);
+        Assert.True(input.Confirm());
+        Assert.Equal(M(0.3), setup.TotalLength);
+        Assert.Equal("300 mm", setup.TotalText);
+        Assert.Equal(range, setup.Cards[^1].Range);
+    }
+
     [Fact]
     public void IncompleteLengthHidesOnlyTheIndeterminateRanges()
     {
