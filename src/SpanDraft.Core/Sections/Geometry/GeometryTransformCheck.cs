@@ -117,12 +117,14 @@ internal static class GeometryTransformCheck
 
         // Support changes by at most the maximum point and centroid shifts.
         // Project explicitly only when this bound leaves the comparison open.
-        Support(before.FirstAxis.Perpendicular, before.C1Positive, before.C1Negative, i1, after.I1);
-        Support(before.FirstAxis, before.C2Positive, before.C2Negative, i2, after.I2);
+        Support(before.FirstAxis.Perpendicular, before.C1Positive, before.C1Negative);
+        Support(before.FirstAxis, before.C2Positive, before.C2Negative);
 
-        void Support(GeometryVector original, GeometryBounds positive, GeometryBounds negative,
-            GeometryBounds beforeMoment, GeometryBounds afterMoment)
+        void Support(GeometryVector original, GeometryBounds positive, GeometryBounds negative)
         {
+            var direction = rotation.Apply(original);
+            var beforeMoment = MomentAbout(before, original.Perpendicular).ScaleB(power);
+            var afterMoment = MomentAbout(after, direction.Perpendicular);
             var scale = before.Exponent - after.Exponent;
             positive = positive.ScaleB(scale);
             negative = negative.ScaleB(scale);
@@ -131,7 +133,6 @@ internal static class GeometryTransformCheck
             var minus = (negative with { Precision = Precision }).WithError(extra);
             if (Covered(positive, plus) && Covered(negative, minus))
                 return;
-            var direction = rotation.Apply(original);
             (plus, minus) = GeometryProjection.Extrema(afterOuter, after.Frame,
                 new(after.Centroid.Y with { Precision = Precision }, after.Centroid.Z with { Precision = Precision }), direction);
             Preserve(positive, plus, "positive extreme-fiber distance");
@@ -143,6 +144,12 @@ internal static class GeometryTransformCheck
                 Preserved(originalDistance, shifted) && Preserved(beforeMoment / originalDistance, afterMoment / shifted);
         }
     }
+
+    // The validation direction is fixed by the requested rotation. When
+    // rounding changes the eigenvectors, its inertia is a tensor projection.
+    internal static GeometryBounds MomentAbout(GeometryMeasure measure, GeometryVector axis) =>
+        axis.Y.Square() * measure.Iy + axis.Z.Square() * measure.Iz -
+        (axis.Y * axis.Z * measure.Iyz).ScaleB(1);
 
     private static GeometryBounds SignedHalfAngle(BoundarySegment segment)
     {
