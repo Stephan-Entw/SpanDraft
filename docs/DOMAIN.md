@@ -66,11 +66,18 @@ ordered line segments and exact circular arcs with matching endpoints. They
 must not self-intersect or have overlapping elements. Either contour
 orientation gives the same properties. Holes always subtract material.
 
-An arc is defined by its center, endpoints and direction. Equal endpoints
-denote a full circle. Otherwise the sweep must be representable and nonzero.
-The endpoint radii may differ by at most `64 × 2⁻⁵²` relative. The start
-radius defines the arc, endpoints stay fixed, and reversal preserves the
-radius and sweep magnitude.
+An arc is defined by its center, analytic radius, endpoints and direction.
+Equal endpoints denote a full circle. Otherwise the sweep is derived from the
+endpoints and direction and must be representable and nonzero. The convenience
+constructor derives the radius from the start point. Construction from the
+canonical geometry retains the supplied radius. The two endpoint radii must
+agree with one another and with the analytic radius within `64 × 2⁻⁵²`
+relative. Endpoints stay fixed, and reversal preserves the radius and sweep
+magnitude. Compensated cross and dot products of scaled radial vectors
+determine the signed principal angle between the endpoints. This angle
+retains a major arc's omitted angle even if the public sweep rounds to one
+turn. Full circles are identified by their geometry, including the closure
+of a complete chain, independently of that rounding.
 
 Section coordinates are signed lengths in meters with y horizontal and z
 vertical. For the centroid (yₛ, zₛ) and Y = y − yₛ, Z = z − zₛ, the conventions
@@ -81,7 +88,29 @@ are:
 - From origin moments, subtract A zₛ², A yₛ² and A yₛ zₛ respectively.
 
 The kernel integrates contours analytically and includes interior arc extrema
-in extreme-fiber distances. Principal moments satisfy I₁ ≥ I₂. Their axes
+in extreme-fiber distances. A validated simple closed chain of arcs with
+exactly the same center, radius and direction covers that circle once. It uses
+the disk integrals πr² and πr⁴/4, translated by the parallel-axis theorem,
+and the exact circle support distances. The integration keeps the low bits
+of the disk moments through hole subtraction, including for thin annuli.
+For other contours, consecutive arcs on the same circle and with the same
+direction are integrated as one arc when their combined sweep and endpoints
+are representable. This prevents arbitrary subdivisions from changing the
+rounding in a thin wall. The stored segments and the topology checks retain
+the original boundaries.
+
+Topology uses the same canonical circle as integration and projection.
+Full circles use squared distance predicates in a power-of-two frame.
+Two circular holes require center separation greater than the sum of their
+radii. A circular hole in a circular outer boundary requires a larger outer
+radius and center separation strictly below the difference of the radii.
+The predicates retain the low bits of the sum or difference. An unresolved
+comparison fails validation. For a circle against a line or partial arc,
+the checks use closest approach or the arc's covered distance extrema and
+account for any displacement of a stored arc endpoint from its support
+circle.
+
+Principal moments satisfy I₁ ≥ I₂. Their axes
 e₁ = (cos θ, sin θ) and e₂ = (−sin θ, cos θ) diagonalize
 `[[Iᵧ, −Iᵧz], [−Iᵧz, I_z]]`. The angle from +y to +z is in
 [−π/2, π/2), so a vertical e₁ points toward −z. A difference at most
@@ -122,6 +151,36 @@ the Y and Z centroidal axes. For Y the positive side is +z, and for Z it
 is +y. Angles offer U and V, the larger and smaller principal axes, with sides
 from the directed axes above. Their full geometry retains y/z properties.
 Y/Z and U/V retain distinct identities even when properties are equal.
+
+A contour definition retains its geometry and derives its section properties
+from that geometry. It offers Y/Z when ρ = |Iᵧz| / √(Iᵧ I_z) ≤ `64 × 2⁻⁵²`,
+and U/V otherwise. The dimensionless ρ is the absolute off-diagonal entry
+of the inertia tensor after normalizing both diagonal entries to one. The
+threshold bounds the change in this normalized tensor when its coupling is
+omitted for axis selection. It uses the geometry kernel's rounding budget.
+The integration evaluates ρ in its scaled frame, so the decision survives
+underflow of Iᵧz in SI units. A badly conditioned geometry can amplify input
+rounding, and the threshold does not bound that error.
+
+Contour rotations, reflections about Y or Z, and vertical edge alignment
+operate about the coordinate origin. Positive rotation in degrees moves +y
+toward +z. Quarter turns use coordinate exchanges and sign changes. Edge
+alignment uses the smallest rotation to vertical, with +90° for a horizontal
+edge. The alignment computes the cross and dot products with the original
+edge vector and divides by its length before rounding the new coordinates.
+A reflection reverses arc direction. Transformed boundaries retain their
+analytic radii and pass the same geometry validation as newly constructed
+boundaries.
+
+For a partial arc, the relative change in the endpoint angle (the omitted
+angle for a major arc) must be at most one seventh of the kernel's rounding
+budget. The factor of seven covers the leading angular sensitivity of a
+shallow circular segment's moments, which scale with the fifth and seventh
+powers of its small angle. Area scales with the third power. General
+rotations and edge alignment also check the enclosed area of every boundary,
+the net area and both principal moments with a relative budget of
+`256 × 2⁻⁵²` for the chained calculations. A transformation fails if the
+rounded coordinates lose more geometry than these checks permit.
 
 A manual definition supplies positive finite A and positive finite I and W
 per explicitly named axis. Each manual axis has W⁺ = W⁻ = W. One axis can be
