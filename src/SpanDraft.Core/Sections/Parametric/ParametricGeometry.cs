@@ -31,9 +31,10 @@ internal static class ParametricGeometry
 
     internal static SectionPoint P(double y, double z) => SectionPoint.FromMeters(y, z);
 
-    internal static SectionContour Rectangle(double left, double bottom, double right, double top, double radius = 0) =>
+    internal static SectionContour Rectangle(double left, double bottom, double right, double top, double radius = 0,
+        double? commonY = null, double? commonZ = null) =>
         Contour([P(left, bottom), P(right, bottom), P(right, top), P(left, top)],
-            [radius, radius, radius, radius]);
+            [radius, radius, radius, radius], commonY, commonZ);
 
     internal static SectionContour Circle(double centerY, double centerZ, double radius)
     {
@@ -41,7 +42,7 @@ internal static class ParametricGeometry
         var points = new[] { Offset(center, radius, 0), Offset(center, 0, radius),
             Offset(center, -radius, 0), Offset(center, 0, -radius) };
         return new(points.Select((point, i) => (SectionSegment)new SectionArc(
-            center, point, points[(i + 1) % points.Length], ArcDirection.Counterclockwise)));
+            center, point, points[(i + 1) % points.Length], ArcDirection.Counterclockwise, Length.FromMeters(radius))));
     }
 
     /// <summary>
@@ -49,7 +50,8 @@ internal static class ParametricGeometry
     /// A completely consumed edge has one shared tangent point, with no zero-length line.
     /// Positive setbacks and residual edges must survive coordinate rounding.
     /// </summary>
-    internal static SectionContour Contour(SectionPoint[] vertices, double[] radii)
+    internal static SectionContour Contour(SectionPoint[] vertices, double[] radii,
+        double? commonY = null, double? commonZ = null)
     {
         var count = vertices.Length;
         var entries = new SectionPoint[count];
@@ -66,9 +68,12 @@ internal static class ParametricGeometry
             var direction = new Point2(Math.Sign(dy), Math.Sign(dz));
             directions[i] = direction;
             // Keep the low subtraction bits to distinguish an exact limit from a lost positive edge.
-            var remaining = ((Extended)length - radii[i] - radii[next]).Value;
+            var common = dy != 0 ? commonY : commonZ;
+            var remaining = common.HasValue ? 0 : ((Extended)length - radii[i] - radii[next]).Value;
             Require(remaining >= 0, "radius", "Fillets must not overlap along an edge.");
-            exits[i] = Offset(vertices[i], direction.Y * radii[i], direction.Z * radii[i]);
+            exits[i] = common is { } coordinate
+                ? dy != 0 ? P(coordinate, vertices[i].Z.Meters) : P(vertices[i].Y.Meters, coordinate)
+                : Offset(vertices[i], direction.Y * radii[i], direction.Z * radii[i]);
             entries[next] = remaining == 0 ? exits[i] :
                 Offset(vertices[next], -direction.Y * radii[next], -direction.Z * radii[next]);
             hasLine[i] = remaining > 0;
@@ -89,9 +94,10 @@ internal static class ParametricGeometry
                 var outgoing = directions[i];
                 var center = Offset(vertices[i], (outgoing.Y - incoming.Y) * radii[i],
                     (outgoing.Z - incoming.Z) * radii[i]);
+                center = P(commonY ?? center.Y.Meters, commonZ ?? center.Z.Meters);
                 var cross = incoming.Y * outgoing.Z - incoming.Z * outgoing.Y;
                 segments.Add(new SectionArc(center, entries[i], exits[i],
-                    cross > 0 ? ArcDirection.Counterclockwise : ArcDirection.Clockwise));
+                    cross > 0 ? ArcDirection.Counterclockwise : ArcDirection.Clockwise, Length.FromMeters(radii[i])));
             }
             if (hasLine[i])
                 segments.Add(new SectionLine(exits[i], entries[(i + 1) % count]));

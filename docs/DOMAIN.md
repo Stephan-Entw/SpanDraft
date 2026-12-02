@@ -66,18 +66,34 @@ ordered line segments and exact circular arcs with matching endpoints. They
 must not self-intersect or have overlapping elements. Either contour
 orientation gives the same properties. Holes always subtract material.
 
-An arc is defined by its center, analytic radius, endpoints and direction.
-Equal endpoints denote a full circle. Otherwise the sweep is derived from the
-endpoints and direction and must be representable and nonzero. The convenience
-constructor derives the radius from the start point. Construction from the
-canonical geometry retains the supplied radius. The two endpoint radii must
-agree with one another and with the analytic radius within `64 × 2⁻⁵²`
-relative. Endpoints stay fixed, and reversal preserves the radius and sweep
-magnitude. Compensated cross and dot products of scaled radial vectors
-determine the signed principal angle between the endpoints. This angle
-retains a major arc's omitted angle even if the public sweep rounds to one
-turn. Full circles are identified by their geometry, including the closure
-of a complete chain, independently of that rounding.
+An arc is defined by its analytic center and radius, its stored endpoints,
+and its direction. Equal endpoints denote a full circle. Otherwise the
+stored directions determine a nonzero sweep. The public sweep is binary64
+and may round to one turn for a major arc. The convenience constructor derives
+a radius from the start point. Construction from canonical data retains the
+supplied radius. The two endpoint radii must agree with one another and with
+the supplied radius within `64 × 2⁻⁵²` relative.
+
+Stored endpoints establish the ordered contour connectivity. The kernel
+resolves one analytic boundary from these binary64 inputs:
+
+- Between lines the stored point is the analytic vertex.
+- At a line–arc join or between arcs on the same support circle, the ray from
+  the center through the stored vertex determines the point on the circle.
+  The line joins its resolved endpoints, so a closing chord is the analytic
+  chord even for shallow arcs.
+- At a join of distinct support circles the stored point is used if it lies
+  exactly on both. Otherwise there must be exactly one circle intersection
+  within `64 × 2⁻⁵²` times each circle's radius of that point. This budget
+  associates rounded data with a join. It has no role in excluding other
+  intersections.
+
+Resolving a boundary leaves all stored coordinates, radii, and segment
+identities intact and adds no connectors. Missing or ambiguous joins are
+invalid. A rounded rigid transformation may lose an exact tangential join
+when its rounded support circles are disjoint or have intersections away
+from the declared join. Parametric builders can preserve shared constructions
+when that information follows from their original dimensions.
 
 Section coordinates are signed lengths in meters with y horizontal and z
 vertical. For the centroid (yₛ, zₛ) and Y = y − yₛ, Z = z − zₛ, the conventions
@@ -87,28 +103,23 @@ are:
 - Iᵧ = ∫ Z² dA, I_z = ∫ Y² dA, Iᵧz = ∫ YZ dA.
 - From origin moments, subtract A zₛ², A yₛ² and A yₛ zₛ respectively.
 
-The kernel integrates contours analytically and includes interior arc extrema
-in extreme-fiber distances. A validated simple closed chain of arcs with
-exactly the same center, radius and direction covers that circle once. It uses
-the disk integrals πr² and πr⁴/4, translated by the parallel-axis theorem,
-and the exact circle support distances. The integration keeps the low bits
-of the disk moments through hole subtraction, including for thin annuli.
-For other contours, consecutive arcs on the same circle and with the same
-direction are integrated as one arc when their combined sweep and endpoints
-are representable. This prevents arbitrary subdivisions from changing the
-rounding in a thin wall. The stored segments and the topology checks retain
-the original boundaries.
+Topology, integration, projection and transformation checks use the same
+analytic boundary. The kernel checks intersections analytically, removes
+only a proven common join from the intersection results, and uses half-open
+ray crossings for containment. A contact with a separate boundary is invalid
+even if another point on that boundary lies strictly inside. Complete circles
+use exact squared-distance comparisons for contact and clearance. Other
+predicates use algebraic incidence and outward enclosures of constructed
+points. An unresolved comparison fails validation.
 
-Topology uses the same canonical circle as integration and projection.
-Full circles use squared distance predicates in a power-of-two frame.
-Two circular holes require center separation greater than the sum of their
-radii. A circular hole in a circular outer boundary requires a larger outer
-radius and center separation strictly below the difference of the radii.
-The predicates retain the low bits of the sum or difference. An unresolved
-comparison fails validation. For a circle against a line or partial arc,
-the checks use closest approach or the arc's covered distance extrema and
-account for any displacement of a stored arc endpoint from its support
-circle.
+A simple closed chain of arcs on the same circle with the same direction
+covers the circle once. The disk moments are analytic. Other co-circular
+runs may be joined for integration, including across the stored seam. The
+additive moment integrals use a chord and a factored small circular segment;
+a large segment uses the disk minus the small complement. Oppositely
+oriented identical chords cancel before evaluation. The contour area used
+for transformation checks comes from the same analytic contributions as
+the section's mechanical properties.
 
 Principal moments satisfy I₁ ≥ I₂. Their axes
 e₁ = (cos θ, sin θ) and e₂ = (−sin θ, cos θ) diagonalize
@@ -122,8 +133,40 @@ For bending about e₁ or e₂ use the signed projections (Y, Z) · e₂ or
 c⁺ = max(d) and c⁻ = −min(d), and W⁺ = I/c⁺ and W⁻ = I/c⁻. The signs label
 geometric sides. Rotating an axis by π exchanges the two sides. Area, second
 moments, extreme-fiber distances and section moduli must remain finite and
-positive. Intersection rounding rules apply only to numerical comparisons.
-Features lost in the input coordinates cannot be reconstructed.
+positive. Features lost in the input coordinates cannot be reconstructed.
+
+### Numerical accuracy
+
+Write ε = 2⁻⁵² and δ = 256ε. The error budget applies to the mechanical
+properties of the resolved canonical boundary. Positive areas, both tensor
+diagonals, both principal moments, each extreme-fiber distance and each
+section modulus require a relative pre-output error at most δ, using a
+positive lower bound of the quantity as scale. For a centroid component use
+δ times the boundary span in that coordinate. For the product moment use
+δ times the geometric mean of the lower bounds of the two tensor diagonals.
+For a resolved anisotropic principal direction the absolute angle error is
+at most δ radians and the sign of the principal direction must select the
+correct fiber sides. Within the isotropy threshold the prescribed angle is
+zero.
+
+Algebraic constructions retain their defining inputs. Exact signs are decided
+on dyadic or rational expressions where available. Outward bounds include
+rounding, square roots, series remainders, accumulation and cancellation.
+Bounded evaluation normally uses 128 mantissa bits and retries an unresolved
+case at 256 bits. Polygons use exact weighted dyadic sums through
+centralization. The smaller principal moment uses the scaled determinant.
+A reflection of the resolved boundary may prove exact zero coupling at the
+directed vertical-axis branch. If the necessary sign or accuracy cannot be
+certified, calculation fails with an argument error. These finite precision
+stages define an acceptance limit, even for mathematically valid sections.
+
+Validated quantities are scaled to SI before final binary64 rounding. The
+certificate for the normalized calculation and the SI rounding contribution
+are separate. The rounding contribution in the subnormal range is at most
+2⁻¹⁰⁷⁵ in the quantity's SI unit. The entire enclosure of a positive output
+must round to positive finite values. An SI product moment may round to zero.
+The numerical error budget excludes uncertainty of the input dimensions and
+any CAD approximation.
 
 ## Cross-section definitions and axis selection
 
@@ -166,8 +209,8 @@ Contour rotations, reflections about Y or Z, and vertical edge alignment
 operate about the coordinate origin. Positive rotation in degrees moves +y
 toward +z. Quarter turns use coordinate exchanges and sign changes. Edge
 alignment uses the smallest rotation to vertical, with +90° for a horizontal
-edge. The alignment computes the cross and dot products with the original
-edge vector and divides by its length before rounding the new coordinates.
+edge. The alignment computes the cross and dot products with the resolved
+analytic edge and divides by its length before rounding the new coordinates.
 A reflection reverses arc direction. Transformed boundaries retain their
 analytic radii and pass the same geometry validation as newly constructed
 boundaries.
@@ -177,10 +220,13 @@ angle for a major arc) must be at most one seventh of the kernel's rounding
 budget. The factor of seven covers the leading angular sensitivity of a
 shallow circular segment's moments, which scale with the fifth and seventh
 powers of its small angle. Area scales with the third power. General
-rotations and edge alignment also check the enclosed area of every boundary,
-the net area and both principal moments with a relative budget of
-`256 × 2⁻⁵²` for the chained calculations. A transformation fails if the
-rounded coordinates lose more geometry than these checks permit.
+rotations and edge alignment check the mapped boundary, individual contour
+areas, net area, centroid, complete inertia tensor, principal moments and
+extreme-fiber distances and moduli in mapped directions. The budget of
+`256 × 2⁻⁵²` uses each quantity's geometric scale. Directed support checks reuse
+a bound on the boundary and centroid displacement when it suffices. A
+transformation fails if the rounded coordinates lose more geometry than
+these checks permit.
 
 A manual definition supplies positive finite A and positive finite I and W
 per explicitly named axis. Each manual axis has W⁺ = W⁻ = W. One axis can be

@@ -3,6 +3,9 @@ namespace SpanDraft.Core.Sections.Geometry;
 /// <summary>An ordered, simple closed boundary. Neighbouring endpoints must be exactly equal.</summary>
 public sealed class SectionContour
 {
+    private readonly Lazy<GeometryIntegration.ContourMoments> moments128;
+    private readonly Lazy<GeometryIntegration.ContourMoments> moments256;
+
     public SectionContour(IEnumerable<SectionSegment> segments)
     {
         ArgumentNullException.ThrowIfNull(segments);
@@ -20,32 +23,42 @@ public sealed class SectionContour
                 throw new ArgumentException("Contour endpoints must form a connected closed chain.", nameof(segments));
         }
         Segments = Array.AsReadOnly(copy);
-        ScaledArea = GeometryTopology.ValidateContour(this);
+        Boundary = GeometryBoundary.Resolve(Segments);
+        GeometryTopology.ValidateContour(this);
 
         // A simple closed chain on the same circle with consistent direction makes exactly one turn.
         if (copy[0] is SectionArc first && copy.All(segment => segment is SectionArc arc && first.ContinuesOnSameCircle(arc)))
             CompleteCircle = first;
-        IntegrationSegments = CompleteCircle is null ? JoinSubdividedArcs(copy) : Segments;
+        IntegrationSegments = CompleteCircle is null ? JoinSubdividedArcs(Boundary) : Boundary;
+        Frame = GeometryFrame.Create([this]);
+        moments128 = new(() => GeometryIntegration.Prepare(this, 128));
+        moments256 = new(() => GeometryIntegration.Prepare(this, 256));
+        ScaledArea = GeometryIntegration.Area(this);
     }
 
     public IReadOnlyList<SectionSegment> Segments { get; }
 
-    internal (double Value, int FrameExponent) ScaledArea { get; }
-    internal SectionArc? CompleteCircle { get; }
-    internal IReadOnlyList<SectionSegment> IntegrationSegments { get; }
+    internal GeometryBounds ScaledArea { get; }
+    internal GeometryFrame Frame { get; }
 
-    private IReadOnlyList<SectionSegment> JoinSubdividedArcs(SectionSegment[] segments)
+    internal GeometryIntegration.ContourMoments Moments(int precision) =>
+        precision == 128 ? moments128.Value : moments256.Value;
+    internal SectionArc? CompleteCircle { get; }
+    internal IReadOnlyList<BoundarySegment> Boundary { get; }
+    internal IReadOnlyList<BoundarySegment> IntegrationSegments { get; }
+
+    private static IReadOnlyList<BoundarySegment> JoinSubdividedArcs(IReadOnlyList<BoundarySegment> segments)
     {
-        var count = segments.Length;
+        var count = segments.Count;
         if (!Enumerable.Range(0, count).Any(Continues))
-            return Segments;
+            return segments;
 
         // Start at a break so a run that crosses the stored seam is also joined.
         var start = 0;
         while (Continues((start + count - 1) % count))
             start++;
 
-        var joined = new List<SectionSegment>(count);
+        var joined = new List<BoundarySegment>(count);
         for (var offset = 0; offset < count; offset++)
         {
             var first = (start + offset) % count;
@@ -61,22 +74,12 @@ public sealed class SectionContour
                 continue;
             }
 
-            var arc = (SectionArc)segments[first];
-            try
-            {
-                joined.Add(new SectionArc(arc.Center, arc.Start, segments[last].End, arc.Direction, arc.Radius));
-            }
-            catch (ArgumentException)
-            {
-                // A joined sweep or endpoint pair may be outside the representable arc contract.
-                for (var i = first; i != (last + 1) % count; i = (i + 1) % count)
-                    joined.Add(segments[i]);
-            }
+            joined.Add(new(segments[first].Start, segments[last].End, segments[first].Arc));
         }
         return joined;
 
-        bool Continues(int index) => segments[index] is SectionArc arc &&
-            segments[(index + 1) % count] is SectionArc next && arc.ContinuesOnSameCircle(next);
+        bool Continues(int index) => segments[index].Arc is { } arc &&
+            segments[(index + 1) % count].Arc is { } next && arc.ContinuesOnSameCircle(next);
     }
 
     public SectionContour Reversed() => new(Segments.Reverse().Select(segment => segment.Reversed()));

@@ -22,15 +22,17 @@ public sealed class RectangularHollowSectionGeometry : IParametricSectionDefinit
         Require(right < b && top < h && right > t && top > t, nameof(wallThickness),
             "Both walls and inner dimensions must remain representable.");
         var ri = Math.Max(0, r - t);
-        Require(ri <= Math.Min(right - t, top - t) / 2, nameof(outerRadius),
-            "The derived inner radius must fit within the inner dimensions.");
+        // An edge consumed by the outside radius stays consumed after
+        // applying the same inset to its radius and both sides of the edge.
+        double? commonY = ri > 0 && r == b / 2 ? r : null;
+        double? commonZ = ri > 0 && r == h / 2 ? r : null;
         Require(r == 0 || r - ri > 0, nameof(wallThickness), "The radial wall thickness must remain representable.");
         Width = width;
         Height = height;
         WallThickness = wallThickness;
         OuterRadius = outerRadius;
         InnerRadius = Length.FromMeters(ri);
-        data = Validated(SectionShapeKind.RectangularHollow, () => new(Rectangle(0, 0, b, h, r), [Rectangle(t, t, right, top, ri)]));
+        data = Validated(SectionShapeKind.RectangularHollow, () => new(Rectangle(0, 0, b, h, r), [Rectangle(t, t, right, top, ri, commonY, commonZ)]));
     }
 
     public Length Width { get; }

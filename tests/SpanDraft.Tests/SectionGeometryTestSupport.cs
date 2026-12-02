@@ -1,4 +1,5 @@
 using SpanDraft.Core.Sections.Geometry;
+using SpanDraft.Core.Units;
 using Xunit;
 
 namespace SpanDraft.Tests;
@@ -49,19 +50,19 @@ internal static class SectionGeometryTestSupport
     internal static SectionContour L() => Polygon(P(0, 0), P(5, 0), P(5, 1), P(1, 1), P(1, 3), P(0, 3));
 
     internal static SectionContour Transform(SectionContour contour, Func<SectionPoint, SectionPoint> map,
-        bool reflection = false) => new(contour.Segments.Select(segment => segment switch
+        bool reflection = false, double scale = 1) => new(contour.Segments.Select(segment => segment switch
         {
             SectionLine line => (SectionSegment)new SectionLine(map(line.Start), map(line.End)),
             SectionArc arc => new SectionArc(map(arc.Center), map(arc.Start), map(arc.End),
                 reflection
                     ? arc.Direction == ArcDirection.Counterclockwise ? ArcDirection.Clockwise : ArcDirection.Counterclockwise
-                    : arc.Direction),
+                    : arc.Direction, Length.FromMeters(arc.Radius.Meters * Math.Abs(scale))),
             _ => throw new InvalidOperationException()
         }));
 
     internal static SectionGeometry Transform(SectionGeometry geometry, Func<SectionPoint, SectionPoint> map,
-        bool reflection = false) => new(Transform(geometry.OuterContour, map, reflection),
-            geometry.Holes.Select(hole => Transform(hole, map, reflection)));
+        bool reflection = false, double scale = 1) => new(Transform(geometry.OuterContour, map, reflection, scale),
+            geometry.Holes.Select(hole => Transform(hole, map, reflection, scale)));
 
     internal static SectionPoint Rotate(SectionPoint point, double angle)
     {

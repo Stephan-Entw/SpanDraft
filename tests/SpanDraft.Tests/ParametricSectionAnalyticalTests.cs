@@ -10,6 +10,24 @@ namespace SpanDraft.Tests;
 public class ParametricSectionAnalyticalTests
 {
     [Theory]
+    [InlineData(0, .30, .20, .005, .012, 0)]
+    [InlineData(1, .30, .20, .005, .012, .008)]
+    [InlineData(1, .16, .24, .015, .012, .08)]
+    [InlineData(1, .60, 1.10, .05, .012, .30)]
+    [InlineData(2, .30, .20, .005, .012, 0)]
+    [InlineData(3, .30, .20, .025, .012, 0)]
+    [InlineData(4, .12, .30, .005, .012, .008)]
+    [InlineData(5, .12, .30, .005, .012, .008)]
+    [InlineData(6, .12, .30, .005, .012, .008)]
+    [InlineData(7, .30, .20, .005, .012, .008)]
+    public void DecimalProfilesRetainIndependentAnalyticalProperties(
+        int kind, double width, double height, double wall, double flange, double radius)
+    {
+        var section = Shape(kind, width, height, wall, flange, radius);
+        AssertTensor(Reference(kind, width, height, wall, flange, radius), section.GeometryProperties);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
