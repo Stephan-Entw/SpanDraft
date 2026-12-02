@@ -30,12 +30,17 @@ checkout rules. A change to those inputs requires fresh acceptance and an
 explicit baseline update. Routine runs write local output and leave reviewed
 reports untouched.
 
-[The latest accepted source report](../validation/results/acceptance-numerics-split.json)
+[The latest accepted source report](../validation/results/acceptance-geometry-core.json)
 records the baseline used by the current CI configuration. Consult each dated
 report for its exact inputs, version, run environment and comparison outcomes.
 The [solver contract](SOLVER.md) defines what the current product computes.
 Validation of these cases supplies no evidence of actual component safety
 or of engineering capabilities outside that contract.
+
+[DEV-80 section geometry validation](SECTION_GEOMETRY_VALIDATION.md)
+records the independent geometry evidence for the current Core. The
+[pre-geometry solver acceptance](../validation/results/acceptance-numerics-split.json)
+remains available as historical evidence.
 
 ## Historical acceptance records
 

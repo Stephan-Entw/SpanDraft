@@ -7,12 +7,13 @@ namespace SpanDraft.Core.Sections;
 public sealed class ContourSectionDefinition : ISectionDefinition
 {
     private readonly SectionAxes axes;
+    private readonly GeometryMeasure measure;
 
     public ContourSectionDefinition(SectionGeometry geometry)
     {
         ArgumentNullException.ThrowIfNull(geometry);
         Geometry = geometry;
-        GeometryProperties = GeometryIntegration.CalculateForContour(geometry, out var moduli, out var usesCoordinateAxes);
+        GeometryProperties = GeometryIntegration.CalculateForContour(geometry, out var moduli, out var usesCoordinateAxes, out measure);
         axes = usesCoordinateAxes
             ? SectionAxes.Coordinate(GeometryProperties, moduli)
             : SectionAxes.Principal(GeometryProperties);
@@ -48,67 +49,56 @@ public sealed class ContourSectionDefinition : ISectionDefinition
     public ContourSectionDefinition WithVerticalEdge(SectionLine edge)
     {
         ArgumentNullException.ThrowIfNull(edge);
-        if (!Geometry.OuterContour.Segments.Contains(edge) && !Geometry.Holes.Any(hole => hole.Segments.Contains(edge)))
-            throw new ArgumentException("The edge must belong to this section geometry.", nameof(edge));
-
-        var y = edge.End.Y.Meters - edge.Start.Y.Meters;
-        var z = edge.End.Z.Meters - edge.Start.Z.Meters;
-        if (y == 0)
-            return this;
-        if (z == 0)
-            return Rotated(90);
-        var exponent = GeometryMath.ScaleExponent(y, z);
-        var a = ((Extended)edge.End.Y.Meters - edge.Start.Y.Meters).ScaleB(-exponent);
-        var b = ((Extended)edge.End.Z.Meters - edge.Start.Z.Meters).ScaleB(-exponent);
-        if (b.Value < 0)
+        foreach (var contour in new[] { Geometry.OuterContour }.Concat(Geometry.Holes))
         {
-            a = -a;
-            b = -b;
+            for (var index = 0; index < contour.Segments.Count; index++)
+            {
+                if (contour.Segments[index] != edge)
+                    continue;
+                var segment = contour.Boundary[index];
+                var vector = GeometryBoundary.Decide(p =>
+                {
+                    var direction = segment.End.Evaluate(p) - segment.Start.Evaluate(p);
+                    GeometryBoundary.Sign(direction.Z);
+                    return direction;
+                });
+                if (vector.Y.Sign == 0)
+                    return this;
+                if (vector.Z.Sign == 0)
+                    return Rotated(90);
+                var rotation = GeometryRotation.ToVertical(vector);
+                return Transform(rotation.Map, rotation: rotation, alignedContour: contour, alignedIndex: index);
+            }
         }
-        var length = Extended.Sqrt(a * a + b * b);
-        return Transform((py, pz) => ApplyMatrix(py, pz, a, b, length), checkAccuracy: true);
+        throw new ArgumentException("The edge must belong to this section geometry.", nameof(edge));
     }
 
     private ContourSectionDefinition RotateRadians(double angle)
     {
         var (sine, cosine) = Math.SinCos(angle);
-        return Transform((y, z) => ApplyMatrix(y, z, sine, cosine, 1), checkAccuracy: true);
-    }
-
-    private static (double Y, double Z) ApplyMatrix(double y, double z, Extended a, Extended b, Extended length)
-    {
-        var exponent = GeometryMath.ScaleExponent(y, z);
-        var sy = Math.ScaleB(y, -exponent);
-        var sz = Math.ScaleB(z, -exponent);
-        return (((b * sy - a * sz) / length).ScaleB(exponent).Value,
-            ((a * sy + b * sz) / length).ScaleB(exponent).Value);
+        var rotation = new GeometryRotation(GeometryBounds.Exact(cosine, 256), GeometryBounds.Exact(sine, 256));
+        return Transform(rotation.Map, rotation: rotation);
     }
 
     private ContourSectionDefinition Transform(Func<double, double, (double Y, double Z)> map,
-        bool reflected = false, bool checkAccuracy = false)
+        bool reflected = false, GeometryRotation? rotation = null, SectionContour? alignedContour = null,
+        int alignedIndex = -1)
     {
+        GeometryBounds outerDisplacement = default;
         var result = new ContourSectionDefinition(
             new SectionGeometry(TransformContour(Geometry.OuterContour), Geometry.Holes.Select(TransformContour)));
-        if (checkAccuracy && (!Preserves(Area.SquareMeters, result.Area.SquareMeters) ||
-            !Preserves(GeometryProperties.I1.MetersToTheFourth, result.GeometryProperties.I1.MetersToTheFourth) ||
-            !Preserves(GeometryProperties.I2.MetersToTheFourth, result.GeometryProperties.I2.MetersToTheFourth)))
-            throw new ArgumentException("The transformed section must retain its area and principal moments.");
+        if (rotation is { } transform)
+            GeometryTransformCheck.Properties(result.Geometry.OuterContour, measure, result.measure, transform, outerDisplacement);
         return result;
-
-        // Budget for the chained coordinate and contour calculations, in addition to the local sweep check.
-        static bool Preserves(double before, double after) =>
-            Math.Abs(before - after) / before <= 4 * GeometryMath.Roundoff;
 
         SectionContour TransformContour(SectionContour contour)
         {
             var transformed = new SectionContour(contour.Segments.Select(TransformSegment));
-            if (checkAccuracy)
+            if (rotation is { } transform)
             {
-                var before = contour.ScaledArea;
-                var after = transformed.ScaledArea;
-                var comparable = Math.ScaleB(after.Value, 2 * (after.FrameExponent - before.FrameExponent));
-                if (!Preserves(before.Value, comparable))
-                    throw new ArgumentException("The transformed boundary must retain its enclosed area.");
+                var displacement = GeometryTransformCheck.Boundary(contour, transformed, transform, contour == alignedContour ? alignedIndex : -1);
+                if (contour == Geometry.OuterContour)
+                    outerDisplacement = displacement;
             }
             return transformed;
         }

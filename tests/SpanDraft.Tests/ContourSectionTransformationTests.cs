@@ -181,18 +181,16 @@ public sealed class ContourSectionTransformationTests
     }
 
     [Fact]
-    public void DifferentStoredRadiiDoNotTurnAClosedArcChainIntoACompleteCircle()
+    public void ConcentricArcsWithDifferentRadiiCannotShareAnAnalyticJoin()
     {
         // The endpoints still pass the roundoff check, but the support circles are distinct.
         var p = P(5, 0);
         var q = P(-5, 0);
         var center = P(0, 0);
-        var contour = new SectionContour([
+        var error = Assert.Throws<ArgumentException>(() => new SectionContour([
             new SectionArc(center, p, q, ArcDirection.Counterclockwise, Length.FromMeters(5)),
-            new SectionArc(center, q, p, ArcDirection.Counterclockwise, Length.FromMeters(5 * (1 + 32 * Epsilon)))]);
-        var section = new ContourSectionDefinition(new SectionGeometry(contour));
-        Assert.True(section.Area.SquareMeters > 25 * Math.PI);
-        Assert.True(section.GeometryProperties.Centroid.Z.Meters < 0);
+            new SectionArc(center, q, p, ArcDirection.Counterclockwise, Length.FromMeters(5 * (1 + 32 * Epsilon)))]));
+        Assert.Contains("no common point", error.Message);
     }
 
     private static SectionContour SplitDisk(double scale, SectionPoint center, int segments, ArcDirection direction)

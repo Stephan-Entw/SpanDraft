@@ -1,48 +1,63 @@
 namespace SpanDraft.Core.Sections.Geometry;
 
-/// <summary>Exact contour support distances in the integration frame, including interior arc extrema.</summary>
+/// <summary>Support of the resolved outer boundary, including analytic arc extrema.</summary>
 internal static class GeometryProjection
 {
-    internal static (double Positive, double Negative) Extrema(SectionContour[] contours,
-        GeometryFrame frame, Extended cy, Extended cz, double dy, double dz)
+    internal static (GeometryBounds Positive, GeometryBounds Negative) Extrema(SectionContour contour,
+        GeometryFrame frame, GeometryVector centroid, GeometryVector direction)
     {
-        var min = double.PositiveInfinity;
-        var max = double.NegativeInfinity;
-        foreach (var contour in contours)
+        var p = direction.Y.Precision;
+        if (contour.CompleteCircle is { } circle)
         {
-            if (contour.CompleteCircle is { } circle)
-            {
-                var center = Project(frame.Point(circle.Center));
-                var radius = frame.Radius(circle) * GeometryMath.Hypot(dy, dz);
-                Include((center - radius).Value);
-                Include((center + radius).Value);
-                continue;
-            }
+            var center = Project(Point(circle.Center));
+            var radius = Radius(circle) * direction.Squared.Sqrt();
+            return (center + radius, radius - center);
+        }
 
-            foreach (var segment in contour.IntegrationSegments)
+        var first = Project(Vertex(contour.IntegrationSegments[0].Start));
+        var min = first;
+        var max = first;
+        foreach (var segment in contour.IntegrationSegments)
+        {
+            Include(Project(Vertex(segment.Start)));
+            if (segment.Arc is not { } arc)
+                continue;
+            var center = Project(Point(arc.Center));
+            var support = Radius(arc) * direction.Squared.Sqrt();
+            IncludeArcExtreme(direction, center + support, true);
+            IncludeArcExtreme(new(-direction.Y, -direction.Z), center - support, false);
+
+            void IncludeArcExtreme(GeometryVector radial, GeometryBounds value, bool upper)
             {
-                Include(Project(frame.Point(segment.Start)).Value);
-                Include(Project(frame.Point(segment.End)).Value);
-                if (segment is SectionArc arc)
+                try
                 {
-                    var parameter = GeometryMath.ArcParameter(arc, dy, dz);
-                    if (GeometryMath.OnArc(arc, parameter))
-                        Include(Project(frame.ArcPoint(arc, parameter)).Value);
-                    parameter = GeometryMath.ArcParameter(arc, -dy, -dz);
-                    if (GeometryMath.OnArc(arc, parameter))
-                        Include(Project(frame.ArcPoint(arc, parameter)).Value);
+                    if (GeometryBoundary.OnArc(segment, radial, p))
+                        Include(value);
+                }
+                catch (GeometryIndeterminateException)
+                {
+                    // When a direction may be on either side of an endpoint,
+                    // that endpoint remains a lower bound for the support.
+                    if (upper)
+                        max = GeometryBounds.Hull(max, GeometryBounds.Max(max, value));
+                    else
+                        min = GeometryBounds.Hull(min, GeometryBounds.Min(min, value));
                 }
             }
         }
-        return (DomainGuard.Positive(max, nameof(contours)), DomainGuard.Positive(-min, nameof(contours)));
+        return (max, -min);
 
-        Extended Project(Point2 p) => ((Extended)p.Y - cy) * dy + ((Extended)p.Z - cz) * dz;
+        GeometryVector Point(SectionPoint point) =>
+            (GeometryVector.Point(point, p) - GeometryVector.Point(frame.Origin, p)).ScaleB(-frame.Exponent);
+        GeometryVector Vertex(BoundaryVertex at) =>
+            (at.Evaluate(p) - GeometryVector.Point(frame.Origin, p)).ScaleB(-frame.Exponent);
+        GeometryBounds Radius(SectionArc arc) => GeometryBounds.Exact(arc.Radius.Meters, p).ScaleB(-frame.Exponent);
+        GeometryBounds Project(GeometryVector point) => (point - centroid).Dot(direction);
 
-        void Include(double distance)
+        void Include(GeometryBounds value)
         {
-            min = Math.Min(min, distance);
-            max = Math.Max(max, distance);
+            min = GeometryBounds.Min(min, value);
+            max = GeometryBounds.Max(max, value);
         }
     }
-
 }

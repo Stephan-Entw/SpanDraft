@@ -44,8 +44,8 @@ public sealed class ContourSectionPrecisionTests
         Assert.Throws<ArgumentException>(() => new SectionGeometry(envelope, [left, Disk(2 * s, 0, Math.BitIncrement(s))]));
         Assert.Equal(2, new SectionGeometry(envelope,
             [left, Disk(Math.BitIncrement(2 * s), 0, Math.BitIncrement(s), split: true)]).Holes.Count);
-        Assert.Throws<ArgumentException>(() =>
-            new SectionGeometry(envelope, [left, Disk(2 * s, Math.ScaleB(s, -60), s)]));
+        // The dyadic squared separation exceeds (2s)^2 by exactly (s*2^-60)^2.
+        Assert.Equal(2, new SectionGeometry(envelope, [left, Disk(2 * s, Math.ScaleB(s, -60), s)]).Holes.Count);
     }
 
     [Fact]

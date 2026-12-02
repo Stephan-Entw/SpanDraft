@@ -180,27 +180,39 @@ public class SectionGeometryInputTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(0.093)]
-    [InlineData(0.558)]
-    [InlineData(1.426)]
-    [InlineData(-2.201)]
-    public void TangentArcsWithSharedEndpointRemainValidAfterRotationAndReversal(double angle)
+    [InlineData(0, 1, true)]
+    // Preserve the binary64 coefficients of the original free rotations.
+    [InlineData(0.0928659984620937, 0.9956786159849162, false)] // 0.093 rad
+    [InlineData(0.5294906264564881, 0.8483157881913526, false)] // 0.558 rad
+    [InlineData(0.9895353145847385, 0.14429089087562869, false)] // 1.426 rad
+    [InlineData(-0.8079074985522501, -0.5893093192738819, false)] // -2.201 rad
+    public void RotatedTangentArcsRequireAnAnalyticJoin(double sine, double cosine, bool valid)
     {
+        SectionPoint Map(SectionPoint p) => P(cosine * p.Y.Meters - sine * p.Z.Meters,
+            sine * p.Y.Meters + cosine * p.Z.Meters);
         var contour = new SectionContour([
             new SectionArc(P(0, 0), P(-1, 0), P(1, 0), ArcDirection.Clockwise),
             new SectionArc(P(2, 0), P(1, 0), P(3, 0), ArcDirection.Clockwise),
             new SectionLine(P(3, 0), P(3, -2)),
             new SectionLine(P(3, -2), P(-1, -2)),
             new SectionLine(P(-1, -2), P(-1, 0))]);
+        if (!valid)
+        {
+            // Fixed circles are disjoint, or their two roots lie outside the
+            // rounding budget of the declared tangent join.
+            Assert.Contains("analytic circles", Assert.Throws<ArgumentException>(() =>
+                Transform(contour, Map)).Message);
+            Assert.Contains("analytic circles", Assert.Throws<ArgumentException>(() =>
+                Transform(contour.Reversed(), Map)).Message);
+            return;
+        }
+
         var expected = new SectionGeometry(contour).CalculateProperties();
-        var rotated = Transform(contour, p => Rotate(p, angle));
+        var rotated = Transform(contour, p => P(-p.Z.Meters, p.Y.Meters));
         var actual = new SectionGeometry(rotated).CalculateProperties();
         Close(8 + Math.PI, actual.Area.SquareMeters);
         SameIntrinsic(expected, actual);
-        // Reverse before construction as well, so either arc can be the first operand.
-        var reversed = Transform(contour.Reversed(), p => Rotate(p, angle));
-        SameProperties(actual, new SectionGeometry(reversed).CalculateProperties());
+        SameProperties(actual, new SectionGeometry(rotated.Reversed()).CalculateProperties());
     }
 
     [Theory]
@@ -220,12 +232,12 @@ public class SectionGeometryInputTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(0.093)]
-    [InlineData(-1.426)]
-    public void SharedArcEndpointDoesNotHideASecondIntersection(double angle)
+    [InlineData(0, 1)]
+    [InlineData(0.0928659984620937, 0.9956786159849162)] // 0.093 rad
+    [InlineData(-0.9895353145847385, 0.14429089087562869)] // -1.426 rad
+    public void SharedArcEndpointDoesNotHideASecondIntersection(double sine, double cosine)
     {
-        SectionPoint Map(double y, double z) => Rotate(P(y, z), angle);
+        SectionPoint Map(double y, double z) => P(cosine * y - sine * z, sine * y + cosine * z);
         // Circles intersect at (3, +/-4); only (3, 4) is a declared endpoint.
         // The closing line at z = -5 touches each circle only at its endpoint.
         SectionSegment[] segments = [
@@ -236,9 +248,20 @@ public class SectionGeometryInputTests
         Assert.Throws<ArgumentException>(() =>
             new SectionContour(segments.Reverse().Select(segment => segment.Reversed())));
 
-        // The clockwise second arc excludes (3, -4), so this contour is simple.
+        // A clockwise second arc excludes (3, -4). With the old tangent
+        // closing line, rounded transformed data still cross the first circle.
         segments[1] = new SectionArc(Map(6, 0), Map(3, 4), Map(6, -5), ArcDirection.Clockwise);
-        var valid = new SectionContour(segments);
+        if (sine == 0)
+            Assert.NotNull(new SectionContour(segments));
+        else
+            Assert.Throws<ArgumentException>(() => new SectionContour(segments));
+
+        SectionSegment[] outsideClosure = [
+            segments[0], segments[1],
+            new SectionLine(Map(6, -5), Map(6, -6)),
+            new SectionLine(Map(6, -6), Map(0, -6)),
+            new SectionLine(Map(0, -6), Map(0, -5))];
+        var valid = new SectionContour(outsideClosure);
         var result = new SectionGeometry(valid).CalculateProperties();
         SameProperties(result, new SectionGeometry(valid.Reversed()).CalculateProperties());
     }

@@ -81,7 +81,7 @@ public class SectionGeometryTransformationTests
     {
         var geometry = Example(kind);
         var before = geometry.CalculateProperties();
-        var after = Transform(geometry, p => P(p.Y.Meters * factor, p.Z.Meters * factor)).CalculateProperties();
+        var after = Transform(geometry, p => P(p.Y.Meters * factor, p.Z.Meters * factor), scale: factor).CalculateProperties();
         var k2 = factor * factor;
         var k3 = k2 * factor;
         var k4 = k2 * k2;
