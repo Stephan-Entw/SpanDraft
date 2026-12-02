@@ -4,12 +4,18 @@ namespace SpanDraft.Core.Sections.Geometry;
 
 internal static class GeometryIntegration
 {
-    internal static SectionGeometryProperties Calculate(SectionGeometry geometry) => Calculate(geometry, false, out _);
+    internal static SectionGeometryProperties Calculate(SectionGeometry geometry) =>
+        Calculate(geometry, out _, out _, coordinateAxes: false);
 
     internal static SectionGeometryProperties Calculate(SectionGeometry geometry, out CoordinateAxisModuli moduli) =>
-        Calculate(geometry, true, out moduli);
+        Calculate(geometry, out moduli, out _, coordinateAxes: true);
 
-    private static SectionGeometryProperties Calculate(SectionGeometry geometry, bool coordinateAxes, out CoordinateAxisModuli moduli)
+    internal static SectionGeometryProperties CalculateForContour(SectionGeometry geometry, out CoordinateAxisModuli moduli,
+        out bool usesCoordinateAxes) =>
+        Calculate(geometry, out moduli, out usesCoordinateAxes, coordinateAxes: true, selectAxes: true);
+
+    private static SectionGeometryProperties Calculate(SectionGeometry geometry, out CoordinateAxisModuli moduli,
+        out bool usesCoordinateAxes, bool coordinateAxes, bool selectAxes = false)
     {
         var contours = new[] { geometry.OuterContour }.Concat(geometry.Holes).ToArray();
         var frame = GeometryFrame.Create(contours);
@@ -49,7 +55,9 @@ internal static class GeometryIntegration
         var distances1 = GeometryProjection.Extrema(contours, frame, cy, cz, -sine, cosine);
         var distances2 = GeometryProjection.Extrema(contours, frame, cy, cz, cosine, sine);
         moduli = default;
-        if (coordinateAxes)
+        usesCoordinateAxes = coordinateAxes && (!selectAxes ||
+            Math.Abs(iyz.Value) / Math.Sqrt(scale) / Math.Sqrt(Math.Min(iy.Value, iz.Value)) <= GeometryMath.Roundoff);
+        if (usesCoordinateAxes)
         {
             var yDistances = GeometryProjection.Extrema(contours, frame, cy, cz, 0, 1);
             var zDistances = GeometryProjection.Extrema(contours, frame, cy, cz, 1, 0);
@@ -90,7 +98,9 @@ internal static class GeometryIntegration
         var result = new Moments();
         for (var i = 0; i < contours.Length; i++)
         {
-            var moments = Integrate(contours[i], frame, cy, cz);
+            var moments = contours[i].CompleteCircle is { } circle
+                ? IntegrateCircle(circle, frame, cy, cz)
+                : Integrate(contours[i].IntegrationSegments, frame, cy, cz);
             var sign = Math.Sign(moments.Area.Value) * (i == 0 ? 1 : -1);
             if (sign == 0)
                 throw new ArgumentException("A contour must enclose a non-zero area.", nameof(contours));
@@ -99,10 +109,34 @@ internal static class GeometryIntegration
         return result;
     }
 
-    internal static Moments Integrate(SectionContour contour, GeometryFrame frame, Extended cy, Extended cz)
+    private static Moments IntegrateCircle(SectionArc circle, GeometryFrame frame, Extended cy, Extended cz)
+    {
+        var center = frame.Point(circle.Center);
+        var y = (Extended)center.Y - cy;
+        var z = (Extended)center.Z - cz;
+        var radius = frame.Radius(circle);
+        var squared = Extended.Product(radius, radius);
+        // Keep the low bits through subtraction of nearly equal circles.
+        var area = squared * Math.PI;
+        var inertia = area * squared / 4;
+        return new()
+        {
+            Area = area,
+            FirstY = area * y,
+            FirstZ = area * z,
+            Iy = inertia + area * z * z,
+            Iz = inertia + area * y * y,
+            Iyz = area * y * z
+        };
+    }
+
+    internal static Moments Integrate(SectionContour contour, GeometryFrame frame, Extended cy, Extended cz) =>
+        Integrate(contour.Segments, frame, cy, cz);
+
+    private static Moments Integrate(IReadOnlyList<SectionSegment> segments, GeometryFrame frame, Extended cy, Extended cz)
     {
         var result = new Moments();
-        foreach (var segment in contour.Segments)
+        foreach (var segment in segments)
         {
             var a = frame.Point(segment.Start);
             var b = frame.Point(segment.End);

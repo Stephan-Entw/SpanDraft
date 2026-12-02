@@ -12,6 +12,12 @@ internal static class GeometryMath
         return scale == 0 ? 0 : scale * Math.Sqrt((y / scale) * (y / scale) + (z / scale) * (z / scale));
     }
 
+    internal static int ScaleExponent(double y, double z)
+    {
+        var max = Math.Max(Math.Abs(y), Math.Abs(z));
+        return max == 0 ? 0 : Math.ILogB(max);
+    }
+
     internal static double ArcParameter(SectionArc arc, double yDirection, double zDirection)
     {
         var angle = Math.Atan2(arc.StartYDirection * zDirection - arc.StartZDirection * yDirection,
@@ -67,6 +73,15 @@ internal readonly struct Extended
     {
         var product = a * b;
         return new(product, Math.FusedMultiplyAdd(a, b, -product));
+    }
+
+    internal Extended ScaleB(int exponent) =>
+        new(Math.ScaleB(high, exponent), Math.ScaleB(low, exponent));
+
+    internal static Extended Sqrt(Extended squared)
+    {
+        var root = Math.Sqrt(squared.Value);
+        return (Extended)root + (squared - Product(root, root)) / (2 * root);
     }
 
     public static Extended operator +(Extended a, Extended b)

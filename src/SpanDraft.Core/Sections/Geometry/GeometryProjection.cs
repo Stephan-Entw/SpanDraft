@@ -9,25 +9,37 @@ internal static class GeometryProjection
         var min = double.PositiveInfinity;
         var max = double.NegativeInfinity;
         foreach (var contour in contours)
-        foreach (var segment in contour.Segments)
         {
-            Include(frame.Point(segment.Start));
-            Include(frame.Point(segment.End));
-            if (segment is SectionArc arc)
+            if (contour.CompleteCircle is { } circle)
             {
-                var parameter = GeometryMath.ArcParameter(arc, dy, dz);
-                if (GeometryMath.OnArc(arc, parameter))
-                    Include(frame.ArcPoint(arc, parameter));
-                parameter = GeometryMath.ArcParameter(arc, -dy, -dz);
-                if (GeometryMath.OnArc(arc, parameter))
-                    Include(frame.ArcPoint(arc, parameter));
+                var center = Project(frame.Point(circle.Center));
+                var radius = frame.Radius(circle) * GeometryMath.Hypot(dy, dz);
+                Include((center - radius).Value);
+                Include((center + radius).Value);
+                continue;
+            }
+
+            foreach (var segment in contour.IntegrationSegments)
+            {
+                Include(Project(frame.Point(segment.Start)).Value);
+                Include(Project(frame.Point(segment.End)).Value);
+                if (segment is SectionArc arc)
+                {
+                    var parameter = GeometryMath.ArcParameter(arc, dy, dz);
+                    if (GeometryMath.OnArc(arc, parameter))
+                        Include(Project(frame.ArcPoint(arc, parameter)).Value);
+                    parameter = GeometryMath.ArcParameter(arc, -dy, -dz);
+                    if (GeometryMath.OnArc(arc, parameter))
+                        Include(Project(frame.ArcPoint(arc, parameter)).Value);
+                }
             }
         }
         return (DomainGuard.Positive(max, nameof(contours)), DomainGuard.Positive(-min, nameof(contours)));
 
-        void Include(Point2 p)
+        Extended Project(Point2 p) => ((Extended)p.Y - cy) * dy + ((Extended)p.Z - cz) * dz;
+
+        void Include(double distance)
         {
-            var distance = (((Extended)p.Y - cy) * dy + ((Extended)p.Z - cz) * dz).Value;
             min = Math.Min(min, distance);
             max = Math.Max(max, distance);
         }
