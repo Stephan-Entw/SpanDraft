@@ -19,4 +19,7 @@
     <Compile Include="../Support/SectionAxisTestSupport.cs" Link="Support/SectionAxisTestSupport.cs" />
     <Compile Include="../Support/SolverTestSupport.cs" Link="Support/SolverTestSupport.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="SectionGeometryPrimitiveReference.txt" />
+  </ItemGroup>
 </Project>

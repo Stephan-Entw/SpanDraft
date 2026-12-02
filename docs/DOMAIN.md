@@ -222,11 +222,24 @@ shallow circular segment's moments, which scale with the fifth and seventh
 powers of its small angle. Area scales with the third power. General
 rotations and edge alignment check the mapped boundary, individual contour
 areas, net area, centroid, complete inertia tensor, principal moments and
-extreme-fiber distances and moduli in mapped directions. The budget of
-`256 × 2⁻⁵²` uses each quantity's geometric scale. Directed support checks reuse
-a bound on the boundary and centroid displacement when it suffices. A
-transformation fails if the rounded coordinates lose more geometry than
-these checks permit.
+extreme-fiber distances and moduli in the directions obtained by mapping
+the original principal directions, including the original convention
+directions in the isotropic case. A mapped modulus uses the centroidal
+moment projected onto that bending direction and the extreme-fiber
+distance normal to it. The budget of `256 × 2⁻⁵²` uses each quantity's
+geometric scale. Directed support checks reuse a bound on the boundary
+and centroid displacement when it suffices. A transformation fails if the
+rounded coordinates lose more geometry than these checks permit.
+
+The transformed section derives its offered Y/Z or U/V axes and their
+properties from its own canonical boundary using the ordinary axis selection
+and isotropy rules. Directional preservation compares corresponding spatial
+directions. The moment gap controls the sensitivity of the principal
+directions to a tensor perturbation, so a nearly isotropic tensor can change
+axes or offered moduli appreciably after coordinate rounding even when its
+principal moments and mapped directional quantities satisfy the check.
+The isotropy convention can also select a global direction after rotation,
+and Y/Z always denotes the global coordinate axes.
 
 A manual definition supplies positive finite A and positive finite I and W
 per explicitly named axis. Each manual axis has W⁺ = W⁻ = W. One axis can be

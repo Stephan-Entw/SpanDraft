@@ -30,7 +30,7 @@ checkout rules. A change to those inputs requires fresh acceptance and an
 explicit baseline update. Routine runs write local output and leave reviewed
 reports untouched.
 
-[The latest accepted source report](../validation/results/acceptance-geometry-core.json)
+[The latest accepted source report](../validation/results/acceptance-geometry-closure.json)
 records the baseline used by the current CI configuration. Consult each dated
 report for its exact inputs, version, run environment and comparison outcomes.
 The [solver contract](SOLVER.md) defines what the current product computes.
