@@ -6,7 +6,7 @@ using SpanDraft.Reporting.Notation;
 namespace SpanDraft.Desktop.ViewModels;
 
 public enum SetupEditorMode { ProjectDraft, UserLibraryEdit, UserLibraryCreate }
-public enum SectionEditorType { Rectangle, RectangularHollow, Circle, CircularHollow, ISection, USection, TSection, Angle, Manual }
+public enum SectionEditorType { Rectangle, RectangularHollow, Circle, CircularHollow, ISection, USection, TSection, Angle, Manual, Contour }
 public enum ManualAxisConfiguration { Y, Z, U, V, YZ, UV }
 public abstract record SetupChoiceLabel(string Label)
 {

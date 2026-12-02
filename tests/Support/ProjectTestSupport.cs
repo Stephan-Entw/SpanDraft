@@ -86,7 +86,7 @@ internal static class ProjectTestSupport
     public static System.Text.Json.Nodes.JsonNode AsHistorical(System.Text.Json.Nodes.JsonNode root, int version)
     {
         root["formatVersion"] = version;
-        if (version >= ProjectFileCodec.Version) return root;
+        if (version >= 5) return root;
         foreach (var load in root["document"]!["distributedLoads"]!.AsArray())
         {
             var entry = load!.AsObject();

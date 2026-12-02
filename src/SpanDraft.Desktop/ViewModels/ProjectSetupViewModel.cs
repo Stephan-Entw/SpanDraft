@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Globalization;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
-using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Diagnostics;
 using SpanDraft.Desktop.Presentation;
@@ -363,8 +362,13 @@ public sealed class ProjectSetupViewModel : ObservableObject
         set
         {
             ArgumentNullException.ThrowIfNull(value);
+            if (!value.Axes.Any(a => a.AxisDesignation == _bendingAxis))
+            {
+                if (value is ContourSectionDefinition || _selectedSection is ContourSectionDefinition)
+                    throw new ArgumentException("Choose a valid bending axis with the section.", nameof(value));
+                _bendingAxis = value.Axes[0].AxisDesignation;
+            }
             _selectedSection = value;
-            if (!value.Axes.Any(a => a.AxisDesignation == _bendingAxis)) _bendingAxis = value.Axes[0].AxisDesignation;
             Notify(nameof(SelectedSection)); RefreshSection(); DraftCommitted();
         }
     }
@@ -405,8 +409,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
             ? " · " + Strings.SectionDefinitionEquivalent : "");
     public SectionEditorType SectionType => SectionTypeOf(SelectedSection);
     internal static SectionEditorType SectionTypeOf(ISectionDefinition? section) =>
-        section is not null && SectionDefinitionCompatibility.Normalize(section) is IParametricSectionDefinition p
-            ? Enum.Parse<SectionEditorType>(p.ShapeKind.ToString()) : SectionEditorType.Manual;
+        section is null ? SectionEditorType.Manual : SectionDefinitionViewModel.FormOf(SectionDefinitionCompatibility.Normalize(section));
     public ResultPresentationOptions ResultPresentation => _resultPresentation;
     public string Area => SelectedSection is { } section ? SectionProperty(section.Area.SquareMeters, QuantityKind.Area) : "";
     public string Inertia => SelectedAxis is { } axis ? SectionProperty(axis.SecondMomentOfArea.MetersToTheFourth, QuantityKind.SecondMomentOfArea) : "";

@@ -480,7 +480,7 @@ public sealed class ProjectSetupIntegrationTests
         setup.LengthInput.Begin(); setup.LengthInput.Text = "2000";
         Assert.True(await setup.ConfirmAsync()); Assert.Null(app.Main.Session.CurrentRevision.State.Info);
         Assert.True(await app.Main.SaveAsync()); Assert.False(app.Main.Session.IsDirty);
-        Assert.Equal(5, JsonNode.Parse(app.Files.Data[path])!["formatVersion"]!.GetValue<int>());
+        Assert.Equal(6, JsonNode.Parse(app.Files.Data[path])!["formatVersion"]!.GetValue<int>());
         app.Main.EditProject(); setup = app.Main.Setup;
         setup.ReferenceInput.Text = "Drawing"; Assert.False(setup.CanApply);
         Assert.False(await setup.ConfirmAsync()); Assert.True(setup.CalculationTitleInput.HasError); Assert.False(setup.AuthorInput.HasError);

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using SpanDraft.Core.Sections;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.ViewModels;
@@ -270,10 +271,14 @@ public sealed class RecoveryCatalogTests
 
     // ---- redundancy -------------------------------------------------------------------------------------------
 
-    [Fact]
-    public async Task ARecoveryIdenticalToItsOriginalIsRemovedAndNeverOffered()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARecoveryIdenticalToItsOriginalIsRemovedAndNeverOffered(bool contour)
     {
         var f = new Fixture(); var state = State(3); string path = TestPath("same.spandraft");
+        if (contour)
+            state = state with { Document = state.Document.WithSection(ContourProductTests.Mixed(), SectionAxisDesignation.Y) };
         var json = System.Text.Json.Nodes.JsonNode.Parse(ProjectFileCodec.Serialize(state))!; json["futureField"] = true;   // formatting and extra data do not matter
         f.Files.Data[path] = Encoding.UTF8.GetBytes(json.ToJsonString());
         var slot = f.Project("same.spandraft", state: state); var companionId = slot.Id!.Value; var draft = f.Setup(id: companionId);

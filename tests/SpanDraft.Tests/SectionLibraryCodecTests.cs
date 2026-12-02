@@ -42,7 +42,7 @@ public sealed class SectionLibraryCodecTests
         var library = new UserSectionLibrary([new("Fixture section", section)]);
         var bytes = SectionLibraryCodec.Serialize(library); var root = JsonNode.Parse(bytes)!;
         Assert.Equal("SpanDraft.SectionLibrary", root["format"]!.GetValue<string>());
-        Assert.Equal(1, root["formatVersion"]!.GetValue<int>());
+        Assert.Equal(2, root["formatVersion"]!.GetValue<int>());
         Assert.Equal(new[] { "name", "section" }, root["entries"]![0]!.AsObject().Select(p => p.Key).Order());
         var wire = root["entries"]![0]!["section"]!;
         Assert.Equal(Types[kind], wire["type"]!.GetValue<string>());
@@ -50,6 +50,9 @@ public sealed class SectionLibraryCodecTests
         var loaded = Assert.Single(SectionLibraryCodec.Deserialize(bytes).All);
         var actual = Assert.IsAssignableFrom<IParametricSectionDefinition>(loaded.Section);
         Assert.Equal("Fixture section", loaded.Name); Assert.Equal(section.GetType(), actual.GetType());
+        root["formatVersion"] = 1;
+        var historical = Assert.Single(SectionLibraryCodec.Deserialize(Bytes(root)).All);
+        Assert.True(SpanDraft.Desktop.State.ProjectState.SectionContentEquals(actual, historical.Section));
         foreach (var property in section.GetType().GetProperties().Where(p => p.PropertyType == typeof(Length)))
         {
             double expectedValue = ((Length)property.GetValue(section)!).Meters;
@@ -148,7 +151,7 @@ public sealed class SectionLibraryCodecTests
     [InlineData("{")]
     [InlineData("null")]
     [InlineData("[]")]
-    [InlineData("{\"format\":\"SpanDraft.SectionLibrary\",\"formatVersion\":2,\"entries\":[]}")]
+    [InlineData("{\"format\":\"SpanDraft.SectionLibrary\",\"formatVersion\":3,\"entries\":[]}")]
     [InlineData("{\"format\":\"SpanDraft.SectionLibrary\",\"formatVersion\":1,\"entries\":null}")]
     [InlineData("{\"format\":\"SpanDraft.Project\",\"formatVersion\":1,\"entries\":[]}")]
     [InlineData("{\"format\":\"SpanDraft.SectionLibrary\",\"formatVersion\":1}")]

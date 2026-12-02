@@ -3,10 +3,12 @@ using SpanDraft.Analysis;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
+using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Resources;
+using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.ViewModels;
 using Xunit;
 using static SpanDraft.Tests.ProjectTestSupport;
@@ -221,6 +223,50 @@ public sealed class DesktopProjectSetupWorkflowTests
         Assert.True(await vm.ConfirmAsync()); Assert.True(await f.Main.Setup.ConfirmAsync());
         Assert.Equal(document.Section.Area, f.Main.Editor.Document.Section.Area);
         Assert.Equal(document.BendingAxis, f.Main.Editor.Document.BendingAxis);
+    }
+
+    [Fact]
+    public async Task ContourPresetCanBeOrientedSavedUnderANewNameAndReopenedThroughTheProduct()
+    {
+        var f = new Fixture();
+        var original = ContourProductTests.Mixed();
+        f.Files.Data["sections"] = SectionLibraryCodec.Serialize(new([new("Original", original)]));
+        await f.Load();
+        var vm = Sections(f);
+        vm.SelectForm(SectionEditorType.Contour);
+        vm.LoadPreset(Assert.Single(vm.LibraryEntries).Entry);
+        Assert.False(await f.Main.Setup.ConfirmAsync());
+        Assert.Null(f.Main.Setup.SelectedSection);
+        Assert.True(vm.RotateContour(90));
+        Assert.False(vm.CanSaveLibrary);
+        vm.BeginNameEdit();
+        vm.PendingName = "Turned contour";
+        Assert.True(await vm.SaveLibraryAsync());
+        Assert.True(vm.SelectAxis(SectionAxisDesignation.Z));
+        Assert.True(await f.Main.Setup.ConfirmAsync());
+        CompleteSetup(f.Main);
+        f.Create();
+        var editor = f.Main.Editor!;
+        editor.ToggleSupportTool(SupportType.Fixed);
+        editor.HoverPlacement(M(0));
+        Assert.True(editor.PlaceSupport());
+        Assert.True(editor.ConfirmSupport());
+        Assert.True(editor.Presentation.IsSuccess);
+        Assert.Equal(SectionAxisDesignation.Z, editor.Document.BendingAxis);
+        Assert.Equal("Turned contour", editor.Document.SectionDisplayName);
+        var library = await new SectionLibraryStore(f.Files, "sections").LoadAsync();
+        Assert.True(ProjectState.SectionContentEquals(original, library.Find("Original")!.Section));
+        Assert.True(ProjectState.SectionContentEquals(editor.Document.Section, library.Find("Turned contour")!.Section));
+
+        f.Dialogs.SavePath = TestPath("turned-contour.spandraft");
+        Assert.True(await f.Main.SaveAsync(saveAs: true));
+        var reopened = new Fixture();
+        reopened.Files.Data[f.Dialogs.SavePath] = f.Files.Data[f.Dialogs.SavePath];
+        Assert.True(await reopened.Main.OpenAsync(f.Dialogs.SavePath));
+        Assert.True(reopened.Main.Editor!.Presentation.IsSuccess);
+        Assert.Equal(editor.Document.BendingAxis, reopened.Main.Editor.Document.BendingAxis);
+        Assert.Equal(editor.Document.Section.Axes.ToArray(), reopened.Main.Editor.Document.Section.Axes.ToArray());
+        Assert.True(f.Main.Session!.CurrentRevision.State.ContentEquals(reopened.Main.Session!.CurrentRevision.State));
     }
 
     [Theory]

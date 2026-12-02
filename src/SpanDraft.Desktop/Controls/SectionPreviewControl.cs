@@ -10,7 +10,7 @@ using SpanDraft.Reporting.Notation;
 namespace SpanDraft.Desktop.Controls;
 
 /// <summary>Cross-section drawing only. All geometry and authoritative axis data arrive as drawing data.</summary>
-public sealed class SectionPreviewControl : Control
+public sealed partial class SectionPreviewControl : Control
 {
     public static readonly StyledProperty<bool> CompactProperty = AvaloniaProperty.Register<SectionPreviewControl, bool>(nameof(Compact));
     public bool Compact { get => GetValue(CompactProperty); set => SetValue(CompactProperty, value); }
@@ -41,13 +41,14 @@ public sealed class SectionPreviewControl : Control
         var secondary = Brush("TextSecondary", Brushes.Gray);
         var accent = Brush("Accent", Brushes.SteelBlue);
         var fill = Brush("SurfacePressed", Brushes.Transparent);
-        var layout = SectionPreviewDrawingLayout.Create(geometry, Bounds.Size, Presentation.Profile[QuantityKind.SectionDimension], text =>
+        var layout = IsSelectingEdge ? GetEdgeLayout()! : CreateLayout(geometry, foreground);
+        double scale = layout.Scale * _edgeZoom;
+        Point Project(Point p) => ProjectEdgeViewport(layout.Project(p));
+        using var viewport = context.PushClip(new Rect(Bounds.Size));
+        if (IsSelectingEdge)
         {
-            using var formatted = SchematicText.Format(text, AppTypography.Typeface, AppTypography.Size("SecondarySize"), foreground);
-            return new Size(formatted.Width, formatted.Height);
-        }, Compact, Presentation);
-        double scale = layout.Scale;
-        Point Project(Point p) => layout.Project(p);
+            context.DrawRectangle(Brushes.Transparent, null, new Rect(Bounds.Size));
+        }
         var path = new StreamGeometry();
         using (var drawing = path.Open())
         {
@@ -58,7 +59,12 @@ public sealed class SectionPreviewControl : Control
                 drawing.BeginFigure(Project(contour[0].Start), true);
                 foreach (var segment in contour)
                 {
-                    if (segment.Center is { } center)
+                    if (segment.Curves.Count > 0)
+                    {
+                        foreach (var curve in segment.Curves)
+                            drawing.CubicBezierTo(Project(curve.Control1), Project(curve.Control2), Project(curve.End));
+                    }
+                    else if (segment.Center is { } center)
                     {
                         double radius = ((Vector)(segment.Start-center)).Length*scale;
                         drawing.ArcTo(Project(segment.End), new Size(radius,radius), 0, Math.Abs(segment.Sweep)>Math.PI,
@@ -86,7 +92,7 @@ public sealed class SectionPreviewControl : Control
             }
             else Text(context, dimension.Content, dimension.TextBounds.TopLeft, brush);
         }
-        foreach (var axis in layout.Axes)
+        foreach (var axis in _edgeZoom == 1d ? layout.Axes : [])
         {
             bool selected = !axis.IsReference && axis.Axis == SelectedAxis;
             var brush = selected ? accent : secondary;
@@ -103,10 +109,18 @@ public sealed class SectionPreviewControl : Control
             FilledArrow(context, brush, axis.ArrowPoints);
             Text(context, TechnicalSymbols.Axis(axis.Axis.ToString().ToLowerInvariant()), axis.LabelPosition, brush);
         }
+        if (IsSelectingEdge) DrawEdgeHighlight(context, accent);
         if (geometry.Centroid is { } centroid)
             context.DrawEllipse(foreground, new Pen(Brush("AppBackground", Brushes.White), 1), Project(centroid), 3, 3);
         else Text(context, Strings.SectionDefinitionPreviewHint, new(8, Bounds.Height - 18), secondary);
     }
+    private SectionPreviewDrawingLayout CreateLayout(SectionPreviewGeometry geometry, IBrush foreground) =>
+        SectionPreviewDrawingLayout.Create(geometry, Bounds.Size, Presentation.Profile[QuantityKind.SectionDimension], text =>
+        {
+            using var formatted = SchematicText.Format(text, AppTypography.Typeface, AppTypography.Size("SecondarySize"), foreground);
+            return new Size(formatted.Width, formatted.Height);
+        }, Compact, Presentation);
+
     protected override Size MeasureOverride(Size availableSize) => new(Math.Min(520, availableSize.Width), Math.Min(440, availableSize.Height));
     private IBrush Brush(string name, IBrush fallback) => this.TryFindResource(name,out var resource) && resource is IBrush brush ? brush : fallback;
     private static void Text(DrawingContext context,TechnicalText text,Point point,IBrush brush,double? size=null)

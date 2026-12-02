@@ -1,8 +1,8 @@
 namespace SpanDraft.Desktop.Persistence;
 
-// Current envelope. Material, section, point loads, naming and presentation keep their V2 contracts;
+// V5 layout, shared by V6. Material, point loads, naming and presentation keep their V2 contracts;
 // supports may be springs and distributed loads carry a start and an end intensity.
-public sealed record ProjectFileV5
+public record ProjectFileV5
 {
     public required string Format { get; init; }
     public required int FormatVersion { get; init; }
@@ -10,6 +10,8 @@ public sealed record ProjectFileV5
     public required DocumentV5 Document { get; init; }
     public required PresentationV2 Presentation { get; init; }
 }
+
+public sealed record ProjectFileV6 : ProjectFileV5;
 
 public sealed record ProjectInfoV5
 {

@@ -34,6 +34,7 @@ public static class SectionDisplay
                 false, s.Height.Meters, s.Width.Meters, s.WebThickness.Meters, s.FlangeThickness.Meters),
             AngleSectionGeometry s => Caption(Strings.ShapeAngle, s.InnerRadius.Meters,
                 false, s.Width.Meters, s.Height.Meters, s.Thickness.Meters),
+            ContourSectionDefinition => Strings.SectionContour,
             ManualSectionDefinition => Strings.SectionDefinitionCustomName,
             _ => throw new ArgumentException("Unknown section type.", nameof(section))
         };

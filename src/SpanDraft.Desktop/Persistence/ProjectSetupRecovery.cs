@@ -94,15 +94,16 @@ public sealed class ProjectSetupRecovery
         {
             var envelope = JsonSerializer.Deserialize<SetupRecoveryEnvelope>(bytes, ProjectFileCodec.JsonOptions)
                 ?? throw new ProjectFormatException("Setup recovery root must be an object.");
-            if (envelope.RecoveryVersion is not (1 or 2) || envelope.WrittenAtUtc == default || envelope.WrittenAtUtc.Offset != TimeSpan.Zero)
+            if (envelope.RecoveryVersion is not (1 or 2 or 3) || envelope.WrittenAtUtc == default || envelope.WrittenAtUtc.Offset != TimeSpan.Zero)
                 throw new ProjectFormatException("Invalid setup recovery version or UTC timestamp.");
             var d = ProjectFileCodec.Required(envelope.Draft, "draft");
-            var (length, material, section, axis) = ReadSegment(d.Length, d.Material, d.Section, d.BendingAxis, d.SectionDisplayName);
+            bool allowContour = envelope.RecoveryVersion >= 3;
+            var (length, material, section, axis) = ReadSegment(d.Length, d.Material, d.Section, d.BendingAxis, d.SectionDisplayName, allowContour);
             var further = (d.FurtherSegments ?? []).Select(entry =>
             {
                 var x = ProjectFileCodec.Required(entry, "segment");
                 var (segmentLength, segmentMaterial, segmentSection, segmentAxis) =
-                    ReadSegment(x.Length, x.Material, x.Section, x.BendingAxis, x.SectionDisplayName);
+                    ReadSegment(x.Length, x.Material, x.Section, x.BendingAxis, x.SectionDisplayName, allowContour);
                 return new SetupSegmentDraft(segmentLength, segmentMaterial, segmentSection, segmentAxis, x.SectionDisplayName);
             }).ToArray();
             return new(new(length, material, section, axis, d.SectionDisplayName,
@@ -118,12 +119,12 @@ public sealed class ProjectSetupRecovery
     // The checks every segment of a draft passes, the first one and the further ones alike. Fields may be absent while
     // the user is still typing, but what is present must be valid.
     private static (Length? Length, Material? Material, ISectionDefinition? Section, SectionAxisDesignation Axis) ReadSegment(
-        double? lengthMeters, MaterialV2? materialDto, SectionV2? sectionDto, string axisWire, string? displayName)
+        double? lengthMeters, MaterialV2? materialDto, SectionV2? sectionDto, string axisWire, string? displayName, bool allowContour)
     {
         var length = lengthMeters is { } meters ? Length.FromMeters(ProjectFileCodec.Number(meters, "length")) : (Length?)null;
         if (length is { Meters: <= 0 }) throw new ProjectFormatException("Setup length must be positive.");
         var material = materialDto is { } m ? ProjectFileCodec.MaterialFromDto(m) : null;
-        var section = sectionDto is { } s ? ProjectFileCodec.SectionFromDto(s) : null;
+        var section = sectionDto is { } s ? SectionWire.Read(s, allowContour) : null;
         var axis = SectionAxisWire.Read(axisWire);
         if (section is not null && !section.Axes.Any(a => a.AxisDesignation == axis))
             throw new ProjectFormatException("The section does not provide the selected bending axis.");
@@ -134,7 +135,7 @@ public sealed class ProjectSetupRecovery
 
     public static byte[] Encode(SetupRecoverySnapshot snapshot) => JsonSerializer.SerializeToUtf8Bytes(new SetupRecoveryEnvelope
     {
-        RecoveryVersion = 2, WrittenAtUtc = snapshot.WrittenAtUtc,
+        RecoveryVersion = 3, WrittenAtUtc = snapshot.WrittenAtUtc,
         Draft = new()
         {
             CalculationTitle = snapshot.Draft.CalculationTitle, ProjectTitle = snapshot.Draft.ProjectTitle,

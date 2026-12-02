@@ -4,20 +4,28 @@ using SpanDraft.Core.Units;
 namespace SpanDraft.Core.Sections;
 
 /// <summary>A section defined by immutable line and circular-arc boundaries.</summary>
-public sealed class ContourSectionDefinition : ISectionDefinition
+public sealed class ContourSectionDefinition : IGeometricSectionDefinition
 {
     private readonly SectionAxes axes;
     private readonly GeometryMeasure measure;
 
-    public ContourSectionDefinition(SectionGeometry geometry)
+    public ContourSectionDefinition(SectionGeometry geometry, Length? importTolerance = null)
     {
         ArgumentNullException.ThrowIfNull(geometry);
+        if (importTolerance is { } tolerance)
+            DomainGuard.NonNegative(tolerance.Meters, nameof(importTolerance));
+        ImportTolerance = importTolerance;
         Geometry = geometry;
         GeometryProperties = GeometryIntegration.CalculateForContour(geometry, out var moduli, out var usesCoordinateAxes, out measure);
         axes = usesCoordinateAxes
             ? SectionAxes.Coordinate(GeometryProperties, moduli)
             : SectionAxes.Principal(GeometryProperties);
     }
+
+    /// <summary>The tolerance used to produce the input contour, when known.</summary>
+    public Length? ImportTolerance { get; }
+
+    internal GeometryMeasure Measure => measure;
 
     public SectionGeometry Geometry { get; }
     public SectionGeometryProperties GeometryProperties { get; }
@@ -86,7 +94,7 @@ public sealed class ContourSectionDefinition : ISectionDefinition
     {
         GeometryBounds outerDisplacement = default;
         var result = new ContourSectionDefinition(
-            new SectionGeometry(TransformContour(Geometry.OuterContour), Geometry.Holes.Select(TransformContour)));
+            new SectionGeometry(TransformContour(Geometry.OuterContour), Geometry.Holes.Select(TransformContour)), ImportTolerance);
         if (rotation is { } transform)
             GeometryTransformCheck.Properties(result.Geometry.OuterContour, measure, result.measure, transform, outerDisplacement);
         return result;
