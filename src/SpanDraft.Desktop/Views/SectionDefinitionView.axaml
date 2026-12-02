@@ -101,6 +101,15 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <Button x:Name="ContourFormButton" Click="SelectForm" Tag="{x:Static vm:SectionEditorType.Contour}"
+              Height="48" Classes="secondary" IsVisible="{Binding HasSectionLibrary}"
+              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="16,0"
+              AutomationProperties.Name="{x:Static resources:Strings.SectionContourFromLibrary}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock Text="{x:Static resources:Strings.SectionContourFromLibrary}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <PathIcon Grid.Column="1" Classes="fluentIcon" Data="{StaticResource FluentIcon.ChevronRight}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+            </Grid>
+          </Button>
           <!-- Manual values are a different way in, so they keep the row-and-chevron form of the setup cards. -->
           <Button x:Name="ManualFormButton" Click="SelectManual" Height="48"
               Classes="secondary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="16,0"
@@ -124,22 +133,53 @@
                   AutomationProperties.Name="{x:Static resources:Strings.SectionDefinitionChangeForm}">
                 <Grid x:Name="ProfileCardContent" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                   <controls:SectionShapeIcon x:Name="SelectedFormIcon" Type="{Binding SelectedFormType}" Width="32" Height="32"
-                      IsVisible="{Binding ShowPreview}" VerticalAlignment="Center" AutomationProperties.Name="{Binding SelectedFormName}" />
+                      IsVisible="{Binding !IsManual}" VerticalAlignment="Center" AutomationProperties.Name="{Binding SelectedFormName}" />
                   <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                     <controls:TechnicalTextBlock Text="{Binding SelectedFormName}" FontSize="{DynamicResource BodySize}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <TextBlock Text="{x:Static resources:Strings.SectionDefinitionParametricForm}" Classes="caption" IsVisible="{Binding !IsManual}" TextWrapping="Wrap" />
+                    <TextBlock Text="{x:Static resources:Strings.SectionDefinitionParametricForm}" Classes="caption" IsVisible="{Binding IsParametric}" TextWrapping="Wrap" />
+                    <TextBlock Text="{x:Static resources:Strings.SectionContourFormDescription}" Classes="caption" IsVisible="{Binding IsContour}" TextWrapping="Wrap" />
                     <TextBlock Text="{x:Static resources:Strings.SectionDefinitionManualFormDescription}" Classes="caption" IsVisible="{Binding IsManual}" TextWrapping="Wrap" />
                   </StackPanel>
                   <TextBlock Grid.Column="2" Text="{x:Static resources:Strings.ChangeAction}" Classes="changeAction" VerticalAlignment="Center" />
                 </Grid>
               </Button>
-              <StackPanel Classes="dimensionsPanel" IsVisible="{Binding !IsManual}">
+              <StackPanel Classes="dimensionsPanel" IsVisible="{Binding IsParametric}">
                 <TextBlock Text="{x:Static resources:Strings.SectionDefinitionDimensions}" FontSize="{DynamicResource SubtitleSize}" FontWeight="SemiBold" />
                 <ItemsControl x:Name="GeometryInputList" ItemsSource="{Binding GeometryInputs}" ItemTemplate="{StaticResource DefinitionInput}" />
               </StackPanel>
               <StackPanel IsVisible="{Binding IsManual}" Spacing="12">
                 <TextBlock Text="{x:Static resources:Strings.SectionDefinitionAxisConfiguration}" Classes="definitionLabel" TextWrapping="Wrap" />
                 <StackPanel x:Name="ConfigurationOptions" Spacing="8" />
+              </StackPanel>
+              <StackPanel Spacing="8" IsVisible="{Binding IsContour}" IsEnabled="{Binding CanTransformContour}">
+                <TextBlock Text="{x:Static resources:Strings.SectionContourTransform}" Classes="sectionTitle" />
+                <UniformGrid Columns="2">
+                  <Button x:Name="RotateContourLeft" Content="−90°" Click="RotateContourQuarterTurn" Classes="secondary"
+                      Margin="0,0,4,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                      ToolTip.Tip="{x:Static resources:Strings.SectionContourRotateLeft}"
+                      AutomationProperties.Name="{x:Static resources:Strings.SectionContourRotateLeft}" />
+                  <Button x:Name="RotateContourRight" Content="+90°" Click="RotateContourQuarterTurn" Classes="secondary"
+                      Margin="4,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                      ToolTip.Tip="{x:Static resources:Strings.SectionContourRotateRight}"
+                      AutomationProperties.Name="{x:Static resources:Strings.SectionContourRotateRight}" />
+                </UniformGrid>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBox x:Name="ContourAngleInput" PlaceholderText="{x:Static resources:Strings.SectionContourRotationAngle}"
+                      KeyDown="ContourAngleKeyDown" AutomationProperties.Name="{x:Static resources:Strings.SectionContourRotationAngle}" />
+                  <Button Grid.Column="1" Classes="secondary" Click="RotateContourFree"
+                      Content="{x:Static resources:Strings.SectionContourRotate}" />
+                </Grid>
+                <UniformGrid Columns="2">
+                  <Button x:Name="MirrorContourY" Content="{x:Static resources:Strings.SectionContourMirrorY}" Click="MirrorContour"
+                      Classes="secondary" Margin="0,0,4,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Content="{x:Static resources:Strings.SectionContourMirrorZ}" Click="MirrorContour"
+                      Classes="secondary" Margin="4,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                </UniformGrid>
+                <Button x:Name="AlignContourButton" Classes="secondary" Click="BeginContourEdgeSelection"
+                    Content="{x:Static resources:Strings.SectionContourAlign}" IsEnabled="{Binding CanAlignContourEdge}"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                <TextBlock Text="{Binding ContourError}" IsVisible="{Binding HasContourError}"
+                    Classes="caption validationMessage" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
               </StackPanel>
               <StackPanel x:Name="LibrarySaveActions" Spacing="8" IsVisible="{Binding ShowLibraryOption}">
                 <Button x:Name="SaveLibraryButton" Command="{Binding SaveLibraryCommand}"
@@ -201,6 +241,8 @@
           <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="24,16">
             <StackPanel Spacing="4">
               <TextBlock Text="{x:Static resources:Strings.SectionDefinitionSketch}" FontSize="{DynamicResource SubtitleSize}" FontWeight="SemiBold" />
+              <TextBlock x:Name="ContourEdgeHint" Text="{x:Static resources:Strings.SectionContourEdgeHint}"
+                  IsVisible="False" Classes="caption" TextWrapping="Wrap" />
               <TextBlock x:Name="LastValidPreviewHint" Text="{x:Static resources:Strings.SectionDefinitionLastValidPreview}"
                   IsVisible="{Binding PreviewIsStale}" Classes="caption" TextWrapping="Wrap" />
             </StackPanel>

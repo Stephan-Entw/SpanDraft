@@ -17,6 +17,24 @@ public sealed class SectionShapeIcon : Control
     public SectionEditorType Type { get => GetValue(TypeProperty); set => SetValue(TypeProperty,value); }
     public override void Render(DrawingContext context)
     {
+        if (Type == SectionEditorType.Contour)
+        {
+            if (Bounds.Width <= 8 || Bounds.Height <= 8) return;
+            var contourBrush = this.TryFindResource("TextPrimary", out var contourResource) && contourResource is IBrush ink ? ink : Brushes.DarkSlateGray;
+            var outline = new StreamGeometry();
+            var size = new Size(Bounds.Width - 8, Bounds.Height - 8);
+            using (var drawing = outline.Open())
+            {
+                drawing.BeginFigure(new(4, 4), false);
+                drawing.LineTo(new(4 + size.Width * .7, 4));
+                drawing.LineTo(new(4 + size.Width, 4 + size.Height * .35));
+                drawing.LineTo(new(4 + size.Width * .8, 4 + size.Height));
+                drawing.LineTo(new(4, 4 + size.Height));
+                drawing.EndFigure(true);
+            }
+            context.DrawGeometry(null, new Pen(contourBrush, 1.5), outline);
+            return;
+        }
         if (Type == SectionEditorType.Manual)
         {
             var manualBrush = this.TryFindResource("TextPrimary", out var manualResource) && manualResource is IBrush mb ? mb : Brushes.DarkSlateGray;

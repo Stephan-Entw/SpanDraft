@@ -38,8 +38,9 @@ User files are relative to the [local data area](DESKTOP.md#local-data-area).
 | User section presets | `section-library.json` | `SpanDraft.SectionLibrary` |
 | Built-in materials | Embedded catalog | `SpanDraft.MaterialCatalog` |
 
-Each file uses `formatVersion: 1` and a required `entries` array, which may
-be empty. The libraries have separate codecs and versions from project
+The material files use `formatVersion: 1`. The user section library
+writes V2 and reads V1–V2. Every file requires an `entries` array, which
+may be empty. The libraries have separate codecs and versions from project
 files. They use indented UTF-8 JSON, stable string enum values and canonical
 SI numbers. Unknown extra fields are accepted. Missing or null optional
 material values remain unknown. Required fields, finite values, unique
@@ -56,6 +57,7 @@ Editing an unresolved entry requires choosing the type.
 
 Parametric presets store the shape and original dimensions, including
 independent radii. Manual presets store the supplied table values.
+V2 additionally supports the shared [contour record](PROJECT_FORMAT.md#contour-section-records).
 The geometry kernel recomputes derived properties. Writes normalize
 legacy section objects to canonical parametric or manual definitions.
 

@@ -196,7 +196,10 @@ from the directed axes above. Their full geometry retains y/z properties.
 Y/Z and U/V retain distinct identities even when properties are equal.
 
 A contour definition retains its geometry and derives its section properties
-from that geometry. It offers Y/Z when ρ = |Iᵧz| / √(Iᵧ I_z) ≤ `64 × 2⁻⁵²`,
+from that geometry. An optional import tolerance records how the canonical
+geometry was produced and is carried through transformations. It does not
+participate in geometry validation, integration or axis selection. The
+definition offers Y/Z when ρ = |Iᵧz| / √(Iᵧ I_z) ≤ `64 × 2⁻⁵²`,
 and U/V otherwise. The dimensionless ρ is the absolute off-diagonal entry
 of the inertia tensor after normalizing both diagonal entries to one. The
 threshold bounds the change in this normalized tensor when its coupling is

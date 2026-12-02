@@ -18,7 +18,7 @@ public sealed class ProjectSelfWeightTests
         var state = new ProjectState(d, new([new(d.SelfWeight!.Id, new(31.25, -17.75))], visible));
         var bytes = ProjectFileCodec.Serialize(state);
         var json = JsonNode.Parse(bytes)!;
-        Assert.Equal(5, json["formatVersion"]!.GetValue<int>());
+        Assert.Equal(6, json["formatVersion"]!.GetValue<int>());
         var weight = json["document"]!["selfWeight"]!.AsObject();
         Assert.Equal(new[] { "id", "enabled" }, weight.Select(e => e.Key));
         Assert.Equal(enabled, weight["enabled"]!.GetValue<bool>());
@@ -93,7 +93,7 @@ public sealed class ProjectSelfWeightTests
         app.Delay.ReleaseAll(); await WaitFor(app.Recovery.DrainAsync());
         var recovered = Assert.IsType<RecoverySnapshot>(await app.Recovery.ReadAsync());
         Assert.True(state.ContentEquals(recovered.State));
-        Assert.Equal(5, JsonNode.Parse(app.RecoveryBytes)!["project"]!["formatVersion"]!.GetValue<int>());
+        Assert.Equal(6, JsonNode.Parse(app.RecoveryBytes)!["project"]!["formatVersion"]!.GetValue<int>());
         Assert.True(ProjectSession.Restore(recovered.State, recovered.OriginalFilePath).IsDirty);
     }
 }

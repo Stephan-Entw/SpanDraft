@@ -297,6 +297,20 @@
   <data name="SectionDefinitionOuterRadius" xml:space="preserve"><value>Außenradius</value></data>
   <data name="SectionDefinitionInnerRadius" xml:space="preserve"><value>Innenradius</value></data>
   <data name="SectionDefinitionSelectAxis" xml:space="preserve"><value>Wählen Sie bitte die Achse für die Berechnung.</value></data>
+  <data name="SectionContour" xml:space="preserve"><value>Konturquerschnitt</value></data>
+  <data name="SectionContourFromLibrary" xml:space="preserve"><value>Konturquerschnitte aus der Bibliothek</value></data>
+  <data name="SectionContourFormDescription" xml:space="preserve"><value>Querschnitt mit festgelegter Kontur</value></data>
+  <data name="SectionContourTransform" xml:space="preserve"><value>Ausrichtung</value></data>
+  <data name="SectionContourRotateLeft" xml:space="preserve"><value>Um −90° drehen</value></data>
+  <data name="SectionContourRotateRight" xml:space="preserve"><value>Um +90° drehen</value></data>
+  <data name="SectionContourRotationAngle" xml:space="preserve"><value>Drehwinkel [°]</value></data>
+  <data name="SectionContourRotate" xml:space="preserve"><value>Drehen</value></data>
+  <data name="SectionContourMirrorY" xml:space="preserve"><value>An Y spiegeln</value></data>
+  <data name="SectionContourMirrorZ" xml:space="preserve"><value>An Z spiegeln</value></data>
+  <data name="SectionContourAlign" xml:space="preserve"><value>Kante senkrecht ausrichten</value></data>
+  <data name="SectionContourEdgeHint" xml:space="preserve"><value>Gerade Kante mit Maus oder Pfeiltasten wählen. Enter richtet sie aus. Strg+Mausrad oder +/− zoomt, 0 passt ein, Esc beendet die Auswahl.</value></data>
+  <data name="SectionContourInvalidAngle" xml:space="preserve"><value>Geben Sie einen endlichen Winkel in Grad ein.</value></data>
+  <data name="SectionContourTransformRejected" xml:space="preserve"><value>Die Kontur lässt sich in dieser Ausrichtung nicht genau genug darstellen.</value></data>
   <data name="SectionDefinitionEquivalent" xml:space="preserve"><value>gleichwertig</value></data>
   <data name="SectionDefinitionStrongAxis" xml:space="preserve"><value>starke Achse</value></data>
   <data name="SectionDefinitionWeakAxis" xml:space="preserve"><value>schwache Achse</value></data>

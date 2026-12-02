@@ -14,7 +14,6 @@ using SpanDraft.Desktop.Sections;
 using SpanDraft.Desktop.ViewModels;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Core.Sections;
-using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Reporting.Notation;
 
 namespace SpanDraft.Desktop.Reporting;
@@ -49,10 +48,9 @@ internal sealed class ReportVisuals
         // One section sketch per segment; the governing segment has no special place.
         sections = state.Document.Segments.Select(segment =>
         {
-            if (SectionDefinitionCompatibility.Normalize(segment.Section) is not IParametricSectionDefinition parametric) return null;
-            var type = SectionDefinitionViewModel.FormOf(parametric);
-            var control = new SectionPreviewControl { Geometry = SectionPreviewGeometryResolver.FromSection(type,
-                SectionDefinitionViewModel.PresetValues(parametric), parametric), SelectedAxis = segment.BendingAxis,
+            if (SectionDefinitionCompatibility.Normalize(segment.Section) is not IGeometricSectionDefinition section) return null;
+            var control = new SectionPreviewControl { Geometry = SectionPreviewGeometryResolver.FromSection(section),
+                SelectedAxis = segment.BendingAxis,
                 Presentation = presentation.Options, IsHitTestVisible = false, Compact = true };
             foreach (string key in new[] { "CanvasBackground", "AppBackground", "SurfacePressed", "TextSecondary", "TextPrimary", "Accent" })
                 control.Resources.Add(key, Brush(key));

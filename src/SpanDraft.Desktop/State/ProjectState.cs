@@ -1,6 +1,7 @@
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
+using SpanDraft.Core.Sections.Geometry;
 
 namespace SpanDraft.Desktop.State;
 
@@ -43,8 +44,25 @@ public sealed record ProjectState(EditorDocument Document, EditorPresentationSta
                 && x.WebThickness == y.WebThickness && x.FlangeThickness == y.FlangeThickness && x.Radius == y.Radius,
             (AngleSectionGeometry x, AngleSectionGeometry y) => x.Width == y.Width && x.Height == y.Height
                 && x.Thickness == y.Thickness && x.InnerRadius == y.InnerRadius,
+            (ContourSectionDefinition x, ContourSectionDefinition y) => x.ImportTolerance == y.ImportTolerance
+                && LoopEquals(x.Geometry.OuterContour, y.Geometry.OuterContour)
+                && x.Geometry.Holes.Count == y.Geometry.Holes.Count
+                && x.Geometry.Holes.Zip(y.Geometry.Holes).All(pair => LoopEquals(pair.First, pair.Second)),
             (ManualSectionDefinition x, ManualSectionDefinition y) => x.Area == y.Area && x.Axes.SequenceEqual(y.Axes),
             _ => false
         };
     }
+
+    private static bool LoopEquals(SectionContour left, SectionContour right) =>
+        ReferenceEquals(left, right) || left.Segments.Count == right.Segments.Count
+        && left.Segments.Zip(right.Segments).All(pair => SegmentEquals(pair.First, pair.Second));
+
+    private static bool SegmentEquals(SectionSegment left, SectionSegment right) =>
+        left.Start == right.Start && left.End == right.End && (left, right) switch
+        {
+            (SectionLine, SectionLine) => true,
+            (SectionArc a, SectionArc b) => a.Center == b.Center && a.Radius == b.Radius && a.Direction == b.Direction,
+            _ => false
+        };
+
 }

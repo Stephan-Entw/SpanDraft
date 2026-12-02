@@ -31,7 +31,7 @@ public sealed class ProjectFileV5Tests
         byte[] bytes = ProjectFileCodec.Serialize(state);
         var loaded = ProjectFileCodec.Deserialize(bytes);
         Assert.True(state.ContentEquals(loaded));
-        Assert.Equal(5, JsonNode.Parse(bytes)!["formatVersion"]!.GetValue<int>());
+        Assert.Equal(6, JsonNode.Parse(bytes)!["formatVersion"]!.GetValue<int>());
         var loads = JsonNode.Parse(bytes)!["document"]!["distributedLoads"]!.AsArray();
         Assert.Equal(new[] { "id", "name", "startPosition", "endPosition", "startIntensity", "endIntensity" },
             loads[0]!.AsObject().Select(p => p.Key));
@@ -73,7 +73,7 @@ public sealed class ProjectFileV5Tests
         SolverTestSupport.MomentClose(1000 * 2 + 500 * 2 * 1, SolverTestSupport.At(solution, 0).ReactionMoment);
         // Saving writes the current version with equal end intensities and keeps every engineering value.
         var saved = JsonNode.Parse(ProjectFileCodec.Serialize(loaded))!;
-        Assert.Equal(5, saved["formatVersion"]!.GetValue<int>());
+        Assert.Equal(6, saved["formatVersion"]!.GetValue<int>());
         var wire = saved["document"]!["distributedLoads"]![0]!;
         Assert.Equal(-500, wire["startIntensity"]!.GetValue<double>());
         Assert.Equal(-500, wire["endIntensity"]!.GetValue<double>());
@@ -165,7 +165,7 @@ public sealed class ProjectFileV5Tests
         await recovery.FlushAsync(state, null);
         var root = JsonNode.Parse(storage.Data[slot])!;
         Assert.Equal(1, root["recoveryVersion"]!.GetValue<int>());
-        Assert.Equal(5, root["project"]!["formatVersion"]!.GetValue<int>());
+        Assert.Equal(6, root["project"]!["formatVersion"]!.GetValue<int>());
         Assert.True(state.ContentEquals((await recovery.ReadAsync())!.State));
     }
 

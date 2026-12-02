@@ -120,7 +120,7 @@ public sealed class ProjectSetupRecoveryTests
     }
 
     [Theory]
-    [InlineData("recoveryVersion", "3")]
+    [InlineData("recoveryVersion", "4")]
     [InlineData("writtenAtUtc", "\"2026-10-07T10:00:00+01:00\"")]
     [InlineData("writtenAtUtc", "\"0001-01-01T00:00:00+00:00\"")]
     [InlineData("draft", "null")]
@@ -552,17 +552,51 @@ public sealed class ProjectSetupRecoveryTests
     [InlineData(4)] [InlineData(5)] [InlineData(6)] [InlineData(7)]
     [InlineData(8)] [InlineData(9)] [InlineData(10)] [InlineData(11)]
     [InlineData(12)] [InlineData(13)] [InlineData(14)] [InlineData(15)]
-    public void VersionTwoRestoresEveryCombinationOfConfirmedInfoWithoutDefaults(int fields)
+    public void VersionTwoAndThreeRestoreEveryCombinationOfConfirmedInfoWithoutDefaults(int fields)
     {
         var draft = new ProjectSetupDraft(CalculationTitle: (fields & 1) != 0 ? "Beam 1" : null,
             Author: (fields & 2) != 0 ? "Original author" : null,
             ProjectTitle: (fields & 4) != 0 ? "Project" : null, Reference: (fields & 8) != 0 ? "Drawing" : null);
         var f = new Fixture(); var slot = f.Seed(draft); f.Start(UserSettings.Default with { LastAuthor = "Current default" });
-        var bytes = f.Storage.Data[slot]; Assert.Equal(2, JsonNode.Parse(bytes)!["recoveryVersion"]!.GetValue<int>());
+        var bytes = f.Storage.Data[slot];
+        var historical = JsonNode.Parse(bytes)!;
+        Assert.Equal(3, historical["recoveryVersion"]!.GetValue<int>());
+        historical["recoveryVersion"] = 2;
+        Assert.True(draft.ContentEquals(ProjectSetupRecovery.Decode(Encoding.UTF8.GetBytes(historical.ToJsonString())).Draft));
         f.RestoreDraft(); Assert.True(draft.ContentEquals(f.Main.Setup.Draft));
         Assert.Equal(draft.Author ?? "", f.Main.Setup.AuthorInput.Text); Assert.Empty(f.Delay.Waiters);
         Assert.Equal(bytes, f.Storage.Data[slot]); Assert.Null(f.Main.Session);
         Assert.Equal("Current default", f.Main.Settings.LastAuthor);
+    }
+
+    [Fact]
+    public async Task AContourSetupSlotKeepsTheLastConfirmedGeometryAndAxis()
+    {
+        var initial = ContourProductTests.Mixed();
+        var draft = Draft() with { Section = initial, BendingAxis = SectionAxisDesignation.Y };
+        var f = new Fixture();
+        var slot = f.Seed(draft);
+        f.Start();
+        f.RestoreDraft(slot);
+        f.Main.Setup.ShowSections();
+        var definition = f.Main.Setup.Definition!;
+        Assert.True(definition.RotateContour(17));
+        Assert.Null(definition.SelectedAxis);
+        Assert.False(await f.Main.Setup.ConfirmAsync());
+        await f.Publish();
+        Assert.True(draft.ContentEquals(f.Snapshot()!.Draft));
+
+        Assert.True(definition.SelectAxis(SectionAxisDesignation.V));
+        Assert.True(await f.Main.Setup.ConfirmAsync());
+        await f.Publish();
+        var saved = f.Snapshot()!.Draft;
+        Assert.Equal(SectionAxisDesignation.V, saved.BendingAxis);
+        Assert.True(ProjectState.SectionContentEquals(definition.Section!, saved.Section!));
+        Assert.False(ProjectState.SectionContentEquals(initial, saved.Section!));
+
+        f.Start();
+        f.RestoreDraft(slot);
+        Assert.True(saved.ContentEquals(f.Main.Setup.Draft));
     }
 
     [Theory]
@@ -617,7 +651,7 @@ public sealed class ProjectSetupRecoveryTests
         Assert.Equal("Author", f.Snapshot()!.Draft.Author);
         setup.AuthorInput.Text = " \t "; Assert.True(setup.AuthorInput.Confirm()); await f.Publish();
         Assert.Null(f.Snapshot()!.Draft.Author);
-        Assert.Equal(2, JsonNode.Parse(f.SetupBytes)!["recoveryVersion"]!.GetValue<int>());
+        Assert.Equal(3, JsonNode.Parse(f.SetupBytes)!["recoveryVersion"]!.GetValue<int>());
         var bytes = f.SetupBytes; f.Start(UserSettings.Default with { LastAuthor = "Other author" }, () => "windows.user");
         f.RestoreDraft();
         Assert.Empty(f.Main.Setup.AuthorInput.Text); Assert.Equal("Beam", f.Main.Setup.CalculationTitleInput.Text);

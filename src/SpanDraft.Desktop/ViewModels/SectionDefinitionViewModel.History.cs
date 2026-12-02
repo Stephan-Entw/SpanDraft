@@ -6,7 +6,7 @@ namespace SpanDraft.Desktop.ViewModels;
 public sealed partial class SectionDefinitionViewModel
 {
     private sealed record DraftSnapshot(string? CustomName, ManualAxisConfiguration Configuration,
-        SectionAxisDesignation? Axis, Dictionary<ManualAxisConfiguration, SectionAxisDesignation?> ManualAxes,
+        SectionAxisDesignation? Axis, ContourSectionDefinition? Contour, Dictionary<ManualAxisConfiguration, SectionAxisDesignation?> ManualAxes,
         Dictionary<string, SectionDefinitionInput.Snapshot> Inputs);
     private sealed record HistoryState(SectionEditorType? Type, Dictionary<SectionEditorType, DraftSnapshot> Drafts);
 
@@ -21,12 +21,13 @@ public sealed partial class SectionDefinitionViewModel
     public bool CanRedo => CanUseHistory && _redo.Count > 0;
 
     private HistoryState CaptureHistory() => new(_type, _drafts.ToDictionary(p => p.Key, p =>
-        new DraftSnapshot(p.Value.CustomName, p.Value.Configuration, p.Value.Axis,
+        new DraftSnapshot(p.Value.CustomName, p.Value.Configuration, p.Value.Axis, p.Value.Contour,
             new(p.Value.ManualAxisSelections), p.Value.Inputs.ToDictionary(i => i.Key, i => i.Value.Capture()))));
 
     private static bool SameState(HistoryState a, HistoryState b) => a.Type == b.Type
         && a.Drafts.Count == b.Drafts.Count && a.Drafts.All(p => b.Drafts.TryGetValue(p.Key, out var d)
             && p.Value.CustomName == d.CustomName && p.Value.Configuration == d.Configuration && p.Value.Axis == d.Axis
+            && ReferenceEquals(p.Value.Contour, d.Contour)
             && p.Value.ManualAxes.Count == d.ManualAxes.Count
             && p.Value.ManualAxes.All(x => d.ManualAxes.TryGetValue(x.Key, out var axis) && axis == x.Value)
             && p.Value.Inputs.Count == d.Inputs.Count
@@ -57,7 +58,7 @@ public sealed partial class SectionDefinitionViewModel
             _drafts.Clear();
             foreach (var (type, snapshot) in next.Drafts)
             {
-                var draft = new FormDraft { CustomName = snapshot.CustomName, Configuration = snapshot.Configuration, Axis = snapshot.Axis };
+                var draft = new FormDraft { CustomName = snapshot.CustomName, Configuration = snapshot.Configuration, Axis = snapshot.Axis, Contour = snapshot.Contour };
                 foreach (var pair in snapshot.ManualAxes) draft.ManualAxisSelections.Add(pair.Key, pair.Value);
                 _drafts.Add(type, draft);
                 _type = type;
@@ -75,7 +76,7 @@ public sealed partial class SectionDefinitionViewModel
                 }
             }
             _type = next.Type; _choosing = _type is null;
-            _editingName = false; _pendingName = ""; _nameError = _saveError = _highlight = null;
+            _editingName = false; _pendingName = ""; _nameError = _saveError = _highlight = _contourError = null;
             _beforeInputChange = null; _section = null; _axisValues = [];
             RefreshInputs();
             if (_type is not null) { NormalizeAxis(); Recalculate(null); }

@@ -23,6 +23,7 @@ public sealed class SectionV2Converter : JsonConverter<SectionV2>
             "uSection" => root.Deserialize<USectionV2>(options)!,
             "tSection" => root.Deserialize<TSectionV2>(options)!,
             "angle" => root.Deserialize<AngleSectionV2>(options)!,
+            "contour" => root.Deserialize<ContourSectionWire>(options)!,
             "manual" => root.Deserialize<ManualSectionV2>(options)!,
             _ => throw new JsonException("Unknown section type.")
         };
@@ -40,6 +41,7 @@ public sealed class SectionV2Converter : JsonConverter<SectionV2>
             case USectionV2 s: JsonSerializer.Serialize(writer, s, options); break;
             case TSectionV2 s: JsonSerializer.Serialize(writer, s, options); break;
             case AngleSectionV2 s: JsonSerializer.Serialize(writer, s, options); break;
+            case ContourSectionWire s: JsonSerializer.Serialize(writer, s, options); break;
             case ManualSectionV2 s: JsonSerializer.Serialize(writer, s, options); break;
             default: throw new ProjectFormatException("Unknown section type.");
         }

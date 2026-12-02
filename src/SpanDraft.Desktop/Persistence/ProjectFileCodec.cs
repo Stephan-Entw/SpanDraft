@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
-using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
 using SpanDraft.Core.Validation;
@@ -19,7 +18,7 @@ public sealed class ProjectFormatException(string message, Exception? inner = nu
 public static class ProjectFileCodec
 {
     public const string Format = "SpanDraft.Project";
-    public const int Version = 5;
+    public const int Version = 6;
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -45,6 +44,7 @@ public static class ProjectFileCodec
                 3 => FromDto(root.Deserialize<ProjectFileV3>(JsonOptions)!),
                 4 => FromDto(root.Deserialize<ProjectFileV4>(JsonOptions)!),
                 5 => FromDto(root.Deserialize<ProjectFileV5>(JsonOptions)!),
+                6 => FromDto(root.Deserialize<ProjectFileV6>(JsonOptions)!),
                 _ => throw new ProjectFormatException("Unsupported project format version.", isNewerVersion: number > Version)
             };
         }
@@ -79,7 +79,7 @@ public static class ProjectFileCodec
 
     public static ProjectState FromDto(ProjectFileV1 file) => FromDto(ProjectFileV1Reader.Migrate(file));
 
-    public static ProjectFileV5 ToDto(ProjectState state)
+    public static ProjectFileV6 ToDto(ProjectState state)
     {
         if (state.Document.Supports.Any(s => s.Spring is { Translational: not null, Rotational: not null }))
             throw new ProjectFormatException("Translational and rotational springs must be separate support entities.");
@@ -93,7 +93,7 @@ public static class ProjectFileCodec
     internal static JsonElement RecoveryElement(ProjectState state) =>
         JsonSerializer.SerializeToElement(ToDto(state, allowLegacy: true), JsonOptions);
 
-    private static ProjectFileV5 ToDto(ProjectState state, bool allowLegacy)
+    private static ProjectFileV6 ToDto(ProjectState state, bool allowLegacy)
     {
         var d = state.Document;
         if (!allowLegacy && d.Segments.Any(segment => segment.Material.StrengthType is null))
@@ -205,61 +205,10 @@ public static class ProjectFileCodec
         material.MaterialNumber, material.OtherStandards,
         material.Note is { } note ? new MaterialNote(Required(note.Default, "note.default"), note.Translations) : null);
 
-    internal static SectionV2 SectionToDto(ISectionDefinition section) =>
-        SectionDefinitionCompatibility.Normalize(section) switch
-        {
-            RectangleSectionGeometry s => new RectangleSectionV2
-            { Width = s.Width.Meters, Height = s.Height.Meters },
-            RectangularHollowSectionGeometry s => new RectangularHollowSectionV2
-            { Width = s.Width.Meters, Height = s.Height.Meters, WallThickness = s.WallThickness.Meters, OuterRadius = s.OuterRadius.Meters },
-            CircleSectionGeometry s => new CircleSectionV2
-            { Diameter = s.Diameter.Meters },
-            CircularHollowSectionGeometry s => new CircularHollowSectionV2
-            { OuterDiameter = s.OuterDiameter.Meters, WallThickness = s.WallThickness.Meters },
-            ISectionGeometry s => new ISectionV2
-            { Height = s.Height.Meters, Width = s.Width.Meters, WebThickness = s.WebThickness.Meters, FlangeThickness = s.FlangeThickness.Meters, Radius = s.Radius.Meters },
-            USectionGeometry s => new USectionV2
-            { Height = s.Height.Meters, Width = s.Width.Meters, WebThickness = s.WebThickness.Meters, FlangeThickness = s.FlangeThickness.Meters, Radius = s.Radius.Meters },
-            TSectionGeometry s => new TSectionV2
-            { Height = s.Height.Meters, Width = s.Width.Meters, WebThickness = s.WebThickness.Meters, FlangeThickness = s.FlangeThickness.Meters, Radius = s.Radius.Meters },
-            AngleSectionGeometry s => new AngleSectionV2
-            { Width = s.Width.Meters, Height = s.Height.Meters, Thickness = s.Thickness.Meters, InnerRadius = s.InnerRadius.Meters },
-            ManualSectionDefinition s => new ManualSectionV2
-            {
-                Area = s.Area.SquareMeters,
-                Axes = s.Axes.Select(a => new ManualAxisV2 { Designation = SectionAxisWire.Write(a.AxisDesignation),
-                    SecondMomentOfArea = a.SecondMomentOfArea.MetersToTheFourth,
-                    SectionModulus = a.PositiveSectionModulus.CubicMeters }).ToArray()
-            },
-            _ => throw new ProjectFormatException("Unknown section type.")
-        };
-
-    internal static ISectionDefinition SectionFromDto(SectionV2 section) => section switch
+    internal static SectionV2 SectionToDto(ISectionDefinition section)
     {
-        RectangleSectionV2 s => new RectangleSectionGeometry(L(s.Width, "width"), L(s.Height, "height")),
-        RectangularHollowSectionV2 s => new RectangularHollowSectionGeometry(L(s.Width, "width"), L(s.Height, "height"), L(s.WallThickness, "wallThickness"), L(s.OuterRadius, "outerRadius")),
-        CircleSectionV2 s => new CircleSectionGeometry(L(s.Diameter, "diameter")),
-        CircularHollowSectionV2 s => new CircularHollowSectionGeometry(L(s.OuterDiameter, "outerDiameter"), L(s.WallThickness, "wallThickness")),
-        ISectionV2 s => new ISectionGeometry(L(s.Height, "height"), L(s.Width, "width"), L(s.WebThickness, "webThickness"), L(s.FlangeThickness, "flangeThickness"), L(s.Radius, "radius")),
-        USectionV2 s => new USectionGeometry(L(s.Height, "height"), L(s.Width, "width"), L(s.WebThickness, "webThickness"), L(s.FlangeThickness, "flangeThickness"), L(s.Radius, "radius")),
-        TSectionV2 s => new TSectionGeometry(L(s.Height, "height"), L(s.Width, "width"), L(s.WebThickness, "webThickness"), L(s.FlangeThickness, "flangeThickness"), L(s.Radius, "radius")),
-        AngleSectionV2 s => new AngleSectionGeometry(L(s.Width, "width"), L(s.Height, "height"), L(s.Thickness, "thickness"), L(s.InnerRadius, "innerRadius")),
-        ManualSectionV2 s => ManualFromDto(s),
-        _ => throw new ProjectFormatException("Unknown section type.")
-    };
-
-    private static ManualSectionDefinition ManualFromDto(ManualSectionV2 section)
-    {
-        var axes = Required(section.Axes, "axes");
-        if (axes.Length is < 1 or > 2) throw new ProjectFormatException("Manual sections require one or two axes.");
-        ManualSectionAxis Map(ManualAxisV2 entry)
-        {
-            var a = Required(entry, "axis");
-            return new(SectionAxisWire.Read(a.Designation),
-                SecondMomentOfArea.FromMetersToTheFourth(Number(a.SecondMomentOfArea, "secondMomentOfArea")),
-                SectionModulus.FromCubicMeters(Number(a.SectionModulus, "sectionModulus")));
-        }
-        return new(Area.FromSquareMeters(Number(section.Area, "area")), Map(axes[0]), axes.Length == 2 ? Map(axes[1]) : null);
+        try { return SectionWire.Write(section); }
+        catch (ArgumentException e) { throw new ProjectFormatException(e.Message, e); }
     }
 
     public static ProjectState FromDto(ProjectFileV2 file)
@@ -305,15 +254,18 @@ public static class ProjectFileCodec
         { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
     }
 
-    public static ProjectState FromDto(ProjectFileV5 file)
+    public static ProjectState FromDto(ProjectFileV5 file) => ReadModern(file, 5);
+    public static ProjectState FromDto(ProjectFileV6 file) => ReadModern(file, 6);
+
+    private static ProjectState ReadModern(ProjectFileV5 file, int version)
     {
         try
         {
             Required(file, "project");
-            if (file.Format != Format || file.FormatVersion != Version)
-                throw new ProjectFormatException("Invalid V5 project format or version.");
+            if (file.Format != Format || file.FormatVersion != version)
+                throw new ProjectFormatException($"Invalid V{version} project format or version.");
             var info = file.Info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
-            return MapValidated(file.Document, file.Presentation) with { Info = info };
+            return MapValidated(file.Document, file.Presentation, allowContour: version >= 6) with { Info = info };
         }
         catch (Exception e) when (e is ArgumentException or OverflowException)
         { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
@@ -347,7 +299,7 @@ public static class ProjectFileCodec
         SelfWeight = d.SelfWeight
     };
 
-    private static ProjectState MapValidated(DocumentV5 documentDto, PresentationV2 presentationDto)
+    private static ProjectState MapValidated(DocumentV5 documentDto, PresentationV2 presentationDto, bool allowContour = false)
     {
         var d = SpringSupportSplit.Apply(Required(documentDto, "document"));
         var m = Required(d.Material, "material");
@@ -360,7 +312,7 @@ public static class ProjectFileCodec
             if (id == Guid.Empty || !ids.Add(id)) throw new ProjectFormatException("Entity IDs must be non-empty and unique.");
             return id;
         }
-        var document = new EditorDocument(SegmentsFromDto(d, m, s),
+        var document = new EditorDocument(SegmentsFromDto(d, m, s, allowContour),
             Required(d.Supports, "supports").Select(entry =>
             {
                 var x = Required(entry, "support");
@@ -417,7 +369,7 @@ public static class ProjectFileCodec
     /// states each further segment by its length; drafts of this format stated its start instead, and the lengths
     /// follow from the starts and the beam length.
     /// </summary>
-    private static EditorSegment[] SegmentsFromDto(DocumentV5 d, MaterialV2 material, SectionV2 section)
+    private static EditorSegment[] SegmentsFromDto(DocumentV5 d, MaterialV2 material, SectionV2 section, bool allowContour)
     {
         var further = d.FurtherSegments ?? [];
         foreach (var entry in further) Required(entry, "segment");
@@ -453,14 +405,14 @@ public static class ProjectFileCodec
 
         var segments = new List<EditorSegment>
         {
-            new EditorSegment(MaterialFromDto(material), SectionFromDto(section), SectionAxisWire.Read(d.BendingAxis), d.SectionDisplayName)
+            new EditorSegment(MaterialFromDto(material), SectionWire.Read(section, allowContour), SectionAxisWire.Read(d.BendingAxis), d.SectionDisplayName)
                 { Id = Id(d.SegmentId), Length = lengths[0] }
         };
         for (int i = 0; i < further.Length; i++)
         {
             var x = further[i];
             segments.Add(new EditorSegment(MaterialFromDto(Required(x.Material, "segment.material")),
-                SectionFromDto(Required(x.Section, "segment.section")), SectionAxisWire.Read(Required(x.BendingAxis, "segment.bendingAxis")),
+                SectionWire.Read(Required(x.Section, "segment.section"), allowContour), SectionAxisWire.Read(Required(x.BendingAxis, "segment.bendingAxis")),
                 x.SectionDisplayName) { Id = Id(x.Id), Length = lengths[i + 1] });
         }
         return [.. segments];

@@ -132,7 +132,7 @@ public sealed class SectionPreviewDrawingLayout
             // never as a calculated centroid or principal-axis result.
             bool reference = geometry.Centroid is null;
             Point center = geometry.Centroid is { } centroid ? Project(centroid) : bounds.Center;
-            bool principal = !reference && geometry.Type == SectionEditorType.Angle;
+            bool principal = !reference && geometry.UsesPrincipalAxes;
             double angle = principal ? geometry.PrincipalAngle!.Value : 0;
             var axes = new List<PreviewDrawingAxis>();
             PreviewDrawingAxis Axis(SectionAxisDesignation axis, Vector direction)

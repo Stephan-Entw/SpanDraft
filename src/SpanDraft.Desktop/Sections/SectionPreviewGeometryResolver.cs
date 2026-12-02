@@ -1,20 +1,29 @@
 using System.Collections.ObjectModel;
+using System.Runtime.CompilerServices;
 using Avalonia;
+using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Geometry;
-using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Desktop.ViewModels;
 
 namespace SpanDraft.Desktop.Sections;
 
 // Drawing coordinates use y right, z up, in metres. These types carry no section properties.
-public sealed record PreviewSegment(Point Start, Point End, Point? Center = null, double Sweep = 0);
+public sealed record PreviewCurve(Point Control1, Point Control2, Point End);
+public sealed record PreviewSegment(Point Start, Point End, Point? Center = null, double Sweep = 0)
+{
+    internal IReadOnlyList<PreviewCurve> Curves { get; init; } = [];
+    internal SectionLine? Line { get; init; }
+}
 public sealed record PreviewDimension(string Key, double Value, bool IsConfirmed, Point Anchor, Point Start, Point End, Point? RadiusCenter = null)
 {
     public bool IsPending { get; init; }
 }
 public sealed record SectionPreviewGeometry(SectionEditorType Type, double Width, double Height,
     IReadOnlyList<IReadOnlyList<PreviewSegment>> Contours, IReadOnlyDictionary<string, PreviewDimension> Dimensions,
-    Point? Centroid = null, double? PrincipalAngle = null);
+    Point? Centroid = null, double? PrincipalAngle = null)
+{
+    internal bool UsesPrincipalAxes { get; init; }
+}
 
 public sealed class PreviewGeometryException(string key) : Exception
 {
@@ -24,6 +33,7 @@ public sealed class PreviewGeometryException(string key) : Exception
 /// <summary>Neutral drawing proportions, not standard profiles. Never constructs a Core section or computes A/I/W.</summary>
 public static class SectionPreviewGeometryResolver
 {
+    private static readonly ConditionalWeakTable<IGeometricSectionDefinition, SectionPreviewGeometry> Completed = new();
     private const double NeutralHeight = .1, ThinRatio = .06, FlangeRatio = .10, RadiusRatio = .04;
     public static string[] ParameterKeys(SectionEditorType type) => type switch
     {
@@ -35,7 +45,8 @@ public static class SectionPreviewGeometryResolver
 
     public static SectionPreviewGeometry Resolve(SectionEditorType type, IReadOnlyDictionary<string, double> confirmed)
     {
-        if (type == SectionEditorType.Manual) throw new ArgumentException("Manual sections have no preview.", nameof(type));
+        if (type is SectionEditorType.Manual or SectionEditorType.Contour)
+            throw new ArgumentException("A profile template requires a parametric section.", nameof(type));
         double ratio = type is SectionEditorType.RectangularHollow or SectionEditorType.Angle ? .8 : .6;
         double h = confirmed.GetValueOrDefault("h", confirmed.GetValueOrDefault("b", NeutralHeight * ratio) / ratio);
         double b = confirmed.GetValueOrDefault("b", h * ratio);
@@ -161,27 +172,43 @@ public static class SectionPreviewGeometryResolver
         return new(type, b, h, contours, new ReadOnlyDictionary<string, PreviewDimension>(dimensions));
     }
 
-    /// <summary>Use the authoritative contours and orientation only after all real inputs pass Core validation.</summary>
+    /// <summary>Completed sections share the resolved analytical outline used by the geometry kernel.</summary>
+    internal static SectionPreviewGeometry FromSection(IGeometricSectionDefinition section) =>
+        Completed.GetValue(section, s => s is ContourSectionDefinition
+            ? Resolved(s, new(SectionEditorType.Contour, 0, 0, [], new Dictionary<string, PreviewDimension>()))
+            : FromSection(SectionDefinitionViewModel.FormOf(s), SectionDefinitionViewModel.PresetValues(s), s));
+
     public static SectionPreviewGeometry FromSection(SectionEditorType type, IReadOnlyDictionary<string, double> values,
-        IParametricSectionDefinition section)
+        IGeometricSectionDefinition section)
     {
-        double width=values.GetValueOrDefault("b", values.GetValueOrDefault("d", values.GetValueOrDefault("D")));
-        double height=values.GetValueOrDefault("h", width);
-        return FromSection(DrawingData(type, width, height, values, values, []), section);
+        double width = values.GetValueOrDefault("b", values.GetValueOrDefault("d", values.GetValueOrDefault("D")));
+        double height = values.GetValueOrDefault("h", width);
+        return Resolved(section, DrawingData(type, width, height, values, values, []));
     }
-    private static SectionPreviewGeometry FromSection(SectionPreviewGeometry preview, IParametricSectionDefinition section)
+
+    private static SectionPreviewGeometry Resolved(IGeometricSectionDefinition section, SectionPreviewGeometry preview)
     {
-        IReadOnlyList<PreviewSegment> Convert(SectionContour contour) => contour.Segments.Select(s =>
-            s is SectionArc arc ? new PreviewSegment(PointOf(s.Start), PointOf(s.End), PointOf(arc.Center), arc.SweepRadians)
-                : new PreviewSegment(PointOf(s.Start), PointOf(s.End))).ToArray();
+        var drawing = SectionBoundaryDrawing.Create(section);
         return preview with
         {
-            Contours = new[] { section.Geometry.OuterContour }.Concat(section.Geometry.Holes).Select(Convert).ToArray(),
-            Centroid = PointOf(section.GeometryProperties.Centroid),
-            PrincipalAngle = section.GeometryProperties.PrincipalAxisAngleRadians
+            Width = preview.Type == SectionEditorType.Contour ? drawing.Width : preview.Width,
+            Height = preview.Type == SectionEditorType.Contour ? drawing.Height : preview.Height,
+            Contours = drawing.Loops.Select(loop => (IReadOnlyList<PreviewSegment>)loop.Select(Convert).ToArray()).ToArray(),
+            Centroid = PointOf(drawing.Centroid),
+            PrincipalAngle = section.GeometryProperties.PrincipalAxisAngleRadians,
+            UsesPrincipalAxes = section.Axes[0].AxisDesignation == SectionAxisDesignation.U
+        };
+
+        PreviewSegment Convert(BoundaryDrawingSegment segment) => new(
+            PointOf(segment.Start), PointOf(segment.End), segment.Center is { } center && double.IsFinite(center.Y) && double.IsFinite(center.Z)
+                ? PointOf(center) : null, segment.Sweep)
+        {
+            Line = segment.Source as SectionLine,
+            Curves = segment.Curves.Select(curve => new PreviewCurve(PointOf(curve.Control1), PointOf(curve.Control2), PointOf(curve.End))).ToArray()
         };
     }
-    private static Point PointOf(SectionPoint p) => new(p.Y.Meters, p.Z.Meters);
+
+    private static Point PointOf(BoundaryDrawingPoint p) => new(p.Y, p.Z);
     private static void Require(bool condition, string key) { if (!condition) throw new PreviewGeometryException(key); }
     private static IReadOnlyList<PreviewSegment> Circle(double y, double z, double r)
     {

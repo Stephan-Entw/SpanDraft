@@ -17,12 +17,16 @@ internal static class LibraryJson
     };
 
     internal static TResult Read<TFile, TResult>(ReadOnlySpan<byte> bytes, string expectedFormat, int expectedVersion,
-        Func<TFile, TResult> map) where TFile : class
+        Func<TFile, TResult> map) where TFile : class =>
+        Read<TFile, TResult>(bytes, expectedFormat, version => version == expectedVersion, (file, _) => map(file));
+
+    internal static TResult Read<TFile, TResult>(ReadOnlySpan<byte> bytes, string expectedFormat,
+        Func<int, bool> supportsVersion, Func<TFile, int, TResult> map) where TFile : class
     {
         try
         {
-            var root = ReadHeader(bytes, expectedFormat, expectedVersion);
-            return map(Required(root.Deserialize<TFile>(Options), "library"));
+            var (root, version) = ReadHeader(bytes, expectedFormat, supportsVersion);
+            return map(Required(root.Deserialize<TFile>(Options), "library"), version);
         }
         catch (Exception e) when (e is JsonException or ArgumentException or OverflowException)
         {
@@ -32,7 +36,7 @@ internal static class LibraryJson
 
     // The only place that reads JsonElement values by hand: invalid UTF-8 or a lone surrogate surfaces here as an
     // InvalidOperationException, while the serializer reports the same defect as a JsonException.
-    private static JsonElement ReadHeader(ReadOnlySpan<byte> bytes, string expectedFormat, int expectedVersion)
+    private static (JsonElement Root, int Version) ReadHeader(ReadOnlySpan<byte> bytes, string expectedFormat, Func<int, bool> supportsVersion)
     {
         try
         {
@@ -41,9 +45,9 @@ internal static class LibraryJson
                 || format.ValueKind != JsonValueKind.String || format.GetString() != expectedFormat)
                 throw new LibraryFormatException("Not a " + expectedFormat + " file.");
             if (!root.TryGetProperty("formatVersion", out var version) || version.ValueKind != JsonValueKind.Number
-                || !version.TryGetInt32(out var number) || number != expectedVersion)
+                || !version.TryGetInt32(out var number) || !supportsVersion(number))
                 throw new LibraryFormatException("Missing or unsupported library format version.");
-            return root;
+            return (root, number);
         }
         catch (InvalidOperationException e)
         {

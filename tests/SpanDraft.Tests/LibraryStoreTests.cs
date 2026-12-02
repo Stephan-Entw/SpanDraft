@@ -68,7 +68,7 @@ public sealed class LibraryStoreTests
         {
             "byte" or "surrogate" => UnreadableFormat(files.Data["library"], failure),
             "broken" => Encoding.UTF8.GetBytes("{"),
-            "version" => Encoding.UTF8.GetBytes(json.Replace("\"formatVersion\": 1", "\"formatVersion\": 99")),
+            "version" => Encoding.UTF8.GetBytes(json.Replace($"\"formatVersion\": {(material ? MaterialLibraryCodec.Version : SectionLibraryCodec.Version)}", "\"formatVersion\": 99")),
             _ => Encoding.UTF8.GetBytes(material ? json.Replace("\"yieldStrength\": 2345678.901234567", "\"yieldStrength\": -1")
                 : json.Replace("\"radius\": 0.5", "\"radius\": -1"))
         };

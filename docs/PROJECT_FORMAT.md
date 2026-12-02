@@ -4,7 +4,7 @@
 
 A `.spandraft` file is indented UTF-8 JSON with `format` set to
 `SpanDraft.Project`, a `formatVersion`, `document`, `presentation` and
-optional `info`. V5 is the only write version. The reader accepts V1–V5.
+optional `info`. V6 is the only write version. The reader accepts V1–V6.
 The desktop save operation adds the extension if absent, ignoring case.
 Writes use LF on every platform and are deterministic for the same content.
 The reader accepts CRLF and other JSON whitespace. Physical quantities are
@@ -23,7 +23,7 @@ each existing entity. Incomplete support layouts and unstable models
 remain persistable.
 
 Opening a file leaves it untouched and migration alone leaves the session
-clean. Saving writes V5. An older reader may reject any V5 file. The
+clean. Saving writes V6. A reader that predates V6 rejects a V6 file. The
 document stores unrounded inputs, entity identity and order, naming state,
 project metadata and presentation. Analysis results, savepoint and revision
 history, file path and transient UI state are rebuilt or omitted. Opening
@@ -49,7 +49,8 @@ absence of a note. Nothing is completed from the current catalog.
 Parametric sections store only their type and original dimensions, including
 independent radii. The reader recomputes properties with the geometry
 kernel. Manual sections store A and the entered axes with I and W, in
-canonical axis order. The selected bending axis is stored separately as
+canonical axis order. V1–V5 retain their original section type scope.
+The selected bending axis is stored separately as
 `y`, `z`, `u` or `v` and must exist in the definition. An optional trimmed
 section display name stays with the confirmed snapshot. A missing name
 uses the localized automatic name.
@@ -60,6 +61,24 @@ rectangular tubes. Its `custom` section becomes a manual definition using the
 original A, I and W. V1 uses Y and leaves density and Poisson's ratio
 unknown. The migration preserves mechanical properties. Writing a legacy
 Core section uses the same canonical definitions.
+
+### Contour section records
+
+Project V6, section library V2 and setup recovery V3 support the same
+`contour` record. `outerContour` is an ordered array of boundary segments
+and `holes` is an ordered array of such arrays, empty when there are no
+holes. Every segment has `type`, `start` and `end`. Points are objects
+with `y` and `z`. A `line` has only the required segment fields. An
+`arc` also requires `center`, the analytical `radius`, and `direction`
+of `clockwise` or `counterclockwise`. Equal endpoints denote a full
+circle for an arc. Coordinates and radii are in metres.
+
+The snapshot stores the canonical endpoints and direction. An optional
+`importTolerance` records a finite, non-negative length in metres.
+The reader recomputes the properties and offered axes from the validated
+geometry. The snapshot is self-contained after a transformation and is
+independent of the CAD source. See the [domain contract](DOMAIN.md#cross-section-geometry)
+for the resolved analytical boundary and numerical accuracy.
 
 ## Segments, supports and loads
 
@@ -139,15 +158,15 @@ available. A discarded slot does not reappear in discovery.
 
 A project slot uses envelope `recoveryVersion: 1`, UTC `writtenAtUtc`
 and optional original path. Its embedded project uses the project codec,
-with V5 writes and V1–V5 reads. The restored project is dirty. A matching
+with V6 writes and V1–V6 reads. The restored project is dirty. A matching
 user file makes a slot redundant only after a successful full-content
 comparison. Attempts are time-bounded. An unreadable or unreachable
 original keeps its candidate.
 
-A setup slot writes envelope `recoveryVersion: 2` with UTC timestamp
+A setup slot writes envelope `recoveryVersion: 3` with UTC timestamp
 and confirmed, possibly incomplete setup inputs in SI. Metadata may be
 incomplete, including the title. The reader accepts V1 setup without the
-project information fields. These slots carry no session or transient input
+project information fields and V2 setup with its original section types. These slots carry no session or transient input
 buffers. Both slot types preserve unresolved legacy materials and the full
 snapshot. Restoring a setup uses only its stored inputs.
 
