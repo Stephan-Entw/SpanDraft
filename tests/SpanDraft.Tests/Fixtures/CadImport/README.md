@@ -52,6 +52,7 @@ It covers an attributed INSERT with distinct clip matrices (translations
 `(-7,-8,-9)` and `(11,12,13)`), an associative HATCH, mesh variants and
 an additional layout with a frozen dashed layer. Its SHA-256 is
 `2b48489c54b5d61268916b296056269fcefa2bc0f6a3a91848e3ca0e7fbd379e`.
+
 `10-acadsharp-ellipse-ratio-2000.dwg` (AC1015, SHA-256
 `2903ae329f63a3dafce743699f94969381f7e672167f42a321e60c05f8555f31`) is not
 independent evidence. ACadSharp 3.8.60 wrote it with the ELLIPSE ratios 0.5, 0
@@ -59,6 +60,21 @@ and -0.5, which its public API rejects, set through reflection. The Product test
 uses it only to show that the reader substitutes 1e-12 for a nonpositive ratio
 and that the adapter reports the substitution. It contains no personal data
 apart from a random file GUID.
+
+The following drawings were written by ACadSharp 3.8.60 in the same way. They
+are evidence for reader behavior and the adapter rules, not independent
+geometry references, and contain no personal data.
+
+| File | Content | SHA-256 |
+| --- | --- | --- |
+| `11-acadsharp-ellipse-ratio-bounds-2000.dwg` | AC1015. Ten ellipses with the stored ratios 0.5, the neighbor below 1e-12, 1e-12, its neighbor above, 0, -0.5, the neighbor below 1, 1, its neighbor above and 2, followed by a LINE. | `ed97450166a1e50da00703695abb95aded1c3a58dd24a7ed23fea91aac6b4ca6` |
+| `12-acadsharp-zero-scale-x-R14.dwg` | AC1014. One INSERT with scale (0, 2, 3). | `efd802916e03375ecbdc8eefe0b1761802ccb26d25d183e8b6c3f80c3dd41180` |
+| `13-acadsharp-zero-scale-y-R14.dwg` | AC1014. One INSERT with scale (2, 0, 3). | `dfddc82ea4734b183555f0b62c3d2389be79ad8373001dacbdfb6c6948dbbadf` |
+| `14-acadsharp-zero-scale-z-R14.dwg` | AC1014. One INSERT with scale (2, 3, 0). | `fc1226e3ef41a942399eeda19ccb270e07a41b6c83d729ad167ef1faa458127e` |
+
+Only the R13/R14 encoding keeps a zero scale; this writer stores 1 instead from
+R2000 on. Its R14 output does not resolve the block reference, so the tests use
+these files for the scale rule only.
 
 The historical public DEV-79 DXF fixtures are linked into the output of the
 test project from their original location. CI uses the checked-in drawing

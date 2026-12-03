@@ -357,12 +357,20 @@ internal sealed partial class CadExtraction(
                 Report(CadDiagnosticCode.FieldUnavailable, CadImpact.GeometryUnavailable, scope with { Field = "Radius" },
                     "This DWG radius equals the replacement value the reader uses for nonpositive source radii.", origin, location);
             }
-            // ACadSharp 3.8.60 clamps an out-of-range DWG ellipse ratio instead of rejecting it. Only the lower bound is recognizable.
-            if (dxf is null && entity is Ellipse { RadiusRatio: MathHelper.Epsilon })
+            // ACadSharp 3.8.60 silently replaces an out-of-range DWG ellipse ratio by one of these exact values.
+            // A stored value cannot be told from a replacement, so neither is verified geometry.
+            if (dxf is null && entity is Ellipse { RadiusRatio: MathHelper.Epsilon or 1 })
             {
                 support = RawSupport.Incomplete;
                 Report(CadDiagnosticCode.FieldUnavailable, CadImpact.GeometryUnavailable, scope with { Field = "Ratio" },
-                    "This DWG ratio equals the replacement value the reader uses for nonpositive source ratios.", origin, location);
+                    "This DWG ratio equals a value the reader substitutes for out-of-range source ratios and is not verified.", origin, location);
+            }
+            // ACadSharp 3.8.60 retains a zero DWG scale factor that earlier versions rejected.
+            if (dxf is null && entity is Insert insert && (insert.XScale == 0 || insert.YScale == 0 || insert.ZScale == 0))
+            {
+                support = RawSupport.Incomplete;
+                Report(CadDiagnosticCode.InvalidField, CadImpact.GeometryUnavailable, scope with { Field = "Scale" },
+                    "A zero DWG INSERT scale factor is not usable geometry.", origin, location);
             }
         }
 

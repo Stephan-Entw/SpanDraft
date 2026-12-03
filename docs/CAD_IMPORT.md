@@ -109,9 +109,19 @@ without opening files or network resources.
 The DWG reader provides `$INSUNITS` from R2000 onwards. The stored DWG
 DIMENSION measurement is consumed internally and discarded by ACadSharp. The
 raw adapter records that limitation and leaves the later explicit scale and
-reference-measurement paths available. The DWG reader replaces a nonpositive
-ELLIPSE ratio by 1e-12 and clamps a ratio above 1 to 1. Only the former is
-recognizable and is reported like the equivalent CIRCLE radius replacement.
+reference-measurement paths available.
+
+The DWG reader replaces an ELLIPSE ratio of 0 or less by 1e-12 and a ratio
+above 1 by 1, and it retains a zero INSERT scale factor, all without a notice.
+An ELLIPSE with a ratio of exactly 1e-12 or exactly 1 is therefore incomplete,
+with a `FieldUnavailable` diagnostic. An INSERT with a zero scale factor is
+incomplete with an `InvalidField` diagnostic. Both diagnostics have the impact
+`GeometryUnavailable`. The raw geometry is retained for diagnosis only and
+must not be used as verified contour geometry. This also affects valid
+ellipses: a stored 1 cannot be told from a replaced ratio above 1, nor a stored
+1e-12 from a replaced ratio of 0 or less. The comparisons are exact, without a
+tolerance. The DXF source states the stored values and keeps its own checks.
+
 Fit-only SPLINE reconstruction can use
 the retained source fit points, degree, available flags, parameterization,
 tolerances, tangents and coordinate context. Missing evidence remains missing.
@@ -166,39 +176,45 @@ bundled for Windows/MSIX and macOS.
 
 The update from 3.8.35 was qualified with the unchanged DEV-79 oracles and
 the product adapter on identical inputs: seven public DEV-79 files, the
-product fixtures, eleven local CAD files, 23 synthetic DXF probes written by a
-separate stdlib script (AC1009 to AC1032, including MINSERT, every dimension
-kind, HATCH edge kinds, invalid ELLIPSE ratios and zero scales) and DWG
-probes written by 3.8.60. The raw-model dump walks every public property of
-every runtime type. Mutating one source value per geometry kind, including each
-HATCH edge kind, changed the dump in every case.
+product fixtures, eleven local CAD files, 23 synthetic ASCII DXF probes written
+by a separate stdlib script (AC1009 to AC1032, covering MINSERT, the dimension
+kinds except arc length, the known HATCH boundary kinds, splines, bulges,
+invalid ELLIPSE ratios and zero scales) and DWG probes written by 3.8.60. The
+raw-model dump walks every public property of every runtime type. Its
+sensitivity was checked with eight source mutations (HATCH ellipse ratio, HATCH
+spline weight, HATCH polyline bulge, SPLINE knot, polyline bulge, ELLIPSE ratio,
+INSERT spacing and DIMENSION point), not with every geometry kind or HATCH edge
+kind. The comparison preceded the DWG rules for a ratio of 1 and for zero
+scales; apart from the library-written probes, no compared DWG input contains
+either case.
 
 | Aspect | Result |
 | --- | --- |
 | DEV-79 audit | All 573 check rows and their measured errors are identical. The recorded status matrix reproduces on both versions with 360 passes and 213 genuine failures. The defects of `Explode`, `ApplyTransform`, `GetTransform` and `PointOnSpline` persist and stay unused. |
-| Raw model | Entities, fields, provenance, order, references and IDs are identical for all inputs except the items below. Pre-R13 reader-assigned handles are numbered one lower. |
-| Fixed in the library | DWG `MEASUREMENT` is read for zero-filled template sections (an AC1032 file changes from 256 to 1). The spurious DWG TableStyle warning and the DXF VisualStyle dictionary warnings are gone, so five R2000 DXF files change from `Partial` to `Complete`. The reader no longer throws for a DXF ellipse ratio a rounding error above 1. The DXF inspector still reports any ratio above 1 as invalid. |
-| Regressed, now guarded | A pre-R13 DXF INSERT loses every array group after the first count above one, and a pre-R13 linear DIMENSION loses its extension points. Both were silent. The DXF inspector now supplies these groups and reports repeated ones. A DWG ELLIPSE ratio of 1e-12 is reported as a replacement. |
-| Reader limits | A DWG ELLIPSE ratio above 1 is clamped to 1 and cannot be told from a stored 1. A DWG INSERT with zero scale is retained instead of rejected. Orphan SPLINE components still throw in the reader. The R12 mesh groups 71 to 74 stay unexposed. |
-| Guards kept | Orphan SPLINE stack-frame match (unchanged method), range exceptions of CIRCLE, ELLIPSE and INSERT as input failures (only CIRCLE still triggers them, the others stay as harmless), DXF checks for INSERT scale and ELLIPSE ratio. |
+| Raw model | Apart from the items below, entities, fields, provenance, order, references and IDs are identical for all inputs. Pre-R13 reader-assigned handles are numbered one lower. |
+| Fixed in the library | DWG `MEASUREMENT` is read for zero-filled template sections (an AC1032 file changes from 256 to 1). The spurious DWG TableStyle warning and the DXF VisualStyle dictionary warnings are gone, so five R2000 DXF files change from `Partial` to `Complete`. |
+| Regressed, now guarded | A pre-R13 DXF INSERT loses every array group after the first count above one, and a pre-R13 linear DIMENSION loses its extension points. Both were silent. The DXF inspector now supplies these groups and reports repeated ones. DWG ELLIPSE ratios outside (0, 1] and zero DWG INSERT scales, which 3.8.35 rejects with a reader error, pass silently; the adapter reports them as described above. The DWG evidence comes from drawings written by 3.8.60, for zero scales only in R14. |
+| Reader limits | The source value behind a replaced DWG ratio is lost, and valid ratios of exactly 1e-12 or 1 are unverified with it. Orphan SPLINE components still throw in the reader. The R12 mesh groups 71 to 74 stay unexposed. With both versions, a pre-R13 INSERT array count of 65536 is reported as an invalid DXF group, while a count of -1 leaves the call as an `OverflowException`. |
+| Guards kept | Orphan SPLINE stack-frame match (unchanged method), range exceptions of CIRCLE, ELLIPSE and INSERT as input failures (only CIRCLE still triggers them, the others stay as harmless), DXF checks for INSERT scale and ELLIPSE ratio. The reader's new tolerance for a DXF ellipse ratio a rounding error above 1 does not change product results, because the DXF inspector reports any ratio above 1 as invalid. |
 
 Reader runtime and memory were measured in separate cold processes on
-Windows x64 with .NET 10.0.15, seven alternating repetitions for the
-files below 8 MB and five for the others. The serialization used for the
-comparison is excluded.
+Windows x64 with .NET 10.0.15, in alternating order with seven repetitions per
+input and five for the largest. The serialization used for the comparison is
+excluded. The 3.8.60 values were measured with the adapter before its
+corrections and were not repeated.
 
 | Input | Read time 3.8.35 / 3.8.60 | Peak working set increase 3.8.35 / 3.8.60 |
 | --- | --- | --- |
-| 20 files from 17 KB to 346 KB | 130 to 183 ms, differing by at most 3 %. JIT start dominates; warm reads take 1 to 19 ms. | 17 to 39 MB. Only the R12 file with long polylines differs (39 / 35 MB). |
-| Synthetic ASCII DXF, 4.3 MB, about 23,000 entities | 377 / 356 ms | 170 / 149 MB |
-| Synthetic ASCII DXF, 21 MB, about 104,000 entities | 1.31 / 1.19 s | 551 / 455 MB |
+| 20 files from 15 to 346 KiB | 132 to 178 / 132 to 183 ms, medians per file at most 2.5 % apart. JIT start dominates; warm reads take 1 to 19 ms. | 17 to 37 / 17 to 33 MiB. Only one file differs by more than 1 MiB (37 / 33 MiB). |
+| Synthetic ASCII DXF, 4.3 MiB, about 23,000 entities | 377 / 356 ms | 162 / 142 MiB |
+| Synthetic ASCII DXF, 21 MiB, about 104,500 entities | 1.31 / 1.19 s | 525 / 434 MiB |
 
 The spread between repetitions has a median of 3 % of the median time; one
-160 ms input reached 19 %. The absolute peak working set of any run was 573 MiB
-for 3.8.35 and 482 MiB for 3.8.60, so both stayed below the 768 MiB and 90 s
-limits of the DEV-79 worker monitor, which remains the guard for large inputs.
-The 21 MB input needs about 26 (3.8.35) or 21 (3.8.60) times its size as peak
-working set increase. The DEV-79 audit analysis itself is too slow for inputs of
+164 ms input reached 19 %. The absolute peak working set of any run was 573 MiB
+for 3.8.35 and 482 MiB for 3.8.60. The 21 MiB input raises the peak working set
+by about 25 (3.8.35) or 21 (3.8.60) times its size. The 768 MiB and 90 s limits
+of the DEV-79 worker bound that investigation only; the product has no runtime
+or memory guard. The DEV-79 audit analysis itself is too slow for inputs of
 this size and hit the 90 s limit on both versions.
 
 The existing Product test module exercises the product adapter offline. See

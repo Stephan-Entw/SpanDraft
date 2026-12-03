@@ -129,6 +129,87 @@ public sealed class CadImportDwgTests
         Assert.Equal(CadReadStatus.Partial, result.Status);
     }
 
+    [Fact]
+    public void DwgEllipseRatiosAtTheLowerReplacementValueAreMatchedExactly()
+    {
+        // The reader returns 1e-12 for the stored 0 and -0.5 as well as for a stored 1e-12. Both neighbors are ordinary ratios.
+        const double sentinel = 1e-12;
+        var (result, ellipses) = ReadRatioBounds();
+        Assert.Equal(new[] { Math.BitDecrement(sentinel), sentinel, Math.BitIncrement(sentinel), sentinel, sentinel },
+            ellipses[1..6].Select(e => ((RawEllipse)e.Geometry).Ratio).ToArray());
+        AssertUnverifiedRatios(result, ellipses[2], ellipses[4], ellipses[5]);
+        AssertExtractedWithoutDiagnostics(result, ellipses[1], ellipses[3]);
+    }
+
+    [Fact]
+    public void DwgEllipseRatiosOfExactlyOneAreNotVerifiedGeometry()
+    {
+        // The reader returns 1 for the stored neighbor above 1 and for 2 as well as for a stored 1.
+        var (result, ellipses) = ReadRatioBounds();
+        Assert.Equal(new[] { 0.5, Math.BitDecrement(1.0), 1, 1, 1 },
+            ellipses[..1].Concat(ellipses[6..]).Select(e => ((RawEllipse)e.Geometry).Ratio).ToArray());
+        AssertUnverifiedRatios(result, ellipses[7], ellipses[8], ellipses[9]);
+        AssertExtractedWithoutDiagnostics(result, ellipses[0], ellipses[6]);
+    }
+
+    [Theory]
+    [InlineData("12-acadsharp-zero-scale-x-R14.dwg", 0, 2, 3)]
+    [InlineData("13-acadsharp-zero-scale-y-R14.dwg", 2, 0, 3)]
+    [InlineData("14-acadsharp-zero-scale-z-R14.dwg", 2, 3, 0)]
+    public void ZeroDwgInsertScalesAreNotVerifiedGeometry(string fixture, double x, double y, double z)
+    {
+        // R14 is the only encoding in which the ACadSharp 3.8.60 writer keeps a zero. The probes are evidence for this rule only.
+        var result = Read(fixture);
+        var document = RequireDocument(result);
+        var entity = Assert.Single(document.Entities.Where(e => e.Geometry is RawInsert));
+        Assert.Equal(new RawVector(x, y, z), ((RawInsert)entity.Geometry).Scale);
+        Assert.Equal(RawSupport.Incomplete, entity.Support);
+        var diagnostic = Assert.Single(result.Diagnostics.Where(d => d.Scope.Entity == entity.Id && d.Scope.Field == "Scale"));
+        Assert.Equal((CadDiagnosticCode.InvalidField, CadImpact.GeometryUnavailable), (diagnostic.Code, diagnostic.Impact));
+        Assert.Equal(CadReadStatus.Partial, result.Status);
+    }
+
+    [Theory]
+    [InlineData("07-oda-transform-2018.dwg")]
+    [InlineData("08-oda-inch-2000.dwg")]
+    [InlineData("09-oda-R14.dwg")]
+    public void IndependentDwgRatiosAndNonzeroScalesStayExtracted(string fixture)
+    {
+        var result = Read(fixture);
+        var document = RequireDocument(result);
+        var entities = document.Entities.Where(e => e.Geometry is RawEllipse or RawInsert).ToArray();
+        Assert.Contains(entities, e => e.Geometry is RawInsert);
+        Assert.All(entities, entity => Assert.Equal(RawSupport.Extracted, entity.Support));
+        Assert.DoesNotContain(result.Diagnostics, d => d.Scope.Field is "Ratio" or "Scale");
+    }
+
+    private static (CadReadResult Result, RawEntity[] Ellipses) ReadRatioBounds()
+    {
+        // Written by ACadSharp 3.8.60, so it is evidence for the reader behavior only. The stored ratios are 0.5, the neighbor
+        // below 1e-12, 1e-12, the neighbor above it, 0, -0.5, the neighbor below 1, 1, the neighbor above 1, and 2.
+        var result = Read("11-acadsharp-ellipse-ratio-bounds-2000.dwg");
+        var document = RequireDocument(result);
+        var ellipses = document.Entities.Where(e => e.Geometry is RawEllipse).ToArray();
+        Assert.Equal(10, ellipses.Length);
+        Assert.Equal(RawSupport.Extracted, Assert.Single(document.Entities.Where(e => e.Geometry is RawLine)).Support);
+        Assert.Equal(CadReadStatus.Partial, result.Status);
+        return (result, ellipses);
+    }
+
+    private static void AssertUnverifiedRatios(CadReadResult result, params RawEntity[] entities) => Assert.All(entities, entity =>
+    {
+        Assert.Equal(RawSupport.Incomplete, entity.Support);
+        var diagnostic = Assert.Single(result.Diagnostics.Where(d => d.Scope.Entity == entity.Id));
+        Assert.Equal((CadDiagnosticCode.FieldUnavailable, CadImpact.GeometryUnavailable, "Ratio"),
+            (diagnostic.Code, diagnostic.Impact, diagnostic.Scope.Field));
+    });
+
+    private static void AssertExtractedWithoutDiagnostics(CadReadResult result, params RawEntity[] entities) => Assert.All(entities, entity =>
+    {
+        Assert.Equal(RawSupport.Extracted, entity.Support);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Scope.Entity == entity.Id);
+    });
+
     private static CadReadResult Read(string fixture) => CadReaders.CreateDefault().Read(File.OpenRead(
         Path.Combine(AppContext.BaseDirectory, "Fixtures", "CadImport", fixture)), CadFormat.Dwg,
         TestContext.Current.CancellationToken);
