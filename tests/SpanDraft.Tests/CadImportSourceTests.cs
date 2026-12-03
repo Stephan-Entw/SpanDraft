@@ -389,7 +389,8 @@ public sealed class CadImportSourceTests
 
     private static CadReadResult Modern(string body, bool binary)
     {
-        string text = Legacy(body + Line("FFE"))["999\nFixture\n".Length..].Replace("AC1009", "AC1015", StringComparison.Ordinal);
+        string text = Legacy(body + CadImportTestDrawing.ModernLine(1, 2, 4, 5, "FFE"))["999\nFixture\n".Length..]
+            .Replace("AC1009", "AC1015", StringComparison.Ordinal);
         return CadReaders.CreateDefault().Read(new MemoryStream(binary ? Binary(text, legacy: false) : Encoding.ASCII.GetBytes(text)),
             CadFormat.Dxf, TestContext.Current.CancellationToken);
     }
@@ -445,12 +446,12 @@ public sealed class CadImportSourceTests
 
             switch (code)
             {
-                case 0 or 1 or 2 or 5 or 8 or 9 or 100 or 999:
+                case 0 or 1 or 2 or 3 or 5 or 8 or 9 or 100 or 330 or 999:
                     writer.Write(Encoding.ASCII.GetBytes(value));
                     writer.Write((byte)0);
                     break;
-                case 10 or 11 or 13 or 14 or 20 or 21 or 23 or 24 or 30 or 31 or 33 or 34 or 39 or 40 or 41 or 42 or 44 or 45
-                    or 50 or 51 or 210 or 220 or 230:
+                case 10 or 11 or 13 or 14 or 20 or 21 or 23 or 24 or 30 or 31 or 33 or 34 or 38 or 39 or 40 or 41 or 42 or 43 or 44
+                    or 45 or 50 or 51 or 210 or 220 or 230:
                     writer.Write(double.Parse(value, CultureInfo.InvariantCulture));
                     break;
                 case 66 or 70 or 71 or 72 or 73 or 74:

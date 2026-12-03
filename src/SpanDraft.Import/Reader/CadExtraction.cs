@@ -322,12 +322,17 @@ internal sealed partial class CadExtraction(
         var location = Location(entity);
         var support = RawSupport.Extracted;
         RawGeometry geometry;
-        if ((source?.InvalidGroup ?? source?.MissingRequiredGroup ?? RepeatedGeometryIssue(entity, source)) is { } unusableGroup)
+        var unusableGroup = source?.InvalidGroup ?? source?.MissingRequiredGroup ?? RepeatedGeometryIssue(entity, source);
+        bool unmarked = source is not null && LacksSubclassMarkers(source);
+        if (unusableGroup is not null || unmarked)
         {
             geometry = new RawUnsupported(origin.SourceType);
             support = RawSupport.Incomplete;
-            Report(CadDiagnosticCode.InvalidField, CadImpact.GeometryUnavailable, scope with { Field = $"DXF group {unusableGroup}" },
-                "A required DXF group is missing, invalid, ambiguous, or inconsistent with the decoded count.", origin);
+            if (unmarked)
+                ReportSubclassMarkers(scope, origin);
+            if (unusableGroup is not null)
+                Report(CadDiagnosticCode.InvalidField, CadImpact.GeometryUnavailable, scope with { Field = $"DXF group {unusableGroup}" },
+                    "A required DXF group is missing, invalid, ambiguous, or inconsistent with the decoded count.", origin);
             location = null;
         }
         else
@@ -395,6 +400,14 @@ internal sealed partial class CadExtraction(
             blockEntities[blockId].Add((item.Id, source?.Position ?? long.MaxValue));
     }
 
+    private bool LacksSubclassMarkers(DxfRecord source) => dxf!.RequiresSubclassMarkers &&
+        (!source.HasSubclassMarkers || source.Type == "POLYLINE" && source.Children.Any(child => !child.HasSubclassMarkers));
+
+    private void ReportSubclassMarkers(CadDiagnosticScope scope, RawOrigin origin) =>
+        Report(CadDiagnosticCode.InvalidField, CadImpact.GeometryUnavailable, scope with { Field = "DXF subclass markers" },
+            "An R13 or later DXF record lacks its subclass markers or has contradicting ones. Its geometry is not usable.",
+            origin);
+
     private void RetainUnmatchedGraphics()
     {
         var named = blocks.Keys.GroupBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
@@ -422,6 +435,8 @@ internal sealed partial class CadExtraction(
             blockEntities[blockId].Add((id, missing.Position));
             Report(CadDiagnosticCode.SourceInventoryMismatch, CadImpact.ContourCompletenessUncertain, new(blockId, id),
                 "A DXF graphic did not have a uniquely identifiable decoded entity.", origin);
+            if (LacksSubclassMarkers(missing))
+                ReportSubclassMarkers(new(blockId, id), origin);
             if (missing.InvalidGroup is { } invalidGroup)
                 Report(CadDiagnosticCode.InvalidField, CadImpact.GeometryUnavailable, new(blockId, id, $"DXF group {invalidGroup}"),
                     "The reader omitted a graphic with an invalid or ambiguous source group.", origin);
@@ -451,10 +466,17 @@ internal sealed partial class CadExtraction(
             layout = null;
         }
         var origin = ReaderOrigin(block);
+        bool unmarked = false;
         if (blockSources.TryGetValue(block, out var begin))
+        {
             origin = origin with { SourcePosition = begin.Position };
+            unmarked = LacksSubclassMarkers(begin);
+        }
+        if (unmarked)
+            ReportSubclassMarkers(new(id), origin);
         return new(id, budget.Text(block.Name)!, kind, origin,
-            block.BlockEntity is { } definition ? RawField<RawPoint>.Read(Pt(definition.BasePoint)) : RawField<RawPoint>.Unavailable,
+            !unmarked && block.BlockEntity is { } definition
+                ? RawField<RawPoint>.Read(Pt(definition.BasePoint)) : RawField<RawPoint>.Unavailable,
             (int)block.Flags, RawField<int>.Read((int)block.Units), RawField<bool>.Read(block.IsExplodable),
             RawField<bool>.Read(block.CanScale), block.IsDynamic, block.BlockEntity?.IsUnloaded ?? false,
             budget.Text(block.BlockEntity?.XRefPath), layout is not null && layouts.TryGetValue(layout, out var layoutId)

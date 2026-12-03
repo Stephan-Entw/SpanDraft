@@ -39,9 +39,8 @@ internal sealed partial class CadExtraction
             _ => new RawUnsupported(origin.SourceType),
         };
 
-    // ACadSharp 3.8.60 loses centre, thickness and normal of a DXF ARC without subclass markers, and in a
-    // nonconformant R13+ file also its angles, so none of its values are used for a bound DXF record.
-    // The caller has refused repeated, unreadable and missing required groups and a partial normal.
+    // ACadSharp 3.8.60 loses centre, thickness and normal of a pre-R13 DXF ARC, so none of its values are used for
+    // a bound DXF record. The caller has refused unusable groups and, from R13 on, wrong subclass markers.
     private static RawArc SourceArc(DxfRecord source)
     {
         double Number(int code, double absent = 0) => source.TrySourceNumber(code, out double value) ? value : absent;
