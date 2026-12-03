@@ -23,6 +23,8 @@ internal sealed partial class CadExtraction(
     private readonly HashSet<DxfRecord> matched = [];
     private readonly HashSet<BlockRecord> pictures = new(ReferenceEqualityComparer.Instance);
     private readonly List<RawEntity> entities = [];
+    // Eligibility must not depend on the bounded diagnostic log, which can omit entries.
+    private readonly HashSet<RawEntityId> unavailable = [];
     private readonly Dictionary<RawBlockId, List<(RawEntityId Id, long Position)>> blockEntities = [];
     private readonly record struct EntityEntry(Entity Entity, RawEntityId Id, BlockRecord Block, RawEntityId? Parent);
     private readonly Dictionary<Entity, DxfRecord> bindings = new(ReferenceEqualityComparer.Instance);
@@ -374,6 +376,9 @@ internal sealed partial class CadExtraction(
             }
         }
 
+        if (support == RawSupport.Extracted && unavailable.Contains(item.Id))
+            support = RawSupport.Incomplete;
+
         var role = item.Parent is not null ? RawEntityRole.InsertAttribute
             : entity is AttributeDefinition ? RawEntityRole.AttributeDefinition
             : pictures.Contains(item.Block) ? RawEntityRole.DimensionPicture : RawEntityRole.Drawing;
@@ -529,11 +534,15 @@ internal sealed partial class CadExtraction(
 
     private void Report(CadDiagnosticCode code, CadImpact impact, CadDiagnosticScope scope, string description,
         RawOrigin? origin = null, RawLocation? location = null, bool loss = true,
-        CadDiagnosticSeverity severity = CadDiagnosticSeverity.Warning) =>
+        CadDiagnosticSeverity severity = CadDiagnosticSeverity.Warning)
+    {
+        if (impact == CadImpact.GeometryUnavailable && scope.Entity is { } entity)
+            unavailable.Add(entity);
         log.Add(new(code, severity, code is CadDiagnosticCode.MissingReference or CadDiagnosticCode.AmbiguousReference
             or CadDiagnosticCode.ExternalReference or CadDiagnosticCode.CyclicReference or CadDiagnosticCode.UnresolvedClip
             or CadDiagnosticCode.UnsupportedBlock ? CadReadStep.References : CadReadStep.Extraction,
             impact, scope, description, origin, location), loss);
+    }
 
     private static RawPoint Pt(XYZ p) => new(p.X, p.Y, p.Z);
     private static RawVector Vec(XYZ p) => new(p.X, p.Y, p.Z);
