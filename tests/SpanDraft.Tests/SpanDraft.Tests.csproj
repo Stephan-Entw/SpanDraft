@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/SpanDraft.Desktop/SpanDraft.Desktop.csproj" />
+    <ProjectReference Include="../../src/SpanDraft.Import/SpanDraft.Import.csproj" />
     <ProjectReference Include="../../src/SpanDraft.Core/SpanDraft.Core.csproj" />
     <ProjectReference Include="../../src/SpanDraft.Solver/SpanDraft.Solver.csproj" />
     <ProjectReference Include="../../src/SpanDraft.Engineering/SpanDraft.Engineering.csproj" />
@@ -43,5 +44,10 @@
   </ItemGroup>
   <ItemGroup>
     <None Update="Fixtures/**/*.spandraft" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../validation/investigations/cad-readers/fixtures/*.dxf"
+          Link="Fixtures/CadImport/DEV-79/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../validation/investigations/cad-readers/fixtures/00-invalid.dwg"
+          Link="Fixtures/CadImport/DEV-79/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures/CadImport/*.dxf;Fixtures/CadImport/*.dwg" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
