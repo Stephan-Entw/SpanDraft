@@ -333,6 +333,9 @@ internal sealed partial class CadExtraction(
         else
         {
             geometry = Geometry(item, source, scope, origin);
+            // The centre of an ARC may come from its DXF record instead of the decoded entity.
+            if (geometry is RawArc arc)
+                location = new(arc.Center, RawFrame.Object);
             if (geometry is RawUnsupported)
             {
                 support = RawSupport.Unsupported;

@@ -403,17 +403,17 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
     private List<DxfRecord>? children;
     private HashSet<int>? fields;
     private List<double>? clipMatrixGroups;
-    private Dictionary<int, double>? legacyNumbers;
+    private Dictionary<int, double>? sourceNumbers;
     public IReadOnlyList<DxfRecord> Children => children is null ? [] : children;
     public IReadOnlyList<double> ClipMatrixGroups => clipMatrixGroups is null ? [] : clipMatrixGroups;
     public void AddChild(DxfRecord child) => (children ??= []).Add(child);
     public bool HasGroup(int code) => fields?.Contains(code) == true;
 
-    // Pre-R13 groups that ACadSharp 3.8.60 assigns to the wrong subclass and then drops. See the DXF contract in CAD_IMPORT.md.
-    public bool TryLegacyNumber(int code, out double value)
+    // Groups that ACadSharp 3.8.60 drops from some records. See the DXF contract in CAD_IMPORT.md.
+    public bool TrySourceNumber(int code, out double value)
     {
         value = default;
-        return legacyNumbers?.TryGetValue(code, out value) == true;
+        return sourceNumbers?.TryGetValue(code, out value) == true;
     }
 
     public int? MissingRequiredGroup
@@ -423,7 +423,9 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
             ReadOnlySpan<int> required = Type switch
             {
                 "LINE" => [10, 20, 11, 21],
-                "ARC" => [10, 20, 40, 50, 51],
+                // The normal has a format default only as a whole.
+                "ARC" => HasGroup(210) || HasGroup(220) || HasGroup(230)
+                    ? [10, 20, 40, 50, 51, 210, 220, 230] : [10, 20, 40, 50, 51],
                 "CIRCLE" => [10, 20, 40],
                 "ELLIPSE" => [10, 20, 11, 21, 40, 41, 42],
                 _ => [],
@@ -476,7 +478,8 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
 
         if (Type == "SPLINE" && subclass is null or "AcDbSpline" &&
                 code is 12 or 22 or 32 or 13 or 23 or 33 or 41 or 42 or 43 or 44 or 210 or 220 or 230 ||
-            Type is "LINE" or "ARC" or "CIRCLE" or "ELLIPSE" && code is 10 or 20 or 11 or 21 or 40 or 41 or 42 or 50 or 51)
+            Type is "LINE" or "ARC" or "CIRCLE" or "ELLIPSE" && code is 10 or 20 or 11 or 21 or 40 or 41 or 42 or 50 or 51 ||
+            Type == "ARC" && code is 210 or 220 or 230)
             (fields ??= []).Add(code);
 
         if (Type == "DIMENSION" && subclass is null or "AcDbDimension")
@@ -510,10 +513,15 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
             bool validGroup = RepeatedGeometry?.Accept(code, validNumber ? numeric : double.NaN, subclass) != false;
             if (!validNumber || !validGroup || IsInvalidGeometryValue(code, numeric))
                 InvalidGroup ??= code;
-            else if (subclass is null && IsLegacyField(code) && !(legacyNumbers ??= []).TryAdd(code, numeric))
+            else if (IsSourceNumber(code) && !(sourceNumbers ??= []).TryAdd(code, numeric))
                 InvalidGroup ??= code;
         }
     }
+
+    // A repeated kept group is ambiguous. INSERT and DIMENSION groups are kept only without subclass markers.
+    private bool IsSourceNumber(int code) => Type == "ARC"
+        ? code is 10 or 20 or 30 or 39 or 40 or 50 or 51 or 210 or 220 or 230
+        : subclass is null && IsLegacyField(code);
 
     private bool IsLegacyField(int code) => Type switch
     {
