@@ -11,6 +11,7 @@ internal sealed partial class CadExtraction
         item.Entity switch
         {
             Line line => new RawLine(Pt(line.StartPoint), Pt(line.EndPoint), Vec(line.Normal), line.Thickness),
+            Arc when source is not null => SourceArc(source),
             Arc arc => new RawArc(Pt(arc.Center), arc.Radius, new(arc.StartAngle), new(arc.EndAngle), Vec(arc.Normal), arc.Thickness),
             Circle circle => new RawCircle(Pt(circle.Center), circle.Radius, Vec(circle.Normal), circle.Thickness),
             Ellipse ellipse => new RawEllipse(Pt(ellipse.Center), Vec(ellipse.MajorAxisEndPoint), ellipse.RadiusRatio,
@@ -37,6 +38,17 @@ internal sealed partial class CadExtraction
             Viewport viewport => new RawViewport(Collect(viewport.FrozenLayers.Where(layers.ContainsKey), layer => layers[layer], sizeof(int))),
             _ => new RawUnsupported(origin.SourceType),
         };
+
+    // ACadSharp 3.8.60 loses centre, thickness and normal of a DXF ARC without subclass markers, and in a
+    // nonconformant R13+ file also its angles, so none of its values are used for a bound DXF record.
+    // The caller has refused repeated, unreadable and missing required groups and a partial normal.
+    private static RawArc SourceArc(DxfRecord source)
+    {
+        double Number(int code, double absent = 0) => source.TrySourceNumber(code, out double value) ? value : absent;
+        RawAngle Degrees(int code) => new(Number(code) * (Math.PI / 180));
+        return new(new(Number(10), Number(20), Number(30)), Number(40), Degrees(50), Degrees(51),
+            new(Number(210), Number(220), Number(230, 1)), Number(39));
+    }
 
     private static int? RepeatedGeometryIssue(Entity entity, DxfRecord? source)
     {
@@ -221,10 +233,10 @@ internal sealed partial class CadExtraction
         double rowSpacing = insert.RowSpacing, columnSpacing = insert.ColumnSpacing;
         if (source is not null)
         {
-            if (source.TryLegacyNumber(71, out double rowCount)) rows = (int)rowCount;
-            if (source.TryLegacyNumber(70, out double columnCount)) columns = (int)columnCount;
-            if (source.TryLegacyNumber(45, out double rowStep)) rowSpacing = rowStep;
-            if (source.TryLegacyNumber(44, out double columnStep)) columnSpacing = columnStep;
+            if (source.TrySourceNumber(71, out double rowCount)) rows = (int)rowCount;
+            if (source.TrySourceNumber(70, out double columnCount)) columns = (int)columnCount;
+            if (source.TrySourceNumber(45, out double rowStep)) rowSpacing = rowStep;
+            if (source.TrySourceNumber(44, out double columnStep)) columnSpacing = columnStep;
         }
         return new(reference, Pt(insert.InsertPoint), new(insert.Rotation), new(insert.XScale, insert.YScale, insert.ZScale),
             Vec(insert.Normal), rows, columns, rowSpacing, columnSpacing,
@@ -407,9 +419,9 @@ internal sealed partial class CadExtraction
     {
         if (source is null)
             return point;
-        if (source.TryLegacyNumber(group, out double x)) point.X = x;
-        if (source.TryLegacyNumber(group + 10, out double y)) point.Y = y;
-        if (source.TryLegacyNumber(group + 20, out double z)) point.Z = z;
+        if (source.TrySourceNumber(group, out double x)) point.X = x;
+        if (source.TrySourceNumber(group + 10, out double y)) point.Y = y;
+        if (source.TrySourceNumber(group + 20, out double z)) point.Z = z;
         return point;
     }
 

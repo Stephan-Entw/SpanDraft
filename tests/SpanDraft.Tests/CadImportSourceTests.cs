@@ -424,7 +424,7 @@ public sealed class CadImportSourceTests
         FormattableString.Invariant($"0\nDIMENSION\n8\n0\n2\n{block}\n10\n10\n20\n5\n30\n0\n11\n5\n21\n6\n31\n0\n70\n{flags}\n") +
         FormattableString.Invariant($"13\n{first.X}\n23\n{first.Y}\n33\n0\n14\n{second.X}\n24\n{second.Y}\n34\n0\n") + extra;
 
-    private static byte[] Binary(string drawing, bool legacy)
+    internal static byte[] Binary(string drawing, bool legacy)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: true);
@@ -449,7 +449,8 @@ public sealed class CadImportSourceTests
                     writer.Write(Encoding.ASCII.GetBytes(value));
                     writer.Write((byte)0);
                     break;
-                case 10 or 11 or 13 or 14 or 20 or 21 or 23 or 24 or 30 or 31 or 33 or 34 or 40 or 41 or 42 or 44 or 45 or 50:
+                case 10 or 11 or 13 or 14 or 20 or 21 or 23 or 24 or 30 or 31 or 33 or 34 or 39 or 40 or 41 or 42 or 44 or 45
+                    or 50 or 51 or 210 or 220 or 230:
                     writer.Write(double.Parse(value, CultureInfo.InvariantCulture));
                     break;
                 case 66 or 70 or 71 or 72 or 73 or 74:
