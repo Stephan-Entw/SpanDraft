@@ -209,12 +209,126 @@ public sealed class CadImportSourceTests
         Assert.Contains(result.Diagnostics, d => d.Scope.Entity == entity.Id && d.Scope.Field == "DXF group 11");
     }
 
+    [Theory]
+    [InlineData(0, true, RawReferenceStatus.Resolved)]
+    [InlineData(4, true, RawReferenceStatus.External)]
+    [InlineData(8, false, RawReferenceStatus.External)]
+    [InlineData(16, false, RawReferenceStatus.External)]
+    [InlineData(0, false, RawReferenceStatus.Ambiguous)]
+    public void BlockPathIsProvenanceAndFlagsDetermineExternalReferences(
+        int flags, bool hasLocalContents, RawReferenceStatus expected)
+    {
+        const string path = "source/past-export.dwg";
+        var result = Read(Legacy(Insert("PART"), Block("PART", hasLocalContents ? Line("A") : "", flags, path)));
+        var document = Assert.IsType<RawCadDocument>(result.Document);
+        var block = Assert.Single(document.Blocks.Where(b => b.Name == "PART"));
+        Assert.Equal(path, block.ExternalPath);
+        var insert = Assert.Single(document.Entities.Select(e => e.Geometry).OfType<RawInsert>());
+        Assert.Equal(expected, insert.Reference.Status);
+        Assert.Equal(expected == RawReferenceStatus.Ambiguous ? (RawBlockId?)null : block.Id, insert.Reference.Target);
+    }
+
+    [Theory]
+    [InlineData(false, "lw-missing")]
+    [InlineData(true, "lw-missing")]
+    [InlineData(false, "lw-count")]
+    [InlineData(true, "lw-count")]
+    [InlineData(false, "lw-duplicate")]
+    [InlineData(true, "lw-duplicate")]
+    [InlineData(false, "lw-wrong-context")]
+    [InlineData(true, "lw-wrong-context")]
+    [InlineData(false, "lw-count-missing")]
+    [InlineData(true, "lw-count-missing")]
+    [InlineData(false, "spline-count")]
+    [InlineData(true, "spline-count")]
+    [InlineData(false, "spline-missing")]
+    [InlineData(true, "spline-missing")]
+    [InlineData(false, "spline-orphan")]
+    [InlineData(true, "spline-orphan")]
+    [InlineData(false, "spline-duplicate")]
+    [InlineData(true, "spline-duplicate")]
+    [InlineData(false, "spline-fit-missing")]
+    [InlineData(true, "spline-fit-missing")]
+    [InlineData(false, "spline-knot-count")]
+    [InlineData(true, "spline-knot-count")]
+    [InlineData(false, "spline-weight-count")]
+    [InlineData(true, "spline-weight-count")]
+    public void InvalidRepeatedGeometryIsIncompleteAndTheAdjacentLineSurvives(bool binary, string defect)
+    {
+        string entity = defect.StartsWith("lw", StringComparison.Ordinal) ? Light : Spline;
+        entity = defect switch
+        {
+            "lw-missing" => entity.Replace("20\n7\n", ""),
+            "lw-count" => entity.Replace("90\n2", "90\n3"),
+            "lw-wrong-context" => entity.Replace("20\n7", "100\nAcDbEntity\n20\n7"),
+            "lw-count-missing" => entity.Replace("90\n2\n", ""),
+            "lw-duplicate" => entity.Replace("20\n7", "20\n7\n20\n8"),
+            "spline-count" => entity.Replace("73\n2", "73\n3"),
+            "spline-missing" => entity.Replace("30\n7\n", ""),
+            "spline-duplicate" => entity.Replace("30\n7", "30\n7\n30\n8"),
+            "spline-orphan" => entity.Replace("10\n1\n", ""),
+            "spline-fit-missing" => entity.Replace("74\n0", "74\n1") + "11\n2\n21\n3\n",
+            "spline-knot-count" => entity.Replace("72\n4", "72\n5"),
+            "spline-weight-count" => entity.Replace("70\n0", "70\n4") + "41\n0.5\n",
+            _ => throw new InvalidOperationException(defect),
+        };
+        var result = Modern(entity, binary);
+        Assert.Equal(CadReadStatus.Partial, result.Status);
+        var document = Assert.IsType<RawCadDocument>(result.Document);
+        var broken = Assert.Single(document.Entities.Where(e => e.Origin.SourceType == (defect.StartsWith("lw", StringComparison.Ordinal) ? "LWPOLYLINE" : "SPLINE")));
+        Assert.Equal(RawSupport.Incomplete, broken.Support);
+        Assert.Contains(result.Diagnostics, d => d.Scope.Entity == broken.Id && d.Impact == CadImpact.GeometryUnavailable);
+        Assert.Contains(document.Entities, e => e.Geometry is RawLine && e.Origin.Handle.Value == 0xFFE);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ValidRepeatedGeometryPreservesExplicitZeroAndOmittedUnitWeights(bool binary)
+    {
+        var result = Modern(Light + Spline.Replace("70\n0", "70\n4").Replace("5\nFFF", "5\nFFD"), binary);
+        var doc = Assert.IsType<RawCadDocument>(result.Document);
+        var light = Assert.Single(doc.Entities.Where(e => e.Geometry is RawPolyline));
+        Assert.Equal(RawSupport.Extracted, light.Support);
+        Assert.Equal(0d, Assert.IsType<RawPolyline>(light.Geometry).Vertices[0].Point.Y);
+        var spline = Assert.Single(doc.Entities.Where(e => e.Geometry is RawSpline));
+        Assert.Equal(RawSupport.Extracted, spline.Support);
+        Assert.Equal(RawPresence.Default, Assert.IsType<RawSpline>(spline.Geometry).Weights.Presence);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Legacy2dVertexAllowsOmittedZButRequiresY(bool binary, bool missingY)
+    {
+        string body = "0\nPOLYLINE\n8\n0\n66\n1\n10\n0\n20\n0\n30\n4\n70\n0\n" +
+            "0\nVERTEX\n8\n0\n10\n1\n" + (missingY ? "" : "20\n0\n") +
+            "0\nVERTEX\n8\n0\n10\n2\n20\n3\n0\nSEQEND\n8\n0\n" + Line("B");
+        var result = Read(Legacy(body), binary);
+        var doc = Assert.IsType<RawCadDocument>(result.Document);
+        var poly = Assert.Single(doc.Entities.Where(e => e.Origin.SourceType == "POLYLINE"));
+        Assert.Equal(missingY ? RawSupport.Incomplete : RawSupport.Extracted, poly.Support);
+        Assert.Contains(doc.Entities, e => e.Geometry is RawLine);
+    }
+
+    private const string Light = "0\nLWPOLYLINE\n5\nFFF\n100\nAcDbEntity\n8\n0\n100\nAcDbPolyline\n90\n2\n70\n0\n10\n1\n20\n0\n10\n4\n20\n7\n";
+    private const string Spline = "0\nSPLINE\n5\nFFF\n100\nAcDbEntity\n8\n0\n100\nAcDbSpline\n70\n0\n71\n1\n72\n4\n73\n2\n74\n0\n40\n0\n40\n0\n40\n1\n40\n1\n10\n1\n20\n0\n30\n7\n10\n2\n20\n3\n30\n0\n";
+
+    private static CadReadResult Modern(string body, bool binary)
+    {
+        string text = Legacy(body + Line("FFE"))["999\nFixture\n".Length..].Replace("AC1009", "AC1015", StringComparison.Ordinal);
+        return CadReaders.CreateDefault().Read(new MemoryStream(binary ? Binary(text, legacy: false) : Encoding.ASCII.GetBytes(text)),
+            CadFormat.Dxf, TestContext.Current.CancellationToken);
+    }
+
     private static string Dev79Text(string file) =>
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CadImport", "DEV-79", file))
             .ReplaceLineEndings("\n");
 
     private static CadReadResult Read(string text, bool binary = false) => CadReaders.CreateDefault().Read(
-        new MemoryStream(binary ? LegacyBinary(text) : Encoding.ASCII.GetBytes(text)), CadFormat.Dxf,
+        new MemoryStream(binary ? Binary(text, legacy: true) : Encoding.ASCII.GetBytes(text)), CadFormat.Dxf,
         TestContext.Current.CancellationToken);
 
     private static string Legacy(string body, string blocks = "", int? units = null) =>
@@ -232,7 +346,7 @@ public sealed class CadImportSourceTests
     private static string Insert(string name, int rows = 1, int columns = 1) =>
         FormattableString.Invariant($"0\nINSERT\n8\n0\n2\n{name}\n10\n0\n20\n0\n30\n0\n70\n{columns}\n71\n{rows}\n44\n5\n45\n7\n");
 
-    private static byte[] LegacyBinary(string drawing)
+    private static byte[] Binary(string drawing, bool legacy)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: true);
@@ -241,7 +355,9 @@ public sealed class CadImportSourceTests
         while (pairs.ReadLine() is { } codeText && pairs.ReadLine() is { } value)
         {
             short code = short.Parse(codeText, CultureInfo.InvariantCulture);
-            if (code >= 255)
+            if (!legacy)
+                writer.Write(code);
+            else if (code >= 255)
             {
                 writer.Write((byte)255);
                 writer.Write(code);
@@ -251,18 +367,21 @@ public sealed class CadImportSourceTests
 
             switch (code)
             {
-                case 0 or 1 or 2 or 5 or 8 or 9 or 999:
+                case 0 or 1 or 2 or 5 or 8 or 9 or 100 or 999:
                     writer.Write(Encoding.ASCII.GetBytes(value));
                     writer.Write((byte)0);
                     break;
-                case 10 or 20 or 30 or 42:
+                case 10 or 11 or 20 or 21 or 30 or 31 or 40 or 41 or 42:
                     writer.Write(double.Parse(value, CultureInfo.InvariantCulture));
                     break;
-                case 66 or 70:
+                case 66 or 70 or 71 or 72 or 73 or 74:
                     writer.Write(short.Parse(value, CultureInfo.InvariantCulture));
                     break;
+                case 90:
+                    writer.Write(int.Parse(value, CultureInfo.InvariantCulture));
+                    break;
                 default:
-                    throw new InvalidOperationException($"Unexpected group in the synthetic R12 fixture: {code}");
+                    throw new InvalidOperationException($"Unexpected group in the synthetic fixture: {code}");
             }
         }
         writer.Flush();

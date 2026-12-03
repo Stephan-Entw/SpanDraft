@@ -20,6 +20,7 @@ internal sealed class DxfSource
     public Dictionary<ulong, string> BlockRecordNames { get; } = [];
     public Dictionary<ulong, int> HandleCounts { get; } = [];
     public bool Legacy { get; private set; }
+    public bool HasOrphanSplineComponent { get; private set; }
     public RawField<double> LineTypeScale { get; private set; }
 
     public static DxfSource Inspect(byte[] bytes, bool binary, CadReadBudget budget, CancellationToken token)
@@ -208,6 +209,7 @@ internal sealed class DxfSource
 
     private void Finish(DxfRecord? record)
     {
+        HasOrphanSplineComponent |= record?.RepeatedGeometry?.OrphanSplineComponent == true;
         if (record?.Handle is not { } handle || handle == 0)
             return;
         HandleCounts[handle] = HandleCounts.GetValueOrDefault(handle) + 1;
@@ -397,6 +399,7 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
     public bool AttributesFollow { get; private set; }
     public DxfRecord? SequenceEnd { get; set; }
     public int? InvalidGroup { get; private set; }
+    public DxfRepeatedGeometry? RepeatedGeometry { get; } = type is "LWPOLYLINE" or "SPLINE" ? new(type == "LWPOLYLINE") : null;
     private List<DxfRecord>? children;
     private HashSet<int>? fields;
     private List<double>? clipMatrixGroups;
@@ -490,9 +493,16 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
                 InvalidGroup ??= 40;
         }
 
-        if (Section is "BLOCKS" or "ENTITIES" && cursor.IsNumeric &&
-            (!cursor.TryNumber(out double numeric) || IsInvalidGeometryValue(code, numeric)))
+        if (Type == "VERTEX" && code is 10 or 20 or 30 && !(fields ??= []).Add(code))
             InvalidGroup ??= code;
+
+        if (Section is "BLOCKS" or "ENTITIES" && cursor.IsNumeric)
+        {
+            bool validNumber = cursor.TryNumber(out double numeric);
+            bool validGroup = RepeatedGeometry?.Accept(code, validNumber ? numeric : double.NaN, subclass) != false;
+            if (!validNumber || !validGroup || IsInvalidGeometryValue(code, numeric))
+                InvalidGroup ??= code;
+        }
     }
 
     private bool IsInvalidGeometryValue(int code, double value) => (Type, code) switch
