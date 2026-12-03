@@ -37,9 +37,11 @@ Cancellation is checked while waiting for the reader, during copying and DXF
 inspection, between extraction steps, and after ACadSharp returns. The pinned
 readers are synchronous. A running parser operation has no reliable
 interruption mechanism. DWG decompresses sections internally before the
-materialization limits apply. Validate peak memory and runtime on representative
-large and malformed files, and establish acceptable cancellation behavior,
-before exposing the product import to drawing files.
+materialization limits apply. The measured runtime and peak memory are listed
+under the version qualification. Peak memory is a multiple of the source size,
+so the 64 MiB source limit does not bound it. Establish acceptable cancellation
+behavior and validate large malformed files before exposing the product import
+to drawing files.
 
 ## Raw geometry and field provenance
 
@@ -75,7 +77,8 @@ ownership and sequence evidence, and fields that the pinned reader drops,
 conflates, or assigns incorrectly. ASCII pairs, legacy escaped byte codes,
 and modern 16-bit binary codes use separate lexical handling. Scoped fields
 include header units, DXF spline field presence, the common DIMENSION
-measurement, and the two SPATIAL_FILTER matrices. The inspector correlates
+measurement, the two SPATIAL_FILTER matrices, and the pre-R13 INSERT array
+and linear DIMENSION groups that the reader drops. The inspector correlates
 records only with evidence from their type, owner, sequence, and unique
 handles. Unresolved order or ownership is reported. Source-only graphics are
 retained as placeholders rather than silently removed.
@@ -106,7 +109,10 @@ without opening files or network resources.
 The DWG reader provides `$INSUNITS` from R2000 onwards. The stored DWG
 DIMENSION measurement is consumed internally and discarded by ACadSharp. The
 raw adapter records that limitation and leaves the later explicit scale and
-reference-measurement paths available. Fit-only SPLINE reconstruction can use
+reference-measurement paths available. The DWG reader replaces a nonpositive
+ELLIPSE ratio by 1e-12 and clamps a ratio above 1 to 1. Only the former is
+recognizable and is reported like the equivalent CIRCLE radius replacement.
+Fit-only SPLINE reconstruction can use
 the retained source fit points, degree, available flags, parameterization,
 tolerances, tangents and coordinate context. Missing evidence remains missing.
 Reconstruction accuracy against the source CAD curve is a separate validation
@@ -141,17 +147,59 @@ diagnostic together with the user selection, regardless of `Partial` alone.
 
 ## Dependency and verification
 
-The adapter pins [ACadSharp 3.8.35](https://www.nuget.org/packages/ACadSharp/3.8.35),
-commit [90c6f871](https://github.com/DomCR/ACadSharp/tree/90c6f871ff6f37a66170316ebd7a736c1b1ca828).
-The package SHA-256 is
-`020013744e7415e6d7e244d1b2376be25614b83c2596a0ec3a9056237db759d4`. Its
+The adapter pins [ACadSharp 3.8.60](https://www.nuget.org/packages/ACadSharp/3.8.60),
+commit [3a6bc591](https://github.com/DomCR/ACadSharp/tree/3a6bc59164f23529a4367a204c22710e821ea4df).
+That commit adds only the publish workflow to the source of tag `v3.8.60`
+(`bdc91c95`). The package SHA-256 is
+`6c3b40450b0e203a83ef619e40d9c6378128ca49009abafb344a69663ee15ed1`. Its
 `net10.0` asset is managed with no transitive NuGet package or native runtime
 assets. It embeds CSMath and CSUtilities from the pinned CSUtilities
-submodule. See the [ACadSharp MIT notice](https://github.com/DomCR/ACadSharp/blob/90c6f871ff6f37a66170316ebd7a736c1b1ca828/LICENSE)
-and the [embedded-code MIT notice](https://github.com/DomCR/CSUtilities/blob/a6505ab24bb45eac91e912179b2049136b7e88af/LICENSE).
+submodule at `07a173b3`, which added only `ObservableList<T>` since 3.8.35.
+See the [ACadSharp MIT notice](https://github.com/DomCR/ACadSharp/blob/3a6bc59164f23529a4367a204c22710e821ea4df/LICENSE)
+and the [embedded-code MIT notice](https://github.com/DomCR/CSUtilities/blob/07a173b3f40aeb4164cf86e81976ada7f49e5a9b/LICENSE).
+Both license texts are byte-identical to those of 3.8.35.
 Desktop third-party notices follow its shipped runtime dependency graph.
 Package inclusion and notices must be verified when the reader is first
 bundled for Windows/MSIX and macOS.
+
+### Qualification of ACadSharp 3.8.60
+
+The update from 3.8.35 was qualified with the unchanged DEV-79 oracles and
+the product adapter on identical inputs: seven public DEV-79 files, the
+product fixtures, eleven local CAD files, 23 synthetic DXF probes written by a
+separate stdlib script (AC1009 to AC1032, including MINSERT, every dimension
+kind, HATCH edge kinds, invalid ELLIPSE ratios and zero scales) and DWG
+probes written by 3.8.60. The raw-model dump walks every public property of
+every runtime type. Mutating one source value per geometry kind, including each
+HATCH edge kind, changed the dump in every case.
+
+| Aspect | Result |
+| --- | --- |
+| DEV-79 audit | All 573 check rows and their measured errors are identical. The recorded status matrix reproduces on both versions with 360 passes and 213 genuine failures. The defects of `Explode`, `ApplyTransform`, `GetTransform` and `PointOnSpline` persist and stay unused. |
+| Raw model | Entities, fields, provenance, order, references and IDs are identical for all inputs except the items below. Pre-R13 reader-assigned handles are numbered one lower. |
+| Fixed in the library | DWG `MEASUREMENT` is read for zero-filled template sections (an AC1032 file changes from 256 to 1). The spurious DWG TableStyle warning and the DXF VisualStyle dictionary warnings are gone, so five R2000 DXF files change from `Partial` to `Complete`. The reader no longer throws for a DXF ellipse ratio a rounding error above 1. The DXF inspector still reports any ratio above 1 as invalid. |
+| Regressed, now guarded | A pre-R13 DXF INSERT loses every array group after the first count above one, and a pre-R13 linear DIMENSION loses its extension points. Both were silent. The DXF inspector now supplies these groups and reports repeated ones. A DWG ELLIPSE ratio of 1e-12 is reported as a replacement. |
+| Reader limits | A DWG ELLIPSE ratio above 1 is clamped to 1 and cannot be told from a stored 1. A DWG INSERT with zero scale is retained instead of rejected. Orphan SPLINE components still throw in the reader. The R12 mesh groups 71 to 74 stay unexposed. |
+| Guards kept | Orphan SPLINE stack-frame match (unchanged method), range exceptions of CIRCLE, ELLIPSE and INSERT as input failures (only CIRCLE still triggers them, the others stay as harmless), DXF checks for INSERT scale and ELLIPSE ratio. |
+
+Reader runtime and memory were measured in separate cold processes on
+Windows x64 with .NET 10.0.15, seven alternating repetitions for the
+files below 8 MB and five for the others. The serialization used for the
+comparison is excluded.
+
+| Input | Read time 3.8.35 / 3.8.60 | Peak working set increase 3.8.35 / 3.8.60 |
+| --- | --- | --- |
+| 20 files from 17 KB to 346 KB | 130 to 183 ms, differing by at most 3 %. JIT start dominates; warm reads take 1 to 19 ms. | 17 to 39 MB. Only the R12 file with long polylines differs (39 / 35 MB). |
+| Synthetic ASCII DXF, 4.3 MB, about 23,000 entities | 377 / 356 ms | 170 / 149 MB |
+| Synthetic ASCII DXF, 21 MB, about 104,000 entities | 1.31 / 1.19 s | 551 / 455 MB |
+
+The spread between repetitions has a median of 3 % of the median time; one
+160 ms input reached 19 %. The absolute peak working set of any run was 573 MiB
+for 3.8.35 and 482 MiB for 3.8.60, so both stayed below the 768 MiB and 90 s
+limits of the DEV-79 worker monitor, which remains the guard for large inputs.
+The 21 MB input needs about 26 (3.8.35) or 21 (3.8.60) times its size as peak
+working set increase. The DEV-79 audit analysis itself is too slow for inputs of
+this size and hit the 90 s limit on both versions.
 
 The existing Product test module exercises the product adapter offline. See
 the [DEV-79 investigation](../validation/investigations/cad-readers/README.md)
