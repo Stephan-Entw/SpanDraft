@@ -79,8 +79,9 @@ conflates, or assigns incorrectly. ASCII pairs, legacy escaped byte codes,
 and modern 16-bit binary codes use separate lexical handling. Scoped fields
 include header units, DXF spline field presence, the common DIMENSION
 measurement, the two SPATIAL_FILTER matrices, the [ARC geometry](#dxf-arc-geometry),
-the [subclass markers](#dxf-subclass-markers), and the pre-R13 INSERT array and
-linear DIMENSION groups that the reader drops.
+the [subclass markers](#dxf-subclass-markers), the
+[pre-R13 INSERT groups and elevation](#pre-r13-dxf-insert-and-elevation), and
+the pre-R13 linear DIMENSION groups that the reader drops.
 The inspector correlates
 records only with evidence from their type, owner, sequence, and unique
 handles. Unresolved order or ownership is reported. Source-only graphics are
@@ -133,6 +134,25 @@ refuses its references. No value is reconstructed or compared with the reader.
 
 Pre-R13 drawings need no markers. A drawing without `$ACADVER` is treated like
 them, because the reader reads it that way.
+
+### Pre-R13 DXF INSERT and elevation
+
+For a pre-R13 INSERT without subclass markers, the array groups 70, 71, 44 and
+45 and the normal groups 210, 220 and 230 come from the source record. An
+entirely absent normal is (0, 0, 1). A partial normal and a repeated or
+unreadable group leave the entity incomplete without geometry, with an
+`InvalidField` diagnostic that names the group.
+
+Group 38 is the entity elevation of drawings before R11. The reader applies it
+to LWPOLYLINE only. In a drawing before `AC1009`, or without `$ACADVER`, a
+single nonzero value of a LINE, CIRCLE, ARC or INSERT that stores no group 30 or
+31 becomes the Z coordinate of both LINE end points, the centre or the insertion
+point, in the frame of those points. Every other record of a pre-R13 drawing
+with a nonzero or repeated group 38 is incomplete without geometry, with an
+`InvalidField` diagnostic for `DXF group 38`. This includes all `AC1009` records,
+a stored Z coordinate next to the elevation, and a POLYLINE whose header or
+vertex carries the group. A BLOCK record with such a group has no usable base
+point. LWPOLYLINE keeps the elevation of the reader.
 
 ### Other source checks
 
@@ -356,15 +376,22 @@ correctly. 3.8.60 refuses none of them and only notes unhandled group codes.
   [marker rule](#dxf-subclass-markers) refuses them.
 
 AC1009 probes of LINE, CIRCLE, 2D POLYLINE, BLOCK and a single INSERT without
-markers were correct.
+markers were correct. A pre-R13 INSERT with an array count above one also loses
+a normal that follows the array groups; the inspector
+[supplies it](#pre-r13-dxf-insert-and-elevation). The reader ignores group 38
+except on LWPOLYLINE, which the same rules cover.
 
-**Open:** a conformant pre-R13 INSERT with an array count above one also loses
-its normal (groups 210, 220 and 230 follow the array groups). 3.8.35 reads it.
-The entity stays `Extracted` with the normal (0, 0, 1), so a tilted pre-R13
-array is placed wrongly. A pre-R11 elevation in group 38 is not applied to LINE
-or ARC; for LINE, 3.8.35 behaves the same. The reader throws on R13+ POLYLINE
-vertices without their type marker and on a repeated POLYLINE type marker; that
-exception leaves the read call.
+**Open:** these records stay `Extracted` with wrong values.
+
+- A pre-R13 INSERT whose array count above one precedes the insertion point,
+  scale or rotation loses those groups. The order differs from the one of the
+  DXF reference.
+- A pre-R13 INSERT that carries the subclass markers `AcDbEntity` or
+  `AcDbBlockReference`, which that format does not define, loses its row count,
+  spacing and normal when it is an array.
+
+The reader also throws on R13+ POLYLINE vertices without their type marker and
+on a repeated POLYLINE type marker; that exception leaves the read call.
 
 Reader runtime and memory were measured in separate cold processes on
 Windows x64 with .NET 10.0.15, in alternating order with seven repetitions per
