@@ -18,6 +18,8 @@ internal sealed class SplineDefinition
 
     internal static SplineDefinition Create(RawSpline raw, Action? checkpoint = null)
     {
+        if (raw.ControlPoints.IsDefault || raw.Knots.IsDefault)
+            throw Invalid("The spline control or knot vector is unavailable.");
         int degree = raw.Degree, count = raw.ControlPoints.Length;
         if (degree is < 1 or > 11)
             throw new CurveRefusal(CadCurveIssue.UnsupportedSpline, "The spline degree must be between 1 and 11.");
@@ -55,7 +57,7 @@ internal sealed class SplineDefinition
             throw Invalid("The spline weights are unavailable.");
         if (!raw.Weights.HasValue)
             return new(raw, 0);
-        if (raw.Weights.Value.Length != count)
+        if (raw.Weights.Value.IsDefault || raw.Weights.Value.Length != count)
             throw Invalid("The spline weight count must match the control count.");
 
         double maximum = 0;

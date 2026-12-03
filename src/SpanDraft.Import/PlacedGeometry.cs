@@ -162,9 +162,9 @@ public sealed class PlacedConic : PlacedCurve
     public PlacedVector V => Shape.V.Vector;
     public double StartParameter => Shape.StartParameter;
     /// <summary>The signed parameter sweep in source order.</summary>
-    public double Sweep => Shape.Sweep;
+    public double Sweep => Shape.SweepBounds.Value;
     public bool IsClosed => Shape.IsClosed;
-    /// <summary>The source endpoints. A full circle has none and therefore no seam.</summary>
+    /// <summary>The source endpoints. A closed conic has none.</summary>
     public PlacedPoint? Start => Shape.Start?.Point;
     public PlacedPoint? End => Shape.End?.Point;
     /// <summary>Set only where the placed in-plane basis is circular within the placement roundoff.</summary>

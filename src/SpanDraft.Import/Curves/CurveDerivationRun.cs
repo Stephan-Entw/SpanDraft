@@ -155,7 +155,7 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
     private CadCurveApproximation Conic(PlacedConic curve)
     {
         var shape = curve.Shape;
-        var sweep = new Bounded(shape.Sweep, shape.SweepError);
+        var sweep = shape.SweepBounds;
         Dyadic widthBound = UpperAbsolute(sweep);
         Dyadic acceleration = (LengthBound(shape.U) + LengthBound(shape.V)) * widthBound * widthBound;
 
@@ -171,9 +171,7 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
             if (Math.Abs(angle.Value) > Trigonometry.MaximumAngle)
             {
                 // A wrapped Stage-4 interval may extend beyond the supported evaluation range by one turn.
-                double turnError = 4 * Bounded.Add(Math.Abs(Trigonometry.QuarterTurnMiddle),
-                    Bounded.Add(Math.Abs(Trigonometry.QuarterTurnLow), Trigonometry.QuarterTurnError));
-                angle -= new Bounded(Math.CopySign(Math.Tau, angle.Value), turnError);
+                angle -= angle.Value > 0 ? Trigonometry.FullTurn : -Trigonometry.FullTurn;
             }
 
             var (sin, cos) = Trigonometry.SinCos(angle.Value);
@@ -207,7 +205,10 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
     private CadCurveApproximation Spline(PlacedEntity entity, RawSpline raw)
     {
         if (raw.ControlPoints.IsDefaultOrEmpty && !raw.FitPoints.IsDefaultOrEmpty)
-            throw new CurveRefusal(CadCurveIssue.FitOnlyUnqualified, "Fit-only spline reconstruction has not been qualified.");
+        {
+            FitSpline.Validate(raw, Checkpoint);
+            throw new CurveRefusal(CadCurveIssue.FitOnlyUnqualified, "The fit-only form awaits independent real-DWG geometry validation.");
+        }
 
         var spline = SplineDefinition.Create(raw, Checkpoint);
         var first = spline.SourceEndpoint(atEnd: false);
