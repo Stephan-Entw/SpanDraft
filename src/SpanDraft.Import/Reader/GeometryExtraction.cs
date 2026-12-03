@@ -43,10 +43,10 @@ internal sealed partial class CadExtraction
     // a bound DXF record. The caller has refused unusable groups and, from R13 on, wrong subclass markers.
     private static RawArc SourceArc(DxfRecord source)
     {
-        double Number(int code, double absent = 0) => source.TrySourceNumber(code, out double value) ? value : absent;
-        RawAngle Degrees(int code) => new(Number(code) * (Math.PI / 180));
-        return new(new(Number(10), Number(20), Number(30)), Number(40), Degrees(50), Degrees(51),
-            new(Number(210), Number(220), Number(230, 1)), Number(39));
+        RawAngle Degrees(int code) => new(source.SourceNumber(code) * (Math.PI / 180));
+        return new(new(source.SourceNumber(10), source.SourceNumber(20), source.SourceNumber(30)), source.SourceNumber(40),
+            Degrees(50), Degrees(51),
+            new(source.SourceNumber(210), source.SourceNumber(220), source.SourceNumber(230, 1)), source.SourceNumber(39));
     }
 
     private static int? RepeatedGeometryIssue(Entity entity, DxfRecord? source)
@@ -226,26 +226,13 @@ internal sealed partial class CadExtraction
         if (source is not null && source.Children.Count != attributes.Count)
             Report(CadDiagnosticCode.SourceInventoryMismatch, CadImpact.OptionalInformation, scope with { Field = "Attributes" },
                 "The INSERT attribute inventory differs from the source.", origin);
-        // A pre-R13 DXF has no subclass markers. ACadSharp 3.8.60 then drops every array group and the extrusion
-        // direction that follow the first count above one, so the source groups are authoritative for these files.
-        int rows = insert.RowCount, columns = insert.ColumnCount;
-        double rowSpacing = insert.RowSpacing, columnSpacing = insert.ColumnSpacing;
-        var normal = Vec(insert.Normal);
-        if (source is not null)
-        {
-            if (source.TrySourceNumber(71, out double rowCount)) rows = (int)rowCount;
-            if (source.TrySourceNumber(70, out double columnCount)) columns = (int)columnCount;
-            if (source.TrySourceNumber(45, out double rowStep)) rowSpacing = rowStep;
-            if (source.TrySourceNumber(44, out double columnStep)) columnSpacing = columnStep;
-            // The caller has refused a partial direction.
-            if (source.TrySourceNumber(210, out double x) && source.TrySourceNumber(220, out double y) &&
-                source.TrySourceNumber(230, out double z))
-                normal = new(x, y, z);
-        }
-        return new(reference, Pt(insert.InsertPoint), new(insert.Rotation), new(insert.XScale, insert.YScale, insert.ZScale),
-            normal, rows, columns, rowSpacing, columnSpacing,
-            Collect(attributes, attribute => index[attribute].Id, sizeof(int)),
+        var decoded = new RawInsert(reference, Pt(insert.InsertPoint), new(insert.Rotation),
+            new(insert.XScale, insert.YScale, insert.ZScale), Vec(insert.Normal), insert.RowCount, insert.ColumnCount,
+            insert.RowSpacing, insert.ColumnSpacing, Collect(attributes, attribute => index[attribute].Id, sizeof(int)),
             Clipping(insert, source, scope, origin));
+        // ACadSharp 3.8.60 keeps or drops the placement groups of a pre-R13 DXF INSERT depending on their order, so a
+        // bound record places it alone. The caller has refused unusable records.
+        return source is not null && PlacedFromSource(source) ? source.PlaceInsert(decoded) : decoded;
     }
 
     private RawField<RawClip> Clipping(Insert insert, DxfRecord? source, CadDiagnosticScope scope, RawOrigin origin)

@@ -405,6 +405,7 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
     public DxfRepeatedGeometry? RepeatedGeometry { get; } = type is "LWPOLYLINE" or "SPLINE" ? new(type == "LWPOLYLINE") : null;
     private readonly DxfSubclassMarkers? markers = DxfSubclassMarkers.For(type);
     public bool HasSubclassMarkers => markers?.Satisfied != false;
+    public bool HasSubclassGroup => subclass is not null;
     private List<DxfRecord>? children;
     private HashSet<int>? fields;
     private List<double>? clipMatrixGroups;
@@ -421,17 +422,50 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
         return sourceNumbers?.TryGetValue(code, out value) == true;
     }
 
+    public double SourceNumber(int code, double absent = 0) => TrySourceNumber(code, out double value) ? value : absent;
+
+    // The placement of a pre-R13 INSERT, which that format writes without subclass markers. Repeated and unreadable
+    // groups and zero scales are invalid already; this adds the missing and out-of-range ones.
+    public int? InsertPlacementIssue
+    {
+        get
+        {
+            // A normal has a format default only as a whole.
+            bool normal = TrySourceNumber(210, out _) || TrySourceNumber(220, out _) || TrySourceNumber(230, out _);
+            ReadOnlySpan<int> required = normal ? [10, 20, 210, 220, 230] : [10, 20];
+            foreach (int group in required)
+                if (!TrySourceNumber(group, out _))
+                    return group;
+            foreach (int group in (ReadOnlySpan<int>)[70, 71])
+                if (SourceNumber(group, 1) is < 1 or > short.MaxValue)
+                    return group;
+            return null;
+        }
+    }
+
+    // Replaces every placement value of a decoded INSERT. Only absent optional groups take their format default.
+    public RawInsert PlaceInsert(RawInsert decoded) => decoded with
+    {
+        InsertionPoint = new(SourceNumber(10), SourceNumber(20), SourceNumber(30)),
+        Scale = new(SourceNumber(41, 1), SourceNumber(42, 1), SourceNumber(43, 1)),
+        Rotation = new(SourceNumber(50) * (Math.PI / 180)),
+        Normal = new(SourceNumber(210), SourceNumber(220), SourceNumber(230, 1)),
+        Columns = (int)SourceNumber(70, 1),
+        Rows = (int)SourceNumber(71, 1),
+        ColumnSpacing = SourceNumber(44),
+        RowSpacing = SourceNumber(45),
+    };
+
     public int? MissingRequiredGroup
     {
         get
         {
-            // A normal has a format default only as a whole. An INSERT records it only without subclass markers.
-            bool normal = HasGroup(210) || HasGroup(220) || HasGroup(230);
             ReadOnlySpan<int> required = Type switch
             {
                 "LINE" => [10, 20, 11, 21],
-                "ARC" => normal ? [10, 20, 40, 50, 51, 210, 220, 230] : [10, 20, 40, 50, 51],
-                "INSERT" => normal ? [210, 220, 230] : [],
+                // The normal has a format default only as a whole.
+                "ARC" => HasGroup(210) || HasGroup(220) || HasGroup(230)
+                    ? [10, 20, 40, 50, 51, 210, 220, 230] : [10, 20, 40, 50, 51],
                 "CIRCLE" => [10, 20, 40],
                 "ELLIPSE" => [10, 20, 11, 21, 40, 41, 42],
                 _ => [],
@@ -488,7 +522,6 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
                 code is 12 or 22 or 32 or 13 or 23 or 33 or 41 or 42 or 43 or 44 or 210 or 220 or 230 ||
             Type is "LINE" or "ARC" or "CIRCLE" or "ELLIPSE" && code is 10 or 20 or 11 or 21 or 40 or 41 or 42 or 50 or 51 ||
             Type == "ARC" && code is 210 or 220 or 230 ||
-            Type == "INSERT" && subclass is null && code is 210 or 220 or 230 ||
             Type is "LINE" or "ARC" or "CIRCLE" or "INSERT" && code is 30 or 31)
             (fields ??= []).Add(code);
 
@@ -547,7 +580,7 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
 
     private bool IsLegacyField(int code) => Type switch
     {
-        "INSERT" => code is 70 or 71 or 44 or 45 or 210 or 220 or 230,
+        "INSERT" => code is 10 or 20 or 30 or 41 or 42 or 43 or 44 or 45 or 50 or 70 or 71 or 210 or 220 or 230,
         "DIMENSION" => code is 13 or 23 or 33 or 14 or 24 or 34,
         _ => false,
     };
