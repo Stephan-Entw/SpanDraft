@@ -76,19 +76,18 @@ internal static class Planarity
                 imprecise = Worse(imprecise, residual, allowance, imprecise?.Allowance);
         }
 
-        // The exact normal can exceed the binary64 range; an exact power of two brings it back.
-        int normalScale = -normal.Magnitude.Order;
-        double nx = normal.X.ToDouble(normalScale), ny = normal.Y.ToDouble(normalScale), nz = normal.Z.ToDouble(normalScale);
         if (outside is { } offender)
             return Failure(CadPlaneStatus.NotCoplanar, Evidence(offender));
         if (imprecise is { } vague)
             return Failure(CadPlaneStatus.InsufficientPrecision, Evidence(vague));
 
         // The largest component is positive, with ties resolved in the order z, y, x.
-        double pivot = Math.Abs(nz) >= Math.Abs(ny) && Math.Abs(nz) >= Math.Abs(nx) ? nz
-            : Math.Abs(ny) >= Math.Abs(nx) ? ny : nx;
-        double sign = pivot < 0 ? -1 : 1;
-        if (ObjectBasis.FromNormal(new(sign * nx + 0, sign * ny + 0, sign * nz + 0)) is not { } basis)
+        var magnitude = normal.Abs();
+        var pivot = !magnitude.X.Exceeds(magnitude.Z) && !magnitude.Y.Exceeds(magnitude.Z) ? normal.Z
+            : !magnitude.X.Exceeds(magnitude.Y) ? normal.Y : normal.X;
+        if (pivot.Sign < 0)
+            normal = new(-normal.X, -normal.Y, -normal.Z);
+        if (ObjectBasis.FromNormal(normal, normalBound) is not { } basis)
             return Failure(CadPlaneStatus.InsufficientPrecision);
         return Express(curves, origin, basis);
 

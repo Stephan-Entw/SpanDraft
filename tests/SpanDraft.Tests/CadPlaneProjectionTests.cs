@@ -153,6 +153,40 @@ public sealed class CadPlaneProjectionTests
     }
 
     [Fact]
+    public void TheExactPlaneNormalDeterminesTheFrameBeforeConversion()
+    {
+        var curves = LinesNearTheAxisThreshold();
+
+        var forward = CadPlaneProjection.Project(curves);
+        var backward = CadPlaneProjection.Project(curves.Reverse().ToArray());
+
+        Assert.Equal(CadPlaneStatus.Projected, forward.Status);
+        Assert.Equal(CadPlaneStatus.Projected, backward.Status);
+        var frame = Assert.IsType<CadPlaneFrame>(forward.Frame);
+        Assert.True(frame.XAxis.X > 0.99);
+        Assert.Equal(0, frame.XAxis.Y);
+        Assert.Equal(frame, backward.Frame);
+    }
+
+    [Fact]
+    public void AnEstablishedPlaneWithAnUncertainAxisChoiceHasInsufficientPrecision()
+    {
+        var curves = LinesNearTheAxisThreshold();
+        var line = Assert.IsType<PlacedLine>(curves[0]);
+        var end = line.EndBounds;
+        // One ULP in the endpoint crosses the axis threshold while the two lines still span a plane.
+        double error = Math.BitIncrement(Math.Abs(end.Z.Value)) - Math.Abs(end.Z.Value);
+        var uncertain = new PlacedLine(line.Entity, line.Id, false, line.StartBounds,
+            end with { Z = end.Z.Widen(error) });
+
+        var result = CadPlaneProjection.Project([uncertain, curves[1]]);
+
+        Assert.Equal(CadPlaneStatus.InsufficientPrecision, result.Status);
+        Assert.Null(result.Frame);
+        Assert.Empty(result.Curves);
+    }
+
+    [Fact]
     public void AFlatBulgeInATiltedPlaneStaysProvable()
     {
         var polyline = new RawPolyline(RawPolylineKind.Lightweight, RawFrame.Object, 1, RawField<double>.Stored(3.5),
@@ -219,14 +253,23 @@ public sealed class CadPlaneProjectionTests
         return source;
     }
 
-    private static CadPlaneProjectionResult Project(params RawGeometry[] geometry)
+    private static CadPlaneProjectionResult Project(params RawGeometry[] geometry) =>
+        CadPlaneProjection.Project(Place(geometry));
+
+    private static IReadOnlyList<PlacedCurve> LinesNearTheAxisThreshold() =>
+        // The exact cross product scales (1/64, 0, 0.9998779222360098) by 1.5.
+        // Rounding its Z component down would put the normal on the far side of the threshold.
+        Place(new RawLine(default, new(0.9998779222360098, 0, -1.0 / 64), Up, 0),
+            new RawLine(default, new(0, 1.5, 0), Up, 0));
+
+    private static IReadOnlyList<PlacedCurve> Place(params RawGeometry[] geometry)
     {
         var source = new Source();
         foreach (var item in geometry)
             source.Add(source.Model, item);
         var placement = CadPlacement.Place(source.Build(), TestContext.Current.CancellationToken);
         Assert.Equal(CadPlacementStatus.Complete, placement.Status);
-        return CadPlaneProjection.Project(placement.Curves);
+        return placement.Curves;
     }
 
     private static double Length(PlanarLine line) =>

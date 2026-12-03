@@ -293,8 +293,10 @@ apply it. Their curves are in `Curves`, so a consumer must evaluate
 
 ### Curves
 
-Object coordinates follow the DXF Arbitrary Axis Algorithm with its 1/64
-threshold. A conic is `P(t) = Center + U cos t + V sin t` from a start
+Object coordinates follow the DXF Arbitrary Axis Algorithm with its strict
+1/64 threshold. The axis choice is proved with exact arithmetic on the
+unnormalized components and their error bounds. A conic is
+`P(t) = Center + U cos t + V sin t` from a start
 parameter over a signed sweep in source order. `U` and `V` need not be
 orthogonal or equally long. `CircleRadius` is set only where the placed basis is
 circular within the placement roundoff.

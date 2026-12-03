@@ -38,6 +38,18 @@ public sealed class CadPlacementCurveTests
     }
 
     [Fact]
+    public void AnArcNearTheAxisThresholdUsesTheExactSourceNormal()
+    {
+        const double nx = 1.0 / 64;
+        const double nz = 0.9998779222360098;
+        var arc = Conic(Single(new RawArc(new(2, 0, 0), 1, new(0), new(QuarterTurn), new(nx, 0, nz), 0)));
+        double length = Math.Sqrt(nx * nx + nz * nz);
+
+        AssertPoint(2 * nz / length, 0, -2 * nx / length, arc.Center);
+        AssertPoint(3 * nz / length, 0, -3 * nx / length, arc.Start!.Value);
+    }
+
+    [Fact]
     public void AnArcKeepsItsSourceStartAngleAndCounterClockwiseSweep()
     {
         var arc = Conic(Single(new RawArc(new(1, 1, 0), 2, new(QuarterTurn), new(0), Up, 0)));
