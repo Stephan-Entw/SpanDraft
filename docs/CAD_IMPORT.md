@@ -79,7 +79,8 @@ conflates, or assigns incorrectly. ASCII pairs, legacy escaped byte codes,
 and modern 16-bit binary codes use separate lexical handling. Scoped fields
 include header units, DXF spline field presence, the common DIMENSION
 measurement, the two SPATIAL_FILTER matrices, the [ARC geometry](#dxf-arc-geometry),
-and the pre-R13 INSERT array and linear DIMENSION groups that the reader drops.
+the [subclass markers](#dxf-subclass-markers), and the pre-R13 INSERT array and
+linear DIMENSION groups that the reader drops.
 The inspector correlates
 records only with evidence from their type, owner, sequence, and unique
 handles. Unresolved order or ownership is reported. Source-only graphics are
@@ -101,7 +102,37 @@ group 10, 20, 40, 50 or 51 and a partial normal leave the entity incomplete
 without geometry. An `InvalidField` diagnostic names the group. The values of
 the reader are not compared with the source. Record binding is unchanged: an
 ARC without a unique source record stays incomplete with the unverified values
-of the reader. DWG arcs come from the reader.
+of the reader. DWG arcs come from the reader. From R13 on, the record also needs
+its [subclass markers](#dxf-subclass-markers).
+
+### DXF subclass markers
+
+From R13 on, the reader assigns the groups of a record by its subclass markers.
+A drawing whose `$ACADVER` is `AC1012` or later, or declared more than once,
+needs these markers:
+
+| Record | Type marker |
+| --- | --- |
+| LINE | `AcDbLine` |
+| CIRCLE | `AcDbCircle` |
+| ARC | `AcDbCircle`, then `AcDbArc` |
+| ELLIPSE | `AcDbEllipse` |
+| LWPOLYLINE | `AcDbPolyline` |
+| INSERT | `AcDbBlockReference` or `AcDbMInsertBlock` |
+| POLYLINE | `AcDb2dPolyline`, `AcDb3dPolyline`, `AcDbPolygonMesh` or `AcDbPolyFaceMesh` |
+| VERTEX | `AcDb2dVertex`, `AcDb3dPolylineVertex`, `AcDbPolygonMeshVertex`, `AcDbPolyFaceMeshVertex` or `AcDbFaceRecord` |
+| BLOCK | `AcDbBlockBegin` |
+
+Each type marker occurs once and precedes the geometry groups it covers.
+`AcDbEntity`, and `AcDbVertex` of a VERTEX, may precede it once; the reader does
+not need them. A missing, repeated, foreign or late marker leaves the entity
+incomplete without geometry, with an `InvalidField` diagnostic for
+`DXF subclass markers`. A violating VERTEX does the same to its POLYLINE. A
+violating BLOCK record leaves the block base point unavailable, so placement
+refuses its references. No value is reconstructed or compared with the reader.
+
+Pre-R13 drawings need no markers. A drawing without `$ACADVER` is treated like
+them, because the reader reads it that way.
 
 ### Other source checks
 
@@ -310,21 +341,30 @@ either case.
 
 #### Correction: DXF records without subclass markers
 
-This qualification was incomplete. 3.8.60 reads an ARC of an AC1009 drawing
-with centre (0, 0, 0), thickness 0 and normal (0, 0, 1), and an ARC of a
-nonconformant R13+ drawing without subclass markers also with wrong angles. The
-entity is not refused; the reader only notes unhandled group codes. 3.8.35
-reads both correctly, so the raw model row above does not hold for such input.
-The adapter now takes [DXF ARC geometry](#dxf-arc-geometry) from the source
-record. AC1009 probes of LINE, CIRCLE, INSERT and 2D POLYLINE were correct.
+This qualification was incomplete, and the raw model row above does not hold for
+DXF records without subclass markers. 3.8.35 reads the following probes
+correctly. 3.8.60 refuses none of them and only notes unhandled group codes.
 
-**Open:** in R13+ DXF without subclass markers, 3.8.60 also drops both LINE end
-points, normal and thickness; CIRCLE centre, normal and thickness; INSERT
-insertion point, scale, rotation and normal; ELLIPSE centre, major axis and
-parameter range; and the LWPOLYLINE closed flag, elevation, normal and
-thickness. 3.8.35 reads these probes correctly. The entities stay `Extracted`.
-This nonconformant input is not guarded yet, and its geometry is not
-trustworthy.
+- A pre-R13 ARC loses centre, thickness and normal. The adapter takes
+  [ARC geometry](#dxf-arc-geometry) from the source record.
+- In R13+ drawings without subclass markers, LINE loses both end points, normal
+  and thickness; CIRCLE and ARC lose centre, normal and thickness, ARC also its
+  angles; INSERT loses insertion point, scale, rotation and normal; ELLIPSE
+  loses centre, major axis and parameter range; LWPOLYLINE loses the closed
+  flag, elevation, normal and thickness; BLOCK loses its base point. Such
+  records are not conformant. SpanDraft does not support them silently: the
+  [marker rule](#dxf-subclass-markers) refuses them.
+
+AC1009 probes of LINE, CIRCLE, 2D POLYLINE, BLOCK and a single INSERT without
+markers were correct.
+
+**Open:** a conformant pre-R13 INSERT with an array count above one also loses
+its normal (groups 210, 220 and 230 follow the array groups). 3.8.35 reads it.
+The entity stays `Extracted` with the normal (0, 0, 1), so a tilted pre-R13
+array is placed wrongly. A pre-R11 elevation in group 38 is not applied to LINE
+or ARC; for LINE, 3.8.35 behaves the same. The reader throws on R13+ POLYLINE
+vertices without their type marker and on a repeated POLYLINE type marker; that
+exception leaves the read call.
 
 Reader runtime and memory were measured in separate cold processes on
 Windows x64 with .NET 10.0.15, in alternating order with seven repetitions per
