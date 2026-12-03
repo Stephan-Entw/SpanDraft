@@ -40,7 +40,7 @@ public sealed class CadPlacementResult
     public CadPlacementStatus Status { get; }
     /// <summary>Every instantiated source entity in deterministic traversal order.</summary>
     public ImmutableArray<PlacedEntity> Entities { get; }
-    /// <summary>Verified analytic curves only.</summary>
+    /// <summary>Verified placed analytic base curves, as defined by <see cref="PlacedCurve"/>.</summary>
     public ImmutableArray<PlacedCurve> Curves { get; }
     /// <summary>Preserved placed geometry that is not a usable curve.</summary>
     public ImmutableArray<PlacedCurve> DegenerateCurves { get; }
@@ -109,6 +109,10 @@ public sealed class PlacedClip
     public AffinePlacement BlockPlacement { get; }
 }
 
+/// <summary>
+/// A placed analytic base curve. Source thickness is retained in <see cref="PlacedEntity.Source"/>.
+/// Placement leaves thickness unapplied.
+/// </summary>
 public abstract class PlacedCurve
 {
     private protected PlacedCurve(PlacedEntity entity, ImportEntityId id, bool isDegenerate)
