@@ -226,19 +226,24 @@ internal sealed partial class CadExtraction
         if (source is not null && source.Children.Count != attributes.Count)
             Report(CadDiagnosticCode.SourceInventoryMismatch, CadImpact.OptionalInformation, scope with { Field = "Attributes" },
                 "The INSERT attribute inventory differs from the source.", origin);
-        // A pre-R13 DXF has no subclass markers. ACadSharp 3.8.60 then drops every array group that follows
-        // the first count above one, so the source groups are authoritative for these files.
+        // A pre-R13 DXF has no subclass markers. ACadSharp 3.8.60 then drops every array group and the extrusion
+        // direction that follow the first count above one, so the source groups are authoritative for these files.
         int rows = insert.RowCount, columns = insert.ColumnCount;
         double rowSpacing = insert.RowSpacing, columnSpacing = insert.ColumnSpacing;
+        var normal = Vec(insert.Normal);
         if (source is not null)
         {
             if (source.TrySourceNumber(71, out double rowCount)) rows = (int)rowCount;
             if (source.TrySourceNumber(70, out double columnCount)) columns = (int)columnCount;
             if (source.TrySourceNumber(45, out double rowStep)) rowSpacing = rowStep;
             if (source.TrySourceNumber(44, out double columnStep)) columnSpacing = columnStep;
+            // The caller has refused a partial direction.
+            if (source.TrySourceNumber(210, out double x) && source.TrySourceNumber(220, out double y) &&
+                source.TrySourceNumber(230, out double z))
+                normal = new(x, y, z);
         }
         return new(reference, Pt(insert.InsertPoint), new(insert.Rotation), new(insert.XScale, insert.YScale, insert.ZScale),
-            Vec(insert.Normal), rows, columns, rowSpacing, columnSpacing,
+            normal, rows, columns, rowSpacing, columnSpacing,
             Collect(attributes, attribute => index[attribute].Id, sizeof(int)),
             Clipping(insert, source, scope, origin));
     }

@@ -324,6 +324,14 @@ internal sealed partial class CadExtraction(
         RawGeometry geometry;
         var unusableGroup = source?.InvalidGroup ?? source?.MissingRequiredGroup ?? RepeatedGeometryIssue(entity, source);
         bool unmarked = source is not null && LacksSubclassMarkers(source);
+        double? elevation = null;
+        if (source is not null && IgnoresElevation(source))
+        {
+            if (CanApplyElevation(source))
+                elevation = source.Elevation;
+            else
+                unusableGroup ??= 38;
+        }
         if (unusableGroup is not null || unmarked)
         {
             geometry = new RawUnsupported(origin.SourceType);
@@ -338,6 +346,11 @@ internal sealed partial class CadExtraction(
         else
         {
             geometry = Geometry(item, source, scope, origin);
+            if (elevation is { } depth)
+            {
+                geometry = Elevate(geometry, depth);
+                location = location is { } at ? at with { Point = at.Point with { Z = depth } } : null;
+            }
             // The centre of an ARC may come from its DXF record instead of the decoded entity.
             if (geometry is RawArc arc)
                 location = new(arc.Center, RawFrame.Object);
@@ -408,6 +421,23 @@ internal sealed partial class CadExtraction(
             "An R13 or later DXF record lacks its subclass markers or has contradicting ones. Its geometry is not usable.",
             origin);
 
+    private bool IgnoresElevation(DxfRecord source) => !dxf!.RequiresSubclassMarkers &&
+        (source.HasIgnoredElevation || source.Type == "POLYLINE" && source.Children.Any(child => child.HasIgnoredElevation));
+
+    // Group 38 exists only before R11. Other forms than a single value for absent Z coordinates are not interpreted.
+    private bool CanApplyElevation(DxfRecord source) => !dxf!.Legacy &&
+        source.Type is "LINE" or "CIRCLE" or "ARC" or "INSERT" && source.ElevationReplacesDepth;
+
+    // The points of an OCS record keep their frame; the elevation is their Z coordinate there.
+    private static RawGeometry Elevate(RawGeometry geometry, double z) => geometry switch
+    {
+        RawLine line => line with { Start = line.Start with { Z = z }, End = line.End with { Z = z } },
+        RawArc arc => arc with { Center = arc.Center with { Z = z } },
+        RawCircle circle => circle with { Center = circle.Center with { Z = z } },
+        RawInsert insert => insert with { InsertionPoint = insert.InsertionPoint with { Z = z } },
+        _ => geometry,
+    };
+
     private void RetainUnmatchedGraphics()
     {
         var named = blocks.Keys.GroupBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
@@ -466,16 +496,20 @@ internal sealed partial class CadExtraction(
             layout = null;
         }
         var origin = ReaderOrigin(block);
-        bool unmarked = false;
+        bool unmarked = false, elevated = false;
         if (blockSources.TryGetValue(block, out var begin))
         {
             origin = origin with { SourcePosition = begin.Position };
             unmarked = LacksSubclassMarkers(begin);
+            elevated = IgnoresElevation(begin);
         }
         if (unmarked)
             ReportSubclassMarkers(new(id), origin);
+        if (elevated)
+            Report(CadDiagnosticCode.InvalidField, CadImpact.GeometryUnavailable, new(id, Field: "DXF group 38"),
+                "The elevation of a DXF block is not applied to its base point. The base point is not usable.", origin);
         return new(id, budget.Text(block.Name)!, kind, origin,
-            !unmarked && block.BlockEntity is { } definition
+            !unmarked && !elevated && block.BlockEntity is { } definition
                 ? RawField<RawPoint>.Read(Pt(definition.BasePoint)) : RawField<RawPoint>.Unavailable,
             (int)block.Flags, RawField<int>.Read((int)block.Units), RawField<bool>.Read(block.IsExplodable),
             RawField<bool>.Read(block.CanScale), block.IsDynamic, block.BlockEntity?.IsUnloaded ?? false,

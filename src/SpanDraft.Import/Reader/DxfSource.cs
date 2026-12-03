@@ -425,12 +425,13 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
     {
         get
         {
+            // A normal has a format default only as a whole. An INSERT records it only without subclass markers.
+            bool normal = HasGroup(210) || HasGroup(220) || HasGroup(230);
             ReadOnlySpan<int> required = Type switch
             {
                 "LINE" => [10, 20, 11, 21],
-                // The normal has a format default only as a whole.
-                "ARC" => HasGroup(210) || HasGroup(220) || HasGroup(230)
-                    ? [10, 20, 40, 50, 51, 210, 220, 230] : [10, 20, 40, 50, 51],
+                "ARC" => normal ? [10, 20, 40, 50, 51, 210, 220, 230] : [10, 20, 40, 50, 51],
+                "INSERT" => normal ? [210, 220, 230] : [],
                 "CIRCLE" => [10, 20, 40],
                 "ELLIPSE" => [10, 20, 11, 21, 40, 41, 42],
                 _ => [],
@@ -486,7 +487,9 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
         if (Type == "SPLINE" && subclass is null or "AcDbSpline" &&
                 code is 12 or 22 or 32 or 13 or 23 or 33 or 41 or 42 or 43 or 44 or 210 or 220 or 230 ||
             Type is "LINE" or "ARC" or "CIRCLE" or "ELLIPSE" && code is 10 or 20 or 11 or 21 or 40 or 41 or 42 or 50 or 51 ||
-            Type == "ARC" && code is 210 or 220 or 230)
+            Type == "ARC" && code is 210 or 220 or 230 ||
+            Type == "INSERT" && subclass is null && code is 210 or 220 or 230 ||
+            Type is "LINE" or "ARC" or "CIRCLE" or "INSERT" && code is 30 or 31)
             (fields ??= []).Add(code);
 
         if (Type == "DIMENSION" && subclass is null or "AcDbDimension")
@@ -518,12 +521,24 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
         {
             bool validNumber = cursor.TryNumber(out double numeric);
             bool validGroup = RepeatedGeometry?.Accept(code, validNumber ? numeric : double.NaN, subclass) != false;
+            if (code == 38)
+            {
+                elevationGroups++;
+                Elevation = validNumber ? numeric : double.NaN;
+            }
             if (!validNumber || !validGroup || IsInvalidGeometryValue(code, numeric))
                 InvalidGroup ??= code;
             else if (IsSourceNumber(code) && !(sourceNumbers ??= []).TryAdd(code, numeric))
                 InvalidGroup ??= code;
         }
     }
+
+    // Group 38, the elevation of drawings before R11. ACadSharp 3.8.60 applies it to LWPOLYLINE only.
+    public double Elevation { get; private set; }
+    private int elevationGroups;
+    public bool HasIgnoredElevation => Type != "LWPOLYLINE" && (elevationGroups > 1 || Elevation != 0);
+    // A single elevation can stand for Z coordinates only where the record stores none.
+    public bool ElevationReplacesDepth => elevationGroups == 1 && !HasGroup(30) && !HasGroup(31);
 
     // A repeated kept group is ambiguous. INSERT and DIMENSION groups are kept only without subclass markers.
     private bool IsSourceNumber(int code) => Type == "ARC"
@@ -532,7 +547,7 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
 
     private bool IsLegacyField(int code) => Type switch
     {
-        "INSERT" => code is 70 or 71 or 44 or 45,
+        "INSERT" => code is 70 or 71 or 44 or 45 or 210 or 220 or 230,
         "DIMENSION" => code is 13 or 23 or 33 or 14 or 24 or 34,
         _ => false,
     };
