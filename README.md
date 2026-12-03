@@ -70,7 +70,7 @@ On macOS agent environments, follow [AGENTS.md](AGENTS.md). See
 | [Desktop](docs/DESKTOP.md) | Workspace ownership, activation and interaction |
 | [Project format](docs/PROJECT_FORMAT.md) | Files, compatibility and recovery |
 | [Libraries](docs/LIBRARIES.md) | Material and section libraries |
-| [CAD import](docs/CAD_IMPORT.md) | CAD reader, raw data, identities and diagnostics |
+| [CAD import](docs/CAD_IMPORT.md) | CAD reader, raw data, identities, diagnostics and placement |
 
 ## License
 

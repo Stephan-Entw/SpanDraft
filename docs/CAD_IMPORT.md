@@ -1,9 +1,10 @@
-# CAD import reader and raw data
+# CAD import reader, raw data and placement
 
-`SpanDraft.Import` contains the reader boundary for the UI-free import
-pipeline. It builds one fully materialized `RawCadDocument` for one import
-session. Later derivation can take the raw document and user decisions as
-inputs. The module has no SpanDraft project dependencies.
+`SpanDraft.Import` contains the UI-free stages of the import pipeline. The
+reader builds one fully materialized `RawCadDocument` for one import session.
+[Placement](#placement-and-planar-analytic-geometry) derives analytic curves
+from it. Later derivation can take these results and user decisions as inputs.
+The module has no SpanDraft project dependencies.
 
 ## Read and resource contract
 
@@ -77,11 +78,32 @@ ownership and sequence evidence, and fields that the pinned reader drops,
 conflates, or assigns incorrectly. ASCII pairs, legacy escaped byte codes,
 and modern 16-bit binary codes use separate lexical handling. Scoped fields
 include header units, DXF spline field presence, the common DIMENSION
-measurement, the two SPATIAL_FILTER matrices, and the pre-R13 INSERT array
-and linear DIMENSION groups that the reader drops. The inspector correlates
+measurement, the two SPATIAL_FILTER matrices, the [ARC geometry](#dxf-arc-geometry),
+and the pre-R13 INSERT array and linear DIMENSION groups that the reader drops.
+The inspector correlates
 records only with evidence from their type, owner, sequence, and unique
 handles. Unresolved order or ownership is reported. Source-only graphics are
 retained as placeholders rather than silently removed.
+
+### DXF ARC geometry
+
+The geometry of a DXF ARC that is tied to its source record comes from that
+record alone, in every DXF version and in the ASCII and binary forms. The
+centre is groups 10, 20 and 30, the radius group 40, the start and end angle
+groups 50 and 51 converted from degrees to radians, the thickness group 39 and
+the normal groups 210, 220 and 230. The raw location is that centre. An absent
+group 30 or 39 is 0, and an entirely absent normal is (0, 0, 1). `RawArc` holds
+plain values, so it does not distinguish these format defaults from stored
+values.
+
+A repeated, unreadable or non-finite group, a nonpositive radius, a missing
+group 10, 20, 40, 50 or 51 and a partial normal leave the entity incomplete
+without geometry. An `InvalidField` diagnostic names the group. The values of
+the reader are not compared with the source. Record binding is unchanged: an
+ARC without a unique source record stays incomplete with the unverified values
+of the reader. DWG arcs come from the reader.
+
+### Other source checks
 
 The DXF inspector checks each LWPOLYLINE vertex's X and Y groups and the
 declared count against the source sequence and decoded vertices. Historical
@@ -130,6 +152,10 @@ contract.
 
 ## Identity, roles and diagnostics
 
+An entity whose geometry has a `GeometryUnavailable` finding is never
+`Extracted`. `RawSupport` carries this itself and does not depend on the
+bounded diagnostic log.
+
 Raw entity and block IDs are document-local and assigned before any later
 selection. Ownership and the roles of drawing graphics, INSERT attributes,
 attribute definitions and dimension pictures determine where an item is
@@ -154,6 +180,91 @@ uninterpretable geometry versus graphics the reader may have omitted.
 unsafe paths with the affected reference. Reader free text is retained for
 investigation. Later stages decide relevance from the scope and impact of the
 diagnostic together with the user selection, regardless of `Partial` alone.
+
+## Placement and planar analytic geometry
+
+`CadPlacement.Place(document, token)` is a deterministic function of the raw
+document. It expands block instances, composes their affine placements and
+returns analytic curves in the coordinates of their drawing space. Raw data and
+raw diagnostics stay unchanged. Placement does not approximate, repair
+endpoints, build topology, convert units or select.
+
+| Status | Contract |
+| --- | --- |
+| `Complete` | No placement diagnostic. Entities can still be `Deferred`. |
+| `Partial` | The result is usable and its diagnostics name missing or limited geometry. |
+| `Failed` | The data budget or the depth limit was exceeded. There are no entities or curves. |
+| `Cancelled` | Cancellation was observed. There are no entities or curves. |
+
+The limits are 256 MiB of estimated retained data, 64 nested block instances
+and angles of at most 2^20 radians. The size of an INSERT array is checked
+before it is expanded.
+
+### Instances
+
+Model space and then the paper space blocks are traversed in block order. Every
+instantiated entity is retained with its `ImportEntityId`, drawing space and
+placement. Only `Extracted` entities with the `Drawing` role yield curves or
+expand. Graphics without an established owner are only reported. An INSERT
+expands for a resolved local definition with a usable base point, a rotation in
+radians, finite nonzero scales, a usable normal, positive array counts and a
+finite spacing wherever it is used. Cyclic references are refused.
+
+An array cell is the parent placement applied to
+`OCS(N) * (P + Rz(a) * (column * dx, row * dy, 0) + Rz(a) * S * (p - base))`.
+The full affine map including shear is kept. A placement that is not finite and
+provably non-singular is refused. Every declared row and column stays a separate
+instance, even where zero spacing makes instances coincide. This preserves the
+source; ezdxf yields only distinct positions.
+
+Clips are not applied. A clipped INSERT instance has one `UnresolvedClip`
+diagnostic, and its descendants carry the clip with the placements needed to
+apply it. Their curves are in `Curves`, so a consumer must evaluate
+`PlacedEntity.Clips`.
+
+### Curves
+
+Object coordinates follow the DXF Arbitrary Axis Algorithm with its 1/64
+threshold. A conic is `P(t) = Center + U cos t + V sin t` from a start
+parameter over a signed sweep in source order. `U` and `V` need not be
+orthogonal or equally long. `CircleRadius` is set only where the placed basis is
+circular within the placement roundoff.
+
+| Source | Result |
+| --- | --- |
+| LINE, 3D POLYLINE | Lines. A polyline segment ID uses the index of its start vertex. |
+| ARC | Counter-clockwise from the stored start angle, reduced with the binary64 period. An exact nonzero multiple of the period is a full turn. Equal angles, or a sweep within 8 ULP of zero or a full turn without being exact, are refused. ELLIPSE parameters follow the same rule. |
+| CIRCLE | Closed, without endpoints or a seam. |
+| ELLIPSE | `U` is the major axis and `V = ratio * |U| * unit(N x U)`. |
+| LWPOLYLINE, 2D POLYLINE | Vertices in OCS at the header elevation. A bulge is the circular arc with the signed sweep `4 atan(bulge)`; its endpoints are the placed vertices. |
+| Spline-fit and curve-fit polylines, meshes | Refused. |
+| SPLINE, DIMENSION, HATCH and other graphics | `Deferred`. |
+
+`Curves` holds verified curves only. Zero-length or indistinguishable geometry
+is reported and, where representable, kept in `DegenerateCurves`.
+
+### Numerical contract
+
+Raw values are exact inputs. Each placement operation adds a bound for its own
+rounding; exact operations add none. Sine, cosine and arctangent are evaluated
+internally with a bound. Circularity, coplanarity and non-degeneracy are decided
+with exact dyadic arithmetic against the propagated bounds. A positive claim is
+also withheld where a bound exceeds 2^-26 of the relevant scale; this limit
+never creates equality. The identity placement keeps model space values bit for
+bit, and no endpoint is snapped.
+
+### Plane projection
+
+`CadPlaneProjection.Project(curves)` proves that caller-selected curves share
+one plane and returns them in plane coordinates in the supplied order. The
+caller selects curves of one drawing space; this is not checked. The largest
+component of the frame normal is positive, the axes follow the Arbitrary Axis
+Algorithm and the origin is the lexicographically smallest witness point, so
+the frame does not depend on curve order. Otherwise the status is `Empty`,
+`DegenerateInput`, `PlaneUndetermined`, `NotCoplanar` or `InsufficientPrecision`.
+No coordinate is dropped. Tilted geometry whose raw decimals are not exactly
+coplanar after placement is refused with the deviation as evidence;
+normalization is a later stage.
 
 ## Dependency and verification
 
@@ -196,6 +307,24 @@ either case.
 | Regressed, now guarded | A pre-R13 DXF INSERT loses every array group after the first count above one, and a pre-R13 linear DIMENSION loses its extension points. Both were silent. The DXF inspector now supplies these groups and reports repeated ones. DWG ELLIPSE ratios outside (0, 1] and zero DWG INSERT scales, which 3.8.35 rejects with a reader error, pass silently; the adapter reports them as described above. The DWG evidence comes from drawings written by 3.8.60, for zero scales only in R14. |
 | Reader limits | The source value behind a replaced DWG ratio is lost, and valid ratios of exactly 1e-12 or 1 are unverified with it. Orphan SPLINE components still throw in the reader. The R12 mesh groups 71 to 74 stay unexposed. With both versions, a pre-R13 INSERT array count of 65536 is reported as an invalid DXF group, while a count of -1 leaves the call as an `OverflowException`. |
 | Guards kept | Orphan SPLINE stack-frame match (unchanged method), range exceptions of CIRCLE, ELLIPSE and INSERT as input failures (only CIRCLE still triggers them, the others stay as harmless), DXF checks for INSERT scale and ELLIPSE ratio. The reader's new tolerance for a DXF ellipse ratio a rounding error above 1 does not change product results, because the DXF inspector reports any ratio above 1 as invalid. |
+
+#### Correction: DXF records without subclass markers
+
+This qualification was incomplete. 3.8.60 reads an ARC of an AC1009 drawing
+with centre (0, 0, 0), thickness 0 and normal (0, 0, 1), and an ARC of a
+nonconformant R13+ drawing without subclass markers also with wrong angles. The
+entity is not refused; the reader only notes unhandled group codes. 3.8.35
+reads both correctly, so the raw model row above does not hold for such input.
+The adapter now takes [DXF ARC geometry](#dxf-arc-geometry) from the source
+record. AC1009 probes of LINE, CIRCLE, INSERT and 2D POLYLINE were correct.
+
+**Open:** in R13+ DXF without subclass markers, 3.8.60 also drops both LINE end
+points, normal and thickness; CIRCLE centre, normal and thickness; INSERT
+insertion point, scale, rotation and normal; ELLIPSE centre, major axis and
+parameter range; and the LWPOLYLINE closed flag, elevation, normal and
+thickness. 3.8.35 reads these probes correctly. The entities stay `Extracted`.
+This nonconformant input is not guarded yet, and its geometry is not
+trustworthy.
 
 Reader runtime and memory were measured in separate cold processes on
 Windows x64 with .NET 10.0.15, in alternating order with seven repetitions per
