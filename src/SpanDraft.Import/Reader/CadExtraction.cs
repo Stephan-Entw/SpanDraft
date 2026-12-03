@@ -220,6 +220,9 @@ internal sealed partial class CadExtraction(
                     if (!bindings.ContainsKey(attributes[i]))
                         Bind(attributes[i], insertSource.Children[i]);
         }
+        foreach (var graphic in source.Graphics)
+            if (graphic.Block is { } blockSource && !matched.Contains(graphic))
+                incompleteBlockSources.Add(blockSource);
     }
 
     private void ReconcileAttributes()
@@ -317,12 +320,12 @@ internal sealed partial class CadExtraction(
         var location = Location(entity);
         var support = RawSupport.Extracted;
         RawGeometry geometry;
-        if ((source?.InvalidGroup ?? source?.MissingRequiredGroup) is { } unusableGroup)
+        if ((source?.InvalidGroup ?? source?.MissingRequiredGroup ?? RepeatedGeometryIssue(entity, source)) is { } unusableGroup)
         {
             geometry = new RawUnsupported(origin.SourceType);
             support = RawSupport.Incomplete;
             Report(CadDiagnosticCode.InvalidField, CadImpact.GeometryUnavailable, scope with { Field = $"DXF group {unusableGroup}" },
-                "A required source value is missing or a group value is invalid.", origin);
+                "A required DXF group is missing, invalid, ambiguous, or inconsistent with the decoded count.", origin);
             location = null;
         }
         else
@@ -396,6 +399,9 @@ internal sealed partial class CadExtraction(
             blockEntities[blockId].Add((id, missing.Position));
             Report(CadDiagnosticCode.SourceInventoryMismatch, CadImpact.ContourCompletenessUncertain, new(blockId, id),
                 "A DXF graphic did not have a uniquely identifiable decoded entity.", origin);
+            if (missing.InvalidGroup is { } invalidGroup)
+                Report(CadDiagnosticCode.InvalidField, CadImpact.GeometryUnavailable, new(blockId, id, $"DXF group {invalidGroup}"),
+                    "The reader omitted a graphic with an invalid or ambiguous source group.", origin);
         }
     }
 
@@ -452,9 +458,12 @@ internal sealed partial class CadExtraction(
             (status, code, id) = (RawReferenceStatus.Ambiguous, CadDiagnosticCode.AmbiguousReference, null);
         else if (id is null)
             (status, code) = (RawReferenceStatus.Missing, CadDiagnosticCode.MissingReference);
-        else if (block is not null && ((block.Flags & (BlockTypeFlags.XRef | BlockTypeFlags.XRefOverlay | BlockTypeFlags.XRefDependent)) != 0 ||
-            !string.IsNullOrEmpty(block.BlockEntity?.XRefPath)))
+        else if (block is not null && (block.Flags & (BlockTypeFlags.XRef | BlockTypeFlags.XRefOverlay | BlockTypeFlags.XRefDependent)) != 0)
             (status, code) = (RawReferenceStatus.External, CadDiagnosticCode.ExternalReference);
+        else if (block is not null && !string.IsNullOrEmpty(block.BlockEntity?.XRefPath) &&
+            (members[block].Count == 0 || dxf is not null &&
+                (!blockSources.TryGetValue(block, out var blockSource) || incompleteBlockSources.Contains(blockSource))))
+            (status, code, id) = (RawReferenceStatus.Ambiguous, CadDiagnosticCode.AmbiguousReference, null);
         else if (insert && block is { } target && (target.IsDynamic || target.Layout is not null || pictures.Contains(target)))
             (status, code) = (RawReferenceStatus.Unsupported, CadDiagnosticCode.UnsupportedBlock);
         else
@@ -465,6 +474,7 @@ internal sealed partial class CadExtraction(
         return new(status, id, name, Handle(block?.Handle));
     }
 
+    private readonly HashSet<DxfRecord> incompleteBlockSources = [];
     private Dictionary<string, int>? blockNameCounts;
     private Dictionary<string, int> sourceBlockNameCounts => blockNameCounts ??= dxf!.Blocks.Where(item => item.Name is not null)
         .GroupBy(item => item.Name!, StringComparer.OrdinalIgnoreCase)

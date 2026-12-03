@@ -38,6 +38,41 @@ internal sealed partial class CadExtraction
             _ => new RawUnsupported(origin.SourceType),
         };
 
+    private static int? RepeatedGeometryIssue(Entity entity, DxfRecord? source)
+    {
+        if (source is null)
+            return null;
+        return entity switch
+        {
+            LwPolyline poly => source.RepeatedGeometry?.Check(poly.Vertices.Count),
+            Spline spline => source.RepeatedGeometry?.Check(spline.ControlPoints.Count, spline.Knots.Count,
+                spline.FitPoints.Count, spline.Weights.Count),
+            IPolyline when source.Type == "POLYLINE" => HistoricalVertexIssue(source),
+            _ => null,
+        };
+    }
+
+    private static int? HistoricalVertexIssue(DxfRecord source)
+    {
+        int flags = source.Flags.GetValueOrDefault();
+        foreach (var vertex in source.Children)
+        {
+            if (vertex.InvalidGroup is { } invalid)
+                return invalid;
+            // A polyface face record uses indices. Its coordinate fields are unused.
+            if ((flags & 64) != 0 && (vertex.Flags.GetValueOrDefault() & 192) == 128)
+                continue;
+            if (!vertex.HasGroup(10))
+                return 10;
+            if (!vertex.HasGroup(20))
+                return 20;
+            if (((flags & (8 | 16 | 64)) != 0 || (vertex.Flags.GetValueOrDefault() & (32 | 64)) != 0) &&
+                !vertex.HasGroup(30))
+                return 30;
+        }
+        return null;
+    }
+
     private RawPolyline Lightweight(LwPolyline poly) =>
         new(RawPolylineKind.Lightweight, RawFrame.Object, (int)poly.Flags, RawField<double>.Read(poly.Elevation),
             RawField<RawVector>.Read(Vec(poly.Normal)), RawField<double>.Read(poly.Thickness), default, default,
@@ -131,7 +166,10 @@ internal sealed partial class CadExtraction
             ? (isDwg || source?.HasGroup(41) == true
                 ? RawField<ImmutableArray<double>>.Stored(weights) : RawField<ImmutableArray<double>>.Read(weights))
             : default;
-        if (spline.Flags.HasFlag(SplineFlags.Rational) && weights.Length != spline.ControlPoints.Count)
+        if (source?.RepeatedGeometry is not null && weights.IsEmpty && spline.ControlPoints.Count != 0)
+            weightField = RawField<ImmutableArray<double>>.Default(Collect(Enumerable.Repeat(1d, spline.ControlPoints.Count),
+                value => value, sizeof(double)));
+        else if (spline.Flags.HasFlag(SplineFlags.Rational) && weights.Length != spline.ControlPoints.Count)
         {
             weightField = new(RawPresence.Unavailable, weights);
             Report(CadDiagnosticCode.FieldUnavailable, CadImpact.GeometryUnavailable, scope with { Field = "Weights" },

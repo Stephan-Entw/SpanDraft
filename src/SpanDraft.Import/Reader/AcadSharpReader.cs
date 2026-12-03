@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
@@ -52,6 +53,7 @@ internal sealed class AcadSharpReader : ICadReader
             CadDocument document;
             if (expectedFormat == CadFormat.Dxf)
             {
+                diagnostics.HasOrphanSplineComponent = dxf?.HasOrphanSplineComponent == true;
                 using var reader = new DxfReader(stream, diagnostics.ReaderNotice);
                 reader.Configuration = new() { KeepUnknownEntities = true, KeepUnknownNonGraphicalObjects = true };
                 document = reader.Read();
@@ -213,10 +215,18 @@ internal sealed class CadReadLog
 
     public void ThrowUnexpected() => unexpected?.Throw();
 
-    private static bool IsReaderDataFailure(Exception exception)
+    public bool HasOrphanSplineComponent { get; set; }
+
+    private bool IsReaderDataFailure(Exception exception)
     {
         if (exception is TargetInvocationException { InnerException: { } inner })
             exception = inner;
+
+        // The pinned DXF reader indexes the last spline point even when no X group preceded Y or Z.
+        if (HasOrphanSplineComponent && exception is ArgumentOutOfRangeException { ParamName: "index" } &&
+            new StackTrace(exception).GetFrames().Any(frame => frame.GetMethod() is { Name: "readSpline",
+                DeclaringType.FullName: "ACadSharp.IO.DXF.DxfStreamReader.DxfSectionReaderBase" }))
+            return true;
 
         return AcadSharpReader.IsInputFailure(exception) ||
             exception is ArgumentOutOfRangeException { TargetSite.DeclaringType.FullName:

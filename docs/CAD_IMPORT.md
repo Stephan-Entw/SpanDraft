@@ -80,13 +80,28 @@ records only with evidence from their type, owner, sequence, and unique
 handles. Unresolved order or ownership is reported. Source-only graphics are
 retained as placeholders rather than silently removed.
 
+The DXF inspector checks each LWPOLYLINE vertex's X and Y groups and the
+declared count against the source sequence and decoded vertices. Historical
+coordinate vertices need X and Y, plus Z for 3D and mesh coordinates. A 2D
+vertex can omit its unused Z. Polyface face records use indices in place
+of coordinates. SPLINE control and fit points need all three components.
+Declared knot, control-point and fit-point counts must agree with both
+inventories. An omitted fit-point count means zero fits. An entirely omitted
+weight series means unit weights for the existing control points. A supplied
+series must contain one weight per control point. Ambiguous point groups,
+missing mandatory coordinates and count mismatches yield incomplete graphics
+with scoped diagnostics. Adjacent decoded graphics remain available.
+
 The R12 reader can split handled and handleless vertices. A mixed sequence is
 used only when its anchored vertices can be reconciled with the complete
 handleless subsequence. Some old variants expose only part of their mesh
 data. Known producer-specific clipping inversion markers are retained when
-exposed. Unknown effective clipping remains a reference issue. XRefs and
-other external links retain their source information and never open other
-files or network resources.
+exposed. Unknown effective clipping remains a reference issue.
+XRef, overlay and external-dependency flags identify external definitions.
+A path on an unflagged block is provenance. A resolved local definition
+with contents remains local, while a path without established local contents
+leaves the target ambiguous. External links retain their source information
+without opening files or network resources.
 
 The DWG reader provides `$INSUNITS` from R2000 onwards. The stored DWG
 DIMENSION measurement is consumed internally and discarded by ACadSharp. The
