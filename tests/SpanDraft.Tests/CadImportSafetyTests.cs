@@ -29,7 +29,7 @@ public sealed class CadImportSafetyTests
     [Fact]
     public void EveryEntityWithAnUnavailableGeometryDiagnosticIsIneligibleInTheRawModel()
     {
-        var result = CadImportTestDrawing.Read(CadImportTestDrawing.Modern(PartialTangentSpline + CadImportTestDrawing.Line(0, 0, 1, 1)));
+        var result = CadImportTestDrawing.Read(CadImportTestDrawing.Modern(PartialTangentSpline + CadImportTestDrawing.ModernLine(0, 0, 1, 1)));
         var document = Assert.IsType<RawCadDocument>(result.Document);
         var unavailable = result.Diagnostics.Where(d => d.Impact == CadImpact.GeometryUnavailable && d.Scope.Entity is not null)
             .Select(d => d.Scope.Entity!.Value).ToHashSet();

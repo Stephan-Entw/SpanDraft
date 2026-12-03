@@ -6,7 +6,7 @@ using static SpanDraft.Tests.CadImportTestDrawing;
 namespace SpanDraft.Tests;
 
 // The geometry of a DXF ARC is read from its own source groups. ACadSharp 3.8.60 loses centre, thickness and
-// normal of a subclass-less ARC, and in a nonconformant R13+ file also its angles, without refusing the entity.
+// normal of a pre-R13 ARC without refusing the entity. Unmarked R13+ records are refused, see the marker tests.
 public sealed class CadImportArcTests
 {
     private static readonly (int Code, string Value)[] Stored =
@@ -20,8 +20,6 @@ public sealed class CadImportArcTests
     [Theory]
     [InlineData(Source.R12, false)]
     [InlineData(Source.R12, true)]
-    [InlineData(Source.R2000WithoutSubclasses, false)]
-    [InlineData(Source.R2000WithoutSubclasses, true)]
     [InlineData(Source.R2000, false)]
     [InlineData(Source.R2000, true)]
     public void StoredArcGeometryIsTakenFromTheSourceRecord(Source source, bool binary)
@@ -42,7 +40,6 @@ public sealed class CadImportArcTests
 
     [Theory]
     [InlineData(Source.R12)]
-    [InlineData(Source.R2000WithoutSubclasses)]
     [InlineData(Source.R2000)]
     public void AbsentOptionalArcGroupsTakeTheFormatDefaults(Source source)
     {
@@ -100,7 +97,7 @@ public sealed class CadImportArcTests
     {
         var groups = Stored.SelectMany(g => g.Code == code ? new[] { g, (g.Code, "0.25") } : [g]).ToArray();
 
-        AssertRefused(Read(source, Arc(source, groups) + Line(0, 0, 1, 1)), code);
+        AssertRefused(Read(source, Arc(source, groups) + Sentinel(source)), code);
     }
 
     [Theory]
@@ -122,7 +119,7 @@ public sealed class CadImportArcTests
         var codes = omitted.Split(' ').Select(int.Parse).ToArray();
         var groups = Stored.Where(g => !codes.Contains(g.Code)).ToArray();
 
-        AssertRefused(Read(source, Arc(source, groups) + Line(0, 0, 1, 1)), reported);
+        AssertRefused(Read(source, Arc(source, groups) + Sentinel(source)), reported);
     }
 
     [Theory]
@@ -151,6 +148,9 @@ public sealed class CadImportArcTests
             d.Impact == CadImpact.GeometryUnavailable && d.Scope.Entity == arc.Id && d.Scope.Field == $"DXF group {code}");
         Assert.Contains(document.Entities, e => e.Geometry is RawLine);
     }
+
+    // An unaffected neighbor in the form its drawing version requires.
+    private static string Sentinel(Source source) => source == Source.R12 ? Line(0, 0, 1, 1) : ModernLine(0, 0, 1, 1);
 
     private static void AssertDegrees(double degrees, RawAngle angle)
     {

@@ -20,6 +20,9 @@ internal sealed class DxfSource
     public Dictionary<ulong, string> BlockRecordNames { get; } = [];
     public Dictionary<ulong, int> HandleCounts { get; } = [];
     public bool Legacy { get; private set; }
+    // R13 and later. A drawing without a version is read like a pre-R13 one; conflicting versions waive nothing.
+    public bool RequiresSubclassMarkers => Version.Presence == RawPresence.Unavailable ||
+        Version is { HasValue: true, Value: { } version } && string.CompareOrdinal(version, "AC1012") >= 0;
     public bool HasOrphanSplineComponent { get; private set; }
     public RawField<double> LineTypeScale { get; private set; }
 
@@ -400,6 +403,8 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
     public DxfRecord? SequenceEnd { get; set; }
     public int? InvalidGroup { get; private set; }
     public DxfRepeatedGeometry? RepeatedGeometry { get; } = type is "LWPOLYLINE" or "SPLINE" ? new(type == "LWPOLYLINE") : null;
+    private readonly DxfSubclassMarkers? markers = DxfSubclassMarkers.For(type);
+    public bool HasSubclassMarkers => markers?.Satisfied != false;
     private List<DxfRecord>? children;
     private HashSet<int>? fields;
     private List<double>? clipMatrixGroups;
@@ -446,8 +451,10 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
         if (code == 100)
         {
             subclass = cursor.Text();
+            markers?.Marker(subclass);
             return;
         }
+        markers?.Group(code);
         if (code is 5 or 105 or 330 or 360)
         {
             if (!cursor.TryHandle(out ulong handle))
