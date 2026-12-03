@@ -322,8 +322,10 @@ internal sealed partial class CadExtraction(
         var location = Location(entity);
         var support = RawSupport.Extracted;
         RawGeometry geometry;
-        var unusableGroup = source?.InvalidGroup ?? source?.MissingRequiredGroup ?? RepeatedGeometryIssue(entity, source);
-        bool unmarked = source is not null && LacksSubclassMarkers(source);
+        var markerIssue = source is null ? null : SubclassMarkerIssue(source);
+        var unusableGroup = source?.InvalidGroup ?? source?.MissingRequiredGroup ??
+            (markerIssue is null && source is not null && PlacedFromSource(source) ? source.InsertPlacementIssue : null) ??
+            RepeatedGeometryIssue(entity, source);
         double? elevation = null;
         if (source is not null && IgnoresElevation(source))
         {
@@ -332,12 +334,12 @@ internal sealed partial class CadExtraction(
             else
                 unusableGroup ??= 38;
         }
-        if (unusableGroup is not null || unmarked)
+        if (unusableGroup is not null || markerIssue is not null)
         {
             geometry = new RawUnsupported(origin.SourceType);
             support = RawSupport.Incomplete;
-            if (unmarked)
-                ReportSubclassMarkers(scope, origin);
+            if (markerIssue is not null)
+                ReportSubclassMarkers(scope, origin, markerIssue);
             if (unusableGroup is not null)
                 Report(CadDiagnosticCode.InvalidField, CadImpact.GeometryUnavailable, scope with { Field = $"DXF group {unusableGroup}" },
                     "A required DXF group is missing, invalid, ambiguous, or inconsistent with the decoded count.", origin);
@@ -351,9 +353,11 @@ internal sealed partial class CadExtraction(
                 geometry = Elevate(geometry, depth);
                 location = location is { } at ? at with { Point = at.Point with { Z = depth } } : null;
             }
-            // The centre of an ARC may come from its DXF record instead of the decoded entity.
+            // An ARC centre and an INSERT point may come from the DXF record instead of the decoded entity.
             if (geometry is RawArc arc)
                 location = new(arc.Center, RawFrame.Object);
+            else if (geometry is RawInsert placed)
+                location = new(placed.InsertionPoint, RawFrame.Object);
             if (geometry is RawUnsupported)
             {
                 support = RawSupport.Unsupported;
@@ -413,13 +417,20 @@ internal sealed partial class CadExtraction(
             blockEntities[blockId].Add((item.Id, source?.Position ?? long.MaxValue));
     }
 
-    private bool LacksSubclassMarkers(DxfRecord source) => dxf!.RequiresSubclassMarkers &&
-        (!source.HasSubclassMarkers || source.Type == "POLYLINE" && source.Children.Any(child => !child.HasSubclassMarkers));
+    private bool PlacedFromSource(DxfRecord source) => !dxf!.RequiresSubclassMarkers && source.Type == "INSERT";
 
-    private void ReportSubclassMarkers(CadDiagnosticScope scope, RawOrigin origin) =>
+    // Why the subclass markers of a record make its geometry unusable, or null.
+    private string? SubclassMarkerIssue(DxfRecord source) => dxf!.RequiresSubclassMarkers
+        ? !source.HasSubclassMarkers || source.Type == "POLYLINE" && source.Children.Any(child => !child.HasSubclassMarkers)
+            ? "An R13 or later DXF record lacks its subclass markers or has contradicting ones. Its geometry is not usable."
+            : null
+        : source is { Type: "INSERT", HasSubclassGroup: true }
+            ? "A pre-R13 DXF INSERT carries subclass markers, which its format does not define. Its placement is not usable."
+            : null;
+
+    private void ReportSubclassMarkers(CadDiagnosticScope scope, RawOrigin origin, string description) =>
         Report(CadDiagnosticCode.InvalidField, CadImpact.GeometryUnavailable, scope with { Field = "DXF subclass markers" },
-            "An R13 or later DXF record lacks its subclass markers or has contradicting ones. Its geometry is not usable.",
-            origin);
+            description, origin);
 
     private bool IgnoresElevation(DxfRecord source) => !dxf!.RequiresSubclassMarkers &&
         (source.HasIgnoredElevation || source.Type == "POLYLINE" && source.Children.Any(child => child.HasIgnoredElevation));
@@ -465,8 +476,8 @@ internal sealed partial class CadExtraction(
             blockEntities[blockId].Add((id, missing.Position));
             Report(CadDiagnosticCode.SourceInventoryMismatch, CadImpact.ContourCompletenessUncertain, new(blockId, id),
                 "A DXF graphic did not have a uniquely identifiable decoded entity.", origin);
-            if (LacksSubclassMarkers(missing))
-                ReportSubclassMarkers(new(blockId, id), origin);
+            if (SubclassMarkerIssue(missing) is { } markerIssue)
+                ReportSubclassMarkers(new(blockId, id), origin, markerIssue);
             if (missing.InvalidGroup is { } invalidGroup)
                 Report(CadDiagnosticCode.InvalidField, CadImpact.GeometryUnavailable, new(blockId, id, $"DXF group {invalidGroup}"),
                     "The reader omitted a graphic with an invalid or ambiguous source group.", origin);
@@ -496,20 +507,21 @@ internal sealed partial class CadExtraction(
             layout = null;
         }
         var origin = ReaderOrigin(block);
-        bool unmarked = false, elevated = false;
+        string? markerIssue = null;
+        bool elevated = false;
         if (blockSources.TryGetValue(block, out var begin))
         {
             origin = origin with { SourcePosition = begin.Position };
-            unmarked = LacksSubclassMarkers(begin);
+            markerIssue = SubclassMarkerIssue(begin);
             elevated = IgnoresElevation(begin);
         }
-        if (unmarked)
-            ReportSubclassMarkers(new(id), origin);
+        if (markerIssue is not null)
+            ReportSubclassMarkers(new(id), origin, markerIssue);
         if (elevated)
             Report(CadDiagnosticCode.InvalidField, CadImpact.GeometryUnavailable, new(id, Field: "DXF group 38"),
                 "The elevation of a DXF block is not applied to its base point. The base point is not usable.", origin);
         return new(id, budget.Text(block.Name)!, kind, origin,
-            !unmarked && !elevated && block.BlockEntity is { } definition
+            markerIssue is null && !elevated && block.BlockEntity is { } definition
                 ? RawField<RawPoint>.Read(Pt(definition.BasePoint)) : RawField<RawPoint>.Unavailable,
             (int)block.Flags, RawField<int>.Read((int)block.Units), RawField<bool>.Read(block.IsExplodable),
             RawField<bool>.Read(block.CanScale), block.IsDynamic, block.BlockEntity?.IsUnloaded ?? false,
