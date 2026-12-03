@@ -215,8 +215,19 @@ internal sealed partial class CadExtraction
         if (source is not null && source.Children.Count != attributes.Count)
             Report(CadDiagnosticCode.SourceInventoryMismatch, CadImpact.OptionalInformation, scope with { Field = "Attributes" },
                 "The INSERT attribute inventory differs from the source.", origin);
+        // A pre-R13 DXF has no subclass markers. ACadSharp 3.8.60 then drops every array group that follows
+        // the first count above one, so the source groups are authoritative for these files.
+        int rows = insert.RowCount, columns = insert.ColumnCount;
+        double rowSpacing = insert.RowSpacing, columnSpacing = insert.ColumnSpacing;
+        if (source is not null)
+        {
+            if (source.TryLegacyNumber(71, out double rowCount)) rows = (int)rowCount;
+            if (source.TryLegacyNumber(70, out double columnCount)) columns = (int)columnCount;
+            if (source.TryLegacyNumber(45, out double rowStep)) rowSpacing = rowStep;
+            if (source.TryLegacyNumber(44, out double columnStep)) columnSpacing = columnStep;
+        }
         return new(reference, Pt(insert.InsertPoint), new(insert.Rotation), new(insert.XScale, insert.YScale, insert.ZScale),
-            Vec(insert.Normal), insert.RowCount, insert.ColumnCount, insert.RowSpacing, insert.ColumnSpacing,
+            Vec(insert.Normal), rows, columns, rowSpacing, columnSpacing,
             Collect(attributes, attribute => index[attribute].Id, sizeof(int)),
             Clipping(insert, source, scope, origin));
     }
@@ -385,10 +396,21 @@ internal sealed partial class CadExtraction
 
         void AddAligned(DimensionAligned aligned)
         {
-            Add(RawDimensionPointRole.First, aligned.FirstPoint);
-            Add(RawDimensionPointRole.Second, aligned.SecondPoint);
+            // ACadSharp 3.8.60 resolves the extension points of a pre-R13 linear dimension in the wrong subclass and drops them.
+            Add(RawDimensionPointRole.First, aligned is DimensionLinear ? LegacyPoint(source, 13, aligned.FirstPoint) : aligned.FirstPoint);
+            Add(RawDimensionPointRole.Second, aligned is DimensionLinear ? LegacyPoint(source, 14, aligned.SecondPoint) : aligned.SecondPoint);
             extension = RawField<RawAngle>.Read(new(aligned.ExtLineRotation, dxf is null ? RawAngleUnit.Radians : RawAngleUnit.Degrees));
         }
+    }
+
+    private static XYZ LegacyPoint(DxfRecord? source, int group, XYZ point)
+    {
+        if (source is null)
+            return point;
+        if (source.TryLegacyNumber(group, out double x)) point.X = x;
+        if (source.TryLegacyNumber(group + 10, out double y)) point.Y = y;
+        if (source.TryLegacyNumber(group + 20, out double z)) point.Z = z;
+        return point;
     }
 
     private RawHatch Hatching(Hatch hatch, CadDiagnosticScope scope, RawOrigin origin) =>

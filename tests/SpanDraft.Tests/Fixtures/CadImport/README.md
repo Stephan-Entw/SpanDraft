@@ -52,6 +52,14 @@ It covers an attributed INSERT with distinct clip matrices (translations
 `(-7,-8,-9)` and `(11,12,13)`), an associative HATCH, mesh variants and
 an additional layout with a frozen dashed layer. Its SHA-256 is
 `2b48489c54b5d61268916b296056269fcefa2bc0f6a3a91848e3ca0e7fbd379e`.
+`10-acadsharp-ellipse-ratio-2000.dwg` (AC1015, SHA-256
+`2903ae329f63a3dafce743699f94969381f7e672167f42a321e60c05f8555f31`) is not
+independent evidence. ACadSharp 3.8.60 wrote it with the ELLIPSE ratios 0.5, 0
+and -0.5, which its public API rejects, set through reflection. The Product test
+uses it only to show that the reader substitutes 1e-12 for a nonpositive ratio
+and that the adapter reports the substitution. It contains no personal data
+apart from a random file GUID.
+
 The historical public DEV-79 DXF fixtures are linked into the output of the
 test project from their original location. CI uses the checked-in drawing
 bytes and the independent expectations in the Product tests.

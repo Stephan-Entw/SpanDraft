@@ -146,6 +146,61 @@ public sealed class CadImportSourceTests
         Assert.Contains(result.Diagnostics, d => d.Code == CadDiagnosticCode.AmbiguousReference && d.Scope.Entity == entity.Id);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LegacyInsertArrayFieldsSurviveWhateverOrderTheReaderSwitchesItsSubclass(bool binary)
+    {
+        // ACadSharp 3.8.60 resolves pre-R13 groups through a subclass derived from the row and column counts decoded so far
+        // and dropped every array group after the first count above one without a diagnostic.
+        string body = ArrayInsert("A", rows: 2, columns: 3, columnSpacing: 5, rowSpacing: 7) +
+            ArrayInsert("A", rows: 4, columns: 1, columnSpacing: 0, rowSpacing: 9) +
+            ArrayInsert("A", rows: 1, columns: 4, columnSpacing: 6, rowSpacing: 0) +
+            ArrayInsert("A", rows: 1, columns: 1, columnSpacing: 0, rowSpacing: 0);
+        var result = Read(Legacy(body), binary);
+        var document = Assert.IsType<RawCadDocument>(result.Document);
+        var inserts = document.Entities.Select(e => e.Geometry).OfType<RawInsert>().ToArray();
+        Assert.Equal(
+            new[] { (2, 3, 7d, 5d), (4, 1, 9d, 0d), (1, 4, 0d, 6d), (1, 1, 0d, 0d) },
+            inserts.Select(i => (i.Rows, i.Columns, i.RowSpacing, i.ColumnSpacing)).ToArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LegacyLinearDimensionKeepsItsExtensionPointsAndOtherKindsAreUnchanged(bool binary)
+    {
+        // ACadSharp 3.8.60 looked for groups 13 and 14 of a pre-R13 rotated dimension in the wrong subclass and dropped them.
+        string body = LegacyDimension(0, "*D1", (1.5, 2.5), (11.5, 2.75), "50\n15\n") +
+            LegacyDimension(1, "*D2", (1.25, 12.5), (11.25, 12.75), "");
+        var result = Read(Legacy(body), binary);
+        var document = Assert.IsType<RawCadDocument>(result.Document);
+        var dimensions = document.Entities.Select(e => e.Geometry).OfType<RawDimension>().ToArray();
+        Assert.Equal(new[] { RawDimensionKind.Linear, RawDimensionKind.Aligned }, dimensions.Select(d => d.Kind).ToArray());
+        Assert.Equal(new[] { (1.5, 2.5), (11.5, 2.75) },
+            dimensions[0].ReferencePoints.Select(p => (p.Location.Point.X, p.Location.Point.Y)).ToArray());
+        Assert.Equal(new[] { (1.25, 12.5), (11.25, 12.75) },
+            dimensions[1].ReferencePoints.Select(p => (p.Location.Point.X, p.Location.Point.Y)).ToArray());
+        Assert.Equal(RawDimensionPointRole.First, dimensions[0].ReferencePoints[0].Role);
+        Assert.Equal(RawDimensionPointRole.Second, dimensions[0].ReferencePoints[1].Role);
+    }
+
+    [Theory]
+    [InlineData("70\n2\n70\n3\n")]
+    [InlineData("71\n2\n71\n3\n")]
+    [InlineData("44\n1\n44\n2\n")]
+    [InlineData("45\n1\n45\n2\n")]
+    public void RepeatedLegacyInsertArrayGroupsAreAmbiguousAndReported(string group)
+    {
+        string body = "0\nINSERT\n8\n0\n2\nA\n10\n0\n20\n0\n30\n0\n" + group + Line();
+        var result = Read(Legacy(body));
+        var document = Assert.IsType<RawCadDocument>(result.Document);
+        Assert.Contains(document.Entities, e => e.Geometry is RawUnsupported && e.Support == RawSupport.Incomplete);
+        Assert.Contains(result.Diagnostics, d => d.Code == CadDiagnosticCode.InvalidField && d.Impact == CadImpact.GeometryUnavailable);
+        Assert.Equal(CadReadStatus.Partial, result.Status);
+        Assert.Single(document.Entities.Select(e => e.Geometry).OfType<RawLine>().Where(l => l.Start.X == 1));
+    }
+
     [Fact]
     public void DimensionMeasurementUsesCommonFieldScopeAndPreservesStoredNumber()
     {
@@ -346,6 +401,13 @@ public sealed class CadImportSourceTests
     private static string Insert(string name, int rows = 1, int columns = 1) =>
         FormattableString.Invariant($"0\nINSERT\n8\n0\n2\n{name}\n10\n0\n20\n0\n30\n0\n70\n{columns}\n71\n{rows}\n44\n5\n45\n7\n");
 
+    private static string ArrayInsert(string name, int rows, int columns, double columnSpacing, double rowSpacing) =>
+        FormattableString.Invariant($"0\nINSERT\n8\n0\n2\n{name}\n10\n0\n20\n0\n30\n0\n70\n{columns}\n71\n{rows}\n44\n{columnSpacing}\n45\n{rowSpacing}\n");
+
+    private static string LegacyDimension(int flags, string block, (double X, double Y) first, (double X, double Y) second, string extra) =>
+        FormattableString.Invariant($"0\nDIMENSION\n8\n0\n2\n{block}\n10\n10\n20\n5\n30\n0\n11\n5\n21\n6\n31\n0\n70\n{flags}\n") +
+        FormattableString.Invariant($"13\n{first.X}\n23\n{first.Y}\n33\n0\n14\n{second.X}\n24\n{second.Y}\n34\n0\n") + extra;
+
     private static byte[] Binary(string drawing, bool legacy)
     {
         using var stream = new MemoryStream();
@@ -371,7 +433,7 @@ public sealed class CadImportSourceTests
                     writer.Write(Encoding.ASCII.GetBytes(value));
                     writer.Write((byte)0);
                     break;
-                case 10 or 11 or 20 or 21 or 30 or 31 or 40 or 41 or 42:
+                case 10 or 11 or 13 or 14 or 20 or 21 or 23 or 24 or 30 or 31 or 33 or 34 or 40 or 41 or 42 or 44 or 45 or 50:
                     writer.Write(double.Parse(value, CultureInfo.InvariantCulture));
                     break;
                 case 66 or 70 or 71 or 72 or 73 or 74:

@@ -113,6 +113,22 @@ public sealed class CadImportDwgTests
         Assert.Equal(CadReadStatus.Partial, result.Status);
     }
 
+    [Fact]
+    public void ReplacedDwgEllipseRatiosAreNotReportedAsCompleteGeometry()
+    {
+        // The probe was written by ACadSharp 3.8.60 with two nonpositive ratios, so it is evidence for the reader behavior only.
+        // The reader substitutes its minimum for such a ratio and no longer rejects the ellipse.
+        var result = Read("10-acadsharp-ellipse-ratio-2000.dwg");
+        var document = RequireDocument(result);
+        var ellipses = document.Entities.Where(e => e.Geometry is RawEllipse).ToArray();
+        Assert.Equal(new[] { 0.5, 1e-12, 1e-12 }, ellipses.Select(e => ((RawEllipse)e.Geometry).Ratio).ToArray());
+        Assert.Equal(RawSupport.Extracted, ellipses[0].Support);
+        Assert.All(ellipses.Skip(1), entity => Assert.Equal(RawSupport.Incomplete, entity.Support));
+        Assert.Equal(2, result.Diagnostics.Count(d => d.Code == CadDiagnosticCode.FieldUnavailable &&
+            d.Impact == CadImpact.GeometryUnavailable && d.Scope.Field == "Ratio"));
+        Assert.Equal(CadReadStatus.Partial, result.Status);
+    }
+
     private static CadReadResult Read(string fixture) => CadReaders.CreateDefault().Read(File.OpenRead(
         Path.Combine(AppContext.BaseDirectory, "Fixtures", "CadImport", fixture)), CadFormat.Dwg,
         TestContext.Current.CancellationToken);

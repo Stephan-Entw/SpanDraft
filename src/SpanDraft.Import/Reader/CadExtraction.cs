@@ -357,6 +357,13 @@ internal sealed partial class CadExtraction(
                 Report(CadDiagnosticCode.FieldUnavailable, CadImpact.GeometryUnavailable, scope with { Field = "Radius" },
                     "This DWG radius equals the replacement value the reader uses for nonpositive source radii.", origin, location);
             }
+            // ACadSharp 3.8.60 clamps an out-of-range DWG ellipse ratio instead of rejecting it. Only the lower bound is recognizable.
+            if (dxf is null && entity is Ellipse { RadiusRatio: MathHelper.Epsilon })
+            {
+                support = RawSupport.Incomplete;
+                Report(CadDiagnosticCode.FieldUnavailable, CadImpact.GeometryUnavailable, scope with { Field = "Ratio" },
+                    "This DWG ratio equals the replacement value the reader uses for nonpositive source ratios.", origin, location);
+            }
         }
 
         var role = item.Parent is not null ? RawEntityRole.InsertAttribute

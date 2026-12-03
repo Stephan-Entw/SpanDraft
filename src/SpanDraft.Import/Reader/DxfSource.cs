@@ -403,10 +403,18 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
     private List<DxfRecord>? children;
     private HashSet<int>? fields;
     private List<double>? clipMatrixGroups;
+    private Dictionary<int, double>? legacyNumbers;
     public IReadOnlyList<DxfRecord> Children => children is null ? [] : children;
     public IReadOnlyList<double> ClipMatrixGroups => clipMatrixGroups is null ? [] : clipMatrixGroups;
     public void AddChild(DxfRecord child) => (children ??= []).Add(child);
     public bool HasGroup(int code) => fields?.Contains(code) == true;
+
+    // Pre-R13 groups that ACadSharp 3.8.60 assigns to the wrong subclass and then drops. See the DXF contract in CAD_IMPORT.md.
+    public bool TryLegacyNumber(int code, out double value)
+    {
+        value = default;
+        return legacyNumbers?.TryGetValue(code, out value) == true;
+    }
 
     public int? MissingRequiredGroup
     {
@@ -502,8 +510,17 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
             bool validGroup = RepeatedGeometry?.Accept(code, validNumber ? numeric : double.NaN, subclass) != false;
             if (!validNumber || !validGroup || IsInvalidGeometryValue(code, numeric))
                 InvalidGroup ??= code;
+            else if (subclass is null && IsLegacyField(code) && !(legacyNumbers ??= []).TryAdd(code, numeric))
+                InvalidGroup ??= code;
         }
     }
+
+    private bool IsLegacyField(int code) => Type switch
+    {
+        "INSERT" => code is 70 or 71 or 44 or 45,
+        "DIMENSION" => code is 13 or 23 or 33 or 14 or 24 or 34,
+        _ => false,
+    };
 
     private bool IsInvalidGeometryValue(int code, double value) => (Type, code) switch
     {
