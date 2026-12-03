@@ -19,10 +19,20 @@ internal static class Planarity
     {
         if (curves.Count == 0)
             return Failure(CadPlaneStatus.Empty);
+        var firstCurve = curves[0];
+        ArgumentNullException.ThrowIfNull(firstCurve, nameof(curves));
+        var space = firstCurve.Entity.Space;
+        for (int i = 1; i < curves.Count; i++)
+        {
+            var curve = curves[i];
+            ArgumentNullException.ThrowIfNull(curve, nameof(curves));
+            if (curve.Entity.Space != space)
+                return Failure(CadPlaneStatus.DifferentDrawingSpaces, new(curve.Id, 0, 0));
+        }
+
         var witnesses = new List<Witness>();
         foreach (var curve in curves)
         {
-            ArgumentNullException.ThrowIfNull(curve, nameof(curves));
             if (curve.IsDegenerate)
                 return Failure(CadPlaneStatus.DegenerateInput, new(curve.Id, 0, 0));
             foreach (var point in curve is PlacedLine line

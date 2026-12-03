@@ -21,6 +21,34 @@ public sealed class CadPlaneProjectionTests
         Assert.Null(result.Evidence);
     }
 
+    [Theory]
+    [InlineData(RawBlockKind.ModelSpace)]
+    [InlineData(RawBlockKind.PaperSpace)]
+    public void CoincidentCurvesInDifferentDrawingSpacesCannotBeProjectedTogether(RawBlockKind firstKind)
+    {
+        var source = new Source();
+        var firstSpace = firstKind == RawBlockKind.ModelSpace ? source.Model : source.Block(firstKind);
+        var secondSpace = source.Block(RawBlockKind.PaperSpace);
+        foreach (var space in new[] { firstSpace, secondSpace })
+        {
+            source.Add(space, Source.Line(0, 0, 2, 0));
+            source.Add(space, Source.Line(2, 0, 2, 3));
+        }
+        var placement = CadPlacement.Place(source.Build(), TestContext.Current.CancellationToken);
+        Assert.Equal(CadPlacementStatus.Complete, placement.Status);
+        var secondCurves = placement.Curves.Where(curve => curve.Entity.Space == secondSpace).ToArray();
+
+        var sameSpace = CadPlaneProjection.Project(secondCurves);
+        var mixed = CadPlaneProjection.Project(placement.Curves);
+
+        Assert.Equal(CadPlaneStatus.Projected, sameSpace.Status);
+        Assert.Equal(secondCurves, sameSpace.Curves.Select(curve => curve.Source));
+        Assert.Equal(CadPlaneStatus.DifferentDrawingSpaces, mixed.Status);
+        Assert.Null(mixed.Frame);
+        Assert.Empty(mixed.Curves);
+        Assert.Equal(new CadPlaneEvidence(secondCurves[0].Id, 0, 0), mixed.Evidence);
+    }
+
     [Fact]
     public void AVerticalPlaneGetsACanonicalRightHandedFrame()
     {
@@ -106,6 +134,7 @@ public sealed class CadPlaneProjectionTests
     {
         var source = Nested(new(0.2, 0.3, 0.9), new(2, -0.5, 1.5));
         var placement = CadPlacement.Place(source.Build(), TestContext.Current.CancellationToken);
+        Assert.All(placement.Curves, curve => Assert.Equal(source.Model, curve.Entity.Space));
 
         var result = CadPlaneProjection.Project(placement.Curves);
 

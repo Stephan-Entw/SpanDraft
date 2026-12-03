@@ -311,8 +311,14 @@ circular within the placement roundoff.
 | Spline-fit and curve-fit polylines, meshes | Refused. |
 | SPLINE, DIMENSION, HATCH and other graphics | `Deferred`. |
 
-`Curves` holds verified curves only. Zero-length or indistinguishable geometry
-is reported and, where representable, kept in `DegenerateCurves`.
+`PlacedCurve` represents the placed analytic base curve. `Curves` holds only
+verified base curves, and `PlacedEntity.Source` preserves non-zero source
+thickness. Stage 4 leaves thickness unapplied and produces no extruded
+geometry. Consumers must account for source effects separately from the
+verified base curves. A later derivation stage must explicitly decide
+whether geometry with non-zero thickness is admissible as section-contour
+input. Zero-length or indistinguishable geometry is reported and, where
+representable, kept in `DegenerateCurves`.
 
 ### Numerical contract
 
@@ -326,16 +332,19 @@ bit, and no endpoint is snapped.
 
 ### Plane projection
 
-`CadPlaneProjection.Project(curves)` proves that caller-selected curves share
-one plane and returns them in plane coordinates in the supplied order. The
-caller selects curves of one drawing space; this is not checked. The largest
-component of the frame normal is positive, the axes follow the Arbitrary Axis
-Algorithm and the origin is the lexicographically smallest witness point, so
-the frame does not depend on curve order. Otherwise the status is `Empty`,
-`DegenerateInput`, `PlaneUndetermined`, `NotCoplanar` or `InsufficientPrecision`.
-No coordinate is dropped. Tilted geometry whose raw decimals are not exactly
-coplanar after placement is refused with the deviation as evidence;
-normalization is a later stage.
+`CadPlaneProjection.Project(curves)` checks that all selected curves belong
+to the same drawing space before proving that they share a plane. On success
+it returns the curves in plane coordinates in the supplied order. A mixed
+selection returns `DifferentDrawingSpaces` with the first curve outside the
+first curve's drawing space as evidence, and no frame or projected curves.
+The largest component of the frame normal is positive, the axes follow the
+Arbitrary Axis Algorithm and the origin is the lexicographically smallest
+witness point, so the frame does not depend on curve order. The other refusal
+statuses are `Empty`, `DegenerateInput`, `PlaneUndetermined`, `NotCoplanar` and
+`InsufficientPrecision`. The latter also covers a proved plane whose axis
+choice is numerically undecidable. No coordinate is dropped. Tilted geometry
+whose raw decimals are not exactly coplanar after placement is refused with
+the deviation as evidence. Normalization is a later stage.
 
 ## Dependency and verification
 
