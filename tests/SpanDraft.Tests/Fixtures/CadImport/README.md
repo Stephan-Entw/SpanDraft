@@ -76,6 +76,15 @@ Only the R13/R14 encoding keeps a zero scale; this writer stores 1 instead from
 R2000 on. Its R14 output does not resolve the block reference, so the tests use
 these files for the scale rule only.
 
+`section-profile.dxf` is a hand-authored AC1009 ASCII drawing (SHA-256
+`7a37da79f70c7e74bdf8b64078821d64808429dda97369978fd1717b6d7bd615`) for the
+path from a CAD file to section properties. Block PROFILE with base point
+(2, 1) holds four lines of a 40 by 30 outline, an ARC at (30, 20) with radius 10
+from 0 to 90 degrees and a CIRCLE at (12, 10) with radius 4. It is inserted
+unmoved on layer PLAIN, and on layer MIRRORED at (100, 200, 50) with x scale -1
+and a rotation of 90 degrees. The expected properties are closed-form values in
+the test.
+
 The historical public DEV-79 DXF fixtures are linked into the output of the
 test project from their original location. CI uses the checked-in drawing
 bytes and the independent expectations in the Product tests.
