@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="SpanDraft.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="ACadSharp" Version="[3.8.60]"
                       PrivateAssets="compile;contentfiles;analyzers;build;buildMultitargeting;buildTransitive" />
   </ItemGroup>
