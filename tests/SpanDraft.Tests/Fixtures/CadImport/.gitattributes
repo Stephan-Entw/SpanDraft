@@ -1,2 +1,3 @@
 structure.dxf binary
 *.dwg binary
+section-profile.dxf text eol=lf
