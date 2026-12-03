@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using SpanDraft.Import.Curves;
 
 namespace SpanDraft.Import;
 
@@ -62,29 +63,15 @@ public readonly record struct CadApproximationSegment(double StartParameter, dou
 public static class CadCurveDerivation
 {
     public static CadCurveDerivationResult Derive(CadPlacementResult placement, double tolerance,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        Derive(placement, tolerance, CurveDerivationLimits.Default, cancellationToken);
+
+    internal static CadCurveDerivationResult Derive(CadPlacementResult placement, double tolerance,
+        CurveDerivationLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(placement);
         if (!(tolerance > 0) || !double.IsFinite(tolerance))
             throw new ArgumentOutOfRangeException(nameof(tolerance), "The drawing-unit tolerance must be finite and positive.");
-        if (cancellationToken.IsCancellationRequested || placement.Status == CadPlacementStatus.Cancelled)
-            return new(CadCurveDerivationStatus.Cancelled, [], [], [new(CadCurveIssue.Cancelled, null, "Derivation was cancelled.")]);
-        if (placement.Status == CadPlacementStatus.Failed)
-            return new(CadCurveDerivationStatus.Failed, [], [], [new(CadCurveIssue.PlacementFailed, null, "Placement failed.")]);
-
-        var exact = ImmutableArray.CreateBuilder<PlacedCurve>();
-        var diagnostics = ImmutableArray.CreateBuilder<CadCurveDiagnostic>();
-        foreach (var curve in placement.Curves)
-        {
-            if (cancellationToken.IsCancellationRequested)
-                return new(CadCurveDerivationStatus.Cancelled, [], [], [new(CadCurveIssue.Cancelled, null, "Derivation was cancelled.")]);
-            if (curve is PlacedLine or PlacedConic { CircleRadius: not null })
-                exact.Add(curve);
-            else
-                diagnostics.Add(new(CadCurveIssue.InsufficientPrecision, curve.Id, "This conic has no verified approximation."));
-        }
-
-        return new(placement.Status == CadPlacementStatus.Partial || diagnostics.Count != 0
-            ? CadCurveDerivationStatus.Partial : CadCurveDerivationStatus.Complete, exact.ToImmutable(), [], diagnostics.ToImmutable());
+        return CurveDerivationRun.Run(placement, tolerance, limits, cancellationToken);
     }
 }
