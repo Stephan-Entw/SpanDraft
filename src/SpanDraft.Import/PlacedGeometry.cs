@@ -140,6 +140,41 @@ public sealed class PlacedLine : PlacedCurve
     internal BoundedVector EndBounds { get; }
 }
 
+/// <summary>
+/// An exact conic arc P(t) = Center + U cos(t) + V sin(t) for t from <see cref="StartParameter"/> to
+/// StartParameter + <see cref="Sweep"/>. U and V need not be orthogonal or equally long.
+/// </summary>
+public sealed class PlacedConic : PlacedCurve
+{
+    internal PlacedConic(PlacedEntity entity, ImportEntityId id, bool isDegenerate, ConicShape shape, Bounded? circleRadius)
+        : base(entity, id, isDegenerate)
+    {
+        Shape = shape;
+        CircleRadius = circleRadius?.Value;
+    }
+
+    public PlacedPoint Center => Shape.Center.Point;
+    public PlacedVector U => Shape.U.Vector;
+    public PlacedVector V => Shape.V.Vector;
+    public double StartParameter => Shape.StartParameter;
+    /// <summary>The signed parameter sweep in source order.</summary>
+    public double Sweep => Shape.Sweep;
+    public bool IsClosed => Shape.IsClosed;
+    /// <summary>The source endpoints. A full circle has none and therefore no seam.</summary>
+    public PlacedPoint? Start => Shape.Start?.Point;
+    public PlacedPoint? End => Shape.End?.Point;
+    /// <summary>Set only where the placed in-plane basis is circular within the placement roundoff.</summary>
+    public double? CircleRadius { get; }
+
+    public PlacedPoint PointAt(double parameter)
+    {
+        var (sine, cosine) = Trigonometry.SinCos(parameter);
+        return (Shape.Center + Shape.U * cosine + Shape.V * sine).Point;
+    }
+
+    internal ConicShape Shape { get; }
+}
+
 public enum CadPlacementIssue
 {
     SourceGeometryUnavailable, UnresolvedReference, UnresolvedClip, DegenerateNormal, InvalidInsert, InvalidArray,
