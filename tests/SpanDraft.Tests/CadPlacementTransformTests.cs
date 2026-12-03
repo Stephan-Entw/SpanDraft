@@ -171,6 +171,83 @@ public class CadPlacementTransformTests
         AssertNear(new(0, 1, 0), far.X);
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(false, -1)]
+    [InlineData(true, 1)]
+    [InlineData(true, -1)]
+    public void WorldAxisChoiceUsesTheExactStoredNormal(bool alongY, int sign)
+    {
+        const double component = 1.0 / 64;
+        const double justBelowZ = 0.9998779222360098;
+        double justAboveZ = Math.BitDecrement(justBelowZ);
+        double length = Math.Sqrt(justBelowZ * justBelowZ + component * component);
+        int zSign = alongY ? sign : 1;
+
+        BoundedVector Normal(double z) => alongY ? new(0, sign * component, zSign * z) : new(sign * component, 0, z);
+
+        var near = Assert.NotNull(ObjectBasis.FromNormal(Normal(justBelowZ)));
+        var far = Assert.NotNull(ObjectBasis.FromNormal(Normal(justAboveZ)));
+
+        AssertNear(alongY ? new(zSign, 0, 0) : new(justBelowZ / length, 0, -sign * component / length), near.X);
+        AssertNear(alongY ? new(-sign, 0, 0) : new(0, sign, 0), far.X);
+    }
+
+    [Fact]
+    public void WorldAxisChoiceUsesTheFullNormalBounds()
+    {
+        const double component = 1.0 / 64;
+        const double nearZ = 0.9998779222360098;
+        double farZ = Math.BitDecrement(nearZ);
+        double error = nearZ - farZ;
+
+        Assert.Null(ObjectBasis.FromNormal(new(component, 0, new(nearZ, error))));
+        Assert.Null(ObjectBasis.FromNormal(new(0, -component, new(farZ, error))));
+        var near = Assert.NotNull(ObjectBasis.FromNormal(new(component, 0, new(Math.BitIncrement(nearZ), error))));
+        var far = Assert.NotNull(ObjectBasis.FromNormal(new(0, component, new(Math.BitDecrement(farZ), error))));
+        Assert.True(near.X.X.Value > 0.99);
+        AssertNear(new(-1, 0, 0), far.X);
+    }
+
+    [Fact]
+    public void WorldZIsCertainWhenTheTwoNearConditionsCannotHoldTogether()
+    {
+        // Each component can meet its own condition at the other component's upper bound.
+        // Neither can meet it as the larger component, so the pair cannot be near world Z.
+        const double lower = 1.0 / 64;
+        double error = Math.ScaleB(1, -30);
+        Bounded horizontal = new(lower + error, error);
+        double z = Math.BitDecrement(Math.Sqrt(1 - 2 * lower * lower));
+        var basis = Assert.NotNull(ObjectBasis.FromNormal(new(horizontal, horizontal, z)));
+
+        double diagonal = Math.Sqrt(0.5);
+        AssertNear(new(-diagonal, diagonal, 0), basis.X);
+    }
+
+    [Fact]
+    public void TheDyadicAxisThresholdIsStrictAtEquality()
+    {
+        // A nontrivial dyadic vector cannot satisfy 4095*x² = y² + z².
+        // Test the strict comparison directly on its squared terms.
+        Assert.False(ObjectBasis.IsBelowAxisThreshold(1, Math.BitDecrement(4095)));
+        Assert.False(ObjectBasis.IsBelowAxisThreshold(1, 4095));
+        Assert.True(ObjectBasis.IsBelowAxisThreshold(1, Math.BitIncrement(4095)));
+    }
+
+    [Fact]
+    public void ConvertingADyadicNormalComponentBoundsBothSourcesOfError()
+    {
+        var component = (Dyadic)0.9998779222360098 * 1.5;
+        double inherited = Math.ScaleB(1, -56);
+        var converted = component.ToBounded(-1, inherited);
+        var residual = (component * 0.5 - converted.Value).Abs();
+
+        Assert.True(residual.Sign > 0);
+        Assert.False((residual + (Dyadic)(inherited * 0.5)).Exceeds(converted.Error));
+        Assert.Equal(new Bounded(1, 0), ((Dyadic)2.0).ToBounded(-1, default));
+        Assert.Equal(new Bounded(0, double.Epsilon), ((Dyadic)double.Epsilon).ToBounded(-1, default));
+    }
+
     [Fact]
     public void ObjectCoordinatesAreRightHandedAndOrthonormal()
     {

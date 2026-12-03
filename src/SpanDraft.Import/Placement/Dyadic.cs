@@ -63,6 +63,19 @@ internal readonly struct Dyadic
         double magnitude = Math.ScaleB((double)(long)value, power);
         return mantissa.Sign < 0 ? -magnitude : magnitude;
     }
+
+    internal Bounded ToBounded(int scale, Dyadic error)
+    {
+        var scaled = new Dyadic(mantissa, exponent + scale);
+        double value = scaled.ToDouble() + 0;
+        if (!double.IsFinite(value))
+            return new(value, double.PositiveInfinity);
+        var totalError = (scaled - value).Abs() + new Dyadic(error.mantissa, error.exponent + scale);
+        double bound = totalError.ToDouble();
+        if (double.IsFinite(bound) && totalError.Exceeds(bound))
+            bound = Math.BitIncrement(bound);
+        return new(value, bound);
+    }
 }
 
 // Exact vector arithmetic on computed values and on their error bounds.
