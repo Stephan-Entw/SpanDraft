@@ -7,7 +7,7 @@ public enum CadCurveDerivationStatus { Complete, Partial, Failed, Cancelled }
 
 public enum CadCurveIssue
 {
-    PlacementFailed, InvalidSpline, UnsupportedSpline, FitOnlyUnqualified, InsufficientPrecision, ResourceLimit, Cancelled,
+    PlacementFailed, InvalidSpline, UnsupportedSpline, UnsupportedFitOnly, FitOnlyUnqualified, InsufficientPrecision, ResourceLimit, Cancelled,
 }
 
 public sealed record CadCurveDiagnostic(CadCurveIssue Issue, ImportEntityId? Subject, string Description);
@@ -24,6 +24,7 @@ public sealed class CadCurveDerivationResult
     }
 
     public CadCurveDerivationStatus Status { get; }
+    /// <summary>The unchanged analytic curves. Their Stage-5 approximation error is zero.</summary>
     public ImmutableArray<PlacedCurve> ExactCurves { get; }
     public ImmutableArray<CadCurveApproximation> Approximations { get; }
     public ImmutableArray<CadCurveDiagnostic> Diagnostics { get; }

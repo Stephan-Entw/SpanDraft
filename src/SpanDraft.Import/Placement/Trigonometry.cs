@@ -12,6 +12,9 @@ internal static class Trigonometry
     internal const double QuarterTurnLow = -1.4973849048591698e-33;
     internal const double QuarterTurnError = 1e-49;
 
+    internal static Bounded FullTurn { get; } = new(Math.Tau, 4 * Bounded.Add(Math.Abs(QuarterTurnMiddle),
+        Bounded.Add(Math.Abs(QuarterTurnLow), QuarterTurnError)));
+
     private const int SineTerms = 17;
     private const int CosineTerms = 18;
     private const int ArcTangentTerms = 10;

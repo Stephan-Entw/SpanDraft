@@ -29,6 +29,27 @@ public sealed partial class CadCurveDerivationTests
         CheckBounds(derived, tolerance, Point);
     }
 
+    [Fact]
+    public void AConicWrappingPastTheAngleRangeKeepsItsSourceInterval()
+    {
+        const double limit = 1 << 20;
+        double start = limit - 1, end = limit - 5;
+        var source = new Source();
+        source.Add(source.Model, new RawEllipse(default, new(5, 0, 0), .4, start, end, Up, default));
+        var placed = Place(source);
+        var conic = Assert.IsType<PlacedConic>(Assert.Single(placed.Curves));
+        Assert.True(conic.Shape.SweepBounds.Error > 0);
+        var derived = Approximate(placed, .01);
+
+        Assert.Equal(conic.Start, derived.SourceStart);
+        Assert.Equal(conic.End, derived.SourceEnd);
+        CheckBounds(derived, .01, t =>
+        {
+            double angle = start + (Math.Tau - 4) * t;
+            return new(5 * Math.Cos(angle), 2 * Math.Sin(angle), 0);
+        });
+    }
+
     [Theory]
     [InlineData(1e-150)]
     [InlineData(1)]

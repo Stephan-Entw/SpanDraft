@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using SpanDraft.Import;
 using SpanDraft.Import.Curves;
 using Xunit;
@@ -67,7 +68,7 @@ public sealed class CadSplineEvaluationTests
         var raw = Raw(1, [default, new(2, 4, 6)], [0, 0, 1, 1]);
         var expected = new PlacedPoint(1, 2, 3);
         Assert.Equal(expected, SplineDefinition.Create(raw).Evaluate(.5, AffinePlacement.Identity).Point);
-        var defaults = raw with { Flags = RawField<int>.Stored(4), Weights = RawField<System.Collections.Immutable.ImmutableArray<double>>.Default([1, 1]) };
+        var defaults = raw with { Flags = RawField<int>.Stored(4), Weights = RawField<ImmutableArray<double>>.Default([1, 1]) };
         Assert.Equal(expected, SplineDefinition.Create(defaults).Evaluate(.5, AffinePlacement.Identity).Point);
         Assert.Throws<CurveRefusal>(() => SplineDefinition.Create(raw with { Flags = RawField<int>.Stored(4) }));
     }
@@ -75,6 +76,9 @@ public sealed class CadSplineEvaluationTests
     [Theory]
     [InlineData("degree")]
     [InlineData("count")]
+    [InlineData("missing controls")]
+    [InlineData("missing knots")]
+    [InlineData("missing stored weights")]
     [InlineData("point")]
     [InlineData("order")]
     [InlineData("domain")]
@@ -92,6 +96,9 @@ public sealed class CadSplineEvaluationTests
         {
             "degree" => raw with { Degree = 12 },
             "count" => raw with { Knots = [0, 0, 0, 1, 2, 2] },
+            "missing controls" => raw with { ControlPoints = default },
+            "missing knots" => raw with { Knots = default },
+            "missing stored weights" => Weighted(default),
             "point" => raw with { ControlPoints = raw.ControlPoints.SetItem(0, new(double.NaN, 0, 0)) },
             "order" => raw with { Knots = [0, 0, 0, 2, 1, 2, 2] },
             "domain" => raw with { Knots = [0, 0, 0, 0, 0, 2, 2] },
@@ -109,14 +116,14 @@ public sealed class CadSplineEvaluationTests
         };
         Assert.Throws<CurveRefusal>(() => SplineDefinition.Create(raw));
 
-        RawSpline Weighted(System.Collections.Immutable.ImmutableArray<double> weights) =>
-            raw with { Flags = RawField<int>.Stored(4), Weights = RawField<System.Collections.Immutable.ImmutableArray<double>>.Stored(weights) };
+        RawSpline Weighted(ImmutableArray<double> weights) =>
+            raw with { Flags = RawField<int>.Stored(4), Weights = RawField<ImmutableArray<double>>.Stored(weights) };
     }
 
     internal static RawSpline Raw(int degree, RawPoint[] points, double[] knots, double[]? weights = null, int flags = 0) =>
         new(degree, RawField<int>.Stored(flags | (weights is null ? 0 : 4)), default, default, default,
             [.. points], [], [.. knots], weights is null ? default :
-                RawField<System.Collections.Immutable.ImmutableArray<double>>.Stored([.. weights]),
+                RawField<ImmutableArray<double>>.Stored([.. weights]),
             default, default, default, default, default);
 
     internal static PlacedPoint Reference(int degree, RawPoint[] points, double[] knots, double[]? weights, double t)

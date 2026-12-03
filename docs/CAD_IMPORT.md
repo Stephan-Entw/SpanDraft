@@ -1,10 +1,11 @@
-# CAD import reader, raw data and placement
+# CAD import reader, placement and curve derivation
 
 `SpanDraft.Import` contains the UI-free stages of the import pipeline. The
 reader builds one fully materialized `RawCadDocument` for one import session.
 [Placement](#placement-and-planar-analytic-geometry) derives analytic curves
-from it. Later derivation can take these results and user decisions as inputs.
-The module has no SpanDraft project dependencies.
+from it. [Curve derivation](#curve-derivation) preserves exact primitives
+and bounds the approximation of eligible curves. The module has no SpanDraft
+project dependencies.
 
 ## Read and resource contract
 
@@ -345,6 +346,70 @@ statuses are `Empty`, `DegenerateInput`, `PlaneUndetermined`, `NotCoplanar` and
 choice is numerically undecidable. No coordinate is dropped. Tilted geometry
 whose raw decimals are not exactly coplanar after placement is refused with
 the deviation as evidence. Normalization is a later stage.
+
+## Curve derivation
+
+`CadCurveDerivation.Derive(placement, tolerance, token)` derives Stage-5
+geometry in the placed 3D drawing space. The caller supplies a finite,
+strictly positive absolute tolerance in drawing units. Stage 6 determines
+the tolerance to request after scale and units are known. Stage 5 carries
+through the original `PlacedLine` and circular `PlacedConic` objects. It
+derives line approximations of general conics and qualified control-point
+splines. Source thickness and unresolved clips remain available through
+`PlacedEntity`. The output describes the base curves. Topology, section
+selection, clipping, and thickness admissibility belong to later stages.
+
+Each approximation has the original `ImportEntityId`, including its structural
+`SourceSegment`, and the original `PlacedEntity` with its drawing space.
+Segment index i joins nodes i and i + 1 and records its parameter interval and
+upper curve-to-segment deviation bound. Conics use a fraction from 0 to 1
+along the signed Stage-4 interval. Splines use their source knot parameters.
+The curve bound is the largest segment bound. For open curves, the first and
+last nodes represent the source endpoints. Open conics reuse the Stage-4
+endpoints, and clamped splines use the placed end control points. Closed
+curves have no source endpoints. An approximation repeats its first internal
+node at the end to represent the seam.
+
+For a conic the linear interpolation error is bounded by
+`M * width^2 / 8`, with `M` bounded by the sum of the two placed basis-vector
+L1 norms in angle coordinates. The proof includes the parameter conversion,
+bounded trigonometry, and displacement of the output chord endpoints from
+their evaluated positions. Spline evaluation uses homogeneous De Boor.
+Stage 5 validates degrees 1 through 11, the stored knot and control structure,
+and strictly positive rational weights. It supports non-clamped ends of
+explicit knot vectors and refuses interior knot jumps and unproved closure.
+Each nonempty span is converted to homogeneous Bézier controls. Positive
+weights give a convex combination of the placed Euclidean controls. An
+upward distance bound from each enclosed control to a point on the finite
+chord therefore bounds the entire piece. Midpoint subdivision uses the
+actual split parameter, with homogeneous De Casteljau for splines. All
+accepted bounds include roundoff. Tighter tolerances retain or increase the
+segment count and retain or reduce the reported curve bound for successful
+derivations of the same curve.
+
+`Partial` can carry exact curves and fully verified approximations together
+with individual derivation diagnostics. A partial input placement also gives
+a partial derivation. A non-progressing interval, an unproved bound after 64
+subdivisions along one path, and unsupported source geometry refuse the
+affected curve. A 64 MiB estimated data budget charges retained curves,
+segments, diagnostics, and active spline control arrays. Cancellation and
+global budget exhaustion discard all Stage-5 geometry and return
+`Cancelled` or `Failed`.
+
+Fit-only candidates use an independently implemented source-space cubic
+interpolant with stored chord parameterization. The candidate uses natural
+end conditions when both tangents are absent and uses both stored nonzero
+tangent directions when present. Its chord parameter is unnormalized, so the
+clamped derivative has unit magnitude in that parameter. It solves a
+bounded tridiagonal system and then applies affine placement to the Bézier
+controls. The analytical and ezdxf 1.4.3 tests compare the complete cubics
+and cover anisotropy after reconstruction. The synthetic DEV-79 ODA DWG
+also exercises stored directions. Its positive stored fit tolerance does
+not establish exact interpolation for other drawings. Independent
+full-curve validation on the real DWG corpus is pending. Until that gate
+passes, matching raw definitions produce `FitOnlyUnqualified`. Missing or
+different parameterization, closed or periodic fit-only curves, and
+ambiguous tangents produce `UnsupportedFitOnly`.
 
 ## Dependency and verification
 

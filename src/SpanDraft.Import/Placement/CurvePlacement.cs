@@ -48,7 +48,7 @@ internal sealed partial class PlacementRun
             return Refuse(CadPlacementIssue.DegenerateNormal, entity.Id, "The normal defines no object coordinates.");
         var (center, u, v) = Circular(entity, basis, circle.Center, circle.Radius);
         var tally = new CurveTally();
-        Conic(entity, entity.Id, new(center, u, v, 0, Math.Tau, true, null, null, [center, center + u, center + v]),
+        Conic(entity, entity.Id, new(center, u, v, 0, Trigonometry.FullTurn, true, null, null, [center, center + u, center + v]),
             ref tally);
         return tally.State;
     }
@@ -80,13 +80,13 @@ internal sealed partial class PlacementRun
 
     // An open or full-turn source arc given by its start and end parameter. Source order is kept.
     private PlacedEntityState SourceArc(PlacedEntity entity, BoundedVector center, BoundedVector u, BoundedVector v,
-        double start, double end, (double Value, bool Full) sweep)
+        double start, double end, (Bounded Angle, bool Full) sweep)
     {
         BoundedVector? first = sweep.Full ? null : At(start);
         BoundedVector? last = sweep.Full ? null : At(end);
         var tally = new CurveTally();
         Conic(entity, entity.Id,
-            new(center, u, v, start, sweep.Value, sweep.Full, first, last, [center, center + u, center + v]), ref tally);
+            new(center, u, v, start, sweep.Angle, sweep.Full, first, last, [center, center + u, center + v]), ref tally);
         return tally.State;
 
         BoundedVector At(double parameter)
@@ -97,19 +97,26 @@ internal sealed partial class PlacementRun
     }
 
     // The counter-clockwise sweep in the binary64 period, or null where it cannot be told from zero or a full turn.
-    private static (double Value, bool Full)? CounterClockwise(double start, double end)
+    private static (Bounded Angle, bool Full)? CounterClockwise(double start, double end)
     {
         if (start == end)
             return null;
         var difference = (Bounded)end - start;
         if (difference.Error == 0 && difference.Value % Math.Tau == 0)
-            return (Math.Tau, true);
+            return (Trigonometry.FullTurn, true);
         double sweep = difference.Value % Math.Tau;
         if (sweep < 0)
             sweep += Math.Tau;
         double magnitude = Math.Max(Math.Max(Math.Abs(start), Math.Abs(end)), Math.Tau);
         double resolution = 8 * (Math.BitIncrement(magnitude) - magnitude);
-        return sweep <= resolution || Math.Tau - sweep <= resolution ? null : (sweep, false);
+        if (sweep <= resolution || Math.Tau - sweep <= resolution)
+            return null;
+
+        // The accepted remainder identifies the integer number of turns. Recover the error around the
+        // existing Stage-4 value using the original difference and an enclosure of the real period.
+        double wraps = Math.Round((sweep - difference.Value) / Math.Tau);
+        var residual = difference + Trigonometry.FullTurn * wraps - sweep;
+        return (new(sweep, Bounded.Add(Math.Abs(residual.Value), residual.Error)), false);
     }
 
     private PlacedEntityState Polyline(PlacedEntity entity, RawPolyline polyline)
@@ -201,7 +208,7 @@ internal sealed partial class PlacementRun
         Conic(entity, id, new(Vertex(entity, basis, centerX, centerY, elevation),
             entity.Placement.Direction(basis.ToOwner(new(ux, uy, 0))),
             entity.Placement.Direction(basis.ToOwner(new(-uy, ux, 0))),
-            0, sweep.Value, false, start, end, witnesses, sweep.Error), ref tally);
+            0, sweep, false, start, end, witnesses), ref tally);
     }
 
     private void Segment(PlacedEntity entity, ImportEntityId id, BoundedVector start, BoundedVector end,
