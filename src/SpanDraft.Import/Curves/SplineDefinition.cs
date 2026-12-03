@@ -70,7 +70,10 @@ internal sealed class SplineDefinition
         }
 
         // A common power of two does not change the rational curve. Keep weight products below the overflow range.
-        return new(raw, rational ? -Math.ILogB(maximum) - 1 : 0);
+        int scale = rational ? -Math.ILogB(maximum) : 0;
+        if (rational && Math.ScaleB(maximum, scale) > 1)
+            scale--;
+        return new(raw, scale);
     }
 
     private static CurveRefusal Invalid(string message) => new(CadCurveIssue.InvalidSpline, message);
@@ -127,7 +130,8 @@ internal sealed class SplineDefinition
             Bounded weight = raw.Weights.HasValue ? ((Bounded)raw.Weights.Value[index]).ScaleB(weightScale) : 1;
             if (!weight.IsFinite || weight.Value <= weight.Error)
                 throw CurveRefusal.Precision("The spline weights cannot be represented together with a positive lower bound.");
-            work[i] = new(BoundedVector.Exact(raw.ControlPoints[index]) * weight, weight);
+            var point = BoundedVector.Exact(raw.ControlPoints[index]);
+            work[i] = new(weight == (Bounded)1 ? point : point * weight, weight);
         }
 
         for (int level = 1; level <= Degree; level++)
@@ -175,14 +179,15 @@ internal readonly record struct HomogeneousPoint(BoundedVector Numerator, Bounde
         if (t.Error == 0 && t.Value == 1)
             return b;
         var s = 1 - t;
-        return new(a.Numerator * s + b.Numerator * t, a.Weight * s + b.Weight * t);
+        var weight = a.Weight == b.Weight && a.Weight.Error == 0 ? a.Weight : a.Weight * s + b.Weight * t;
+        return new(a.Numerator * s + b.Numerator * t, weight);
     }
 
     internal BoundedVector Euclidean()
     {
         if (!Weight.IsFinite || Weight.Value <= Weight.Error)
             throw CurveRefusal.Precision("A homogeneous control weight is not provably positive.");
-        var point = new BoundedVector(Numerator.X / Weight, Numerator.Y / Weight, Numerator.Z / Weight);
+        var point = Weight == (Bounded)1 ? Numerator : new BoundedVector(Numerator.X / Weight, Numerator.Y / Weight, Numerator.Z / Weight);
         return point.IsFinite ? point : throw CurveRefusal.Precision("The spline point cannot be enclosed.");
     }
 }

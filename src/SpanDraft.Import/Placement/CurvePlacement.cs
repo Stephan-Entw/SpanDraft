@@ -82,8 +82,8 @@ internal sealed partial class PlacementRun
     private PlacedEntityState SourceArc(PlacedEntity entity, BoundedVector center, BoundedVector u, BoundedVector v,
         double start, double end, (double Value, bool Full) sweep)
     {
-        var first = At(start);
-        var last = sweep.Full ? first : At(end);
+        BoundedVector? first = sweep.Full ? null : At(start);
+        BoundedVector? last = sweep.Full ? null : At(end);
         var tally = new CurveTally();
         Conic(entity, entity.Id,
             new(center, u, v, start, sweep.Value, sweep.Full, first, last, [center, center + u, center + v]), ref tally);
@@ -197,10 +197,11 @@ internal sealed partial class PlacementRun
             start + entity.Placement.Direction(basis.X * chord),
             start + entity.Placement.Direction(basis.Y * chord),
         ];
+        var sweep = Trigonometry.ArcTangent(bulge).ScaleB(2);
         Conic(entity, id, new(Vertex(entity, basis, centerX, centerY, elevation),
             entity.Placement.Direction(basis.ToOwner(new(ux, uy, 0))),
             entity.Placement.Direction(basis.ToOwner(new(-uy, ux, 0))),
-            0, Trigonometry.ArcTangent(bulge).ScaleB(2).Value, false, start, end, witnesses), ref tally);
+            0, sweep.Value, false, start, end, witnesses, sweep.Error), ref tally);
     }
 
     private void Segment(PlacedEntity entity, ImportEntityId id, BoundedVector start, BoundedVector end,

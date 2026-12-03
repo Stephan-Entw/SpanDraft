@@ -2,7 +2,8 @@ namespace SpanDraft.Import.Placement;
 
 // A placed conic. PlaneWitnesses are well-conditioned points that span exactly the plane of the conic.
 internal sealed record ConicShape(BoundedVector Center, BoundedVector U, BoundedVector V, double StartParameter,
-    double Sweep, bool IsClosed, BoundedVector? Start, BoundedVector? End, BoundedVector[] PlaneWitnesses)
+    double Sweep, bool IsClosed, BoundedVector? Start, BoundedVector? End, BoundedVector[] PlaneWitnesses,
+    double SweepError = 0)
 {
     internal bool IsFinite => Center.IsFinite && U.IsFinite && V.IsFinite &&
         Start is not { IsFinite: false } && End is not { IsFinite: false } && PlaneWitnesses.All(p => p.IsFinite);
