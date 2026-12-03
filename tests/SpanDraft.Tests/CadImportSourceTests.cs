@@ -198,7 +198,7 @@ public sealed class CadImportSourceTests
         Assert.Contains(document.Entities, e => e.Geometry is RawUnsupported && e.Support == RawSupport.Incomplete);
         Assert.Contains(result.Diagnostics, d => d.Code == CadDiagnosticCode.InvalidField && d.Impact == CadImpact.GeometryUnavailable);
         Assert.Equal(CadReadStatus.Partial, result.Status);
-        Assert.Single(document.Entities.Select(e => e.Geometry).OfType<RawLine>().Where(l => l.Start.X == 1));
+        Assert.Single(document.Entities.Select(e => e.Geometry).OfType<RawLine>(), l => l.Start.X == 1);
     }
 
     [Fact]
@@ -366,6 +366,22 @@ public sealed class CadImportSourceTests
         var poly = Assert.Single(doc.Entities.Where(e => e.Origin.SourceType == "POLYLINE"));
         Assert.Equal(missingY ? RawSupport.Incomplete : RawSupport.Extracted, poly.Support);
         Assert.Contains(doc.Entities, e => e.Geometry is RawLine);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StoredDxfEllipseRatioOfOneRemainsVerifiedGeometry(bool binary)
+    {
+        // Unlike the DWG reader result, the DXF source states the stored ratio, so a 1 is not ambiguous.
+        const string ellipse = "0\nELLIPSE\n5\nFFF\n100\nAcDbEntity\n8\n0\n100\nAcDbEllipse\n" +
+            "10\n0\n20\n0\n30\n0\n11\n5\n21\n0\n31\n0\n40\n1\n41\n0\n42\n6.283185307179586\n";
+        var result = Modern(ellipse, binary);
+        var document = Assert.IsType<RawCadDocument>(result.Document);
+        var entity = Assert.Single(document.Entities.Where(e => e.Geometry is RawEllipse));
+        Assert.Equal(1, ((RawEllipse)entity.Geometry).Ratio);
+        Assert.Equal(RawSupport.Extracted, entity.Support);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Scope.Entity == entity.Id || d.Scope.Field == "Ratio");
     }
 
     private const string Light = "0\nLWPOLYLINE\n5\nFFF\n100\nAcDbEntity\n8\n0\n100\nAcDbPolyline\n90\n2\n70\n0\n10\n1\n20\n0\n10\n4\n20\n7\n";
