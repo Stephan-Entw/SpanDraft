@@ -132,16 +132,34 @@ incomplete without geometry, with an `InvalidField` diagnostic for
 violating BLOCK record leaves the block base point unavailable, so placement
 refuses its references. No value is reconstructed or compared with the reader.
 
-Pre-R13 drawings need no markers. A drawing without `$ACADVER` is treated like
-them, because the reader reads it that way.
+Pre-R13 drawings need no markers, and a [pre-R13 INSERT](#pre-r13-dxf-insert-and-elevation)
+must not have any. A drawing without `$ACADVER` is treated like them, because
+the reader reads it that way.
 
 ### Pre-R13 DXF INSERT and elevation
 
-For a pre-R13 INSERT without subclass markers, the array groups 70, 71, 44 and
-45 and the normal groups 210, 220 and 230 come from the source record. An
-entirely absent normal is (0, 0, 1). A partial normal and a repeated or
-unreadable group leave the entity incomplete without geometry, with an
-`InvalidField` diagnostic that names the group.
+The placement of a pre-R13 DXF INSERT that is tied to its source record comes
+from that record, in any group order. The block reference follows the common
+reference rules.
+
+| Value | Groups | Value of an absent group |
+| --- | --- | --- |
+| Insertion point | 10, 20, 30 | 10 and 20 are required; 30 is 0 |
+| Scale | 41, 42, 43 | 1 each |
+| Rotation in degrees | 50 | 0 |
+| Column and row count | 70, 71 | 1 each |
+| Column and row spacing | 44, 45 | 0 each |
+| Normal | 210, 220, 230 | (0, 0, 1) if all three are absent |
+
+A missing required group, a partial normal, a repeated, unreadable or
+non-finite group, a zero scale and a count outside 1 to 32767 leave the entity
+incomplete without geometry. An `InvalidField` diagnostic names the group. The
+values of the reader are not compared with the source.
+
+That format defines no subclass markers. A pre-R13 INSERT with any group 100 is
+malformed: it is incomplete without geometry, with an `InvalidField` diagnostic
+for `DXF subclass markers`, and nothing is reconstructed. This includes a
+drawing with such markers but without `$ACADVER`.
 
 Group 38 is the entity elevation of drawings before R11. The reader applies it
 to LWPOLYLINE only. In a drawing before `AC1009`, or without `$ACADVER`, a
@@ -376,19 +394,11 @@ correctly. 3.8.60 refuses none of them and only notes unhandled group codes.
   [marker rule](#dxf-subclass-markers) refuses them.
 
 AC1009 probes of LINE, CIRCLE, 2D POLYLINE, BLOCK and a single INSERT without
-markers were correct. A pre-R13 INSERT with an array count above one also loses
-a normal that follows the array groups; the inspector
-[supplies it](#pre-r13-dxf-insert-and-elevation). The reader ignores group 38
-except on LWPOLYLINE, which the same rules cover.
-
-**Open:** these records stay `Extracted` with wrong values.
-
-- A pre-R13 INSERT whose array count above one precedes the insertion point,
-  scale or rotation loses those groups. The order differs from the one of the
-  DXF reference.
-- A pre-R13 INSERT that carries the subclass markers `AcDbEntity` or
-  `AcDbBlockReference`, which that format does not define, loses its row count,
-  spacing and normal when it is an array.
+markers were correct. In a pre-R13 INSERT, the reader drops groups depending on
+where an array count above one appears, and subclass markers lose array values;
+SpanDraft [places such records from the source or refuses
+them](#pre-r13-dxf-insert-and-elevation). The reader ignores group 38 except on
+LWPOLYLINE, which the same section covers.
 
 The reader also throws on R13+ POLYLINE vertices without their type marker and
 on a repeated POLYLINE type marker; that exception leaves the read call.
