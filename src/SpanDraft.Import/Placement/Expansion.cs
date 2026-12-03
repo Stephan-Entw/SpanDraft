@@ -13,7 +13,7 @@ internal static class PlacementCost
 {
     internal const int Entity = 160;
     internal const int Line = 224;
-    internal const int Conic = 576;
+    internal const int Conic = 768;
     internal const int Instance = 320;
     internal const int Clip = 128;
     internal const int Diagnostic = 128;
@@ -150,6 +150,9 @@ internal sealed partial class PlacementRun
             {
                 RawInsert insert => Instances(placed, insert),
                 RawLine line => Line(placed, line),
+                RawArc arc => Arc(placed, arc),
+                RawCircle circle => Circle(placed, circle),
+                RawEllipse ellipse => Ellipse(placed, ellipse),
                 RawPolyline polyline => Polyline(placed, polyline),
                 RawUnsupported => Refuse(CadPlacementIssue.SourceGeometryUnavailable, id,
                     "The graphic has no raw geometry."),
