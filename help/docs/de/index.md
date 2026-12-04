@@ -18,25 +18,18 @@ In SpanDraft öffnet <kbd>F1</kbd> die Hilfe zum Werkzeug oder Feld unter der Ma
 
 ## Modell aufbauen und Ergebnisse lesen
 
+- [Ein Projekt erstellen und bearbeiten](projekt/projekt-erstellen-bearbeiten.md)
+
 - [Balken in Abschnitte gliedern](modell/balken-abschnitte.md) und [Positionen auf Abschnitte beziehen](modell/skizze.md#gemessen-ab)
 - [Diagramme und Sprungstellen mit der Probe lesen](ergebnisse/diagramme.md#probe)
 - [Den maßgebenden Abschnitt und den Sicherheitsfaktor einordnen](ergebnisse/spannung-sicherheit.md)
 
 ## Beispiele
 
-<div class="grid">
-  <div>
-    <a href="beispiele/einfeldtraeger.md"><strong>Einfeldträger</strong><br><img src="assets/beispiel-belastung.png" alt="Festlager und Loslager mit mittiger Punktkraft" width="880" height="208"></a>
-    <p>Vorzeichen, Lagerreaktionen und Probe</p>
-  </div>
-  <div>
-    <a href="beispiele/kragarm.md"><strong>Kragarm</strong><br><img src="assets/beispiel-kragarm.png" alt="Einseitige Einspannung mit Streckenlast" width="880" height="208"></a>
-    <p>Streckenlast, Eigengewicht und Einspannmoment</p>
-  </div>
-  <div>
-    <a href="beispiele/abgesetzte-welle.md"><strong>Abgesetzte Welle</strong><br><img src="assets/beispiel-welle.png" alt="Welle mit drei Abschnitten und Punktkraft" width="880" height="208"></a>
-    <p>Querschnitte und maßgebender Abschnitt</p>
-  </div>
+<div class="spandraft-example-cards">
+  <a class="spandraft-example-card" href="beispiele/einfeldtraeger.md"><img src="assets/beispiel-belastung.png" alt="Festlager und Loslager mit mittiger Punktkraft"><strong>Einfeldträger</strong><span>Vorzeichen, Lagerreaktionen und Probe</span></a>
+  <a class="spandraft-example-card" href="beispiele/kragarm.md"><img src="assets/beispiel-kragarm.png" alt="Einseitige Einspannung mit Streckenlast"><strong>Kragarm</strong><span>Streckenlast, Eigengewicht und Einspannmoment</span></a>
+  <a class="spandraft-example-card" href="beispiele/abgesetzte-welle.md"><img src="assets/beispiel-welle.png" alt="Welle mit drei Abschnitten und Punktkraft"><strong>Abgesetzte Welle</strong><span>Querschnitte und maßgebender Abschnitt</span></a>
 </div>
 
 ## Probleme beheben
@@ -46,4 +39,4 @@ In SpanDraft öffnet <kbd>F1</kbd> die Hilfe zum Werkzeug oder Feld unter der Ma
 - [Ungespeicherte Arbeit wiederherstellen](projekt/wiederherstellung.md)
 - [Projekt lässt sich nicht öffnen oder speichern](projekt/oeffnen-speichern.md#meldungen)
 
-Die technische Dokumentation erläutert das [Rechenverfahren](https://github.com/Stephan-Entw/SpanDraft/blob/main/docs/SOLVER.md) und die [unabhängige Validierung](https://github.com/Stephan-Entw/SpanDraft/blob/main/docs/VALIDATION.md).
+Die technische Dokumentation erläutert das [Rechenverfahren](https://spandraft.com/de/technik/rechenmodell-und-annahmen/) und die [unabhängige Validierung](https://spandraft.com/de/technik/verifikation-des-solvers/).

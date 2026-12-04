@@ -25,8 +25,7 @@ internal static class HelpScenes
     [
         // ---- Programmoberfläche
         new("startseite", WindowWidth, WindowHeight, _ => Task.CompletedTask,
-            // The full window width, down to below the list: the empty rest of the page is not part of the picture.
-            WindowDownTo("RecentProjectsList"),
+            new WindowCrop(),
             [
                 // Points on the edges of the buttons, so the leader lines cross no text and no other button.
                 ("neu", s => s.At(s.Find<Control>("NewProjectButton"), 0.2, 0)),
@@ -35,20 +34,13 @@ internal static class HelpScenes
                 ("zuletzt", s => s.At(s.Find<Control>("RecentProjectsList"), 0.3, 0)),
             ]) { Recents = Recents },
         new("werkzeugleiste", WindowWidth, WindowHeight, stage => stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft"),
-            new AreaCrop(stage =>
-            {
-                // The tools end with the result probe; the toolbar's right part (report, project properties) is shown in the window picture.
-                var last = stage.BoundsOf(stage.Find<Control>("ResultProbeToolButton"));
-                var toolbar = stage.BoundsOf(stage.Find<Control>("EditorToolbar"));
-                return new Rect(toolbar.X, toolbar.Y, last.Right + 8 - toolbar.X, toolbar.Height);
-            }),
-            // The point sits on the edge of the tool's icon that faces its label, above or below the toolbar.
+            new ControlCrop(stage => stage.Find<Control>("ToolRail")),
             [.. new[] { ("punktkraft", "Punktkraft", 0), ("moment", "Moment", 0), ("streckenlast", "Streckenlast", 1),
                 ("eigengewicht", "Eigengewicht", 1), ("einspannung", "Einspannung", 0), ("festlager", "Festlager", 0),
                 ("loslager", "Loslager", 1), ("wegfeder", "Wegfeder", 1), ("drehfeder", "Drehfeder", 0), ("gelenk", "Gelenk", 0),
                 ("probe", "Probe", 1) }
                 .Select(tool => (tool.Item1, (Func<Stage, Point>)(s =>
-                    s.At(s.Named(tool.Item2).GetVisualDescendants().OfType<Image>().First(), 0.5, tool.Item3))))]),
+                    s.At(s.Named(tool.Item2).GetVisualDescendants().OfType<Image>().First(), tool.Item3, 0.5))))]),
         new("skizze-setzen", EditorWidth, EditorHeight, async stage =>
         {
             await stage.Open(Project(Mini(supports: [Support(0, SupportType.Pinned), Support(0.3, SupportType.Roller)])), "Setzen.spandraft");
@@ -59,7 +51,7 @@ internal static class HelpScenes
             new AreaCrop(stage =>
             {
                 // The panel down to its last entry; the empty rest of the column is not part of the picture.
-                var panel = stage.Find<ScrollViewer>("OverviewScroll");
+                var panel = stage.Find<ScrollViewer>("ModelScroll");
                 var bounds = stage.BoundsOf(panel);
                 double bottom = ((Panel)panel.Content!).Children.Where(c => c.IsVisible).Max(c => stage.BoundsOf(c).Bottom);
                 return new Rect(bounds.X, bounds.Y, bounds.Width, bottom + 24 - bounds.Y);
@@ -70,24 +62,23 @@ internal static class HelpScenes
         {
             stage.Main.NewCommand.Execute(null);
             return Task.CompletedTask;
-        }, WindowDownTo("SegmentCardList"), SetupAnchors),
+        }, new WindowCrop(), SetupAnchors),
         new("abschnitte", WindowWidth, WindowHeight, async stage =>
         {
             await stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft");
             stage.Editor.ChangeProjectCommand.Execute(null);
-        }, WindowDownTo("SegmentCardList"),
+        }, new WindowCrop(),
             [
-                // Use the last card for the fields and the gap beside the material actions for the add button's line.
-                ("laenge", s => s.At(LastSegmentControl(s, "SetupLengthInput"), 0.5, 1)),
-                ("querschnitt", s => s.At(LastSegmentControl(s, "SectionCardButton"), 0.3, 1)),
-                ("werkstoff", s => s.At(LastSegmentControl(s, "MaterialCardButton"), 0.21, 1)),
-                ("hinzufuegen", s => s.At(s.Find<Control>("AddSegmentButton"), 0.5, 1)),
+                ("laenge", s => s.At(s.Find<Control>("SetupLengthInput"), 0.5, 1)),
+                ("querschnitt", s => s.At(s.Find<Control>("SectionCardButton"), 0.3, 1)),
+                ("werkstoff", s => s.At(s.Find<Control>("MaterialCardButton"), 0.21, 1)),
+                ("hinzufuegen", s => s.At(s.Find<Control>("BeamGroup"), 0.95, 0)),
             ]),
         new("kopf-projekteigenschaften", WindowWidth, WindowHeight, async stage =>
         {
             await stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft");
             stage.Editor.ChangeProjectCommand.Execute(null);
-        }, new ControlCrop(stage => stage.Find<Control>("SetupHeader"))),
+        }, new ControlCrop(stage => stage.Find<Control>("DockHeader"))),
         new("wiederherstellung", WindowWidth, WindowHeight, stage =>
         {
             stage.Main.ShowRecoveryCommand.Execute(null);
@@ -120,22 +111,23 @@ internal static class HelpScenes
         {
             await OpenSetupStep(stage, card => card.ChangeMaterialCommand);
             ((MaterialSelectionViewModel)stage.Main.Setup!.CurrentStep!).NewCommand.Execute(null);
-        }, new DialogWindowCrop()),
+        }, new ControlCrop(stage => stage.Find<Control>("EditorOverlay"))),
         new("querschnitt", WindowWidth, 760, stage => OpenSetupStep(stage, card => card.ChangeSectionCommand), new WindowCrop(),
             [
-                ("name", s => s.At(s.Find<Control>("TitleButton"), 0.88, 0)),
-                ("eingaben", s => s.At(s.Find<Control>("LibraryQuickSelection"), 0.66, 1)),
-                ("ansicht", s => s.At(s.Find<Control>("PreviewColumn"), 0.5, 0)),
-                ("werte", s => new Point(s.At(s.Find<Control>("ValuesColumn"), 0.25, 0).X,
-                    s.BoundsOf(s.Find<Control>("PreviewColumn")).Top)),
+                ("name", s => s.At(s.Find<Control>("DetailHeader"), 0.88, 0)),
+                ("eingaben", s => s.At(s.Find<Control>("ShapeSelector"), 0.66, 1)),
+                ("ansicht", s => s.At(s.Find<Control>("DrawingCanvas"), 0.5, 0)),
+                ("werte", s => s.At(s.Find<Control>("DetailBody"), 0.25, 1)),
             ]),
         new("querschnitt-formen", WindowWidth, 760, async stage =>
         {
             await OpenSetupStep(stage, card => card.ChangeSectionCommand);
             stage.Main.Setup!.Definition!.ChangeFormCommand.Execute(null);
-        }, WindowDownTo("FormChooser")),
+        }, WindowDownTo("ShapeSelector")),
         // Three equal segments, evenly spread.
         Sketch("skizze-abschnitte", Mini(segments: [100, 100, 100])),
+        Sketch("skizze-positionsbezug-vorher", PositionExample(false)),
+        Sketch("skizze-positionsbezug-nachher", PositionExample(true)),
         // ---- Lager und Gelenke
         Dialog("dialog-lager", Mini(supports: [Support(0.3, SupportType.Roller)]), EditSupport, "SupportEditor"),
         Sketch("skizze-einspannung", Mini(supports: [Support(0, SupportType.Fixed)])),
@@ -173,7 +165,12 @@ internal static class HelpScenes
             stage.Editor.ToggleResultProbeFixed(Length.FromMeters(0.5));
         }, new AreaCrop(stage => stage.BoundsOf(stage.Find<Control>("EditorContent")))),
         new("reaktionen", WindowWidth, WindowHeight, stage => stage.Open(Example("kragarm"), "Kragarm.spandraft"),
-            new ControlCrop(stage => stage.Find<Control>("ReactionsSection"), Margin: 8)),
+            new AreaCrop(stage =>
+            {
+                var forces = stage.BoundsOf(stage.Find<Control>("ReactionForcesGroup"));
+                var moments = stage.BoundsOf(stage.Find<Control>("ReactionMomentsGroup"));
+                return forces.Union(moments);
+            })),
         new("kennwerte", WindowWidth, WindowHeight, stage => stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft"),
             new ControlCrop(stage => stage.Find<Control>("IndicatorsSection"), Margin: 8)),
         // ---- Bericht und Einstellungen
@@ -181,6 +178,8 @@ internal static class HelpScenes
         {
             await stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft");
             stage.Main.ReportCommand.Execute(null);
+            stage.Pump();
+            stage.Find<Button>("CreateButton").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         }, new WindowCrop(),
             [
                 ("ausgabe", s => s.At(s.Find<Control>("OutputActions"), 0.88, 0)),
@@ -199,7 +198,7 @@ internal static class HelpScenes
             // Pulled open to its full height, as the window can be, so every setting is in the picture.
             stage.Window.OwnedWindows.Last().Height = 1040;
             return Task.CompletedTask;
-        }, new DialogWindowCrop()),
+        }, new NumericSettingsCrop()),
         // ---- Beispiele (the Einfeldträger is the window picture "fenster")
         new("beispiel-kragarm", WindowWidth, WindowHeight, stage => stage.Open(Example("kragarm"), "Kragarm.spandraft"), new WindowCrop()),
         new("beispiel-welle", WindowWidth, WindowHeight, stage => stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft"),
@@ -211,7 +210,7 @@ internal static class HelpScenes
                 ("werkzeugleiste", s => s.At(s.Named("Loslager"), 0.5, 0)),
                 ("skizze", s => s.At(s.Find<Control>("BeamSurface"), 0.74, 0)),
                 // Above the overview the toolbar is empty only left of its report button: the point sits there, on the column's top edge.
-                ("uebersicht", s => s.At(s.Find<ScrollViewer>("OverviewScroll"), 0.1, 0)),
+                ("uebersicht", s => s.At(s.Find<ScrollViewer>("ModelScroll"), 0.1, 0)),
                 ("diagramme", s => s.At(s.Find<Control>("ResultDiagrams"), 0.5, 1)),
                 ("kennwerte", s => s.At(s.Find<Control>("IndicatorsSection"), 0.28, 1)),
             ]),
@@ -248,14 +247,9 @@ internal static class HelpScenes
     private static Crop WindowDownTo(string control) =>
         new AreaCrop(stage => new Rect(0, 0, stage.Window.Bounds.Width, stage.BoundsOf(stage.Find<Control>(control)).Bottom + 40));
 
-    private static Control LastSegmentControl(Stage stage, string name) =>
-        stage.Find<ItemsControl>("SegmentCardList").GetVisualDescendants().OfType<Control>()
-            .Last(control => control.Name == name && control.IsEffectivelyVisible);
-
-    /// <summary>The areas of the project setup: project information, the first segment card and the commands.</summary>
     private static IReadOnlyList<(string, Func<Stage, Point>)> SetupAnchors =>
     [
-        ("angaben", s => s.At(s.Find<Control>("ProjectInfoSurface"), 0.21, 0)),
+        ("angaben", s => s.At(s.Find<Control>("SetupTitle"), 0.21, 0)),
         ("erstellen", s => s.At(s.Find<Control>("ApplySetupButton"), 0.18, 0)),
         ("hinzufuegen", s => s.At(s.Find<Control>("AddSegmentButton"), 0.5, 1)),
         ("laenge", s => s.At(s.Find<Control>("SetupLengthInput"), 0.5, 1)),
@@ -332,6 +326,29 @@ internal static class HelpScenes
             { Id = NewId(), Length = Length.FromMillimeters(length) }).ToArray();
         return new(chain, named, loads, naming, distributedLoads,
             selfWeight ? new EditorSelfWeight(NewId(), Enabled: true) : null, releases);
+    }
+
+    private static EditorDocument PositionExample(bool after)
+    {
+        var mini = Mini(segments: [100, 200]);
+        var first = Force(0.15) with { Reference = new PositionRef.FromBeamStart(Length.FromMillimeters(150)) };
+        var second = Force(0.2) with { Name = "F2", Reference = new PositionRef.FromSegmentStart(mini.Segments[1].Id, Length.FromMillimeters(100)) };
+        var document = new EditorDocument(mini.Segments, loads: [first, second]);
+        return after ? document.ResizeSegment(mini.Segments[0].Id, Length.FromMillimeters(200)).Document
+            ?? throw new InvalidOperationException("Cannot resize position example.") : document;
+    }
+
+    private sealed record NumericSettingsCrop : Crop
+    {
+        public override Window Target(Stage stage) => stage.Window.OwnedWindows.Last();
+        public override Rect Area(Stage stage)
+        {
+            var dialog = Target(stage);
+            var grid = dialog.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "NumericSettings");
+            var section = (Control)grid.GetVisualParent()!;
+            var origin = section.TranslatePoint(new Point(), dialog) ?? throw new InvalidOperationException("Settings section is not in dialog.");
+            return new Rect(origin, section.Bounds.Size).Inflate(8);
+        }
     }
 
     private static EditorSupport Support(double position, SupportType type, SpringData? spring = null) =>
