@@ -147,7 +147,19 @@ public sealed class DesktopShellLayoutTests
             Assert.Equal(centre, top.X + tool.Bounds.Width / 2, 1);
             Assert.True(top.Y >= previousBottom - 0.5);
             previousBottom = top.Y + tool.Bounds.Height;
-            Assert.False(string.IsNullOrEmpty(ToolTip.GetTip(tool) as string));
+            string? name = Avalonia.Automation.AutomationProperties.GetName(tool);
+            Assert.False(string.IsNullOrEmpty(name));
+            if (ContextHelp.GetTopic(tool) is null)
+                Assert.Equal(name, ToolTip.GetTip(tool));
+            else
+            {
+                var tip = Assert.IsType<StackPanel>(ToolTip.GetTip(tool));
+                var lines = tip.Children.OfType<TextBlock>().Select(text => text.Text).ToArray();
+                Assert.Equal(3, lines.Length);
+                Assert.Equal(name, lines[0]);
+                Assert.False(string.IsNullOrWhiteSpace(lines[1]));
+                Assert.Equal(Strings.HelpPressF1, lines[2]);
+            }
             Assert.Empty(tool.GetVisualDescendants().OfType<TextBlock>());
         }
     }

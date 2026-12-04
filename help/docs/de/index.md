@@ -1,40 +1,33 @@
-# SpanDraft – Benutzerhandbuch
+# Benutzerhandbuch
 
-Mit SpanDraft modellieren und berechnen Sie einen geraden Balken: Querschnitt und Werkstoff festlegen, Lager und Lasten in einer Skizze platzieren und die Verformung, Schnittgrößen und ausgewählten Festigkeitskennwerte betrachten.
+SpanDraft berechnet gerade Balken mit Lagern, Gelenken und Lasten. Das Handbuch folgt dem Aufbau des Programms: Jedes Fenster, jeder Dialog und jedes Feld hat seinen Abschnitt. Die Beschriftungen im Bild führen zu den Bereichen des Programmfensters.
 
-Dieses Handbuch erklärt die Bedienung und die Bedeutung der Ergebnisse. Es richtet sich an Anwender, die einen Balken überschlägig oder detaillierter untersuchen möchten, ohne dafür ein allgemeines FEM-Modell aufzubauen. Grundbegriffe wie Kraft und Moment werden kurz erläutert; Vorkenntnisse in der Finite-Elemente-Methode sind nicht erforderlich.
+<figure class="spandraft-window">
+  <a href="assets/screenshots/fenster.png"><img src="assets/screenshots/fenster.png" alt="SpanDraft mit dem Beispiel Einfeldträger: Menüs, Werkzeugleiste, Skizze, Diagramme und Projektübersicht"></a>
+  <ol class="spandraft-callouts">
+    <li class="top start" data-anchor="fenster#menue"><a href="oberflaeche/menues.md"><b>Menüs</b><span>Datei, Bearbeiten, Hilfe</span></a></li>
+    <li class="top high" data-anchor="fenster#werkzeugleiste"><a href="oberflaeche/werkzeugleiste.md"><b>Werkzeugleiste</b><span>Lasten, Lager und Gelenke</span></a></li>
+    <li class="top" data-anchor="fenster#skizze"><a href="oberflaeche/skizze.md"><b>Skizze</b><span>Modell sehen und bearbeiten</span></a></li>
+    <li class="top high end" data-anchor="fenster#uebersicht"><a href="oberflaeche/projektuebersicht.md"><b>Projektübersicht</b><span>Eingaben und Ergebnisse</span></a></li>
+    <li class="bottom" data-anchor="fenster#diagramme"><a href="ergebnisse/diagramme.md"><b>Diagramme</b><span>Durchbiegung, Querkraft, Biegemoment</span></a></li>
+    <li class="bottom end" data-anchor="fenster#kennwerte"><a href="ergebnisse/spannung-sicherheit.md"><b>Kennwerte</b><span>Spannung und Sicherheitsfaktor</span></a></li>
+  </ol>
+</figure>
 
-## Womit möchten Sie beginnen?
+In SpanDraft öffnet <kbd>F1</kbd> die passende Stelle des Handbuchs zum Werkzeug oder Feld unter der Maus oder im Fokus. Gibt es dafür keine eigene Stelle, öffnet sich diese Startseite.
 
-| Ihr Ziel | Die passende Seite |
-| --- | --- |
-| Einen ersten Balken berechnen | [Erste Berechnung](erste-schritte/erste-berechnung.md) |
-| Die Bedienoberfläche kennenlernen | [SpanDraft kennenlernen](erste-schritte/ueberblick.md) |
-| Querschnitt, Werkstoff oder Biegeachse auswählen | [Balken, Werkstoff und Querschnitt](modell/werkstoff-querschnitt.md) |
-| Lager richtig setzen | [Lager und Randbedingungen](modell/lager.md) |
-| Kräfte, Momente, Streckenlasten oder Eigengewicht eingeben | [Kräfte, Momente und Streckenlasten](modell/lasten.md) |
-| Die Vorzeichen und Einheiten verstehen | [Koordinatensystem und Einheiten](modell/koordinaten-einheiten.md) |
-| Diagramme und Auflagerkräfte lesen | [Ergebnisdiagramme und Lagerreaktionen](ergebnisse/diagramme-reaktionen.md) |
-| Spannungswert und Sicherheitsfaktor beurteilen | [Spannung und Sicherheitsfaktor](ergebnisse/spannung-sicherheit.md) |
-| Wissen, was das Modell berücksichtigt | [Was SpanDraft berechnet – und was nicht](hintergrund/modellannahmen.md) |
-| Einen Fehler oder eine fehlende Berechnung verstehen | [Probleme erkennen und beheben](hintergrund/probleme.md) |
+## Kapitel
 
-## Das Wichtigste vorab
+1. **Einführung und Installation:** [Einführung](einfuehrung/einfuehrung.md) · [Installation](einfuehrung/installation.md)
+2. **Programmoberfläche:** [Programmfenster](oberflaeche/programmfenster.md) · [Startseite](oberflaeche/startseite.md) · [Menüs](oberflaeche/menues.md) · [Werkzeugleiste](oberflaeche/werkzeugleiste.md) · [Skizze](oberflaeche/skizze.md) · [Projektübersicht](oberflaeche/projektuebersicht.md)
+3. **Projekt anlegen und verwalten:** [Neues Projekt](projekt/neues-projekt.md) · [Öffnen und Speichern](projekt/oeffnen-speichern.md) · [Projekteigenschaften](projekt/projekteigenschaften.md) · [Wiederherstellung](projekt/wiederherstellung.md)
+4. **Modelleingabe:** [Balken und Abschnitte](modell/balken-abschnitte.md) · [Werkstoff](modell/werkstoff.md) · [Querschnitt](modell/querschnitt.md)
+    - **Lager und Gelenke:** [Lager setzen und bearbeiten](modell/lager/lager-setzen.md) · [Einspannung](modell/lager/einspannung.md) · [Festlager](modell/lager/festlager.md) · [Loslager](modell/lager/loslager.md) · [Wegfeder](modell/lager/wegfeder.md) · [Drehfeder](modell/lager/drehfeder.md) · [Gelenk](modell/lager/gelenk.md) · [Ausreichend gelagert](modell/lager/ausreichend-gelagert.md)
+    - **Lasten:** [Punktkraft](modell/lasten/punktkraft.md) · [Moment](modell/lasten/moment.md) · [Streckenlast](modell/lasten/streckenlast.md) · [Eigengewicht](modell/lasten/eigengewicht.md)
+5. **Berechnung und Ergebnisse:** [Berechnung](ergebnisse/berechnung.md) · [Diagramme und Probe](ergebnisse/diagramme.md) · [Reaktionen](ergebnisse/reaktionen.md) · [Spannung und Sicherheit](ergebnisse/spannung-sicherheit.md)
+6. [Bericht](bericht.md)
+7. [Einstellungen](einstellungen.md)
+8. **Beispiele:** [Einfeldträger](beispiele/einfeldtraeger.md) · [Kragarm](beispiele/kragarm.md) · [Abgesetzte Welle](beispiele/abgesetzte-welle.md)
+9. [Meldungen](meldungen.md)
 
-SpanDraft betrachtet einen einzelnen, geraden Balken mit über die Länge konstantem Querschnitt und Werkstoff. Die Berechnung ist linear-elastisch und berücksichtigt Biegung in **einer gewählten Ebene**. Die Eingaben sind idealisierte mechanische Größen, keine automatisch erkannten realen Einbaubedingungen.
-
-Die Anwendung stellt unter anderem die Durchbiegung, Querkraft, das Biegemoment und Lagerreaktionen dar. Eigengewicht kann optional aus Werkstoffdichte und Querschnittsfläche abgeleitet werden. Die zusätzliche Biegespannung und der Sicherheitsfaktor sind **keine vollständige Bauteilfreigabe**. Beispielsweise werden Knicken, Beulen, Schweißnähte und Ermüdung nicht nachgewiesen.
-
-Die wichtigsten Grenzen stehen auf [Was SpanDraft berechnet – und was nicht](hintergrund/modellannahmen.md); für den Sicherheitsfaktor siehe [Spannung und Sicherheitsfaktor](ergebnisse/spannung-sicherheit.md).
-
-## Typischer Arbeitsablauf
-
-1. Ein neues Projekt anlegen und Balkenlänge, Werkstoff, Querschnitt und Biegeachse bestimmen.
-2. Die tatsächlich vorgesehenen Lagerbedingungen abbilden.
-3. Einzelkräfte, Einzelmomente und/oder Streckenlasten (konstant oder linear veränderlich) platzieren sowie bei Bedarf Eigengewicht aktivieren.
-4. Ergebnisse und Fehlermeldungen prüfen; bei Bedarf die Eingaben korrigieren.
-5. Die Projektdatei im Format `.spandraft` speichern.
-
-Ergebnisse werden nach bestätigten Änderungen neu berechnet; ein noch offenes Eingabefeld oder eine Vorschau verändert das berechnete Projekt nicht.
-
-SpanDraft ist auf Deutsch und Englisch verfügbar.
+Theorie, Rechenverfahren und Verifikation beschreibt die technische Dokumentation auf [spandraft.com](https://spandraft.com).

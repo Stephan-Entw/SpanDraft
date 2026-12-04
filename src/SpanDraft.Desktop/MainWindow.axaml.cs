@@ -6,6 +6,8 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SpanDraft.Desktop.Diagnostics;
+using SpanDraft.Desktop.Controls;
+using SpanDraft.Desktop.Views;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.Platforms.MacOS;
 using SpanDraft.Desktop.Platforms.Windows;
@@ -75,6 +77,11 @@ public partial class MainWindow : Window
         QuitMenuItem.InputGesture = new(Key.Q, _primary);
         UndoMenuItem.InputGesture = new(Key.Z, _primary);
         RedoMenuItem.InputGesture = new(Key.Z, _primary | KeyModifiers.Shift);
+        ContextHelp.Attach(this, () => EditorOverlay.IsVisible ? EditorOverlay
+                : MainMenu.IsOpen ? MainMenu
+                : SetupHost.IsVisible ? SetupHost
+                : WorkspaceContent.GetVisualDescendants().OfType<EditorView>().FirstOrDefault()?.ActiveHelpFlyout,
+            OpenUserManualAsync, () => !_initializing && !_host.AppDialogs.IsOwnedBy(this) && !IsWorkspaceClosing);
         AddHandler(KeyDownEvent, ProjectKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerPressedEvent, (_, e) =>
         {
@@ -117,7 +124,7 @@ public partial class MainWindow : Window
                 _performance = new(_frameProbe);
                 // The shared services and the recovery catalog were initialized by the bootstrap; this window only adapts them.
                 _model = new(analyze: host.AnalyzeProject, performance: _performance, files: files, dialogs: _dialogs, recovery: host.CreateRecoveryContext(),
-                    services: host.Services, openUserManual: OpenUserManualAsync,
+                    services: host.Services, openUserManual: () => OpenUserManualAsync(),
                     userNameProvider: host.UserNameProvider, windowId: WindowId, projectIdentities: host.ProjectIdentities,
                     projectPaths: host.ProjectPaths, projectOpen: host.ProjectOpen,
                     activateWorkspace: id => host.Workspaces.Activate(id),
@@ -367,11 +374,11 @@ public partial class MainWindow : Window
 
     internal void ShowAboutFromApplicationMenu() => ShowAbout(this, new RoutedEventArgs());
 
-    private async Task OpenUserManualAsync()
+    private async Task OpenUserManualAsync(string? topic = null)
     {
         if (_initializing || IsWorkspaceClosing) return;
         var manual = new UserManualLauncher(Launcher.LaunchUriAsync);
-        if (!await manual.OpenAsync()) await _dialogs.ShowErrorAsync(SpanDraft.Desktop.Resources.Strings.UserManualOpenError);
+        if (!await manual.OpenAsync(topic)) await _dialogs.ShowErrorAsync(SpanDraft.Desktop.Resources.Strings.UserManualOpenError);
     }
 
     /// <summary>Confirmed requests still in the queue are only dropped by an explicit user decision.</summary>
