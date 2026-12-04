@@ -223,7 +223,7 @@ static void PlaceScreenshots(string staged, string screenshots)
             }
             if (!anchors.TryGetValue(id, out var point) || point.Length != 2)
                 throw new InvalidOperationException($"Unknown screenshot anchor {shot}#{id} in {page}");
-            return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"style=\"--x:{point[0]}%;--y:{point[1]}%\"");
+            return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"style=\"--x:{point[0]}%;--y:{point[1]}%;--anchor-inline:{point[0]}cqi\"");
         });
         // Screenshots are rendered at twice the program size and shown at half their pixel size, so every picture appears as
         // large as in the program; the Markdown leaves the size to the PNG.

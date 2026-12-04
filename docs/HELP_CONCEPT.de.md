@@ -1,78 +1,29 @@
 # SpanDraft-Hilfe – Konzept und Vorgaben
 
-Fassung 3 · Stand: 01.12.2026 · Bezug: DEV-86
-Ersetzt die Informationsarchitektur der Fassung 2 (Git: `c5b5558`).
-Umsetzung: `help/docs/de`, Bilder aus `tools/SpanDraft.HelpAssets` (Abschnitt 6.5)
+Fassung 4 · Stand: 04.12.2026
+Umsetzung in `help/docs/de`, Navigation und Hilfe-IDs in `help/pages.json`.
 
-Dieses Dokument ist für jede Seite der Benutzerhilfe maßgeblich. Es beschreibt zuerst, was die Hilfe erreichen soll, und dann, wie das gelingt. Die Ziele haben Vorrang vor den Einzelregeln.
+## 1 Ziel und Zielgruppe
 
-Wer auf eine Lage stößt, die hier nicht beschrieben ist, entscheidet nach den Zielen in Abschnitt 1. Bleibt die Entscheidung unsicher, wird sie vor der Umsetzung mit Stephan geklärt, mit Antwortmöglichkeiten. Bestätigte Entscheidungen werden hier als Grundsatz ergänzt, nicht als Einzelfall.
+Das Handbuch richtet sich an Anwender mit ingenieurwissenschaftlichem Fachwissen, die SpanDraft kennenlernen oder eine konkrete Frage zur Arbeit mit ihrem Modell klären wollen. Es dokumentiert programmspezifisches Verhalten, Modellannahmen, Zusammenhänge und Grenzen. Die Oberfläche vermittelt die sichtbare Bedienung. Rechenverfahren und Verifikation gehören zur technischen Dokumentation.
 
-## 1 Ziele
+## 2 Redaktionelle Grundsätze
 
-Eine gute Seite erreicht vier Dinge:
+- Die Oberfläche und der Produktcode sind maßgebend für Begriffe und Verhalten. Neue und wesentlich geänderte Aussagen werden am Code geprüft.
+- Gemeinsame Bedienprinzipien stehen an einer Stelle. *Skizze und Modellbearbeitung* erklärt Platzierung, Auswahl, Einrasten, Positionsbezüge und die Folgen einer Modelländerung. Werkzeugartikel verlinken dorthin und behalten ihre eigenen Abbildungen und spezifischen Eingabedialoge.
+- Kurze Funktionsreferenzen sind eigenständige Artikel. Feldtabellen erläutern Felder, wenn ihre Wirkung aus dem Namen oder der Oberfläche allein nicht ersichtlich ist. Bestehende hilfreiche Erklärungen bleiben erhalten.
+- Meldungen stehen bei der Aufgabe, um die es geht. Aufgenommen werden eine weiterführende Diagnose, eine Abhilfe oder die Folge eines schwer erkennbaren Fehlers. Für triviale Eingabeprüfungen reicht die Meldung in der Oberfläche.
+- Vorhandene Originalabbildungen belegen wichtige Zustände, Eingaben oder Ergebnisse. Gestaltung und Erzeugung folgen Abschnitt 6.
 
-1. **Der Leser findet schnell, was er braucht.**
-   - Leser ist ein Ingenieur, der Mechanik kann, SpanDraft aber nicht kennt.
-   - Er sucht, was ein Element tut, was ein Feld bedeutet und was er bei einer Meldung tun muss.
-   - Was er als Ingenieur ohnehin weiß, steht nicht auf der Seite.
-2. **Die Hilfe stimmt mit dem Programm überein.**
-   - Was die Hilfe zeigt und sagt, findet der Leser genau so im Programm wieder: Begriffe, Felder, Meldungen und Bilder.
-   - Eine Abweichung kostet Vertrauen, auch wenn sie klein ist.
-3. **Alle Seiten wirken wie aus einem Guss.**
-   - Gleicher Aufbau, gleiche Sprache, gleich gestaltete Bilder.
-   - Wer eine Seite kennt, findet sich auf jeder anderen sofort zurecht.
-4. **Die Hilfe bleibt mit wenig Aufwand aktuell.**
-   - Jeder Inhalt hängt an einem konkreten Element des Programms.
-   - Ändert sich das Programm, ist klar, welche Stelle betroffen ist.
-   - Bilder lassen sich neu erzeugen, statt sie von Hand nachzubessern.
+## 3 Informationsarchitektur
 
-## 2 Leitgedanken
+Das *Benutzerhandbuch* eröffnet den Zugang über die beschriftete Programmabbildung, wenige Arbeitseinstiege, die drei bebilderten Beispielprojekte, häufige Problemlösungen und einen Link zur technischen Dokumentation. Die vollständige Navigation steht in `help/pages.json`.
 
-- **Das Programm gibt die Struktur vor.** Die Hilfe ist ein klassisches Handbuch, wie es Statik- und CAD-Programme haben. Was hineingehört, legen die Fenster, Dialoge und Felder des Programms fest, nicht eine eigene Ordnung. Fehlt ein Feld in der Hilfe, fällt das beim Vergleich mit der Oberfläche sofort auf.
-- **Das Programm ist die Quelle der Wahrheit.**
-  - Begriffe, Feldnamen und Meldungen werden wörtlich übernommen.
-  - Jede Aussage über das Verhalten ist im Code belegt.
-  - Was sich nicht belegen lässt, steht nicht in der Hilfe.
-- **Zeigen statt beschreiben.** Ein echtes Bild aus dem Programm ersetzt viele Sätze. Es wird nie nachgezeichnet oder im Bild beschriftet, sonst sieht der Leser im Programm etwas anderes. Beschriftungen stehen außerhalb des Bildes (Abschnitt 6.4).
-- **Jede Information an einer Stelle.**
-  - Gemeinsame Dialoge werden einmal beschrieben, die anderen Seiten verweisen darauf.
-  - Theorie steht in der technischen Dokumentation auf spandraft.com und wird verlinkt, nicht wiederholt.
-- **Weniger ist mehr.** Jeder Satz muss dem Leser helfen. Füllsätze, Lehrbuchwissen und Wiederholungen verlängern die Seite und verbergen das Wichtige.
-
-## 3 Gliederung
-
-1. Einführung und Installation
-2. Programmoberfläche: Programmfenster, Startseite, Menüs, Werkzeugleiste, Skizze, Projektübersicht
-3. Projekt anlegen und verwalten: Neues Projekt, Öffnen und Speichern, Projekteigenschaften, Wiederherstellung
-4. Modelleingabe
-   - Balken und Abschnitte
-   - Werkstoff
-   - Querschnitt
-   - Lager und Gelenke: Lager setzen und bearbeiten, Einspannung, Festlager, Loslager, Wegfeder, Drehfeder, Gelenk, Ausreichend gelagert
-   - Lasten: Punktkraft, Moment, Streckenlast, Eigengewicht
-5. Berechnung und Ergebnisse: Berechnung, Diagramme und Probe, Reaktionen, Spannung und Sicherheit
-6. Bericht
-7. Einstellungen
-8. Beispiele: Einfeldträger, Kragarm, Abgesetzte Welle
-9. Meldungen
-
-- **Neue Funktionen** bekommen ihre Seite dort, wo sie im Programm liegen.
-- **Seitentitel** sind die Begriffe der Oberfläche („Punktkraft“, nicht „Einzelkraft“).
-- **Nur was es gibt:** Eine Seite beschreibt einen Bereich, den das Programm hat. Ein Beispiel: SpanDraft hat keine Statusleiste, seine Statusmeldungen stehen an der Stelle der Diagramme; sie gehören deshalb zur Seite *Berechnung*.
-- **Meldungen:** Jede Meldung wird auf der Seite ihres Dialogs oder Bereichs erklärt. Die Seite *Meldungen* verzeichnet alle und verweist dorthin. Nur Meldungen ohne eigene Seite, etwa zur Bezeichnung, stehen dort selbst.
+Die Kapitel folgen den Aufgaben **Projektverwaltung**, **Modellierung**, **Lager und Gelenke**, **Lasten**, **Berechnung und Ergebnisse**, **Bericht**, **Einstellungen** und **Beispiele**. Projektfenster und Dateizugriff gehören zur Projektverwaltung. Die Modellreferenz erklärt die Arbeit am Balken. Die Ergebnisartikel erläutern Voraussetzungen, Stabilität und die Bedeutung der angezeigten Werte.
 
 ## 4 Aufbau einer Seite
 
-Jede Seite folgt derselben Reihenfolge. Was für ein Thema nicht zutrifft, entfällt.
-
-1. **Einstieg:** ein kurzer Absatz, was das Element ist und tut, und wie man es setzt oder öffnet.
-2. **Darstellung:** wie das Element im Programm erscheint (Abschnitt 6).
-3. **Dialog oder Fenster:** das echte Bild, darunter eine Tabelle *Feld | Bedeutung*.
-4. **Hinweise:** was beim Benutzen schiefgehen kann.
-5. **Meldungen:** Tabelle *Meldung | Abhilfe*.
-
-**Referenzseiten**, abgenommen: *Lager setzen und bearbeiten*, *Loslager*, *Eigengewicht*. Sie zeigen Sprache, Umfang und Aufbau. Im Zweifel gilt, was sie vormachen. Für Seiten mit einem Programmfenster gilt dazu Abschnitt 6.4.
+Der Aufbau folgt der Frage, die der Artikel beantwortet. Eine kurze Werkzeugreferenz kann mit der Besonderheit des Werkzeugs beginnen, eine Problemseite mit der beobachteten Situation. Abbildungen, Tabellen und Hinweise helfen bei der Zuordnung, beim Vergleich oder bei der Diagnose. Die Artikellänge richtet sich nach dem Thema.
 
 ## 5 Text
 
@@ -83,14 +34,14 @@ Jede Seite folgt derselben Reihenfolge. Was für ein Thema nicht zutrifft, entf�
 - Steht es schon auf dieser Seite, zum Beispiel in der Feldtabelle?
 - Ist der Satz klar und vollständig, ohne Telegrammstil?
 
-**Schreibweise**, wie in den Referenzseiten:
+**Schreibweise**
 
 | Was | Wie | Beispiel |
 |---|---|---|
 | Feld, Schaltfläche, Werkzeug | fett | **Position *x***, **OK**, **Punktkraft** |
 | Formelzeichen | kursiv | *k*, *F*, *R*<sub>y</sub> |
 | Meldung des Programms | kursiv, wörtlich | *Steifigkeit größer als null eingeben.* |
-| Abhilfe | ganzer Satz im Infinitiv | „Einen positiven Wert für *k* eingeben.“ |
+| Abhilfe | ganzer Satz im Infinitiv | „Für eine starre Querabstützung ein Festlager oder Loslager wählen.“ |
 
 - **Feldtabelle:** Sie erklärt, was ein Feld bewirkt. Was sich von selbst versteht, wie **OK** oder **Abbrechen**, wird nicht erklärt.
 - **Hinweis:** für Wissenswertes, sachlich und positiv formuliert. Ein Beispiel ist das Vorzeichen der Punktkraft: Dass die Skizze die Richtung sofort zeigt, ist ein Vorteil und kein Risiko.
@@ -125,17 +76,17 @@ Diese Grundsätze gelten für jede Art von Bild, auch für solche, die erst in s
 
 - Der Dialog wird so geöffnet, wie es ein Klick auf ein vorhandenes Element im Programm tut. Fokus und Markierung bleiben wie im Programm.
 - Er wird auf seinen Rahmen zugeschnitten.
-- Er zeigt alle Felder, die die Feldtabelle beschreibt. Erscheint ein Feld nur in einer bestimmten Lage, wird der Dialog in dieser Lage aufgenommen. Ein Beispiel ist *Am Abschnittsende halten*, das nur am Balkenende erscheint.
+- Er zeigt alle Felder, die die Feldtabelle beschreibt. Erscheint ein Feld nur in einer bestimmten Lage, wird der Dialog in dieser Lage aufgenommen. Ein Beispiel ist *Am Abschnittsende halten*, das an einem Abschnittsende erscheint.
 
 ### 6.4 Programmfenster
 
 Ein Programmfenster wird gezeigt, wenn eine Seite die Bereiche eines Fensters erklärt, etwa die Startseite, *Neues Projekt*, die Werkstoffauswahl oder den Bericht.
 
 - **Das Bild bleibt echt.** Beschriftungen stehen außerhalb des Bildes, darüber und darunter, und führen mit einer Bezugslinie zu ihrem Bereich. Jede Beschriftung nennt den Bereich mit seinem Namen im Programm und in wenigen Worten seinen Zweck. Sie ist ein Link auf die Stelle, die den Bereich erklärt.
-- **Bezugslinien kreuzen nichts.** Eine Linie läuft durch keinen Text, kein Bedienelement und keine andere Beschriftung, und ihr Punkt verdeckt nichts. Er sitzt deshalb oft auf der Kante eines Bereichs statt in seiner Mitte, bei einem Symbol auf dessen Kante. Benachbarte Beschriftungen wechseln zwischen zwei Zeilen, damit sie sich nicht überdecken; Beschriftungen am Rand und vor einer Nachbarlinie stehen bündig zur Seite hin.
+- **Bezugslinien kreuzen nichts.** Eine Linie läuft durch keinen Text, kein Bedienelement und keine andere Beschriftung, und ihr Punkt verdeckt nichts. Er sitzt deshalb oft auf der Kante eines Bereichs statt in seiner Mitte, bei einem Symbol auf dessen Kante. Bei ausreichend Platz stehen Beschriftungen in einer Zeile. Wo sie sich überdecken würden, wechseln sie zwischen zwei Zeilen. Beschriftungen am Rand und vor einer Nachbarlinie stehen bündig zur Seite hin.
 - **Wenige Beschriftungen:** nur die Bereiche, die die Seite erklärt, in der Regel vier bis sechs.
-- **Gleiche Breite:** Alle Programmfenster haben die Breite des Programmfensters beim ersten Start, 1 300 Punkte. Die Höhe reicht bis unter den Inhalt, damit kein leerer Rest das Bild füllt. Angezeigt werden sie in Programmgröße, verkleinert auf die Breite des Textes.
-- **Inhalt aus den Beispielen:** Fenster zeigen die mitgelieferten Beispiele aus Kapitel 8, damit die Werte auf allen Seiten zusammenpassen.
+- **Fensterausschnitt:** Die Aufnahme verwendet in der Regel die Startbreite von 1 300 Punkten. Leere Bereiche unter und neben dem gezeigten Inhalt können beim Erzeugen entfallen. Die Anzeige passt sich an die verfügbare Breite an.
+- **Inhalt aus den Beispielen:** Fenster zeigen die mitgelieferten Beispiele aus dem Kapitel *Beispiele*, damit die Werte auf allen Seiten zusammenpassen.
 - **Schmale Bildschirme:** Dort stehen die Beschriftungen als Liste unter dem Bild.
 
 ### 6.5 Erzeugung
@@ -147,28 +98,14 @@ Ein Programmfenster wird gezeigt, wenn eine Seite die Bereiche eines Fensters er
 
 ## 7 Zukunft und Pflege
 
-- **Englische Fassung:** gleicher Aufbau, gleiche Beispielprojekte. Texte und Bilder werden aus der englischen Oberfläche übernommen. Weil die Bilder erzeugt werden, kostet die zweite Sprache keine zweite Aufnahme von Hand. Sie folgt, wenn die deutsche Fassung abgenommen ist; bis dahin führt der Sprachumschalter zur passenden Seite der bisherigen englischen Hilfe.
-- **F1:** Jeder Dialog und jedes Feld hat einen eigenen Abschnitt. Diese Abschnitte sind die Sprungziele, ohne eigene Struktur für die Kontexthilfe.
-- **Programmänderungen:** Eine Änderung an Feldern, Meldungen oder Darstellung zieht die betroffene Seite und ihre Bilder nach. Der Bezug ist eindeutig, weil jede Seite an einem Element hängt.
-- **Website:** Die Hilfe entsteht so, dass sie ohne Umbau auf die Website übernommen werden kann.
+- **Englische Fassung:** Bis zur Abnahme der deutschen Struktur bleiben die englischen Inhalte unverändert. Der Sprachumschalter führt zur jeweils passenden Seite der anderen Fassung.
+- **F1:** Bestehende Hilfe-IDs und ihre Anker bleiben erhalten. Bei einer Zusammenführung zeigt die Zuordnung in `help/pages.json` auf die neue Fundstelle. Neue Ziele sollen auf relevante Abschnitte verweisen.
+- **Programmänderungen:** Bei geändertem Verhalten, geänderten Begriffen oder geänderter Darstellung die betroffenen Artikel und Abbildungen prüfen.
+- **Website:** Die Hilfe bleibt mit der Website-Pipeline kompatibel.
 
-## 8 Arbeitsweise
+## 8 Redaktionelle und technische Prüfung
 
-**Vorgehen pro Seite**
-1. Funktion im Code nachlesen.
-2. Seite schreiben.
-3. Aussagen gegen den Code prüfen.
-4. Bilder erzeugen.
-5. Gerenderte Seite ansehen.
-6. Erst dann vorlegen.
-
-- **Reihenfolge:** ein Kapitel pro Durchgang, in der Reihenfolge der Gliederung. Nach jedem Kapitel anhalten.
-- **Rückmeldungen** betreffen die genannte Stelle. Ob sie auch für andere Seiten gilt, wird nachgefragt. Was als allgemeine Vorgabe bestätigt wird, kommt in dieses Dokument.
-
-**Vor dem Vorlegen** wird jede Seite gegen die Ziele aus Abschnitt 1 geprüft:
-- Stimmen Bild, Feldtabelle und Meldungen mit dem Programm überein, in beiden Richtungen?
-- Fügt sich die Seite in Aufbau, Sprache und Bildern zu den anderen?
-- Hat jeder Satz einen Nutzen für den Leser?
+Vor der Abnahme Aussagen mit dem Produktcode abgleichen. Beim Kürzen prüfen, ob Diagnose und Abhilfe für seltene Fälle weiterhin auffindbar sind. Jeden Artikel auf eigenständigen Nutzen und die Querverweise prüfen. Die gebaute Offline-Fassung auf Navigation, Sprachwechsel, F1-Ziele und Bilddarstellung prüfen. Die Build-Anleitung steht in [help/README.md](../help/README.md).
 
 ## 9 Offene Punkte
 
