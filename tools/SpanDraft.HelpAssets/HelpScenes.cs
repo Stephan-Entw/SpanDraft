@@ -136,6 +136,8 @@ internal static class HelpScenes
         }, WindowDownTo("FormChooser")),
         // Three equal segments, evenly spread.
         Sketch("skizze-abschnitte", Mini(segments: [100, 100, 100])),
+        Sketch("skizze-positionsbezug-vorher", PositionExample(false)),
+        Sketch("skizze-positionsbezug-nachher", PositionExample(true)),
         // ---- Lager und Gelenke
         Dialog("dialog-lager", Mini(supports: [Support(0.3, SupportType.Roller)]), EditSupport, "SupportEditor"),
         Sketch("skizze-einspannung", Mini(supports: [Support(0, SupportType.Fixed)])),
@@ -199,7 +201,7 @@ internal static class HelpScenes
             // Pulled open to its full height, as the window can be, so every setting is in the picture.
             stage.Window.OwnedWindows.Last().Height = 1040;
             return Task.CompletedTask;
-        }, new DialogWindowCrop()),
+        }, new NumericSettingsCrop()),
         // ---- Beispiele (the Einfeldträger is the window picture "fenster")
         new("beispiel-kragarm", WindowWidth, WindowHeight, stage => stage.Open(Example("kragarm"), "Kragarm.spandraft"), new WindowCrop()),
         new("beispiel-welle", WindowWidth, WindowHeight, stage => stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft"),
@@ -332,6 +334,29 @@ internal static class HelpScenes
             { Id = NewId(), Length = Length.FromMillimeters(length) }).ToArray();
         return new(chain, named, loads, naming, distributedLoads,
             selfWeight ? new EditorSelfWeight(NewId(), Enabled: true) : null, releases);
+    }
+
+    private static EditorDocument PositionExample(bool after)
+    {
+        var mini = Mini(segments: [100, 200]);
+        var first = Force(0.15) with { Reference = new PositionRef.FromBeamStart(Length.FromMillimeters(150)) };
+        var second = Force(0.2) with { Name = "F2", Reference = new PositionRef.FromSegmentStart(mini.Segments[1].Id, Length.FromMillimeters(100)) };
+        var document = new EditorDocument(mini.Segments, loads: [first, second]);
+        return after ? document.ResizeSegment(mini.Segments[0].Id, Length.FromMillimeters(200)).Document
+            ?? throw new InvalidOperationException("Cannot resize position example.") : document;
+    }
+
+    private sealed record NumericSettingsCrop : Crop
+    {
+        public override Window Target(Stage stage) => stage.Window.OwnedWindows.Last();
+        public override Rect Area(Stage stage)
+        {
+            var dialog = Target(stage);
+            var grid = dialog.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "NumericSettings");
+            var section = (Control)grid.GetVisualParent()!;
+            var origin = section.TranslatePoint(new Point(), dialog) ?? throw new InvalidOperationException("Settings section is not in dialog.");
+            return new Rect(origin, section.Bounds.Size).Inflate(8);
+        }
     }
 
     private static EditorSupport Support(double position, SupportType type, SpringData? spring = null) =>

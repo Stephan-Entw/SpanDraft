@@ -31,6 +31,10 @@ Unter den Eigenschaften stehen die Schaltflächen für den markierten Werkstoff:
 | **In Bibliothek speichern…** | Beim Werkstoff des Projekts: übernimmt ihn in **Meine Werkstoffe**. |
 | **Löschen** | Bei eigenen Werkstoffen: entfernt den Eintrag aus der Bibliothek. Projekte, die ihn verwenden, bleiben unverändert. |
 
+!!! note "Werkstoffe bleiben im Projekt erhalten"
+
+    SpanDraft speichert die Werkstoffwerte als Kopie im Projekt. Änderungen oder das Löschen eines Werkstoffs in der Bibliothek wirken sich daher nicht auf bestehende Projekte aus.
+
 Im Werkstoffeditor bestimmen Festigkeitskennwert, Elastizitätsmodul und gegebenenfalls Dichte, wie SpanDraft den Werkstoff verwendet.
 
 <figure class="spandraft-dialog"><img src="../assets/screenshots/werkstoffeditor.png" alt="Fenster für einen neuen Werkstoff"></figure>
@@ -43,8 +47,6 @@ Im Werkstoffeditor bestimmen Festigkeitskennwert, Elastizitätsmodul und gegeben
 | **Festigkeitskennwert** | Pflichtfeld: zuerst die Art wählen, **Streckgrenze** *R*<sub>e</sub> oder **0,2-%-Dehngrenze** *R*<sub>p0,2</sub>, dann den Wert. |
 | **Dichte *ρ*** | Wahlweise. Nötig für das [Eigengewicht](lasten/eigengewicht.md). |
 | **Poissonzahl *ν*** | Wahlweise, strikt zwischen −1 und 0,5. Sie geht nicht in die Berechnung ein. |
-
-Werkstoffwerte bleiben als [Kopie im Projekt](../projekt/oeffnen-speichern.md) erhalten.
 
 ## Kennwerttyp festlegen { #kennwerttyp }
 

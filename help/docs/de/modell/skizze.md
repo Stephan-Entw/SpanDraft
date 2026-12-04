@@ -36,6 +36,24 @@ Die Auswahl **Gemessen ab** bei mehreren Abschnitten ändert zunächst nur den B
 | **Abschnitt n** | Der **Abstand** zu dessen Anfang bleibt fest. Unter dem Feld steht die daraus berechnete globale Position *x*. Wird ein vorheriger Abschnitt länger, wandert das Element mit. |
 | **Am Abschnittsende halten** | Das Element folgt dem Ende des gebundenen Abschnitts auch bei einer Änderung seiner Länge. Die Option erscheint an einem Abschnittsende und benennt bei mehreren Abschnitten den betreffenden Abschnitt. Einrasten an der Grenze aktiviert sie nicht. |
 
+Im folgenden Beispiel ist Abschnitt 1 zunächst 100 mm lang und Abschnitt 2 200 mm. F1 liegt 150 mm ab Balkenanfang, F2 100 mm ab Anfang von Abschnitt 2.
+
+<figure class="spandraft-sketch"><img src="../assets/screenshots/skizze-positionsbezug-vorher.png" alt="Vorher: F1 bei 150 mm und F2 bei 200 mm"></figure>
+
+Ausschließlich die Länge des ersten Abschnitts wird auf 200 mm geändert. F1 bleibt an seiner globalen Position, während F2 mit seinem Abschnitt wandert.
+
+<figure class="spandraft-sketch"><img src="../assets/screenshots/skizze-positionsbezug-nachher.png" alt="Nachher: F1 bei 150 mm und F2 bei 300 mm"></figure>
+
+| Element | Vorher | Nachher |
+|---|---:|---:|
+| F1 | 150 mm | 150 mm |
+| F2 | 200 mm | 300 mm |
+| Balkenlänge | 300 mm | 400 mm |
+
+!!! note "Der Positionsbezug bestimmt das Verhalten bei Änderungen"
+
+    Zwei Elemente können zunächst dieselbe globale Position besitzen und sich bei einer Änderung der Abschnittslängen unterschiedlich verhalten. Maßgebend ist ihr jeweils gewählter Positionsbezug.
+
 Bei einem einzigen Abschnitt setzt SpanDraft neue Elemente mit Abstand vom Balkenanfang. Bei mehreren Abschnitten gilt der Abschnitt unter dem Element, an einer inneren Grenze der rechts beginnende Abschnitt. Beim Ziehen bleibt ein Bezug zum Balkenanfang erhalten. Ein Abschnittsbezug folgt der Position, sobald sie in einen anderen Abschnitt gezogen wird. Auf der Grenze des bisherigen Abschnitts bleibt dessen Bezug erhalten. Bei numerischer Eingabe gilt der aktuell gewählte Bezug. Wird die Position eines am Ende gehaltenen Elements geändert, speichert SpanDraft dafür einen festen Abstand.
 
 ### Balken kürzen oder Abschnitte ändern { #balkenlaenge }

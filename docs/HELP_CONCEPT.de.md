@@ -17,7 +17,7 @@ Das Handbuch richtet sich an Anwender mit ingenieurwissenschaftlichem Fachwissen
 
 ## 3 Informationsarchitektur
 
-Das *Benutzerhandbuch* eröffnet den Zugang über die beschriftete Programmabbildung, wenige Arbeitseinstiege, die drei bebilderten Beispielprojekte, häufige Problemlösungen und einen Link zur technischen Dokumentation. Die vollständige Navigation steht in `help/pages.json`.
+Das *Benutzerhandbuch* eröffnet den Zugang über die beschriftete Programmabbildung, wenige Arbeitseinstiege, die drei bebilderten Beispielprojekte, häufige Problemlösungen und einen Link zur technischen Dokumentation. Beispielkarten auf der Startseite dienen dem gezielten Einstieg in konkrete Berechnungsmodelle. Die vollständige Navigation steht in `help/pages.json`.
 
 Die Kapitel folgen den Aufgaben **Projektverwaltung**, **Modellierung**, **Lager und Gelenke**, **Lasten**, **Berechnung und Ergebnisse**, **Bericht**, **Einstellungen** und **Beispiele**. Projektfenster und Dateizugriff gehören zur Projektverwaltung. Die Modellreferenz erklärt die Arbeit am Balken. Die Ergebnisartikel erläutern Voraussetzungen, Stabilität und die Bedeutung der angezeigten Werte.
 
@@ -44,8 +44,8 @@ Der Aufbau folgt der Frage, die der Artikel beantwortet. Eine kurze Werkzeugrefe
 | Abhilfe | ganzer Satz im Infinitiv | „Für eine starre Querabstützung ein Festlager oder Loslager wählen.“ |
 
 - **Feldtabelle:** Sie erklärt, was ein Feld bewirkt. Was sich von selbst versteht, wie **OK** oder **Abbrechen**, wird nicht erklärt.
-- **Hinweis:** für Wissenswertes, sachlich und positiv formuliert. Ein Beispiel ist das Vorzeichen der Punktkraft: Dass die Skizze die Richtung sofort zeigt, ist ein Vorteil und kein Risiko.
-- **Warnung:** nur für Fehler, die *ohne Meldung* zu falschen Ergebnissen führen. Ein Beispiel ist das ausgeblendete Eigengewicht, das weiter wirkt.
+- **Hinweis:** Blaue Hinweise betonen zentrale programmspezifische Eigenschaften, sachlich und positiv formuliert. Ein Beispiel ist das Vorzeichen der Punktkraft: Dass die Skizze die Richtung sofort zeigt, ist ein Vorteil und kein Risiko.
+- **Warnung:** Orangefarbene Warnungen kennzeichnen mögliche Fehlinterpretationen, insbesondere Fehler, die *ohne Meldung* zu falschen Ergebnissen führen. Ein Beispiel ist das ausgeblendete Eigengewicht, das weiter wirkt.
 - Ein Kasten hat einen Titel und wenige Sätze. Er wiederholt nicht, was schon auf der Seite steht.
 
 ## 6 Bilder
@@ -55,7 +55,7 @@ Der Aufbau folgt der Frage, die der Artikel beantwortet. Eine kurze Werkzeugrefe
 Diese Grundsätze gelten für jede Art von Bild, auch für solche, die erst in späteren Kapiteln vorkommen: Programmfenster, Editoren, Diagramme, Bericht.
 
 - **Echt:** Das Bild zeigt genau das, was das Programm darstellt. Nichts wird nachgezeichnet, ergänzt, im Bild beschriftet oder retuschiert.
-- **Auf das Thema reduziert:** Das Bild zeigt nur, worum es auf der Seite geht. Das gilt für das Modell und für den Ausschnitt. Alles andere lenkt ab.
+- **Auf das Thema reduziert:** Screenshots zeigen nur den für die Erklärung notwendigen Ausschnitt; ein vollständiger Dialog ist ohne zusätzlichen Informationswert überflüssig. Das Bild zeigt nur, worum es auf der Seite geht. Das gilt für das Modell und für den Ausschnitt. Alles andere lenkt ab.
 - **In sich abgeschlossen:** Das Bild ist für sich verständlich. Bei einer Skizze heißt das zum Beispiel, dass die ganze Achse mit Anfang, Position und Ende zu sehen ist.
 - **Ausgewogen:** Der Inhalt füllt das Bild gleichmäßig. Elemente stehen möglichst mittig oder gleichmäßig verteilt. Am Rand stehen sie nur, wenn sie technisch dorthin gehören, wie die Einspannung.
 - **Bewusst gewählte Werte:** glatte, plausible Zahlen in der voreingestellten Einheit. Die Werte sind so gewählt, dass das Programm keine Sonderdarstellung zeigt, etwa den Hinweis *Schematische Darstellung* oder ein *≈* vor einer Zahl. Zeigt eine Seite genau diese Darstellung, ist sie das Thema des Bildes.

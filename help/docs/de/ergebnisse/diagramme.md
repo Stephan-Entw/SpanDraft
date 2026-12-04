@@ -12,6 +12,19 @@ Jedes Diagramm markiert seinen größten und kleinsten Wert mit *max =* und *min
 
 Das Bild zeigt das Beispiel [Abgesetzte Welle](../beispiele/abgesetzte-welle.md): Die Querkraft springt an der Punktkraft, das Biegemoment hat dort seinen Knick und sein Maximum.
 
+## Vorzeichenkonvention
+
+- Positive Durchbiegung *w*: nach oben.
+- Positiver Drehwinkel *θ*: gegen den Uhrzeigersinn.
+- Positive Querkraft *V*: am linken Schnittufer nach oben, am rechten Schnittufer nach unten.
+- Positives Biegemoment *M*: sagende Biegung.
+
+Die Abbildung zeigt die positiven Schnittgrößen am freigeschnittenen Balken:
+
+![Positive Schnittgrößen an beiden Schnittufern](../assets/schnittgroessen-positiv.svg)
+
+Innerhalb eines last- und lagerstellenfreien Intervalls gilt d*M*/d*x* = *V*. Das Vorzeichen des inneren Biegemoments ist vom Vorzeichen eines eingegebenen äußeren Moments zu unterscheiden. Weitere Einzelheiten stehen in der [technischen Dokumentation](https://spandraft.com/de/technik/lasten-lager-schnittgroessen/).
+
 ## Probe { #probe }
 
 Bei vorliegenden Ergebnissen zeigt **Probe** an der Maus im Bereich der Skizze die Werte zur ausgewählten Position. Ein Klick hält die Probe fest, ein weiterer löst sie.
