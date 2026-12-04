@@ -9,6 +9,9 @@
 # Generated build and report artifacts
 /output/
 
+# Local Claude settings, such as the preview servers in launch.json
+/.claude/
+
 # User-specific files
 *.rsuser
 *.suo
