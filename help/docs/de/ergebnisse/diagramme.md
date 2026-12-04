@@ -14,16 +14,10 @@ Das Bild zeigt das Beispiel [Abgesetzte Welle](../beispiele/abgesetzte-welle.md)
 
 ## Probe { #probe }
 
-Mit **Probe** in der [Werkzeugleiste](../oberflaeche/werkzeugleiste.md) lassen sich die Ergebnisse an jeder Stelle ablesen. Beim Zeigen auf den Balken erscheint ein Feld mit den Werten an dieser Stelle; ein Klick hält die Probe fest, ein zweiter löst sie wieder.
+Bei vorliegenden Ergebnissen zeigt **Probe** an der Maus im Bereich der Skizze die Werte zur ausgewählten Position. Ein Klick hält die Probe fest, ein weiterer löst sie.
 
 <figure class="spandraft-window"><a href="../assets/screenshots/probe.png"><img src="../assets/screenshots/probe.png" alt="Probe bei x = 500 mm im Beispiel Einfeldträger"></a></figure>
 
-| Wert | Bedeutung |
-| --- | --- |
-| *x* | Position der Probe |
-| *w* | Durchbiegung |
-| *θ* | Drehwinkel, positiv gegen den Uhrzeigersinn |
-| *V* | Querkraft |
-| *M* | Biegemoment |
+Die Probe rastet an Balkenenden, Elementen und Abschnittsgrenzen ein. Dazwischen verwendet sie ein Raster, das zur Balkenlänge und zur angezeigten Längeneinheit passt. Zusätzlich zur Durchbiegung, Querkraft und zum Biegemoment zeigt sie den Drehwinkel *θ*, positiv gegen den Uhrzeigersinn.
 
-In der Nähe von Elementen und Abschnittsgrenzen rastet die Probe dort ein, sonst auf runden Positionen. Springt ein Wert an der Stelle, etwa die Querkraft unter einer Punktkraft, zeigt die Probe beide Seiten, zum Beispiel *V−* links und *V+* rechts. Die Probe ist nur wählbar, wenn Ergebnisse vorliegen.
+An inneren Sprungstellen können zwei Werte stehen. Unter einer Punktkraft ist zum Beispiel *V−* die Querkraft unmittelbar links und *V+* die Querkraft unmittelbar rechts der Kraft. Unterscheiden sich die gerundeten Anzeigewerte nicht, fasst SpanDraft sie zusammen.

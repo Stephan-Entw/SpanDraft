@@ -2,78 +2,23 @@
   "languages": {
     "de": {
       "home": {
-        "title": "Startseite",
+        "title": "Benutzerhandbuch",
         "page": "index",
         "partner": "index"
       },
       "nav": [
         {
-          "title": "Einführung und Installation",
+          "title": "Projektverwaltung",
           "pages": [
             {
-              "title": "Einführung",
-              "page": "einfuehrung/einfuehrung",
-              "partner": "background/model-assumptions"
-            },
-            {
-              "title": "Installation",
-              "page": "einfuehrung/installation",
-              "partner": "getting-started/overview"
-            }
-          ]
-        },
-        {
-          "title": "Programmoberfläche",
-          "pages": [
-            {
-              "title": "Programmfenster",
-              "page": "oberflaeche/programmfenster",
-              "partner": "getting-started/overview"
-            },
-            {
-              "title": "Startseite",
-              "page": "oberflaeche/startseite",
-              "partner": "getting-started/overview"
-            },
-            {
-              "title": "Menüs",
-              "page": "oberflaeche/menues",
-              "partner": "getting-started/overview"
-            },
-            {
-              "title": "Werkzeugleiste",
-              "page": "oberflaeche/werkzeugleiste",
-              "partner": "getting-started/overview"
-            },
-            {
-              "title": "Skizze",
-              "page": "oberflaeche/skizze",
-              "partner": "getting-started/overview"
-            },
-            {
-              "title": "Projektübersicht",
-              "page": "oberflaeche/projektuebersicht",
-              "partner": "results/diagrams-reactions"
-            }
-          ]
-        },
-        {
-          "title": "Projekt anlegen und verwalten",
-          "pages": [
-            {
-              "title": "Neues Projekt",
-              "page": "projekt/neues-projekt",
+              "title": "Projekt erstellen und bearbeiten",
+              "page": "projekt/projekt-erstellen-bearbeiten",
               "partner": "getting-started/first-calculation"
             },
             {
               "title": "Öffnen und Speichern",
               "page": "projekt/oeffnen-speichern",
               "partner": "getting-started/overview"
-            },
-            {
-              "title": "Projekteigenschaften",
-              "page": "projekt/projekteigenschaften",
-              "partner": "model/material-cross-section"
             },
             {
               "title": "Wiederherstellung",
@@ -83,12 +28,17 @@
           ]
         },
         {
-          "title": "Modelleingabe",
+          "title": "Modellierung",
           "pages": [
             {
               "title": "Balken und Abschnitte",
               "page": "modell/balken-abschnitte",
               "partner": "model/material-cross-section"
+            },
+            {
+              "title": "Skizze und Modellbearbeitung",
+              "page": "modell/skizze",
+              "partner": "getting-started/overview"
             },
             {
               "title": "Werkstoff",
@@ -99,76 +49,66 @@
               "title": "Querschnitt",
               "page": "modell/querschnitt",
               "partner": "model/material-cross-section"
+            }
+          ]
+        },
+        {
+          "title": "Lager und Gelenke",
+          "pages": [
+            {
+              "title": "Einspannung",
+              "page": "modell/lager/einspannung",
+              "partner": "model/supports"
             },
             {
-              "title": "Lager und Gelenke",
-              "pages": [
-                {
-                  "title": "Lager setzen und bearbeiten",
-                  "page": "modell/lager/lager-setzen",
-                  "partner": "model/supports"
-                },
-                {
-                  "title": "Einspannung",
-                  "page": "modell/lager/einspannung",
-                  "partner": "model/supports"
-                },
-                {
-                  "title": "Festlager",
-                  "page": "modell/lager/festlager",
-                  "partner": "model/supports"
-                },
-                {
-                  "title": "Loslager",
-                  "page": "modell/lager/loslager",
-                  "partner": "model/supports"
-                },
-                {
-                  "title": "Wegfeder",
-                  "page": "modell/lager/wegfeder",
-                  "partner": "model/supports"
-                },
-                {
-                  "title": "Drehfeder",
-                  "page": "modell/lager/drehfeder",
-                  "partner": "model/supports"
-                },
-                {
-                  "title": "Gelenk",
-                  "page": "modell/lager/gelenk",
-                  "partner": "model/supports"
-                },
-                {
-                  "title": "Ausreichend gelagert",
-                  "page": "modell/lager/ausreichend-gelagert",
-                  "partner": "model/supports"
-                }
-              ]
+              "title": "Festlager",
+              "page": "modell/lager/festlager",
+              "partner": "model/supports"
             },
             {
-              "title": "Lasten",
-              "pages": [
-                {
-                  "title": "Punktkraft",
-                  "page": "modell/lasten/punktkraft",
-                  "partner": "model/loads"
-                },
-                {
-                  "title": "Moment",
-                  "page": "modell/lasten/moment",
-                  "partner": "model/loads"
-                },
-                {
-                  "title": "Streckenlast",
-                  "page": "modell/lasten/streckenlast",
-                  "partner": "model/loads"
-                },
-                {
-                  "title": "Eigengewicht",
-                  "page": "modell/lasten/eigengewicht",
-                  "partner": "model/loads"
-                }
-              ]
+              "title": "Loslager",
+              "page": "modell/lager/loslager",
+              "partner": "model/supports"
+            },
+            {
+              "title": "Wegfeder",
+              "page": "modell/lager/wegfeder",
+              "partner": "model/supports"
+            },
+            {
+              "title": "Drehfeder",
+              "page": "modell/lager/drehfeder",
+              "partner": "model/supports"
+            },
+            {
+              "title": "Gelenk",
+              "page": "modell/lager/gelenk",
+              "partner": "model/supports"
+            }
+          ]
+        },
+        {
+          "title": "Lasten",
+          "pages": [
+            {
+              "title": "Punktkraft",
+              "page": "modell/lasten/punktkraft",
+              "partner": "model/loads"
+            },
+            {
+              "title": "Moment",
+              "page": "modell/lasten/moment",
+              "partner": "model/loads"
+            },
+            {
+              "title": "Streckenlast",
+              "page": "modell/lasten/streckenlast",
+              "partner": "model/loads"
+            },
+            {
+              "title": "Eigengewicht",
+              "page": "modell/lasten/eigengewicht",
+              "partner": "model/loads"
             }
           ]
         },
@@ -176,7 +116,7 @@
           "title": "Berechnung und Ergebnisse",
           "pages": [
             {
-              "title": "Berechnung",
+              "title": "Berechnung und Stabilität",
               "page": "ergebnisse/berechnung",
               "partner": "background/troubleshooting"
             },
@@ -226,11 +166,6 @@
               "partner": "model/material-cross-section"
             }
           ]
-        },
-        {
-          "title": "Meldungen",
-          "page": "meldungen",
-          "partner": "background/troubleshooting"
         }
       ]
     },
@@ -247,7 +182,7 @@
             {
               "title": "Getting to know SpanDraft",
               "page": "getting-started/overview",
-              "partner": "oberflaeche/programmfenster"
+              "partner": "modell/skizze"
             },
             {
               "title": "First calculation",
@@ -267,7 +202,7 @@
             {
               "title": "Supports and boundary conditions",
               "page": "model/supports",
-              "partner": "modell/lager/lager-setzen"
+              "partner": "modell/skizze"
             },
             {
               "title": "Forces, moments and distributed loads",
@@ -302,12 +237,12 @@
             {
               "title": "What SpanDraft calculates – and what it does not",
               "page": "background/model-assumptions",
-              "partner": "einfuehrung/einfuehrung"
+              "partner": "ergebnisse/berechnung"
             },
             {
               "title": "Troubleshooting",
               "page": "background/troubleshooting",
-              "partner": "meldungen"
+              "partner": "ergebnisse/berechnung"
             }
           ]
         }
@@ -360,7 +295,7 @@
       "en": "results/stress-safety"
     },
     "status-missing-supports": {
-      "de": "modell/lager/ausreichend-gelagert",
+      "de": "ergebnisse/berechnung",
       "en": "background/troubleshooting"
     }
   }

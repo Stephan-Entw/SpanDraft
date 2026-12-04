@@ -31,7 +31,6 @@ Rotation (rad) und Dichte (kg/m³) sind fest. Wird eine einzelne Einheit geände
 | --- | --- |
 | **Rundung** | Stellen von 1 (grob) bis 5 (fein), voreingestellt 3. Ziffern vor dem Komma gehen nie verloren, ein Sicherheitsfaktor wird nie aufgerundet. |
 | **Zehnerpotenzen bei sehr kleinen und großen Werten** | Zeigt Beträge unter 0,001 und ab 1 000 000 mit Zehnerpotenzen, zum Beispiel 1,23 · 10⁶ N. |
-| **Vorschau** | Zeigt eine Eingabe, ein Ergebnis und einen kleinen Wert mit den gewählten Einstellungen. |
 
 Ein *≈* vor einer Eingabe bedeutet, dass die Anzeige gerundet ist. Gespeichert und gerechnet wird mit dem vollen Wert; im Eingabefeld steht er vollständig.
 
