@@ -340,3 +340,44 @@ span[id^="help-"] {
   display: block;
   scroll-margin-top: 5rem;
 }
+
+.md-typeset .spandraft-example-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 0.75rem;
+  max-width: 720px;
+  margin: 1em 0;
+}
+
+.md-typeset a.spandraft-example-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  min-width: 0;
+  padding: 0.7rem;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.2rem;
+  color: var(--md-default-fg-color);
+}
+
+.md-typeset .spandraft-example-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 880 / 208;
+  object-fit: contain;
+}
+
+.md-typeset .spandraft-example-card span { font-size: 0.85em; }
+.md-typeset a.spandraft-example-card:hover { border-color: #2E6098; }
+.md-typeset a.spandraft-example-card:focus-visible { outline: 2px solid #2E6098; outline-offset: 2px; }
+
+.md-typeset .admonition.note {
+  border-color: #2E6098;
+  background-color: #DCE7F4;
+}
+.md-typeset .note > .admonition-title { background-color: #DCE7F4; }
+.md-typeset .note > .admonition-title::before {
+  background-color: #2E6098;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%0A%3Cpath%20d%3D%22M8.49902%207.49998C8.49902%207.22384%208.27517%206.99998%207.99902%206.99998C7.72288%206.99998%207.49902%207.22384%207.49902%207.49998V10.5C7.49902%2010.7761%207.72288%2011%207.99902%2011C8.27517%2011%208.49902%2010.7761%208.49902%2010.5V7.49998ZM8.74807%205.50001C8.74807%205.91369%208.41271%206.24905%207.99903%206.24905C7.58535%206.24905%207.25%205.91369%207.25%205.50001C7.25%205.08633%207.58535%204.75098%207.99903%204.75098C8.41271%204.75098%208.74807%205.08633%208.74807%205.50001ZM8%201C4.13401%201%201%204.13401%201%208C1%2011.866%204.13401%2015%208%2015C11.866%2015%2015%2011.866%2015%208C15%204.13401%2011.866%201%208%201ZM2%208C2%204.68629%204.68629%202%208%202C11.3137%202%2014%204.68629%2014%208C14%2011.3137%2011.3137%2014%208%2014C4.68629%2014%202%2011.3137%202%208Z%22%20fill%3D%22%23212121%22%2F%3E%0A%3C%2Fsvg%3E%0A");
+  mask-image: url("data:image/svg+xml,%3Csvg%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%0A%3Cpath%20d%3D%22M8.49902%207.49998C8.49902%207.22384%208.27517%206.99998%207.99902%206.99998C7.72288%206.99998%207.49902%207.22384%207.49902%207.49998V10.5C7.49902%2010.7761%207.72288%2011%207.99902%2011C8.27517%2011%208.49902%2010.7761%208.49902%2010.5V7.49998ZM8.74807%205.50001C8.74807%205.91369%208.41271%206.24905%207.99903%206.24905C7.58535%206.24905%207.25%205.91369%207.25%205.50001C7.25%205.08633%207.58535%204.75098%207.99903%204.75098C8.41271%204.75098%208.74807%205.08633%208.74807%205.50001ZM8%201C4.13401%201%201%204.13401%201%208C1%2011.866%204.13401%2015%208%2015C11.866%2015%2015%2011.866%2015%208C15%204.13401%2011.866%201%208%201ZM2%208C2%204.68629%204.68629%202%208%202C11.3137%202%2014%204.68629%2014%208C14%2011.3137%2011.3137%2014%208%2014C4.68629%2014%202%2011.3137%202%208Z%22%20fill%3D%22%23212121%22%2F%3E%0A%3C%2Fsvg%3E%0A");
+}

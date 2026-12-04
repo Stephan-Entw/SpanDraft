@@ -16,7 +16,7 @@
 
 ## Projektangaben { #projektangaben }
 
-Der **Titel** ist Pflicht und erscheint im Berechnungsbericht. **Projekt** und **Referenz** eignen sich für Angaben wie Auftrag und Zeichnungsnummer. Für **Erstellt von** schlägt SpanDraft den zuletzt verwendeten Namen vor, unter Windows beim ersten Projekt den Benutzernamen.
+Unter **Datei → Projektangaben** können Sie freiwillig einen Berechnungstitel, einen Ersteller, ein Projekt und eine Referenz ergänzen. **Projekt** und **Referenz** eignen sich für Angaben wie Auftrag und Zeichnungsnummer. Für **Erstellt von** schlägt SpanDraft den zuletzt verwendeten Namen vor, unter Windows beim ersten Projekt den Benutzernamen.
 
 ## Projekt erstellen { #erstellen }
 
@@ -24,7 +24,7 @@ Für **Projekt erstellen** braucht jeder [Abschnitt](../modell/balken-abschnitte
 
 ## Projekteigenschaften ändern { #projekteigenschaften }
 
-**Projekteigenschaften** in der Werkzeugleiste öffnet dieselbe Ansicht mit den Projektangaben und Abschnitten des aktuellen Projekts.
+Unter **Datei → Projektangaben** ändern Sie die Angaben zum Projekt. Die Abschnitte bearbeiten Sie unter **Modell**.
 
 <figure class="spandraft-dialog"><img src="../assets/screenshots/kopf-projekteigenschaften.png" alt="Kopfzeile der Projekteigenschaften mit Abbrechen und Übernehmen"></figure>
 

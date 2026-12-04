@@ -28,9 +28,19 @@ Links stehen die Abmessungen der Form. Die **Querschnittsansicht** in der Mitte 
 
 ## Biegeachse { #biegeachse }
 
-Rechts stehen die **Berechneten Querschnittswerte**: die **Querschnittsfläche** *A* und je Achse das **Flächenträgheitsmoment** *I* und die **Widerstandsmomente** *W*<sup>+</sup> und *W*<sup>−</sup> für die beiden Seiten des Querschnitts. Die Auswahl der Achse legt fest, um welche Achse der Balken biegt. Die Werte dieser Achse gehen in die Berechnung ein.
+Rechts stehen die **Berechneten Querschnittswerte**: die **Querschnittsfläche** *A* und je Achse das **Flächenträgheitsmoment** *I* und die **Widerstandsmomente** *W*<sup>+</sup> und *W*<sup>−</sup> für die beiden Seiten des Querschnitts. Die Auswahl der Achse legt fest, um welche Achse der Balken biegt.
 
 Standardprofile haben geometrische Achsen *y-y* und *z-z*, Winkelprofile die Hauptachsen *u-u* und *v-v*. Für starke und schwache Achse sind die berechneten Werte maßgebend. Beim Kreis sind beide Achsen gleichwertig. Die Abschnittskarte zeigt die gewählte Achse, zum Beispiel *Biegeachse y-y · gleichwertig*.
+
+Die Widerstandsmomente *W*<sup>+</sup> und *W*<sup>−</sup> gehören zu den beiden geometrischen Seiten der gewählten Biegeachse. Sie sind positive Kennwerte; die hochgestellten Zeichen kennzeichnen die Seite und nicht das Vorzeichen der Spannung.
+
+Bei der Biegung um *y-y* bezeichnet *W*<sup>+</sup> die Seite in positiver *z*-Richtung, bei der Biegung um *z-z* die Seite in positiver *y*-Richtung. Bei Hauptachsen erfolgt die Zuordnung entsprechend den dargestellten Hauptachsen. Bei symmetrischen Querschnitten sind beide Widerstandsmomente gleich; bei asymmetrischen können sie unterschiedlich sein.
+
+Für die [maximale Biegespannung](../ergebnisse/spannung-sicherheit.md) verwendet SpanDraft den Betrag des maßgebenden Biegemoments und das kleinere Widerstandsmoment der gewählten Achse: σ<sub>max</sub> = |*M*| / min(*W*<sup>+</sup>, *W*<sup>−</sup>).
+
+!!! note "Die Biegeachse bestimmt die Berechnung"
+
+    SpanDraft verwendet für die Berechnung das Flächenträgheitsmoment und die Widerstandsmomente der gewählten Biegeachse. Eine Änderung der Achse kann daher die Durchbiegung, die Biegespannung und den Sicherheitsfaktor verändern, obwohl der Querschnitt geometrisch unverändert bleibt.
 
 ## Name { #name }
 

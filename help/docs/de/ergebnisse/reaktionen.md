@@ -10,4 +10,8 @@ Die Tabelle **Reaktionen** in der Projektübersicht nennt für jedes Lager die K
 | ***R*<sub>y</sub>** | Kraft quer zur Balkenachse, positiv nach oben. |
 | ***M*** | Moment, positiv gegen den Uhrzeigersinn. |
 
-Ein Feld bleibt leer, wenn das Lager diese Reaktion nicht aufnehmen kann, zum Beispiel *M* beim Festlager. Eine Reaktion, die das Lager aufnehmen kann, steht auch dann da, wenn sie null ist. Für ein [Federpaar an derselben Position](../modell/lager/wegfeder.md#mit-drehfeder) steht eine gemeinsame Zeile in der Tabelle. Drehwinkel und Querkraft an einer inneren Momentenfreigabe finden Sie unter [Gelenkgrößen](../modell/lager/gelenk.md#ergebnis).
+!!! note "Ein leeres Feld ist keine Null"
+
+    Ein leeres Feld bedeutet, dass das Lager die betreffende Reaktionskomponente nicht aufnehmen kann. Kann das Lager diese Reaktion aufnehmen, wird auch ein berechneter Wert von null angezeigt.
+
+Für ein [Federpaar an derselben Position](../modell/lager/wegfeder.md#mit-drehfeder) steht eine gemeinsame Zeile in der Tabelle. Drehwinkel und Querkraft an einer inneren Momentenfreigabe finden Sie unter [Gelenkgrößen](../modell/lager/gelenk.md#ergebnis).
