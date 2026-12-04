@@ -19,6 +19,7 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
     private readonly List<CadGapEdge> gaps = [];
     private readonly List<CadScaleCandidate> scaleCandidates = [];
     private readonly Dictionary<ImportEndpointId, BoundedVector> endpoints = [];
+    private long charged;
     private CadCandidatePlane? cropPlane;
     private CadCandidatePlane? contourPlane;
     private double? confirmedScale;
@@ -66,6 +67,7 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
         if (bytes > remaining)
             throw new BudgetExhausted();
         remaining -= bytes;
+        charged += bytes;
     }
 
     private void Report(CadCandidateFinding finding)
@@ -112,6 +114,7 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
         {
             Status = status, Source = source, CropPlane = cropPlane, Plane = contourPlane, Elements = [.. elements],
             Nodes = nodes, Chains = chains, Normalizations = [.. normalizations], Merges = [.. merges],
+            ProvedFrame = frame, Charged = source.Charged + charged,
             GapEdges = [.. gaps], ScaleCandidates = [.. scaleCandidates],
             ConfirmedMetersPerDrawingUnit = confirmedScale, Findings = [.. findings],
         };

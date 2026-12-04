@@ -7,7 +7,7 @@ public enum CadCurveDerivationStatus { Complete, Partial, Failed, Cancelled }
 
 public enum CadCurveIssue
 {
-    PlacementFailed, InvalidSpline, UnsupportedSpline, UnsupportedFitOnly, FitOnlyUnqualified, InsufficientPrecision, ResourceLimit, Cancelled,
+    PlacementFailed, InvalidSpline, UnsupportedSpline, UnsupportedFitOnly, FitOnlyUnqualified, InsufficientPrecision, ResourceLimit, Cancelled, SelectedSourceUnavailable,
 }
 
 public sealed record CadCurveDiagnostic(CadCurveIssue Issue, ImportEntityId? Subject, string Description);
@@ -23,6 +23,7 @@ public sealed class CadCurveDerivationResult
         Diagnostics = diagnostics;
     }
 
+    internal long Charged { get; init; }
     public CadCurveDerivationStatus Status { get; }
     /// <summary>The unchanged analytic curves. Their Stage-5 approximation error is zero.</summary>
     public ImmutableArray<PlacedCurve> ExactCurves { get; }
@@ -67,12 +68,21 @@ public static class CadCurveDerivation
         CancellationToken cancellationToken = default) =>
         Derive(placement, tolerance, CurveDerivationLimits.Default, cancellationToken);
 
+    /// <summary>Derives only the selected source IDs, including polyline segment IDs.</summary>
+    public static CadCurveDerivationResult DeriveSelected(CadPlacementResult placement,
+        ImmutableHashSet<ImportEntityId> sourceIds, double tolerance, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sourceIds);
+        return Derive(placement, tolerance, CurveDerivationLimits.Default, cancellationToken, sourceIds);
+    }
+
     internal static CadCurveDerivationResult Derive(CadPlacementResult placement, double tolerance,
-        CurveDerivationLimits limits, CancellationToken cancellationToken)
+        CurveDerivationLimits limits, CancellationToken cancellationToken,
+        ImmutableHashSet<ImportEntityId>? sourceIds = null)
     {
         ArgumentNullException.ThrowIfNull(placement);
         if (!(tolerance > 0) || !double.IsFinite(tolerance))
             throw new ArgumentOutOfRangeException(nameof(tolerance), "The drawing-unit tolerance must be finite and positive.");
-        return CurveDerivationRun.Run(placement, tolerance, limits, cancellationToken);
+        return CurveDerivationRun.Run(placement, tolerance, limits, cancellationToken, sourceIds);
     }
 }

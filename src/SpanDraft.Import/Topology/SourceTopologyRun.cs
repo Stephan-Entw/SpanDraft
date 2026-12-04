@@ -123,13 +123,15 @@ internal sealed partial class SourceTopologyRun(long remaining, CancellationToke
 
             if (overridden)
             {
-                if (entry.Role != CadSourceRole.ContourCandidate || entry.HasEffects ||
+                bool identifiedFitOnlyExclusion = decision == CadClassificationDecision.Exclude &&
+                    entry.Refusal?.Issue == CadCurveIssue.FitOnlyUnqualified;
+                if ((!identifiedFitOnlyExclusion && entry.Role != CadSourceRole.ContourCandidate) || entry.HasEffects ||
                     entity.State == PlacedEntityState.Partial || clipped ||
                     decision is not (CadClassificationDecision.Include or CadClassificationDecision.Exclude))
                     Report(new(CadSourceIssue.InvalidClassification, entity.Space, entity.Id));
                 else
                     entry = entry with { Role = decision == CadClassificationDecision.Include
-                        ? CadSourceRole.Included : CadSourceRole.Excluded };
+                        ? CadSourceRole.Included : CadSourceRole.Excluded, Refusal = null };
             }
 
             inventory.Add(entity.Id, entry);

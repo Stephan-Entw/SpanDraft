@@ -506,6 +506,54 @@ placement, Block 1 and this derivation. It includes the retained structures
 and temporary working storage of both analysis blocks. Exhaustion and
 cancellation discard the candidate topology.
 
+## Final section import
+
+`CadImportSession.Create` can freeze a finite, positive physical contour
+tolerance in metres. The final `CadSectionImport.Derive` entry point requires
+that parameter, resolved selection and topology, a proved common plane, and an
+explicitly confirmed scale. An explicitly excluded, fully extracted fit-only
+instance can stay out of the selected set even in the current drawing space.
+An unresolved qualified-form fit-only instance still carries
+`FitOnlyUnqualified`. Exclusion cannot override independent source loss.
+
+Selective curve derivation accepts stable curve IDs, including polyline
+segment IDs, and visits only those curves in the original placement. The
+existing full-placement entry point retains its diagnostic scope. Before
+approximation, the final import reserves a conversion bound from the proved
+frame, confirmed scale, and conservative spatial envelopes. It rounds the
+remaining drawing-unit tolerance down. An approximation node outside the
+proved numerical envelope, an unrepresentable tolerance, or an unproved
+total physical bound refuses the snapshot. The scaled Stage-5 deviation and
+conversion bounds are reported separately. Their conservative sum must fit
+the frozen tolerance. Normalization displacement and explicit repair counts
+remain separate from the Stage-5 bound.
+
+Each effective joint is projected and scaled once. Its immutable point-table
+ID is shared by adjacent segments. These IDs are local to the result and
+never identify source decisions. Circular geometry retains its analytical
+radius and orientation in the proved plane. A full turn uses one
+representation seam without creating a source endpoint. A moved arc
+endpoint must have an unambiguous lift relative to its original parameter,
+preserving direction, closure class and sweep branch. An unjustified endpoint
+adjustment never makes an arc admissible. The earlier conclusion about
+reduced-precision ASCII DXF ARC angles still applies.
+
+The neutral snapshot stores only ordered metre lines and circular arcs, their
+provenance, one outer ring, its holes and import metadata. Import proves
+boundary relationships conservatively. Unresolved intersections and
+containment are blocking. Disjoint containment determines material regions
+independent of source winding. A nested material island is a separate
+candidate. Select among multiple candidates by any source ID on the chosen
+outer ring.
+
+The import, placement and curve-derivation stages share one estimated-data
+budget. The final pipeline also respects the stricter curve-derivation limit.
+Cancellation and global budget exhaustion discard final geometry.
+The DEV-80 integration handoff validates the neutral geometry and computes
+mechanical properties and orientation with the existing Core operations.
+The independent DEV-82 validation still gates release by format and geometry
+coverage, including any future qualification of fit-only sources.
+
 ## Dependency and verification
 
 The adapter pins [ACadSharp 3.8.60](https://www.nuget.org/packages/ACadSharp/3.8.60),

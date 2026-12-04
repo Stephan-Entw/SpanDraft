@@ -19,9 +19,9 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
     private const int BoundedControlCost = 64;
     private const int ArrayCost = 32;
 
-    private sealed class BudgetExhausted(ImportEntityId subject) : Exception
+    private sealed class BudgetExhausted(ImportEntityId? subject) : Exception
     {
-        internal ImportEntityId Subject { get; } = subject;
+        internal ImportEntityId? Subject { get; } = subject;
     }
 
     private readonly ImmutableArray<PlacedCurve>.Builder exact = ImmutableArray.CreateBuilder<PlacedCurve>();
@@ -31,7 +31,7 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
     private long working;
 
     internal static CadCurveDerivationResult Run(CadPlacementResult placement, double tolerance, CurveDerivationLimits limits,
-        CancellationToken token)
+        CancellationToken token, ImmutableHashSet<ImportEntityId>? sourceIds = null)
     {
         var run = new CurveDerivationRun(tolerance, limits, token);
         try
@@ -42,9 +42,24 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
             if (placement.Status == CadPlacementStatus.Failed)
                 return new(CadCurveDerivationStatus.Failed, [], [], [new(CadCurveIssue.PlacementFailed, null, "Placement failed.")]);
 
+            HashSet<ImportEntityId>? pending = null;
+            if (sourceIds is not null)
+            {
+                if (sourceIds.Count != 0)
+                    run.Charge(128L * sourceIds.Count, null, temporary: true);
+                pending = [];
+                foreach (var id in sourceIds)
+                {
+                    run.Checkpoint();
+                    pending.Add(id);
+                }
+            }
+
             foreach (var curve in placement.Curves)
             {
                 run.Checkpoint();
+                if (pending is not null && !pending.Remove(curve.Id))
+                    continue;
                 if (curve is PlacedConic { CircleRadius: null } general)
                     run.Derive(curve.Id, () => run.Conic(general));
                 else
@@ -58,15 +73,23 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
             {
                 run.Checkpoint();
                 if (entity.State == PlacedEntityState.Deferred && entity.Source.Role == RawEntityRole.Drawing &&
-                    entity.Source.Geometry is RawSpline spline)
+                    entity.Source.Geometry is RawSpline spline && (pending is null || pending.Remove(entity.Id)))
                     run.Derive(entity.Id, () => run.Spline(entity, spline));
             }
 
+            if (pending is not null)
+                foreach (var id in pending.Order(new Topology.SourceTopologyRun.SourceIdOrder()))
+                {
+                    run.Checkpoint();
+                    run.Charge(DiagnosticCost, id);
+                    run.diagnostics.Add(new(CadCurveIssue.SelectedSourceUnavailable, id, "The selected source has no derivable curve."));
+                }
+
             run.Checkpoint();
-            var status = placement.Status == CadPlacementStatus.Partial || run.diagnostics.Count != 0
+            var status = (sourceIds is null && placement.Status == CadPlacementStatus.Partial) || run.diagnostics.Count != 0
                 ? CadCurveDerivationStatus.Partial : CadCurveDerivationStatus.Complete;
             var result = new CadCurveDerivationResult(status, run.exact.ToImmutable(), run.approximations.ToImmutable(),
-                run.diagnostics.ToImmutable());
+                run.diagnostics.ToImmutable()) { Charged = run.charged };
             token.ThrowIfCancellationRequested();
             return result;
         }
@@ -90,7 +113,7 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
         token.ThrowIfCancellationRequested();
     }
 
-    private void Charge(long cost, ImportEntityId subject, bool temporary = false)
+    private void Charge(long cost, ImportEntityId? subject, bool temporary = false)
     {
         if (cost > limits.Budget - charged - working)
             throw new BudgetExhausted(subject);

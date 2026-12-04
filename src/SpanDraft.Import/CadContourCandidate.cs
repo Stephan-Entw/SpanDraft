@@ -82,6 +82,9 @@ public sealed class CadContourCandidateResult
     public double? ConfirmedMetersPerDrawingUnit { get; internal init; }
     public ImmutableArray<CadCandidateFinding> Findings { get; internal init; } = [];
 
+    internal Planarity.ProvedFrame? ProvedFrame { get; init; }
+    internal long Charged { get; init; }
+
     internal CadContourCandidateResult() { }
 }
 

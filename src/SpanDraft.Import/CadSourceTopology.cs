@@ -7,14 +7,22 @@ namespace SpanDraft.Import;
 /// <summary>One raw document and its decision-independent placement. Create a new session to retry interrupted placement.</summary>
 public sealed class CadImportSession
 {
-    private CadImportSession(RawCadDocument document, CadPlacementResult placement) =>
-        (Document, Placement) = (document, placement);
+    private CadImportSession(RawCadDocument document, CadPlacementResult placement, CadImportParameters? parameters = null) =>
+        (Document, Placement, Parameters) = (document, placement, parameters);
 
     public RawCadDocument Document { get; }
+    public CadImportParameters? Parameters { get; }
     internal CadPlacementResult Placement { get; }
 
     public static CadImportSession Create(RawCadDocument document, CancellationToken cancellationToken = default) =>
         Create(document, PlacementLimits.Default, cancellationToken);
+
+    public static CadImportSession Create(RawCadDocument document, CadImportParameters parameters,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        return new(document, CadPlacement.Place(document, cancellationToken), parameters);
+    }
 
     internal static CadImportSession Create(RawCadDocument document, PlacementLimits limits, CancellationToken token) =>
         new(document, CadPlacement.Place(document, limits, token));
