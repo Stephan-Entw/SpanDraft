@@ -1,0 +1,223 @@
+/* Pictures of the real program (docs/HELP_CONCEPT.de.md, section 6). The PNGs are rendered at twice the program size;
+   their width and height attributes give the display size, as large as in the program. */
+.md-typeset figure.spandraft-sketch,
+.md-typeset figure.spandraft-dialog {
+  display: block;
+  width: auto;
+  /* As wide as the running text, so the centred picture stands below the middle of the text it belongs to. */
+  max-width: min(100%, 72ch);
+  margin: 1.2rem 0 1.6rem;
+}
+
+.md-typeset figure.spandraft-sketch img,
+.md-typeset figure.spandraft-dialog img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  /* Small pictures stand centred in the content column. */
+  margin: 0 auto;
+  /* Grows with the root font size like the text around it (see --sd-picture-scale). */
+  zoom: var(--sd-picture-scale, 1);
+}
+
+/* A program window with labelled areas. The image stays as rendered; each label is a link outside the image with a
+   leader line to its area. The help build sets --x and --y from the anchor points of the real controls. The selectors
+   below outrank the theme's list indents, which would move every label off its point. */
+.md-typeset figure.spandraft-window {
+  /* Two label rows above and below: neighbouring labels alternate rows (class "high") so they never overlap. */
+  --spandraft-callout-row: 2.4rem;
+  --spandraft-callout-top: calc(var(--spandraft-callout-row) + 0.8rem);
+  --spandraft-callout-bottom: calc(var(--spandraft-callout-row) + 0.8rem);
+  /* As wide as the picture, so the label positions match it; large windows shrink to the text width. */
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 1.6rem 0 2rem;
+}
+
+.md-typeset figure.spandraft-window:has(> .spandraft-callouts) {
+  padding: var(--spandraft-callout-top) 0 var(--spandraft-callout-bottom);
+}
+
+.md-typeset figure.spandraft-window:has(li.top.high) {
+  --spandraft-callout-top: calc(2 * var(--spandraft-callout-row) + 0.8rem);
+}
+
+.md-typeset figure.spandraft-window:has(li.bottom.high) {
+  --spandraft-callout-bottom: calc(2 * var(--spandraft-callout-row) + 0.8rem);
+}
+
+.md-typeset figure.spandraft-window > a,
+.md-typeset figure.spandraft-window > a > img {
+  display: block;
+}
+
+.md-typeset figure.spandraft-window img {
+  max-width: 100%;
+  height: auto;
+  border: 0.05rem solid var(--md-default-fg-color--lighter);
+  border-radius: 0.3rem;
+  box-shadow: 0 0.05rem 0.1rem rgb(32 38 49 / 5%), 0 0.4rem 1.2rem rgb(32 38 49 / 5%);
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts {
+  position: absolute;
+  inset: var(--spandraft-callout-top) 0 var(--spandraft-callout-bottom);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts > li {
+  position: absolute;
+  left: var(--x);
+  width: 0;
+  margin: 0;
+  border-left: 0.05rem solid var(--md-typeset-a-color);
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts > li.top {
+  top: -0.6rem;
+  height: calc(var(--y) + 0.6rem);
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts > li.bottom {
+  top: var(--y);
+  bottom: -0.6rem;
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts > li.top.high {
+  top: calc(-0.6rem - var(--spandraft-callout-row));
+  height: calc(var(--y) + 0.6rem + var(--spandraft-callout-row));
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts > li.bottom.high {
+  bottom: calc(-0.6rem - var(--spandraft-callout-row));
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts > li::after {
+  content: "";
+  position: absolute;
+  left: -0.225rem;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--md-typeset-a-color);
+  box-shadow: 0 0 0 0.1rem var(--md-default-bg-color);
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts > li.top::after {
+  bottom: -0.2rem;
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts > li.bottom::after {
+  top: -0.2rem;
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts a {
+  position: absolute;
+  width: 11.5rem;
+  transform: translateX(-50%);
+  font-size: 0.7rem;
+  line-height: 1.35;
+  text-align: center;
+  text-decoration: none;
+  pointer-events: auto;
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts > li.start a {
+  transform: translateX(-0.8rem);
+  text-align: start;
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts > li.end a {
+  transform: translateX(calc(-100% + 0.8rem));
+  text-align: end;
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts > li.top a {
+  bottom: 100%;
+  padding-bottom: 0.3rem;
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts > li.bottom a {
+  top: 100%;
+  padding-top: 0.3rem;
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts b {
+  display: block;
+  font-weight: 600;
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts span {
+  color: var(--md-default-fg-color--light);
+}
+
+.md-typeset figure.spandraft-window > ol.spandraft-callouts a:is(:hover, :focus-visible) b {
+  text-decoration: underline;
+}
+
+/* Many small areas, such as the tools of the toolbar: narrow labels with the name only. */
+.md-typeset figure.spandraft-window.compact .spandraft-callouts a {
+  width: 5rem;
+}
+
+/* Narrow windows: the labels become a list below the image. */
+@media (max-width: 44.9375em) {
+  .md-typeset figure.spandraft-window:has(> .spandraft-callouts) {
+    padding: 0;
+  }
+
+  .md-typeset figure.spandraft-window > ol.spandraft-callouts {
+    position: static;
+    margin-left: 0;
+    text-align: start;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+    gap: 0.6rem 1.2rem;
+    margin-top: 0.8rem;
+  }
+
+  .md-typeset figure.spandraft-window > ol.spandraft-callouts > li,
+  .md-typeset figure.spandraft-window > ol.spandraft-callouts > li.top,
+  .md-typeset figure.spandraft-window > ol.spandraft-callouts > li.bottom {
+    position: static;
+    width: auto;
+    height: auto;
+    margin-left: 0;
+    border: 0;
+  }
+
+  .md-typeset figure.spandraft-window > ol.spandraft-callouts span {
+    display: block;
+  }
+
+  .md-typeset figure.spandraft-window > ol.spandraft-callouts > li::after {
+    content: none;
+  }
+
+  .md-typeset figure.spandraft-window > ol.spandraft-callouts a,
+  .md-typeset figure.spandraft-window > ol.spandraft-callouts > li.start a,
+  .md-typeset figure.spandraft-window > ol.spandraft-callouts > li.end a {
+    position: static;
+    width: auto;
+    padding: 0;
+    transform: none;
+    text-align: start;
+    font-size: 0.75rem;
+  }
+}
+
+/* Field and message tables: the name column stays narrow. */
+.md-typeset table:not([class]) td {
+  vertical-align: top;
+}
+
+/* Context help targets (F1) sit next to the visible heading or text they belong to. */
+span[id^="help-"] {
+  display: block;
+  scroll-margin-top: 5rem;
+}

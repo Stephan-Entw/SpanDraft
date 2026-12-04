@@ -79,6 +79,7 @@ public sealed class PointLoadDraftViewModel : ObservableObject
     public string? NameError => _nameError;
     public bool HasNameError => NameError is not null;
     public PointLoadKind Kind { get; }
+    public string? HelpTopic => Kind == PointLoadKind.Force ? "force-sign" : null;
     public string ValueLabel => Kind == PointLoadKind.Force ? Strings.ForceValueLabel : Strings.MomentValueLabel;
     public string Unit => _valueUnit.Symbol;
     public string PositionUnit => _positionUnit.Symbol;

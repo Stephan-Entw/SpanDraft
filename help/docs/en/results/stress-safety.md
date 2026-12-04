@@ -26,6 +26,8 @@ For asymmetric cross-sections, SpanDraft considers the less favorable of the two
   <p><code>W+</code> and <code>W−</code> refer to the two geometric sides of the section. They do not automatically represent the tension and compression sides. The less favorable side is used when determining the maximum stress magnitude.</p>
 </details>
 
+<span id="help-safety-factor"></span>
+
 ## Safety factor
 
 SpanDraft compares the maximum elastic bending stress with the strength value stored for the material: yield strength `Re` or 0.2% proof strength `Rp0.2`.

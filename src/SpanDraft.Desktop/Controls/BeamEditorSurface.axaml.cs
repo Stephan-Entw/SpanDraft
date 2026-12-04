@@ -37,6 +37,10 @@ public partial class BeamEditorSurface : UserControl
     private static readonly Cursor EditCursor = new(StandardCursorType.Hand);
     private static readonly Cursor DragCursor = new(StandardCursorType.SizeWestEast);
 
+    internal Control? ActiveHelpFlyout =>
+        (new[] { SupportPopup, MomentReleasePopup, LoadPopup, SelectionPopup, DistributedLoadPopup, SelfWeightPopup })
+        .FirstOrDefault(popup => popup.IsOpen)?.Child;
+
     public BeamEditorSurface()
     {
         InitializeComponent();

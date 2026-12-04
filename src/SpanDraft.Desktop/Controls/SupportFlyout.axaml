@@ -31,7 +31,7 @@
           <controls:FlyoutFormRow>
             <TextBlock x:Name="TranslationalLabel" controls:TechnicalTextPresenter.Content="{Binding SupportDraft.TranslationalLabel}"
                        Classes="propertyLabel" VerticalAlignment="Center" />
-            <TextBox Classes="numeric" Grid.Column="1" x:Name="TranslationalInput" Text="{Binding SupportDraft.TranslationalText, Mode=TwoWay}"
+            <TextBox Classes="numeric" Grid.Column="1" x:Name="TranslationalInput" controls:ContextHelp.Topic="spring-stiffness" Text="{Binding SupportDraft.TranslationalText, Mode=TwoWay}"
                      Classes.error="{Binding SupportDraft.HasTranslationalError}"
                      AutomationProperties.Name="{x:Static resources:Strings.SpringTranslationalName}" />
             <controls:TechnicalTextBlock Grid.Column="2" x:Name="TranslationalUnit" Text="{Binding SupportDraft.TranslationalUnit}" VerticalAlignment="Center" Classes="propertyLabel" />
@@ -43,7 +43,7 @@
           <controls:FlyoutFormRow>
             <TextBlock x:Name="RotationalLabel" controls:TechnicalTextPresenter.Content="{Binding SupportDraft.RotationalLabel}"
                        Classes="propertyLabel" VerticalAlignment="Center" />
-            <TextBox Classes="numeric" Grid.Column="1" x:Name="RotationalInput" Text="{Binding SupportDraft.RotationalText, Mode=TwoWay}"
+            <TextBox Classes="numeric" Grid.Column="1" x:Name="RotationalInput" controls:ContextHelp.Topic="rotation-stiffness" Text="{Binding SupportDraft.RotationalText, Mode=TwoWay}"
                      Classes.error="{Binding SupportDraft.HasRotationalError}"
                      AutomationProperties.Name="{x:Static resources:Strings.SpringRotationalName}" />
             <controls:TechnicalTextBlock Grid.Column="2" x:Name="RotationalUnit" Text="{Binding SupportDraft.RotationalUnit}" VerticalAlignment="Center" Classes="propertyLabel" />
@@ -51,7 +51,7 @@
           <controls:TechnicalTextBlock Text="{Binding SupportDraft.RotationalError}" IsVisible="{Binding SupportDraft.HasRotationalError}"
                      Classes="validationMessage" TextWrapping="Wrap" />
         </StackPanel>
-        <CheckBox x:Name="RigidTranslationToggle" Content="{x:Static resources:Strings.SpringRigidTranslationLabel}"
+        <CheckBox x:Name="RigidTranslationToggle" controls:ContextHelp.Topic="rotation-stiffness" Content="{x:Static resources:Strings.SpringRigidTranslationLabel}"
                   IsChecked="{Binding SupportDraft.RigidTranslation, Mode=TwoWay}" IsVisible="{Binding SupportDraft.CanRigidTranslation}"
                   AutomationProperties.Name="{x:Static resources:Strings.SpringRigidTranslationLabel}" />
       </StackPanel>

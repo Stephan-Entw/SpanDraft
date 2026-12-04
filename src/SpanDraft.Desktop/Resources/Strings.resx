@@ -511,4 +511,18 @@ Remove the entry from Recent projects?</value></data>
   <data name="ExampleLinkInvalid" xml:space="preserve"><value>The SpanDraft link is not valid and cannot be opened.</value></data>
   <data name="ExampleUnknown" xml:space="preserve"><value>The requested example is not known to this version of SpanDraft.</value></data>
   <data name="ExampleOpenError" xml:space="preserve"><value>The example “{0}” could not be opened.</value></data>
+  <data name="HelpFixed" xml:space="preserve"><value>Restrains both displacements and rotation.</value></data>
+  <data name="HelpPinned" xml:space="preserve"><value>Restrains both displacements and allows rotation.</value></data>
+  <data name="HelpRoller" xml:space="preserve"><value>Restrains transverse displacement and allows axial displacement and rotation.</value></data>
+  <data name="HelpTranslationalSpring" xml:space="preserve"><value>Provides an elastic restraint against transverse displacement.</value></data>
+  <data name="HelpRotationalSpring" xml:space="preserve"><value>Provides an elastic restraint against rotation.</value></data>
+  <data name="HelpHinge" xml:space="preserve"><value>Releases the bending moment inside the beam. The two sides can rotate independently.</value></data>
+  <data name="HelpSpringStiffness" xml:space="preserve"><value>Enter a positive value in force per unit length.</value></data>
+  <data name="HelpRotationStiffness" xml:space="preserve"><value>Enter a positive value in moment per unit angle. Rigid in w also restrains transverse displacement.</value></data>
+  <data name="HelpForceSign" xml:space="preserve"><value>Positive forces point up and negative forces point down.</value></data>
+  <data name="HelpMissingSupports" xml:space="preserve"><value>Add supports to restrain the free motions of the beam.</value></data>
+  <data name="HelpPressF1" xml:space="preserve"><value>F1 for help</value></data>
+  <data name="HelpPointForce" xml:space="preserve"><value>Places a transverse force at one location. Its sign sets the direction.</value></data>
+  <data name="HelpSafetyFactor" xml:space="preserve"><value>Compares the elastic bending stress with the stored strength value.</value></data>
+  <data name="HelpRigidTranslation" xml:space="preserve"><value>Prevents transverse displacement. The spring still restrains rotation elastically.</value></data>
 </root>

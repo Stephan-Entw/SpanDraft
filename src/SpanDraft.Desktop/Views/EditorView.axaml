@@ -48,7 +48,7 @@
         <controls:AdaptiveToolStrip Orientation="Horizontal" VerticalAlignment="Center">
           <TextBlock Classes="toolbarGroupLabel" Text="{x:Static resources:Strings.Loads}" />
           <ToggleButton Classes="toolbar captioned" IsChecked="{Binding IsForceTool, Mode=OneWay}" Command="{Binding ForceToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.PointForce}"
-                        ToolTip.Tip="{x:Static resources:Strings.PointForce}">
+                        controls:ContextHelp.Topic="tool-point-force">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
               <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.PointLoad}" Stretch="Uniform" />
               <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.PointForce}" VerticalAlignment="Center" />
@@ -79,35 +79,35 @@
           <Rectangle Width="1" Fill="{DynamicResource Border}" Margin="{DynamicResource SeparatorMargin}" />
           <TextBlock Classes="toolbarGroupLabel" Text="{x:Static resources:Strings.ToolbarSupportsAndHinges}" />
           <ToggleButton Classes="toolbar captioned" IsChecked="{Binding IsFixedTool, Mode=OneWay}" Command="{Binding FixedToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.FixedSupport}"
-                        ToolTip.Tip="{x:Static resources:Strings.FixedSupport}">
+                        controls:ContextHelp.Topic="tool-fixed">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
               <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.FixedSupport}" Stretch="Uniform" />
               <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.ToolbarFixedSupport}" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
           <ToggleButton Classes="toolbar captioned" IsChecked="{Binding IsPinnedTool, Mode=OneWay}" Command="{Binding PinnedToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.PinnedSupport}"
-                        ToolTip.Tip="{x:Static resources:Strings.PinnedSupport}">
+                        controls:ContextHelp.Topic="tool-pinned">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
               <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.PinnedSupport}" Stretch="Uniform" />
               <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.ToolbarPinnedSupport}" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
           <ToggleButton Classes="toolbar captioned" IsChecked="{Binding IsRollerTool, Mode=OneWay}" Command="{Binding RollerToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.RollerSupport}"
-                        ToolTip.Tip="{x:Static resources:Strings.RollerSupport}">
+                        controls:ContextHelp.Topic="tool-roller">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
               <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.RollerSupport}" Stretch="Uniform" />
               <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.ToolbarRollerSupport}" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
           <ToggleButton Classes="toolbar captioned" IsChecked="{Binding IsTranslationalSpringTool, Mode=OneWay}" Command="{Binding TranslationalSpringToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.TranslationalSpringSupport}"
-                        ToolTip.Tip="{x:Static resources:Strings.TranslationalSpringSupport}">
+                        controls:ContextHelp.Topic="tool-translational-spring">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
               <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.TranslationalSpringSupport}" Stretch="Uniform" />
               <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.ToolbarTranslationalSpring}" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
           <ToggleButton Classes="toolbar captioned" IsChecked="{Binding IsRotationalSpringTool, Mode=OneWay}" Command="{Binding RotationalSpringToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.RotationalSpringSupport}"
-                        ToolTip.Tip="{x:Static resources:Strings.RotationalSpringSupport}">
+                        controls:ContextHelp.Topic="tool-rotational-spring">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
               <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.RotationalSpringSupport}" Stretch="Uniform" />
               <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.ToolbarRotationalSpring}" VerticalAlignment="Center" />
@@ -115,7 +115,7 @@
           </ToggleButton>
           <ToggleButton x:Name="MomentReleaseToolButton" Classes="toolbar captioned" IsChecked="{Binding IsMomentReleaseTool, Mode=OneWay}"
                         Command="{Binding MomentReleaseToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.MomentRelease}"
-                        ToolTip.Tip="{x:Static resources:Strings.MomentRelease}">
+                        controls:ContextHelp.Topic="tool-hinge">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
               <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.MomentRelease}" Stretch="Uniform" />
               <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.MomentRelease}" VerticalAlignment="Center" />
@@ -177,7 +177,7 @@
         <Border x:Name="ResultsDivider" Grid.Row="1" Height="1" Background="{DynamicResource Border}" />
         <ScrollViewer Grid.Row="2" x:Name="DiagramScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
           <Grid>
-            <Grid x:Name="ResultStatus" IsVisible="{Binding !Presentation.IsSuccess}"
+            <Grid x:Name="ResultStatus" Background="Transparent" controls:ContextHelp.Topic="{Binding Presentation.HelpTopic}" IsVisible="{Binding !Presentation.IsSuccess}"
                   RowDefinitions="Auto,Auto" RowSpacing="{StaticResource Space8}" MaxWidth="480"
                   Margin="{DynamicResource Padding24}" HorizontalAlignment="Center" VerticalAlignment="Top">
               <TextBlock x:Name="AnalysisStatusTitle" Text="{Binding Presentation.StatusTitle}"

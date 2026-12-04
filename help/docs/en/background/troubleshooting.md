@@ -2,6 +2,8 @@
 
 If SpanDraft does not calculate a result or a result looks unexpected, most causes can be narrowed down by checking the supports, loads, geometry, units, and model limitations.
 
+<span id="help-status-missing-supports"></span>
+
 ## No results
 
 | Situation | Check |

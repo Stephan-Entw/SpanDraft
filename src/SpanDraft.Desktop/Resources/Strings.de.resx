@@ -511,4 +511,18 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="ExampleLinkInvalid" xml:space="preserve"><value>Der SpanDraft-Link ist ungültig und kann nicht geöffnet werden.</value></data>
   <data name="ExampleUnknown" xml:space="preserve"><value>Das angeforderte Beispiel ist dieser SpanDraft-Version nicht bekannt.</value></data>
   <data name="ExampleOpenError" xml:space="preserve"><value>Das Beispiel „{0}“ konnte nicht geöffnet werden.</value></data>
+  <data name="HelpFixed" xml:space="preserve"><value>Sperrt beide Verschiebungen und die Drehung.</value></data>
+  <data name="HelpPinned" xml:space="preserve"><value>Sperrt beide Verschiebungen. Die Drehung bleibt frei.</value></data>
+  <data name="HelpRoller" xml:space="preserve"><value>Sperrt die Querverschiebung. Längsverschiebung und Drehung bleiben frei.</value></data>
+  <data name="HelpTranslationalSpring" xml:space="preserve"><value>Hält die Querverschiebung elastisch.</value></data>
+  <data name="HelpRotationalSpring" xml:space="preserve"><value>Hält die Drehung elastisch.</value></data>
+  <data name="HelpHinge" xml:space="preserve"><value>Gibt das Biegemoment im Balkeninneren frei. Die beiden Seiten können sich unterschiedlich drehen.</value></data>
+  <data name="HelpSpringStiffness" xml:space="preserve"><value>Geben Sie einen positiven Wert in Kraft pro Länge ein.</value></data>
+  <data name="HelpRotationStiffness" xml:space="preserve"><value>Geben Sie einen positiven Wert in Moment pro Winkel ein. Die Option „Starr in w“ sperrt zusätzlich die Querverschiebung.</value></data>
+  <data name="HelpForceSign" xml:space="preserve"><value>Positive Kräfte zeigen nach oben, negative nach unten.</value></data>
+  <data name="HelpMissingSupports" xml:space="preserve"><value>Fügen Sie Lager hinzu, die die freien Bewegungen des Balkens halten.</value></data>
+  <data name="HelpPressF1" xml:space="preserve"><value>F1 für Hilfe</value></data>
+  <data name="HelpPointForce" xml:space="preserve"><value>Setzt eine Querkraft an einer Position. Das Vorzeichen bestimmt die Richtung.</value></data>
+  <data name="HelpSafetyFactor" xml:space="preserve"><value>Vergleicht die elastische Biegespannung mit dem hinterlegten Festigkeitskennwert.</value></data>
+  <data name="HelpRigidTranslation" xml:space="preserve"><value>Sperrt die Querverschiebung starr. Die Drehung bleibt durch die Drehfeder elastisch gehalten.</value></data>
 </root>

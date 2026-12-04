@@ -21,6 +21,10 @@ The position `x` is an exact model value and may also lie inside the beam. At mo
 
 `R` is the restoring force of the translational spring and `C` the restoring moment of the rotational spring. Both act on the beam; they appear as the reactions `Ry` and `M`.
 
+<span id="help-tool-fixed"></span>
+<span id="help-tool-pinned"></span>
+<span id="help-tool-roller"></span>
+
 ## Rigid supports
 
 Fixed, Pinned, and Roller Supports are ideal: blocked movements are set to zero, and a Roller Support always blocks the transverse displacement `w`. Friction, clearance, and prescribed support displacements are not modeled. A movement that a support does not block stays free and produces no reaction.
@@ -29,9 +33,15 @@ Fixed, Pinned, and Roller Supports are ideal: blocked movements are set to zero,
 
 The translational spring and the rotational spring are separate tools in the toolbar. Every stiffness is greater than zero, and the spring is ideally linear and independent of the load. A spring support holds the beam rigidly in the axial direction (`u = 0`); there is no axial spring. At present `Rx` is always zero because SpanDraft has no external axial loads – but the boundary condition `u = 0` and the reaction `Rx` are two different things.
 
+<span id="help-tool-translational-spring"></span>
+<span id="help-spring-stiffness"></span>
+
 ### Translational spring
 
 The translational spring restrains the transverse displacement elastically. Its stiffness `k` (for example in N/mm) produces the restoring force `R = −k · w`, which is reported as the reaction `Ry`. The beam can still rotate freely at the support.
+
+<span id="help-tool-rotational-spring"></span>
+<span id="help-rotation-stiffness"></span>
 
 ### Rotational spring
 
@@ -64,6 +74,8 @@ Springs count by the direction in which they act, not by their value: a translat
 A single translational spring leaves the rotation about its position free, a single rotational spring leaves the translation free, and rotational springs alone do not restrain any transverse displacement. Springs can be combined with rigid supports; here too, the movements blocked in total decide. A spring can share its position only with the spring of the other kind, never with a rigid support.
 
 SpanDraft has no stiffness limit and does not replace a rigid support by a spring: a very stiff spring is still a spring, even if it behaves almost rigidly. For extreme stiffnesses or springs that are extremely close together, SpanDraft may reject the model as numerically not reliably solvable instead of returning a doubtful result.
+
+<span id="help-tool-hinge"></span>
 
 ## Hinges
 

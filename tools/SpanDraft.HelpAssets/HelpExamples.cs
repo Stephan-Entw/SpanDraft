@@ -18,12 +18,13 @@ public static class HelpExamples
 
     public static IReadOnlyList<Example> All { get; } =
     [
-        new("einfeldtraeger", SimplySupportedBeam, "Balken mit mittiger Einzelkraft", "Beam with centered point load",
-            "Erste Berechnung", "First calculation"),
+        // The German titles use the program's terms and name the manual page of the example (chapter Beispiele).
+        new("einfeldtraeger", SimplySupportedBeam, "Balken mit mittiger Punktkraft", "Beam with centered point load",
+            "Beispiele › Einfeldträger", "First calculation"),
         new("kragarm", Cantilever, "Kragarm mit Streckenlast und Eigengewicht", "Cantilever with distributed load and self-weight",
-            "Kräfte, Momente und Streckenlasten", "Forces, moments and distributed loads"),
+            "Beispiele › Kragarm", "Forces, moments and distributed loads"),
         new("abgesetzte-welle", SteppedShaft, "Abgesetzte Welle auf zwei Lagern", "Stepped shaft on two bearings",
-            "Balken, Werkstoff und Querschnitt", "Beam, material and cross-section"),
+            "Beispiele › Abgesetzte Welle", "Beam, material and cross-section"),
     ];
 
     // Fixed identities: example number and entity number in an otherwise constant GUID.

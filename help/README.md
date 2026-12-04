@@ -1,18 +1,45 @@
 # SpanDraft offline user manuals
 
-`docs/de/` and `docs/en/` contain the eleven German and English pages. German
-remains the reference structure. Shared styles, scripts and templates live in
-`shared/`; `zensical.toml` is the common build template, with language-specific
-navigation in `nav.de.toml` and `nav.en.toml`.
+The German and English Markdown sources live in `docs/de/` and `docs/en/`. The
+German manual follows the binding concept in `docs/HELP_CONCEPT.de.md`. The English
+manual keeps its previous structure until the German one is accepted, then follows it.
 
-The header's language links stay on the corresponding page. The explicit page
-pairs in `scripts/build-help.cs` must cover both source trees exactly once; update
-them when adding or moving a page. The build generates and validates the local
-language links and current-language markers without changing the Markdown sources.
+`pages.json` declares one page tree per language. A tree node is either a page
+(`title`, `page`, `partner`) or a chapter (`title`, `pages`). Every page names its
+`partner` in the other language for the language switch; while the structures
+differ, several pages may share one partner. The navigation must cover each
+manual exactly once. `targets` maps each contextual topic to its page in both
+languages. Each topic uses one explicit `<span id="help-…"></span>` on that page,
+next to the relevant visible heading or text, and desktop controls reference the
+topic by ID. Keep the anchors when moving or rewriting a page.
 
-Technical PNGs come from SpanDraft's actual Avalonia renderers. Edit them in
-`tools/SpanDraft.HelpAssets`, then regenerate; do not maintain separate drawings.
-`assets/shared/` contains ten illustrations without language-dependent text.
+## Program screenshots
+
+The German manual shows the real program: sketches, dialogs and program windows
+rendered by `tools/SpanDraft.HelpAssets --screenshots` into
+`assets/de/screenshots/`. `HelpScenes.cs` defines one scene per picture: a mini
+project or a bundled example, what a user does before the picture (for example
+opening a dialog by clicking an element) and the cut. Each scene runs the real main
+window without a screen (Avalonia Headless) on an isolated in-memory host, so it
+never touches local settings, libraries or recovery data. Regenerate the pictures
+with `./scripts/agent help --regenerate-assets` after a UI change; scenes that
+should change are edited in `HelpScenes.cs`, never the PNGs. Pictures show the
+platform they were rendered on; publish pictures rendered on Windows.
+
+Markdown references a screenshot without size:
+`<img src="../assets/screenshots/skizze-loslager.png" alt="…">`. The build adds
+width and height from the PNG (half its pixel size). A labelled program window
+lists its labels as `<li class="top|bottom [high] [start|end]"
+data-anchor="<picture>#<area>">` items of an `ol.spandraft-callouts` list; the
+renderer stores the anchor points of the real controls in `<picture>.json`, and
+the build turns them into the label positions. Unknown anchors fail the build.
+Component styles live in `assets/shared/help-components.css`. Site-wide theme
+configuration, scripts and templates remain in `shared/` and `zensical.toml`.
+
+The English manual still uses technical PNGs from SpanDraft's actual Avalonia
+renderers. Edit them in `tools/SpanDraft.HelpAssets`, then regenerate; do not
+maintain separate drawings.
+`assets/shared/` contains eleven illustrations without language-dependent text.
 `assets/de/` and `assets/en/` each contain four labeled examples and three result
 diagrams. The transparent PNGs need no background correction in HTML or CSS.
 
@@ -50,9 +77,9 @@ as a fallback. Activating the environment is not required. From the repository r
 dotnet run --file scripts/build-help.cs
 ```
 
-The script regenerates and checks the PNGs, stages complete inputs per language,
-runs `zensical build --clean --strict` for each, and validates the resulting local
-links, fragments, resources and MathML. It never installs Python packages.
+The script regenerates and checks the PNGs and the program screenshots, stages
+complete inputs per language, runs `zensical build --clean --strict` for each, and
+validates the resulting local links, fragments, resources and MathML. It never installs Python packages.
 Windows packaging uses `--no-regenerate-assets` with the committed PNGs; it still
 checks transparency and builds and validates both complete manuals.
 

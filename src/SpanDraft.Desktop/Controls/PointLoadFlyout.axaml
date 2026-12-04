@@ -30,7 +30,7 @@
       <StackPanel Spacing="{StaticResource Space4}">
         <controls:FlyoutFormRow>
           <controls:TechnicalTextBlock Text="{Binding LoadDraft.ValueLabel}" Classes="propertyLabel" VerticalAlignment="Center" />
-          <TextBox Classes="numeric loadValue" Grid.Column="1" x:Name="ValueInput" Text="{Binding LoadDraft.ValueText, Mode=TwoWay}"
+          <TextBox Classes="numeric loadValue" Grid.Column="1" x:Name="ValueInput" controls:ContextHelp.Topic="{Binding LoadDraft.HelpTopic}" Text="{Binding LoadDraft.ValueText, Mode=TwoWay}"
                    Classes.error="{Binding LoadDraft.HasValueError}" AutomationProperties.Name="{Binding LoadDraft.ValueLabel}">
             <TextBox.InnerLeftContent>
               <controls:LoadSignButton x:Name="SignButton" Content="±" Classes="loadSign" Click="ToggleSign"

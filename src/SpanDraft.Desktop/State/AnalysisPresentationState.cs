@@ -54,6 +54,8 @@ public sealed record AnalysisPresentationState
         return new(kind, null, options, hasMomentReleases);
     }
 
+    public string? HelpTopic => Kind == AnalysisPresentationKind.MissingSupports ? "status-missing-supports" : null;
+
     public bool IsSuccess => Result is not null;
     public string StatusTitle => Kind switch
     {

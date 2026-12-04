@@ -261,7 +261,7 @@
               <TextBlock Text="{x:Static resources:Strings.ReportGoverningSegment}" Classes="propertyLabel" />
               <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.GoverningSegment}" Classes="number bodyStrong" />
             </Grid>
-            <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
+            <Grid Background="Transparent" controls:ContextHelp.Topic="safety-factor" Classes="overviewRow" ColumnDefinitions="*,Auto">
               <TextBlock Text="{x:Static resources:Strings.SafetyFactorLabel}" Classes="propertyLabel" />
               <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.SafetyFactor}" Classes="number bodyStrong" />
             </Grid>

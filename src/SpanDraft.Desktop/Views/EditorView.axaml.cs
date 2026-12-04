@@ -8,6 +8,8 @@ namespace SpanDraft.Desktop.Views;
 
 public partial class EditorView : UserControl
 {
+    internal Control? ActiveHelpFlyout => BeamSurface.ActiveHelpFlyout;
+
     public EditorView()
     {
         InitializeComponent();

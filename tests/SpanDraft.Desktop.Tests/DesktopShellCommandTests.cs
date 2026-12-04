@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SpanDraft.Desktop;
 using SpanDraft.Desktop.Persistence;
+using SpanDraft.Desktop.Controls;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Desktop.State;
@@ -235,4 +236,66 @@ public sealed class DesktopShellCommandTests
         }
         finally { System.Globalization.CultureInfo.CurrentCulture = previousCulture; Directory.Delete(directory, true); }
     }
+    [Fact]
+    public void ContextHelpRoutesF1InsideTheActiveFlyoutAndIgnoresTheWorkspaceBehindIt()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var toolbar = new Button { Content = "Toolbar" };
+        var field = new TextBox();
+        var flyout = new Border { Child = field };
+        var window = new Window { Content = new StackPanel { Children = { toolbar, flyout } } };
+        ContextHelp.SetTopic(toolbar, "tool-fixed");
+        ContextHelp.SetTopic(field, "rotation-stiffness");
+        Control? activeScope = null;
+        var opened = new List<string?>();
+        ContextHelp.Attach(window, () => activeScope, topic => { opened.Add(topic); return Task.CompletedTask; });
+        window.Show();
+        try
+        {
+            Assert.NotNull(ToolTip.GetTip(toolbar));
+            toolbar.Focus();
+            PressF1(toolbar);
+            activeScope = flyout;
+            PressF1(toolbar);
+            field.Focus();
+            PressF1(field);
+            Assert.Equal(new string?[] { "tool-fixed", null, "rotation-stiffness" }, opened);
+            Assert.Equal("tool-fixed", ContextHelp.Resolve(window, field, toolbar, preferPointer: true));
+            Assert.Equal("rotation-stiffness", ContextHelp.Resolve(flyout, field, toolbar, preferPointer: true));
+        }
+        finally { window.Close(); }
+
+        static void PressF1(Control control) => control.RaiseEvent(new KeyEventArgs
+        {
+            RoutedEvent = InputElement.KeyDownEvent, Key = Key.F1
+        });
+    }
+
+    [Theory]
+    [InlineData("de-DE", "de", "modell/lager")]
+    [InlineData("en-US", "en", "model/supports")]
+    public async Task ManualLauncherPreservesTheContextFragmentAndFallsBackForUnknownTopics(string culture, string language, string page)
+    {
+        using var scope = new UiCultureScope(culture);
+        string directory = Path.Combine(Path.GetTempPath(), "SpanDraft-manual-tests", Guid.NewGuid().ToString("N"));
+        string manual = Path.Combine(directory, "Help", language);
+        string target = Path.GetFullPath(Path.Combine(manual, page + ".html"));
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        try
+        {
+            File.WriteAllText(target, "<span id=\"help-tool-fixed\"></span>");
+            File.WriteAllText(Path.Combine(manual, "index.html"), "<html></html>");
+            File.WriteAllText(Path.Combine(manual, "targets.json"), $$"""{"tool-fixed":"{{page}}.html#help-tool-fixed"}""");
+            Uri? opened = null;
+            var launcher = new UserManualLauncher(uri => { opened = uri; return Task.FromResult(true); }, directory);
+            Assert.True(await launcher.OpenAsync("tool-fixed"));
+            Assert.Equal(target, opened!.LocalPath);
+            Assert.Equal("#help-tool-fixed", opened.Fragment);
+            Assert.True(await launcher.OpenAsync("unknown"));
+            Assert.Equal(Path.Combine(manual, "index.html"), opened.LocalPath);
+            Assert.Empty(opened.Fragment);
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
 }

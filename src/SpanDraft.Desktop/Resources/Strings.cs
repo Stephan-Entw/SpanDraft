@@ -5,6 +5,21 @@ namespace SpanDraft.Desktop.Resources;
 
 public static class Strings
 {
+    public static string HelpFixed => Get(nameof(HelpFixed));
+    public static string HelpPinned => Get(nameof(HelpPinned));
+    public static string HelpRoller => Get(nameof(HelpRoller));
+    public static string HelpTranslationalSpring => Get(nameof(HelpTranslationalSpring));
+    public static string HelpRotationalSpring => Get(nameof(HelpRotationalSpring));
+    public static string HelpHinge => Get(nameof(HelpHinge));
+    public static string HelpSpringStiffness => Get(nameof(HelpSpringStiffness));
+    public static string HelpRotationStiffness => Get(nameof(HelpRotationStiffness));
+    public static string HelpRigidTranslation => Get(nameof(HelpRigidTranslation));
+    public static string HelpPointForce => Get(nameof(HelpPointForce));
+    public static string HelpSafetyFactor => Get(nameof(HelpSafetyFactor));
+    public static string HelpForceSign => Get(nameof(HelpForceSign));
+    public static string HelpMissingSupports => Get(nameof(HelpMissingSupports));
+    public static string HelpPressF1 => Get(nameof(HelpPressF1));
+
     public static string ResultProbe => Get(nameof(ResultProbe));
     public static string Report => Get(nameof(Report));
     public static string ReportPdfTarget => Get(nameof(ReportPdfTarget));

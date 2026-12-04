@@ -29,8 +29,10 @@ internal static class Program
     {
         try
         {
+            if (args.Length >= 2 && args[0] == "--screenshots")
+                return HelpScreenshots.Run(Path.GetFullPath(args[1]), args[2..]);
             if (args.Length != 2 || args[0] is not ("--generate" or "--check"))
-                throw new ArgumentException("Usage: SpanDraft.HelpAssets <--generate|--check> <asset-root>");
+                throw new ArgumentException("Usage: SpanDraft.HelpAssets <--generate|--check> <asset-root> | --screenshots <asset-root> [scene...]");
             string output = Path.GetFullPath(args[1]);
             if (args[0] == "--check")
             {
@@ -47,6 +49,7 @@ internal static class Program
             Save(Support(SupportType.Pinned), "shared/lager-festlager"); Save(Support(SupportType.Roller), "shared/lager-loslager");
             Save(Support(SupportType.Spring, new SpringData(TranslationalStiffness.FromNewtonsPerMeter(1e6), null)), "shared/lager-wegfeder");
             Save(Support(SupportType.Spring, new SpringData(null, RotationalStiffness.FromNewtonMetersPerRadian(1e5))), "shared/lager-drehfeder");
+            Save(Hinge(), "shared/lager-gelenk");
             Save(LoadSigns(PointLoadKind.Force), "shared/punktkraft-vorzeichen");
             Save(LoadSigns(PointLoadKind.Moment), "shared/punktmoment-vorzeichen"); Save(LoadSigns(pointKind: null), "shared/streckenlast-vorzeichen");
             Save(Coordinates(), "shared/koordinaten"); Save(Section(), "shared/querschnitt-achsen");
@@ -80,7 +83,7 @@ internal static class Program
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
     }
-    private const int PngCount = 24;
+    private const int PngCount = 25;
 
     private static void CheckExamples(string output)
     {
@@ -90,7 +93,9 @@ internal static class Program
     }
     private static void ValidateAssets(string output)
     {
-        var files = Directory.GetFiles(output, "*.png", SearchOption.AllDirectories);
+        var files = Directory.GetFiles(output, "*.png", SearchOption.AllDirectories)
+            .Where(file => Path.GetRelativePath(output, file).Split(Path.DirectorySeparatorChar)
+                .ElementAtOrDefault(1) != "screenshots").ToArray();
         if (files.Length != PngCount) throw new InvalidOperationException($"Expected {PngCount} help PNGs, found {files.Length}.");
         foreach (string file in files)
         {
@@ -204,6 +209,13 @@ internal static class Program
         var page = Page(96, 76);
         var doc = Document().WithSupports([new(Guid.NewGuid(), Length.FromMeters(type == SupportType.Fixed ? 0 : 1), type, "A", spring)]);
         Add(page, Beam(doc, 96, 76, 30, type == SupportType.Fixed ? 48 : 12, 12), 0, 0, 96, 76);
+        return page;
+    }
+    private static Canvas Hinge()
+    {
+        var page = Page(96, 76);
+        var doc = Document().WithMomentReleases([new(Guid.NewGuid(), Length.FromMeters(1), "G")]);
+        Add(page, Beam(doc, 96, 76, 30, 12, 12), 0, 0, 96, 76);
         return page;
     }
     // A null point kind selects the product's distributed-load rendering.

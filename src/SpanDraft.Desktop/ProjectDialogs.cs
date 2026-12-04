@@ -62,8 +62,12 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
     public Task<bool> ConfirmSectionDeleteAsync(string name) => ShowAsync(
         string.Format(CultureInfo.CurrentUICulture, Strings.DeleteSectionQuestion, name), DialogChoices.Delete());
 
-    public Task ShowMaterialEditorAsync(MaterialEditorViewModel editor) =>
-        new MaterialEditorWindow(editor, shutdownAuthorized) { Icon = owner.Icon }.ShowDialog(owner);
+    public Task ShowMaterialEditorAsync(MaterialEditorViewModel editor)
+    {
+        var dialog = new MaterialEditorWindow(editor, shutdownAuthorized) { Icon = owner.Icon };
+        Controls.ContextHelp.Attach(dialog);
+        return dialog.ShowDialog(owner);
+    }
 
     public Task<MaterialNameConflictDecision> ResolveMaterialNameConflictAsync(string displayName) => ShowAsync(
         string.Format(CultureInfo.CurrentUICulture, Strings.MaterialNameConflictQuestion, displayName), DialogChoices.MaterialNameConflict());
@@ -112,6 +116,7 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
             e.Cancel = true; answered = true;
             dialog.Close(dismissResult);
         };
+        Controls.ContextHelp.Attach(dialog);
         return dialog.ShowDialog<T>(owner);
     }
 }

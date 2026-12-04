@@ -60,8 +60,19 @@ public sealed class DesktopAdaptiveToolbarTests
         // The tools without a caption of their own stay named and explained for assistive technology and the pointer.
         foreach (var button in narrowTools.Children.OfType<ToggleButton>().Where(b => b.Classes.Contains("captioned")))
         {
-            Assert.False(string.IsNullOrEmpty(Avalonia.Automation.AutomationProperties.GetName(button)));
-            Assert.Equal(Avalonia.Automation.AutomationProperties.GetName(button), ToolTip.GetTip(button));
+            string? name = Avalonia.Automation.AutomationProperties.GetName(button);
+            Assert.False(string.IsNullOrEmpty(name));
+            if (ContextHelp.GetTopic(button) is null)
+                Assert.Equal(name, ToolTip.GetTip(button));
+            else
+            {
+                var tip = Assert.IsType<StackPanel>(ToolTip.GetTip(button));
+                var lines = tip.Children.OfType<TextBlock>().Select(text => text.Text).ToArray();
+                Assert.Equal(3, lines.Length);
+                Assert.Equal(name, lines[0]);
+                Assert.False(string.IsNullOrWhiteSpace(lines[1]));
+                Assert.Equal(Strings.HelpPressF1, lines[2]);
+            }
         }
         // The probe and the report group keep their captions in every mode.
         Assert.True(narrowView.FindControl<ToggleButton>("ResultProbeToolButton")!.GetVisualDescendants().OfType<TextBlock>().Single().IsVisible);

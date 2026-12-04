@@ -2,9 +2,9 @@
   "format": "SpanDraft.Project",
   "formatVersion": 5,
   "info": {
-    "calculationTitle": "Balken mit mittiger Einzelkraft",
+    "calculationTitle": "Balken mit mittiger Punktkraft",
     "projectTitle": "SpanDraft-Beispiele",
-    "reference": "Hilfe: Erste Berechnung"
+    "reference": "Hilfe: Beispiele \u203A Einfeldtr\u00E4ger"
   },
   "document": {
     "length": 2,
