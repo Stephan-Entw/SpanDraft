@@ -1,0 +1,90 @@
+using System.Collections.Immutable;
+using SpanDraft.Import.Placement;
+using SpanDraft.Import.Topology;
+
+namespace SpanDraft.Import;
+
+/// <summary>One raw document and its decision-independent placement. Create a new session to retry interrupted placement.</summary>
+public sealed class CadImportSession
+{
+    private CadImportSession(RawCadDocument document, CadPlacementResult placement) =>
+        (Document, Placement) = (document, placement);
+
+    public RawCadDocument Document { get; }
+    internal CadPlacementResult Placement { get; }
+
+    public static CadImportSession Create(RawCadDocument document, CancellationToken cancellationToken = default) =>
+        Create(document, PlacementLimits.Default, cancellationToken);
+
+    internal static CadImportSession Create(RawCadDocument document, PlacementLimits limits, CancellationToken token) =>
+        new(document, CadPlacement.Place(document, limits, token));
+}
+
+public enum CadClassificationDecision { Include, Exclude }
+
+/// <summary>Classification keys address whole placed entity instances. IDs are local to the session document.</summary>
+public sealed record CadImportDecisions(RawBlockId? DrawingSpace = null)
+{
+    private readonly ImmutableDictionary<ImportEntityId, CadClassificationDecision> classification =
+        ImmutableDictionary<ImportEntityId, CadClassificationDecision>.Empty;
+
+    public ImmutableDictionary<ImportEntityId, CadClassificationDecision> Classification
+    {
+        get => classification;
+        init => classification = value.WithComparers(EqualityComparer<ImportEntityId>.Default);
+    }
+}
+
+public enum CadSourceTopologyStatus { Analyzed, DecisionRequired, Blocked, ResourceFailure, Cancelled }
+public enum CadSourceRole { ContourCandidate, Auxiliary, Container, Unavailable, Unsupported, Included, Excluded }
+public enum CadSourceComponentKind { ClosedCycle, OpenChain, Branched, IntrinsicallyClosed }
+public enum CadSourceIssue
+{
+    DrawingSpaceRequired, NoRelevantGeometry, StaleDrawingSpace, StaleClassification, InvalidClassification,
+    SourceUnavailable, UnsupportedRelevance, SourceCompletenessUncertain, UnresolvedClip, UnsupportedSourceEffect,
+    SplineRefused, FitOnlyUnqualified, OpenChain, BranchedTopology, PlacementFailed, ResourceLimit, Cancelled,
+}
+
+public sealed record CadSourceFinding(CadSourceIssue Issue, RawBlockId? Space = null, ImportEntityId? Subject = null,
+    CadDiagnostic? RawDiagnostic = null, CadPlacementDiagnostic? PlacementDiagnostic = null,
+    CadCurveDiagnostic? CurveDiagnostic = null);
+
+public sealed record CadSourceElement(PlacedEntity Entity, CadSourceRole Role);
+
+/// <summary>The placed source curve, before projection or subdivision. A closed source has no endpoint IDs.</summary>
+public sealed record CadSourceCurve(ImportEntityId Id, PlacedEntity Entity, bool IsClosed,
+    PlacedPoint? Start, PlacedPoint? End, bool UsableForTopology);
+
+public sealed record CadSourceNode(PlacedPoint Point, ImmutableArray<ImportEndpointId> Endpoints);
+public sealed record CadSourceComponent(CadSourceComponentKind Kind, ImmutableArray<ImportEntityId> Curves);
+
+/// <summary>Connectivity evidence only. An analyzed cycle can still be geometrically invalid.</summary>
+public sealed class CadSourceTopologyResult
+{
+    internal CadSourceTopologyResult(CadSourceTopologyStatus status, RawBlockId? space,
+        ImmutableArray<RawBlockId> plausibleSpaces, ImmutableArray<CadSourceElement> elements,
+        ImmutableArray<CadSourceCurve> curves, ImmutableArray<CadSourceNode> nodes,
+        ImmutableArray<CadSourceComponent> components, ImmutableArray<CadSourceFinding> findings) =>
+        (Status, Space, PlausibleSpaces, Elements, Curves, Nodes, Components, Findings) =
+        (status, space, plausibleSpaces, elements, curves, nodes, components, findings);
+
+    public CadSourceTopologyStatus Status { get; }
+    public RawBlockId? Space { get; }
+    public ImmutableArray<RawBlockId> PlausibleSpaces { get; }
+    public ImmutableArray<CadSourceElement> Elements { get; }
+    public ImmutableArray<CadSourceCurve> Curves { get; }
+    public ImmutableArray<CadSourceNode> Nodes { get; }
+    public ImmutableArray<CadSourceComponent> Components { get; }
+    public ImmutableArray<CadSourceFinding> Findings { get; }
+}
+
+public static class CadSourceTopology
+{
+    public static CadSourceTopologyResult Analyze(CadImportSession session, CadImportDecisions decisions,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        return SourceTopologyRun.Analyze(session, decisions,
+            PlacementLimits.Default.Budget - session.Placement.Charged, cancellationToken);
+    }
+}

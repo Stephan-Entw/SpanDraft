@@ -78,6 +78,35 @@ internal sealed class SplineDefinition
         return new(raw, scale);
     }
 
+    internal static (SplineDefinition Definition, BoundedVector Start, BoundedVector End) PlaceSource(
+        RawSpline raw, AffinePlacement placement, Action checkpoint)
+    {
+        if (raw.ControlPoints.IsDefaultOrEmpty && !raw.FitPoints.IsDefaultOrEmpty)
+        {
+            FitSpline.Validate(raw, checkpoint);
+            throw new CurveRefusal(CadCurveIssue.FitOnlyUnqualified, "The fit-only form awaits independent real-DWG geometry validation.");
+        }
+
+        var spline = Create(raw, checkpoint);
+        var first = spline.SourceEndpoint(atEnd: false);
+        var last = spline.SourceEndpoint(atEnd: true);
+        if (spline.IsClosed)
+        {
+            if (!IsExact(first) || !IsExact(last))
+                throw CurveRefusal.Precision("The closure of the spline cannot be proved from its source endpoints.");
+            if (first.Point != last.Point)
+                throw new CurveRefusal(CadCurveIssue.InvalidSpline, "The closed spline has distinct source endpoints.");
+        }
+
+        var start = placement.Point(first);
+        var end = spline.IsClosed ? start : placement.Point(last);
+        if (!start.IsFinite || !end.IsFinite)
+            throw CurveRefusal.Precision("The spline endpoints cannot be enclosed after placement.");
+        return (spline, start, end);
+    }
+
+    private static bool IsExact(BoundedVector v) => v.X.Error == 0 && v.Y.Error == 0 && v.Z.Error == 0;
+
     private static CurveRefusal Invalid(string message) => new(CadCurveIssue.InvalidSpline, message);
 
     internal BoundedVector Evaluate(double parameter, AffinePlacement placement)

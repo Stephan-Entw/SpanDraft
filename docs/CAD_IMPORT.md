@@ -4,7 +4,8 @@
 reader builds one fully materialized `RawCadDocument` for one import session.
 [Placement](#placement-and-planar-analytic-geometry) derives analytic curves
 from it. [Curve derivation](#curve-derivation) preserves exact primitives
-and bounds the approximation of eligible curves. The module has no SpanDraft
+and bounds the approximation of eligible curves. [Source topology](#source-topology)
+analyzes one drawing space before geometric normalization. The module has no SpanDraft
 project dependencies.
 
 ## Read and resource contract
@@ -410,6 +411,49 @@ full-curve validation on the real DWG corpus is pending. Until that gate
 passes, matching raw definitions produce `FitOnlyUnqualified`. Missing or
 different parameterization, closed or periodic fit-only curves, and
 ambiguous tangents produce `UnsupportedFitOnly`.
+
+## Source topology
+
+Create a `CadImportSession` from the immutable raw document to compute and
+retain placement once. `CadSourceTopology.Analyze` reuses it with immutable
+`CadImportDecisions`. The decisions in this stage are a root drawing space
+and explicit inclusion or exclusion of whole placed entity instances.
+Classification keys use structural `ImportEntityId` equality. Unknown IDs
+are stale, and existing but inadmissible overrides are reported separately.
+A valid explicit space controls analysis. A single plausible space can be
+chosen automatically; multiple plausible spaces require a decision. A
+definition has no topology of its own outside a placed instance.
+
+Semantic annotation and evidence entities are auxiliary. The explicit
+source-type list also recognizes these when the reader has no geometry
+contract for them. Layer and linetype do not establish relevance. An
+unavailable or unknown source remains blocking wherever its relevance cannot
+be ruled out. Entity-specific losses for known auxiliary types do not
+establish a boundary loss. Unscoped source-completeness warnings and
+unplaced unknown graphics remain blocking even with an explicit space.
+Unresolved clipping blocks potentially relevant descendants. Source
+thickness and polyline width remain in the raw provenance. Affected base
+curves do not enter the graph, and classification cannot authorize using
+their centerlines.
+
+Nodes group directed source endpoint IDs by exact equality of the finite
+placed XYZ coordinates. The original points, identities and placements
+remain available. Analytic endpoints come from placement. Supported
+control-point splines use the same source validation, evaluation and closure
+proof as curve derivation. Fit-only remains gated. Neither tessellation nodes
+nor seams of intrinsically closed curves enter the graph. The component
+kinds describe connectivity only. Output is ordered by placement traversal,
+source segment and endpoint incidence; no decisions refer to output indices.
+
+Analysis with open chains, branches or unresolved choices can retain the
+verified graph. A source blocker can retain independently usable topology
+with structured findings. Cancelled or resource-failed results carry no
+topology. Topology charges estimated bytes for inventories, descriptors,
+graph storage, worklists, findings, and result copies. It uses the part of
+the 256 MiB placement accounting envelope left after the existing placement
+charge. Raw and placed objects are shared by reference. This is accounting
+for pipeline data, not a bound on process memory or on results retained by a
+caller across multiple analyses.
 
 ## Dependency and verification
 
