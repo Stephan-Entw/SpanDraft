@@ -16,6 +16,8 @@ custom_dir = "shared/overrides"
 language = "{{language}}"
 # The fonts template block supplies bundled fonts instead of Google Fonts.
 font = false
+# Breadcrumbs above the page title.
+features = ["navigation.path"]
 
 [project.extra]
 polyfills = [

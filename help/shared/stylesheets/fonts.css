@@ -33,6 +33,14 @@
   src: url("../../assets/fonts/IBMPlexMono-Regular.ttf") format("truetype");
 }
 
+/* Wordmark font of SpanDraft; only the product name in the header uses it. */
+@font-face {
+  font-family: "Oxanium";
+  font-style: normal;
+  font-weight: 500;
+  src: url("../../assets/fonts/oxanium-latin-500-normal.woff2") format("woff2");
+}
+
 :root {
   --md-text-font: "IBM Plex Sans";
   --md-code-font: "IBM Plex Mono";

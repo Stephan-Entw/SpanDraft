@@ -1,28 +1,587 @@
+/* ==========================================================================
+   SpanDraft look for the Zensical theme.
+   Colours and fonts follow src/SpanDraft.Desktop/Styles/DesignTokens.axaml.
+   Every size is in rem, so the whole page grows with the theme's root font size
+   (125 %, 137.5 % from 1600 px, 150 % from 2000 px window width).
+   ========================================================================== */
+
+:root {
+  /* Design tokens of the desktop application. */
+  --sd-surface: #FFFFFF;
+  --sd-surface-subtle: #F8FAFC;
+  --sd-surface-hover: #F1F4F8;
+  --sd-border: #D9DFE7;
+  --sd-border-strong: #C5CDD8;
+  --sd-text: #202631;
+  --sd-text-secondary: #5E6878;
+  --sd-text-muted: #5F6B7C;
+  --sd-text-disabled: #949DAA;
+  --sd-accent: #2E6098;
+  --sd-accent-hover: #275287;
+  --sd-accent-pressed: #20446F;
+  --sd-accent-subtle: #DCE7F4;
+
+  /* Frame: one centred column set shared by header, navigation, content and footer. */
+  --sd-pad: 1.6rem;
+  --sd-nav: 12rem;
+  --sd-gap: 2.4rem;
+  --sd-col: 44rem;
+  --sd-frame: calc(var(--sd-nav) + var(--sd-gap) + var(--sd-col));
+  --sd-header: 2.8rem;
+  /* Space between header and page; the navigation keeps it while it stays in place on scrolling. */
+  --sd-top: 2rem;
+  /* Scale of program pictures relative to the 20 px root font of normal windows. */
+  --sd-picture-scale: 1;
+
+  --md-default-bg-color: var(--sd-surface);
+  --md-default-fg-color: var(--sd-text);
+  --md-default-fg-color--light: var(--sd-text-secondary);
+  --md-default-fg-color--lighter: var(--sd-border-strong);
+  --md-default-fg-color--lightest: var(--sd-border);
+  --md-primary-fg-color: var(--sd-accent);
+  --md-primary-fg-color--light: var(--sd-accent-hover);
+  --md-primary-fg-color--dark: var(--sd-accent-pressed);
+  --md-accent-fg-color: var(--sd-accent-hover);
+  --md-accent-fg-color--transparent: var(--sd-accent-subtle);
+  --md-typeset-color: var(--sd-text);
+  --md-typeset-a-color: var(--sd-accent);
+  --md-typeset-table-color: var(--sd-border);
+  --md-typeset-kbd-border-color: var(--sd-border-strong);
+}
+
+@media screen and (min-width: 100em) {
+  :root { --sd-picture-scale: 1.1; }
+}
+
+@media screen and (min-width: 125em) {
+  :root { --sd-picture-scale: 1.2; }
+}
+
+body {
+  color: var(--sd-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- Frame ---------- */
+
+.md-grid {
+  box-sizing: border-box;
+  max-width: calc(var(--sd-frame) + 2 * var(--sd-pad));
+  margin-inline: auto;
+  padding-inline: var(--sd-pad);
+}
+
+.md-main__inner {
+  margin-top: var(--sd-top);
+}
+
+.md-content {
+  min-width: 0;
+  max-width: var(--sd-col);
+}
+
+/* With the navigation beside it, the gap belongs to the whole content, breadcrumbs included. */
+@media screen and (min-width: 56.25em) {
+  [dir=ltr] .md-sidebar--primary:not([hidden]) ~ .md-content {
+    margin-left: var(--sd-gap);
+  }
+}
+
+.md-content__inner,
+[dir=ltr] .md-sidebar--primary:not([hidden]) ~ .md-content > .md-content__inner {
+  margin: 0 0 4rem;
+  padding: 0;
+}
+
+.md-content__inner::before {
+  content: none;
+}
+
+/* ---------- Header ---------- */
+
+.md-header,
+.md-header--shadow {
+  background: var(--sd-surface);
+  color: var(--sd-text);
+  box-shadow: 0 0.05rem 0 var(--sd-border);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.md-header__inner {
+  height: var(--sd-header);
+  gap: 0;
+}
+
+/* Icon and wordmark as in the website header: 32 px icon, 0.5rem gap. */
+.md-header__button.md-logo {
+  margin: 0 0.5rem 0 0;
+  padding: 0;
+}
+
+.md-header__button.md-logo svg {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.md-header__button.md-logo:hover {
+  opacity: 1;
+}
+
+.md-header__title {
+  height: var(--sd-header);
+  margin-inline: 0;
+  font-size: 0.8rem;
+  line-height: var(--sd-header);
+  letter-spacing: 0;
+}
+
+/* The brand stays put; the theme would swap it for the page title while scrolling. */
+.md-header__title .md-header__topic.spandraft-brand,
+.md-header__title--active .md-header__topic.spandraft-brand {
+  z-index: 0;
+  pointer-events: auto;
+  opacity: 1;
+  transform: none;
+}
+
+.md-header__title .md-header__topic + .md-header__topic {
+  display: none;
+}
+
+/* The wordmark as on the website: Oxanium Medium, 18 px at the normal root size. */
+.spandraft-brand__product {
+  font-family: "Oxanium";
+  font-size: 0.9rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: var(--sd-text);
+}
+
+.spandraft-brand__manual {
+  margin-left: 0.5rem;
+  padding-left: 0.6rem;
+  border-left: 0.05rem solid var(--sd-border-strong);
+  font-weight: 400;
+  color: var(--sd-text-secondary);
+}
+
+.md-header__source {
+  display: none !important;
+}
+
+.md-header .md-search {
+  padding: 0;
+}
+
+.md-header .md-search__button {
+  width: 10rem;
+  height: 1.6rem;
+  padding-left: 1.7rem;
+  border: 0.05rem solid var(--sd-border);
+  border-radius: 0.25rem;
+  background-color: var(--sd-surface-subtle);
+  color: var(--sd-text-secondary);
+  font-size: 0.7rem;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.md-header .md-search__button:is(:hover, :focus) {
+  border-color: var(--sd-border-strong);
+  background-color: var(--sd-surface);
+  color: var(--sd-text);
+}
+
+.md-header .md-search__button::before {
+  top: 0.35rem;
+  left: 0.5rem;
+  width: 0.8rem;
+  height: 0.8rem;
+  background-color: var(--sd-text-secondary);
+}
+
+/* The search icon button of narrow windows ends at the frame edge as well. */
+.md-header__button[for=__search] {
+  margin-right: 0;
+}
+
 /* Plain local links keep the handbook language switch usable without JavaScript. */
 .spandraft-language-switch {
   align-items: center;
-  gap: 0.35rem;
-  margin-inline: 0.6rem;
+  gap: 0.5rem;
+  margin-inline: 0 1.2rem;
   font-size: 0.7rem;
+  color: var(--sd-border-strong);
 }
 
 .spandraft-language-switch a {
-  padding: 0.2rem 0.1rem;
+  padding: 0.2rem 0;
+  color: var(--sd-text-secondary);
 }
 
 .spandraft-language-switch a[aria-current="page"] {
-  font-weight: 700;
+  color: var(--sd-text);
+  font-weight: 600;
+}
+
+.spandraft-language-switch a:hover {
+  color: var(--sd-accent);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
 
-.spandraft-language-switch a:hover {
-  text-decoration: underline;
+.spandraft-language-switch a:focus-visible {
+  outline: 0.1rem solid var(--sd-accent);
+  outline-offset: 0.1rem;
 }
 
-.spandraft-language-switch a:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
+/* ---------- Navigation ---------- */
+
+/* The item boxes hang out by their inner padding, so the chevrons stand on the frame edge below the logo. */
+.md-sidebar--primary {
+  /* Stays where it starts, with the item padding taken up (see margin), instead of sliding under the header.
+     The theme script writes the header height as an inline top; this offset has to win over it. */
+  top: calc(var(--sd-header) + var(--sd-top) - 0.25rem) !important;
+  width: calc(var(--sd-nav) + 0.5rem);
+  /* Up by the item padding, so the first entry stands on the line of the breadcrumbs. */
+  margin: -0.25rem 0 0 -0.5rem;
+  padding: 0 0 2rem;
+}
+
+[dir=ltr] .md-sidebar--primary .md-sidebar__inner {
+  padding-right: 0;
+}
+
+.md-nav--primary {
+  margin: 0;
+  font-size: 0.7rem;
+  line-height: 1.35;
+}
+
+.md-nav--primary .md-nav__list {
+  gap: 0.05rem;
+}
+
+.md-nav--primary .md-nav__link {
+  --sd-chevron: 0.7rem;
+  --sd-chevron-gap: 0.3rem;
+  align-items: flex-start;
+  gap: var(--sd-chevron-gap);
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  color: var(--sd-text);
+  font-weight: 400;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+/* Lists that contain chapters keep a gutter for the chevrons, so all their labels start on one line. */
+.md-nav--primary .md-nav__list:has(> .md-nav__item--nested) > .md-nav__item:not(.md-nav__item--nested) > .md-nav__link {
+  padding-left: calc(0.5rem + var(--sd-chevron) + var(--sd-chevron-gap));
+}
+
+/* Chapter: the chevron sits before its name and turns down when the chapter is open. */
+[dir=ltr] .md-nav--primary .md-nav__item--nested > .md-nav__link:not(.md-nav__container) {
+  padding-right: 0.5rem;
+}
+
+.md-nav--primary .md-nav__item--nested > .md-nav__link .md-nav__icon {
+  order: -1;
+  flex: none;
+  width: var(--sd-chevron);
+  height: calc(0.7rem * 1.35);
+  color: var(--sd-text-muted);
+}
+
+.md-nav--primary .md-nav__item--nested > .md-nav__link .md-nav__icon::after {
+  transition: transform 0.15s;
+}
+
+/* Pages of a chapter hang from a fine guide line below the chevron. */
+[dir=ltr] .md-nav--primary .md-nav__list .md-nav__list {
+  margin: 0.05rem 0 0.3rem calc(0.5rem + var(--sd-chevron, 0.7rem) / 2);
+  padding-left: 0;
+  border-left: 0.05rem solid var(--sd-border);
+}
+
+[dir=ltr] .md-nav--primary .md-nav__list .md-nav__list > .md-nav__item {
+  margin-left: 0.35rem;
+}
+
+.md-nav--primary .md-nav__link[for]:is(:hover, :focus):not(.md-nav__link--active),
+.md-nav--primary .md-nav__link[href]:is(:hover, :focus):not(.md-nav__link--active) {
+  background-color: var(--sd-surface-hover);
+  color: var(--sd-text);
+}
+
+.md-nav--primary .md-nav__item .md-nav__link--active,
+.md-nav--primary .md-nav__item .md-nav__link--active code {
+  background: var(--sd-accent-subtle);
+  color: var(--sd-accent-pressed);
+  font-weight: 400;
+}
+
+/* Beside the page, the navigation ends above the window bottom and scrolls on its own when it is longer. */
+@media screen and (min-width: 56.25em) {
+  .md-sidebar--primary .md-sidebar__scrollwrap {
+    max-height: calc(100vh - var(--sd-header) - var(--sd-top) - 0.75rem);
+  }
+}
+
+/* The navigation stays beside the page down to 900 px; only narrower windows use the drawer. */
+@media screen and (min-width: 56.25em) and (max-width: 76.234375em) {
+  :root {
+    --sd-pad: 1.2rem;
+    --sd-nav: 11rem;
+    --sd-gap: 1.6rem;
+  }
+
+  .md-header__button.md-logo {
+    display: inline-block;
+  }
+
+  .md-header__button[for=__drawer],
+  .md-overlay {
+    display: none;
+  }
+
+  [dir=ltr] .md-sidebar--primary {
+    position: sticky;
+    left: auto;
+    z-index: auto;
+    height: auto;
+    align-self: flex-start;
+    border-radius: 0;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    transform: none;
+    transition: none;
+  }
+
+  .md-sidebar--primary .md-sidebar__scrollwrap {
+    position: static;
+  }
+
+  .md-nav--primary .md-nav__title[for=__drawer] {
+    display: none;
+  }
+
+}
+
+@media screen and (max-width: 56.234375em) {
+  :root {
+    --sd-pad: 1rem;
+  }
+
+  .md-header__button[for=__drawer] {
+    margin: 0 0.4rem 0 -0.4rem;
+  }
+
+  .md-header__button.md-logo {
+    display: none;
+  }
+}
+
+/* ---------- Footer ---------- */
+
+.md-footer {
+  border-top: 0.05rem solid var(--sd-border);
+  background: var(--sd-surface);
+}
+
+.md-footer-meta {
+  background: var(--sd-surface);
+}
+
+.md-footer-meta__inner {
+  padding-block: 0.8rem;
+}
+
+.md-footer-meta .md-copyright {
+  margin: 0;
+  padding: 0;
+  width: auto;
+  color: var(--sd-text-muted);
+  font-size: 0.6rem;
+}
+
+/* ---------- Breadcrumbs ---------- */
+
+.md-path {
+  margin: 0 0 0.6rem;
+  padding: 0;
+  font-size: 0.65rem;
+  line-height: 1.4;
+}
+
+.md-path__list {
+  flex-wrap: wrap;
+  gap: 0.15rem 0.3rem;
+}
+
+.md-path__item:not(:first-child) {
+  gap: 0.3rem;
+}
+
+.md-path__item:not(:first-child)::before {
+  width: 0.55rem;
+  height: 0.55rem;
+  background-color: var(--sd-text-disabled);
+}
+
+.md-path__link {
+  color: var(--sd-text-muted);
+  text-decoration: none;
+}
+
+.md-path__link:hover {
+  color: var(--sd-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* ---------- Text ---------- */
+
+.md-content__inner.md-typeset {
+  font-size: 0.8rem;
+  line-height: 1.65;
+  letter-spacing: 0;
+  color: var(--sd-text);
+}
+
+/* Running text keeps a readable measure; tables and program pictures use the whole column. */
+.md-content__inner > :is(p, ul, ol, dl, blockquote, h1, h2, h3, h4, .admonition, details) {
+  max-width: 72ch;
+}
+
+.md-typeset h1 {
+  margin: 0 0 1.2rem;
+  font-size: 1.75em;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: var(--sd-text);
+}
+
+.md-typeset h2 {
+  margin: 2.4rem 0 0.6rem;
+  font-size: 1.25em;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
+.md-typeset h3 {
+  margin: 1.8rem 0 0.4rem;
+  font-size: 1.05em;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+
+.md-typeset h2 + h3 {
+  margin-top: 0.8rem;
+}
+
+.md-typeset :is(p, ul, ol, dl) {
+  margin-block: 0 0.8rem;
+}
+
+.md-typeset :is(ul, ol) li {
+  margin-bottom: 0.3rem;
+}
+
+.md-typeset :is(b, strong) {
+  font-weight: 600;
+}
+
+.md-typeset a {
+  color: var(--sd-accent);
+  text-decoration-color: color-mix(in srgb, var(--sd-accent) 35%, transparent);
+  text-decoration-thickness: 0.05rem;
+  text-underline-offset: 0.18em;
+  transition: color 0.15s, text-decoration-color 0.15s;
+}
+
+.md-typeset a:is(:hover, :focus) {
+  color: var(--sd-accent-hover);
+  text-decoration-color: currentColor;
+}
+
+.md-typeset kbd {
+  padding: 0 0.4em;
+  border-radius: 0.2rem;
+  font-family: var(--md-text-font);
+  font-size: 0.8em;
+  vertical-align: 0.05em;
+  box-shadow: 0 0 0 0.05rem var(--sd-border-strong), 0 0.1rem 0 var(--sd-border-strong);
+}
+
+/* ---------- Tables: quiet reference lists, no grid ---------- */
+
+.md-typeset .md-typeset__scrollwrap {
+  margin: 1.2rem 0 1.6rem;
+}
+
+.md-typeset .md-typeset__table {
+  display: block;
+  padding: 0;
+}
+
+.md-typeset table:not([class]) {
+  display: table;
+  width: 100%;
+  border: 0;
+  border-collapse: collapse;
+  border-radius: 0;
+  font-size: 0.875em;
+  line-height: 1.55;
+}
+
+.md-typeset table:not([class]) + * {
+  margin-top: 0;
+}
+
+.md-typeset table:not([class]) th {
+  min-width: 0;
+  padding: 0 1.2rem 0.45rem 0;
+  border-bottom: 0.05rem solid var(--sd-border-strong);
+  color: var(--sd-text-secondary);
+  font-size: 0.9em;
+  font-weight: 600;
+  vertical-align: bottom;
+}
+
+.md-typeset table:not([class]) td {
+  padding: 0.6rem 1.2rem 0.6rem 0;
+  border-top: 0;
+  border-bottom: 0.05rem solid var(--sd-border);
+  vertical-align: top;
+}
+
+.md-typeset table:not([class]) :is(th, td):last-child {
+  padding-right: 0;
+}
+
+.md-typeset table:not([class]) :where(th:first-child) {
+  width: 30%;
+}
+
+/* Message tables quote whole sentences in the first column. */
+.md-typeset table:not([class]):has(td:first-child > em:only-child) :where(th:first-child) {
+  width: 45%;
+}
+
+.md-typeset table:not([class]) tbody tr:hover {
+  background: none;
+  box-shadow: none;
+}
+
+/* Message tables quote the message in italics; keep them in the text colour. */
+.md-typeset table:not([class]) td em {
+  color: var(--sd-text);
 }
 
 /* Native MathML supplies fraction bars and script layout without a runtime. */
@@ -62,7 +621,7 @@
   box-sizing: border-box;
   width: var(--workflow-marker-size);
   height: var(--workflow-marker-size);
-  border: 1px solid var(--md-accent-fg-color);
+  border: 0.05rem solid var(--md-accent-fg-color);
   border-radius: 50%;
   background: var(--md-default-bg-color);
   color: var(--md-accent-fg-color);
@@ -73,10 +632,10 @@
 .md-typeset .spandraft-workflow-step::after {
   content: "";
   position: absolute;
-  inset-inline-start: calc(var(--workflow-marker-size) / 2 - 0.5px);
+  inset-inline-start: calc(var(--workflow-marker-size) / 2 - 0.025rem);
   top: var(--workflow-marker-size);
   bottom: 0;
-  border-inline-start: 1px solid var(--md-default-fg-color--lighter);
+  border-inline-start: 0.05rem solid var(--md-default-fg-color--lighter);
 }
 
 .md-typeset .spandraft-workflow > .spandraft-workflow-step:last-child {
@@ -110,7 +669,7 @@
   margin: 1em 0;
   padding: 0;
   border: 0;
-  border-block: 1px solid var(--md-default-fg-color--lightest);
+  border-block: 0.05rem solid var(--md-default-fg-color--lightest);
   border-radius: 0;
   background: none;
   color: var(--md-default-fg-color);
@@ -136,8 +695,8 @@
 }
 
 .md-typeset details.spandraft-details > summary:focus-visible {
-  outline: 2px solid var(--md-accent-fg-color);
-  outline-offset: 3px;
+  outline: 0.1rem solid var(--md-accent-fg-color);
+  outline-offset: 0.15rem;
 }
 
 .md-typeset details.spandraft-details > :last-child:not(summary) {
@@ -174,6 +733,15 @@
   vertical-align: middle;
 }
 
+/* The text starts and ends on the column edges like in every other table. */
+.md-typeset :is(.spandraft-support-table, .spandraft-unit-table) table:not([class]) :is(th, td):first-child {
+  padding-left: 0;
+}
+
+.md-typeset :is(.spandraft-support-table, .spandraft-unit-table) table:not([class]) :is(th, td):last-child {
+  padding-right: 0;
+}
+
 .md-typeset .spandraft-support-table table:not([class]) th:nth-child(1) { width: 25%; }
 .md-typeset .spandraft-support-table table:not([class]) th:nth-child(2) { width: 22%; }
 .md-typeset .spandraft-support-table table:not([class]) th:nth-child(3) { width: 26%; }
@@ -181,7 +749,7 @@
 
 .md-typeset .spandraft-support-table table:not([class]) img {
   display: block;
-  width: 96px;
+  width: 4.8rem;
   max-width: 100%;
   height: auto;
   margin: auto;
@@ -221,8 +789,8 @@
 }
 
 .md-typeset .spandraft-unit-toggle:focus-visible {
-  outline: 2px solid var(--md-accent-fg-color);
-  outline-offset: 3px;
+  outline: 0.1rem solid var(--md-accent-fg-color);
+  outline-offset: 0.15rem;
 }
 
 .md-typeset figure.spandraft-load-signs {
