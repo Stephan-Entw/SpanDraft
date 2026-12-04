@@ -8,6 +8,11 @@ using SpanDraft.Core.Units;
 using SpanDraft.Import;
 using SpanDraft.Import.Placement;
 
+if (args is ["--reader-evidence", _, _])
+{
+    ReaderEvidence.Run(args[1], args[2]);
+    return;
+}
 bool isolate = args.Length == 3 && args[2] == "--isolate";
 if (args.Length != 2 && !isolate)
     throw new ArgumentException("Expected input directory, scratch output directory and optional --isolate.");

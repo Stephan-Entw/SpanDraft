@@ -3,6 +3,8 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="kernel/**/*.cs" />
+    <PackageReference Include="ACadSharp" Version="[3.8.60]" />
     <ProjectReference Include="../../../src/SpanDraft.Import/SpanDraft.Import.csproj" />
     <ProjectReference Include="../../../src/SpanDraft.Core/SpanDraft.Core.csproj" />
   </ItemGroup>

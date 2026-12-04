@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ACadSharp" Version="[3.8.60]" />
+    <Compile Include="../../../../src/SpanDraft.Import/**/*.cs"
+             Exclude="../../../../src/SpanDraft.Import/bin/**;../../../../src/SpanDraft.Import/obj/**" />
+  </ItemGroup>
+</Project>
