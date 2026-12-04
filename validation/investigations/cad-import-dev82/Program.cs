@@ -1,0 +1,247 @@
+using System.Collections.Immutable;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using SpanDraft.Core.Sections;
+using SpanDraft.Core.Sections.Geometry;
+using SpanDraft.Core.Units;
+using SpanDraft.Import;
+using SpanDraft.Import.Placement;
+
+if (args.Length != 2)
+    throw new ArgumentException("Expected input directory and scratch output directory.");
+
+var json = new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } };
+Directory.CreateDirectory(args[1]);
+var reader = CadReaders.CreateDefault();
+
+foreach (var path in Directory.EnumerateFiles(args[0]).Order(StringComparer.Ordinal))
+{
+    var name = Path.GetFileName(path);
+    var format = Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".dxf" => CadFormat.Dxf,
+        ".dwg" => CadFormat.Dwg,
+        _ => (CadFormat?)null,
+    };
+    if (format is null)
+        continue;
+
+    var sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+    var read = reader.Read(File.OpenRead(path), format.Value);
+    var attempts = new List<object>();
+    var doc = read.Document;
+    if (doc is not null)
+    {
+        var session = CadImportSession.Create(doc, new CadImportParameters(0.00001));
+        Run("as opened", new());
+        foreach (var space in doc.Blocks.Where(b => b.Kind is RawBlockKind.ModelSpace or RawBlockKind.PaperSpace))
+        {
+            var decisions = new CadImportDecisions(space.Id);
+            var baseline = Run(space.Name, decisions);
+            var scales = baseline.Candidate?.ScaleCandidates ?? [];
+            var scale = scales.FirstOrDefault(c => c.Evidence.Any(e => e.Kind == CadScaleEvidenceKind.InsertionUnits))
+                ?.MetersPerDrawingUnit ?? 0.001;
+            decisions = decisions with { Scale = new(space.Id, scale) };
+            var confirmed = Run($"{space.Name} confirmed scale", decisions);
+            if (space.Kind == RawBlockKind.ModelSpace && confirmed.Candidate?.Source is { } source)
+                Investigate(name, decisions, confirmed, source, Run);
+        }
+
+        CadSectionImportResult Run(string label, CadImportDecisions decisions)
+        {
+            var result = CadSectionImport.Derive(session, decisions);
+            var candidate = result.Candidate;
+            var source = candidate?.Source;
+            var snapshot = result.Snapshot;
+            object? core = null;
+            bool? repeated = null;
+            if (snapshot != null)
+            {
+                var again = CadSectionImport.Derive(session, decisions);
+                repeated = JsonSerializer.Serialize(snapshot, json) == JsonSerializer.Serialize(again.Snapshot, json);
+                try { core = Measure(snapshot); }
+                catch (ArgumentException e) { core = new { Error = e.Message }; }
+                catch (InvalidOperationException e) { core = new { Error = e.Message }; }
+            }
+
+            attempts.Add(new
+            {
+                Label = label, decisions.DrawingSpace, decisions.Scale, decisions.OuterBoundarySource,
+                decisions.Crop, decisions.Merges, decisions.GapCloses,
+                Classification = decisions.Classification.Select(c => new { c.Key, c.Value }),
+                result.Status, result.Findings, result.CurveDiagnostics, result.Regions, Snapshot = snapshot, Core = core, Repeated = repeated,
+                Candidate = candidate == null ? null : new
+                {
+                    candidate.Status, candidate.Findings, candidate.Elements, candidate.ScaleCandidates,
+                    candidate.Normalizations, candidate.Merges, candidate.GapEdges, candidate.Nodes, candidate.Chains, candidate.Plane,
+                    Source = source == null ? null : new
+                    {
+                        source.Status, source.Space, source.PlausibleSpaces, source.Findings, source.Components,
+                        Elements = source.Elements.Select(e => new
+                        {
+                            e.Entity.Id, e.Role, e.Entity.State, e.Entity.Source.Origin, e.Entity.Source.LayerName,
+                            e.Entity.Source.Location, e.Entity.Source.Support,
+                        }),
+                        Curves = source.Curves.Select(c => new { c.Id, c.IsClosed, c.Start, c.End, c.UsableForTopology }),
+                    },
+                },
+            });
+            return result;
+        }
+    }
+
+    var report = new { Name = name, Sha256 = sha256, Read = read.Status, read.Diagnostics, Document = doc,
+        RawGeometry = doc?.Entities.ToDictionary(e => e.Id.Value, e => e.Geometry switch
+        {
+            RawSpline s => (object)new { s.Degree, s.Flags, s.AdditionalFlags, s.KnotParameterization, s.Knots,
+                s.ControlPoints, s.FitPoints, s.StartTangent, s.EndTangent },
+            _ => e.Geometry,
+        }),
+        Attempts = attempts };
+    File.WriteAllText(Path.Combine(args[1], name + ".json"), JsonSerializer.Serialize(report, json));
+    Console.WriteLine($"{name}: {read.Status}, {attempts.Count} attempts");
+}
+
+static void Investigate(string name, CadImportDecisions choices, CadSectionImportResult confirmed, CadSourceTopologyResult source,
+    Func<string, CadImportDecisions, CadSectionImportResult> run)
+{
+    var instances = source.Elements.ToDictionary(e => e.Entity.Id);
+    var rawHandles = source.Elements.GroupBy(e => e.Entity.Id.Entity)
+        .ToDictionary(g => g.Key, g => g.First().Entity.Source.Origin.Handle.Value);
+
+    ulong Handle(ImportEntityId id) => rawHandles[id.Entity];
+    bool InView(ImportEntityId id, ulong a, ulong b) => id.Path.Length == 2 &&
+        rawHandles[id.Path[0].Insert] == a && rawHandles[id.Path[1].Insert] == b;
+    CadImportDecisions Select(Func<ImportEntityId, bool> keep) => choices with
+    {
+        Classification = source.Elements
+            .Where(e => e.Role is not (CadSourceRole.Auxiliary or CadSourceRole.Container) && !keep(e.Entity.Id))
+            .ToImmutableDictionary(e => e.Entity.Id, _ => CadClassificationDecision.Exclude),
+    };
+
+    if (name.StartsWith("Zwei Viereckprofil", StringComparison.Ordinal))
+    {
+        bool framed = name is "Zwei Viereckprofil mit Rahmen.dxf" or "Zwei Viereckprofile Zwei Viereckprofile.dxf";
+        var first = framed ? 0xECul : 0x72ul;
+        var last = framed ? 0xF3ul : 0x79ul;
+        var clean = Select(id => Handle(id) >= first && Handle(id) <= last);
+        run("both profile outlines, frame and exploded graphics excluded", clean);
+        run("50 x 60 rectangular profile", clean with
+        {
+            OuterBoundarySource = instances.Keys.Single(id => Handle(id) == first),
+        });
+        if (framed)
+        {
+            // Anchor the frame at the bottom-left corner. The first direction points right,
+            // the third point is directly above the origin. Allow one millimetre of margin.
+            var left = instances.Keys.Single(id => Handle(id) == first);
+            var bottom = instances.Keys.Single(id => Handle(id) == first + 1);
+            run("50 x 60 rectangular profile by crop", clean with
+            {
+                Crop = new(choices.DrawingSpace!.Value, new(left, CadCropPointRole.Start),
+                    new(bottom, CadCropPointRole.Start), new(left, CadCropPointRole.End),
+                    new(-1, -1), new(51, 61)),
+            });
+        }
+        run("other rectangular profile", clean with
+        {
+            OuterBoundarySource = instances.Keys.Single(id => Handle(id) == first + 4),
+        });
+    }
+    else if (name == "section-profile.dxf")
+    {
+        foreach (var layer in new[] { "PLAIN", "MIRRORED" })
+        {
+            var insert = source.Elements.Single(e => e.Role == CadSourceRole.Container && e.Entity.Source.LayerName == layer);
+            var view = Select(id => id.Path.Length == 1 && id.Path[0].Insert == insert.Entity.Id.Entity);
+            var selected = run(layer + " instance only", view);
+            if (selected.Status != CadSectionImportStatus.Verified)
+                Repair(layer + " with explicit joins", view, selected, 1e-8);
+        }
+    }
+    else if (name == "8080.dxf")
+    {
+        run("outer legacy polyline only (diagnostic isolation)", Select(id => Handle(id) == 0x52F));
+    }
+    else if (name == "C-Profil-Inventor.dwg")
+    {
+        var section = Select(id => Handle(id) is >= 0x1AD and <= 0x1C0);
+        var selected = run("right-hand C section only", section);
+        Repair("C section with explicit joins", section, selected, 1e-8);
+    }
+    else if (name.StartsWith("Profil", StringComparison.Ordinal))
+    {
+        bool framed = name is "Profil.dxf" or "Profil.dwg";
+        run("front view, excluding frame, other view and dimension pictures",
+            Select(id => framed ? InView(id, 0x89, 0x7E) : InView(id, 0x79, 0x76)));
+        if (framed)
+            run("spline side view with frame, front view and dimension pictures excluded",
+                Select(id => InView(id, 0x88, 0x77)));
+    }
+    else if (name is "1108061.dxf" or "arc-45-rounded.dxf" or "arc-90-true-gap.dxf")
+    {
+        Repair("explicit joins on the selected contour", choices, confirmed,
+            name == "1108061.dxf" ? 1e-8 : 0.001);
+    }
+
+    // Investigation only. Mutual unique partner proposals among free endpoints of
+    // the selected profile. The threshold limits the search for pairs to review. It grants no automatic repair.
+    void Repair(string label, CadImportDecisions selected, CadSectionImportResult current, double search)
+    {
+        var free = current.Candidate!.Nodes.Where(n => n.Endpoints.Length == 1).ToArray();
+        var merges = ImmutableArray.CreateBuilder<CadEndpointMerge>();
+        var gaps = ImmutableArray.CreateBuilder<CadGapClose>();
+        for (int i = 0; i < free.Length; i++)
+        {
+            var j = Partner(i);
+            if (j <= i || Partner(j) != i)
+                continue;
+            var a = free[i].Endpoints[0];
+            var b = free[j].Endpoints[0];
+            if (Kind(a) == "LINE")
+                merges.Add(new(a, b));
+            else if (Kind(b) == "LINE")
+                merges.Add(new(b, a));
+            else
+                gaps.Add(new(a, b));
+        }
+        run(label, selected with { Merges = merges.ToImmutable(), GapCloses = gaps.ToImmutable() });
+
+        string Kind(ImportEndpointId p) => instances[new(p.Segment.Entity, p.Segment.Path)].Entity.Source.Origin.SourceType;
+        int Partner(int i)
+        {
+            var a = free[i].Point;
+            int match = -1;
+            for (int j = 0; j < free.Length; j++)
+            {
+                if (i == j || free[i].Endpoints[0].Segment == free[j].Endpoints[0].Segment)
+                    continue;
+                var b = free[j].Point;
+                double x = a.X - b.X, y = a.Y - b.Y, z = a.Z - b.Z;
+                if (x * x + y * y + z * z >= search * search)
+                    continue;
+                if (match >= 0)
+                    return -1;
+                match = j;
+            }
+            return match;
+        }
+    }
+}
+
+// Same neutral snapshot handoff as CadSectionImportTests. Core owns contour validation and all mechanics.
+static object Measure(CadSectionSnapshot snapshot)
+{
+    var section = new ContourSectionDefinition(
+        new SectionGeometry(Ring(snapshot.Outer), snapshot.Holes.Select(Ring)),
+        Length.FromMeters(snapshot.Summary.ContourToleranceMeters));
+    return new { section.GeometryProperties, section.Axes };
+
+    SectionContour Ring(CadMeterRing ring) => new(ring.Segments.Select(segment => segment.Arc is { } arc
+        ? (SectionSegment)new SectionArc(Point(arc.Center), Point(snapshot.Points[segment.Start.Value]),
+            Point(snapshot.Points[segment.End.Value]), arc.Counterclockwise ? ArcDirection.Counterclockwise : ArcDirection.Clockwise,
+            Length.FromMeters(arc.Radius))
+        : new SectionLine(Point(snapshot.Points[segment.Start.Value]), Point(snapshot.Points[segment.End.Value]))));
+    static SectionPoint Point(CadMeterPoint p) => SectionPoint.FromMeters(p.X, p.Y);
+}
