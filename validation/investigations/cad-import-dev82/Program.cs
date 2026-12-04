@@ -120,6 +120,46 @@ static void Investigate(string name, CadImportDecisions choices, CadSectionImpor
             .ToImmutableDictionary(e => e.Entity.Id, _ => CadClassificationDecision.Exclude),
     };
 
+    // Explicit, file-specific investigative selections. Handles identify the observed
+    // drawing entities; they are not a general rule for user-facing classification.
+    var selections = name switch
+    {
+        var n when n.StartsWith("A – ", StringComparison.Ordinal) => new[]
+        {
+            ("axis-aligned rectangle", new ulong[] { 0x18F, 0x190, 0x191, 0x192 }),
+            ("rotated rectangle", new ulong[] { 0x370, 0x371, 0x372, 0x373 }),
+        },
+        var n when n.StartsWith("B – ", StringComparison.Ordinal) => new[]
+        {
+            ("C section", Enumerable.Range(0x16F, 0x14).Select(x => (ulong)x).ToArray()),
+            ("eccentric-hole plate", new ulong[] { 0x183, 0x184, 0x185, 0x186, 0x187 }),
+        },
+        var n when n.StartsWith("C1 – ", StringComparison.Ordinal) || n.StartsWith("C2 – ", StringComparison.Ordinal) => new[]
+        {
+            ("elliptical section", new ulong[] { 0x16F, 0x170 }),
+        },
+        var n when n.StartsWith("D1 – ", StringComparison.Ordinal) => new[]
+        {
+            ("end view exploratory", new ulong[] { 0x1BA, 0x1BB, 0x1BC }),
+        },
+        var n when n.StartsWith("D2 – ", StringComparison.Ordinal) => new[]
+        {
+            ("section view exploratory", Enumerable.Range(0x1B6, 8).Select(x => (ulong)x).ToArray()),
+        },
+        _ => Array.Empty<(string, ulong[])>(),
+    };
+    foreach (var (label, handles) in selections)
+    {
+        var keep = handles.ToHashSet();
+        var selected = Select(id => id.Path.Length == 0 && keep.Contains(Handle(id)));
+        // D2 section is explicitly labelled 2:1, corroborated by its dimensions.
+        if (name.StartsWith("D2 – ", StringComparison.Ordinal))
+            selected = selected with { Scale = new(choices.DrawingSpace!.Value, 0.0005) };
+        var result = run(label + ": selected entities", selected);
+        if (result.Candidate is not null)
+            Repair(label + ": explicit close-pair joins", selected, result, 1e-8);
+    }
+
     if (name.StartsWith("Zwei Viereckprofil", StringComparison.Ordinal))
     {
         bool framed = name is "Zwei Viereckprofil mit Rahmen.dxf" or "Zwei Viereckprofile Zwei Viereckprofile.dxf";

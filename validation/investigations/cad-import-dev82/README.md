@@ -469,3 +469,5 @@ Corrections from this review:
 - The 10 µm run, targeted existing tests and diagnostic controls are
   **locally verified**. No new CI result is claimed for this investigation,
   and no release path is fully accepted. Stage 1 ends at this review.
+
+See [Inventor baseline interim results](INVENTOR-BASELINE.md) for the twelve later exports and outstanding Block 1 evidence.
