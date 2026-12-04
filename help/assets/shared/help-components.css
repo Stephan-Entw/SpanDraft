@@ -28,12 +28,17 @@
   --spandraft-callout-row: 2.4rem;
   --spandraft-callout-top: calc(var(--spandraft-callout-row) + 0.8rem);
   --spandraft-callout-bottom: calc(var(--spandraft-callout-row) + 0.8rem);
+  --spandraft-leader-stroke: 0.05rem;
   /* As wide as the picture, so the label positions match it; large windows shrink to the text width. */
   position: relative;
   display: block;
   width: fit-content;
   max-width: 100%;
   margin: 1.6rem 0 2rem;
+}
+
+.md-typeset figure.spandraft-window.text-width {
+  max-width: min(100%, 72ch);
 }
 
 .md-typeset figure.spandraft-window:has(> .spandraft-callouts) {
@@ -75,7 +80,7 @@
   left: var(--x);
   width: 0;
   margin: 0;
-  border-left: 0.05rem solid var(--md-typeset-a-color);
+  border-left: var(--spandraft-leader-stroke) solid var(--md-typeset-a-color);
 }
 
 .md-typeset figure.spandraft-window > ol.spandraft-callouts > li.top {
@@ -163,6 +168,120 @@
 /* Many small areas, such as the tools of the toolbar: narrow labels with the name only. */
 .md-typeset figure.spandraft-window.compact .spandraft-callouts a {
   width: 5rem;
+}
+
+@media (min-width: 45em) {
+  .md-typeset figure.spandraft-window.single-row {
+    width: 100%;
+    container-type: inline-size;
+  }
+
+  .md-typeset figure.spandraft-window.single-row .spandraft-callouts > li {
+    --label-shift: 0rem;
+  }
+
+  /* The two right labels move inward only when their text would meet the next label or the figure edge. */
+  .md-typeset figure.spandraft-window.single-row .spandraft-callouts > li.material {
+    --label-shift: min(0rem, calc(22.5cqi - 9.85rem));
+  }
+
+  .md-typeset figure.spandraft-window.single-row .spandraft-callouts > li.add-segment {
+    --label-shift: min(0rem, calc(8.54cqi - 3.7rem));
+  }
+
+  .md-typeset figure.spandraft-window.single-row .spandraft-callouts > li.inset-caption {
+    --label-shift: clamp(calc(var(--caption-half) - var(--anchor-inline)), 0rem,
+      calc(100cqi - var(--anchor-inline) - var(--caption-half)));
+  }
+
+  .md-typeset .single-row li.create-project { --caption-half: 5.75rem; }
+  .md-typeset .single-row li.material-details { --caption-half: 4.3rem; }
+  .md-typeset .single-row li.material-filter { --caption-half: 3.75rem; }
+  .md-typeset .single-row li.close-report { --caption-half: 3rem; }
+  .md-typeset .single-row li.apply-material { --caption-half: 2.85rem; }
+
+  .md-typeset figure.spandraft-window.material-callouts .spandraft-callouts > li.new-material {
+    --label-shift: min(0rem, calc(8cqi - 3.2rem));
+  }
+
+  .md-typeset figure.spandraft-window.single-row .spandraft-callouts > li > a {
+    left: calc(0rem - var(--spandraft-leader-stroke));
+    width: max-content;
+    transform: translateX(calc(-50% + var(--label-shift)));
+  }
+
+  .md-typeset figure.spandraft-window.single-row .spandraft-callouts > li.top > a {
+    /* Reserve the same two lines above the picture even when a label has no caption. */
+    box-sizing: border-box;
+    min-height: calc(2 * 0.7rem * 1.35 + 0.3rem);
+  }
+
+  .md-typeset figure.spandraft-window.single-row .spandraft-callouts > li.top.report-output {
+    /* Extend the leader through the unused caption line while keeping the title on the shared baseline. */
+    --unused-caption-line: calc(0.7rem * 1.35);
+    top: calc(-0.6rem - var(--unused-caption-line));
+    height: calc(var(--y) + 0.6rem + var(--unused-caption-line));
+  }
+
+  .md-typeset figure.spandraft-window.single-row .spandraft-callouts > li.top.report-output > a {
+    bottom: calc(100% - var(--unused-caption-line));
+  }
+
+  .md-typeset figure.spandraft-window.single-row .spandraft-callouts > li.start > a {
+    transform: none;
+  }
+
+  .md-typeset figure.spandraft-window.single-row .spandraft-callouts > li.end > a {
+    transform: translateX(-100%);
+  }
+
+  .md-typeset figure.spandraft-window:is(.overview-callouts, .material-callouts) {
+    --spandraft-callout-bottom: 4rem;
+  }
+
+  .md-typeset figure.spandraft-window.overview-callouts {
+    --spandraft-callout-top: 4.15rem;
+  }
+
+  .md-typeset figure.spandraft-window.overview-callouts .spandraft-callouts > li.bottom > a {
+    max-width: 32cqi;
+  }
+
+  .md-typeset figure.spandraft-window.material-callouts .spandraft-callouts > li.material-list > a {
+    max-width: 25cqi;
+  }
+
+  .md-typeset figure.spandraft-window.setup-callouts .spandraft-callouts > li:is(.section, .material) > a {
+    max-width: 24cqi;
+  }
+
+  /* A shifted label's leader turns below the picture. Overlap the vertical stroke so the join is seamless. */
+  .md-typeset figure.spandraft-window.single-row .spandraft-callouts > li:is(.material, .add-segment)::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: auto 0 0 auto;
+    width: calc(var(--spandraft-leader-stroke) - var(--label-shift));
+    border-bottom: var(--spandraft-leader-stroke) solid var(--md-typeset-a-color);
+  }
+
+  /* At an edge, route the line sideways outside the picture to the centre of its label. */
+  .md-typeset figure.spandraft-window.single-row .spandraft-callouts > li:is(.inset-caption, .new-material)::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    left: calc(min(0rem, var(--label-shift)) - var(--spandraft-leader-stroke));
+    width: calc(max(var(--label-shift), 0rem - var(--label-shift)) + var(--spandraft-leader-stroke));
+    border-bottom: var(--spandraft-leader-stroke) solid var(--md-typeset-a-color);
+  }
+
+  .md-typeset figure.spandraft-window.single-row .spandraft-callouts > li.top:is(.inset-caption, .new-material)::before {
+    top: 0;
+  }
+
+  .md-typeset figure.spandraft-window.single-row .spandraft-callouts > li.bottom.inset-caption::before {
+    bottom: 0;
+  }
 }
 
 /* Narrow windows: the labels become a list below the image. */

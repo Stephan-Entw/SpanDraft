@@ -1,6 +1,6 @@
 # Einfeldträger
 
-Ein Balken liegt auf einem Festlager und einem Loslager und trägt in der Mitte eine Punktkraft. Das Beispiel zeigt die Grundform jeder Berechnung und eignet sich, um Vorzeichen und Ergebnisse kennenzulernen.
+Ein Balken liegt auf einem Festlager und einem Loslager und trägt in der Mitte eine Punktkraft. Am symmetrischen Modell lassen sich die Vorzeichen der Ergebnisse und die beiden Seiten des Querkraftsprungs mit der Probe vergleichen.
 
 [Beispieldatei herunterladen](../assets/examples/einfeldtraeger.spandraft)
 
@@ -17,5 +17,5 @@ Ein Balken liegt auf einem Festlager und einem Loslager und trägt in der Mitte 
 ## Zum Ausprobieren
 
 - Das Vorzeichen von F1 mit **±** umkehren: Durchbiegung, Querkraft und Biegemoment wechseln ihr Vorzeichen, die Reaktionen auch. Siehe [Punktkraft](../modell/lasten/punktkraft.md).
-- Das Loslager B auf 1 500 mm ziehen: Der Balken kragt rechts aus, die Reaktion in A wird kleiner.
+- Das Loslager B auf 1 500 mm ziehen und die Position bestätigen: Der Balken kragt rechts aus, die Reaktion in A wird kleiner.
 - Mit der [Probe](../ergebnisse/diagramme.md#probe) die Werte unter der Kraft ablesen.

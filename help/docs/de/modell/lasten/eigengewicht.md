@@ -2,9 +2,9 @@
 
 Die Schaltfläche **Eigengewicht** in der Werkzeugleiste schaltet das Eigengewicht des Balkens ein und aus. SpanDraft setzt es als Streckenlast *g* nach unten über die ganze Balkenlänge an:
 
-*g* = *ρ* · *A* · 9,80665 m/s²
+*g* = −*ρ* · *A* · 9,80665 m/s²
 
-mit der Dichte *ρ* des Werkstoffs und der Querschnittsfläche *A*. Bei mehreren Abschnitten erhält jeder Abschnitt seinen eigenen Wert.
+für die positive Querrichtung nach oben, mit der Dichte *ρ* des Werkstoffs und der Querschnittsfläche *A*. Bei mehreren Abschnitten erhält jeder Abschnitt seinen eigenen Wert.
 
 <figure class="spandraft-sketch"><img src="../../assets/screenshots/skizze-eigengewicht.png" alt="Eigengewicht g in der Skizze"></figure>
 
@@ -14,14 +14,11 @@ Ein Klick auf *g* in der Skizze oder in der Projektübersicht öffnet ein Fenste
 
 <figure class="spandraft-dialog"><img src="../../assets/screenshots/dialog-eigengewicht.png" alt="Fenster Eigengewicht"></figure>
 
-Angezeigt werden *g*, die **Querschnittsfläche** und die **Dichte**. Bei mehreren Abschnitten sind das die Werte des ersten Abschnitts; die der übrigen stehen in den [Projekteigenschaften](../../projekt/projekteigenschaften.md).
+Angezeigt werden *g*, die **Querschnittsfläche** und die **Dichte**. Bei mehreren Abschnitten sind das die Werte des ersten Abschnitts; die der übrigen stehen in den [Projekteigenschaften](../../projekt/projekt-erstellen-bearbeiten.md#projekteigenschaften).
 
-Im Fenster gibt es dazu zwei Schaltflächen:
+**Löschen** im Dialog schaltet das Eigengewicht ab, ebenso die Schaltfläche in der Werkzeugleiste.
 
-- **Ausblenden** bzw. **Einblenden** – zeigt oder verbirgt *g* in der Zeichnung.
-- **Löschen** – schaltet das Eigengewicht ab, wie die Schaltfläche in der Werkzeugleiste.
-
-!!! warning "Ausgeblendet heißt nicht abgeschaltet"
+!!! warning "Ausgeblendetes Eigengewicht wirkt weiter"
 
     **Ausblenden** ändert nur die Zeichnung in der Skizze und im Bericht. Das Eigengewicht wirkt weiter: Es ist in allen Ergebnissen enthalten und steht in der Projektübersicht und in der Tabelle der Streckenlasten im Bericht. Der Zustand wird mit dem Projekt gespeichert, und er bleibt auch, wenn das Eigengewicht ab- und wieder eingeschaltet wird.
 

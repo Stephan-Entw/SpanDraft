@@ -1,39 +1,29 @@
 # Wiederherstellung
 
-SpanDraft sichert jede bestätigte Änderung eines Projekts laufend in seinem Datenordner, auch die Eingaben auf der Seite **Neues Projekt**. Endet SpanDraft unerwartet, etwa durch einen Absturz oder Stromausfall, lässt sich die Arbeit beim nächsten Start wiederherstellen. Nach dem Speichern oder bewussten Verwerfen wird die Sicherung nicht mehr gebraucht.
+SpanDraft sichert ungespeicherte Projektänderungen und bestätigte Eingaben eines neuen Projektentwurfs im eigenen Datenordner. Die Sicherung dient dazu, nach einem Absturz, Stromausfall oder anderen unerwarteten Ende weiterzuarbeiten. Beim Speichern oder bewussten Verwerfen wird der betreffende Sicherungsstand nicht mehr benötigt.
 
-Gibt es etwas wiederherzustellen, zeigt die [Startseite](../oberflaeche/startseite.md) einen Hinweis, und das Menü **Datei** enthält **Wiederherstellung…**.
+Wenn ein Eintrag vorliegt, finden Sie ihn über **Ansehen…** auf der Startseite oder über **Datei › Wiederherstellung…**.
 
-<figure class="spandraft-dialog"><img src="../assets/screenshots/hinweis-wiederherstellung.png" alt="Hinweis auf der Startseite: Ein nicht gespeichertes Element kann wiederhergestellt werden"></figure>
+<figure class="spandraft-dialog"><img src="../assets/screenshots/hinweis-wiederherstellung.png" alt="Hinweis auf der Startseite auf wiederherstellbare Arbeit"></figure>
 
-**Ansehen…** öffnet die Seite **Wiederherstellung**:
+## Welchen Stand öffnet SpanDraft?
 
-<figure class="spandraft-window">
-  <img src="../assets/screenshots/wiederherstellung.png" alt="Seite Wiederherstellung mit einem nicht gespeicherten Projekt">
-</figure>
+Die Wiederherstellungsliste nennt Projekt, Art und Zeitpunkt der Sicherung.
 
-| Schaltfläche | Wirkung |
+<figure class="spandraft-window text-width"><img src="../assets/screenshots/wiederherstellung.png" alt="Wiederherstellungsliste mit einem nicht gespeicherten Projekt"></figure>
+
+- Ein **nicht gespeichertes Projekt** öffnet sich mit dem gesicherten Stand und bleibt ungespeichert, bis Sie **Speichern** wählen. Hat SpanDraft den ursprünglichen Pfad für diesen Stand reserviert, bleibt die Verbindung zur Projektdatei erhalten.
+- Eine **ältere Version derselben Datei** ist eine ältere der vorhandenen Wiederherstellungssicherungen zu diesem Pfad. Sie öffnet sich ohne zugeordnete Projektdatei. Beim Speichern wählen Sie ein Ziel.
+- Ein **Entwurf für ein neues Projekt** öffnet **Neues Projekt** mit den gesicherten Eingaben. Er wird erst mit **Projekt erstellen** zu einem Projekt.
+- Eine **nicht lesbare Wiederherstellungsdatei** lässt sich nicht öffnen. **Nicht lesbare verwerfen** entfernt diese Sicherungen.
+
+**Alle wiederherstellen** öffnet die gesicherten Arbeitsstände in eigenen Fenstern. **Verwerfen** entfernt die betreffende Sicherung endgültig. Wenn Sie später entscheiden wollen, lassen Sie den Eintrag stehen.
+
+## Wenn die Wiederherstellung nicht verfügbar ist { #meldungen }
+
+| Situation | Abhilfe |
 | --- | --- |
-| **Wiederherstellen** | Öffnet die gesicherte Arbeit in einem Fenster. Sie ist noch nicht gespeichert. |
-| **Verwerfen** | Löscht die Sicherung. Die Arbeit ist danach verloren. |
-| **Alle wiederherstellen** | Stellt alle Einträge wieder her, jeden in einem eigenen Fenster. |
-| **Nicht lesbare verwerfen** | Erscheint, wenn Sicherungen beschädigt sind, und löscht sie. |
-| **Zurück** | Kehrt zur Startseite zurück. Die Einträge bleiben erhalten. |
-
-Jeder Eintrag nennt den Projektnamen, die Art und den Zeitpunkt der Sicherung:
-
-| Art | Bedeutung |
-| --- | --- |
-| *Nicht gespeichertes Projekt* | Änderungen, die noch nicht in der Datei stehen. |
-| *Ältere Version derselben Datei* | Die Datei wurde seit der Sicherung gespeichert; die Sicherung ist ein älterer Stand. |
-| *Entwurf für ein neues Projekt* | Eingaben auf der Seite Neues Projekt, die noch kein Projekt sind. |
-| *Nicht lesbare Wiederherstellungsdatei* | Die Sicherung ist beschädigt und lässt sich nicht wiederherstellen. |
-
-## Meldungen
-
-| Meldung | Abhilfe |
-| --- | --- |
-| *Diese Arbeit ist nicht durch Wiederherstellungsdaten geschützt. Die Bearbeitung ist gesperrt, bis die Wiederherstellungsdaten erneut gesichert oder das Projekt gespeichert wurde.* | Erscheint als Leiste über dem Projekt. **Wiederherstellung erneut sichern** wählen oder das Projekt speichern. |
-| *Die Wiederherstellung konnte nicht aktualisiert werden. Ihr Projekt bleibt in diesem Fenster erhalten.* | Das Projekt speichern. |
-| *Der Wiederherstellungsbereich konnte nicht gelesen werden; ungespeicherte Arbeit kann deshalb nicht geprüft werden. Erneut versuchen?* | **Erneut versuchen** wählen. Hilft das nicht, Schreibrechte und Speicherplatz des Benutzerprofils prüfen. |
-| *Die Wiederherstellung konnte nicht abgeschlossen werden.* | Den Eintrag erneut wiederherstellen. |
+| Ein Hinweis im Projekt meldet, dass die Arbeit nicht geschützt ist und die Bearbeitung gesperrt wurde. | Wählen Sie **Wiederherstellung erneut sichern** oder speichern Sie das Projekt. |
+| SpanDraft konnte die Wiederherstellung nicht aktualisieren und meldet, dass das Projekt im Fenster erhalten bleibt. | Speichern Sie das Projekt aus diesem Fenster. |
+| Der Wiederherstellungsbereich lässt sich nicht lesen. | Wählen Sie **Erneut versuchen**. Prüfen Sie bei erneutem Fehlschlag Zugriff und freien Speicherplatz im Benutzerprofil. |
+| Die Wiederherstellung eines Eintrags konnte nicht abgeschlossen werden. | Versuchen Sie es erneut. Bei einem Fehler vor dem Öffnen bleibt die Sicherung in der Liste. |

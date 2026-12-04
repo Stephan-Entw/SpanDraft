@@ -75,7 +75,14 @@ internal static class HelpScenes
         {
             await stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft");
             stage.Editor.ChangeProjectCommand.Execute(null);
-        }, WindowDownTo("SegmentCardList"), SetupAnchors),
+        }, WindowDownTo("SegmentCardList"),
+            [
+                // Use the last card for the fields and the gap beside the material actions for the add button's line.
+                ("laenge", s => s.At(LastSegmentControl(s, "SetupLengthInput"), 0.5, 1)),
+                ("querschnitt", s => s.At(LastSegmentControl(s, "SectionCardButton"), 0.3, 1)),
+                ("werkstoff", s => s.At(LastSegmentControl(s, "MaterialCardButton"), 0.21, 1)),
+                ("hinzufuegen", s => s.At(s.Find<Control>("AddSegmentButton"), 0.5, 1)),
+            ]),
         new("kopf-projekteigenschaften", WindowWidth, WindowHeight, async stage =>
         {
             await stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft");
@@ -85,7 +92,11 @@ internal static class HelpScenes
         {
             stage.Main.ShowRecoveryCommand.Execute(null);
             return Task.CompletedTask;
-        }, WindowDownTo("RecoveryList"))
+        }, new AreaCrop(stage =>
+        {
+            var list = stage.BoundsOf(stage.Find<Control>("RecoveryList"));
+            return new Rect(0, 0, list.Right + 24, list.Bottom + 40);
+        }))
         {
             EarlierSession = UnsavedChange
         },
@@ -98,12 +109,12 @@ internal static class HelpScenes
         new("werkstoff", WindowWidth, 700, stage => OpenSetupStep(stage, card => card.ChangeMaterialCommand), new WindowCrop(),
             [
                 // Points on the edges of the areas, so no leader line runs through text or a control.
-                ("filter", s => s.At(s.Find<Control>("MaterialSources"), 0.5, 1)),
-                ("suche", s => s.At(s.Find<Control>("MaterialSearchInput"), 0.5, 0)),
-                ("neu", s => s.At(s.Find<Control>("NewMaterialButton"), 0.5, 0)),
+                ("filter", s => s.At(s.Find<Control>("MaterialSources"), 0.83, 1)),
+                ("suche", s => s.At(s.Find<Control>("MaterialSearchInput"), 0.23, 0)),
+                ("neu", s => s.At(s.Find<Control>("NewMaterialButton"), 0.08, 0)),
                 ("liste", s => s.At(s.Find<Control>("MaterialEntries"), 0.5, 0.8)),
-                ("eigenschaften", s => s.At(s.Find<Control>("MaterialDetails"), 0.5, 1)),
-                ("uebernehmen", s => s.At(s.Find<Control>("UseMaterialButton"), 0.5, 0)),
+                ("eigenschaften", s => s.At(s.Find<Control>("MaterialDetails"), 0.58, 1)),
+                ("uebernehmen", s => s.At(s.Find<Control>("UseMaterialButton"), 0.42, 0)),
             ]),
         new("werkstoffeditor", WindowWidth, 700, async stage =>
         {
@@ -112,10 +123,11 @@ internal static class HelpScenes
         }, new DialogWindowCrop()),
         new("querschnitt", WindowWidth, 760, stage => OpenSetupStep(stage, card => card.ChangeSectionCommand), new WindowCrop(),
             [
-                ("name", s => s.At(s.Find<Control>("TitleButton"), 0.95, 0)),
-                ("eingaben", s => s.At(s.Find<Control>("LibraryQuickSelection"), 0.5, 1)),
+                ("name", s => s.At(s.Find<Control>("TitleButton"), 0.88, 0)),
+                ("eingaben", s => s.At(s.Find<Control>("LibraryQuickSelection"), 0.66, 1)),
                 ("ansicht", s => s.At(s.Find<Control>("PreviewColumn"), 0.5, 0)),
-                ("werte", s => s.At(s.Find<Control>("ValuesColumn"), 0.9, 0)),
+                ("werte", s => new Point(s.At(s.Find<Control>("ValuesColumn"), 0.25, 0).X,
+                    s.BoundsOf(s.Find<Control>("PreviewColumn")).Top)),
             ]),
         new("querschnitt-formen", WindowWidth, 760, async stage =>
         {
@@ -171,10 +183,10 @@ internal static class HelpScenes
             stage.Main.ReportCommand.Execute(null);
         }, new WindowCrop(),
             [
-                ("ausgabe", s => s.At(s.Find<Control>("OutputActions"), 0.3, 1)),
-                ("seiten", s => s.At(s.Find<Control>("PageNavigation"), 0.5, 0)),
-                ("zoom", s => s.At(s.Find<Control>("ZoomControls"), 0.5, 0)),
-                ("schliessen", s => s.At(s.Find<Control>("CloseButton"), 0.5, 0)),
+                ("ausgabe", s => s.At(s.Find<Control>("OutputActions"), 0.88, 0)),
+                ("seiten", s => s.At(s.Find<Control>("PageNavigation"), 0.08, 0)),
+                ("zoom", s => s.At(s.Find<Control>("ZoomControls"), 0.88, 0)),
+                ("schliessen", s => s.At(s.Find<Control>("CloseButton"), 0.38, 0)),
                 ("seite", s => s.At(s.Find<Control>("Paper"), 0.5, 1)),
             ]),
         new("einstellungen", WindowWidth, WindowHeight, stage =>
@@ -195,13 +207,13 @@ internal static class HelpScenes
         new("fenster", WindowWidth, WindowHeight, stage => stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft"),
             new WindowCrop(),
             [
-                ("menue", s => s.At(s.Find<Menu>("MainMenu").Items.OfType<MenuItem>().First(), 0.5, 0)),
-                ("werkzeugleiste", s => s.At(s.Find<Control>("MomentReleaseToolButton"), 0.5, 0)),
-                ("skizze", s => s.At(s.Find<Control>("BeamSurface"), 0.8, 0)),
+                ("menue", s => s.At(s.Find<Menu>("MainMenu").Items.OfType<MenuItem>().ElementAt(1), 0.9, 0)),
+                ("werkzeugleiste", s => s.At(s.Named("Loslager"), 0.5, 0)),
+                ("skizze", s => s.At(s.Find<Control>("BeamSurface"), 0.74, 0)),
                 // Above the overview the toolbar is empty only left of its report button: the point sits there, on the column's top edge.
                 ("uebersicht", s => s.At(s.Find<ScrollViewer>("OverviewScroll"), 0.1, 0)),
                 ("diagramme", s => s.At(s.Find<Control>("ResultDiagrams"), 0.5, 1)),
-                ("kennwerte", s => s.At(s.Find<Control>("IndicatorsSection"), 0.5, 1)),
+                ("kennwerte", s => s.At(s.Find<Control>("IndicatorsSection"), 0.28, 1)),
             ]),
     ];
 
@@ -236,15 +248,19 @@ internal static class HelpScenes
     private static Crop WindowDownTo(string control) =>
         new AreaCrop(stage => new Rect(0, 0, stage.Window.Bounds.Width, stage.BoundsOf(stage.Find<Control>(control)).Bottom + 40));
 
+    private static Control LastSegmentControl(Stage stage, string name) =>
+        stage.Find<ItemsControl>("SegmentCardList").GetVisualDescendants().OfType<Control>()
+            .Last(control => control.Name == name && control.IsEffectivelyVisible);
+
     /// <summary>The areas of the project setup: project information, the first segment card and the commands.</summary>
     private static IReadOnlyList<(string, Func<Stage, Point>)> SetupAnchors =>
     [
-        ("angaben", s => s.At(s.Find<Control>("CalculationTitleInput"), 0.5, 0.5)),
-        ("erstellen", s => s.At(s.Find<Control>("ApplySetupButton"), 0.5, 0)),
+        ("angaben", s => s.At(s.Find<Control>("ProjectInfoSurface"), 0.21, 0)),
+        ("erstellen", s => s.At(s.Find<Control>("ApplySetupButton"), 0.18, 0)),
         ("hinzufuegen", s => s.At(s.Find<Control>("AddSegmentButton"), 0.5, 1)),
         ("laenge", s => s.At(s.Find<Control>("SetupLengthInput"), 0.5, 1)),
-        ("querschnitt", s => s.At(s.Find<Control>("SectionCardButton"), 0.3, 1)),
-        ("werkstoff", s => s.At(s.Find<Control>("MaterialCardButton"), 0.3, 1)),
+        ("querschnitt", s => s.At(s.Find<Control>("SectionCardButton"), 0.34, 1)),
+        ("werkstoff", s => s.At(s.Find<Control>("MaterialCardButton"), 0.16, 1)),
     ];
 
     /// <summary>

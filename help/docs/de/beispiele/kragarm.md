@@ -18,4 +18,4 @@ Ein Balken ist an einem Ende eingespannt und trägt über die ganze Länge eine 
 
 - **Eigengewicht** in der Werkzeugleiste ausschalten: Einspannmoment und Durchbiegung werden um gut zehn Prozent kleiner.
 - Das Eigengewicht über *g* ausblenden: Die Ergebnisse bleiben gleich, siehe [Eigengewicht](../modell/lasten/eigengewicht.md#anzeigen).
-- Die Einspannung durch ein Festlager ersetzen: Der Balken ist nicht mehr [ausreichend gelagert](../modell/lager/ausreichend-gelagert.md).
+- Die Einspannung durch ein Festlager ersetzen: Der Balken ist nicht mehr [ausreichend gelagert](../ergebnisse/berechnung.md#stabilitaet).

@@ -15,7 +15,7 @@ Eine Welle aus drei Abschnitten liegt auf zwei Lagern: dünne Lagersitze mit Ø 
 
 ## Was das Beispiel zeigt
 
-Das größte Biegemoment liegt unter der Kraft im dicken Abschnitt 2. Maßgebend ist trotzdem der dünne Abschnitt 1: Am Absatz bei 100 mm ist das Moment kleiner, das Widerstandsmoment aber auch, so dass dort die größte Spannung entsteht. Siehe [Spannung und Sicherheit](../ergebnisse/spannung-sicherheit.md).
+Das größte Biegemoment liegt unter der Kraft im dicken Abschnitt 2. Maßgebend ist trotzdem der dünne Abschnitt 1: Am Absatz bei 100 mm hat der dünne Abschnitt das kleinere Widerstandsmoment. Dort ergibt sich trotz des kleineren Moments die höchste Nennspannung. Siehe [Spannung und Sicherheit](../ergebnisse/spannung-sicherheit.md).
 
 !!! warning "Kerbwirkung am Absatz"
 
@@ -23,4 +23,4 @@ Das größte Biegemoment liegt unter der Kraft im dicken Abschnitt 2. Maßgebend
 
 ## Zum Ausprobieren
 
-- In den [Projekteigenschaften](../projekt/projekteigenschaften.md) den Durchmesser von Abschnitt 1 auf 35 mm erhöhen: Der maßgebende Abschnitt wechselt.
+- In den [Projekteigenschaften](../projekt/projekt-erstellen-bearbeiten.md#projekteigenschaften) den Durchmesser von Abschnitt 1 auf 35 mm erhöhen: Der maßgebende Abschnitt wechselt.
