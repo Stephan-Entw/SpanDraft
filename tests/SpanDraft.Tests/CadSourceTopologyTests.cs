@@ -108,7 +108,7 @@ public sealed class CadSourceTopologyTests
         Assert.Equal(auxiliary ? CadSourceTopologyStatus.Analyzed : CadSourceTopologyStatus.Blocked, result.Status);
         Assert.Equal(auxiliary ? CadSourceRole.Auxiliary : CadSourceRole.Unsupported,
             Assert.Single(result.Elements, e => e.Entity.Id.Entity == id).Role);
-        Assert.Equal(4, Assert.Single(result.Components).Curves.Length);
+        Assert.Equal(4, Assert.Single(result.Components).Members.Length);
         if (!auxiliary)
             Assert.Contains(result.Findings, f => f.Issue == CadSourceIssue.UnsupportedRelevance && f.Subject?.Entity == id);
     }
@@ -134,7 +134,7 @@ public sealed class CadSourceTopologyTests
         Assert.Equal(CadSourceTopologyStatus.Blocked, result.Status);
         Assert.Contains(result.Findings, f => f.Issue == CadSourceIssue.InvalidClassification && f.Subject == unavailable);
         Assert.Contains(result.Findings, f => f.Issue == CadSourceIssue.SourceUnavailable && f.Subject == unavailable);
-        Assert.Equal(secondId, Assert.Single(Assert.Single(result.Components).Curves));
+        Assert.Equal(secondId, Assert.Single(Assert.Single(result.Components).Members));
         Assert.Equal(CadSourceRole.Excluded, Assert.Single(result.Elements, e => e.Entity.Id == firstId).Role);
         Assert.Equal(CadSourceRole.Included, Assert.Single(result.Elements, e => e.Entity.Id == secondId).Role);
     }
@@ -157,7 +157,7 @@ public sealed class CadSourceTopologyTests
         var result = Analyze(session, new(doc.Model));
         Assert.Equal(CadSourceTopologyStatus.Analyzed, result.Status);
         Assert.Empty(result.Findings);
-        Assert.Contains(new ImportEntityId(id), Assert.Single(result.Components).Curves);
+        Assert.Contains(new ImportEntityId(id), Assert.Single(result.Components).Members);
         Assert.Equal(CadSourceTopologyStatus.Blocked, Analyze(session, new(paper)).Status);
     }
 
@@ -193,7 +193,7 @@ public sealed class CadSourceTopologyTests
         var result = Analyze(Session(doc));
         Assert.Equal(auxiliary ? CadSourceTopologyStatus.Analyzed : CadSourceTopologyStatus.Blocked, result.Status);
         Assert.Equal(!auxiliary, result.Findings.Any(f => f.Issue == CadSourceIssue.UnresolvedClip && f.Subject == insert));
-        Assert.Equal(4, Assert.Single(result.Components).Curves.Length);
+        Assert.Equal(4, Assert.Single(result.Components).Members.Length);
     }
 
     [Fact]
@@ -262,7 +262,7 @@ public sealed class CadSourceTopologyTests
         Assert.Equal(new int?[] { 0, 1 }, result.Curves.Where(c => c.Id.Entity == polyline).Select(c => c.Id.SourceSegment));
         Assert.All(result.Nodes, n => Assert.All(n.Endpoints, end => Assert.Equal(polyline, end.Segment.Entity)));
         Assert.Equal(new[] { circle, closed }, result.Components
-            .Where(c => c.Kind == CadSourceComponentKind.IntrinsicallyClosed).Select(c => Assert.Single(c.Curves).Entity));
+            .Where(c => c.Kind == CadSourceComponentKind.IntrinsicallyClosed).Select(c => Assert.Single(c.Members).Entity));
         Assert.All(result.Curves.Where(c => c.IsClosed), c => { Assert.Null(c.Start); Assert.Null(c.End); });
     }
 
@@ -320,8 +320,8 @@ public sealed class CadSourceTopologyTests
         Assert.Equal(a.Nodes.Select(n => n.Point), b.Nodes.Select(n => n.Point));
         Assert.Equal(a.Nodes.SelectMany(n => n.Endpoints), b.Nodes.SelectMany(n => n.Endpoints));
         Assert.Equal(a.Components.Select(c => c.Kind), b.Components.Select(c => c.Kind));
-        Assert.Equal(a.Components.SelectMany(c => c.Curves), b.Components.SelectMany(c => c.Curves));
-        Assert.Equal(new[] { first, second }, a.Components.Select(c => c.Curves[0].Entity));
+        Assert.Equal(a.Components.SelectMany(c => c.Members), b.Components.SelectMany(c => c.Members));
+        Assert.Equal(new[] { first, second }, a.Components.Select(c => c.Members[0].Entity));
         Assert.All(a.Components, c => Assert.Equal(CadSourceComponentKind.ClosedCycle, c.Kind));
 
         static CadImportDecisions Decisions(IEnumerable<ImportEntityId> order) => new()

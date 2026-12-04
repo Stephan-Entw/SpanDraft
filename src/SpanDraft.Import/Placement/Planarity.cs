@@ -11,7 +11,7 @@ internal readonly record struct BoundedPlanePoint(Bounded X, Bounded Y)
 // Coplanarity is decided with exact arithmetic on the computed points against their propagated bounds.
 internal static class Planarity
 {
-    private readonly record struct Witness(BoundedVector Point, ImportEntityId Curve);
+    internal readonly record struct Witness(BoundedVector Point, ImportEntityId Curve);
 
     private readonly record struct Residual(Dyadic Deviation, Dyadic Allowance, Witness Witness);
 
@@ -40,15 +40,40 @@ internal static class Planarity
                 witnesses.Add(new(point, curve.Id));
         }
 
+        var (status, frame, evidence) = Prove(witnesses);
+        return frame is { } proved ? Express(curves, proved.Origin, proved.Basis) : Failure(status, evidence);
+    }
+
+    internal readonly record struct ProvedFrame(BoundedVector Origin, ObjectBasis Basis)
+    {
+        internal CadPlaneFrame Frame => new(Origin.Point, Basis.X.Vector, Basis.Y.Vector, Basis.Z.Vector);
+        internal BoundedVector Position(BoundedVector point) => BasisComponents(point - Origin);
+        internal BoundedVector BasisComponents(BoundedVector vector) =>
+            new(vector.Dot(Basis.X), vector.Dot(Basis.Y), vector.Dot(Basis.Z));
+    }
+
+    internal static (CadPlaneStatus Status, ProvedFrame? Frame, CadPlaneEvidence? Evidence) Prove(
+        List<Witness> witnesses, Action? checkpoint = null)
+    {
+        if (witnesses.Count == 0)
+            return (CadPlaneStatus.Empty, null, null);
         // The spanning points depend on values only, so the frame does not depend on the curve order.
-        var origin = witnesses.Aggregate((best, next) => Compare(next.Point, best.Point) < 0 ? next : best).Point;
-        double extent = witnesses.Max(w => Offset(w.Point, origin).Magnitude);
+        var origin = witnesses.Aggregate((best, next) =>
+        {
+            checkpoint?.Invoke();
+            return Compare(next.Point, best.Point) < 0 ? next : best;
+        }).Point;
+        double extent = witnesses.Max(w =>
+        {
+            checkpoint?.Invoke();
+            return Offset(w.Point, origin).Magnitude;
+        });
         if (extent == 0)
-            return Failure(CadPlaneStatus.PlaneUndetermined);
+            return (CadPlaneStatus.PlaneUndetermined, null, null);
         int scale = -Math.ILogB(extent);
-        var first = Farthest(witnesses, point => SquaredLength(Offset(point, origin).ScaleB(scale)));
+        var first = Farthest(witnesses, point => SquaredLength(Offset(point, origin).ScaleB(scale)), checkpoint);
         var axis = Offset(first, origin).ScaleB(scale);
-        var second = Farthest(witnesses, point => SquaredLength(Offset(point, origin).ScaleB(scale).Cross(axis)));
+        var second = Farthest(witnesses, point => SquaredLength(Offset(point, origin).ScaleB(scale).Cross(axis)), checkpoint);
 
         var o = DyadicVector.Values(origin);
         var b = DyadicVector.Values(first) - o;
@@ -62,13 +87,14 @@ internal static class Planarity
         var normalBound = b.Abs().CrossBound(bError, c.Abs(), cError);
         if (!normal.X.Abs().Exceeds(normalBound.X) && !normal.Y.Abs().Exceeds(normalBound.Y) &&
             !normal.Z.Abs().Exceeds(normalBound.Z))
-            return Failure(CadPlaneStatus.PlaneUndetermined);
+            return (CadPlaneStatus.PlaneUndetermined, null, null);
         if (!Conics.IsPrecise(normalBound.Magnitude, b.Magnitude * c.Magnitude))
-            return Failure(CadPlaneStatus.InsufficientPrecision);
+            return (CadPlaneStatus.InsufficientPrecision, null, null);
 
         Residual? outside = null, imprecise = null;
         foreach (var witness in witnesses)
         {
+            checkpoint?.Invoke();
             var a = DyadicVector.Values(witness.Point) - o;
             var error = DyadicVector.Errors(witness.Point);
             var aError = error + originError;
@@ -87,9 +113,9 @@ internal static class Planarity
         }
 
         if (outside is { } offender)
-            return Failure(CadPlaneStatus.NotCoplanar, Evidence(offender));
+            return (CadPlaneStatus.NotCoplanar, null, Evidence(offender));
         if (imprecise is { } vague)
-            return Failure(CadPlaneStatus.InsufficientPrecision, Evidence(vague));
+            return (CadPlaneStatus.InsufficientPrecision, null, Evidence(vague));
 
         // The largest component is positive, with ties resolved in the order z, y, x.
         var magnitude = normal.Abs();
@@ -98,8 +124,8 @@ internal static class Planarity
         if (pivot.Sign < 0)
             normal = new(-normal.X, -normal.Y, -normal.Z);
         if (ObjectBasis.FromNormal(normal, normalBound) is not { } basis)
-            return Failure(CadPlaneStatus.InsufficientPrecision);
-        return Express(curves, origin, basis);
+            return (CadPlaneStatus.InsufficientPrecision, null, null);
+        return (CadPlaneStatus.Projected, new(origin, basis), null);
 
         CadPlaneEvidence Evidence(Residual residual)
         {
@@ -161,12 +187,13 @@ internal static class Planarity
     private static double SquaredLength(BoundedVector v) =>
         v.X.Value * v.X.Value + v.Y.Value * v.Y.Value + v.Z.Value * v.Z.Value;
 
-    private static BoundedVector Farthest(List<Witness> witnesses, Func<BoundedVector, double> measure)
+    private static BoundedVector Farthest(List<Witness> witnesses, Func<BoundedVector, double> measure, Action? checkpoint)
     {
         var best = witnesses[0].Point;
         double distance = measure(best);
         foreach (var witness in witnesses)
         {
+            checkpoint?.Invoke();
             double candidate = measure(witness.Point);
             if (candidate > distance || candidate == distance && Compare(witness.Point, best) < 0)
                 (best, distance) = (witness.Point, candidate);

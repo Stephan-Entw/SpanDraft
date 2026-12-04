@@ -13,6 +13,8 @@ internal sealed partial class SourceTopologyRun(long remaining, CancellationToke
     private const int FindingCost = 256; // reason, optional wrapped diagnostic and collection slots
     private const int CurveCost = 192; // descriptor (including two nullable XYZ points), slots and graph work index
 
+    private long charged;
+
     private sealed class BudgetExhausted : Exception;
 
     private readonly List<CadSourceFinding> findings = [];
@@ -71,6 +73,7 @@ internal sealed partial class SourceTopologyRun(long remaining, CancellationToke
         if (bytes > remaining)
             throw new BudgetExhausted();
         remaining -= bytes;
+        charged += bytes;
     }
 
     private void Report(CadSourceFinding finding)
@@ -267,10 +270,10 @@ internal sealed partial class SourceTopologyRun(long remaining, CancellationToke
         }
 
         return new(status, space, choices, [.. elements], [.. curves], nodes.IsDefault ? [] : nodes,
-            components.IsDefault ? [] : components, [.. findings]);
+            components.IsDefault ? [] : components, [.. findings]) { Charged = charged };
     }
 
-    private sealed class SourceIdOrder : IComparer<ImportEntityId>
+    internal sealed class SourceIdOrder : IComparer<ImportEntityId>
     {
         public int Compare(ImportEntityId x, ImportEntityId y)
         {
