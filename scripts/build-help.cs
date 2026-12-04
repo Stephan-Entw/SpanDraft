@@ -20,6 +20,8 @@ string help = Path.Combine(root, "help"), site = Path.Combine(help, "site"), wor
 string fonts = Path.Combine(root, "src", "SpanDraft.Desktop", "Assets", "Fonts");
 string[] fontFiles = ["IBMPlexSans-Regular.ttf", "IBMPlexSans-Italic.ttf", "IBMPlexSans-SemiBold.ttf",
     "IBMPlexSans-SemiBoldItalic.ttf", "IBMPlexMono-Regular.ttf", "NOTICE.txt", "OFL.txt"];
+// The wordmark font of the header belongs to the manual only and comes with the help assets.
+string[] wordmarkFontFiles = ["oxanium-latin-500-normal.woff2", "Oxanium-OFL.txt"];
 string[] shared = ["koordinaten", "querschnitt-achsen", "lager-einspannung", "lager-festlager", "lager-loslager", "lager-wegfeder", "lager-drehfeder", "lager-gelenk",
     "punktkraft-vorzeichen", "punktmoment-vorzeichen", "streckenlast-vorzeichen"];
 string[] localized = ["beispiel-lagerung", "beispiel-belastung", "diagramm-durchbiegung", "diagramm-querkraft", "diagramm-biegemoment",
@@ -69,6 +71,7 @@ try
     if (Directory.Exists(site)) Directory.Delete(site, true);
     if (Directory.Exists(work)) Directory.Delete(work, true);
     Directory.CreateDirectory(work);
+    foreach (string name in wordmarkFontFiles) RequireFile(Path.Combine(help, "assets", "fonts", name));
     CopyTree(Path.Combine(help, "assets"), Path.Combine(site, "assets"));
     Directory.CreateDirectory(Path.Combine(site, "assets", "fonts"));
     foreach (string name in fontFiles)
@@ -154,6 +157,10 @@ try
         if (!File.ReadAllBytes(Path.Combine(fonts, name)).AsSpan()
             .SequenceEqual(File.ReadAllBytes(Path.Combine(site, "assets", "fonts", name))))
             throw new InvalidOperationException($"Altered bundled help font resource: {name}");
+    foreach (string name in wordmarkFontFiles)
+        if (!File.ReadAllBytes(Path.Combine(help, "assets", "fonts", name)).AsSpan()
+            .SequenceEqual(File.ReadAllBytes(Path.Combine(site, "assets", "fonts", name))))
+            throw new InvalidOperationException($"Altered bundled help font resource: {name}");
     foreach (string language in new[] { "de", "en" })
     {
         string stylesheet = Path.Combine(site, language, "stylesheets", "fonts.css");
@@ -177,7 +184,7 @@ try
             ValidateLanguageSwitch(Path.Combine(site, language, leaf.Page + ".html"),
                 language, Path.Combine(site, "de", pair.De + ".html"), Path.Combine(site, "en", pair.En + ".html"));
         }
-    Console.WriteLine($"Offline help validated: DE {leaves["de"].Length} and EN {leaves["en"].Length} pages, context targets, three example links each, page-preserving language switches, links, MathML, bundled Plex fonts and local runtime resources.");
+    Console.WriteLine($"Offline help validated: DE {leaves["de"].Length} and EN {leaves["en"].Length} pages, context targets, three example links each, page-preserving language switches, links, MathML, bundled Plex and wordmark fonts and local runtime resources.");
     return 0;
 }
 catch (Exception error)
