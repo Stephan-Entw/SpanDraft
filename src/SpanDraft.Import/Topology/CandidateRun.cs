@@ -1,0 +1,234 @@
+using SpanDraft.Import.Curves;
+using SpanDraft.Import.Placement;
+
+namespace SpanDraft.Import.Topology;
+
+internal sealed partial class CandidateRun(CadImportSession session, CadImportDecisions decisions,
+    CadSourceTopologyResult source, long remaining, CancellationToken token)
+{
+    private sealed class BudgetExhausted : Exception;
+    private static readonly SourceTopologyRun.SourceIdOrder SourceOrder = new();
+    private readonly Dictionary<ImportEntityId, CurveView> curves = [];
+    private readonly Dictionary<ImportEntityId, List<CurveView>> byEntity = [];
+    private readonly Dictionary<ImportEntityId, PlacedEntity> instances = [];
+    private readonly List<CurveView> selected = [];
+    private readonly List<CadCandidateElement> elements = [];
+    private readonly List<CadCandidateFinding> findings = [];
+    private readonly List<CadEndpointNormalization> normalizations = [];
+    private readonly List<CadAppliedMerge> merges = [];
+    private readonly List<CadGapEdge> gaps = [];
+    private readonly List<CadScaleCandidate> scaleCandidates = [];
+    private readonly Dictionary<ImportEndpointId, BoundedVector> endpoints = [];
+    private CadCandidatePlane? cropPlane;
+    private CadCandidatePlane? contourPlane;
+    private double? confirmedScale;
+
+    private sealed record CurveView(CadSourceCurve Source, PlacedCurve? Analytic, SplineDefinition? Spline,
+        BoundedVector? Start, BoundedVector? End)
+    {
+        internal ImportEntityId Id => Source.Id;
+        internal BoundedVector Control(int index) => Source.Entity.Placement.Point(
+            BoundedVector.Exact(((RawSpline)Source.Entity.Source.Geometry).ControlPoints[index]));
+    }
+
+    internal static CadContourCandidateResult Run(CadImportSession session, CadImportDecisions decisions,
+        long budget, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(decisions);
+        long afterPlacement = budget - session.Placement.Charged;
+        var source = SourceTopologyRun.Analyze(session, decisions, afterPlacement, token);
+        if (source.Status == CadSourceTopologyStatus.Cancelled)
+            return Terminal(source.Status, CadCandidateIssue.Cancelled);
+        if (source.Status == CadSourceTopologyStatus.ResourceFailure)
+            return Terminal(source.Status, CadCandidateIssue.ResourceLimit);
+        try
+        {
+            return new CandidateRun(session, decisions, source, afterPlacement - source.Charged, token).Derive();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return Terminal(CadSourceTopologyStatus.Cancelled, CadCandidateIssue.Cancelled);
+        }
+        catch (BudgetExhausted)
+        {
+            return Terminal(CadSourceTopologyStatus.ResourceFailure, CadCandidateIssue.ResourceLimit);
+        }
+    }
+
+    private static CadContourCandidateResult Terminal(CadSourceTopologyStatus status, CadCandidateIssue issue) =>
+        new() { Status = status, Findings = [new(issue)] };
+
+    private void Check() => token.ThrowIfCancellationRequested();
+
+    private void Charge(long bytes)
+    {
+        if (bytes > remaining)
+            throw new BudgetExhausted();
+        remaining -= bytes;
+    }
+
+    private void Report(CadCandidateFinding finding)
+    {
+        Charge(128); // record, list capacity and publication slot
+        findings.Add(finding);
+    }
+
+    private CadContourCandidateResult Derive()
+    {
+        Check();
+        if (source.Space is not { } space)
+            return new() { Status = source.Status, Source = source };
+
+        Index(space);
+        Select(space);
+        foreach (var curve in selected)
+        {
+            Check();
+            if (curve.Source.IsClosed)
+                continue;
+            Charge(320); // two endpoint dictionary entries with bounded XYZ
+            endpoints.Add(new(curve.Id, ImportEndpoint.Start), curve.Start!.Value);
+            endpoints.Add(new(curve.Id, ImportEndpoint.End), curve.End!.Value);
+        }
+
+        Normalize(space);
+        Repair();
+        var (nodes, chains) = BuildChains();
+        var frame = ProveContourPlane();
+        DeriveScale(space, frame);
+        if (selected.Count == 0)
+            Report(new(CadCandidateIssue.NoSelectedGeometry));
+
+        bool blocked = source.Status == CadSourceTopologyStatus.Blocked ||
+            findings.Any(f => f.Issue is CadCandidateIssue.CropUnknown or CadCandidateIssue.PlaneRefused);
+        bool unresolved = source.Findings.Any(f => f.Issue is not (CadSourceIssue.OpenChain or CadSourceIssue.BranchedTopology))
+            || findings.Any(f => f.Issue is not (CadCandidateIssue.ConflictingScaleEvidence or
+                CadCandidateIssue.NormalizationAmbiguous));
+        var status = blocked ? CadSourceTopologyStatus.Blocked : unresolved
+            ? CadSourceTopologyStatus.DecisionRequired : CadSourceTopologyStatus.Analyzed;
+        Check();
+        return new()
+        {
+            Status = status, Source = source, CropPlane = cropPlane, Plane = contourPlane, Elements = [.. elements],
+            Nodes = nodes, Chains = chains, Normalizations = [.. normalizations], Merges = [.. merges],
+            GapEdges = [.. gaps], ScaleCandidates = [.. scaleCandidates],
+            ConfirmedMetersPerDrawingUnit = confirmedScale, Findings = [.. findings],
+        };
+    }
+
+    private void Index(RawBlockId space)
+    {
+        var analytic = new Dictionary<ImportEntityId, PlacedCurve>();
+        foreach (var curve in session.Placement.Curves)
+        {
+            Check();
+            Charge(96);
+            allCurveIds.Add(curve.Id);
+            if (curve.Entity.Space != space)
+                continue;
+            Charge(96);
+            analytic.Add(curve.Id, curve);
+        }
+        foreach (var curve in session.Placement.DegenerateCurves)
+        {
+            Check();
+            Charge(96);
+            allCurveIds.Add(curve.Id);
+        }
+        foreach (var entity in session.Placement.Entities)
+        {
+            Check();
+            Charge(96);
+            instances.Add(entity.Id, entity);
+        }
+
+        foreach (var curve in source.Curves)
+        {
+            Check();
+            if (!curve.UsableForTopology)
+                continue;
+            Charge(384); // view, both indices, and selection/result slots
+            analytic.TryGetValue(curve.Id, out var primitive);
+            var view = primitive switch
+            {
+                PlacedLine line => new CurveView(curve, line, null, line.StartBounds, line.EndBounds),
+                PlacedConic conic => new CurveView(curve, conic, null, conic.Shape.Start, conic.Shape.End),
+                _ => Spline(curve),
+            };
+            curves.Add(curve.Id, view);
+            if (!byEntity.TryGetValue(curve.Entity.Id, out var members))
+            {
+                Charge(128);
+                byEntity.Add(curve.Entity.Id, members = []);
+            }
+            members.Add(view);
+        }
+
+        CurveView Spline(CadSourceCurve curve)
+        {
+            var (definition, start, end) = SplineDefinition.PlaceSource((RawSpline)curve.Entity.Source.Geometry,
+                curve.Entity.Placement, Check);
+            return new(curve, null, definition, start, end);
+        }
+    }
+
+    private Planarity.ProvedFrame? ProveContourPlane()
+    {
+        var witnesses = new List<Planarity.Witness>();
+        foreach (var curve in selected)
+        {
+            Check();
+            // Gap edges are straight and both of their endpoints are included among these witnesses.
+            if (!curve.Source.IsClosed)
+            {
+                Add(curve.Id, endpoints[new(curve.Id, ImportEndpoint.Start)]);
+                Add(curve.Id, endpoints[new(curve.Id, ImportEndpoint.End)]);
+            }
+            if (curve.Analytic is PlacedConic conic)
+                foreach (var point in conic.Shape.PlaneWitnesses)
+                    Add(curve.Id, point);
+            if (curve.Spline is { } spline)
+                for (int i = 0; i < spline.ControlCount; i++)
+                    Add(curve.Id, curve.Control(i));
+        }
+
+        if (witnesses.Count == 0)
+        {
+            contourPlane = new(CadPlaneStatus.Empty, null, null);
+            return null;
+        }
+        if (witnesses.Any(w => !w.Point.IsFinite))
+        {
+            contourPlane = new(CadPlaneStatus.InsufficientPrecision, null, null);
+            Report(new(CadCandidateIssue.PlaneRefused));
+            return null;
+        }
+        var (status, frame, evidence) = Planarity.Prove(witnesses, Check);
+        contourPlane = new(status, frame?.Frame, evidence);
+        if (frame is null)
+            Report(new(CadCandidateIssue.PlaneRefused, evidence?.Curve));
+        return frame;
+
+        void Add(ImportEntityId id, BoundedVector point)
+        {
+            Check();
+            Charge(160); // bounded XYZ with ID and list capacity
+            witnesses.Add(new(point, id));
+        }
+    }
+
+    private static int CompareEndpoints(ImportEndpointId first, ImportEndpointId second)
+    {
+        int compare = SourceOrder.Compare(first.Segment, second.Segment);
+        return compare == 0 ? first.Endpoint.CompareTo(second.Endpoint) : compare;
+    }
+
+    private static BoundedVector Exact(PlacedPoint point) => new(point.X, point.Y, point.Z);
+    private static bool IsExact(BoundedVector point) => point.IsFinite &&
+        point.X.Error == 0 && point.Y.Error == 0 && point.Z.Error == 0;
+
+    private static double UpperMagnitude(BoundedVector point) =>
+        Bounded.Add(Bounded.Add(Bounded.Add(Math.Abs(point.X.Value), point.X.Error),
+            Bounded.Add(Math.Abs(point.Y.Value), point.Y.Error)), Bounded.Add(Math.Abs(point.Z.Value), point.Z.Error));
+}

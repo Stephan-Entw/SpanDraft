@@ -442,7 +442,9 @@ remain available. Analytic endpoints come from placement. Supported
 control-point splines use the same source validation, evaluation and closure
 proof as curve derivation. Fit-only remains gated. Neither tessellation nodes
 nor seams of intrinsically closed curves enter the graph. The component
-kinds describe connectivity only. Output is ordered by placement traversal,
+kinds describe connectivity only. Component `Members` is connectivity
+membership in traversal order. Consumers derive chain order from the
+endpoint graph. Output is ordered by placement traversal,
 source segment and endpoint incidence; no decisions refer to output indices.
 
 Analysis with open chains, branches or unresolved choices can retain the
@@ -454,6 +456,55 @@ the 256 MiB placement accounting envelope left after the existing placement
 charge. Raw and placed objects are shared by reference. This is accounting
 for pipeline data, not a bound on process memory or on results retained by a
 caller across multiple analyses.
+
+## Selected contour candidate
+
+`CadContourCandidate.Derive` reevaluates immutable decisions using the
+session's exact source analysis. A crop is a rectangle in a plane fixed by
+three explicit source references in the selected space. These may address
+true source endpoints, conic basis witnesses, or spline control points.
+The frame is derived from the anchors alone. A curve on a provably separate
+plane is outside even when its footprint overlaps. Line intervals,
+conservative conic parameter-interval bounds and positive-weight spline
+control hulls bound whole elements. A boundary crossing requires evidence
+and a whole-element decision. An unproved relationship stays unresolved.
+No crop operation splits source geometry.
+
+Normalization and repairs work in placed 3D coordinates. Exact joins retain
+their source endpoints. For a circular ARC at the stored zero parameter and
+a LINE, the common-owner-point proof requires an exact owner-frame point and
+the same affine instance. The ARC's existing point can represent the joint
+only if it satisfies the unchanged analytic circle and the eligible pair is
+unique. The result records original points, the shared representation, and
+bounds on the displacement and evaluation errors. Decimal digits alone
+provide no quantization interval. ASCII DXF groups 50 and 51 do not establish
+the export precision or rounding rule used for an individual value. The
+reduced-precision ARC expectation in DEV-82 therefore needs a separate
+source-precision proof or a change to the expected outcome.
+
+Explicit merges retain the requested target and cannot collapse a segment.
+Moving a circular endpoint requires an exact circle-membership proof and
+distinct directed endpoints. A gap edge connects current free endpoints and
+has an identity derived from their canonical pair. Conflicting repairs are
+reported before the batch is applied. Directed traversal uses incidences
+and stable IDs. Closed sources have no new endpoint IDs. A single shared
+plane is proved for the selected, effective source curves and repairs,
+including analytic witnesses and spline control points together. The
+effective endpoint positions remain available in the graph.
+
+Scale proposals rank explicit endpoint references and qualified Aligned
+dimensions above stored insertion units and the millimetre fallback.
+Dimension evidence is limited to direct model-space dimensions whose
+extension origins match two selected endpoints, with a matching stored
+measurement, an understood inch display format and an applicable positive
+linear factor. Conflicting evidence stays visible. Confirmation consists of
+one positive finite metres-per-drawing-unit value for the selected space.
+There is no physical-tolerance approximation at this stage.
+
+The analysis charges one shared 256 MiB estimated data envelope for
+placement, Block 1 and this derivation. It includes the retained structures
+and temporary working storage of both analysis blocks. Exhaustion and
+cancellation discard the candidate topology.
 
 ## Dependency and verification
 

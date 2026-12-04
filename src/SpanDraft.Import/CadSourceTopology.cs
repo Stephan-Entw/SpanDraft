@@ -23,7 +23,7 @@ public sealed class CadImportSession
 public enum CadClassificationDecision { Include, Exclude }
 
 /// <summary>Classification keys address whole placed entity instances. IDs are local to the session document.</summary>
-public sealed record CadImportDecisions(RawBlockId? DrawingSpace = null)
+public sealed partial record CadImportDecisions(RawBlockId? DrawingSpace = null)
 {
     private readonly ImmutableDictionary<ImportEntityId, CadClassificationDecision> classification =
         ImmutableDictionary<ImportEntityId, CadClassificationDecision>.Empty;
@@ -56,7 +56,8 @@ public sealed record CadSourceCurve(ImportEntityId Id, PlacedEntity Entity, bool
     PlacedPoint? Start, PlacedPoint? End, bool UsableForTopology);
 
 public sealed record CadSourceNode(PlacedPoint Point, ImmutableArray<ImportEndpointId> Endpoints);
-public sealed record CadSourceComponent(CadSourceComponentKind Kind, ImmutableArray<ImportEntityId> Curves);
+/// <summary>Deterministic connectivity membership. Members are not in directed contour order.</summary>
+public sealed record CadSourceComponent(CadSourceComponentKind Kind, ImmutableArray<ImportEntityId> Members);
 
 /// <summary>Connectivity evidence only. An analyzed cycle can still be geometrically invalid.</summary>
 public sealed class CadSourceTopologyResult
@@ -68,6 +69,7 @@ public sealed class CadSourceTopologyResult
         (Status, Space, PlausibleSpaces, Elements, Curves, Nodes, Components, Findings) =
         (status, space, plausibleSpaces, elements, curves, nodes, components, findings);
 
+    internal long Charged { get; init; }
     public CadSourceTopologyStatus Status { get; }
     public RawBlockId? Space { get; }
     public ImmutableArray<RawBlockId> PlausibleSpaces { get; }
