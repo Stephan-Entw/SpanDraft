@@ -22,6 +22,10 @@ and references, the [Stage 1 report](README.md) for already verified controls
 and historical readers, the [current contract](../../../docs/CAD_IMPORT.md)
 and [DEV-82](https://linear.app/stephan-projects/issue/DEV-82/validierung-des-konturimports-unabhangige-fixtures-und-eigene-cad).
 
+The [target architecture verification](TARGET_ARCHITECTURE.md) continues
+this evidence with reader dependency controls, executable topology and
+repair proofs, and the 23-file acceptance matrix.
+
 The probe uses the real reader, raw adapter, placement and final derivation.
 The experimental option repeats the same selection after separating the
 identified notices in a copy of the immutable raw diagnostics. Each
