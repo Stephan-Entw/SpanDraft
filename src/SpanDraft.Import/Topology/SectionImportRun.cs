@@ -1,0 +1,427 @@
+using System.Collections.Immutable;
+using SpanDraft.Import.Curves;
+using SpanDraft.Import.Placement;
+
+namespace SpanDraft.Import.Topology;
+
+internal sealed partial class SectionImportRun(CadContourCandidateResult candidate, CadImportDecisions decisions,
+    double tolerance, long budget, CancellationToken token, Action<CadSourceNode>? converted)
+{
+    private sealed class Refusal(CadSectionImportIssue issue, ImportEntityId? subject = null) : Exception
+    {
+        internal CadSectionImportFinding Finding { get; } = new(issue, subject);
+    }
+
+    private readonly Planarity.ProvedFrame frame = candidate.ProvedFrame!.Value;
+    private readonly double scale = candidate.ConfirmedMetersPerDrawingUnit!.Value;
+    private readonly Dictionary<ImportEndpointId, Joint> joints = [];
+    private readonly Dictionary<ImportEntityId, PlacedCurve> analytic = [];
+    private readonly Dictionary<ImportEntityId, BoundedVector> envelopes = [];
+    private readonly Dictionary<ImportEntityId, CadCurveApproximation> approximations = [];
+    private readonly Dictionary<CadGapId, CadGapEdge> gaps = [];
+    private readonly HashSet<ImportEndpointId> moved = [];
+    private readonly List<CadMeterPoint> points = [];
+    private readonly Dictionary<ImportEntityId, CadMeterSegment> exactSegments = [];
+    private long charged;
+    private double conversionBound;
+
+    private readonly record struct Joint(CadMeterPointId Id, PlacedPoint Placed, double Error);
+    private readonly record struct Ring(CadMeterRing Geometry, ImmutableArray<ImportEntityId> Sources);
+
+    internal static CadSectionImportResult Run(CadImportSession session, CadImportDecisions decisions,
+        long budget, CancellationToken token, Action<CadSourceNode>? converted = null)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(decisions);
+        if (token.IsCancellationRequested)
+            return Terminal(CadSectionImportStatus.Cancelled, CadSectionImportIssue.Cancelled);
+        if (session.Parameters is not { } parameters)
+            return Terminal(CadSectionImportStatus.DecisionRequired, CadSectionImportIssue.MissingParameters);
+
+        var candidate = CandidateRun.Run(session, decisions, budget, token);
+        if (candidate.Status != CadSourceTopologyStatus.Analyzed)
+            return candidate.Status switch
+            {
+                CadSourceTopologyStatus.Cancelled => Terminal(CadSectionImportStatus.Cancelled, CadSectionImportIssue.Cancelled),
+                CadSourceTopologyStatus.ResourceFailure => Terminal(CadSectionImportStatus.ResourceFailure, CadSectionImportIssue.ResourceLimit),
+                CadSourceTopologyStatus.Blocked => WithCandidate(CadSectionImportStatus.Blocked,
+                    new(CadSectionImportIssue.CandidateBlocked)),
+                _ => WithCandidate(CadSectionImportStatus.DecisionRequired, new(CadSectionImportIssue.CandidateUnresolved)),
+            };
+        var run = new SectionImportRun(candidate, decisions, parameters.ContourToleranceMeters,
+            budget - session.Placement.Charged - candidate.Charged, token, converted);
+        try
+        {
+            return run.Derive(session.Placement);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return Terminal(CadSectionImportStatus.Cancelled, CadSectionImportIssue.Cancelled);
+        }
+        catch (Refusal refusal)
+        {
+            return refusal.Finding.Issue == CadSectionImportIssue.ResourceLimit
+                ? Terminal(CadSectionImportStatus.ResourceFailure, CadSectionImportIssue.ResourceLimit)
+                : WithCandidate(CadSectionImportStatus.Blocked, refusal.Finding);
+        }
+
+        CadSectionImportResult WithCandidate(CadSectionImportStatus status, CadSectionImportFinding finding) =>
+            new() { Status = status, Candidate = candidate, Findings = [finding] };
+    }
+
+    private static CadSectionImportResult Terminal(CadSectionImportStatus status, CadSectionImportIssue issue) =>
+        new() { Status = status, Findings = [new(issue)] };
+
+    private void Check() => token.ThrowIfCancellationRequested();
+
+    private void Charge(long bytes)
+    {
+        if (bytes > budget - charged)
+            throw new Refusal(CadSectionImportIssue.ResourceLimit);
+        charged += bytes;
+    }
+
+    private CadSectionImportResult Derive(CadPlacementResult placement)
+    {
+        var ids = ImmutableHashSet.CreateBuilder<ImportEntityId>();
+        foreach (var chain in candidate.Chains)
+        foreach (var step in chain.Steps)
+        {
+            Check();
+            Charge(128); // selection index, including immutable publication
+            if (step.Curve is { } id)
+                ids.Add(id);
+        }
+
+        foreach (var curve in placement.Curves)
+        {
+            Check();
+            if (!ids.Contains(curve.Id))
+                continue;
+            Charge(112);
+            analytic.Add(curve.Id, curve);
+        }
+        foreach (var gap in candidate.GapEdges)
+        {
+            Check();
+            Charge(160);
+            gaps.Add(gap.Id, gap);
+        }
+        foreach (var merge in candidate.Merges)
+        {
+            Check();
+            Charge(96);
+            moved.Add(merge.Decision.Moved);
+        }
+        foreach (var node in candidate.Nodes)
+        {
+            Check();
+            var (point, error) = Project(Exact(node.Point));
+            var joint = new Joint(AddPoint(point), node.Point, error);
+            converted?.Invoke(node);
+            foreach (var id in node.Endpoints)
+            {
+                Check();
+                Charge(160);
+                joints.Add(id, joint);
+            }
+            conversionBound = Math.Max(conversionBound, error);
+        }
+
+        foreach (var id in ids.Order(new SourceTopologyRun.SourceIdOrder()))
+        {
+            Check();
+            if (analytic.GetValueOrDefault(id) is PlacedLine or PlacedConic { CircleRadius: not null })
+            {
+                Charge(160);
+                exactSegments.Add(id, ExactSegment(analytic[id]));
+            }
+            else if (analytic.GetValueOrDefault(id) is PlacedConic conic)
+            {
+                var shape = conic.Shape;
+                Reserve(id, Magnitudes(shape.Center - frame.Origin) + Magnitudes(shape.U) + Magnitudes(shape.V));
+            }
+        }
+
+        foreach (var entity in placement.Entities)
+        {
+            Check();
+            if (!ids.Contains(entity.Id) || entity.Source.Geometry is not RawSpline spline)
+                continue;
+            BoundedVector bounds = default;
+            foreach (var point in spline.ControlPoints)
+            {
+                Check();
+                var local = Magnitudes(entity.Placement.Point(BoundedVector.Exact(point)) - frame.Origin);
+                bounds = new(Math.Max(bounds.X.Value, Up(local.X)), Math.Max(bounds.Y.Value, Up(local.Y)),
+                    Math.Max(bounds.Z.Value, Up(local.Z)));
+            }
+            Reserve(entity.Id, bounds);
+        }
+
+        // Conversion reserves are computed before approximation. No subsequent stage can consume them twice.
+        double drawingTolerance = DrawingTolerance(tolerance, conversionBound, scale);
+        var limits = CurveDerivationLimits.Default with { Budget = Math.Min(budget - charged, CurveDerivationLimits.Default.Budget) };
+        var derivation = CadCurveDerivation.Derive(placement, drawingTolerance, limits, token, ids.ToImmutable());
+        if (derivation.Status == CadCurveDerivationStatus.Cancelled)
+            return Terminal(CadSectionImportStatus.Cancelled, CadSectionImportIssue.Cancelled);
+        if (derivation.Status == CadCurveDerivationStatus.Failed)
+            return Terminal(CadSectionImportStatus.ResourceFailure, CadSectionImportIssue.ResourceLimit);
+        if (derivation.Status != CadCurveDerivationStatus.Complete)
+            return new()
+            {
+                Status = CadSectionImportStatus.Blocked, Candidate = candidate, CurveDiagnostics = derivation.Diagnostics,
+                Findings = [new(CadSectionImportIssue.CurveDerivationRefused)],
+            };
+        Charge(derivation.Charged);
+        double stage5Bound = 0;
+        int approximationCount = 0;
+        foreach (var approximation in derivation.Approximations)
+        {
+            Check();
+            Charge(112);
+            approximations.Add(approximation.Id, approximation);
+            foreach (var segment in approximation.Segments)
+            {
+                Check();
+                stage5Bound = Math.Max(stage5Bound, Up((Dyadic)segment.MaxDeviation * scale));
+                approximationCount++;
+            }
+        }
+
+        var rings = new List<Ring>();
+        foreach (var chain in candidate.Chains)
+        {
+            Check();
+            var segments = ImmutableArray.CreateBuilder<CadMeterSegment>();
+            var sources = ImmutableArray.CreateBuilder<ImportEntityId>();
+            Charge(144);
+            foreach (var step in chain.Steps)
+            {
+                Check();
+                if (step.Curve is { } id)
+                {
+                    Charge(48);
+                    sources.Add(id);
+                    if (approximations.TryGetValue(id, out var approximation))
+                        AppendApproximation(approximation, step.Reversed, segments);
+                    else
+                        Add(step.Reversed ? Reverse(exactSegments[id]) : exactSegments[id]);
+                }
+                else if (step.Gap is { } gapId)
+                {
+                    var gap = gaps[gapId];
+                    var line = new CadMeterSegment(joints[gap.Id.First].Id, joints[gap.Id.Second].Id, null, null, gapId);
+                    Add(step.Reversed ? Reverse(line) : line);
+                }
+            }
+            rings.Add(new(new(segments.ToImmutable()), sources.ToImmutable()));
+
+            void Add(CadMeterSegment segment)
+            {
+                Charge(144);
+                segments.Add(segment);
+            }
+        }
+
+        double total = Up((Dyadic)stage5Bound + conversionBound);
+        if (!double.IsFinite(total) || total > tolerance)
+            throw new Refusal(CadSectionImportIssue.InsufficientPrecision);
+
+        var (regions, outer, holes, finding) = SelectRegion(rings);
+        Check();
+        if (finding is not null)
+            return new()
+            {
+                Status = CadSectionImportStatus.DecisionRequired, Candidate = candidate, Regions = regions, Findings = [finding],
+                EstimatedChargedBytes = placement.Charged + candidate.Charged + charged,
+            };
+
+        double normalizationBound = 0;
+        foreach (var n in candidate.Normalizations)
+        {
+            Check();
+            normalizationBound = Math.Max(normalizationBound,
+                Up((Dyadic)Math.Max(n.FirstDisplacementBound, n.SecondDisplacementBound) * scale));
+        }
+        if (!double.IsFinite(normalizationBound))
+            throw new Refusal(CadSectionImportIssue.InsufficientPrecision);
+
+        var summary = new CadSectionImportSummary(tolerance, stage5Bound, conversionBound, total,
+            candidate.Normalizations.Length, normalizationBound, candidate.Merges.Length, candidate.GapEdges.Length, approximationCount);
+        var snapshot = CompactSnapshot(rings[outer].Geometry, holes.Select(h => rings[h].Geometry), summary);
+        Check();
+        return new()
+        {
+            Status = CadSectionImportStatus.Verified, Candidate = candidate, Regions = regions, Snapshot = snapshot,
+            EstimatedChargedBytes = placement.Charged + candidate.Charged + charged,
+        };
+    }
+
+    private CadSectionSnapshot CompactSnapshot(CadMeterRing outer, IEnumerable<CadMeterRing> holes, CadSectionImportSummary summary)
+    {
+        var ids = new Dictionary<CadMeterPointId, CadMeterPointId>();
+        var output = ImmutableArray.CreateBuilder<CadMeterPoint>();
+        var boundary = Copy(outer);
+        ImmutableArray<CadMeterRing> copiedHoles = [.. holes.Select(Copy)];
+        return new(output.ToImmutable(), boundary, copiedHoles, summary);
+
+        CadMeterRing Copy(CadMeterRing input)
+        {
+            var segments = ImmutableArray.CreateBuilder<CadMeterSegment>();
+            foreach (var segment in input.Segments)
+            {
+                Check();
+                Charge(144);
+                segments.Add(segment with { Start = Remap(segment.Start), End = Remap(segment.End) });
+            }
+            return new(segments.ToImmutable());
+        }
+
+        CadMeterPointId Remap(CadMeterPointId id)
+        {
+            if (ids.TryGetValue(id, out var next))
+                return next;
+            Charge(112);
+            next = new(output.Count);
+            output.Add(points[id.Value]);
+            ids.Add(id, next);
+            return next;
+        }
+    }
+
+    private void Reserve(ImportEntityId id, BoundedVector magnitude)
+    {
+        Charge(160);
+        var limits = new BoundedVector(Expand(Up(magnitude.X)), Expand(Up(magnitude.Y)), Expand(Up(magnitude.Z)));
+        if (!limits.IsFinite)
+            throw new Refusal(CadSectionImportIssue.InsufficientPrecision, id);
+        envelopes.Add(id, limits);
+        conversionBound = Math.Max(conversionBound,
+            Bounded.Add(ErrorFor(limits, frame.Basis.X), ErrorFor(limits, frame.Basis.Y)));
+
+        // Include subtraction roundoff and allow exact endpoints lying on the enclosure.
+        static double Expand(double value) => value == 0 ? 0 : Math.BitIncrement(Math.BitIncrement(value));
+    }
+
+    private double ErrorFor(BoundedVector limits, BoundedVector axis)
+    {
+        // Magnitude and error are propagated separately. All sums/products in this bound round upwards.
+        var x = Term(limits.X.Value, axis.X, frame.Origin.X.Error);
+        var y = Term(limits.Y.Value, axis.Y, frame.Origin.Y.Error);
+        var z = Term(limits.Z.Value, axis.Z, frame.Origin.Z.Error);
+        double xy = Bounded.Add(x.Magnitude, y.Magnitude);
+        double xyz = Bounded.Add(Bounded.Add(xy, Rounding(xy)), z.Magnitude);
+        double error = Bounded.Add(Bounded.Add(x.Error, y.Error), z.Error);
+        error = Bounded.Add(error, Bounded.Add(Rounding(xy), Rounding(xyz)));
+        double scaled = Bounded.Multiply(Bounded.Add(xyz, Rounding(xyz)), scale);
+        return Bounded.Add(Bounded.Multiply(error, scale), Rounding(scaled));
+
+        static (double Magnitude, double Error) Term(double limit, Bounded coefficient, double originError)
+        {
+            double coeff = Bounded.Add(Math.Abs(coefficient.Value), coefficient.Error);
+            double subtraction = Bounded.Add(originError, Rounding(limit));
+            double multiply = Bounded.Multiply(Bounded.Add(limit, subtraction), coeff);
+            double error = Bounded.Add(Bounded.Multiply(limit, coefficient.Error), Bounded.Multiply(subtraction, coeff));
+            return (Bounded.Add(multiply, Rounding(multiply)), Bounded.Add(error, Rounding(multiply)));
+        }
+
+        static double Rounding(double value) => value == 0 ? 0 :
+            Bounded.Add(Bounded.Multiply(value, Bounded.UnitRoundoff), double.Epsilon);
+    }
+
+    private static double DrawingTolerance(double requested, double conversion, double factor)
+    {
+        if (!double.IsFinite(conversion))
+            throw new Refusal(CadSectionImportIssue.ToleranceUnrepresentable);
+        Dyadic available = (Dyadic)requested - conversion;
+        if (available.Sign <= 0)
+            throw new Refusal(CadSectionImportIssue.ToleranceUnrepresentable);
+        int numeratorExponent = available.Order, denominatorExponent = Math.ILogB(factor);
+        double quotient = Math.ScaleB(available.ToDouble(-numeratorExponent) / Math.ScaleB(factor, -denominatorExponent),
+            numeratorExponent - denominatorExponent);
+        // The dyadic conversion, division and subnormal rescaling may each round upwards.
+        for (int i = 0; i < 4 && quotient > 0 && double.IsFinite(quotient); i++)
+        {
+            if (!((Dyadic)quotient * factor).Exceeds(available))
+                return quotient;
+            quotient = Math.BitDecrement(quotient);
+        }
+        throw new Refusal(CadSectionImportIssue.ToleranceUnrepresentable);
+    }
+
+    private void AppendApproximation(CadCurveApproximation approximation, bool reversed,
+        ImmutableArray<CadMeterSegment>.Builder segments)
+    {
+        var bounds = envelopes[approximation.Id];
+        CadMeterPointId first = default, previous = default;
+        for (int order = 0; order < approximation.Nodes.Length; order++)
+        {
+            Check();
+            int i = reversed ? approximation.Nodes.Length - 1 - order : order;
+            CadMeterPointId next;
+            bool end = i == 0 || i == approximation.Nodes.Length - 1;
+            if (end && !approximation.IsClosed)
+            {
+                var joint = joints[new(approximation.Id, i == 0 ? ImportEndpoint.Start : ImportEndpoint.End)];
+                if (joint.Placed != approximation.Nodes[i])
+                    throw new Refusal(CadSectionImportIssue.InsufficientPrecision, approximation.Id);
+                next = joint.Id;
+            }
+            else if (approximation.IsClosed && order == approximation.Nodes.Length - 1)
+                next = first;
+            else
+            {
+                var point = Exact(approximation.Nodes[i]);
+                var offset = point - Exact(frame.Origin.Point);
+                if (Up(Magnitudes(offset).X) > bounds.X.Value || Up(Magnitudes(offset).Y) > bounds.Y.Value ||
+                    Up(Magnitudes(offset).Z) > bounds.Z.Value)
+                    throw new Refusal(CadSectionImportIssue.InsufficientPrecision, approximation.Id);
+                var (meter, error) = Project(point);
+                conversionBound = Math.Max(conversionBound, error);
+                next = AddPoint(meter);
+            }
+            if (order != 0)
+            {
+                Charge(144);
+                segments.Add(new(previous, next, null, approximation.Id, null));
+            }
+            else
+                first = next;
+            previous = next;
+        }
+    }
+
+    private (CadMeterPoint Point, double Error) Project(BoundedVector point)
+    {
+        var projection = frame.Position(point);
+        var x = projection.X * scale;
+        var y = projection.Y * scale;
+        if (!x.IsFinite || !y.IsFinite)
+            throw new Refusal(CadSectionImportIssue.InsufficientPrecision);
+        return (new(x.Value, y.Value), Bounded.Add(x.Error, y.Error));
+    }
+
+    private CadMeterPointId AddPoint(CadMeterPoint point)
+    {
+        Charge(64);
+        var id = new CadMeterPointId(points.Count);
+        points.Add(point);
+        return id;
+    }
+
+    private static BoundedVector Exact(PlacedPoint point) => new(point.X, point.Y, point.Z);
+    private static BoundedVector Magnitudes(BoundedVector point) => new(Up(point.X), Up(point.Y), Up(point.Z));
+    private static double Up(Bounded value) => Bounded.Add(Math.Abs(value.Value), value.Error);
+    private static double Up(Dyadic value)
+    {
+        double rounded = value.ToDouble();
+        return double.IsFinite(rounded) && value.Exceeds(rounded) ? Math.BitIncrement(rounded) : rounded;
+    }
+
+    private static CadMeterSegment Reverse(CadMeterSegment segment) => segment with
+    {
+        Start = segment.End, End = segment.Start,
+        Arc = segment.Arc is { } arc ? arc with { Counterclockwise = !arc.Counterclockwise } : null,
+    };
+}
