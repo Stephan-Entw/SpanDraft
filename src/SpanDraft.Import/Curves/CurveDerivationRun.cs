@@ -204,27 +204,7 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
 
     private CadCurveApproximation Spline(PlacedEntity entity, RawSpline raw)
     {
-        if (raw.ControlPoints.IsDefaultOrEmpty && !raw.FitPoints.IsDefaultOrEmpty)
-        {
-            FitSpline.Validate(raw, Checkpoint);
-            throw new CurveRefusal(CadCurveIssue.FitOnlyUnqualified, "The fit-only form awaits independent real-DWG geometry validation.");
-        }
-
-        var spline = SplineDefinition.Create(raw, Checkpoint);
-        var first = spline.SourceEndpoint(atEnd: false);
-        var last = spline.SourceEndpoint(atEnd: true);
-        if (spline.IsClosed)
-        {
-            if (!IsExact(first) || !IsExact(last))
-                throw CurveRefusal.Precision("The closure of the spline cannot be proved from its source endpoints.");
-            if (first.Point != last.Point)
-                throw new CurveRefusal(CadCurveIssue.InvalidSpline, "The closed spline has distinct source endpoints.");
-        }
-
-        var start = entity.Placement.Point(first);
-        var end = spline.IsClosed ? start : entity.Placement.Point(last);
-        if (!start.IsFinite || !end.IsFinite)
-            throw CurveRefusal.Precision("The spline endpoints cannot be enclosed after placement.");
+        var (spline, start, end) = SplineDefinition.PlaceSource(raw, entity.Placement, Checkpoint);
         var output = new Approximation(start.Point);
         PlacedPoint left = start.Point;
         int pieceCost = ArrayCost + (spline.Degree + 1) * BoundedControlCost;
@@ -325,7 +305,6 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
         return difference.IsFinite ? RoundUp(LengthBound(difference)) : double.PositiveInfinity;
     }
 
-    private static bool IsExact(BoundedVector v) => v.X.Error == 0 && v.Y.Error == 0 && v.Z.Error == 0;
     private static BoundedVector Exact(PlacedPoint p) => new(p.X, p.Y, p.Z);
 
     // L1 bounds the Euclidean norm. Dyadics let products such as M * width^2 avoid intermediate overflow/underflow.
