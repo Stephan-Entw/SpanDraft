@@ -471,3 +471,6 @@ Corrections from this review:
   and no release path is fully accepted. Stage 1 ends at this review.
 
 See [Inventor baseline interim results](INVENTOR-BASELINE.md) for the twelve later exports and outstanding Block 1 evidence.
+See the [independent architecture investigation](ARCHITECTURE.md) for causal
+isolation on those exports, independent controls and the proposed scoped
+import contract.
