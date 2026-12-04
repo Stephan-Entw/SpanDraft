@@ -8,8 +8,9 @@ using SpanDraft.Core.Units;
 using SpanDraft.Import;
 using SpanDraft.Import.Placement;
 
-if (args.Length != 2)
-    throw new ArgumentException("Expected input directory and scratch output directory.");
+bool isolate = args.Length == 3 && args[2] == "--isolate";
+if (args.Length != 2 && !isolate)
+    throw new ArgumentException("Expected input directory, scratch output directory and optional --isolate.");
 
 var json = new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } };
 Directory.CreateDirectory(args[1]);
@@ -34,23 +35,35 @@ foreach (var path in Directory.EnumerateFiles(args[0]).Order(StringComparer.Ordi
     if (doc is not null)
     {
         var session = CadImportSession.Create(doc, new CadImportParameters(0.00001));
-        Run("as opened", new());
-        foreach (var space in doc.Blocks.Where(b => b.Kind is RawBlockKind.ModelSpace or RawBlockKind.PaperSpace))
+        if (!isolate || !ArchitectureControls.Run(name, doc, RunOn))
+            Baseline();
+
+        void Baseline()
         {
-            var decisions = new CadImportDecisions(space.Id);
-            var baseline = Run(space.Name, decisions);
-            var scales = baseline.Candidate?.ScaleCandidates ?? [];
-            var scale = scales.FirstOrDefault(c => c.Evidence.Any(e => e.Kind == CadScaleEvidenceKind.InsertionUnits))
-                ?.MetersPerDrawingUnit ?? 0.001;
-            decisions = decisions with { Scale = new(space.Id, scale) };
-            var confirmed = Run($"{space.Name} confirmed scale", decisions);
-            if (space.Kind == RawBlockKind.ModelSpace && confirmed.Candidate?.Source is { } source)
-                Investigate(name, decisions, confirmed, source, Run);
+            Run("as opened", new());
+            foreach (var space in doc.Blocks.Where(b => b.Kind is RawBlockKind.ModelSpace or RawBlockKind.PaperSpace))
+            {
+                var decisions = new CadImportDecisions(space.Id);
+                var baseline = Run(space.Name, decisions);
+                var scales = baseline.Candidate?.ScaleCandidates ?? [];
+                var scale = scales.FirstOrDefault(c => c.Evidence.Any(e => e.Kind == CadScaleEvidenceKind.InsertionUnits))
+                    ?.MetersPerDrawingUnit ?? 0.001;
+                decisions = decisions with { Scale = new(space.Id, scale) };
+                var confirmed = Run($"{space.Name} confirmed scale", decisions);
+                if (space.Kind == RawBlockKind.ModelSpace && confirmed.Candidate?.Source is { } source)
+                {
+                    Investigate(name, decisions, confirmed, source, Run);
+                    if (isolate)
+                        ArchitectureControls.ReplayInventor(name, doc, decisions, source, RunOn, Investigate);
+                }
+            }
         }
 
-        CadSectionImportResult Run(string label, CadImportDecisions decisions)
+        CadSectionImportResult Run(string label, CadImportDecisions decisions) => RunOn(session, label, decisions);
+
+        CadSectionImportResult RunOn(CadImportSession active, string label, CadImportDecisions decisions)
         {
-            var result = CadSectionImport.Derive(session, decisions);
+            var result = CadSectionImport.Derive(active, decisions);
             var candidate = result.Candidate;
             var source = candidate?.Source;
             var snapshot = result.Snapshot;
@@ -58,7 +71,7 @@ foreach (var path in Directory.EnumerateFiles(args[0]).Order(StringComparer.Ordi
             bool? repeated = null;
             if (snapshot != null)
             {
-                var again = CadSectionImport.Derive(session, decisions);
+                var again = CadSectionImport.Derive(active, decisions);
                 repeated = JsonSerializer.Serialize(snapshot, json) == JsonSerializer.Serialize(again.Snapshot, json);
                 try { core = Measure(snapshot); }
                 catch (ArgumentException e) { core = new { Error = e.Message }; }
