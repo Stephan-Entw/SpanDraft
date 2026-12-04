@@ -15,7 +15,7 @@
           <controls:TechnicalTextBlock Grid.Column="1" x:Name="StressValue" Text="{Binding Stress}" Classes="number indicator"
                                        TextWrapping="Wrap" ToolTip.Tip="{Binding StressToolTip}" />
         </Grid>
-        <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
+        <Grid Background="Transparent" controls:ContextHelp.Topic="safety-factor" Classes="overviewRow" ColumnDefinitions="*,Auto">
           <TextBlock Text="{x:Static resources:Strings.SafetyFactorLabel}" Classes="propertyLabel" TextWrapping="Wrap" />
           <controls:TechnicalTextBlock Grid.Column="1" x:Name="SafetyValue" Text="{Binding SafetyFactor}" Classes="number indicator"
                                        ToolTip.Tip="{Binding SafetyToolTip}" />

@@ -116,10 +116,15 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
     private ContentControl? Overlay => owner.GetVisualDescendants().OfType<ContentControl>()
         .FirstOrDefault(c => c.Name == "EditorOverlay");
 
-    public Task ShowMaterialEditorAsync(MaterialEditorViewModel editor) =>
-        Overlay is { } host ? new Views.WorkspaceForm().Open(host, editor.Title,
-            new Views.MaterialEditorView { DataContext = editor }, editor, ConfirmDiscardDraftAsync) :
-        new MaterialEditorWindow(editor, shutdownAuthorized) { Icon = owner.Icon }.ShowDialog(owner);
+    public Task ShowMaterialEditorAsync(MaterialEditorViewModel editor)
+    {
+        if (Overlay is { } host)
+            return new Views.WorkspaceForm().Open(host, editor.Title,
+                new Views.MaterialEditorView { DataContext = editor }, editor, ConfirmDiscardDraftAsync);
+        var dialog = new MaterialEditorWindow(editor, shutdownAuthorized) { Icon = owner.Icon };
+        Controls.ContextHelp.Attach(dialog);
+        return dialog.ShowDialog(owner);
+    }
 
     public Task<IReadOnlyDictionary<Guid, string>?> ResolveEntityNamesAsync(EntityNamesResolutionViewModel resolution) =>
         new EntityNamesResolutionWindow(resolution, shutdownAuthorized) { Icon = owner.Icon }
@@ -193,6 +198,7 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
             e.Cancel = true; answered = true;
             dialog.Close(dismissResult);
         };
+        Controls.ContextHelp.Attach(dialog);
         return dialog.ShowDialog<T>(owner);
     }
 }

@@ -41,6 +41,7 @@ internal sealed class AppDialogCoordinator(Func<bool> refuses)
     {
         if (Activate(kind) || refuses()) return;
         var dialog = create();
+        Controls.ContextHelp.Attach(dialog);
         var entry = new Entry(dialog, owner, dialog.ShowDialog(owner));
         _open[kind] = entry;
         try { await entry.Shown; }

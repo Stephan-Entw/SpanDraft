@@ -62,7 +62,10 @@ public sealed class DesktopMomentReleaseControlTests
         var hinge = view.FindControl<ToggleButton>("MomentReleaseToolButton")!;
         Assert.Same(main.Editor!.MomentReleaseToolCommand, hinge.Command);
         Assert.Equal(Strings.MomentRelease, Avalonia.Automation.AutomationProperties.GetName(hinge));
-        Assert.Equal(Strings.MomentRelease, ToolTip.GetTip(hinge));
+        var tip = Assert.IsType<StackPanel>(ToolTip.GetTip(hinge));
+        Assert.Equal(new[] { Strings.MomentRelease, Strings.HelpHinge, Strings.HelpPressF1 },
+            tip.Children.OfType<TextBlock>().Select(text => text.Text));
+        Assert.Equal("tool-hinge", ContextHelp.GetTopic(hinge));
         Assert.Same(Application.Current!.FindResource("ToolbarIcon.MomentRelease"), Assert.Single(hinge.GetVisualDescendants().OfType<Image>()).Source);
         // The hinge tool closes the group of structural tools, directly before the separator of the probe.
         int index = tools.Children.IndexOf(hinge);
