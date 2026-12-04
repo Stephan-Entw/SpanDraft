@@ -91,7 +91,10 @@ Open `help/site/de/index.html` or `help/site/en/index.html` directly in a browse
 with networking disabled, and check navigation, search and images. The build
 places technical PNGs once under `help/site/assets/` and adjusts their HTML links;
 keep the complete `site/` tree together. Each language retains its own theme and
-search resources. Normal text uses bundled IBM Plex Sans; code uses IBM Plex Mono.
+search resources. Normal text uses bundled IBM Plex Sans; code uses IBM Plex Mono. The
+product name in the header is the SpanDraft wordmark and uses Oxanium Medium, as on the
+website; the wordmark does not work in another font. Its WOFF2 file and license
+(`assets/fonts/Oxanium-OFL.txt`) belong to the manual, not to the application.
 The build copies the desktop font sources and their NOTICE/OFL files once to
 `site/assets/fonts/`. Both languages and the standalone 404 pages load the same
 font definitions through `shared/stylesheets/fonts.css`; the theme's `fonts`
