@@ -8,7 +8,7 @@ internal sealed record CurveDerivationLimits(long Budget, int Depth = 64, Action
     internal static CurveDerivationLimits Default { get; } = new(64L << 20);
 }
 
-internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits limits, CancellationToken token)
+internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits limits, CancellationToken token, bool retainHulls)
 {
     // Charges include builder capacity and the immutable result. A segment retains one point and
     // three doubles. A spline split additionally allocates two arrays of bounded homogeneous controls.
@@ -31,9 +31,10 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
     private long working;
 
     internal static CadCurveDerivationResult Run(CadPlacementResult placement, double tolerance, CurveDerivationLimits limits,
-        CancellationToken token, ImmutableHashSet<ImportEntityId>? sourceIds = null)
+        CancellationToken token, ImmutableHashSet<ImportEntityId>? sourceIds = null,
+        IReadOnlyDictionary<ImportEntityId, CadSourceCurve>? preparedSplines = null)
     {
-        var run = new CurveDerivationRun(tolerance, limits, token);
+        var run = new CurveDerivationRun(tolerance, limits, token, retainHulls: preparedSplines is not null);
         try
         {
             run.Checkpoint();
@@ -74,7 +75,9 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
                 run.Checkpoint();
                 if (entity.State == PlacedEntityState.Deferred && entity.Source.Role == RawEntityRole.Drawing &&
                     entity.Source.Geometry is RawSpline spline && (pending is null || pending.Remove(entity.Id)))
-                    run.Derive(entity.Id, () => run.Spline(entity, spline));
+                    run.Derive(entity.Id, () => run.Spline(entity, preparedSplines is null
+                        ? SplineDefinition.PlaceSource(spline, entity.Placement, run.Checkpoint)
+                        : preparedSplines[entity.Id].PreparedSpline!.Value));
             }
 
             if (pending is not null)
@@ -143,25 +146,33 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
     {
         private readonly ImmutableArray<PlacedPoint>.Builder nodes = ImmutableArray.CreateBuilder<PlacedPoint>();
         private readonly ImmutableArray<CadApproximationSegment>.Builder segments = ImmutableArray.CreateBuilder<CadApproximationSegment>();
+        private readonly ImmutableArray<ImmutableArray<HomogeneousPoint>>.Builder hulls = ImmutableArray.CreateBuilder<ImmutableArray<HomogeneousPoint>>();
         private double maximum;
 
-        internal void Add(double a, double b, PlacedPoint end, double bound)
+        internal void Add(double a, double b, PlacedPoint end, double bound, ImmutableArray<HomogeneousPoint> hull)
         {
             if (nodes.Count == 0)
                 nodes.Add(start);
             nodes.Add(end);
             segments.Add(new(a, b, bound));
+            if (!hull.IsDefault)
+                hulls.Add(hull);
             maximum = Math.Max(maximum, bound);
         }
 
         internal CadCurveApproximation Finish(PlacedEntity entity, ImportEntityId id, bool isClosed) =>
-            new(entity, id, isClosed, nodes.ToImmutable(), segments.ToImmutable(), maximum);
+            new(entity, id, isClosed, nodes.ToImmutable(), segments.ToImmutable(), maximum)
+            {
+                Hulls = hulls.ToImmutable(),
+            };
     }
 
-    private void Retain(Approximation output, ImportEntityId id, double a, double b, PlacedPoint end, double bound)
+    private void Retain(Approximation output, ImportEntityId id, double a, double b, PlacedPoint end, double bound,
+        ImmutableArray<HomogeneousPoint> hull = default)
     {
         Charge(SegmentCost, id);
-        output.Add(a, b, end, bound);
+        Charge(hull.IsDefault ? 0 : ArrayCost + 64L * hull.Length, id);
+        output.Add(a, b, end, bound, hull);
     }
 
     private double SplitParameter(double a, double b, int depth)
@@ -173,7 +184,7 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
         return middle;
     }
 
-    private readonly record struct Sample(PlacedPoint Point, double Error);
+    private readonly record struct Sample(PlacedPoint Point, double Error, BoundedVector Enclosure);
 
     private CadCurveApproximation Conic(PlacedConic curve)
     {
@@ -190,6 +201,16 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
 
         Sample At(double fraction, PlacedPoint? supplied = null)
         {
+            var evaluated = shape.Center + Radial(fraction);
+            if (!evaluated.IsFinite)
+                throw CurveRefusal.Precision("The conic point cannot be enclosed.");
+            var point = supplied ?? evaluated.Point;
+            var difference = evaluated - Exact(point);
+            return new(point, difference.IsFinite ? RoundUp(LengthBound(difference)) : double.PositiveInfinity, evaluated);
+        }
+
+        BoundedVector Radial(double fraction)
+        {
             Bounded angle = shape.StartParameter + sweep * fraction;
             if (Math.Abs(angle.Value) > Trigonometry.MaximumAngle)
             {
@@ -198,12 +219,7 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
             }
 
             var (sin, cos) = Trigonometry.SinCos(angle.Value);
-            var evaluated = shape.Center + shape.U * cos.Widen(angle.Error) + shape.V * sin.Widen(angle.Error);
-            if (!evaluated.IsFinite)
-                throw CurveRefusal.Precision("The conic point cannot be enclosed.");
-            var point = supplied ?? evaluated.Point;
-            var difference = evaluated - Exact(point);
-            return new(point, difference.IsFinite ? RoundUp(LengthBound(difference)) : double.PositiveInfinity);
+            return shape.U * cos.Widen(angle.Error) + shape.V * sin.Widen(angle.Error);
         }
 
         void Subdivide(double a, double b, Sample start, Sample end, int depth)
@@ -212,10 +228,24 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
             Dyadic width = (Dyadic)b - a;
             // The theorem uses the second derivative in the normalized source parameter.
             double bound = RoundUp(acceleration * width * width * .125, Math.Max(start.Error, end.Error));
-            if (bound <= tolerance && start.Point != end.Point)
+            bool hullWidth = !retainHulls || !(widthBound * width).Exceeds(1.5);
+            if (bound <= tolerance && start.Point != end.Point && hullWidth)
             {
-                Retain(output, curve.Id, a, b, end.Point, bound);
-                return;
+                ImmutableArray<HomogeneousPoint> hull = default;
+                if (retainHulls)
+                {
+                    var halfSweep = sweep * ((b - a) * .5);
+                    var (_, cos) = Trigonometry.SinCos(halfSweep.Value);
+                    // This is the middle control of the positive rational quadratic, at the tangent intersection.
+                    var weight = cos.Widen(halfSweep.Error);
+                    var numerator = shape.Center * weight + Radial(a + (b - a) * .5);
+                    hull = [new(start.Enclosure, 1), new(numerator, weight), new(end.Enclosure, 1)];
+                }
+                if (!retainHulls || MonotoneAlongChord(hull, Exact(end.Point) - Exact(start.Point)))
+                {
+                    Retain(output, curve.Id, a, b, end.Point, bound, hull);
+                    return;
+                }
             }
 
             double middle = SplitParameter(a, b, depth);
@@ -225,9 +255,10 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
         }
     }
 
-    private CadCurveApproximation Spline(PlacedEntity entity, RawSpline raw)
+    private CadCurveApproximation Spline(PlacedEntity entity,
+        (SplineDefinition Definition, BoundedVector Start, BoundedVector End) prepared)
     {
-        var (spline, start, end) = SplineDefinition.PlaceSource(raw, entity.Placement, Checkpoint);
+        var (spline, start, end) = prepared;
         var output = new Approximation(start.Point);
         PlacedPoint left = start.Point;
         int pieceCost = ArrayCost + (spline.Degree + 1) * BoundedControlCost;
@@ -262,16 +293,25 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
         var target = Exact(end);
         var chord = target - origin;
         double bound = 0;
-        foreach (var control in controls)
+        for (int i = 0; i < controls.Length; i++)
         {
-            var point = SplineDefinition.Place(control, entity.Placement);
+            var point = SplineDefinition.Place(controls[i], entity.Placement);
             bound = Math.Max(bound, ChordDistance(point, origin, target, chord));
+            if (i == 0)
+                bound = Math.Max(bound, RoundUp(LengthBound(point - origin)));
+            if (i == controls.Length - 1)
+                bound = Math.Max(bound, RoundUp(LengthBound(point - target)));
         }
 
         if (bound <= tolerance && start != end)
         {
-            Retain(output, entity.Id, a, b, end, bound);
-            return;
+            ImmutableArray<HomogeneousPoint> hull = retainHulls ? [.. controls.Select(control =>
+                new HomogeneousPoint(SplineDefinition.Place(control, entity.Placement) * control.Weight, control.Weight))] : default;
+            if (!retainHulls || MonotoneAlongChord(hull, chord))
+            {
+                Retain(output, entity.Id, a, b, end, bound, hull);
+                return;
+            }
         }
 
         double middle = SplitParameter(a, b, depth);
@@ -290,7 +330,24 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
         }
     }
 
-    private static (HomogeneousPoint[] Left, HomogeneousPoint[] Right) Split(HomogeneousPoint[] source, Bounded fraction)
+    private static bool MonotoneAlongChord(ImmutableArray<HomogeneousPoint> hull, BoundedVector chord)
+    {
+        bool strict = false;
+        var previous = hull[0].Euclidean();
+        // A nonconstant ordered projection of positive-weight Bernstein controls is strictly monotone.
+        for (int i = 1; i < hull.Length; i++)
+        {
+            var point = hull[i].Euclidean();
+            var dot = (point - previous).Dot(chord);
+            if (!dot.IsFinite || dot.Value < dot.Error)
+                return false;
+            strict |= dot.Value > dot.Error;
+            previous = point;
+        }
+        return strict;
+    }
+
+    internal static (HomogeneousPoint[] Left, HomogeneousPoint[] Right) Split(ReadOnlySpan<HomogeneousPoint> source, Bounded fraction)
     {
         var left = new HomogeneousPoint[source.Length];
         var right = new HomogeneousPoint[source.Length];
@@ -310,7 +367,7 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
         return (left, right);
     }
 
-    private static double ChordDistance(BoundedVector point, BoundedVector origin, BoundedVector target, BoundedVector chord)
+    internal static double ChordDistance(BoundedVector point, BoundedVector origin, BoundedVector target, BoundedVector chord)
     {
         var offset = point - origin;
         double fraction = 0;

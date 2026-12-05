@@ -1,0 +1,54 @@
+--- a/src/ACadSharp/IO/CadObjectData.cs
++++ b/src/ACadSharp/IO/CadObjectData.cs
+@@ -11,0 +12,3 @@
++	public System.Collections.Generic.IReadOnlyList<ulong> PrototypePayloadHandles { get; internal init; }
++	public System.Collections.Generic.IReadOnlyDictionary<string, ulong?> PrototypeDictionaryEntries { get; internal init; }
++
+--- a/src/ACadSharp/IO/Templates/CadTemplate.cs
++++ b/src/ACadSharp/IO/Templates/CadTemplate.cs
+@@ -26,0 +27,2 @@
++
++	public ulong[] PrototypePayloadHandles { get; set; }
+@@ -67 +69,6 @@
+-		return new CadObjectData(this.CadObject, this.OwnerHandle, this.XDictHandle);
++		return new CadObjectData(this.CadObject, this.OwnerHandle, this.XDictHandle)
++		{
++			PrototypePayloadHandles = this.PrototypePayloadHandles is null ? null : System.Array.AsReadOnly(this.PrototypePayloadHandles),
++			PrototypeDictionaryEntries = this is CadDictionaryTemplate d
++				? new System.Collections.ObjectModel.ReadOnlyDictionary<string, ulong?>(d.Entries) : null,
++		};
+--- a/src/ACadSharp/IO/DWG/DwgStreamReaders/DwgObjectReader.cs
++++ b/src/ACadSharp/IO/DWG/DwgStreamReaders/DwgObjectReader.cs
+@@ -5215 +5215 @@
+-
++			this.capturePayloadHandles(template);
+@@ -6767,0 +6768,2 @@
++						if (handle != 0 && this._map.ContainsKey(handle) && !this._readedObjects.ContainsKey(handle))
++							this._handles.Enqueue(handle);
+@@ -7145,2 +7147,24 @@
+-
+-			return template;
++			this.capturePayloadHandles(template);
++			return template;
++		}
++
++		private void capturePayloadHandles(CadTemplate template)
++		{
++			if (!this.R2010Plus)
++				return;
++			var payload = new List<ulong>();
++			long end = this._objectInitialPos + this._size * 8L;
++			while (end - this._handlesReader.PositionInBits() >= 8)
++			{
++				long position = this._handlesReader.PositionInBits();
++				byte prefix = this._handlesReader.ReadByte();
++				int code = prefix >> 4;
++				int size = prefix & 0xF;
++				if (payload.Count == 256 || size > 8 || position + (1 + size) * 8L > end ||
++					(code > 5 && code != 6 && code != 8 && code != 10 && code != 12) ||
++					((code == 6 || code == 8) && size != 0))
++					return;
++				this._handlesReader.SetPositionInBits(position);
++				payload.Add(this._handlesReader.HandleReference(template.CadObject.Handle));
++			}
++			template.PrototypePayloadHandles = payload.ToArray();

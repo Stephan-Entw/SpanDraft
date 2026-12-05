@@ -8,7 +8,7 @@ using ACadSharp.Exceptions;
 namespace SpanDraft.Import.Reader;
 
 // Records source evidence only where the object model drops it or cannot prove completeness.
-internal sealed class DxfSource
+internal sealed partial class DxfSource
 {
     internal static ReadOnlySpan<byte> BinarySignature => "AutoCAD Binary DXF\r\n\u001a\0"u8;
 
@@ -16,7 +16,7 @@ internal sealed class DxfSource
     public Dictionary<string, RawField<int>> Header { get; } = new(StringComparer.Ordinal);
     public List<DxfRecord> Graphics { get; } = [];
     public List<DxfRecord> Blocks { get; } = [];
-    public Dictionary<ulong, DxfRecord> SpatialFilters { get; } = [];
+    public Dictionary<ulong, DxfRecord> Objects { get; } = [];
     public Dictionary<ulong, string> BlockRecordNames { get; } = [];
     public Dictionary<ulong, int> HandleCounts { get; } = [];
     public bool Legacy { get; private set; }
@@ -61,6 +61,8 @@ internal sealed class DxfSource
 
             if (cursor.Code == 0)
             {
+                if (controls != 0 && extensionDictionary)
+                    record?.MarkExtensionDictionaryUnavailable();
                 result.Finish(record);
                 string type = cursor.Text();
                 if (section is null)
@@ -121,6 +123,11 @@ internal sealed class DxfSource
 
             if (section == "HEADER")
             {
+                if (IsReferenceGroup(cursor.Code) && cursor.TryHandle(out ulong headerTarget) && headerTarget != 0)
+                {
+                    if (result.headerReferences.Add(headerTarget))
+                        budget.Charge(1, sizeof(ulong));
+                }
                 if (cursor.Code == 9)
                     variable = cursor.Text();
                 else if (variable == "$ACADVER" && cursor.Code == 1)
@@ -153,13 +160,19 @@ internal sealed class DxfSource
 
             if (record is null)
                 continue;
+            if (IsReferenceGroup(cursor.Code) && cursor.TryHandle(out ulong target) && target != 0)
+                record.AddReference(cursor.Code, target, controls != 0, budget);
             if (cursor.Code == 102)
             {
                 string control = cursor.Text();
                 if (control.StartsWith('{'))
                 {
                     if (controls == 0)
+                    {
                         extensionDictionary = control == "{ACAD_XDICTIONARY";
+                        if (extensionDictionary)
+                            record.DeclareExtensionDictionary();
+                    }
                     controls++;
                 }
                 else if (control == "}" && controls > 0)
@@ -170,7 +183,9 @@ internal sealed class DxfSource
                 }
                 continue;
             }
-            if ((controls == 0 || controls == 1 && extensionDictionary && cursor.Code == 360) && cursor.Code < 1000)
+            if (controls == 1 && extensionDictionary && cursor.Code == 360)
+                record.ReadExtensionDictionary(ref cursor);
+            else if (controls == 0 && cursor.Code < 1000)
                 record.Read(ref cursor, budget);
         }
 
@@ -213,13 +228,15 @@ internal sealed class DxfSource
     private void Finish(DxfRecord? record)
     {
         HasOrphanSplineComponent |= record?.RepeatedGeometry?.OrphanSplineComponent == true;
+        if (record is not null)
+            AddEvidence(record);
         if (record?.Handle is not { } handle || handle == 0)
             return;
         HandleCounts[handle] = HandleCounts.GetValueOrDefault(handle) + 1;
         if (record is { Type: "BLOCK_RECORD", Name: not null })
             BlockRecordNames.TryAdd(handle, record.Name);
-        if (record is { Type: "SPATIAL_FILTER" })
-            SpatialFilters.TryAdd(handle, record);
+        if (record.Section == "OBJECTS")
+            Objects.TryAdd(handle, record);
     }
 
     internal ref struct PairCursor
@@ -392,7 +409,9 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
     public DxfRecord? Block { get; } = block;
     public ulong? Handle { get; private set; }
     public ulong? Owner { get; private set; }
-    public ulong? ExtensionDictionary { get; private set; }
+    public RawField<ulong> ExtensionDictionary { get; private set; }
+    public IReadOnlyDictionary<string, ulong>? DictionaryEntries => dictionaryEntries;
+    public bool InvalidDictionary => invalidDictionary || pendingDictionaryEntry is not null;
     public string? Name { get; private set; }
     public string? Layer { get; private set; }
     public string? Layout { get; private set; }
@@ -410,10 +429,40 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
     private HashSet<int>? fields;
     private List<double>? clipMatrixGroups;
     private Dictionary<int, double>? sourceNumbers;
+    private List<(int Code, ulong Target, bool InControl)>? references;
+    private Dictionary<string, ulong>? dictionaryEntries;
+    private string? pendingDictionaryEntry;
+    private bool invalidDictionary;
+    private bool repeatedExtensionDictionary;
+    private bool readExtensionHandle;
+    private bool readHandle;
     public IReadOnlyList<DxfRecord> Children => children is null ? [] : children;
     public IReadOnlyList<double> ClipMatrixGroups => clipMatrixGroups is null ? [] : clipMatrixGroups;
     public void AddChild(DxfRecord child) => (children ??= []).Add(child);
     public bool HasGroup(int code) => fields?.Contains(code) == true;
+    public IReadOnlyList<(int Code, ulong Target, bool InControl)> References => references is null ? [] : references;
+
+    public void AddReference(int code, ulong target, bool inControl, CadReadBudget budget)
+    {
+        budget.Charge(1, 24);
+        (references ??= []).Add((code, target, inControl));
+    }
+
+    public void DeclareExtensionDictionary()
+    {
+        repeatedExtensionDictionary |= ExtensionDictionary.Presence != RawPresence.Missing;
+        ExtensionDictionary = RawField<ulong>.Unavailable;
+    }
+
+    public void MarkExtensionDictionaryUnavailable() => ExtensionDictionary = RawField<ulong>.Unavailable;
+
+    public void ReadExtensionDictionary(ref DxfSource.PairCursor cursor)
+    {
+        ExtensionDictionary = !repeatedExtensionDictionary && !readExtensionHandle &&
+            cursor.TryHandle(out ulong target) && target != 0
+            ? RawField<ulong>.Stored(target) : RawField<ulong>.Unavailable;
+        readExtensionHandle = true;
+    }
 
     // Groups that ACadSharp 3.8.60 drops from some records. See the DXF contract in CAD_IMPORT.md.
     public bool TrySourceNumber(int code, out double value)
@@ -490,18 +539,38 @@ internal sealed class DxfRecord(string type, int position, string section, DxfRe
             return;
         }
         markers?.Group(code);
-        if (code is 5 or 105 or 330 or 360)
+        if (Type is "DICTIONARY" or "ACDBDICTIONARYWDFLT")
+        {
+            if (code == 3)
+            {
+                invalidDictionary |= pendingDictionaryEntry is not null;
+                pendingDictionaryEntry = KeepText(ref cursor, budget);
+            }
+            else if (code is 350 or 360)
+            {
+                budget.Charge(1, 0);
+                if (pendingDictionaryEntry is not { Length: > 0 } key ||
+                    !cursor.TryHandle(out ulong target) || target == 0 ||
+                    !(dictionaryEntries ??= new(StringComparer.OrdinalIgnoreCase)).TryAdd(key, target))
+                    invalidDictionary = true;
+                pendingDictionaryEntry = null;
+            }
+        }
+        if (code is 5 or 105 or 330)
         {
             if (!cursor.TryHandle(out ulong handle))
                 InvalidGroup ??= code;
             else if (code is 5 or 105)
+            {
+                if (readHandle)
+                    InvalidGroup ??= code;
+                readHandle = true;
                 Handle = handle;
-            else if (code == 330)
-                Owner ??= handle;
+            }
             else
-                ExtensionDictionary ??= handle;
+                Owner ??= handle;
         }
-        else if (code == 2 && Type is "BLOCK" or "BLOCK_RECORD" or "INSERT" or "DIMENSION")
+        else if (code == 2 && Type is "BLOCK" or "BLOCK_RECORD" or "INSERT" or "DIMENSION" or "TABLE" or "STYLE")
             Name = KeepText(ref cursor, budget);
         else if (code == 8)
             Layer = KeepText(ref cursor, budget);

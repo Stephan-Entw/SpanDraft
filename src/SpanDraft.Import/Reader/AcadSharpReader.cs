@@ -46,6 +46,7 @@ internal sealed class AcadSharpReader : ICadReader
             var budget = new CadReadBudget();
             var dxf = expectedFormat == CadFormat.Dxf
                 ? DxfSource.Inspect(snapshot, binaryDxf, budget, cancellationToken) : null;
+            var dwg = expectedFormat == CadFormat.Dwg ? new DwgSource(budget, cancellationToken) : null;
 
             step = CadReadStep.Reader;
             cancellationToken.ThrowIfCancellationRequested();
@@ -54,6 +55,7 @@ internal sealed class AcadSharpReader : ICadReader
             if (expectedFormat == CadFormat.Dxf)
             {
                 diagnostics.HasOrphanSplineComponent = dxf?.HasOrphanSplineComponent == true;
+                diagnostics.ProvedPresentationTypes = dxf!.ProvePresentationLoss(cancellationToken);
                 using var reader = new DxfReader(stream, diagnostics.ReaderNotice);
                 reader.Configuration = new() { KeepUnknownEntities = true, KeepUnknownNonGraphicalObjects = true };
                 document = reader.Read();
@@ -62,6 +64,7 @@ internal sealed class AcadSharpReader : ICadReader
             {
                 using var reader = new DwgReader(stream, diagnostics.ReaderNotice);
                 reader.Configuration = new() { KeepUnknownEntities = true, KeepUnknownNonGraphicalObjects = true, ReadSummaryInfo = false };
+                reader.OnProgress += dwg!.Observe;
                 document = reader.Read();
             }
 
@@ -69,7 +72,7 @@ internal sealed class AcadSharpReader : ICadReader
             cancellationToken.ThrowIfCancellationRequested();
             step = CadReadStep.Extraction;
             var encoding = expectedFormat == CadFormat.Dwg ? CadEncoding.Dwg : binaryDxf ? CadEncoding.DxfBinary : CadEncoding.DxfAscii;
-            var raw = new CadExtraction(document, encoding, dwgVersion, dxf, budget, diagnostics, cancellationToken).Extract();
+            var raw = new CadExtraction(document, encoding, dwgVersion, dxf, dwg, budget, diagnostics, cancellationToken).Extract();
             cancellationToken.ThrowIfCancellationRequested();
             return new(raw is null ? CadReadStatus.Failed : diagnostics.Incomplete ? CadReadStatus.Partial : CadReadStatus.Complete,
                 raw, diagnostics.Snapshot());
@@ -205,17 +208,52 @@ internal sealed class CadReadLog
 
         bool loss = notice.NotificationType is NotificationType.Error or NotificationType.Warning
             or NotificationType.NotSupported or NotificationType.NotImplemented;
+        bool presentation = loss && notice.Exception is null && IsProvedPresentationNotice(notice);
         Add(new(CadDiagnosticCode.ReaderNotice,
             notice.NotificationType == NotificationType.Error ? CadDiagnosticSeverity.Error
                 : loss ? CadDiagnosticSeverity.Warning : CadDiagnosticSeverity.Information,
-            CadReadStep.Reader, loss ? CadImpact.ContourCompletenessUncertain : CadImpact.None, default,
+            CadReadStep.Reader, presentation ? CadImpact.OptionalInformation :
+                loss ? CadImpact.ContourCompletenessUncertain : CadImpact.None, default,
             $"CAD reader notification ({notice.NotificationType}).", ReaderMessage: notice.Message,
-            ReaderException: notice.Exception?.Message), loss);
+            ReaderException: notice.Exception?.Message), loss && !presentation);
     }
 
     public void ThrowUnexpected() => unexpected?.Throw();
 
     public bool HasOrphanSplineComponent { get; set; }
+    internal HashSet<string>? ProvedPresentationTypes { get; set; }
+
+    private bool IsProvedPresentationNotice(NotificationEventArgs notice)
+    {
+        // The text chooses a pinned reader event family. Every possible source subject of that
+        // family must independently pass the source dependency proof before changing its impact.
+        if (ProvedPresentationTypes is not { Count: > 0 } proved)
+            return false;
+        string? type = notice.NotificationType switch
+        {
+            NotificationType.NotImplemented => notice.Message switch
+            {
+                "NonGraphicalObject not supported read as an UnknownNonGraphicalObject: ACDBDETAILVIEWSTYLE" => "ACDBDETAILVIEWSTYLE",
+                "NonGraphicalObject not supported read as an UnknownNonGraphicalObject: ACDBSECTIONVIEWSTYLE" => "ACDBSECTIONVIEWSTYLE",
+                "NonGraphicalObject not supported read as an UnknownNonGraphicalObject: CELLSTYLEMAP" => "CELLSTYLEMAP",
+                _ => null,
+            },
+            NotificationType.Warning => notice.Message switch
+            {
+                "[ACDBDETAILVIEWSTYLE] Unidentified subclass AcDbModelDocViewStyle" or
+                "[ACDBDETAILVIEWSTYLE] Unidentified subclass AcDbDetailViewStyle" => "ACDBDETAILVIEWSTYLE",
+                "[ACDBSECTIONVIEWSTYLE] Unidentified subclass AcDbModelDocViewStyle" or
+                "[ACDBSECTIONVIEWSTYLE] Unidentified subclass AcDbSectionViewStyle" => "ACDBSECTIONVIEWSTYLE",
+                "[CELLSTYLEMAP] Unidentified subclass AcDbCellStyleMap" => "CELLSTYLEMAP",
+                _ when notice.Message.StartsWith("Entry without a name found in STYLE at line ", StringComparison.Ordinal) &&
+                    int.TryParse(notice.Message.AsSpan("Entry without a name found in STYLE at line ".Length),
+                        System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _) => "STYLE",
+                _ => null,
+            },
+            _ => null,
+        };
+        return type is not null && proved.Contains(type);
+    }
 
     private bool IsReaderDataFailure(Exception exception)
     {

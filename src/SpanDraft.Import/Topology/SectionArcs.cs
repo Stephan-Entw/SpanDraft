@@ -28,6 +28,9 @@ internal sealed partial class SectionImportRun
         }
 
         var conic = (PlacedConic)curve;
+        if (quarterOutput.TryGetValue(conic.Id, out var quarter))
+            return new(joints[new(conic.Id, ImportEndpoint.Start)].Id,
+                joints[new(conic.Id, ImportEndpoint.End)].Id, quarter, conic.Id, null);
         var shape = conic.Shape;
         var (center, centerError) = Project(shape.Center);
         var u = frame.BasisComponents(shape.U) with { Z = 0 };
@@ -124,6 +127,8 @@ internal sealed partial class SectionImportRun
         if (!result.IsFinite || Sign(original - startDelta) != 1 || Sign(original + endDelta) != 1 ||
             Sign(result) != 1 || Sign(Trigonometry.FullTurn - result) != 1 || oldSide == 0 || oldSide != newSide)
             throw new Refusal(CadSectionImportIssue.ArcSweepChanged, conic.Id);
+        var radius = Conics.CircleRadius(shape.U, shape.V)!.Value;
+        CheckRepairBound(Bounded.Multiply(Up(radius), Math.Max(Up(startDelta), Up(endDelta))), conic.Id);
         return result;
 
         Bounded Shift(BoundedVector from, PlacedPoint to)

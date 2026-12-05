@@ -41,6 +41,12 @@ internal sealed partial class CandidateRun
                 elements.Add(new(id, CadCandidateSelection.Excluded, CadCropRelation.NotApplied));
                 continue;
             }
+            if (element.Role is CadSourceRole.Unavailable or CadSourceRole.Unsupported)
+            {
+                elements.Add(new(id, CadCandidateSelection.Unresolved,
+                    crop is null ? CadCropRelation.NotApplied : CadCropRelation.Unknown));
+                continue;
+            }
 
             byEntity.TryGetValue(id, out var members);
             bool verified = members is not null && !incomplete.Contains(id) &&
@@ -146,6 +152,9 @@ internal sealed partial class CandidateRun
         internal static Box Enclose(BoundedVector p) => new(Interval.Enclose(p.X), Interval.Enclose(p.Y), Interval.Enclose(p.Z));
         internal Box Union(Box b) => new(X.Union(b.X), Y.Union(b.Y), Z.Union(b.Z));
         internal bool IsFinite => X.IsFinite && Y.IsFinite && Z.IsFinite;
+        // Elevation alone cannot exclude a possible hole. A conflicting plane in the footprint remains evidence.
+        internal bool FootprintSeparate(Box other) => X.Max < other.X.Min || other.X.Max < X.Min ||
+            Y.Max < other.Y.Min || other.Y.Max < Y.Min;
         internal bool Outside(CadCropRectangle crop) => Z.Min > 0 || Z.Max < 0 ||
             X.Min > crop.Maximum.X || X.Max < crop.Minimum.X || Y.Min > crop.Maximum.Y || Y.Max < crop.Minimum.Y;
         internal bool WithinFootprint(CadCropRectangle crop) => X.Min >= crop.Minimum.X && X.Max <= crop.Maximum.X &&

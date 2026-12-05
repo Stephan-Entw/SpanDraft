@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using SpanDraft.Import.Curves;
 using SpanDraft.Import.Placement;
 using SpanDraft.Import.Topology;
 
@@ -11,6 +12,7 @@ public sealed class CadImportSession
         (Document, Placement, Parameters) = (document, placement, parameters);
 
     public RawCadDocument Document { get; }
+    public Guid Revision { get; } = Guid.NewGuid();
     public CadImportParameters? Parameters { get; }
     internal CadPlacementResult Placement { get; }
 
@@ -61,7 +63,10 @@ public sealed record CadSourceElement(PlacedEntity Entity, CadSourceRole Role);
 
 /// <summary>The placed source curve, before projection or subdivision. A closed source has no endpoint IDs.</summary>
 public sealed record CadSourceCurve(ImportEntityId Id, PlacedEntity Entity, bool IsClosed,
-    PlacedPoint? Start, PlacedPoint? End, bool UsableForTopology);
+    PlacedPoint? Start, PlacedPoint? End, bool UsableForTopology)
+{
+    internal (SplineDefinition Definition, BoundedVector Start, BoundedVector End)? PreparedSpline { get; init; }
+}
 
 public sealed record CadSourceNode(PlacedPoint Point, ImmutableArray<ImportEndpointId> Endpoints);
 /// <summary>Deterministic connectivity membership. Members are not in directed contour order.</summary>

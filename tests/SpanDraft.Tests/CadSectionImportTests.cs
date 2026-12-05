@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Geometry;
-using SpanDraft.Core.Units;
 using SpanDraft.Import;
 using SpanDraft.Import.Topology;
 using Xunit;
@@ -142,11 +141,14 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
         var placed = Assert.IsType<PlacedConic>(Assert.Single(Session(doc).Placement.Curves));
         var target = new PlacedPoint(0, wrongBranch ? 1 : -1, 0);
         var connector = AddLine(doc, placed.End!.Value, target);
+        var session = Session(doc);
         var decisions = Decisions(doc) with
         {
             Merges = [new(new(new(arc), ImportEndpoint.Start), new(new(connector), ImportEndpoint.End))],
+            RepairLimitMeters = 3,
+            Revision = session.Revision,
         };
-        var result = CadSectionImport.Derive(Session(doc), decisions, Token);
+        var result = CadSectionImport.Derive(session, decisions, Token);
         Assert.Single(result.Candidate!.Merges);
         if (wrongBranch)
         {
@@ -179,7 +181,17 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
             var d = doc.Add(doc.Model, Line(0, 2, 0, .1));
             choices = choices with { Merges = [new(new(new(d), ImportEndpoint.End), start)] };
         }
-        var snapshot = Verified(CadSectionImport.Derive(Session(doc), choices, Token));
+        var session = Session(doc);
+        var stale = CadSectionImport.Derive(session, choices, Token);
+        Assert.Contains(stale.Findings, f => f.Issue == CadSectionImportIssue.StaleDecisionRevision);
+        choices = choices with { Revision = session.Revision };
+        var unconfirmed = CadSectionImport.Derive(session, choices, Token);
+        Assert.Contains(unconfirmed.Findings, f => f.Issue == CadSectionImportIssue.RepairLimitRequired);
+        var tooSmall = CadSectionImport.Derive(session, choices with { RepairLimitMeters = .01 }, Token);
+        Assert.Contains(tooSmall.Findings, f => f.Issue == CadSectionImportIssue.RepairLimitExceeded);
+        choices = choices with { RepairLimitMeters = gap ? 2 : .1 };
+        var snapshot = Verified(CadSectionImport.Derive(session, choices, Token));
+        Near(gap ? 2 : .1, snapshot.Summary.RepairBoundMeters);
         Assert.Equal(gap ? 1 : 0, snapshot.Summary.GapCloseCount);
         Assert.Equal(gap ? 0 : 1, snapshot.Summary.MergeCount);
         Near(6, Handoff(snapshot).Area.SquareMeters);
@@ -200,6 +212,44 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
         var snapshot = Verified(CadSectionImport.Derive(session, decisions, Token));
         Assert.All(snapshot.Outer.Segments, s => Assert.NotEqual(fit, s.Source?.Entity));
         Near(6, Handoff(snapshot).Area.SquareMeters);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConfirmedQuarterPreservesARealTangentAndRejectsAnAdditionalCircleRoot(bool intrudes)
+    {
+        var doc = new CadPlacementDocument();
+        var arc = doc.Add(doc.Model, new RawArc(default, 1, new(0.000001), new(Math.PI / 2 + 0.000001), Up, 0));
+        var first = doc.Add(doc.Model, Line(0, 1, -1, 1));
+        doc.Add(doc.Model, Line(-1, 1, -1, -1));
+        double x = intrudes ? 0.99999 : 1;
+        double y = intrudes ? 0.5 : -1;
+        doc.Add(doc.Model, Line(-1, -1, x, y));
+        var last = doc.Add(doc.Model, Line(x, y, 1.00001, 0));
+        var session = Session(doc);
+        var decisions = Decisions(doc) with
+        {
+            Revision = session.Revision,
+            RepairLimitMeters = .001,
+            QuarterArcRepairs = [new(new(arc), 0, new(new(last), ImportEndpoint.End),
+                new(new(first), ImportEndpoint.Start))],
+        };
+        var result = CadSectionImport.Derive(session, decisions, Token);
+        if (intrudes)
+        {
+            Assert.Equal(CadSectionImportStatus.Blocked, result.Status);
+            Assert.Null(result.Snapshot);
+            Assert.Contains(result.Findings, f => f.Issue == CadSectionImportIssue.InvalidBoundary && f.Subject == new ImportEntityId(arc));
+        }
+        else
+        {
+            var snapshot = Verified(result);
+            Assert.Equal(1, snapshot.Summary.QuarterArcRepairCount);
+            Assert.Equal(0, snapshot.Summary.ApproximationSegmentCount);
+            Assert.InRange(snapshot.Summary.RepairBoundMeters, 1e-5, .001);
+            Near(3 + Math.PI / 4, Handoff(snapshot).Area.SquareMeters);
+        }
     }
 
     [Fact]
@@ -293,6 +343,98 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
         var result = CadSectionImport.Derive(Session(doc), Decisions(doc), Token);
         Assert.Null(result.Snapshot);
         Assert.Contains(result.Findings, f => f.Issue == CadSectionImportIssue.InvalidBoundary);
+    }
+
+    [Theory]
+    [InlineData(-.02, false)]
+    [InlineData(0, false)]
+    [InlineData(.02, true)]
+    public void ContinuousEllipseMustClearTheSelectedOuterBoundary(double clearance, bool accepted)
+    {
+        var doc = new CadPlacementDocument();
+        doc.Add(doc.Model, Line(-18, 13 + clearance, 30, -5 + clearance));
+        doc.Add(doc.Model, Line(30, -5 + clearance, 24, -21));
+        doc.Add(doc.Model, Line(24, -21, -24, -3));
+        doc.Add(doc.Model, Line(-24, -3, -18, 13 + clearance));
+        // The unshifted upper line has outward normal (3, 8). Its exact contact is (6, 4).
+        doc.Add(doc.Model, new RawEllipse(default, new(10, 0, 0), .5, 0, Math.Tau, Up, default));
+        var result = CadSectionImport.Derive(Session(doc, .01), Decisions(doc), Token);
+        if (!accepted)
+        {
+            Assert.Equal(CadSectionImportStatus.Blocked, result.Status);
+            Assert.Contains(result.Findings, f => f.Issue == CadSectionImportIssue.BoundaryRelationshipUnproved);
+            Assert.Null(result.Snapshot);
+        }
+        else
+        {
+            var snapshot = Verified(result);
+            Assert.Single(snapshot.Holes);
+            Handoff(snapshot);
+        }
+    }
+
+    [Fact]
+    public void SelectedRectangleIgnoresASeparateElevatedRingButRetainsAPossibleHoleOnAnotherPlane()
+    {
+        var doc = new CadPlacementDocument();
+        var outer = Rectangle(doc, 0, 0, 5, 5);
+        var remote = doc.Add(doc.Model, new RawCircle(new(20, 20, 3), 1, Up, 0));
+        var choices = Decisions(doc) with { OuterBoundarySource = new(outer) };
+        var accepted = Verified(CadSectionImport.Derive(Session(doc), choices, Token));
+        Assert.All(accepted.Outer.Segments, edge => Assert.NotEqual(remote, edge.Source?.Entity));
+        Assert.Empty(accepted.Holes);
+        Near(25, Handoff(accepted).Area.SquareMeters);
+
+        doc.Add(doc.Model, new RawCircle(new(2, 2, 3), 1, Up, 0));
+        var refused = CadSectionImport.Derive(Session(doc), choices, Token);
+        Assert.Null(refused.Snapshot);
+        Assert.Contains(refused.Candidate!.Findings, f => f.Issue == CadCandidateIssue.PlaneRefused);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CubicLoopAndSecondIntersectionWithItsClosingLineRefuse(bool internalLoop)
+    {
+        var doc = new CadPlacementDocument();
+        if (internalLoop)
+        {
+            // The curve takes exactly the same point at parameters 1/4 and 3/4.
+            doc.Add(doc.Model, CadSplineEvaluationTests.Raw(3,
+                [new(24, -9, 0), new(-8, 13, 0), new(-8, -13, 0), new(24, 9, 0)], [0, 0, 0, 0, 1, 1, 1, 1]));
+            doc.Add(doc.Model, Line(24, 9, 24, -9));
+        }
+        else
+        {
+            // The interior parameter 1/2 is on the adjacent closure segment.
+            doc.Add(doc.Model, CadSplineEvaluationTests.Raw(3,
+                [new(0, 0, 0), new(1, 3, 0), new(2, -3, 0), new(3, 0, 0)], [0, 0, 0, 0, 1, 1, 1, 1]));
+            doc.Add(doc.Model, Line(3, 0, 5, -2));
+            doc.Add(doc.Model, Line(5, -2, 4, 0));
+            doc.Add(doc.Model, Line(4, 0, 0, 0));
+        }
+        var result = CadSectionImport.Derive(Session(doc, .01), Decisions(doc), Token);
+        Assert.Equal(CadSectionImportStatus.Blocked, result.Status);
+        Assert.Null(result.Snapshot);
+        Assert.Contains(result.Findings, f => f.Issue is CadSectionImportIssue.InvalidBoundary or CadSectionImportIssue.CurveDerivationRefused);
+    }
+
+    [Fact]
+    public void ThinEllipticalWallRefinesOnlyConflictingHullsAndKeepsItsHole()
+    {
+        var doc = new CadPlacementDocument();
+        doc.Add(doc.Model, new RawEllipse(default, new(10, 0, 0), .5, 0, Math.Tau, Up, default));
+        doc.Add(doc.Model, new RawEllipse(default, new(9.999, 0, 0), 4.999 / 9.999, 0, Math.Tau, Up, default));
+        var session = Session(doc, .00001);
+        var decisions = Decisions(doc, .001);
+        var snapshot = Verified(CadSectionImport.Derive(session, decisions, Token));
+        Assert.Single(snapshot.Holes);
+        Assert.InRange(snapshot.Summary.TopologyRefinementBoundMeters, double.Epsilon, snapshot.Summary.ContourToleranceMeters);
+        Assert.True(snapshot.Summary.TotalBoundMeters <= snapshot.Summary.ContourToleranceMeters);
+        var section = Handoff(snapshot);
+        const double area = Math.PI * (10 * 5 - 9.999 * 4.999);
+        Assert.True(section.Area.SquareMillimeters > 0);
+        Assert.InRange(section.Area.SquareMillimeters, area * .95, area * 1.05);
     }
 
     [Theory]
@@ -434,17 +576,7 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
     }
 
     private static ContourSectionDefinition Handoff(CadSectionSnapshot snapshot) =>
-        new(new SectionGeometry(ConvertRing(snapshot, snapshot.Outer), snapshot.Holes.Select(hole => ConvertRing(snapshot, hole))),
-            Length.FromMeters(snapshot.Summary.ContourToleranceMeters));
-
-    private static SectionContour ConvertRing(CadSectionSnapshot snapshot, CadMeterRing ring) =>
-        new(ring.Segments.Select(segment => segment.Arc is { } arc
-            ? (SectionSegment)new SectionArc(Point(arc.Center), Point(snapshot.Points[segment.Start.Value]),
-                Point(snapshot.Points[segment.End.Value]),
-                arc.Counterclockwise ? ArcDirection.Counterclockwise : ArcDirection.Clockwise, Length.FromMeters(arc.Radius))
-            : new SectionLine(Point(snapshot.Points[segment.Start.Value]), Point(snapshot.Points[segment.End.Value]))));
-
-    private static SectionPoint Point(CadMeterPoint p) => SectionPoint.FromMeters(p.X, p.Y);
+        SpanDraft.Engineering.CadSectionMeasurement.ValidateAndMeasure(snapshot);
 
     private static void Near(double expected, double actual) => Assert.InRange(actual, expected - 2e-11, expected + 2e-11);
 

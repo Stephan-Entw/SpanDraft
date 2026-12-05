@@ -446,7 +446,7 @@ public sealed class CadImportSourceTests
 
             switch (code)
             {
-                case 0 or 1 or 2 or 3 or 5 or 8 or 9 or 100 or 330 or 999:
+                case 0 or 1 or 2 or 3 or 4 or 5 or 6 or 8 or 9 or 100 or 102 or 330 or 340 or 350 or 360 or 999:
                     writer.Write(Encoding.ASCII.GetBytes(value));
                     writer.Write((byte)0);
                     break;
@@ -454,7 +454,7 @@ public sealed class CadImportSourceTests
                     or 45 or 50 or 51 or 210 or 220 or 230:
                     writer.Write(double.Parse(value, CultureInfo.InvariantCulture));
                     break;
-                case 66 or 70 or 71 or 72 or 73 or 74:
+                case 62 or 66 or 70 or 71 or 72 or 73 or 74 or 280 or 281:
                     writer.Write(short.Parse(value, CultureInfo.InvariantCulture));
                     break;
                 case 90:

@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using SpanDraft.Core.Sections;
-using SpanDraft.Core.Sections.Geometry;
-using SpanDraft.Core.Units;
+using SpanDraft.Engineering;
 using SpanDraft.Import;
 using SpanDraft.Import.Placement;
 
@@ -14,8 +14,11 @@ if (args is ["--reader-evidence", _, _])
     return;
 }
 bool isolate = args.Length == 3 && args[2] == "--isolate";
-if (args.Length != 2 && !isolate)
-    throw new ArgumentException("Expected input directory, scratch output directory and optional --isolate.");
+double tolerance = 0.00001;
+if (args.Length == 4 && args[2] == "--tolerance-meters")
+    tolerance = double.Parse(args[3], NumberStyles.Float, CultureInfo.InvariantCulture);
+else if (args.Length != 2 && !isolate)
+    throw new ArgumentException("Expected input directory, scratch output directory and optional --tolerance-meters VALUE or --isolate.");
 
 var json = new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } };
 Directory.CreateDirectory(args[1]);
@@ -39,7 +42,7 @@ foreach (var path in Directory.EnumerateFiles(args[0]).Order(StringComparer.Ordi
     var doc = read.Document;
     if (doc is not null)
     {
-        var session = CadImportSession.Create(doc, new CadImportParameters(0.00001));
+        var session = CadImportSession.Create(doc, new CadImportParameters(tolerance));
         if (!isolate || !ArchitectureControls.Run(name, doc, RunOn))
             Baseline();
 
@@ -68,31 +71,35 @@ foreach (var path in Directory.EnumerateFiles(args[0]).Order(StringComparer.Ordi
 
         CadSectionImportResult RunOn(CadImportSession active, string label, CadImportDecisions decisions)
         {
-            var result = CadSectionImport.Derive(active, decisions);
+            decisions = decisions with { Revision = active.Revision };
+            long start = Stopwatch.GetTimestamp();
+            var measured = CadSectionMeasurement.Import(active, decisions);
+            var result = measured.Geometry;
+            double totalMilliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             var candidate = result.Candidate;
             var source = candidate?.Source;
-            var snapshot = result.Snapshot;
-            object? core = null;
+            var snapshot = measured.Section is not null ? result.Snapshot : null;
+            object? core = measured.Section is { } section ? new { section.GeometryProperties, section.Axes } :
+                measured.CoreRefusal is { } refusal ? new { Error = refusal } : null;
             bool? repeated = null;
             if (snapshot != null)
             {
                 var again = CadSectionImport.Derive(active, decisions);
                 repeated = JsonSerializer.Serialize(snapshot, json) == JsonSerializer.Serialize(again.Snapshot, json);
-                try { core = Measure(snapshot); }
-                catch (ArgumentException e) { core = new { Error = e.Message }; }
-                catch (InvalidOperationException e) { core = new { Error = e.Message }; }
             }
 
             attempts.Add(new
             {
                 Label = label, decisions.DrawingSpace, decisions.Scale, decisions.OuterBoundarySource,
-                decisions.Crop, decisions.Merges, decisions.GapCloses,
+                decisions.Crop, decisions.Merges, decisions.GapCloses, decisions.QuarterArcRepairs,
                 Classification = decisions.Classification.Select(c => new { c.Key, c.Value }),
-                result.Status, result.Findings, result.CurveDiagnostics, result.Regions, Snapshot = snapshot, Core = core, Repeated = repeated,
+                measured.Status, result.Findings, result.CurveDiagnostics, result.Regions, Snapshot = snapshot, Core = core, Repeated = repeated,
+                TotalMilliseconds = totalMilliseconds, result.EstimatedChargedBytes,
                 Candidate = candidate == null ? null : new
                 {
                     candidate.Status, candidate.Findings, candidate.Elements, candidate.ScaleCandidates,
-                    candidate.Normalizations, candidate.Merges, candidate.GapEdges, candidate.Nodes, candidate.Chains, candidate.Plane,
+                    candidate.Normalizations, candidate.Merges, candidate.GapEdges, AppliedQuarters = candidate.QuarterArcRepairs,
+                    candidate.Nodes, candidate.Chains, candidate.Plane,
                     Source = source == null ? null : new
                     {
                         source.Status, source.Space, source.PlausibleSpaces, source.Findings, source.Components,
@@ -176,7 +183,31 @@ static void Investigate(string name, CadImportDecisions choices, CadSectionImpor
         var result = run(label + ": selected entities", selected);
         if (result.Candidate is not null)
             Repair(label + ": explicit close-pair joins", selected, result, 1e-8);
+        if (label == "C section")
+        {
+            const ImportEndpoint start = ImportEndpoint.Start, end = ImportEndpoint.End;
+            run("C section: confirmed quarter repairs", selected with
+            {
+                // This per-file decision list addresses the reference edits in repair-proof.py.
+                RepairLimitMeters = 0.0000001,
+                QuarterArcRepairs = [
+                    Quarter(0x16F, 3, 0x173, end,   0x17A, start),
+                    Quarter(0x170, 2, 0x179, end,   0x173, start),
+                    Quarter(0x171, 0, 0x17E, end,   0x174, start),
+                    Quarter(0x172, 1, 0x174, end,   0x179, start),
+                    Quarter(0x17F, 3, 0x178, start, 0x175, end),
+                    Quarter(0x180, 0, 0x17C, start, 0x176, end),
+                    Quarter(0x181, 1, 0x176, start, 0x177, end),
+                    Quarter(0x182, 2, 0x177, start, 0x178, end),
+                ],
+            });
+        }
     }
+
+    CadQuarterArcRepair Quarter(ulong arc, int quadrant, ulong first, ImportEndpoint firstEnd,
+        ulong last, ImportEndpoint lastEnd) => new(Direct(arc), quadrant, new(Direct(first), firstEnd), new(Direct(last), lastEnd));
+
+    ImportEntityId Direct(ulong handle) => instances.Keys.Single(id => id.Path.IsEmpty && Handle(id) == handle);
 
     if (name.StartsWith("Zwei Viereckprofil", StringComparison.Ordinal))
     {
@@ -264,7 +295,11 @@ static void Investigate(string name, CadImportDecisions choices, CadSectionImpor
             else
                 gaps.Add(new(a, b));
         }
-        run(label, selected with { Merges = merges.ToImmutable(), GapCloses = gaps.ToImmutable() });
+        run(label, selected with
+        {
+            Merges = merges.ToImmutable(), GapCloses = gaps.ToImmutable(),
+            RepairLimitMeters = search * selected.Scale!.Value.MetersPerDrawingUnit,
+        });
 
         string Kind(ImportEndpointId p) => instances[new(p.Segment.Entity, p.Segment.Path)].Entity.Source.Origin.SourceType;
         int Partner(int i)
@@ -289,17 +324,3 @@ static void Investigate(string name, CadImportDecisions choices, CadSectionImpor
 }
 
 // Same neutral snapshot handoff as CadSectionImportTests. Core owns contour validation and all mechanics.
-static object Measure(CadSectionSnapshot snapshot)
-{
-    var section = new ContourSectionDefinition(
-        new SectionGeometry(Ring(snapshot.Outer), snapshot.Holes.Select(Ring)),
-        Length.FromMeters(snapshot.Summary.ContourToleranceMeters));
-    return new { section.GeometryProperties, section.Axes };
-
-    SectionContour Ring(CadMeterRing ring) => new(ring.Segments.Select(segment => segment.Arc is { } arc
-        ? (SectionSegment)new SectionArc(Point(arc.Center), Point(snapshot.Points[segment.Start.Value]),
-            Point(snapshot.Points[segment.End.Value]), arc.Counterclockwise ? ArcDirection.Counterclockwise : ArcDirection.Clockwise,
-            Length.FromMeters(arc.Radius))
-        : new SectionLine(Point(snapshot.Points[segment.Start.Value]), Point(snapshot.Points[segment.End.Value]))));
-    static SectionPoint Point(CadMeterPoint p) => SectionPoint.FromMeters(p.X, p.Y);
-}

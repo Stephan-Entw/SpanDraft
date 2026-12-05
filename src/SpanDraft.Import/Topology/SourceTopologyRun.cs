@@ -3,7 +3,7 @@ using SpanDraft.Import.Curves;
 
 namespace SpanDraft.Import.Topology;
 
-internal sealed partial class SourceTopologyRun(long remaining, CancellationToken token, Action? checkpoint)
+internal sealed partial class SourceTopologyRun(long remaining, CancellationToken token, Action? checkpoint, bool previewGraph)
 {
     // 64-bit estimates include spare collection capacity and the immutable copies at publication.
     private const int RawIndexCost = 96; // indexed RawEntity reference and dictionary capacity
@@ -24,17 +24,20 @@ internal sealed partial class SourceTopologyRun(long remaining, CancellationToke
     private readonly Dictionary<RawBlockId, HashSet<RawBlockId>> blockSpaces = [];
     private readonly HashSet<RawBlockId> plausible = [];
     private readonly HashSet<ImportEntityId> relevantClips = [];
+    private readonly HashSet<RawEntityId> excludedSolids = [];
+    private readonly HashSet<RawEntityId> remainingSolids = [];
+    private readonly HashSet<RawEntityId> admissionSources = [];
     private readonly Dictionary<RawEntityId, RawEntity> raw = [];
 
     private sealed record Entry(PlacedEntity Entity, CadSourceRole Role, CadSourceCurve? Spline,
         CadCurveDiagnostic? Refusal, bool HasEffects);
 
     internal static CadSourceTopologyResult Analyze(CadImportSession session, CadImportDecisions decisions,
-        long budget, CancellationToken token, Action? checkpoint = null)
+        long budget, CancellationToken token, Action? checkpoint = null, bool previewGraph = true)
     {
         ArgumentNullException.ThrowIfNull(decisions);
         ArgumentNullException.ThrowIfNull(decisions.Classification);
-        var run = new SourceTopologyRun(budget, token, checkpoint);
+        var run = new SourceTopologyRun(budget, token, checkpoint, previewGraph);
         try
         {
             run.Checkpoint();
@@ -111,6 +114,23 @@ internal sealed partial class SourceTopologyRun(long remaining, CancellationToke
             var entry = Classify(entity, inspect);
             bool potential = entry.Role is not (CadSourceRole.Auxiliary or CadSourceRole.Container);
             bool clipped = potential && !entity.Clips.IsEmpty;
+
+            if (overridden)
+            {
+                bool identifiedFitOnlyExclusion = decision == CadClassificationDecision.Exclude &&
+                    entry.Refusal?.Issue == CadCurveIssue.FitOnlyUnqualified;
+                bool identifiedSolidExclusion = decision == CadClassificationDecision.Exclude &&
+                    entry.Role == CadSourceRole.Unsupported && entity.Source.Geometry is RawUnsupported { IdentifiedSolid: true };
+                if ((!identifiedFitOnlyExclusion && !identifiedSolidExclusion && entry.Role != CadSourceRole.ContourCandidate) ||
+                    entry.HasEffects ||
+                    entity.State == PlacedEntityState.Partial || clipped ||
+                    decision is not (CadClassificationDecision.Include or CadClassificationDecision.Exclude))
+                    Report(new(CadSourceIssue.InvalidClassification, entity.Space, entity.Id));
+                else
+                    entry = entry with { Role = decision == CadClassificationDecision.Include
+                        ? CadSourceRole.Included : CadSourceRole.Excluded, Refusal = null };
+            }
+
             if (clipped)
             {
                 foreach (var clip in entity.Clips)
@@ -120,20 +140,6 @@ internal sealed partial class SourceTopologyRun(long remaining, CancellationToke
                         Charge(ScopeCost);
                 }
             }
-
-            if (overridden)
-            {
-                bool identifiedFitOnlyExclusion = decision == CadClassificationDecision.Exclude &&
-                    entry.Refusal?.Issue == CadCurveIssue.FitOnlyUnqualified;
-                if ((!identifiedFitOnlyExclusion && entry.Role != CadSourceRole.ContourCandidate) || entry.HasEffects ||
-                    entity.State == PlacedEntityState.Partial || clipped ||
-                    decision is not (CadClassificationDecision.Include or CadClassificationDecision.Exclude))
-                    Report(new(CadSourceIssue.InvalidClassification, entity.Space, entity.Id));
-                else
-                    entry = entry with { Role = decision == CadClassificationDecision.Include
-                        ? CadSourceRole.Included : CadSourceRole.Excluded, Refusal = null };
-            }
-
             inventory.Add(entity.Id, entry);
             if (potential && entry.Role != CadSourceRole.Excluded)
                 plausible.Add(entity.Space);
@@ -177,9 +183,26 @@ internal sealed partial class SourceTopologyRun(long remaining, CancellationToke
                 Report(new(CadSourceIssue.NoRelevantGeometry));
         }
 
-        RawFindings(document, placement, selected);
         if (selected is null)
+        {
+            RawFindings(document, placement, selected);
             return Result(null, choices);
+        }
+        foreach (var entity in placement.Entities)
+        {
+            Checkpoint();
+            if (entity.Space != selected)
+                continue;
+            if (inventory[entity.Id].Role is CadSourceRole.Unavailable or CadSourceRole.Unsupported &&
+                admissionSources.Add(entity.Source.Id))
+                Charge(ScopeCost);
+            if (entity.Source.Geometry is not RawUnsupported { IdentifiedSolid: true })
+                continue;
+            var set = inventory[entity.Id].Role == CadSourceRole.Excluded ? excludedSolids : remainingSolids;
+            if (set.Add(entity.Source.Id))
+                Charge(ScopeCost);
+        }
+        RawFindings(document, placement, selected);
         PlacementFindings(placement, selected.Value);
         if (!plausible.Contains(selected.Value))
             Report(new(CadSourceIssue.NoRelevantGeometry, selected));
@@ -196,9 +219,13 @@ internal sealed partial class SourceTopologyRun(long remaining, CancellationToke
             if (entry.Refusal is { } refusal)
                 Report(new(refusal.Issue == CadCurveIssue.FitOnlyUnqualified ? CadSourceIssue.FitOnlyUnqualified :
                     CadSourceIssue.SplineRefused, entity.Space, entity.Id, CurveDiagnostic: refusal));
+            else if (entity.Source.Geometry is RawInsert { Clip.Presence: RawPresence.Unavailable })
+                Report(new(CadSourceIssue.UnresolvedClip, entity.Space, entity.Id,
+                    RawDiagnostic: localizedLoss.GetValueOrDefault(entity.Source.Id)));
             else if (entry.Role is CadSourceRole.Unavailable or CadSourceRole.Unsupported)
                 Report(new(entry.Role == CadSourceRole.Unavailable ? CadSourceIssue.SourceUnavailable :
-                    CadSourceIssue.UnsupportedRelevance, entity.Space, entity.Id));
+                    CadSourceIssue.UnsupportedRelevance, entity.Space, entity.Id,
+                    RawDiagnostic: localizedLoss.GetValueOrDefault(entity.Source.Id)));
         }
 
         // Stage 4 preserves source order for analytic curves. Merge in deferred splines at their entity positions.
@@ -235,8 +262,27 @@ internal sealed partial class SourceTopologyRun(long remaining, CancellationToke
                 index < series.Length && series[index].Entity.Id == entity.Id ? series[index] : null;
         }
 
-        var (nodes, components) = Graph(selected.Value);
-        return Result(selected, choices, nodes, components);
+        if (!previewGraph)
+            return Result(selected, choices);
+        var (nodes, components) = EndpointGraph.Build(PreviewEdges(), preview: true, Checkpoint, Charge);
+        foreach (var component in components)
+        {
+            Checkpoint();
+            if (component.Kind is CadSourceComponentKind.Branched or CadSourceComponentKind.OpenChain)
+                Report(new(component.Kind == CadSourceComponentKind.Branched ? CadSourceIssue.BranchedTopology :
+                    CadSourceIssue.OpenChain, selected, component.Seed));
+        }
+        return Result(selected, choices, nodes, [.. components.Select(c => new CadSourceComponent(c.Kind, c.Members))]);
+
+        IEnumerable<EndpointGraph.EdgeInput> PreviewEdges()
+        {
+            foreach (var curve in curves)
+            {
+                Checkpoint();
+                if (curve.UsableForTopology)
+                    yield return new(curve.Id, null, curve.Start, curve.End);
+            }
+        }
 
         bool Missing(ImportEntityId id)
         {

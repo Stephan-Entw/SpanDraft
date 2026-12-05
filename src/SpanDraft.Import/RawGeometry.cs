@@ -8,7 +8,10 @@ public abstract record RawGeometry
 }
 
 public sealed record RawLine(RawPoint Start, RawPoint End, RawVector Normal, double Thickness) : RawGeometry;
-public sealed record RawArc(RawPoint Center, double Radius, RawAngle Start, RawAngle End, RawVector Normal, double Thickness) : RawGeometry;
+public sealed record RawArc(RawPoint Center, double Radius, RawAngle Start, RawAngle End, RawVector Normal, double Thickness) : RawGeometry
+{
+    internal (double Start, double End)? DxfDegrees { get; init; }
+}
 public sealed record RawCircle(RawPoint Center, double Radius, RawVector Normal, double Thickness) : RawGeometry;
 public sealed record RawEllipse(RawPoint Center, RawVector MajorAxis, double Ratio, double StartParameter,
     double EndParameter, RawVector Normal, RawField<double> Thickness) : RawGeometry;
@@ -41,10 +44,18 @@ public sealed record RawClip(
     RawField<bool> IsInverted, ImmutableArray<RawPoint> InvertedClip = default,
     ImmutableArray<RawPoint> InvertedClipComparison = default);
 
+public enum RawClipRole { ExtensionDictionary, FilterDictionary, SpatialFilter }
+
+public sealed record RawClipDependency(RawClipRole Role, RawField<ulong> ParentHandle,
+    RawField<ulong> TargetHandle, RawReferenceStatus Status);
+
 public sealed record RawInsert(
     RawBlockReference Reference, RawPoint InsertionPoint, RawAngle Rotation, RawVector Scale, RawVector Normal,
     int Rows, int Columns, double RowSpacing, double ColumnSpacing, ImmutableArray<RawEntityId> Attributes,
-    RawField<RawClip> Clip) : RawGeometry;
+    RawField<RawClip> Clip) : RawGeometry
+{
+    public ImmutableArray<RawClipDependency> ClipDependencies { get; init; } = [];
+}
 
 public sealed record RawAttribute(string? Tag, string? Text, int Flags, bool IsLocked, RawPoint InsertionPoint,
     RawPoint AlignmentPoint, RawVector Normal, RawAngle Rotation, string? Prompt, string? MultilineText) : RawGeometry;
@@ -87,4 +98,7 @@ public sealed record RawHatch(double Elevation, RawVector Normal, bool Associati
     ImmutableArray<RawHatchPath> Paths) : RawGeometry;
 
 public sealed record RawViewport(ImmutableArray<RawLayerId> FrozenLayers) : RawGeometry;
-public sealed record RawUnsupported(string SourceType) : RawGeometry;
+public sealed record RawUnsupported(string SourceType) : RawGeometry
+{
+    internal bool IdentifiedSolid { get; init; }
+}

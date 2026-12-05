@@ -2,116 +2,146 @@ using System.Collections.Immutable;
 
 namespace SpanDraft.Import.Topology;
 
-internal sealed partial class SourceTopologyRun
+internal static class EndpointGraph
 {
-    // Node cost covers the XYZ hash key, node entry, visited workspace and immutable copy.
-    // Incidence cost includes both endpoint output and edge indexing with spare capacity.
-    private const int NodeCost = 256;
-    private const int IncidenceCost = 128;
-    private const int ComponentCost = 128;
-    private const int EdgeCost = 96;
+    internal readonly record struct EdgeInput(ImportEntityId? Curve, CadGapId? Gap, PlacedPoint? Start, PlacedPoint? End);
+    internal sealed record Component(CadSourceComponentKind Kind, ImportEntityId? Seed,
+        ImportEndpointId? OpenStart, ImmutableArray<ImportEntityId> Members, ImmutableArray<CadChainStep> Steps);
 
-    private (ImmutableArray<CadSourceNode>, ImmutableArray<CadSourceComponent>) Graph(RawBlockId space)
+    private static readonly SourceTopologyRun.SourceIdOrder SourceOrder = new();
+
+    private sealed class Joint
     {
-        var byPoint = new Dictionary<PlacedPoint, int>();
-        var nodes = new List<(PlacedPoint Point, List<(ImportEndpointId Id, int Edge)> Ends)>();
-        var edges = new List<(ImportEntityId Id, int Start, int End)>();
-        foreach (var curve in curves)
+        internal readonly List<ImportEndpointId> Endpoints = [];
+        internal readonly List<int> Edges = [];
+        internal bool Visited;
+    }
+
+    private sealed record ChainEdge(ImportEntityId? Curve, CadGapId? Gap, Joint? Start, Joint? End)
+    {
+        internal CadChainStep Step(bool reversed) => new(Curve, Gap, reversed);
+    }
+
+    internal static (ImmutableArray<CadSourceNode> Nodes, ImmutableArray<Component> Components) Build(
+        IEnumerable<EdgeInput> input, bool preview, Action check, Action<long> charge)
+    {
+        var joints = new Dictionary<PlacedPoint, Joint>();
+        var pointOrder = new List<PlacedPoint>();
+        var edges = new List<ChainEdge>();
+        foreach (var edge in input)
         {
-            Checkpoint();
-            if (!curve.UsableForTopology)
-                continue;
-            Charge(EdgeCost);
-            int start = -1, end = -1;
-            if (!curve.IsClosed)
-            {
-                start = Node(curve.Start!.Value, new(curve.Id, ImportEndpoint.Start));
-                end = Node(curve.End!.Value, new(curve.Id, ImportEndpoint.End));
-            }
-            edges.Add((curve.Id, start, end));
+            check();
+            charge(preview ? 96 : 320); // edge, traversal and publication
+            edges.Add(edge.Start is null ? new(edge.Curve, null, null, null) :
+                new(edge.Curve, edge.Gap, Add(edge.Start.Value, ImportEndpoint.Start, edge),
+                    Add(edge.End!.Value, ImportEndpoint.End, edge)));
         }
 
-        var components = ImmutableArray.CreateBuilder<CadSourceComponent>();
-        var visitedEdges = new bool[edges.Count];
-        var visitedNodes = new bool[nodes.Count];
-        var pending = new Queue<int>();
+        var components = ImmutableArray.CreateBuilder<Component>();
+        var pending = new Queue<Joint>();
+        var seen = new bool[edges.Count];
         for (int seed = 0; seed < edges.Count; seed++)
         {
-            Checkpoint();
-            if (visitedEdges[seed])
+            check();
+            if (seen[seed])
                 continue;
+            if (preview)
+                charge(128); // component and membership storage
             var edge = edges[seed];
-            Charge(ComponentCost);
-            if (edge.Start < 0)
+            if (edge.Start is null)
             {
-                components.Add(new(CadSourceComponentKind.IntrinsicallyClosed, [edge.Id]));
+                components.Add(new(CadSourceComponentKind.IntrinsicallyClosed, edge.Curve, null,
+                    preview ? [edge.Curve!.Value] : [], preview ? [] : [edge.Step(false)]));
                 continue;
             }
 
-            var members = ImmutableArray.CreateBuilder<ImportEntityId>();
-            int degreeOne = 0;
-            bool branch = false;
+            int count = 0, smallestCurve = seed;
+            var members = preview ? ImmutableArray.CreateBuilder<ImportEntityId>() : null;
+            Joint? openStart = null;
+            bool branched = false;
             Visit(edge.Start);
-            while (pending.TryDequeue(out int nodeIndex))
+            while (pending.TryDequeue(out var joint))
             {
-                Checkpoint();
-                var ends = nodes[nodeIndex].Ends;
-                degreeOne += ends.Count == 1 ? 1 : 0;
-                branch |= ends.Count > 2;
-                foreach (var (_, index) in ends)
+                check();
+                branched |= joint.Edges.Count > 2;
+                if (joint.Edges.Count == 1 && (openStart is null ||
+                    CompareEndpoints(joint.Endpoints[0], openStart.Endpoints[0]) < 0))
+                    openStart = joint;
+                foreach (int i in joint.Edges)
                 {
-                    Checkpoint();
-                    if (visitedEdges[index])
+                    check();
+                    if (seen[i])
                         continue;
-                    visitedEdges[index] = true;
-                    var connected = edges[index];
-                    members.Add(connected.Id);
-                    Visit(connected.Start);
-                    Visit(connected.End);
+                    seen[i] = true;
+                    count++;
+                    if (members is not null)
+                        members.Add(edges[i].Curve!.Value);
+                    if (edges[i].Curve is { } current && SourceOrder.Compare(current, edges[smallestCurve].Curve!.Value) < 0)
+                        smallestCurve = i;
+                    Visit(edges[i].Start!);
+                    Visit(edges[i].End!);
                 }
             }
 
-            var kind = branch ? CadSourceComponentKind.Branched :
-                degreeOne == 2 ? CadSourceComponentKind.OpenChain : CadSourceComponentKind.ClosedCycle;
-            components.Add(new(kind, members.ToImmutable()));
-            if (branch || degreeOne == 2)
-                Report(new(branch ? CadSourceIssue.BranchedTopology : CadSourceIssue.OpenChain, space, edge.Id));
-        }
-
-        var output = ImmutableArray.CreateBuilder<CadSourceNode>(nodes.Count);
-        foreach (var node in nodes)
-        {
-            Checkpoint();
-            var endpoints = ImmutableArray.CreateBuilder<ImportEndpointId>(node.Ends.Count);
-            foreach (var (id, _) in node.Ends)
+            var kind = branched ? CadSourceComponentKind.Branched :
+                openStart is null ? CadSourceComponentKind.ClosedCycle : CadSourceComponentKind.OpenChain;
+            if (branched || preview)
             {
-                Checkpoint();
-                endpoints.Add(id);
+                components.Add(new(kind, edge.Curve, openStart?.Endpoints[0], members?.ToImmutable() ?? [], []));
+                continue;
             }
-            output.Add(new(node.Point, endpoints.MoveToImmutable()));
-        }
-        return (output.MoveToImmutable(), components.ToImmutable());
 
-        int Node(PlacedPoint point, ImportEndpointId endpoint)
-        {
-            Charge(IncidenceCost);
-            if (!byPoint.TryGetValue(point, out int index))
+            var start = openStart ?? edges[smallestCurve].Start!;
+            int currentEdge = openStart is null ? smallestCurve : start.Edges[0];
+            var steps = ImmutableArray.CreateBuilder<CadChainStep>(count);
+            for (int i = 0; i < count; i++)
             {
-                Charge(NodeCost);
-                index = nodes.Count;
-                nodes.Add((point, []));
-                byPoint.Add(point, index);
+                check();
+                var current = edges[currentEdge];
+                bool reversed = !ReferenceEquals(current.Start, start);
+                steps.Add(current.Step(reversed));
+                start = reversed ? current.Start! : current.End!;
+                if (start.Edges.Count == 2)
+                    currentEdge = start.Edges[0] == currentEdge ? start.Edges[1] : start.Edges[0];
             }
-            nodes[index].Ends.Add((endpoint, edges.Count));
-            return index;
+            components.Add(new(kind, edge.Curve, openStart?.Endpoints[0], [], steps.MoveToImmutable()));
         }
 
-        void Visit(int index)
+        var nodes = ImmutableArray.CreateBuilder<CadSourceNode>(pointOrder.Count);
+        foreach (var point in pointOrder)
         {
-            if (visitedNodes[index])
+            check();
+            nodes.Add(new(point, [.. joints[point].Endpoints]));
+        }
+        return (nodes.MoveToImmutable(), components.ToImmutable());
+
+        Joint Add(PlacedPoint point, ImportEndpoint endpoint, EdgeInput edge)
+        {
+            charge(128);
+            if (!joints.TryGetValue(point, out var joint))
+            {
+                charge(256);
+                joints.Add(point, joint = new Joint());
+                pointOrder.Add(point);
+            }
+            if (edge.Curve is { } id)
+                joint.Endpoints.Add(new(id, endpoint));
+            joint.Edges.Add(edges.Count);
+            return joint;
+        }
+
+        void Visit(Joint joint)
+        {
+            if (joint.Visited)
                 return;
-            visitedNodes[index] = true;
-            pending.Enqueue(index);
+            joint.Visited = true;
+            pending.Enqueue(joint);
         }
+    }
+
+    private static int CompareEndpoints(ImportEndpointId first, ImportEndpointId second)
+    {
+        int compare = SourceOrder.Compare(first.Segment, second.Segment);
+        return compare == 0 ? first.Endpoint.CompareTo(second.Endpoint) : compare;
     }
 }

@@ -1,142 +1,104 @@
 using System.Collections.Immutable;
+using SpanDraft.Import.Placement;
 
 namespace SpanDraft.Import.Topology;
 
 internal sealed partial class CandidateRun
 {
-    private sealed class Joint
-    {
-        internal readonly List<ImportEndpointId> Endpoints = [];
-        internal readonly List<int> Edges = [];
-        internal bool Visited;
-    }
-
-    private sealed record ChainEdge(ImportEntityId? Curve, CadGapId? Gap, Joint? Start, Joint? End)
-    {
-        internal CadChainStep Step(bool reversed) => new(Curve, Gap, reversed);
-    }
-
     private (ImmutableArray<CadSourceNode>, ImmutableArray<CadCandidateChain>) BuildChains()
     {
-        var joints = new Dictionary<PlacedPoint, Joint>();
-        var pointOrder = new List<PlacedPoint>();
-        var edges = new List<ChainEdge>();
-        foreach (var curve in selected)
+        var (nodes, components) = EndpointGraph.Build(Edges(), preview: false, Check, Charge);
+        if (decisions.OuterBoundarySource is { } outer && !components.Any(c =>
+            c.Kind is CadSourceComponentKind.OpenChain or CadSourceComponentKind.Branched))
+            (nodes, components) = ScopeClosedComponents(outer, nodes, components);
+        foreach (var component in components)
         {
-            Check();
-            Charge(320); // edge, component traversal and ordered publication
-            if (curve.Source.IsClosed)
-                edges.Add(new(curve.Id, null, null, null));
-            else
-                edges.Add(new(curve.Id, null, Add(new(curve.Id, ImportEndpoint.Start)),
-                    Add(new(curve.Id, ImportEndpoint.End))));
+            if (component.Kind == CadSourceComponentKind.Branched)
+                Report(new(CadCandidateIssue.BranchedTopology, component.Seed));
+            else if (component.Kind == CadSourceComponentKind.OpenChain)
+                Report(new(CadCandidateIssue.OpenChain, component.Seed, First: component.OpenStart));
         }
-        foreach (var gap in gaps)
+        return (nodes, [.. components.Select(c => new CadCandidateChain(c.Kind, c.Steps))]);
+
+        IEnumerable<EndpointGraph.EdgeInput> Edges()
         {
-            Check();
-            Charge(256);
-            var start = joints[gap.Start];
-            var end = joints[gap.End];
-            start.Edges.Add(edges.Count);
-            end.Edges.Add(edges.Count);
-            edges.Add(new(null, gap.Id, start, end));
+            foreach (var curve in selected)
+                yield return curve.Source.IsClosed ? new(curve.Id, null, null, null) :
+                    new(curve.Id, null, endpoints[new(curve.Id, ImportEndpoint.Start)].Point,
+                        endpoints[new(curve.Id, ImportEndpoint.End)].Point);
+            foreach (var gap in gaps)
+                yield return new(null, gap.Id, gap.Start, gap.End);
         }
+    }
 
-        var chains = ImmutableArray.CreateBuilder<CadCandidateChain>();
-        var pending = new Queue<Joint>();
-        var seen = new bool[edges.Count];
-        for (int seed = 0; seed < edges.Count; seed++)
+    private (ImmutableArray<CadSourceNode>, ImmutableArray<EndpointGraph.Component>) ScopeClosedComponents(
+        ImportEntityId outer, ImmutableArray<CadSourceNode> nodes, ImmutableArray<EndpointGraph.Component> components)
+    {
+        int outerIndex = -1;
+        Charge(128L * components.Length);
+        var boxes = new Box[components.Length];
+        var world = new Planarity.ProvedFrame(default,
+            new ObjectBasis(new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)));
+        for (int i = 0; i < components.Length; i++)
         {
-            Check();
-            if (seen[seed])
-                continue;
-            var edge = edges[seed];
-            if (edge.Start is null)
-            {
-                chains.Add(new(CadSourceComponentKind.IntrinsicallyClosed, [edge.Step(false)]));
-                continue;
-            }
-
-            int count = 0, smallestCurve = seed;
-            Joint? openStart = null;
-            bool branched = false;
-            Visit(edge.Start);
-            while (pending.TryDequeue(out var joint))
+            Box? box = null;
+            foreach (var step in components[i].Steps)
             {
                 Check();
-                branched |= joint.Edges.Count > 2;
-                if (joint.Edges.Count == 1 && (openStart is null ||
-                    CompareEndpoints(joint.Endpoints[0], openStart.Endpoints[0]) < 0))
-                    openStart = joint;
-                foreach (int i in joint.Edges)
-                {
-                    Check();
-                    if (seen[i])
-                        continue;
-                    seen[i] = true;
-                    count++;
-                    if (edges[i].Curve is { } current && SourceOrder.Compare(current, edges[smallestCurve].Curve!.Value) < 0)
-                        smallestCurve = i;
-                    Visit(edges[i].Start!);
-                    Visit(edges[i].End!);
-                }
+                if (step.Curve is not { } id)
+                    continue; // a bridge lies between existing endpoint coordinates
+                if (id == outer)
+                    outerIndex = i;
+                var bounds = Bounds(curves[id], world, repaired: true);
+                box = box is { } previous ? previous.Union(bounds) : bounds;
             }
-
-            if (branched)
-            {
-                Report(new(CadCandidateIssue.BranchedTopology, edge.Curve));
-                chains.Add(new(CadSourceComponentKind.Branched, []));
-                continue;
-            }
-
-            var start = openStart ?? edges[smallestCurve].Start!;
-            int currentEdge = openStart is null ? smallestCurve : start.Edges[0];
-            var steps = ImmutableArray.CreateBuilder<CadChainStep>(count);
-            for (int i = 0; i < count; i++)
-            {
-                Check();
-                var current = edges[currentEdge];
-                bool reversed = !ReferenceEquals(current.Start, start);
-                steps.Add(current.Step(reversed));
-                start = reversed ? current.Start! : current.End!;
-                if (start.Edges.Count == 2)
-                    currentEdge = start.Edges[0] == currentEdge ? start.Edges[1] : start.Edges[0];
-            }
-            if (openStart is not null)
-                Report(new(CadCandidateIssue.OpenChain, edge.Curve, First: openStart.Endpoints[0]));
-            chains.Add(new(openStart is null ? CadSourceComponentKind.ClosedCycle :
-                CadSourceComponentKind.OpenChain, steps.MoveToImmutable()));
+            boxes[i] = box!.Value;
         }
 
-        var nodes = ImmutableArray.CreateBuilder<CadSourceNode>(pointOrder.Count);
-        foreach (var point in pointOrder)
+        if (outerIndex < 0 || !boxes[outerIndex].IsFinite)
+            return (nodes, components);
+        var scope = boxes[outerIndex];
+        var excluded = new HashSet<ImportEntityId>();
+        var kept = ImmutableArray.CreateBuilder<EndpointGraph.Component>();
+        for (int i = 0; i < components.Length; i++)
         {
             Check();
-            nodes.Add(new(point, [.. joints[point].Endpoints]));
-        }
-        return (nodes.MoveToImmutable(), chains.ToImmutable());
-
-        Joint Add(ImportEndpointId id)
-        {
-            Charge(128); // endpoint incidence, node worklist and publication slots
-            var point = endpoints[id].Point;
-            if (!joints.TryGetValue(point, out var joint))
+            var other = boxes[i];
+            var component = components[i];
+            if (!other.IsFinite || !scope.FootprintSeparate(other) || component.Steps.Any(s =>
+                s.Gap is not null || s.Curve is { } id && movedCurves.Contains(id)))
             {
-                Charge(256);
-                joints.Add(point, joint = new Joint());
-                pointOrder.Add(point);
+                kept.Add(component);
+                continue;
             }
-            joint.Endpoints.Add(id);
-            joint.Edges.Add(edges.Count);
-            return joint;
+            foreach (var step in component.Steps)
+            {
+                Check();
+                Charge(96);
+                var id = step.Curve!.Value;
+                excluded.Add(id);
+                endpoints.Remove(new(id, ImportEndpoint.Start));
+                endpoints.Remove(new(id, ImportEndpoint.End));
+            }
         }
+        if (excluded.Count == 0)
+            return (nodes, components);
 
-        void Visit(Joint joint)
+        var remainingEntities = new HashSet<ImportEntityId>();
+        selected.RemoveAll(view => excluded.Contains(view.Id));
+        foreach (var view in selected)
         {
-            if (joint.Visited)
-                return;
-            joint.Visited = true;
-            pending.Enqueue(joint);
+            Check();
+            if (remainingEntities.Add(view.Source.Entity.Id))
+                Charge(96);
         }
+        for (int i = 0; i < elements.Count; i++)
+        {
+            Check();
+            var item = elements[i];
+            if (item.Selection == CadCandidateSelection.Selected && !remainingEntities.Contains(item.Id))
+                elements[i] = item with { Selection = CadCandidateSelection.Excluded };
+        }
+        return ([.. nodes.Where(n => !excluded.Contains(n.Endpoints[0].Segment))], kept.ToImmutable());
     }
 }

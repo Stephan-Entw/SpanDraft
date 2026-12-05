@@ -11,6 +11,8 @@ public sealed record CadCropRectangle(RawBlockId Space, CadCropAnchor First, Cad
 
 public readonly record struct CadEndpointMerge(ImportEndpointId Moved, ImportEndpointId Target);
 public readonly record struct CadGapClose(ImportEndpointId First, ImportEndpointId Second);
+public readonly record struct CadQuarterArcRepair(ImportEntityId Arc, int StartQuadrant,
+    ImportEndpointId StartLine, ImportEndpointId EndLine);
 public readonly record struct CadReferenceMeasurement(ImportEndpointId First, ImportEndpointId Second, double Meters);
 public readonly record struct CadScaleConfirmation(RawBlockId Space, double MetersPerDrawingUnit);
 
@@ -27,6 +29,9 @@ public sealed partial record CadImportDecisions
     }
     public ImmutableArray<CadEndpointMerge> Merges { get; init; } = [];
     public ImmutableArray<CadGapClose> GapCloses { get; init; } = [];
+    public ImmutableArray<CadQuarterArcRepair> QuarterArcRepairs { get; init; } = [];
+    public double? RepairLimitMeters { get; init; }
+    public Guid? Revision { get; init; }
     public CadReferenceMeasurement? ReferenceMeasurement { get; init; }
     public CadScaleConfirmation? Scale { get; init; }
 }
@@ -51,10 +56,19 @@ public sealed record CadEndpointNormalization(ImportEndpointId First, ImportEndp
     PlacedPoint FirstOriginal, PlacedPoint SecondOriginal, PlacedPoint Shared, CadNormalizationReason Reason,
     double FirstDisplacementBound, double SecondDisplacementBound, double FirstErrorBound, double SecondErrorBound);
 
-public sealed record CadAppliedMerge(CadEndpointMerge Decision, PlacedPoint Original, PlacedPoint Target);
+public sealed record CadAppliedMerge(CadEndpointMerge Decision, PlacedPoint Original, PlacedPoint Target)
+{
+    internal double DisplacementBound { get; init; }
+}
+public sealed record CadAppliedQuarterArcRepair(CadQuarterArcRepair Decision, PlacedPoint OriginalArcStart,
+    PlacedPoint OriginalArcEnd, PlacedPoint OriginalLineStart, PlacedPoint OriginalLineEnd,
+    PlacedPoint RepairedStart, PlacedPoint RepairedEnd, double DisplacementBoundDrawingUnits);
 /// <summary>A repair edge identity, in canonical endpoint-ID order.</summary>
 public readonly record struct CadGapId(ImportEndpointId First, ImportEndpointId Second);
-public sealed record CadGapEdge(CadGapId Id, PlacedPoint Start, PlacedPoint End);
+public sealed record CadGapEdge(CadGapId Id, PlacedPoint Start, PlacedPoint End)
+{
+    internal double LengthBound { get; init; }
+}
 
 /// <summary>A directed processing step addressing either a source curve or an explicitly added straight edge.</summary>
 public readonly record struct CadChainStep(ImportEntityId? Curve, CadGapId? Gap, bool Reversed);
@@ -77,6 +91,7 @@ public sealed class CadContourCandidateResult
     public ImmutableArray<CadCandidateChain> Chains { get; internal init; } = [];
     public ImmutableArray<CadEndpointNormalization> Normalizations { get; internal init; } = [];
     public ImmutableArray<CadAppliedMerge> Merges { get; internal init; } = [];
+    public ImmutableArray<CadAppliedQuarterArcRepair> QuarterArcRepairs { get; internal init; } = [];
     public ImmutableArray<CadGapEdge> GapEdges { get; internal init; } = [];
     public ImmutableArray<CadScaleCandidate> ScaleCandidates { get; internal init; } = [];
     public double? ConfirmedMetersPerDrawingUnit { get; internal init; }

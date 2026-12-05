@@ -56,6 +56,7 @@ public sealed class CadCurveApproximation
     public ImmutableArray<CadApproximationSegment> Segments { get; }
     /// <summary>The largest segment bound in drawing units.</summary>
     public double MaxDeviation { get; }
+    internal ImmutableArray<ImmutableArray<HomogeneousPoint>> Hulls { get; init; } = [];
 }
 
 /// <summary>A parameter interval and its upper bound on curve-to-segment distance in drawing units.</summary>

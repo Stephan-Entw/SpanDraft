@@ -32,7 +32,12 @@ public sealed record CadMeterRing(ImmutableArray<CadMeterSegment> Segments);
 
 public sealed record CadSectionImportSummary(double ContourToleranceMeters, double Stage5BoundMeters,
     double ConversionBoundMeters, double TotalBoundMeters, int NormalizationCount, double NormalizationBoundMeters,
-    int MergeCount, int GapCloseCount, int ApproximationSegmentCount);
+    int MergeCount, int GapCloseCount, int ApproximationSegmentCount)
+{
+    public double RepairBoundMeters { get; init; }
+    public int QuarterArcRepairCount { get; init; }
+    public double TopologyRefinementBoundMeters { get; init; }
+}
 
 public sealed record CadSectionSnapshot(ImmutableArray<CadMeterPoint> Points, CadMeterRing Outer,
     ImmutableArray<CadMeterRing> Holes, CadSectionImportSummary Summary);
@@ -42,7 +47,8 @@ public enum CadSectionImportIssue
 {
     MissingParameters, CandidateUnresolved, CandidateBlocked, ToleranceUnrepresentable, InsufficientPrecision,
     CurveDerivationRefused, ArcSweepChanged, InvalidBoundary, BoundaryRelationshipUnproved, MaterialSelectionRequired,
-    StaleMaterialSelection, InvalidMaterialSelection, ResourceLimit, Cancelled,
+    StaleMaterialSelection, InvalidMaterialSelection, ResourceLimit, Cancelled, RepairLimitRequired, RepairLimitExceeded,
+    StaleDecisionRevision,
 }
 
 public sealed record CadSectionImportFinding(CadSectionImportIssue Issue, ImportEntityId? Subject = null);

@@ -1,5 +1,6 @@
 # Keep the generated notices byte-identical for --check on every platform.
 THIRD_PARTY_NOTICES.txt text eol=lf
+src/SpanDraft.Import/ACadSharp-LICENSE.txt text eol=lf
 src/SpanDraft.Desktop/Assets/Fonts/*.txt text eol=lf
 
 # Preserve the official GNU Markdown download byte for byte.
