@@ -692,7 +692,13 @@ budget. The final pipeline also respects the stricter curve-derivation limit.
 Cancellation and global budget exhaustion discard final geometry.
 `CadSectionMeasurement.Import` publishes a Core section after constructing
 `SectionContour`, `SectionGeometry` and `ContourSectionDefinition`. A Core
-refusal blocks the measured result.
+refusal blocks the measured result. The section records the requested
+contour tolerance and an import deviation: the certified total contour bound
+plus a source coordinate resolution of 2⁻³⁰ times the larger extent of the
+snapshot. The resolution covers the rounding residue of exported CAD
+coordinates, which lies far above binary64 roundoff and far below any drafted
+dimension. The [axis selection](DOMAIN.md#cross-section-definitions-and-axis-selection)
+uses this deviation.
 The independent DEV-82 validation still gates release by format and geometry
 coverage, including any future qualification of fit-only sources.
 

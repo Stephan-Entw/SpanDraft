@@ -84,7 +84,8 @@ internal static class GeometryIntegration
                 (exactTensor?.Uncoupled ?? !Above(iyz.Square() - iy.ScaleB(-46) * iz.ScaleB(-46))));
 
             var exponent = frame.Exponent;
-            var axes = uses ? new CoordinateAxisModuli(
+            // Contours also need coordinate moduli when a recorded source deviation selects Y/Z afterwards.
+            var axes = coordinateAxes ? new CoordinateAxisModuli(
                 Modulus(iy, vertical.Positive), Modulus(iy, vertical.Negative),
                 Modulus(iz, horizontal.Positive), Modulus(iz, horizontal.Negative)) : default;
             var output = new SectionGeometryProperties(

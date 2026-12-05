@@ -54,11 +54,18 @@ public static class CadSectionMeasurement
         }
     }
 
+    /// <summary>
+    /// Relative resolution assumed for CAD source coordinates, as a fraction of the section extent. CAD kernels and
+    /// text exports carry rounding residue far above binary64 roundoff, but far below any drafted dimension.
+    /// </summary>
+    public const double SourceCoordinateResolution = 9.313225746154785E-10; // 2^-30
+
     public static ContourSectionDefinition ValidateAndMeasure(CadSectionSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         var geometry = new SectionGeometry(Ring(snapshot.Outer), snapshot.Holes.Select(Ring));
-        return new ContourSectionDefinition(geometry, Length.FromMeters(snapshot.Summary.ContourToleranceMeters));
+        return new ContourSectionDefinition(geometry, Length.FromMeters(snapshot.Summary.ContourToleranceMeters),
+            Length.FromMeters(Deviation(snapshot)));
 
         SectionContour Ring(CadMeterRing ring) => new(ring.Segments.Select(ToSegment));
 
@@ -73,5 +80,27 @@ public static class CadSectionMeasurement
         }
 
         static SectionPoint ToPoint(CadMeterPoint point) => SectionPoint.FromMeters(point.X, point.Y);
+    }
+
+    /// <summary>The certified total contour bound plus the source coordinate resolution, in metres.</summary>
+    public static double Deviation(CadSectionSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        double minX = double.PositiveInfinity, minY = double.PositiveInfinity;
+        double maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
+        foreach (var segment in snapshot.Outer.Segments.Concat(snapshot.Holes.SelectMany(hole => hole.Segments)))
+        {
+            Include(snapshot.Points[segment.Start.Value], 0);
+            if (segment.Arc is { } arc)
+                Include(arc.Center, arc.Radius);
+        }
+        var extent = Math.Max(maxX - minX, maxY - minY);
+        return snapshot.Summary.TotalBoundMeters + SourceCoordinateResolution * extent;
+
+        void Include(CadMeterPoint point, double radius)
+        {
+            minX = Math.Min(minX, point.X - radius); maxX = Math.Max(maxX, point.X + radius);
+            minY = Math.Min(minY, point.Y - radius); maxY = Math.Max(maxY, point.Y + radius);
+        }
     }
 }
