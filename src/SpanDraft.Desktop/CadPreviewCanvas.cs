@@ -8,7 +8,7 @@ namespace SpanDraft.Desktop;
 
 internal sealed class CadPreviewCanvas : Control
 {
-    private sealed record Stroke(ImportEntityId Entity, ImportEntityId Curve, RawBlockId Space, Point[] Points);
+    internal sealed record Stroke(ImportEntityId Entity, ImportEntityId Curve, RawBlockId Space, Point[] Points);
     private readonly List<Stroke> strokes = [];
     private double zoom = 1;
     private Vector offset;
@@ -30,22 +30,35 @@ internal sealed class CadPreviewCanvas : Control
 
     public CadPreviewCanvas() { ClipToBounds = true; Focusable = true; }
     public void Clear() { strokes.Clear(); Selected.Clear(); OpenNodes = []; DerivationDiagnostics = []; InvalidateVisual(); }
-    public void SetGeometry(CadPlacementResult placement, CadCurveDerivationResult curves)
+    internal sealed record Geometry(IReadOnlyList<Stroke> Strokes, string[] Diagnostics);
+
+    internal static Geometry PrepareGeometry(CadPlacementResult placement, CadCurveDerivationResult curves, CancellationToken token)
     {
-        Clear();
+        var prepared = new List<Stroke>();
         foreach (var c in placement.Curves)
         {
+            token.ThrowIfCancellationRequested();
             Point[] points = c switch
             {
                 PlacedLine l => [ToPoint(l.Start), ToPoint(l.End)],
                 PlacedConic conic => Enumerable.Range(0, 97).Select(i => ToPoint(conic.PointAt(conic.StartParameter + conic.Sweep * i / 96))).ToArray(),
                 _ => []
             };
-            if (points.Length > 0) strokes.Add(new(c.Entity.Id, c.Id, c.Entity.Space, points));
+            if (points.Length > 0) prepared.Add(new(c.Entity.Id, c.Id, c.Entity.Space, points));
         }
         foreach (var a in curves.Approximations)
-            strokes.Add(new(a.Entity.Id, a.Id, a.Entity.Space, a.Nodes.Select(ToPoint).ToArray()));
-        DerivationDiagnostics = curves.Diagnostics.Select(d => $"Kurve {d.Issue}: {d.Description}").ToArray();
+        {
+            token.ThrowIfCancellationRequested();
+            prepared.Add(new(a.Entity.Id, a.Id, a.Entity.Space, a.Nodes.Select(ToPoint).ToArray()));
+        }
+        return new(prepared, curves.Diagnostics.Select(d => $"Kurve {d.Issue}: {d.Description}").ToArray());
+    }
+
+    internal void SetGeometry(Geometry geometry)
+    {
+        Clear();
+        strokes.AddRange(geometry.Strokes);
+        DerivationDiagnostics = geometry.Diagnostics;
     }
     private static Point ToPoint(PlacedPoint p) => new(p.X, p.Y);
     private IEnumerable<Stroke> Visible => strokes.Where(s => Space is null || s.Space == Space);

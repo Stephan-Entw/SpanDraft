@@ -1,11 +1,13 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Globalization;
-using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
-using Avalonia.Input.Platform;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using SpanDraft.Desktop.Controls;
 using SpanDraft.Desktop.Sections;
 using SpanDraft.Engineering;
@@ -17,304 +19,534 @@ public sealed class CadImportPreviewWindow : Window
 {
     private readonly CadPreviewCanvas canvas = new();
     private readonly ComboBox spaces = new() { MinWidth = 160 };
-    private readonly TextBox scale = new() { Text = "0.001", Width = 90 };
+    private readonly ComboBox unit = new() { ItemsSource = new[] { "mm", "cm", "m", "inch" }, SelectedIndex = 0, Width = 75 };
+    private readonly TextBox scale = new() { Text = "1:1", Width = 80 };
+    private readonly CheckBox scaleConfirmed = new() { Content = "Einheit und Maßstab bestätigen" };
+    private readonly TextBlock scaleEvidence = Wrapped();
+    private readonly TextBlock extent = Wrapped();
+    private readonly TextBox contourTolerance = new() { Text = "0,01", Width = 90 };
     private readonly TextBox connectionTolerance = new() { Text = "0,0001", Width = 90 };
-    private readonly CheckBox allowApproximation = new() { Content = "Bogenringe bei Bedarf polygonal aufbereiten" };
-    private readonly TextBlock connectionSummary = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-    private readonly ListBox connectionList = new() { MaxHeight = 160 };
+    private readonly TextBox planeTolerance = new() { Text = "0,0001", Width = 90 };
+    private readonly Button open = new() { Content = "DXF / DWG öffnen" };
+    private readonly Button prepare = new() { Content = "Querschnitt automatisch aufbereiten", IsEnabled = false };
+    private readonly Button cancel = new() { Content = "Abbrechen", IsVisible = false };
+    private readonly ProgressBar progress = new() { IsIndeterminate = true, IsVisible = false };
+    private readonly TextBlock phase = Wrapped();
+    private readonly StackPanel preparation = new() { Spacing = 4, IsVisible = false };
+    private readonly ListBox connectionList = new() { MaxHeight = 155 };
     private readonly List<CheckBox> connectionChecks = [];
-    private readonly Button confirmConnections = new() { Content = "Anschlüsse bestätigen und Import testen", IsEnabled = false };
-    private CadConnectionProposals? proposals;
-    private CadConnectionConfirmation? confirmedConnections;
-    private readonly TextBox diagnostics = new() { IsReadOnly = true, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = 120 };
-    private readonly TextBlock results = new() { Text = "Noch kein Import getestet. Datei öffnen, Zeichnungsraum und Elemente auswählen, dann Import testen.", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private readonly Button approve = new() { Content = "Geometrische Änderungen bestätigen" };
+    private readonly TextBlock actionSummary = Wrapped();
+    private readonly TextBlock outcome = Wrapped();
+    private readonly TextBox diagnostics = new() { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 100 };
     private readonly SectionPreviewControl preview = new() { Height = 220, Compact = true, IsVisible = false };
-    private readonly StackPanel notices = new();
-    private readonly CheckBox experiment = new() { Content = "Warnungen isolieren (experimentell, nicht freigegeben)" };
-    private readonly List<(CadDiagnostic Diagnostic, CheckBox Check)> eligible = [];
-    private CadImportSession? session;
-    private CadReadResult? read;
-    private ImportEntityId? outer;
-    private CadSourceTopologyResult? topology;
     private readonly List<RawBlock> spaceItems = [];
+    private Dictionary<RawBlockId, ImmutableArray<CadSourceComponent>> components = [];
+    private CadReadResult? read;
+    private CadImportSession? session;
+    private ImportEntityId? outer;
+    private CadPreparationPlan? plan;
+    private CancellationTokenSource? active;
+    private long revision;
     private bool updating;
-    private bool updatingConnectionChecks;
+    private bool closed;
 
     public CadImportPreviewWindow()
     {
         Title = "CAD-Import – experimentelle Vorschau";
         Width = 1200; Height = 800; MinWidth = 750; MinHeight = 500;
-        var open = new Button { Content = "DXF / DWG öffnen" }; open.Click += async (_, _) => await Open();
-        var fit = new Button { Content = "Gesamtansicht" }; fit.Click += (_, _) => canvas.Fit();
-        var chooseOuter = new CheckBox { Content = "Außenkontur über Kante wählen" };
-        chooseOuter.IsCheckedChanged += (_, _) => canvas.ChooseOuter = chooseOuter.IsChecked == true;
-        var mode = new CheckBox { Content = "Geschlossene Kontur wählen" };
-        mode.IsCheckedChanged += (_, _) => canvas.ChooseComponent = mode.IsChecked == true;
-        var reset = new Button { Content = "Auswahl zurücksetzen" }; reset.Click += (_, _) => { outer = null; canvas.ResetSelection(); };
-        var import = new Button { Content = "Import testen" }; import.Click += (_, _) => Import();
         var toolbar = new WrapPanel { Margin = new Thickness(8), Orientation = Orientation.Horizontal };
-        foreach (var c in new Control[] { open, fit, new TextBlock { Text = " Zeichnungsraum: ", VerticalAlignment = VerticalAlignment.Center }, spaces,
-            chooseOuter, mode, reset, new TextBlock { Text = " Meter / Zeichnungseinheit: ", VerticalAlignment = VerticalAlignment.Center }, scale, import }) toolbar.Children.Add(c);
+        var fit = new Button { Content = "Gesamtansicht" };
+        var chooseOuter = new CheckBox { Content = "Außenkontur über Kante wählen" };
+        var chooseComponent = new CheckBox { Content = "Geschlossene Kontur wählen" };
+        var reset = new Button { Content = "Auswahl zurücksetzen" };
+        foreach (var control in new Control[] { open, fit, new TextBlock { Text = " Ansicht: ", VerticalAlignment = VerticalAlignment.Center },
+            spaces, chooseOuter, chooseComponent, reset, prepare, cancel })
+            toolbar.Children.Add(control);
+
         var side = new StackPanel { Margin = new Thickness(8), Spacing = 6 };
-        side.Children.Add(new TextBlock { Text = "Ergebnis", FontWeight = Avalonia.Media.FontWeight.Bold });
-        var findConnections = new Button { Content = "Anschlüsse mit aktuellem Maßstab suchen" };
-        findConnections.Click += (_, _) => FindConnections();
-        var resetConnections = new Button { Content = "Reparaturen zurücksetzen" };
-        resetConnections.Click += (_, _) => Changed();
-        confirmConnections.Click += (_, _) =>
-        {
-            if (proposals is null)
-                return;
-            confirmedConnections = new(proposals, IncludedConnections(), allowApproximation.IsChecked == true);
-            Import();
-        };
-        connectionTolerance.TextChanged += (_, _) => Changed();
-        allowApproximation.IsCheckedChanged += (_, _) => UpdateConnections();
-        side.Children.Add(new TextBlock { Text = "Anschlusstoleranz (mm)" });
-        side.Children.Add(connectionTolerance);
-        side.Children.Add(findConnections);
-        side.Children.Add(connectionSummary);
-        side.Children.Add(connectionList);
-        side.Children.Add(allowApproximation);
-        side.Children.Add(confirmConnections);
-        side.Children.Add(resetConnections);
-        side.Children.Add(results); side.Children.Add(preview); side.Children.Add(experiment); side.Children.Add(notices);
-        side.Children.Add(new TextBlock { Text = "Diagnosen", FontWeight = Avalonia.Media.FontWeight.Bold });
-        var copyDiagnostics = new Button { Content = "Diagnosen kopieren" };
-        copyDiagnostics.Click += async (_, _) =>
-        {
-            try { if (Clipboard is { } clipboard) await clipboard.SetTextAsync(diagnostics.Text ?? ""); }
-            catch (Exception ex) { results.Text = $"Kopieren fehlgeschlagen: {ex.Message}"; }
-        };
-        side.Children.Add(copyDiagnostics); side.Children.Add(diagnostics);
+        side.Children.Add(Labelled("Zeichnungseinheit", unit));
+        side.Children.Add(Labelled("Maßstab Zeichnung : tatsächlich", scale));
+        side.Children.Add(scaleConfirmed);
+        side.Children.Add(scaleEvidence);
+        side.Children.Add(extent);
+        side.Children.Add(Labelled("Konturtoleranz (mm)", contourTolerance));
+        side.Children.Add(Labelled("Anschlusstoleranz (mm)", connectionTolerance));
+        side.Children.Add(Labelled("Ebenentoleranz (mm)", planeTolerance));
+        side.Children.Add(progress);
+        side.Children.Add(phase);
+        preparation.Children.Add(actionSummary);
+        preparation.Children.Add(connectionList);
+        preparation.Children.Add(approve);
+        side.Children.Add(preparation);
+        side.Children.Add(outcome);
+        side.Children.Add(preview);
+        side.Children.Add(new Expander { Header = "Technische Diagnosen", Content = diagnostics });
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,350") };
         grid.Children.Add(canvas);
-        var scroll = new ScrollViewer { Content = side, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
-        Grid.SetColumn(scroll, 1); grid.Children.Add(scroll);
-        var dock = new DockPanel(); DockPanel.SetDock(toolbar, Dock.Top); dock.Children.Add(toolbar); dock.Children.Add(grid); Content = dock;
-        spaces.SelectionChanged += (_, _) => { if (!updating) { canvas.Space = SelectedSpace; canvas.Fit(); Changed(); } };
-        scale.TextChanged += (_, _) => Changed();
-        experiment.IsCheckedChanged += (_, _) => Changed();
-        canvas.SelectionChanged += Changed;
-        canvas.OuterChosen += id => { outer = id; Changed(); };
+        var scroll = new ScrollViewer { Content = side, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Grid.SetColumn(scroll, 1);
+        grid.Children.Add(scroll);
+        var dock = new DockPanel();
+        DockPanel.SetDock(toolbar, Dock.Top);
+        dock.Children.Add(toolbar);
+        dock.Children.Add(grid);
+        Content = dock;
+
+        open.Click += async (_, _) => await OpenAsync();
+        prepare.Click += async (_, _) => await PrepareAsync();
+        approve.Click += async (_, _) =>
+        {
+            if (plan is { } proposal)
+                await PrepareAsync(new(proposal, proposal.Plane is not null, IncludedConnections()));
+        };
+        cancel.Click += (_, _) => CancelCurrent();
+        fit.Click += (_, _) => canvas.Fit();
+        reset.Click += (_, _) => { outer = null; canvas.ResetSelection(); };
+        chooseOuter.IsCheckedChanged += (_, _) => canvas.ChooseOuter = chooseOuter.IsChecked == true;
+        chooseComponent.IsCheckedChanged += (_, _) => canvas.ChooseComponent = chooseComponent.IsChecked == true;
+        spaces.SelectionChanged += (_, _) => ApplyView();
+        unit.SelectionChanged += (_, _) => ScaleChanged();
+        scale.PropertyChanged += (_, args) => { if (args.Property == TextBox.TextProperty) ScaleChanged(); };
+        scaleConfirmed.IsCheckedChanged += (_, _) => InvalidateInput();
+        foreach (var input in new[] { contourTolerance, connectionTolerance, planeTolerance })
+            input.PropertyChanged += (_, args) => { if (args.Property == TextBox.TextProperty) InvalidateInput(); };
+        canvas.SelectionChanged += ScaleChanged;
+        canvas.OuterChosen += id => { outer = id; InvalidateInput(); };
+        Closed += (_, _) => { closed = true; revision++; active?.Cancel(); };
+        InvalidateInput();
     }
 
-    private RawBlockId? SelectedSpace => spaces.SelectedIndex > 0 && spaces.SelectedIndex <= spaceItems.Count ? spaceItems[spaces.SelectedIndex - 1].Id : null;
-    private async Task Open()
+    private static TextBlock Wrapped() => new() { TextWrapping = TextWrapping.Wrap };
+
+    private static StackPanel Labelled(string name, Control input) =>
+        new() { Spacing = 2, Children = { new TextBlock { Text = name }, input } };
+
+    private void ApplyView()
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "CAD-Datei öffnen", AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("CAD") { Patterns = ["*.dxf", "*.dwg"] }] });
-        if (files.Count == 0) return;
+        if (updating)
+            return;
+        canvas.Space = spaces.SelectedIndex > 0 ? spaceItems[spaces.SelectedIndex - 1].Id : null;
+        canvas.Components = canvas.Space is { } space ? components.GetValueOrDefault(space, []) :
+            components.Values.SelectMany(items => items).ToArray();
+        canvas.Fit();
+    }
+
+    private void ScaleChanged()
+    {
+        if (updating)
+            return;
+        updating = true;
+        scaleConfirmed.IsChecked = false;
+        updating = false;
+        InvalidateInput();
+    }
+
+    private void InvalidateInput()
+    {
+        if (updating)
+            return;
+        revision++;
+        active?.Cancel();
+        ResetResult();
+        outcome.Text = session is null ? "Noch keine CAD-Datei geöffnet." :
+            $"Ausgewählte Elemente: {canvas.Selected.Count}. Einheit und Maßstab bestätigen und Aufbereitung starten.";
+        ShowDiagnostics();
+    }
+
+    private void ResetResult()
+    {
+        plan = null;
+        preparation.IsVisible = false;
+        actionSummary.Text = "";
+        connectionList.Items.Clear();
+        connectionChecks.Clear();
+        preview.Geometry = null;
+        preview.IsVisible = false;
+        extent.Text = "";
+        canvas.OpenNodes = [];
+        canvas.ProposedJoints = [];
+        canvas.InvalidateVisual();
+    }
+
+    private void CancelCurrent()
+    {
+        active?.Cancel();
+        cancel.IsEnabled = false;
+        phase.Text = "Abbruch angefordert. Der synchrone Reader beendet gegebenenfalls noch seinen aktuellen Schritt.";
+    }
+
+    private async Task OpenAsync()
+    {
+        if (active is not null)
+            return;
+        open.IsEnabled = prepare.IsEnabled = approve.IsEnabled = false;
         try
         {
-            var file = files[0]; var format = file.Name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) ? CadFormat.Dwg : CadFormat.Dxf;
-            read = CadReaders.CreateDefault().Read(await file.OpenReadAsync(), format);
-            session = read.Document is { } doc ? CadImportSession.Create(doc, new CadImportParameters(.00001)) : null;
-            eligible.Clear(); notices.Children.Clear(); outer = null; canvas.Clear();
-            updating = true; spaceItems.Clear(); spaces.Items.Clear(); spaces.Items.Add("Alle Zeichnungsräume");
-            if (session is not null)
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                foreach (var block in session.Document.Blocks.Where(b => b.Kind is RawBlockKind.ModelSpace or RawBlockKind.PaperSpace))
-                { spaceItems.Add(block); spaces.Items.Add(block.Name); }
-                foreach (var d in session.Document.Diagnostics.Where(IsKnownNotice))
-                {
-                    var check = new CheckBox { Content = d.ReaderMessage, IsChecked = false };
-                    check.IsCheckedChanged += (_, _) => Changed(); eligible.Add((d, check)); notices.Children.Add(check);
-                }
-                var curves = CadCurveDerivation.Derive(session.Placement, .01);
-                canvas.SetGeometry(session.Placement, curves);
-            }
-            spaces.SelectedIndex = spaceItems.Count == 1 ? 1 : 0; updating = false; canvas.Space = SelectedSpace; canvas.Fit(); Changed();
+                Title = "CAD-Datei öffnen", AllowMultiple = false,
+                FileTypeFilter = [new FilePickerFileType("CAD") { Patterns = ["*.dxf", "*.dwg"] }],
+            });
+            if (closed || files.Count == 0)
+                return;
+            var file = files[0];
+            var format = file.Name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) ? CadFormat.Dwg : CadFormat.Dxf;
+            await using var stream = await file.OpenReadAsync();
+            if (closed) return;
+            await LoadAsync(token => CadReaders.CreateDefault().Read(stream, format, token));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
-        { diagnostics.Text = $"Datei konnte nicht geöffnet werden: {ex.Message}"; }
-    }
-
-    private CadImportDecisions Decisions(CadImportSession active)
-    {
-        var chosen = canvas.Selected.ToImmutableHashSet();
-        var selectedSpaces = active.Placement.Entities.Where(e => chosen.Contains(e.Id)).Select(e => e.Space).Distinct().ToArray();
-        var space = SelectedSpace ?? (selectedSpaces.Length == 1 ? selectedSpaces[0] : (RawBlockId?)null);
-        var decision = new CadImportDecisions(space) { SelectedElements = chosen, OuterBoundarySource = outer, Revision = active.Revision };
-        if (space is { } confirmedSpace && double.TryParse(scale.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) && value > 0)
-            decision = decision with { Scale = new(confirmedSpace, value) };
-        return decision;
-    }
-
-    private void Changed()
-    {
-        if (updating) return;
-        proposals = null;
-        confirmedConnections = null;
-        connectionChecks.Clear();
-        connectionList.Items.Clear();
-        connectionSummary.Text = "";
-        confirmConnections.IsEnabled = false;
-        canvas.ProposedJoints = [];
-        preview.Geometry = null; preview.IsVisible = false;
-        if (session is null) { results.Text = "Noch keine Datei geöffnet."; ShowDiagnostics(); return; }
-        results.Text = $"Noch kein Import getestet. Ausgewählte Elemente: {canvas.Selected.Count}. " +
-            (SelectedSpace is null ? "Bitte einen Zeichnungsraum wählen. " : "") +
-            (outer is null ? "Außenkontur bei Bedarf über eine Kante wählen. " : "Außenkontur gewählt. ") +
-            "Anschließend auf ‚Import testen‘ klicken.";
-        topology = CadSourceTopology.Analyze(session, Decisions(session));
-        var previewTopology = CadSourceTopology.Analyze(session, new CadImportDecisions(SelectedSpace));
-        canvas.Components = previewTopology.Components;
-        canvas.OpenNodes = topology.Nodes.Where(n => n.Endpoints.Length == 1).Select(n => n.Point).ToArray();
-        canvas.InvalidateVisual(); ShowDiagnostics();
-    }
-
-    private void ShowDiagnostics(string? additional = null)
-    {
-        var blockers = new List<string>();
-        var noticesList = new List<string>();
-        if (read is not null) { noticesList.Add($"Reader: {read.Status}"); noticesList.AddRange(read.Diagnostics.Select(d => $"{d.Severity} {d.Code}: {d.Description} {d.ReaderMessage}")); }
-        if (session is not null)
         {
-            noticesList.Add($"Platzierung: {session.Placement.Status}");
-            noticesList.AddRange(session.Placement.Diagnostics.Select(d => $"{d.Issue} {d.Subject}: {d.Description}"));
-            noticesList.AddRange(canvas.DerivationDiagnostics);
-            noticesList.AddRange(session.Placement.Entities.Where(e => e.State is PlacedEntityState.Unavailable or PlacedEntityState.Deferred or PlacedEntityState.Partial)
-                .Select(e => $"Nicht vollständig darstellbar: {e.Source.Origin.SourceType}, {e.Id}, {e.State}"));
+            outcome.Text = $"Datei konnte nicht geöffnet werden: {ex.Message}";
         }
-        if (topology is not null) { blockers.Add($"Topologie: {topology.Status}"); blockers.AddRange(topology.Findings.Select(f => $"{f.Issue}: {f.Subject} {f.RawDiagnostic?.Description} {f.CurveDiagnostic?.Description}")); }
-        static string Group(IEnumerable<string> lines) => string.Join(Environment.NewLine, lines.GroupBy(x => x).Select(g => g.Count() == 1 ? g.Key : $"{g.Key} (×{g.Count()})"));
-        diagnostics.Text = "Aktuelle Blocker der Auswahl\n" + Group(blockers) + "\n\nAllgemeine Reader- und Darstellungshinweise\n" + Group(noticesList) +
-            "\n\nErgebnis des letzten Importversuchs\n" + (additional ?? "Noch kein Importversuch.");
+        finally
+        {
+            if (active is null)
+                SetBusy(false);
+        }
     }
 
-    private bool TryConnectionTolerance(out double meters)
-    {
-        var value = connectionTolerance.Text?.Replace(',', '.');
-        bool valid = double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double millimeters);
-        meters = millimeters / 1000;
-        return valid && double.IsFinite(meters) && meters > 0;
-    }
+    internal Task LoadDrawingAsync(CadReadResult drawing) => LoadAsync(_ => drawing);
 
-    private void FindConnections()
+    private Task LoadAsync(Func<CancellationToken, CadReadResult> load)
     {
-        Changed();
-        if (session is null || experiment.IsChecked == true || !TryConnectionTolerance(out double tolerance))
+        if (active is not null)
+            return Task.CompletedTask;
+        session = null;
+        read = null;
+        outer = null;
+        canvas.Clear();
+        ResetResult();
+        return RunInBackground("CAD-Datei einlesen …", (token, report) =>
         {
-            connectionSummary.Text = experiment.IsChecked == true
-                ? "Für Anschlussvorschläge die experimentelle Warnungsisolierung deaktivieren."
-                : "Zeichnung öffnen und eine positive Anschlusstoleranz eingeben.";
-            return;
-        }
-        var candidate = CadContourCandidate.Derive(session, Decisions(session) with { ConnectionToleranceMeters = tolerance });
-        proposals = candidate.ConnectionProposals;
-        if (proposals is null)
-        {
-            connectionSummary.Text = "Anschlüsse konnten nicht ermittelt werden. Auswahl, Maßstab und Diagnosen prüfen.";
-            ShowDiagnostics(string.Join("\n", candidate.Findings));
-            return;
-        }
-        foreach (var proposal in proposals.Items)
-        {
-            var check = new CheckBox
+            var drawing = load(token);
+            token.ThrowIfCancellationRequested();
+            if (drawing.Document is not { } raw)
+                return (drawing, null, null, new Dictionary<RawBlockId, ImmutableArray<CadSourceComponent>>());
+
+            report.Report("Geometrie platzieren und Vorschau vorbereiten …");
+            var placed = CadImportSession.Create(raw, token);
+            var curves = CadCurveDerivation.Derive(placed.Placement, .01, token);
+            var geometry = CadPreviewCanvas.PrepareGeometry(placed.Placement, curves, token);
+            var graphs = new Dictionary<RawBlockId, ImmutableArray<CadSourceComponent>>();
+            foreach (var block in DrawingSpaces(raw))
             {
-                IsChecked = true,
-                Content = $"{connectionChecks.Count + 1}. {proposal.Kind switch { CadConnectionKind.Approximation => "Polygonal", CadConnectionKind.QuarterArc => "Viertelkreisgruppe", _ => "Endpunkte vereinen" }} · {Millimeters(proposal.DisplacementBoundMeters)} mm",
-            };
-            check.IsCheckedChanged += (_, _) =>
+                token.ThrowIfCancellationRequested();
+                graphs.Add(block.Id, CadSourceTopology.Analyze(placed, new(block.Id), token).Components);
+            }
+            return (drawing, (CadImportSession?)placed, (CadPreviewCanvas.Geometry?)geometry, graphs);
+        }, result =>
+        {
+            (read, session, var curves, components) = result;
+            updating = true;
+            spaceItems.Clear();
+            if (session?.Document is { } raw)
+                spaceItems.AddRange(DrawingSpaces(raw));
+            spaces.ItemsSource = new[] { "Alle Zeichnungsräume" }.Concat(spaceItems.Select(block => block.Name)).ToArray();
+            spaces.SelectedIndex = spaceItems.Count == 1 ? 1 : 0;
+            if (curves is not null)
+                canvas.SetGeometry(curves);
+            int? code = session?.Document.Header.InsertionUnits is { Presence: RawPresence.Stored, Value: var stored } ? stored : null;
+            unit.SelectedIndex = code switch { 4 => 0, 5 => 1, 6 => 2, 1 => 3, _ => 0 };
+            scale.Text = "1:1";
+            scaleConfirmed.IsChecked = false;
+            scaleEvidence.Text = code is 4 or 5 or 6 or 1 ? "Einheit aus dem DXF/DWG-Header vorgeschlagen." :
+                "Zeichnungseinheit unbekannt oder nicht unterstützt. Millimeter ist der Vorschlag.";
+            updating = false;
+            ApplyView();
+            outcome.Text = session is null ? $"Einlesen beendet ({read.Status}). Details unter Technische Diagnosen." :
+                "Geometrie auswählen und Einheit sowie Maßstab bestätigen.";
+            ShowDiagnostics();
+        });
+    }
+
+    private static IEnumerable<RawBlock> DrawingSpaces(RawCadDocument document) =>
+        document.Blocks.Where(b => b.Kind is RawBlockKind.ModelSpace or RawBlockKind.PaperSpace);
+
+    internal Task PrepareAsync(CadPreparationApproval? approval = null)
+    {
+        if (active is not null || session is null)
+            return Task.CompletedTask;
+        if (!scaleConfirmed.IsChecked.GetValueOrDefault() || !TryScale(out var drawingScale))
+            return InputRequired("Eine Zeichnungseinheit und ein positives Verhältnis wählen und bestätigen.");
+        if (!TryTolerance(contourTolerance.Text, out double contour) ||
+            !TryTolerance(connectionTolerance.Text, out double connection) ||
+            !TryTolerance(planeTolerance.Text, out double plane))
+            return InputRequired("Alle drei geometrischen Toleranzen müssen positiv und endlich sein.");
+        var selected = canvas.Selected.ToImmutableHashSet();
+        if (selected.Count == 0)
+            return InputRequired("Die Materialkonturen in der Vorschau auswählen.");
+        var placed = session = session.WithParameters(new CadImportParameters(contour));
+        var decisions = new CadImportDecisions
+        {
+            SelectedElements = selected, OuterBoundarySource = outer, Revision = placed.Revision,
+        };
+        var tolerances = new CadPreparationTolerances(connection, plane);
+        ResetResult();
+        return RunInBackground("Aufbereitung läuft …", (token, report) =>
+        {
+            var watch = Stopwatch.StartNew();
+            var measured = CadSectionMeasurement.ImportAutomatic(placed, decisions, drawingScale, tolerances, approval,
+                new PhaseReporter(report), token);
+            return (measured, watch.Elapsed);
+        }, result => ShowResult(result.measured, result.Elapsed, contour));
+    }
+
+    private Task InputRequired(string message)
+    {
+        ResetResult();
+        outcome.Text = $"Nutzerentscheidung erforderlich. {message}";
+        ShowDiagnostics();
+        return Task.CompletedTask;
+    }
+
+    private async Task RunInBackground<T>(string text, Func<CancellationToken, IProgress<string>, T> work, Action<T> publish)
+    {
+        using var cancellation = new CancellationTokenSource();
+        active = cancellation;
+        var inputRevision = revision;
+        SetBusy(true);
+        phase.Text = text;
+        outcome.Text = "Aufbereitung läuft.";
+        var report = new UiProgress(message =>
+        {
+            if (active == cancellation && revision == inputRevision && !cancellation.IsCancellationRequested)
+                phase.Text = message;
+        });
+        try
+        {
+            var result = await Task.Run(() => work(cancellation.Token, report), cancellation.Token);
+            await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                if (updatingConnectionChecks)
+                if (inputRevision != revision)
                     return;
-                if (proposal.Kind == CadConnectionKind.QuarterArc)
-                {
-                    updatingConnectionChecks = true;
-                    for (int i = 0; i < connectionChecks.Count; i++)
-                        if (proposals.Items[i].Kind == CadConnectionKind.QuarterArc)
-                            connectionChecks[i].IsChecked = check.IsChecked;
-                    updatingConnectionChecks = false;
-                }
-                UpdateConnections();
-            };
-            connectionChecks.Add(check);
-            connectionList.Items.Add(check);
+                if (cancellation.IsCancellationRequested)
+                    outcome.Text = "Import abgebrochen.";
+                else
+                    publish(result);
+            });
         }
-        UpdateConnections();
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (inputRevision == revision)
+                    outcome.Text = "Import abgebrochen.";
+            });
+        }
+        catch (Exception ex)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (inputRevision != revision)
+                    return;
+                ResetResult();
+                outcome.Text = "Import blockiert. Ein Verarbeitungsfehler ist aufgetreten.";
+                ShowDiagnostics(ex.Message);
+            });
+        }
+        finally
+        {
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                active = null;
+                SetBusy(false);
+            });
+        }
     }
+
+    private sealed class UiProgress(Action<string> update) : IProgress<string>
+    {
+        public void Report(string value) => Dispatcher.UIThread.Post(() => update(value));
+    }
+
+    private void SetBusy(bool busy)
+    {
+        open.IsEnabled = !busy;
+        prepare.IsEnabled = !busy && session is not null;
+        cancel.IsVisible = busy;
+        cancel.IsEnabled = busy;
+        progress.IsVisible = busy;
+        if (!busy)
+            phase.Text = "";
+        UpdateApproval();
+    }
+
+    private sealed class PhaseReporter(IProgress<string> progress) : IProgress<CadImportPhase>
+    {
+        public void Report(CadImportPhase value) => progress.Report(value switch
+        {
+            CadImportPhase.Analyze => "Auswahl, Quellen und Konturen analysieren …",
+            CadImportPhase.Plane => "Gemeinsame Konturebene nachweisen …",
+            CadImportPhase.Connections => "Offene Anschlüsse prüfen …",
+            CadImportPhase.Conversion => "Kurven analytisch konvertieren und bei Bedarf approximieren …",
+            CadImportPhase.Topology => "Topologie und Materialregionen validieren …",
+            CadImportPhase.Core => "Querschnitt berechnen …",
+            _ => "Aufbereitung läuft …",
+        });
+    }
+
+    private bool TryScale(out CadDrawingScale drawingScale)
+    {
+        drawingScale = default;
+        if (unit.SelectedIndex is < 0 or > 3 || scale.Text?.Split(':') is not [var drawing, var actual] ||
+            !TryPositive(drawing, out double from) || !TryPositive(actual, out double to))
+            return false;
+        drawingScale = new((CadDrawingUnit)unit.SelectedIndex, from, to);
+        return drawingScale.TryMetersPerDrawingUnit(out _);
+    }
+
+    private static bool TryPositive(string? text, out double value) =>
+        double.TryParse(text?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&
+        double.IsFinite(value) && value > 0;
+
+    private static bool TryTolerance(string? text, out double meters)
+    {
+        meters = TryPositive(text, out double mm) ? mm / 1000 : 0;
+        return meters > 0;
+    }
+
+    private static string Mm(double meters) => (meters * 1000).ToString("G6", CultureInfo.CurrentCulture);
 
     private ImmutableHashSet<int> IncludedConnections() =>
         Enumerable.Range(0, connectionChecks.Count).Where(i => connectionChecks[i].IsChecked == true).ToImmutableHashSet();
 
-    private void UpdateConnections()
+    private void UpdateApproval()
     {
-        if (proposals is null)
+        if (plan is null)
             return;
-        confirmedConnections = null;
-        preview.Geometry = null;
-        preview.IsVisible = false;
-        results.Text = "Anschlüsse zur Prüfung ausgewählt.";
         var included = IncludedConnections();
-        var shown = included.Order().Select(i => proposals.Items[i]).ToArray();
-        canvas.ProposedJoints = shown.SelectMany(p => new[] { p.FirstOriginal, p.SecondOriginal }).ToArray();
+        approve.IsEnabled = active is null && (plan.Plane is not null || included.Count != 0);
+        if (plan.Connections is not { } proposals)
+            return;
+        var selected = included.Order().Select(i => proposals.Items[i]).ToArray();
+        canvas.ProposedJoints = selected.SelectMany(p => new[] { p.FirstOriginal, p.SecondOriginal }).ToArray();
         canvas.InvalidateVisual();
-        double maximum = shown.Length == 0 ? 0 : shown.Max(p => p.DisplacementBoundMeters);
-        connectionSummary.Text = $"{included.Count} von {proposals.Items.Length} Vorschlägen · max. {Millimeters(maximum)} mm\n" +
-            $"{proposals.ConflictCount} freie Endpunkte mit Konflikt";
-        confirmConnections.IsEnabled = included.Count > 0 &&
-            (allowApproximation.IsChecked == true || shown.All(p => p.Kind != CadConnectionKind.Approximation));
+        double maximum = selected.Length == 0 ? 0 : selected.Max(p => p.DisplacementBoundMeters);
+        int covered = selected.SelectMany(p => new[] { p.First, p.Second }).Distinct().Count();
+        actionSummary.Text = $"{proposals.Items.Length} Reparaturen vorgeschlagen · {selected.Length} gewählt · max. {Mm(maximum)} mm\n" +
+            $"Offene Endpunkte: {canvas.OpenNodes.Length} · ohne gewählten Vorschlag: {Math.Max(0, canvas.OpenNodes.Length - covered)} · Konflikte: {proposals.ConflictCount}";
     }
 
-    private static string Millimeters(double meters) => (meters * 1000).ToString("G5", CultureInfo.CurrentCulture);
-
-    private void Import()
+    private void ShowPlan(CadPreparationPlan proposed)
     {
-        if (session is null) return;
-        var active = session;
-        var isolated = experiment.IsChecked == true ? eligible.Where(x => x.Check.IsChecked == true).Select(x => x.Diagnostic).ToHashSet<CadDiagnostic>(ReferenceEqualityComparer.Instance) : [];
-        if (experiment.IsChecked == true)
+        plan = proposed;
+        preparation.IsVisible = true;
+        connectionList.IsVisible = proposed.Connections is not null;
+        if (proposed.Plane is { } plane)
+            actionSummary.Text = $"XY-Ebenen vereinigen? {plane.PlaneCount} Ebenen · max. {Mm(plane.ProjectionBoundMeters)} mm";
+        if (proposed.Connections is { } proposals)
         {
-            var copy = session.Document with { Diagnostics = [.. session.Document.Diagnostics.Where(d => !isolated.Contains(d))] };
-            active = CadImportSession.Create(copy, new CadImportParameters(.00001));
+            bool grouping = false;
+            foreach (var proposal in proposals.Items)
+            {
+                var check = new CheckBox
+                {
+                    IsChecked = true,
+                    Content = $"{connectionChecks.Count + 1}. {(proposal.Kind switch
+                    {
+                        CadConnectionKind.QuarterArc => "Viertelkreis",
+                        CadConnectionKind.Approximation => "Endpunkt, polygonale Ausgabe",
+                        _ => "Endpunkte vereinen",
+                    })} · {Mm(proposal.DisplacementBoundMeters)} mm",
+                };
+                check.IsCheckedChanged += (_, _) =>
+                {
+                    if (grouping)
+                        return;
+                    if (proposal.Kind == CadConnectionKind.QuarterArc)
+                    {
+                        grouping = true;
+                        for (int i = 0; i < connectionChecks.Count; i++)
+                            if (proposals.Items[i].Kind == CadConnectionKind.QuarterArc)
+                                connectionChecks[i].IsChecked = check.IsChecked;
+                        grouping = false;
+                    }
+                    UpdateApproval();
+                };
+                connectionChecks.Add(check);
+                connectionList.Items.Add(check);
+            }
         }
-        var choices = Decisions(active);
-        if (confirmedConnections is { } confirmation && TryConnectionTolerance(out double tolerance))
-            choices = choices with { ConnectionToleranceMeters = tolerance, Connections = confirmation };
-        var candidate = CadContourCandidate.Derive(active, choices);
-        var result = CadSectionMeasurement.Import(active, choices);
-        var label = experiment.IsChecked == true ? "EXPERIMENTELL – NICHT FREIGEGEBEN\n" : "";
-        var extra = label + $"Kontur: {candidate.Status}\n" + string.Join("\n", candidate.Findings.Select(f => f.ToString())) +
-            $"\nImport: {result.Status}\n" + string.Join("\n", result.Geometry.Findings.Select(f => f.ToString())) +
-            "\n" + string.Join("\n", result.Geometry.CurveDiagnostics.Select(f => f.ToString())) + "\n" + result.CoreRefusal +
-            "\nIsolierte Diagnosen:\n" + string.Join("\n", isolated.Select(d => d.ReaderMessage));
-        preview.Geometry = null; preview.IsVisible = false;
-        results.Text = label + (result.Status switch
+        UpdateApproval();
+    }
+
+    private void ShowResult(CadMeasuredSection measured, TimeSpan elapsed, double contour)
+    {
+        var result = measured.Geometry;
+        var candidate = result.Candidate;
+        if (candidate?.PhysicalExtentMeters is { } size)
+            extent.Text = $"Ausgewählte Außenabmessungen: {Mm(size.X)} × {Mm(size.Y)} mm";
+        if (candidate?.ScaleCandidates is { } candidates)
         {
-            CadSectionImportStatus.Verified when result.Section is not null => "Import erfolgreich.\n",
-            CadSectionImportStatus.DecisionRequired => "Import noch nicht möglich: Eine Entscheidung oder Eingabe fehlt. Details stehen unter Diagnosen.\n",
-            CadSectionImportStatus.Blocked => "Import abgelehnt: Die Geometrie oder ihre Vollständigkeit konnte nicht bestätigt werden. Details stehen unter Diagnosen.\n",
-            CadSectionImportStatus.ResourceFailure => "Import abgebrochen: Das Verarbeitungslimit wurde erreicht. Details stehen unter Diagnosen.\n",
-            CadSectionImportStatus.Cancelled => "Import abgebrochen.\n",
-            _ => "Kein Querschnitt erzeugt. Details stehen unter Diagnosen.\n"
-        });
-        if (result.Section is { } section)
+            var evidence = candidates.Where(c => c.Evidence.Any(e => e.Kind != CadScaleEvidenceKind.MillimeterFallback)).ToArray();
+            if (evidence.Length > 0)
+                scaleEvidence.Text = $"Maßstabshinweise aus Header oder Bemaßung: {string.Join(" / ", evidence.Select(c => Mm(c.MetersPerDrawingUnit)))} mm je Zeichnungseinheit.";
+        }
+        canvas.OpenNodes = candidate?.Nodes.Where(n => n.Endpoints.Length == 1).Select(n => n.Point).ToArray() ?? [];
+        canvas.InvalidateVisual();
+        outcome.Text = measured.Status switch
+        {
+            CadSectionImportStatus.Verified when measured.Section is not null => "Import vollständig verifiziert.",
+            CadSectionImportStatus.Cancelled => "Import abgebrochen.",
+            CadSectionImportStatus.DecisionRequired => "Nutzerentscheidung erforderlich.",
+            CadSectionImportStatus.ResourceFailure => "Import blockiert. Verarbeitungslimit erreicht.",
+            _ => "Import blockiert.",
+        };
+        outcome.Text += $"\nReader: {read?.Status} · Platzierung: {session?.Placement.Status} · Konturketten: {candidate?.Chains.Length ?? 0}\n" +
+            $"Offene Endpunkte: {canvas.OpenNodes.Length} · Importlaufzeit: {elapsed.TotalMilliseconds:F0} ms";
+        if (candidate?.Preparation is { } proposed && measured.Status == CadSectionImportStatus.DecisionRequired)
+            ShowPlan(proposed);
+        if (measured.Section is { } section && result.Snapshot is { } snapshot)
         {
             preview.Geometry = SectionPreviewGeometryResolver.FromSection(section);
             preview.IsVisible = true;
-            if (result.Geometry.Snapshot is { Summary: var summary } && confirmedConnections is not null)
-                results.Text += $"{summary.MergeCount} Endpunktvereinigungen · {summary.QuarterArcRepairCount} Viertelkreise · " +
-                    $"{summary.ApproximationSegmentCount} approximierte Segmente\n" +
-                    $"Reparatur {Millimeters(summary.RepairBoundMeters)} mm · " +
-                    $"Approximation {Millimeters(summary.Stage5BoundMeters)} mm · Umrechnung {Millimeters(summary.ConversionBoundMeters)} mm\n" +
-                    $"Gesamtgrenze {Millimeters(summary.TotalBoundMeters)} / {Millimeters(summary.ContourToleranceMeters)} mm\n";
+            var summary = snapshot.Summary;
+            var segments = snapshot.Outer.Segments.Concat(snapshot.Holes.SelectMany(h => h.Segments)).ToArray();
+            int arcs = segments.Count(segment => segment.Arc is not null);
+            int lines = segments.Length - arcs - summary.ApproximationSegmentCount;
             var p = section.GeometryProperties;
-            results.Text += $"A = {p.Area.SquareMillimeters:G8} mm²\nSchwerpunkt y/z = {p.Centroid.Y.Meters * 1000:G8} / {p.Centroid.Z.Meters * 1000:G8} mm\nIy = {p.Iy.MillimetersToTheFourth:G8} mm⁴\nIz = {p.Iz.MillimetersToTheFourth:G8} mm⁴\nIyz = {p.Iyz.MillimetersToTheFourth:G8} mm⁴";
+            outcome.Text += $"\nAußenkonturen: {result.Regions.Length} erkannt · 1 importiert · Löcher: {snapshot.Holes.Length}\n" +
+                $"{lines} analytische Geraden · {arcs} analytische Bögen · {summary.ApproximationSegmentCount} approximierte Segmente\n" +
+                $"Bogenkonturen polygonal aufbereitet: {summary.PolygonalContourCount}" +
+                (candidate?.ExperimentalPlane is { } plane ? $" · {plane.PlaneCount} XY-Ebenen vereinigt\n" : "\n") +
+                $"Normalisierungen: {summary.NormalizationCount} · Vereinigungen: {summary.MergeCount} · Lückenschlüsse: {summary.GapCloseCount} · Viertelkreise: {summary.QuarterArcRepairCount}\n" +
+                $"Fehlergrenzen in mm · Anschluss {Mm(summary.RepairBoundMeters)} · Ebene {Mm(candidate?.ExperimentalPlane?.ProjectionBoundMeters ?? 0)} · Umrechnung {Mm(summary.ConversionBoundMeters)} · Approximation {Mm(summary.Stage5BoundMeters)} · Verfeinerung {Mm(summary.TopologyRefinementBoundMeters)}\n" +
+                $"Gesamtgrenze {Mm(summary.TotalBoundMeters)} / {Mm(contour)} mm\n" +
+                $"A = {p.Area.SquareMillimeters:G8} mm² · Schwerpunkt y/z = {Mm(p.Centroid.Y.Meters)} / {Mm(p.Centroid.Z.Meters)} mm\n" +
+                $"Iy = {p.Iy.MillimetersToTheFourth:G8} · Iz = {p.Iz.MillimetersToTheFourth:G8} · Iyz = {p.Iyz.MillimetersToTheFourth:G8} mm⁴";
+            ShowDiagnostics("Keine verbleibenden Importblocker.", candidate);
+            return;
         }
-        ShowDiagnostics(extra);
+
+        var findings = candidate?.Findings.Select(f => $"{f.Issue}: {f.Subject}") ?? [];
+        var sourceIssues = candidate?.Source?.Findings.Select(f => $"{f.Issue}: {f.Subject} {f.RawDiagnostic?.ReaderMessage}") ?? [];
+        if (result.Findings.Any(f => f.Issue == CadSectionImportIssue.DrawingSpaceSelectionRequired))
+            outcome.Text += "\nDie Auswahl gehört zu keinem eindeutigen Zeichnungsraum. Mit ‚Ansicht‘ filtern und neu auswählen.";
+        else if (result.Findings.Any(f => f.Issue == CadSectionImportIssue.MaterialSelectionRequired))
+            outcome.Text += "\nGewünschte Außenkontur über eine Kante auswählen.";
+        else if (candidate?.ExperimentalPlaneRefusal is { } planeRefusal)
+            outcome.Text += $"\n{planeRefusal}";
+        else if (plan is null)
+        {
+            var blocker = measured.CoreRefusal ?? sourceIssues.Concat(findings)
+                .Concat(result.CurveDiagnostics.Select(f => f.Description))
+                .Concat(result.Findings.Select(f => $"{f.Issue}: {f.Subject}")).FirstOrDefault();
+            if (blocker is not null)
+                outcome.Text += $"\n{blocker}";
+        }
+        ShowDiagnostics(string.Join("\n", sourceIssues.Concat(findings)
+            .Concat(result.CurveDiagnostics.Select(f => f.ToString()))
+            .Concat(result.Findings.Select(f => f.ToString())).Append(measured.CoreRefusal)), candidate);
     }
 
-    private static bool IsKnownNotice(CadDiagnostic d) => d is { Code: CadDiagnosticCode.ReaderNotice, Severity: CadDiagnosticSeverity.Warning,
-        Step: CadReadStep.Reader, Impact: CadImpact.ContourCompletenessUncertain, Scope: { Block: null, Entity: null }, ReaderException: null, ReaderMessage: { } message } &&
-        (Regex.IsMatch(message, @"\AEntry without a name found in STYLE at line [0-9]+\z") || message is
-        "Unlisted object with DXF name ACDBDETAILVIEWSTYLE has been read as an UnknownNonGraphicalObject" or
-        "Unlisted object with DXF name ACDBSECTIONVIEWSTYLE has been read as an UnknownNonGraphicalObject" or
-        "NonGraphicalObject not supported read as an UnknownNonGraphicalObject: ACDBDETAILVIEWSTYLE" or
-        "NonGraphicalObject not supported read as an UnknownNonGraphicalObject: ACDBSECTIONVIEWSTYLE" or
-        "NonGraphicalObject not supported read as an UnknownNonGraphicalObject: CELLSTYLEMAP" or
-        "[ACDBDETAILVIEWSTYLE] Unidentified subclass AcDbModelDocViewStyle" or "[ACDBDETAILVIEWSTYLE] Unidentified subclass AcDbDetailViewStyle" or
-        "[ACDBSECTIONVIEWSTYLE] Unidentified subclass AcDbModelDocViewStyle" or "[ACDBSECTIONVIEWSTYLE] Unidentified subclass AcDbSectionViewStyle" or
-        "[CELLSTYLEMAP] Unidentified subclass AcDbCellStyleMap");
+    private void ShowDiagnostics(string? additional = null, CadContourCandidateResult? candidate = null)
+    {
+        var original = read?.Diagnostics.Select(d => $"{d.Severity} {d.Code}: {d.Description} {d.ReaderMessage}") ?? [];
+        var placement = session?.Placement.Diagnostics.Select(d => $"{d.Issue} {d.Subject}: {d.Description}") ?? [];
+        diagnostics.Text = $"Aktueller Importbefund\n{additional ?? "Noch kein Importversuch."}\n\n" +
+            $"Ursprüngliche Befunde\nReader: {read?.Status} · Platzierung: {session?.Placement.Status} · Ebene: {candidate?.Plane?.Status}\n" +
+            string.Join("\n", original.Concat(placement).Concat(canvas.DerivationDiagnostics));
+    }
 }

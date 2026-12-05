@@ -27,6 +27,10 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
     private readonly List<CadMeterPoint> points = [];
     private readonly Dictionary<ImportEntityId, CadMeterSegment> exactSegments = [];
     private readonly Dictionary<CadMeterSegment, ImmutableArray<HomogeneousPoint>> sourceHulls = [];
+    internal sealed record PreliminaryApproximation(int SegmentCount, int AnalyticArcCount, int ApproximatedSegmentCount,
+        int PolygonalSourceArcCount, double Stage5BoundMeters, double ConversionBoundMeters);
+
+    private Action<PreliminaryApproximation>? observeApproximation;
     private long charged;
     private double conversionBound;
     private double repairBound;
@@ -36,7 +40,8 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
     private readonly record struct Ring(CadMeterRing Geometry, ImmutableArray<ImportEntityId> Sources);
 
     internal static CadSectionImportResult Run(CadImportSession session, CadImportDecisions decisions,
-        long budget, CancellationToken token, Action<CadSourceNode>? converted = null)
+        long budget, CancellationToken token, Action<CadSourceNode>? converted = null,
+        Action<PreliminaryApproximation>? observeApproximation = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(decisions);
@@ -49,6 +54,7 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
         if ((repairsRequested || decisions.Revision.HasValue) && decisions.Revision != session.Revision)
             return Terminal(CadSectionImportStatus.DecisionRequired, CadSectionImportIssue.StaleDecisionRevision);
 
+        decisions.AutomaticPreparation?.Progress?.Report(CadImportPhase.Analyze);
         var candidate = CandidateRun.Run(session, decisions, budget, token, previewGraph: false);
         if (candidate.Status != CadSourceTopologyStatus.Analyzed)
             return candidate.Status switch
@@ -57,7 +63,8 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
                 CadSourceTopologyStatus.ResourceFailure => Terminal(CadSectionImportStatus.ResourceFailure, CadSectionImportIssue.ResourceLimit),
                 CadSourceTopologyStatus.Blocked => WithCandidate(CadSectionImportStatus.Blocked,
                     new(CadSectionImportIssue.CandidateBlocked)),
-                _ => WithCandidate(CadSectionImportStatus.DecisionRequired, new(CadSectionImportIssue.CandidateUnresolved)),
+                _ => WithCandidate(CadSectionImportStatus.DecisionRequired, new(candidate.Preparation is null ? CadSectionImportIssue.CandidateUnresolved :
+                        CadSectionImportIssue.PreparationApprovalRequired)),
             };
         if (decisions.OuterBoundarySource is { } outer &&
             !candidate.Chains.Any(chain => chain.Steps.Any(step => step.Curve == outer)))
@@ -65,8 +72,18 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
         if (repairsRequested && decisions.Connections is null &&
             (decisions.RepairLimitMeters is not { } cap || !double.IsFinite(cap) || cap <= 0))
             return WithCandidate(CadSectionImportStatus.DecisionRequired, new(CadSectionImportIssue.RepairLimitRequired));
+        if (decisions.AutomaticPreparation is { Approval.Plan.Connections: { } proposed } automatic)
+            decisions = decisions with
+            {
+                ConnectionToleranceMeters = proposed.ToleranceMeters,
+                Connections = new(proposed, automatic.Approval!.Connections, true),
+            };
+        decisions.AutomaticPreparation?.Progress?.Report(CadImportPhase.Conversion);
         var run = new SectionImportRun(candidate, decisions, parameters.ContourToleranceMeters,
-            budget - session.Placement.Charged - candidate.Charged, token, converted);
+            budget - session.Placement.Charged - candidate.Charged, token, converted)
+        {
+            observeApproximation = observeApproximation,
+        };
         try
         {
             return run.Derive(session.Placement);
@@ -157,7 +174,7 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             conversionBound = Math.Max(conversionBound, error);
         }
 
-        PrepareConnections();
+        PrepareCircularOutput();
         foreach (var id in ids.Order(new SourceTopologyRun.SourceIdOrder()))
         {
             Check();
@@ -211,9 +228,10 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
                     bound = Up((Dyadic)merge.DisplacementBound * scale);
                 approximationReserve = Math.Max(approximationReserve, bound);
             }
-            repairBound = approximationReserve;
+            repairBound = decisions.AutomaticPreparation is null ? approximationReserve : Math.Max(repairBound, approximationReserve);
         }
-        double drawingTolerance = DrawingTolerance(tolerance, Bounded.Add(conversionBound, approximationReserve), scale);
+        double repairReserve = decisions.AutomaticPreparation is null ? approximationReserve : repairBound;
+        double drawingTolerance = DrawingTolerance(tolerance, Bounded.Add(Bounded.Add(conversionBound, repairReserve), candidate.ExperimentalPlane?.ProjectionBoundMeters ?? 0), scale);
         // A perforated section subtracts the moments of its individual boundaries. Allocate
         // half the available chord error to each side of a wall, and half of that to the
         // boundary being sampled rather than its possible counterpart. This reserves accuracy
@@ -295,8 +313,13 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             }
         }
 
+        observeApproximation?.Invoke(new(rings.Sum(ring => ring.Geometry.Segments.Length),
+            rings.Sum(ring => ring.Geometry.Segments.Count(segment => segment.Arc.HasValue)),
+            sourceHulls.Count, polygonalCircles.Count, stage5Bound, conversionBound));
+        decisions.AutomaticPreparation?.Progress?.Report(CadImportPhase.Topology);
         var (regions, outer, holes, finding) = SelectRegion(rings);
-        double total = Math.Max(Up((Dyadic)stage5Bound + conversionBound + approximationReserve), refinementBound);
+        double total = Bounded.Add(Math.Max(Up((Dyadic)stage5Bound + conversionBound + repairReserve), refinementBound),
+            candidate.ExperimentalPlane?.ProjectionBoundMeters ?? 0);
         if (!double.IsFinite(total) || total > tolerance)
             throw new Refusal(CadSectionImportIssue.InsufficientPrecision);
         Check();
@@ -317,14 +340,21 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
         if (!double.IsFinite(normalizationBound))
             throw new Refusal(CadSectionImportIssue.InsufficientPrecision);
 
+        var outerRing = rings[outer].Geometry;
+        var holeRings = holes.Select(h => rings[h].Geometry).ToArray();
+        int approximationCount = outerRing.Segments.Count(sourceHulls.ContainsKey) +
+            holeRings.Sum(hole => hole.Segments.Count(sourceHulls.ContainsKey));
         var summary = new CadSectionImportSummary(tolerance, stage5Bound, conversionBound, total,
-            candidate.Normalizations.Length, normalizationBound, candidate.Merges.Length + candidate.ApproximateMerges.Length, candidate.GapEdges.Length, sourceHulls.Count)
+            candidate.Normalizations.Length, normalizationBound, candidate.Merges.Length + candidate.ApproximateMerges.Length, candidate.GapEdges.Length, approximationCount)
         {
             RepairBoundMeters = repairBound,
             QuarterArcRepairCount = candidate.QuarterArcRepairs.Length,
+            PolygonalContourCount = (HasPolygonalCircle(outerRing) ? 1 : 0) + holeRings.Count(HasPolygonalCircle),
             TopologyRefinementBoundMeters = refinementBound,
         };
-        var snapshot = CompactSnapshot(rings[outer].Geometry, holes.Select(h => rings[h].Geometry), summary);
+        bool HasPolygonalCircle(CadMeterRing ring) =>
+            ring.Segments.Any(segment => segment.Source is { } id && polygonalCircles.Contains(id));
+        var snapshot = CompactSnapshot(outerRing, holeRings, summary);
         Check();
         return new()
         {
@@ -333,14 +363,16 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
         };
     }
 
-    private void PrepareConnections()
+    private void PrepareCircularOutput()
     {
-        if (decisions.Connections?.AllowApproximation != true || candidate.AppliedConnections.IsEmpty)
+        bool selectiveApproximation = decisions.ExperimentalSelectiveArcApproximation;
+        bool approximateConnections = decisions.Connections?.AllowApproximation == true && !candidate.AppliedConnections.IsEmpty;
+        if (!selectiveApproximation && !approximateConnections)
             return;
         var affected = new HashSet<ImportEntityId>();
         var requiresPolygon = new HashSet<ImportEntityId>();
         var confirmedJoints = new HashSet<CadMeterPointId>();
-        foreach (var proposal in candidate.AppliedConnections)
+        foreach (var proposal in approximateConnections ? candidate.AppliedConnections : [])
         {
             Check();
             if (!joints.TryGetValue(proposal.First, out var joint))
@@ -352,7 +384,7 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             if (proposal.Kind == CadConnectionKind.Approximation)
                 requiresPolygon.Add(proposal.Merge.Moved.Segment);
         }
-        foreach (var normalization in candidate.Normalizations)
+        foreach (var normalization in approximateConnections ? candidate.Normalizations : [])
         {
             Check();
             if (joints.TryGetValue(normalization.First, out var joint))
@@ -365,10 +397,11 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
         foreach (var chain in candidate.Chains)
         {
             Check();
-            if (!chain.Steps.Any(step => step.Curve is { } id && affected.Contains(id)))
+            if (!chain.Steps.Any(step => step.Curve is { } id && analytic.GetValueOrDefault(id) is PlacedConic { CircleRadius: not null }) ||
+                !selectiveApproximation && !chain.Steps.Any(step => step.Curve is { } id && affected.Contains(id)))
                 continue;
             Charge(128L * chain.Steps.Length);
-            var ids = chain.Steps.Select(step => step.Curve!.Value).ToHashSet();
+            var ids = chain.Steps.Where(step => step.Curve.HasValue).Select(step => step.Curve!.Value).ToHashSet();
             var circles = ids.Where(id => analytic.GetValueOrDefault(id) is PlacedConic { CircleRadius: not null })
                 .Order(new SourceTopologyRun.SourceIdOrder()).ToArray();
             if (circles.Length == 0)
@@ -392,8 +425,9 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
                         Check();
                         var step = chain.Steps[i];
                         var previous = chain.Steps[(i + chain.Steps.Length - 1) % chain.Steps.Length];
-                        if (!exactSegments.TryGetValue(step.Curve!.Value, out var current) ||
-                            !exactSegments.TryGetValue(previous.Curve!.Value, out var prior) ||
+                        if (step.Curve is not { } rightId || previous.Curve is not { } leftId ||
+                            !exactSegments.TryGetValue(rightId, out var current) ||
+                            !exactSegments.TryGetValue(leftId, out var prior) ||
                             current.Arc is not { } right || prior.Arc is not { } left)
                             continue;
                         var point = points[(step.Reversed ? current.End : current.Start).Value];
@@ -439,7 +473,8 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
     {
         double metres = double.IsFinite(drawingUnits) ? Up((Dyadic)drawingUnits * scale) : double.PositiveInfinity;
         var limit = decisions.Connections is null ? decisions.RepairLimitMeters : decisions.ConnectionToleranceMeters;
-        if (!double.IsFinite(metres) || metres > limit!.Value)
+        if (!double.IsFinite(metres) || metres > limit!.Value ||
+            (decisions.AutomaticPreparation is { } automatic && metres > automatic.Tolerances.ConnectionMeters))
             throw new Refusal(CadSectionImportIssue.RepairLimitExceeded, subject);
         repairBound = Math.Max(repairBound, metres);
     }

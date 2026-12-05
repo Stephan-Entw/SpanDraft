@@ -7,6 +7,10 @@ ones in the [target architecture](TARGET_ARCHITECTURE.md) and
 
 ## Implementation
 
+The [manual acceptance guide](MANUAL_ACCEPTANCE.md) lists the consolidated
+preview settings and identifies the original results superseded by later
+qualified selections and repair decisions.
+
 The [product contract](../../../docs/CAD_IMPORT.md) describes the reader,
 preparation, conversion and Core measurement. The final path skips the
 preview graph, uses the one directed graph for repaired joints and reuses a
@@ -160,3 +164,189 @@ its pinned CSUtilities submodule and build for `net10.0`. Subscribe to
 `PrototypePayloadHandles` at `ReadStage.Read`. Resolve targets using
 read-stage source handles and compare with the independent decoder. Keep
 the patched binary and all captures outside this repository.
+
+## Experimental consistent analytic arcs on historical 8080
+
+The archived experiment used the original listed in
+[ORIGINAL-SHA256SUMS](ORIGINAL-SHA256SUMS). The centre-radius adjustment
+and its dedicated probe mode were retired during consolidation.
+The probe selects the ten closed model-space polylines and runs at
+0.001 m per drawing unit, with a contour tolerance of 0.01 mm and an XY
+plane tolerance of 0.0001 mm. It retains reader notices and uses no
+connection repairs or circular approximation. The experiment mapped import IDs to DXF handles and recorded both source
+segment indices for every ARC–ARC joint.
+
+Of 388 arcs, 210 passed the original conversion and were identical with the
+option enabled. Of the 178 radial refusals, 177 received an analytic
+representation. Core constructed all 387 individually available arcs. The
+bounded search for zero-based segment 599 of handle `52F` found no radius
+and centre pair satisfying both radial guards and the Core radius checks.
+
+Maximum adjustment bounds were 1.388e-17 m for centre change, 1.171e-17 m for
+radius change and 7.612e-17 m over the whole adjusted arc. The largest full
+per-arc conversion bound was 3.016e-16 m, plus a separate plane bound of
+1.021e-13 m. A completed section error bound was unavailable.
+
+All 136 ARC–ARC joints had distinct supports and a nonzero exact squared
+radial residual on **each** support. For example, the joint from segment
+63 to segment 0 of handle `3F7` had exact residuals
+`-35995324055124573 / 2^120` and `-256440705826040689 / 2^128` square
+metres. A small nonzero radial residual passes distance-based individual
+checks while failing the equality required by the joint predicate. The
+failed joints occurred on handles `3F7`, `451`, `49F` and `4ED`
+(32 each), and `439`, `445`, `493` and `4E1` (two each).
+
+The full product entry point stopped on the radial refusal at `52F:599`
+before material validation and Core section construction. The expected
+outer boundary and nine holes remain unverified. The separate joint scan
+establishes an additional blocker under the existing exact predicate.
+
+## Selective circular approximation on historical 8080
+
+Run the Release probe with
+`--selective-arc-approximation <original DXF> <external JSON report>`.
+It selects all ten closed polylines, keeps the previous analytic conversion,
+and applies the existing chord subdivision only to circular arcs in contours
+with an analytic radial refusal or an unproved shared arc point. This run uses
+the same confirmed scale and XY plane tolerance as above and no connection
+repairs. The report records separate placement and product-import timings.
+
+| Contour tolerance (mm) | Exact lines | Analytic arcs | Approximation chords | Stage 5 bound (mm) | Existing blocker |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 0.01 | 2,678 | 16 | 5,952 | 0.002409572 | Import data budget while creating projected hull controls |
+| 0.001 | 2,678 | 16 | 16,000 | 0.000240958 | Two million pair visits in the approximation topology proof |
+| 0.0001 | 2,678 | 16 | 51,200 | 0.000024350 | Import data budget while creating projected hull controls |
+
+These counts describe the input to topology refinement. The pre-refinement
+conversion bound was 1.713e-13 mm at all three tolerances, alongside the
+independent plane bound of 1.021e-10 mm. The three product calls returned
+`ResourceFailure / ResourceLimit` before material classification or Core.
+No final topology, section error bound or Core property deviations can be
+reported. The resource limits and geometric validation were retained.
+
+Run `python arc-approximation-reference.py <original DXF> <probe report>`
+for the independent reference obtained from line and circular-arc Green
+integrals on the stored vertices and bulges. Taking `52F` as the outer
+boundary and the other nine contours as holes gives 1549.079190 mm²,
+centroid at the DXF origin to the displayed precision, and centroidal
+`Iy = 1147291.231544 mm⁴`, `Iz = 1147291.231849 mm⁴` and
+`Iyz = -0.0000581340 mm⁴`. This calculation assumes the intended roles
+of those contours.
+
+### Topology resource trace at 0.01 mm
+
+The table uses zero-based refinement passes and the section run's estimated
+data charges in bytes. Its available budget was 259,823,744 bytes after the
+placement and candidate charges. Control hulls are the projected control
+arrays, including exact lines and excluding the 16 analytic arcs, whose
+entries carry bounds without control arrays.
+
+| Pass | Segments | Source approximation hulls | Projected control hulls built | Geometric pair tests | Early exclusions | Charge on entry | After hulls | After pair tests | After subdivision | Segments split |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 8,646 | 5,952 | 8,630 | 7,652 | 113,432 | 8,023,648 | 15,559,872 | 15,661,248 | 17,461,440 | 1,056 |
+| 1 | 9,702 | 7,008 | 9,686 | 9,764 | 126,205 | 17,461,440 | 25,960,736 | 26,162,720 | 29,489,952 | 2,104 |
+| 2 | 11,806 | 9,112 | 11,790 | 13,972 | 151,667 | 29,489,952 | 39,908,096 | 40,312,064 | 46,702,720 | 4,208 |
+| 3 | 16,014 | 13,320 | 15,998 | 22,388 | 202,589 | 46,702,720 | 60,958,560 | 61,766,112 | 74,278,368 | 8,412 |
+| 4 | 24,426 | 21,732 | 24,410 | 39,212 | 304,413 | 74,278,368 | 96,205,952 | 97,820,672 | 122,575,552 | 16,820 |
+| 5 | 41,246 | 38,552 | 41,230 | 72,852 | 508,021 | 122,575,552 | 159,842,976 | 163,072,416 | 212,317,216 | 33,640 |
+| 6 | 74,886 | 72,192 | 39,981 partial | 0 | 0 | 212,317,216 | 259,823,664 at refusal | — | — | 0 |
+
+The sweep processed 1,572,167 candidate visits and sent 165,840 to geometric
+tests. Early exclusions cover expired active entries, wholly analytic pairs,
+and disjoint bounding boxes. The two-million-visit limit was still available
+when the data budget blocked the next 592-byte hull charge. The six completed
+passes charged 99,904,512 bytes for hull construction. These per-pass hulls
+become unreachable after each proof call, but their estimates remain in the
+cumulative `Charge` counter, alongside the charges for marked splits and
+replacement ring data. The counter measures estimated charges and is distinct
+from process memory consumption.
+
+Every subdivision came from an unsuccessful separation test for nonadjacent
+segments. The control ordering and adjacent-pair proofs produced no splits.
+For example, the retained minor arc `6F:616` and the approximated arc
+`451:31` are on different contours. In the original DXF XY coordinates the
+end vertex of `451:31` is approximately (-21.653152112, -14.232237167) mm.
+Exact rational calculations from the stored decimal DXF values place it on
+the arc side of the chord of `6F:616`, opposite the circle centre (signed
+chord determinants -8.048080414 and +36.821408814 mm²). The point also lies
+strictly inside the supporting disk by 29.001583115 mm² in squared radius.
+It therefore lies inside the convex hull of the retained arc. The strict
+linear projection separation tested by `Separate` cannot succeed for any
+subdivision retaining that endpoint. The hull overlap by itself does not
+establish an intersection of the actual curves.
+
+The resource costs amplify this repeated proof failure. Pair filtering or
+different accounting of temporary hulls would leave the demonstrated pair
+unprovable by the current predicate. This investigation retained the proof
+and the limits and stopped before proposing a different geometric predicate.
+
+### Radial separation at 0.01 mm
+
+Reproduce the product run with
+`--selective-arc-approximation <original DXF> <external JSON report> 0.00001`.
+Temporary topology tracing confirmed that all four previously unproved
+chord pairs from `451:31` against analytic `6F:616` passed the new radial
+test. The test only handles nonadjacent pairs with an approximated source
+hull and an analytic circular support. The projected positive-weight
+control hull encloses the source. The stored and predicate endpoints
+enclose the output chord separately. The test adds the analytic conversion
+and repair allowances to each radial distance upper bound and requires a
+strict inequality. This direct enclosure of both curves requires no
+additional chord error allowance. The XY projection already encloses
+in-plane numerical errors. Vertical reconciliation does not change it.
+
+The first proof pass certified all pairs with the same 121,084 visits and
+7,652 geometric pair tests as the baseline first pass. It marked zero
+splits, compared with 1,056 in the baseline first pass. The previous run
+completed six passes and reached 74,886 segments before the data budget
+stopped the seventh pass. The new run retained 8,646 segments, including
+2,678 exact lines, 16 analytic arcs and 5,952 chords. The section run had
+charged 15,559,872 bytes after the proof, and the final total estimate
+including placement and candidate calculation was 27,785,984 bytes. The
+existing limits were retained.
+
+The regular product entry point verified one outer contour (`52F`) and nine
+holes with Core in about 2.04 s, excluding the initial placement. The final
+contour error bound was 0.002409571490 mm. Compared with the independent
+reference, area was 1549.119495595 mm² (+0.040305358 mm², +0.002602%).
+Centroidal `Iy` and `Iz` each increased by 14.289354 mm⁴ (+0.001245%).
+The changes in both principal moments were also 14.289354 mm⁴ at this
+precision. `Iyz` changed by +6.806e-10 mm⁴. After translating back to DXF
+coordinates, both centroid coordinate differences were below 6e-15 mm
+relative to the computed reference.
+
+## Automatic product replay on feat/DXF-Import
+
+Use the Release probe with `<originals directory> <capture directory>
+--automatic`. The investigative selection recipes supply confirmed
+millimetres, drawing ratios and the previously qualified repair consents.
+No technical preparation flags are used by the automatic API. For the
+historical 8080 original use `--automatic-8080 <DXF> <JSON output>` and the
+independent `arc-approximation-reference.py` checker. This mode approves
+the eligible XY shift as part of the qualified reference replay.
+
+Both 8080 results were Verified including Core, with outer handle 52F and
+nine holes. Both retained 2,678 analytic lines and 16 analytic arcs.
+
+| Contour tolerance (mm) | Chords | Total error bound (mm) | Area delta (mm²) | Iy and Iz delta (mm⁴) | Through Core (s) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.01 | 5,952 | 0.002409572 | +0.040305358 | +14.289354 each | 2.19 |
+| 0.001 | 16,000 | 0.000240957 | +0.003282326 | +1.069287 each | 4.01 |
+
+The 0.01 mm run reproduced the previous topology, chord count and error
+bound. The 0.001 mm run now passes using the radial proof, which was absent
+from the earlier resource-limited run at this tolerance. The geometric
+error bounds include the XY displacement and are distinct from the area
+and inertia differences against the independent DXF integrals. The JSON
+records runtime through Core as well as placement time. The measured
+runtime includes plan preparation and the approved run and excludes user
+response time.
+
+Qualified replays covered both rectangle variants, the eccentric-hole
+plate, both C sections, ellipse and spline contours, the framed and
+unframed historical profiles in DXF and DWG, multiple-section drawings,
+D2 at 2:1 and 1108061. Across 33 qualified replay paths the reported
+Core properties and hole counts matched the consolidated results. D1 retained 119 available analytic preview curves in
+each format with partial placement coverage and remained a reader and
+preview check. Independent full-section mechanics are unavailable for the
+historical front profiles, C-Profil-Inventor and 1108061.

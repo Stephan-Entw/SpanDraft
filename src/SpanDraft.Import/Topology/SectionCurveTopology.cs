@@ -257,13 +257,28 @@ internal sealed partial class SectionImportRun
 
     private bool Separate(CurveHull first, CurveHull second)
     {
-        if (!HasProjection(first) || !HasProjection(second))
-            return false;
         var a = first.Edge.End - first.Edge.Start;
         var b = second.Edge.End - second.Edge.Start;
-        return OnAxis(new(-a.Y, a.X, 0)) || OnAxis(new(-b.Y, b.X, 0)) ||
-            OnAxis(second.Edge.Start + second.Edge.End - first.Edge.Start - first.Edge.End) ||
-            RadialAxis(first, second) || RadialAxis(second, first);
+        bool separated = HasProjection(first) && HasProjection(second) &&
+            (OnAxis(new(-a.Y, a.X, 0)) || OnAxis(new(-b.Y, b.X, 0)) ||
+             OnAxis(second.Edge.Start + second.Edge.End - first.Edge.Start - first.Edge.End) ||
+             RadialAxis(first, second) || RadialAxis(second, first));
+        return separated || InsideCircle(first, second) || InsideCircle(second, first);
+
+        bool InsideCircle(CurveHull curve, CurveHull circle)
+        {
+            if (!curve.Approximate || curve.Metres.IsEmpty || circle.Approximate ||
+                circle.Edge.Segment.Arc is not { } arc)
+                return false;
+
+            // Use the same source and repair enclosure as the analytic projection.
+            // Projected controls enclose the positive-weight source curve. Its output
+            // chord is enclosed separately by its stored and predicate endpoints.
+            double guard = Bounded.Add(conversionBound, repairBound);
+            return StrictlyInsideCircle(arc, guard, curve.Metres.AsSpan(),
+                curve.Edge.Start, curve.Edge.End,
+                points[curve.Edge.Segment.Start.Value], points[curve.Edge.Segment.End.Value]);
+        }
 
         bool HasProjection(CurveHull hull) => !hull.Metres.IsEmpty ||
             (polygonalCircles.Count != 0 && hull.Edge.Segment.Arc is not null);
@@ -312,6 +327,27 @@ internal sealed partial class SectionImportRun
                 min = Math.Min(min, Math.BitDecrement(projection.Value - projection.Error));
                 max = Math.Max(max, Math.BitIncrement(projection.Value + projection.Error));
             }
+        }
+    }
+
+    internal static bool StrictlyInsideCircle(CadMeterArc arc, double guard,
+        ReadOnlySpan<BoundedVector> controls, BoundedVector first, BoundedVector last,
+        CadMeterPoint storedFirst, CadMeterPoint storedLast)
+    {
+        if (controls.IsEmpty || !double.IsFinite(guard) || !double.IsFinite(arc.Radius) || guard >= arc.Radius)
+            return false;
+        var center = Meter(arc.Center);
+        foreach (var control in controls)
+            if (!Inside(control))
+                return false;
+        return Inside(first) && Inside(last) && Inside(Meter(storedFirst)) && Inside(Meter(storedLast));
+
+        bool Inside(BoundedVector point)
+        {
+            // The common projection is XY. Vertical plane reconciliation has no
+            // effect on these components, and their existing errors are enclosed.
+            var length = ((point - center) with { Z = 0 }).Length();
+            return length.IsFinite && Bounded.Add(Up(length), guard) < arc.Radius;
         }
     }
 

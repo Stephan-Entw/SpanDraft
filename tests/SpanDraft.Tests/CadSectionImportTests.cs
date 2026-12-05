@@ -3,6 +3,7 @@ using System.Diagnostics;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Geometry;
 using SpanDraft.Import;
+using SpanDraft.Import.Placement;
 using SpanDraft.Import.Topology;
 using Xunit;
 using static SpanDraft.Tests.CadPlacementDocument;
@@ -71,6 +72,236 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
         Near(3, properties.Centroid.Z.Meters);
         Near(144 - Math.PI / 2, properties.Iy.MetersToTheFourth);
         Near(256 - Math.PI / 2 - 8 * Math.PI, properties.Iz.MetersToTheFourth);
+    }
+
+    [Fact]
+    public void SelectivePolygonalFallbackKeepsValidOpenArcUnchanged()
+    {
+        var doc = new CadPlacementDocument();
+        doc.Add(doc.Model, new RawPolyline(RawPolylineKind.Lightweight, RawFrame.Object, 1,
+            RawField<double>.Stored(0), RawField<RawVector>.Stored(Up), default, default, default, default, default,
+            [Vertex(-1, 0) with { Bulge = RawField<double>.Stored(1) }, Vertex(1, 0), Vertex(0, 1)], [], null));
+        var session = Session(doc);
+        var choices = Decisions(doc);
+        var baseline = Verified(CadSectionImport.Derive(session, choices, Token));
+        var result = Verified(CadSectionImport.Derive(session, choices with { ExperimentalSelectiveArcApproximation = true }, Token));
+        Assert.Single(result.Outer.Segments, segment => segment.Arc is not null);
+        Assert.Equal(baseline.Outer.Segments.ToArray(), result.Outer.Segments.ToArray());
+        Assert.Equal(baseline.Points.ToArray(), result.Points.ToArray());
+        Assert.Equal(baseline.Summary, result.Summary);
+    }
+
+    [Theory]
+    [InlineData(.5, true, false)]
+    [InlineData(.75, false, false)]
+    [InlineData(.875, false, false)]
+    [InlineData(.5, true, true)]
+    [InlineData(.75, false, true)]
+    [InlineData(.875, false, true)]
+    public void RadialTopologyProofAcceptsInnerEllipseButRejectsContactAndCrossing(double offset, bool accepted, bool automatic)
+    {
+        var doc = new CadPlacementDocument();
+        doc.Add(doc.Model, new RawCircle(default, 1, Up, 0));
+        doc.Add(doc.Model, new RawEllipse(new(offset, 0, 0), new(.25, 0, 0), .5, 0, Math.Tau, Up, default));
+        var product = automatic
+            ? SpanDraft.Engineering.CadSectionMeasurement.ImportAutomatic(Session(doc), Decisions(doc), new(1e-7, 1e-7), cancellationToken: Token)
+            : SpanDraft.Engineering.CadSectionMeasurement.Import(Session(doc), Decisions(doc), Token);
+        if (!accepted)
+        {
+            Assert.Null(product.Section);
+            Assert.Equal(CadSectionImportStatus.Blocked, product.Status);
+            return;
+        }
+
+        Assert.NotNull(product.Section);
+        var snapshot = Verified(product.Geometry);
+        Assert.True(Assert.Single(snapshot.Outer.Segments).Arc!.Value.FullTurn);
+        Assert.All(Assert.Single(snapshot.Holes).Segments, segment => Assert.Null(segment.Arc));
+    }
+
+    [Fact]
+    public void RadialTopologyProofEnclosesControlsStoredEndpointsAndCircleError()
+    {
+        var arc = new CadMeterArc(default, 1, true, true);
+        BoundedVector first = new(.25, 0, 0), last = new(.75, 0, 0);
+        CadMeterPoint storedFirst = new(.25, 0), storedLast = new(.75, 0);
+        Assert.True(SectionImportRun.StrictlyInsideCircle(arc, .1, [first, last], first, last, storedFirst, storedLast));
+        Assert.False(SectionImportRun.StrictlyInsideCircle(arc, .25, [first, last], first, last, storedFirst, storedLast));
+        Assert.False(SectionImportRun.StrictlyInsideCircle(arc, 0, [first, new(new Bounded(.9, .1), 0, 0)],
+            first, last, storedFirst, storedLast));
+        Assert.False(SectionImportRun.StrictlyInsideCircle(arc, 0, [first, last], first, last, storedFirst, new(1, 0)));
+    }
+
+    [Fact]
+    public void SelectivePolygonalFallbackKeepsAnAnalyticallyValidCircle()
+    {
+        var doc = new CadPlacementDocument();
+        Rectangle(doc, 0, 0, 8, 6);
+        doc.Add(doc.Model, new RawCircle(new(2, 3, 0), 1, Up, 0));
+        var session = Session(doc);
+        var choices = Decisions(doc);
+        var baseline = Verified(CadSectionImport.Derive(session, choices, Token));
+        var result = Verified(CadSectionImport.Derive(session, choices with { ExperimentalSelectiveArcApproximation = true }, Token));
+        Assert.Equal(baseline.Summary, result.Summary);
+        Assert.Equal(baseline.Points.ToArray(), result.Points.ToArray());
+        Assert.Equal(Assert.Single(baseline.Holes.Single().Segments), Assert.Single(result.Holes.Single().Segments));
+    }
+
+    [Fact]
+    public void SelectivePolygonalFallbackUsesSharedArcProofForIndividuallyValidArcs()
+    {
+        var doc = new CadPlacementDocument();
+        doc.Add(doc.Model, new RawPolyline(RawPolylineKind.Lightweight, RawFrame.Object, 1,
+            RawField<double>.Stored(0), RawField<RawVector>.Stored(Up), default, default, default, default, default,
+            [Vertex(-1, 0) with { Bulge = RawField<double>.Stored(.5) },
+             Vertex(1, 0) with { Bulge = RawField<double>.Stored(.3) }], [], null));
+        var session = Session(doc);
+        var choices = Decisions(doc);
+        var baseline = CadSectionImport.Derive(session, choices, Token);
+        Assert.Equal(CadSectionImportIssue.BoundaryRelationshipUnproved, Assert.Single(baseline.Findings).Issue);
+        var measured = SpanDraft.Engineering.CadSectionMeasurement.Import(session,
+            choices with { ExperimentalSelectiveArcApproximation = true }, Token);
+        Assert.NotNull(measured.Section);
+        var snapshot = Verified(measured.Geometry);
+        Assert.Equal(snapshot.Outer.Segments.Length, snapshot.Summary.ApproximationSegmentCount);
+        Assert.Equal(0, snapshot.Summary.RepairBoundMeters);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SelectivePolygonalFallbackImportsOriginal3F7Bulge(bool secondArc)
+    {
+        const double elevation = 2000.000000000009;
+        const double x = -7.8000000000286, y = 34.949988053412196;
+        var doc = new CadPlacementDocument();
+        AddLine(doc, new(x, y, 2000), new(-30, y, 2000));
+        AddLine(doc, new(-30, y, 2000), new(-30, 0, 2000));
+        AddLine(doc, new(-30, 0, 2000), new(x, 0, 2000));
+        AddLine(doc, new(x, 0, 2000), new(x, y, 2000));
+        // Original handle 3F7, segment 0, from vertices 3F8 and 3F9.
+        var start = Vertex(-18.34684788823017, 14.23223716722237) with
+        { Bulge = RawField<double>.Stored(-0.4297215771585148) };
+        var end = Vertex(-18.72184432919675, 14.45326059012814);
+        if (secondArc)
+            end = end with { Bulge = RawField<double>.Stored(-0.25) };
+        var polyline = doc.Add(doc.Model, new RawPolyline(RawPolylineKind.TwoDimensional, RawFrame.Object, 1,
+            RawField<double>.Stored(elevation), RawField<RawVector>.Stored(Up), default, default, default, default, default,
+            [start, end, Vertex(-19, 14.9), Vertex(-17, 14.9)], [], null));
+        var session = Session(doc, 0.00001);
+        var choices = Decisions(doc, .001) with
+        {
+            ExperimentalXyPlaneReconciliation = true,
+            ExperimentalPlaneToleranceMeters = 1e-7,
+        };
+        var disabled = CadSectionImport.Derive(session, choices, Token);
+        var finding = Assert.Single(disabled.Findings);
+        Assert.Equal(CadSectionImportIssue.InsufficientPrecision, finding.Issue);
+        var id = new ImportEntityId(polyline, sourceSegment: 0);
+        Assert.Equal(id, finding.Subject);
+
+        var polygonal = choices with { ExperimentalSelectiveArcApproximation = true };
+        var polygonalProduct = SpanDraft.Engineering.CadSectionMeasurement.Import(session, polygonal, Token);
+        var polygonalSnapshot = Verified(polygonalProduct.Geometry);
+        Assert.NotNull(polygonalProduct.Section);
+        Assert.All(polygonalSnapshot.Holes.Single().Segments, segment => Assert.Null(segment.Arc));
+        Assert.True(polygonalSnapshot.Summary.ApproximationSegmentCount > 0);
+        Assert.Equal(0, polygonalSnapshot.Summary.RepairBoundMeters);
+        Assert.InRange(polygonalSnapshot.Summary.TotalBoundMeters, 0, .00001);
+
+        var contour = Assert.Single(polygonalSnapshot.Holes);
+        var arcSegments = contour.Segments.Where(segment => segment.Source == id).ToArray();
+        Assert.True(arcSegments.Length > 1);
+        var endpoints = arcSegments.SelectMany(segment => new[] { segment.Start, segment.End })
+            .GroupBy(point => point).Where(group => group.Count() == 1)
+            .Select(group => polygonalSnapshot.Points[group.Key.Value]).ToArray();
+        Assert.Equal(2, endpoints.Length);
+        Assert.Contains(new CadMeterPoint((start.Point.X - x) * .001, (start.Point.Y - y) * .001), endpoints);
+        Assert.Contains(new CadMeterPoint((end.Point.X - x) * .001, (end.Point.Y - y) * .001), endpoints);
+    }
+
+    [Fact]
+    public void ExperimentalParallelRectanglesRequireExplicitTolerance()
+    {
+        var doc = new CadPlacementDocument();
+        Rectangle(doc, 0, 0, 8, 6);
+        AddLine(doc, new(2, 2, .00001), new(6, 2, .00001));
+        AddLine(doc, new(6, 2, .00001), new(6, 4, .00001));
+        AddLine(doc, new(6, 4, .00001), new(2, 4, .00001));
+        AddLine(doc, new(2, 4, .00001), new(2, 2, .00001));
+        var session = Session(doc);
+        var choices = Decisions(doc);
+        Assert.Null(CadSectionImport.Derive(session, choices, Token).Snapshot);
+        var enabled = choices with { ExperimentalXyPlaneReconciliation = true, ExperimentalPlaneToleranceMeters = .00002 };
+        var result = CadSectionImport.Derive(session, enabled, Token);
+        var snapshot = Verified(result);
+        Assert.Single(snapshot.Holes);
+        Near(40, Handoff(snapshot).Area.SquareMeters);
+        Assert.Null(CadSectionImport.Derive(session, enabled with { ExperimentalPlaneToleranceMeters = .000001 }, Token).Snapshot);
+    }
+
+    [Fact]
+    public void ExperimentalOptionDoesNotChangeAnAlreadyCoplanarSection()
+    {
+        var doc = new CadPlacementDocument();
+        Rectangle(doc, 0, 0, 4, 2);
+        var session = Session(doc);
+        var choices = Decisions(doc);
+        var baseline = Verified(CadSectionImport.Derive(session, choices, Token));
+        var result = CadSectionImport.Derive(session, choices with
+        { ExperimentalXyPlaneReconciliation = true, ExperimentalPlaneToleranceMeters = .001 }, Token);
+        var enabled = Verified(result);
+        Assert.Null(result.Candidate!.ExperimentalPlane);
+        Assert.Equal(baseline.Points.ToArray(), enabled.Points.ToArray());
+        Assert.Equal(baseline.Summary, enabled.Summary);
+    }
+
+    [Fact]
+    public void ExperimentalParallelPlanesPreserveAnalyticHoleAndPhysicalBounds()
+    {
+        var doc = new CadPlacementDocument();
+        Rectangle(doc, 0, 0, 8, 6);
+        doc.Add(doc.Model, new RawCircle(new(4, 3, 0.00001), 1, Up, 0));
+        var session = Session(doc);
+        var choices = Decisions(doc);
+        var original = CadSectionImport.Derive(session, choices, Token);
+        Assert.Contains(original.Candidate!.Findings, f => f.Issue == CadCandidateIssue.PlaneRefused);
+        var experiment = choices with { ExperimentalXyPlaneReconciliation = true, ExperimentalPlaneToleranceMeters = .00002 };
+        var result = CadSectionImport.Derive(session, experiment, Token);
+        var snapshot = Verified(result);
+        Assert.True(Assert.Single(snapshot.Holes).Segments.Single().Arc!.Value.FullTurn);
+        Near(48 - Math.PI, Handoff(snapshot).Area.SquareMeters);
+        Assert.InRange(result.Candidate!.ExperimentalPlane!.ProjectionBoundMeters, .00001, .000010000000001);
+        Assert.True(snapshot.Summary.TotalBoundMeters >= result.Candidate.ExperimentalPlane.ProjectionBoundMeters);
+        var exhausted = CadSectionImport.Derive(Session(doc, .000001), experiment, Token);
+        Assert.Null(exhausted.Snapshot);
+        Assert.Contains(exhausted.Findings, f => f.Issue == CadSectionImportIssue.ToleranceUnrepresentable);
+        var tooSmall = CadSectionImport.Derive(session, experiment with { ExperimentalPlaneToleranceMeters = .000001 }, Token);
+        Assert.Null(tooSmall.Snapshot);
+        var scaled = CadSectionImport.Derive(session, experiment with { Scale = new(doc.Model, .1) }, Token);
+        Assert.NotNull(scaled.Snapshot);
+        Assert.InRange(scaled.Candidate!.ExperimentalPlane!.ProjectionBoundMeters, .000001, .000001000000001);
+    }
+
+    [Fact]
+    public void ExperimentalParallelPlanesRejectTiltAndIntersectingContours()
+    {
+        var doc = new CadPlacementDocument();
+        Rectangle(doc, 0, 0, 4, 4);
+        AddLine(doc, new(1, 1, .00001), new(3, 1, .00002));
+        AddLine(doc, new(3, 1, .00002), new(3, 3, .00002));
+        AddLine(doc, new(3, 3, .00002), new(1, 3, .00001));
+        AddLine(doc, new(1, 3, .00001), new(1, 1, .00001));
+        var choices = Decisions(doc) with { ExperimentalXyPlaneReconciliation = true, ExperimentalPlaneToleranceMeters = .001 };
+        var tilted = CadSectionImport.Derive(Session(doc), choices, Token);
+        Assert.Null(tilted.Snapshot);
+        Assert.NotNull(tilted.Candidate!.ExperimentalPlaneRefusal);
+        var overlap = new CadPlacementDocument();
+        Rectangle(overlap, 0, 0, 4, 4);
+        overlap.Add(overlap.Model, new RawCircle(new(4, 2, .00001), 1, Up, 0));
+        var intersecting = CadSectionImport.Derive(Session(overlap), Decisions(overlap) with
+        { ExperimentalXyPlaneReconciliation = true, ExperimentalPlaneToleranceMeters = .001 }, Token);
+        Assert.Null(intersecting.Snapshot);
     }
 
     [Fact]
@@ -422,6 +653,173 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
             f => f.Issue == CadSectionImportIssue.StaleMaterialSelection);
     }
 
+    [Theory]
+    [InlineData(CadDrawingUnit.Millimeter, 1, 1, .001)]
+    [InlineData(CadDrawingUnit.Millimeter, 1, 2, .002)]
+    [InlineData(CadDrawingUnit.Millimeter, 2, 1, .0005)]
+    [InlineData(CadDrawingUnit.Inch, 1, 1, .0254)]
+    public void AutomaticPreparationUsesDrawingScale(CadDrawingUnit unit, double drawing, double actual, double expected)
+    {
+        Assert.True(new CadDrawingScale(unit, drawing, actual).TryMetersPerDrawingUnit(out var factor));
+        Assert.Equal(expected, factor);
+        Assert.False(new CadDrawingScale(unit, 0, actual).TryMetersPerDrawingUnit(out _));
+        var doc = new CadPlacementDocument();
+        Rectangle(doc, 0, 0, 4, 2);
+        var session = Session(doc);
+        var options = new CadPreparationTolerances(1e-7, 1e-7);
+        var choices = new CadImportDecisions { Scale = new(doc.Model, factor) };
+        var phases = new ImportPhases();
+        var measured = SpanDraft.Engineering.CadSectionMeasurement.ImportAutomatic(session, choices, options,
+            progress: phases, cancellationToken: Token);
+        var first = measured.Geometry;
+        var snapshot = Verified(first);
+        Assert.Null(first.Candidate!.Preparation);
+        Assert.Null(first.Candidate.ExperimentalPlane);
+        Assert.Null(first.Candidate.ConnectionProposals);
+        Assert.Equal(0, snapshot.Summary.ApproximationSegmentCount);
+        Assert.Equal(new[] { CadImportPhase.Analyze, CadImportPhase.Plane, CadImportPhase.Conversion,
+            CadImportPhase.Topology, CadImportPhase.Core }, phases.Items);
+        Near(8 * factor * factor, measured.Section!.Area.SquareMeters);
+        var again = Verified(CadSectionImport.DeriveAutomatic(session, choices, options, cancellationToken: Token));
+        Assert.Equal(snapshot.Points.ToArray(), again.Points.ToArray());
+        Assert.Equal(snapshot.Summary, again.Summary);
+    }
+
+    [Fact]
+    public void AutomaticPreparationInfersTheSpaceAndScalesPlacedInstancesOnlyOnce()
+    {
+        var doc = new CadPlacementDocument();
+        var definition = doc.Block();
+        var edges = new[]
+        {
+            doc.Add(definition, Line(0, 0, 4, 0)), doc.Add(definition, Line(4, 0, 4, 2)),
+            doc.Add(definition, Line(4, 2, 0, 2)), doc.Add(definition, Line(0, 2, 0, 0)),
+        };
+        var insert = doc.Add(doc.Model, Insert(definition, scale: new(2, 2, 2)));
+        var paper = doc.Block(RawBlockKind.PaperSpace);
+        var other = doc.Add(paper, Line(0, 0, 1, 0));
+        var session = Session(doc);
+        var selection = edges.Select(id => new ImportEntityId(id, [new(insert, 0, 0)])).ToImmutableHashSet();
+        var choices = new CadImportDecisions { SelectedElements = selection };
+        var scale = new CadDrawingScale(CadDrawingUnit.Millimeter, 2, 1);
+        var options = new CadPreparationTolerances(1e-7, 1e-7);
+        var section = CadSectionImport.DeriveAutomatic(session, choices, scale, options, cancellationToken: Token);
+        Near(8 * .001 * .001, Handoff(Verified(section)).Area.SquareMeters);
+        Assert.Equal(doc.Model, section.Candidate!.Source!.Space);
+        var ambiguous = CadSectionImport.DeriveAutomatic(session, choices with { SelectedElements = selection.Add(new(other)) },
+            scale, options, cancellationToken: Token);
+        Assert.Equal(CadSectionImportIssue.DrawingSpaceSelectionRequired, Assert.Single(ambiguous.Findings).Issue);
+    }
+
+    [Fact]
+    public void AutomaticPreparationRequestsRepairsAndRejectsStaleConsent()
+    {
+        var doc = new CadPlacementDocument();
+        doc.Add(doc.Model, Line(0, 0, 4, 0));
+        doc.Add(doc.Model, Line(4, 0, 4, 4));
+        doc.Add(doc.Model, Line(4, 4, 0, 4));
+        doc.Add(doc.Model, Line(0, 4, 0, .00005));
+        var session = Session(doc, 1e-5);
+        var choices = Decisions(doc, .001);
+        var options = new CadPreparationTolerances(1e-7, 1e-7);
+        var pending = CadSectionImport.DeriveAutomatic(session, choices, options, cancellationToken: Token);
+        Assert.Equal(CadSectionImportIssue.PreparationApprovalRequired, Assert.Single(pending.Findings).Issue);
+        var plan = Assert.IsType<CadPreparationPlan>(pending.Candidate!.Preparation);
+        Assert.Single(plan.Connections!.Items);
+        Assert.Empty(pending.Candidate.AppliedConnections);
+        var approval = new CadPreparationApproval(plan, false, [0]);
+        var snapshot = Verified(CadSectionImport.DeriveAutomatic(session, choices, options, approval, cancellationToken: Token));
+        Assert.InRange(snapshot.Summary.RepairBoundMeters, 5e-8, options.ConnectionMeters);
+        Assert.InRange(snapshot.Summary.TotalBoundMeters, snapshot.Summary.RepairBoundMeters, 1e-5);
+        var stale = CadSectionImport.DeriveAutomatic(session, choices, new(2e-7, 1e-7), approval, cancellationToken: Token);
+        Assert.Equal(CadSectionImportIssue.StalePreparationApproval, Assert.Single(stale.Findings).Issue);
+        var changed = session.WithParameters(new CadImportParameters(1e-6));
+        Assert.Same(session.Placement, changed.Placement);
+        Assert.Equal(CadSectionImportIssue.StalePreparationApproval,
+            Assert.Single(CadSectionImport.DeriveAutomatic(changed, choices, options, approval, cancellationToken: Token).Findings).Issue);
+        Assert.Equal(CadSectionImportStatus.Cancelled,
+            CadSectionImport.DeriveAutomatic(session, choices, options, cancellationToken: new(true)).Status);
+    }
+
+    [Fact]
+    public void AutomaticPreparationPreservesSourceLossAndResourceLimits()
+    {
+        var doc = new CadPlacementDocument();
+        var entity = Rectangle(doc, 0, 0, 8, 6);
+        var clean = Session(doc);
+        var choices = Decisions(doc, .001) with
+        {
+            AutomaticPreparation = new(new(1e-7, 1e-7), null, null),
+            ExperimentalSelectiveArcApproximation = true,
+        };
+        var limited = SectionImportRun.Run(clean, choices, clean.Placement.Charged + 32, Token);
+        Assert.Equal(CadSectionImportStatus.ResourceFailure, limited.Status);
+        Assert.Null(limited.Snapshot);
+        doc.Lose(entity, CadImpact.ContourCompletenessUncertain);
+        var blocked = CadSectionImport.DeriveAutomatic(Session(doc), Decisions(doc, .001), new(1e-7, 1e-7),
+            cancellationToken: Token);
+        Assert.Equal(CadSectionImportStatus.Blocked, blocked.Status);
+        Assert.Null(blocked.Candidate?.Preparation);
+        Assert.Null(blocked.Snapshot);
+    }
+
+    [Fact]
+    public void AutomaticPreparationKeepsPlaneShiftAndConnectionRepairSeparate()
+    {
+        var doc = new CadPlacementDocument();
+        Rectangle(doc, 0, 0, 8, 6);
+        AddLine(doc, new(2, 2, .00005), new(6, 2, .00005));
+        AddLine(doc, new(6, 2, .00005), new(6, 4, .00005));
+        AddLine(doc, new(6, 4, .00005), new(2, 4, .00005));
+        AddLine(doc, new(2, 4, .00005), new(2, 2.00005, .00005));
+        var result = CadSectionImport.DeriveAutomatic(Session(doc, 1e-5), Decisions(doc, .001), new(1e-7, 1e-7),
+            cancellationToken: Token);
+        Assert.Equal(CadSectionImportStatus.Blocked, result.Status);
+        Assert.Null(result.Candidate!.Preparation);
+        Assert.Null(result.Candidate.ConnectionProposals);
+        Assert.NotEmpty(result.Candidate.ExperimentalPlaneRefusal!);
+    }
+
+    [Fact]
+    public void AutomaticPreparationRequestsPlaneShiftOnlyWithinBothBudgets()
+    {
+        var doc = new CadPlacementDocument();
+        Rectangle(doc, 0, 0, 8, 6);
+        doc.Add(doc.Model, new RawCircle(new(4, 3, .00005), 1, Up, 0));
+        var session = Session(doc, 1e-5);
+        var choices = Decisions(doc, .001);
+        var options = new CadPreparationTolerances(1e-7, 1e-7);
+        var pending = CadSectionImport.DeriveAutomatic(session, choices, options, cancellationToken: Token);
+        var plan = Assert.IsType<CadPreparationPlan>(pending.Candidate!.Preparation);
+        Assert.NotNull(plan.Plane);
+        Assert.Null(plan.Connections);
+        Assert.Null(pending.Snapshot);
+        var approval = new CadPreparationApproval(plan, true, []);
+        var result = CadSectionImport.DeriveAutomatic(session, choices, options, approval, cancellationToken: Token);
+        Assert.Single(Verified(result).Holes);
+        Assert.Null(result.Candidate!.Preparation);
+        Assert.Equal(CadSectionImportStatus.Blocked,
+            CadSectionImport.DeriveAutomatic(session, choices, new(1e-7, 1e-8), cancellationToken: Token).Status);
+        Assert.Equal(CadSectionImportStatus.Blocked, CadSectionImport.DeriveAutomatic(
+            session.WithParameters(new CadImportParameters(1e-8)), choices, options, cancellationToken: Token).Status);
+    }
+
+    [Fact]
+    public void ApproximationCountDescribesTheSelectedMaterialRegion()
+    {
+        var doc = new CadPlacementDocument();
+        var outer = Rectangle(doc, 0, 0, 5, 5);
+        var ellipse = doc.Add(doc.Model, new RawEllipse(new(10, 0, 0), new(1, 0, 0), .5, 0, Math.Tau, Up, default));
+        var session = Session(doc);
+        var choices = Decisions(doc);
+        var rectangular = Verified(CadSectionImport.Derive(session, choices with { OuterBoundarySource = new(outer) }, Token));
+        Assert.Equal(4, rectangular.Outer.Segments.Length);
+        Assert.Equal(0, rectangular.Summary.ApproximationSegmentCount);
+        var curved = Verified(CadSectionImport.Derive(session, choices with { OuterBoundarySource = new(ellipse) }, Token));
+        Assert.Equal(curved.Outer.Segments.Length, curved.Summary.ApproximationSegmentCount);
+        Assert.True(curved.Summary.ApproximationSegmentCount > 4);
+    }
+
     [Fact]
     public void NestedMaterialIslandIsASeparateCandidate()
     {
@@ -462,9 +860,13 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
         doc.Add(doc.Model, Line(2, 2, 0, 2));
         doc.Add(doc.Model, Line(0, 2, 2, 0));
         doc.Add(doc.Model, Line(2, 0, 0, 0));
-        var result = CadSectionImport.Derive(Session(doc), Decisions(doc), Token);
-        Assert.Null(result.Snapshot);
-        Assert.Contains(result.Findings, f => f.Issue == CadSectionImportIssue.InvalidBoundary);
+        var session = Session(doc);
+        foreach (bool experimental in new[] { false, true })
+        {
+            var result = CadSectionImport.Derive(session, Decisions(doc) with { ExperimentalSelectiveArcApproximation = experimental }, Token);
+            Assert.Null(result.Snapshot);
+            Assert.Contains(result.Findings, f => f.Issue == CadSectionImportIssue.InvalidBoundary);
+        }
     }
 
     [Theory]
@@ -680,6 +1082,12 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
             $"charge={result.EstimatedChargedBytes} import_ms={importTime:F1} core_ms={watch.Elapsed.TotalMilliseconds:F1}");
         Assert.True(snapshot.Summary.ApproximationSegmentCount >= 256);
         Assert.InRange(section.Area.SquareMeters, 40 * Math.PI - .01, 40 * Math.PI);
+    }
+
+    private sealed class ImportPhases : IProgress<CadImportPhase>
+    {
+        public List<CadImportPhase> Items { get; } = [];
+        public void Report(CadImportPhase value) => Items.Add(value);
     }
 
     private static CadImportSession Session(CadPlacementDocument doc, double tolerance = .001) =>

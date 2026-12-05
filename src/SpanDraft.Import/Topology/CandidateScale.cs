@@ -67,6 +67,13 @@ internal sealed partial class CandidateRun
             }
         }
 
+        if (confirmedScale is { } applied && bound is { IsFinite: true } actual)
+        {
+            double x = (actual.X.Max - actual.X.Min) * applied, y = (actual.Y.Max - actual.Y.Min) * applied;
+            if (double.IsFinite(x) && double.IsFinite(y))
+                physicalExtent = new(x, y);
+        }
+
         Charge(96L * evidence.Count);
         foreach (var (factor, items) in evidence.OrderBy(item => item.Value[0].Kind)
             .ThenByDescending(item => item.Value.Count(e => e.Kind is CadScaleEvidenceKind.ReferenceMeasurement

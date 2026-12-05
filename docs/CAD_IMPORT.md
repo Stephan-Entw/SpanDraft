@@ -537,19 +537,15 @@ and stable IDs. Closed sources have no new endpoint IDs. A single shared
 plane is proved for the selected, effective source curves and repairs,
 including analytic witnesses and spline control points together. The
 effective endpoint positions remain available in the graph.
-Downstream conversion requires repair decisions to address the current
-session revision and to confirm a positive finite `RepairLimitMeters`.
-Line endpoint movement, any added bridge length and continuous circular
-endpoint edits are individually bounded in physical units. Exceeding the
-confirmed limit refuses the section. The snapshot reports the maximum of
-these bounds separately from numerical conversion and approximation.
-A confirmed quarter-arc repair specifies one horizontal principal-axis arc,
-its start quadrant and the two directed line endpoints it joins. It preserves
-the original circular support in the repaired source model. The current
-repair scope is one ring of lines and explicitly repaired quarters. The
-converter verifies the repaired ring with exact dyadic predicates, then uses a
-shared power-of-two grid for the centre, radius and joints in metres. The
-resulting lines and arcs receive the final ring tests and Core validation.
+The automatic path first proves the original common plane after identifying
+mathematically coincident endpoints and building contour chains. A
+non-coplanar result can prepare a parallel XY reconciliation only through
+the existing closed-contour proof. This requires confirmed scale, proved
+horizontal source geometry and enough room in the physical plane and
+contour budgets. Different stored planes require explicit approval of the
+bounded displacement. When the original common plane already follows from
+the roundoff enclosure, no displacement is requested. Necessary plane
+reconciliation and necessary connection repair cannot be combined.
 
 Scale proposals rank explicit endpoint references and qualified Aligned
 dimensions above stored insertion units and the millimetre fallback.
@@ -574,6 +570,45 @@ placement, Block 1 and this derivation. It includes the retained structures
 and temporary working storage of both analysis blocks. Exhaustion and
 cancellation discard the candidate topology.
 
+### Automatic preparation and consent
+
+`CadSectionImport.DeriveAutomatic` accepts an explicit selection, a
+confirmed drawing scale and physical tolerances. It infers the drawing space
+from the selected placed instances. A supplied space must agree with the
+selection. The unit/ratio overload converts the unit once using
+`metresPerUnit × actual / drawing`. The placement already includes block and
+view transformations. The user-supplied ratio applies to the selected
+stored geometry, independently of visual sheet layout.
+
+After the original plane proof, the candidate stage searches automatically
+for connections only if unbranched chains remain open and the source is
+eligible. The physical search cap is the lesser of the connection tolerance
+and the contour tolerance. A returned plan identifies the plane shift or
+repair proposals available for consent. Consent is bound to the session
+revision, geometry selection, scale, crop, outer selection and local
+tolerances. A different contour tolerance creates a new revision with the
+same underlying placement. Approval resumes the normal path with the
+validated decision and the same placement. The final conversion and
+topology proof run after approval. Explicitly supplied legacy gap decisions
+still use their existing validation. The automatic dialog proposes endpoint
+merges and qualified quarter repairs through the established search.
+
+The automatic path uses proved displacement, conversion and approximation
+bounds in one contour budget. Connection and plane tolerances are local
+caps. The direct bound established by local topology refinement already
+encloses its source and output, so the final check takes the maximum of that
+bound and the ordinary conversion and approximation budget before adding
+the plane displacement. A contour error certificate does not specify the
+error of each calculated section property.
+
+The preview runs reading, placement, curve preparation and import in the
+background, reports actual processing phases, and invalidates outdated work
+when input changes. The synchronous reader and Core calls can finish their
+current operation before cancellation takes effect. Cancelled or superseded
+results are discarded. The normal workflow retains reader diagnostics and
+uses the existing evidence-based relevance rules.
+
+
 ## Final section import
 
 `CadImportSession.Create` can freeze a finite, positive physical contour
@@ -597,12 +632,19 @@ conversion bounds are reported separately. Their conservative sum must fit
 the frozen tolerance. Normalization displacement and explicit repair counts
 remain separate from the Stage-5 bound.
 
-An explicitly enabled approximate connection may map circular endpoints to a
-common existing point. A repaired ring may use the same Stage-5 conic chords
-for all its circular arcs when an approved connection needs that representation
-or the analytic output fails its radial representation check. Chords follow
-the original parameter intervals and retain source bounds for nonadjacent
-topology checks. At a confirmed repaired joint, adjacent segments are checked
+An explicitly approved approximate connection may map circular endpoints to
+a common existing point. The automatic path tries the existing analytic
+conversion, then uses Stage-5 chords for the circular arcs of a contour only
+when radial representation fails, an analytic arc-to-arc joint cannot be
+certified, or an approved connection needs that representation. Endpoints
+remain unchanged unless a separate repair was authorized.
+
+Chords follow the original parameter intervals and retain source bounds for
+nonadjacent topology checks. A projected control hull and both chord
+endpoints strictly inside the error-enclosed disk of a retained analytic
+circle are separated from its circular boundary. The existing projection
+checks and refinement remain applicable where radial separation is unproved.
+At a confirmed repaired joint, adjacent segments are checked
 on the generated contour. The repair contribution is bounded by the largest
 endpoint displacement under linear interpolation. The converter reserves it
 along with numerical conversion before subdivision and checks the combined
