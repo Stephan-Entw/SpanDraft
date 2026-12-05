@@ -426,6 +426,36 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
             ExtentText = Dimensions(width, height);
     }
 
+    // Width along y and height along z of a contour in metres. An arc reaches its extremes at its endpoints or at the
+    // quadrant points its sweep passes.
+    internal static (double Width, double Height) OuterExtent(SectionContour contour)
+    {
+        double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+        double minZ = double.PositiveInfinity, maxZ = double.NegativeInfinity;
+        foreach (var segment in contour.Segments)
+        {
+            Add(segment.Start.Y.Meters, segment.Start.Z.Meters);
+            Add(segment.End.Y.Meters, segment.End.Z.Meters);
+            if (segment is not SectionArc arc)
+                continue;
+            double cy = arc.Center.Y.Meters, cz = arc.Center.Z.Meters, r = arc.Radius.Meters;
+            double start = Math.Atan2(arc.Start.Z.Meters - cz, arc.Start.Y.Meters - cy);
+            foreach (var (y, z) in new[] { (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0) })
+            {
+                double turn = Math.Sign(arc.SweepRadians) * (Math.Atan2(z, y) - start);
+                if (turn - Math.Tau * Math.Floor(turn / Math.Tau) <= Math.Abs(arc.SweepRadians))
+                    Add(cy + r * y, cz + r * z);
+            }
+        }
+        return (maxY - minY, maxZ - minZ);
+
+        void Add(double y, double z)
+        {
+            minY = Math.Min(minY, y); maxY = Math.Max(maxY, y);
+            minZ = Math.Min(minZ, z); maxZ = Math.Max(maxZ, z);
+        }
+    }
+
     // Extents are measured from the geometry, so they are formatted as results without a rounding mark.
     private static string Dimensions(double width, double height) =>
         QuantityFormatter.FormatResultNumber(width, QuantityKind.SectionDimension, Options) + " × " +
@@ -753,11 +783,6 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
     {
         var result = measured.Geometry;
         candidate = result.Candidate;
-        if (candidate?.PhysicalExtentMeters is { } size)
-        {
-            ExtentText = Dimensions(size.X, size.Y);
-            ExtentLabel = Strings.CadImportExtentProved;
-        }
         ShowScaleEvidence(candidate);
         _openNodes = candidate?.Nodes.Where(n => n.Endpoints.Length == 1).Select(n => n.Point).ToArray() ?? [];
         var details = new List<string>
@@ -837,6 +862,11 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
         ResultTopology = Format(Strings.CadImportResultTopology, snapshot.Holes.Length);
         AreaText = SectionDisplay.Property(false, section.Area.SquareMeters, QuantityKind.Area, Options);
         TotalBoundText = QuantityFormatter.FormatResult(summary.TotalBoundMeters, QuantityKind.SectionDimension, Options);
+        // The candidate's physical extent is a conservative enclosure (whole circles for moved arcs), so the actual
+        // dimensions come from the verified section itself.
+        var (width, height) = OuterExtent(section.Geometry.OuterContour);
+        ExtentText = Dimensions(width, height);
+        ExtentLabel = Strings.CadImportExtentProved;
         SectionPreview = SectionPreviewGeometryResolver.FromSection(section);
         SetOutcome(Strings.CadImportVerifiedTitle, ResultTopology, CadImportTone.Success);
         RefreshAxes();

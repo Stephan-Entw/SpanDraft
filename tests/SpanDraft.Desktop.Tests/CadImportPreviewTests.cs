@@ -9,6 +9,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text;
 using SpanDraft.Core.Sections;
+using SpanDraft.Core.Sections.Geometry;
 using SpanDraft.Import;
 using SpanDraft.Desktop;
 using SpanDraft.Desktop.Controls;
@@ -444,6 +445,63 @@ public sealed class CadImportPreviewTests
     }
 
     [Fact]
+    public void ActualDimensionsOfARepairedArcComeFromTheVerifiedSectionNotTheEnclosureOfItsCircle()
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
+        var window = new CadImportPreviewWindow();
+        var model = window.Model;
+        var drawing = Read(GapQuarterDisc);
+        Complete(window.LoadDrawingAsync(drawing));
+        model.SetSelection(drawing.Document!.Entities.Select(entity => new ImportEntityId(entity.Id)));
+        Complete(window.PrepareAsync());
+        Assert.True(model.HasRepairs);
+        Assert.Null(model.Section);
+        // While the repair is open only the indicative preview extent is known.
+        Assert.Equal("4 × 4 mm", model.ExtentText);
+        Assert.Equal("Außenabmessungen aus der Vorschau (indikativ)", model.ExtentLabel);
+
+        // The repair moves an arc end, whose import enclosure is its whole circle of 8 × 8 mm.
+        Press(Named<Button>(window, "ApproveRepairsButton"));
+        WaitUntil(() => Named<Button>(window, "PrepareButton").IsEffectivelyEnabled);
+        Assert.Equal("Querschnitt bereit", model.OutcomeTitle);
+        Assert.Equal("4 × 4 mm", model.ExtentText);
+        Assert.Equal("Tatsächliche Außenabmessungen", model.ExtentLabel);
+        window.Close();
+    }
+
+    public static TheoryData<string, double, double> ArcContours() => new()
+    {
+        { "quarter disc, counterclockwise", 4, 4 },
+        { "quarter disc, clockwise", 4, 4 },
+        { "half disc over the top quadrant", 4, 2 },
+        { "full circle", 4, 4 },
+        { "major arc through all four quadrant points", 4, 4 },
+    };
+
+    [Theory]
+    [MemberData(nameof(ArcContours))]
+    public void OuterExtentIncludesExactlyTheQuadrantPointsAnArcPasses(string name, double width, double height)
+    {
+        static SectionPoint P(double y, double z) => SectionPoint.FromMillimeters(y, z);
+        static SectionLine L(double y1, double z1, double y2, double z2) => new(P(y1, z1), P(y2, z2));
+        var origin = P(0, 0);
+        SectionSegment[] segments = name switch
+        {
+            "quarter disc, counterclockwise" => [L(0, 0, 4, 0), new SectionArc(origin, P(4, 0), P(0, 4), ArcDirection.Counterclockwise), L(0, 4, 0, 0)],
+            "quarter disc, clockwise" => [L(0, 0, 0, 4), new SectionArc(origin, P(0, 4), P(4, 0), ArcDirection.Clockwise), L(4, 0, 0, 0)],
+            "half disc over the top quadrant" => [L(-2, 0, 2, 0), new SectionArc(origin, P(2, 0), P(-2, 0), ArcDirection.Counterclockwise)],
+            "full circle" => [new SectionArc(origin, P(2, 0), P(2, 0), ArcDirection.Counterclockwise)],
+            // Counterclockwise from 53° to 37° through 90°, 180°, 270° and 0°.
+            "major arc through all four quadrant points" => [L(0, 0, 1.2, 1.6), new SectionArc(origin, P(1.2, 1.6), P(1.6, 1.2), ArcDirection.Counterclockwise), L(1.6, 1.2, 0, 0)],
+            _ => throw new ArgumentOutOfRangeException(nameof(name)),
+        };
+        var (actualWidth, actualHeight) = CadImportWorkspaceViewModel.OuterExtent(new SectionContour(segments));
+        Assert.Equal(width, actualWidth * 1000, 9);
+        Assert.Equal(height, actualHeight * 1000, 9);
+    }
+
+    [Fact]
     public void MenuOpensOneModelessPreviewThatCancelsCloseAndReopensWithoutChangingTheProject()
     {
         using var environment = new DesktopControlEnvironment();
@@ -494,7 +552,12 @@ public sealed class CadImportPreviewTests
         "0|LINE|5|101|100|AcDbEntity|8|0|100|AcDbLine|10|4|20|0|30|0|11|4|21|4|31|0|" +
         "0|LINE|5|102|100|AcDbEntity|8|0|100|AcDbLine|10|4|20|4|30|0|11|0|21|4|31|0|" +
         "0|LINE|5|103|100|AcDbEntity|8|0|100|AcDbLine|10|0|20|4|30|0|11|0|21|0.00005|31|0|";
-    private const string OpenChain = "0|LINE|5|110|100|AcDbEntity|8|0|100|AcDbLine|10|10|20|0|30|0|11|12|21|0|31|0|" +
+    // A quarter disc of radius 4 whose arc is split at 45° with a gap of about 3.5e-5 drawing units.
+    private const string GapQuarterDisc = "0|LINE|5|130|100|AcDbEntity|8|0|100|AcDbLine|10|0|20|0|30|0|11|4|21|0|31|0|" +
+        "0|ARC|5|131|100|AcDbEntity|8|0|100|AcDbCircle|10|0|20|0|30|0|40|4|100|AcDbArc|50|0|51|45|" +
+        "0|ARC|5|132|100|AcDbEntity|8|0|100|AcDbCircle|10|0|20|0|30|0|40|4|100|AcDbArc|50|45.0005|51|90|" +
+        "0|LINE|5|133|100|AcDbEntity|8|0|100|AcDbLine|10|0|20|4|30|0|11|0|21|0|31|0|";
+    private const string OpenChain ="0|LINE|5|110|100|AcDbEntity|8|0|100|AcDbLine|10|10|20|0|30|0|11|12|21|0|31|0|" +
         "0|LINE|5|111|100|AcDbEntity|8|0|100|AcDbLine|10|12|20|0|30|0|11|12|21|2|31|0|";
     private const string SingleLine = "0|LINE|5|120|100|AcDbEntity|8|0|100|AcDbLine|10|20|20|0|30|0|11|22|21|0|31|0|";
     private const string Branch = "0|LINE|5|130|100|AcDbEntity|8|0|100|AcDbLine|10|30|20|0|30|0|11|32|21|0|31|0|" +
