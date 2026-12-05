@@ -32,6 +32,10 @@ public readonly struct ImportEntityId : IEquatable<ImportEntityId>
 
     public override bool Equals(object? obj) => obj is ImportEntityId other && Equals(other);
 
+    public override string ToString() =>
+        $"Entity {Entity.Value}" + (Path.IsEmpty ? "" : $" / {string.Join(" / ", Path.Select(p => $"INSERT {p.Insert.Value}[{p.Row},{p.Column}]"))}") +
+        (SourceSegment is { } segment ? $" / segment {segment}" : "");
+
     public override int GetHashCode()
     {
         var hash = new HashCode();

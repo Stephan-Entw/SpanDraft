@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Geometry;
@@ -215,6 +216,119 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData(0, false)]
+    [InlineData(0.00001, false)]
+    [InlineData(0.00001, true)]
+    public void ToleranceConnectionsPreserveExactRingsAndCheckTheRepairedBoundary(double gap, bool crosses)
+    {
+        var doc = new CadPlacementDocument();
+        doc.Add(doc.Model, Line(0, 0, 2, crosses ? 2 : 0));
+        doc.Add(doc.Model, Line(2, crosses ? 2 : 0, 2, crosses ? 0 : 2));
+        doc.Add(doc.Model, Line(2, crosses ? 0 : 2, 0, 2));
+        doc.Add(doc.Model, Line(0, 2, gap, gap));
+        var session = Session(doc);
+        var decisions = Decisions(doc) with { Revision = session.Revision, ConnectionToleranceMeters = .000015 };
+        var baseline = CadSectionImport.Derive(session, decisions, Token);
+        var proposals = baseline.Candidate!.ConnectionProposals!;
+        if (gap == 0)
+        {
+            Assert.Empty(proposals.Items);
+            var original = Verified(CadSectionImport.Derive(session, decisions with { ConnectionToleranceMeters = null }, Token));
+            Assert.Equal(original.Outer.Segments.ToArray(), Verified(baseline).Outer.Segments.ToArray());
+            return;
+        }
+
+        Assert.Contains(baseline.Candidate.Findings, f => f.Issue == CadCandidateIssue.OpenChain);
+        Assert.Single(proposals.Items);
+        Assert.Equal(CadConnectionKind.EndpointMerge, proposals.Items[0].Kind);
+        var confirmed = decisions with { Connections = new(proposals, [0], false) };
+        var result = CadSectionImport.Derive(session, confirmed, Token);
+        if (crosses)
+            Assert.Contains(result.Findings, f => f.Issue == CadSectionImportIssue.InvalidBoundary);
+        else
+            Assert.Equal(4, Verified(result).Outer.Segments.Length);
+        Assert.Contains(CadSectionImport.Derive(session, confirmed with { ConnectionToleranceMeters = .0002 }, Token)
+            .Candidate!.Findings, f => f.Issue == CadCandidateIssue.StaleConnections);
+        Assert.Contains(CadSectionImport.Derive(session, confirmed with { Scale = new(doc.Model, 2) }, Token)
+            .Candidate!.Findings, f => f.Issue == CadCandidateIssue.StaleConnections);
+        var explicitSelection = session.Placement.Entities.Select(e => e.Id).ToImmutableHashSet();
+        Assert.Contains(CadSectionImport.Derive(session, confirmed with { SelectedElements = explicitSelection }, Token)
+            .Candidate!.Findings, f => f.Issue == CadCandidateIssue.StaleConnections);
+        Assert.Contains(CadSectionImport.Derive(Session(doc), confirmed, Token).Findings,
+            f => f.Issue == CadSectionImportIssue.StaleDecisionRevision);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CloseNestedBoundariesKeepAmbiguousJoinsOpen(bool openInner)
+    {
+        const double wall = .00002;
+        var doc = new CadPlacementDocument();
+        doc.Add(doc.Model, Line(0, 0, 2, 0));
+        doc.Add(doc.Model, Line(2, 0, 2, 2));
+        doc.Add(doc.Model, Line(2, 2, 0, 2));
+        doc.Add(doc.Model, Line(0, 2, 0, .00001));
+        doc.Add(doc.Model, Line(wall, wall, 1, wall));
+        doc.Add(doc.Model, Line(1, wall, 1, 1));
+        doc.Add(doc.Model, Line(1, 1, wall, 1));
+        doc.Add(doc.Model, Line(wall, 1, wall, openInner ? wall + .00001 : wall));
+        var session = Session(doc);
+        var decisions = Decisions(doc) with { Revision = session.Revision, ConnectionToleranceMeters = .0001 };
+        var candidate = CadContourCandidate.Derive(session, decisions, Token);
+        Assert.Empty(candidate.ConnectionProposals!.Items);
+        Assert.True(candidate.ConnectionProposals.ConflictCount >= 2);
+        Assert.Contains(candidate.Findings, f => f.Issue == CadCandidateIssue.OpenChain);
+        var outside = CadContourCandidate.Derive(session, decisions with { ConnectionToleranceMeters = .000001 }, Token);
+        Assert.Empty(outside.ConnectionProposals!.Items);
+        Assert.Equal(0, outside.ConnectionProposals.ConflictCount);
+        Assert.Contains(outside.Findings, f => f.Issue == CadCandidateIssue.OpenChain);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConfirmedCircularConnectionsUseSourceChordsAndReserveTheRepairBudget(bool overlaps)
+    {
+        const double angle = .00001;
+        var doc = new CadPlacementDocument();
+        doc.Add(doc.Model, new RawArc(default, 1, new(angle), new(Math.PI - angle), Up, 0));
+        double start = overlaps ? 2 * angle : Math.PI + angle;
+        double end = overlaps ? Math.PI - 2 * angle : Math.Tau - angle;
+        doc.Add(doc.Model, new RawArc(default, 1, new(start), new(end), Up, 0));
+        var session = Session(doc);
+        var decisions = Decisions(doc) with { Revision = session.Revision, ConnectionToleranceMeters = .0001 };
+        var proposals = CadContourCandidate.Derive(session, decisions, Token).ConnectionProposals!;
+        Assert.Equal(2, proposals.Items.Length);
+        Assert.All(proposals.Items, p => Assert.Equal(CadConnectionKind.Approximation, p.Kind));
+        var confirmed = decisions with { Connections = new(proposals, [0, 1], false) };
+        Assert.Null(CadSectionImport.Derive(session, confirmed, Token).Snapshot);
+        confirmed = confirmed with { Connections = confirmed.Connections! with { AllowApproximation = true } };
+        var result = CadSectionImport.Derive(session, confirmed, Token);
+        if (overlaps)
+        {
+            Assert.Null(result.Snapshot);
+            Assert.Contains(result.Findings, f => f.Issue == CadSectionImportIssue.InvalidBoundary);
+            return;
+        }
+
+        var snapshot = Verified(result);
+        Assert.All(snapshot.Outer.Segments, s => Assert.Null(s.Arc));
+        Assert.True(snapshot.Summary.RepairBoundMeters > .000019);
+        Assert.True(snapshot.Summary.Stage5BoundMeters > 0);
+        Assert.InRange(snapshot.Summary.TotalBoundMeters,
+            snapshot.Summary.RepairBoundMeters + snapshot.Summary.Stage5BoundMeters,
+            snapshot.Summary.ContourToleranceMeters);
+        Assert.InRange(Handoff(snapshot).Area.SquareMeters, Math.PI - .005, Math.PI + .005);
+
+        var tight = Session(doc, tolerance: .00001);
+        decisions = decisions with { Revision = tight.Revision };
+        proposals = CadContourCandidate.Derive(tight, decisions, Token).ConnectionProposals!;
+        var overBudget = CadSectionImport.Derive(tight, decisions with { Connections = new(proposals, [0, 1], true) }, Token);
+        Assert.Contains(overBudget.Findings, f => f.Issue == CadSectionImportIssue.ToleranceUnrepresentable);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ConfirmedQuarterPreservesARealTangentAndRejectsAnAdditionalCircleRoot(bool intrudes)
@@ -235,6 +349,14 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
             QuarterArcRepairs = [new(new(arc), 0, new(new(last), ImportEndpoint.End),
                 new(new(first), ImportEndpoint.Start))],
         };
+        var proposalDecisions = decisions with { QuarterArcRepairs = [], ConnectionToleranceMeters = .001 };
+        var proposals = CadContourCandidate.Derive(session, proposalDecisions, Token).ConnectionProposals!;
+        Assert.Equal(2, proposals.Items.Length);
+        Assert.Single(proposals.QuarterArcRepairs);
+        var automatic = CadSectionImport.Derive(session,
+            proposalDecisions with { Connections = new(proposals, [0, 1], true) }, Token);
+        Assert.Equal(intrudes ? CadSectionImportStatus.Blocked : CadSectionImportStatus.Verified, automatic.Status);
+
         var result = CadSectionImport.Derive(session, decisions, Token);
         if (intrudes)
         {

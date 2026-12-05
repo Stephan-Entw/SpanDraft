@@ -14,7 +14,7 @@ public sealed class CadImportSession
     public RawCadDocument Document { get; }
     public Guid Revision { get; } = Guid.NewGuid();
     public CadImportParameters? Parameters { get; }
-    internal CadPlacementResult Placement { get; }
+    public CadPlacementResult Placement { get; }
 
     public static CadImportSession Create(RawCadDocument document, CancellationToken cancellationToken = default) =>
         Create(document, PlacementLimits.Default, cancellationToken);
@@ -37,6 +37,9 @@ public sealed partial record CadImportDecisions(RawBlockId? DrawingSpace = null)
 {
     private readonly ImmutableDictionary<ImportEntityId, CadClassificationDecision> classification =
         ImmutableDictionary<ImportEntityId, CadClassificationDecision>.Empty;
+
+    /// <summary>Whole placed instances explicitly selected for import; null retains legacy behavior.</summary>
+    public ImmutableHashSet<ImportEntityId>? SelectedElements { get; init; }
 
     public ImmutableDictionary<ImportEntityId, CadClassificationDecision> Classification
     {

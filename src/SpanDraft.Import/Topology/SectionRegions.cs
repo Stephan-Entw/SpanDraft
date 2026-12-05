@@ -207,12 +207,8 @@ internal sealed partial class SectionImportRun
             return value;
         bool onCircle = OnCircle(point, arc);
         if (previous is { } first && next is { } second &&
-            (first.Center != second.Center || first.Radius != second.Radius))
-        {
-            // Different circle supports may only share a point proved to be on both.
-            if (!onCircle || !OnCircle(point, second))
-                throw new Refusal(CadSectionImportIssue.BoundaryRelationshipUnproved);
-        }
+            !SharedArcPointRepresentable(point, first, second))
+            throw new Refusal(CadSectionImportIssue.BoundaryRelationshipUnproved);
         if (onCircle)
             return value;
         // Enclose the radius-defined point for predicates only. The published joint is unchanged.
@@ -220,6 +216,11 @@ internal sealed partial class SectionImportRun
         var radial = value - center;
         return center + radial * ((Bounded)arc.Radius / radial.Length());
     }
+
+    // Distinct circle supports must share a point that is exactly on both.
+    private static bool SharedArcPointRepresentable(CadMeterPoint point, CadMeterArc first, CadMeterArc second) =>
+        first.Center == second.Center && first.Radius == second.Radius ||
+        OnCircle(point, first) && OnCircle(point, second);
 
     private static bool OnCircle(CadMeterPoint point, CadMeterArc arc)
     {

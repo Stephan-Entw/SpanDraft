@@ -104,7 +104,8 @@ internal sealed partial class SectionImportRun
             // Use half the DEV-80 relative allowance, leaving room for its binary64 hypot evaluation.
             if (!length.IsFinite || length.MayBeZero ||
                 discrepancy > Math.ScaleB(Math.Min(radius.Value, length.Value), -47))
-                throw new Refusal(CadSectionImportIssue.InsufficientPrecision, conic.Id);
+                throw new Refusal(CadSectionImportIssue.InsufficientPrecision, conic.Id,
+                    radialRepresentation: length.IsFinite && !length.MayBeZero && double.IsFinite(discrepancy));
             return discrepancy;
         }
     }

@@ -378,6 +378,112 @@ public sealed class CadSourceTopologyTests
         Assert.Empty(cancelled.Components);
     }
 
+    [Fact]
+    public void ExplicitSelectionRejectsEmptyAndStaleAndIgnoresUnselectedUnknownGeometry()
+    {
+        var doc = new CadPlacementDocument();
+        var line = doc.Add(doc.Model, Line(0, 0, 1, 0));
+        var unknown = doc.Add(doc.Model, new RawUnsupported("MYSTERY"), RawSupport.Unsupported);
+        var session = Session(doc);
+        var chosen = System.Collections.Immutable.ImmutableHashSet.Create(new ImportEntityId(line));
+        var result = Analyze(session, new(doc.Model) { SelectedElements = chosen });
+        Assert.DoesNotContain(result.Findings, f => f.Issue == CadSourceIssue.UnsupportedRelevance);
+        Assert.Contains(result.Curves, c => c.Entity.Id == new ImportEntityId(line));
+        var invalid = Analyze(session, new(doc.Model) { SelectedElements = chosen.Add(new ImportEntityId(unknown)) });
+        Assert.Contains(invalid.Findings, f => f.Issue == CadSourceIssue.UnsupportedRelevance);
+        var empty = Analyze(session, new(doc.Model) { SelectedElements = chosen.Clear() });
+        Assert.Contains(empty.Findings, f => f.Issue == CadSourceIssue.NoRelevantGeometry);
+        var stale = Analyze(session, new(doc.Model) { SelectedElements = chosen.Add(new(new RawEntityId(99999))) });
+        Assert.Contains(stale.Findings, f => f.Issue == CadSourceIssue.StaleClassification);
+        Assert.Contains(Analyze(session, new(doc.Model)).Findings, f => f.Issue == CadSourceIssue.UnsupportedRelevance);
+    }
+
+    [Fact]
+    public void ExplicitSelectionRetainsReaderNoticesButStillBlocksReaderExceptions()
+    {
+        var doc = new CadPlacementDocument();
+        var id = doc.Add(doc.Model, Line(0, 0, 1, 0));
+        var notice = new CadDiagnostic(CadDiagnosticCode.ReaderNotice, CadDiagnosticSeverity.Warning,
+            CadReadStep.Reader, CadImpact.ContourCompletenessUncertain, default, "Reader notice");
+        var raw = doc.Build() with { Diagnostics = [notice] };
+        var decisions = new CadImportDecisions(doc.Model) { SelectedElements = System.Collections.Immutable.ImmutableHashSet.Create(new ImportEntityId(id)) };
+        var result = Analyze(CadImportSession.Create(raw, Token), decisions);
+        Assert.DoesNotContain(result.Findings, f => f.Issue == CadSourceIssue.SourceCompletenessUncertain);
+        var legacy = Analyze(CadImportSession.Create(raw, Token), new(doc.Model));
+        Assert.Contains(legacy.Findings, f => f.Issue == CadSourceIssue.SourceCompletenessUncertain);
+        var exception = raw with { Diagnostics = [notice with { ReaderException = "failure" }] };
+        Assert.Contains(Analyze(CadImportSession.Create(exception, Token), decisions).Findings,
+            f => f.Issue == CadSourceIssue.SourceCompletenessUncertain);
+    }
+
+    [Fact]
+    public void ExplicitSelectionScopesFitOnlyAndIncompleteGeometry()
+    {
+        var doc = new CadPlacementDocument();
+        var line = doc.Add(doc.Model, Line(0, 0, 1, 0));
+        var spline = doc.Add(doc.Model, CadSplineEvaluationTests.Raw(3, [], []) with
+        {
+            FitPoints = [new(0, 0, 0), new(1, 3, 0), new(3, 1, 0), new(4, 0, 0)],
+            KnotParameterization = RawField<int>.Stored(0), AdditionalFlags = RawField<int>.Stored(9),
+        });
+        var missing = doc.Add(doc.Model, Line(2, 0, 3, 0), RawSupport.Incomplete);
+        var session = Session(doc);
+        var one = System.Collections.Immutable.ImmutableHashSet.Create(new ImportEntityId(line));
+        Assert.DoesNotContain(Analyze(session, new(doc.Model) { SelectedElements = one }).Findings,
+            f => f.Issue is CadSourceIssue.FitOnlyUnqualified or CadSourceIssue.SourceUnavailable);
+        Assert.Contains(Analyze(session, new(doc.Model) { SelectedElements = one.Add(new(spline)) }).Findings,
+            f => f.Issue == CadSourceIssue.FitOnlyUnqualified);
+        Assert.Contains(Analyze(session, new(doc.Model) { SelectedElements = one.Add(new(missing)) }).Findings,
+            f => f.Issue == CadSourceIssue.SourceUnavailable);
+    }
+
+    [Fact]
+    public void ExplicitSelectionDistinguishesInstancesAndBlocksSelectedClip()
+    {
+        var doc = new CadPlacementDocument(); var block = doc.Block();
+        var line = doc.Add(block, Line(0, 0, 1, 0));
+        var plain = doc.Add(doc.Model, Insert(block));
+        var clipped = doc.Add(doc.Model, Insert(block, new(2, 0, 0), clip: Clip()));
+        var good = new ImportEntityId(line, [new(plain, 0, 0)]);
+        var bad = new ImportEntityId(line, [new(clipped, 0, 0)]);
+        var session = Session(doc);
+        var selected = System.Collections.Immutable.ImmutableHashSet.Create(good);
+        var result = Analyze(session, new(doc.Model) { SelectedElements = selected });
+        Assert.DoesNotContain(result.Findings, f => f.Issue == CadSourceIssue.UnresolvedClip);
+        Assert.Contains(result.Curves, c => c.Id == good);
+        Assert.DoesNotContain(result.Curves, c => c.Id == bad);
+        Assert.Contains(Analyze(session, new(doc.Model) { SelectedElements = selected.Add(bad) }).Findings,
+            f => f.Issue == CadSourceIssue.UnresolvedClip);
+    }
+
+    [Fact]
+    public void ExplicitSelectionRejectsUnavailableInsertAndConflictingDecisions()
+    {
+        var doc = new CadPlacementDocument(); var block = doc.Block();
+        var insert = doc.Add(doc.Model, Insert(block, scale: new(0, 1, 1)));
+        var line = doc.Add(doc.Model, Line(0, 0, 1, 0));
+        var ids = System.Collections.Immutable.ImmutableHashSet.Create(new ImportEntityId(insert));
+        var session = Session(doc);
+        Assert.NotEqual(CadSourceTopologyStatus.Analyzed, Analyze(session, new(doc.Model) { SelectedElements = ids }).Status);
+        var choices = new CadImportDecisions(doc.Model) { SelectedElements = ids.Add(new(line)),
+            Classification = new CadImportDecisions().Classification.Add(new(line), CadClassificationDecision.Include) };
+        Assert.Contains(Analyze(session, choices).Findings, f => f.Issue == CadSourceIssue.InvalidClassification);
+    }
+
+    [Fact]
+    public void ExplicitSelectionCannotSuppressUnlocatedStructuredLoss()
+    {
+        var doc = new CadPlacementDocument();
+        var line = doc.Add(doc.Model, Line(0, 0, 1, 0));
+        var loss = new CadDiagnostic(CadDiagnosticCode.SourceInventoryMismatch, CadDiagnosticSeverity.Warning,
+            CadReadStep.Extraction, CadImpact.ContourCompletenessUncertain, default, "Missing inventory");
+        var session = CadImportSession.Create(doc.Build() with { Diagnostics = [loss] }, Token);
+        var selected = System.Collections.Immutable.ImmutableHashSet.Create(new ImportEntityId(line));
+        var result = Analyze(session, new(doc.Model) { SelectedElements = selected });
+        Assert.Equal(CadSourceTopologyStatus.Blocked, result.Status);
+        Assert.Contains(result.Findings, f => f.RawDiagnostic == loss);
+    }
+
     private static CadImportSession Session(CadPlacementDocument drawing) => CadImportSession.Create(drawing.Build(), Token);
     private static CadSourceTopologyResult Analyze(CadImportSession session, CadImportDecisions? decisions = null) =>
         CadSourceTopology.Analyze(session, decisions ?? new(), Token);
