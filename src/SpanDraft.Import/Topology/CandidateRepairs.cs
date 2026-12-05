@@ -139,14 +139,16 @@ internal sealed partial class CandidateRun
     {
         var mergeDecisions = decisions.Merges.IsDefault ? [] : decisions.Merges;
         var gapDecisions = decisions.GapCloses.IsDefault ? [] : decisions.GapCloses;
-        if (mergeDecisions.IsEmpty && gapDecisions.IsEmpty)
+        var quarterDecisions = decisions.QuarterArcRepairs.IsDefault ? [] : decisions.QuarterArcRepairs;
+        if (mergeDecisions.IsEmpty && gapDecisions.IsEmpty && quarterDecisions.IsEmpty)
             return;
-        Charge(480L * (mergeDecisions.Length + (long)gapDecisions.Length));
+        Charge(480L * (mergeDecisions.Length + (long)gapDecisions.Length) + 1024L * quarterDecisions.Length);
         var used = new HashSet<ImportEndpointId>();
         var moves = new Dictionary<ImportEndpointId, BoundedVector>();
         var degrees = Degrees();
         var stagedMerges = new List<CadAppliedMerge>();
         var stagedGaps = new List<CadGapEdge>();
+        var stagedQuarters = new List<CadAppliedQuarterArcRepair>();
         int before = findings.Count;
         foreach (var merge in mergeDecisions)
         {
@@ -163,16 +165,56 @@ internal sealed partial class CandidateRun
                 continue;
             }
             moves.Add(merge.Moved, b);
-            stagedMerges.Add(new(merge, a.Point, b.Point));
+            stagedMerges.Add(new(merge, a.Point, b.Point) { DisplacementBound = UpperMagnitude(b - a) });
         }
         foreach (var gap in gapDecisions)
         {
             Check();
             if (!Pair(gap.First, gap.Second, out var a, out var b))
                 continue;
-            stagedGaps.Add(CompareEndpoints(gap.First, gap.Second) < 0
+            CadGapEdge edge = CompareEndpoints(gap.First, gap.Second) < 0
                 ? new(new(gap.First, gap.Second), a.Point, b.Point)
-                : new(new(gap.Second, gap.First), b.Point, a.Point));
+                : new(new(gap.Second, gap.First), b.Point, a.Point);
+            stagedGaps.Add(edge with { LengthBound = UpperMagnitude(b - a) });
+        }
+        foreach (var edit in quarterDecisions)
+        {
+            Check();
+            var start = new ImportEndpointId(edit.Arc, ImportEndpoint.Start);
+            var end = new ImportEndpointId(edit.Arc, ImportEndpoint.End);
+            if (!Pair(start, edit.StartLine, out var a, out var firstLine, allowExistingJoint: true) ||
+                !Pair(end, edit.EndLine, out var b, out var lastLine, allowExistingJoint: true))
+                continue;
+            if (edit.StartQuadrant is < 0 or > 3 ||
+                curves[start.Segment].Analytic is not PlacedConic { CircleRadius: { } radius } arc ||
+                arc.Entity.Source.Geometry is not RawArc raw || curves[edit.StartLine.Segment].Analytic is not PlacedLine ||
+                curves[edit.EndLine.Segment].Analytic is not PlacedLine || !QuarterSupport(arc.Shape, radius))
+            {
+                Report(new(CadCandidateIssue.InvalidRepair, edit.Arc));
+                continue;
+            }
+
+            var shape = arc.Shape;
+            var deltaStart = Deviation(raw, end: false, edit.StartQuadrant);
+            var deltaEnd = Deviation(raw, end: true, edit.StartQuadrant + 1);
+            double angular = Math.Max(Upper(deltaStart), Upper(deltaEnd));
+            if (!(angular < Math.PI / 4) || shape.SweepBounds.Value <= shape.SweepBounds.Error ||
+                Upper(shape.SweepBounds) >= Math.PI)
+            {
+                Report(new(CadCandidateIssue.InvalidRepair, edit.Arc));
+                continue;
+            }
+            var repairedFirst = shape.Center + QuarterRadial(shape, edit.StartQuadrant);
+            var repairedLast = shape.Center + QuarterRadial(shape, edit.StartQuadrant + 1);
+            double displacement = Math.Max(Bounded.Multiply(radius, angular),
+                Math.Max(UpperMagnitude(repairedFirst - OriginalLinePoint(edit.StartLine)),
+                    UpperMagnitude(repairedLast - OriginalLinePoint(edit.EndLine))));
+            moves.Add(start, repairedFirst);
+            moves.Add(edit.StartLine, repairedFirst);
+            moves.Add(end, repairedLast);
+            moves.Add(edit.EndLine, repairedLast);
+            stagedQuarters.Add(new(edit, a.Point, b.Point, firstLine.Point, lastLine.Point,
+                repairedFirst.Point, repairedLast.Point, displacement));
         }
         foreach (var (id, point) in moves)
         {
@@ -191,15 +233,18 @@ internal sealed partial class CandidateRun
             movedCurves.Add(id.Segment);
         }
         merges.AddRange(stagedMerges.OrderBy(m => m.Decision.Moved, Comparer<ImportEndpointId>.Create(CompareEndpoints)));
+        quarterArcRepairs.AddRange(stagedQuarters.OrderBy(q => q.Decision.Arc, SourceOrder));
         gaps.AddRange(stagedGaps.OrderBy(g => g.Id.First, Comparer<ImportEndpointId>.Create(CompareEndpoints))
             .ThenBy(g => g.Id.Second, Comparer<ImportEndpointId>.Create(CompareEndpoints)));
 
-        bool Pair(ImportEndpointId first, ImportEndpointId second, out BoundedVector a, out BoundedVector b)
+        bool Pair(ImportEndpointId first, ImportEndpointId second, out BoundedVector a, out BoundedVector b, bool allowExistingJoint = false)
         {
             bool hasA = Lookup(first, out a), hasB = Lookup(second, out b);
             if (!hasA || !hasB)
                 return false;
-            if (first == second || degrees[a.Point] != 1 || degrees[b.Point] != 1 || (a - b).MayBeZero)
+            bool validIncidence = allowExistingJoint && a.Point == b.Point ? degrees[a.Point] == 2 :
+                degrees[a.Point] == 1 && degrees[b.Point] == 1 && (allowExistingJoint || !(a - b).MayBeZero);
+            if (first == second || !validIncidence)
             {
                 Report(new(CadCandidateIssue.InvalidRepair, First: first, Second: second));
                 return false;
@@ -210,7 +255,38 @@ internal sealed partial class CandidateRun
             Report(new(CadCandidateIssue.ConflictingRepair, First: first, Second: second));
             return false;
         }
+
+        BoundedVector OriginalLinePoint(ImportEndpointId id) => id.Endpoint == ImportEndpoint.Start
+            ? curves[id.Segment].Start!.Value : curves[id.Segment].End!.Value;
+
+        static Bounded Deviation(RawArc raw, bool end, int quadrants)
+        {
+            var quarter = Trigonometry.FullTurn.ScaleB(-2);
+            Bounded source = end ? raw.End.Value : raw.Start.Value;
+            if (raw.DxfDegrees is { } degrees)
+            {
+                double angle = end ? degrees.End : degrees.Start;
+                double parseError = Math.Max(Math.BitIncrement(angle) - angle, angle - Math.BitDecrement(angle));
+                source = new Bounded(angle, parseError) * (Trigonometry.FullTurn / 360);
+            }
+            var delta = quarter * quadrants - source;
+            return delta - Trigonometry.FullTurn * Math.Round(delta.Value / Math.Tau);
+        }
+
+        static double Upper(Bounded value) => Bounded.Add(Math.Abs(value.Value), value.Error);
     }
+
+    internal static BoundedVector QuarterRadial(ConicShape shape, int quadrant) => (quadrant & 3) switch
+    {
+        0 => shape.U,
+        1 => shape.V,
+        2 => -shape.U,
+        _ => -shape.V,
+    };
+
+    private static bool QuarterSupport(ConicShape shape, double radius) =>
+        IsExact(shape.Center) && IsExact(shape.U) && IsExact(shape.V) &&
+        shape.U == new BoundedVector(radius, 0, 0) && shape.V == new BoundedVector(0, radius, 0);
 
     private bool Lookup(ImportEndpointId id, out BoundedVector point)
     {

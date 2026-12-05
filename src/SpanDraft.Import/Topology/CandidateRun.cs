@@ -16,6 +16,7 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
     private readonly List<CadCandidateFinding> findings = [];
     private readonly List<CadEndpointNormalization> normalizations = [];
     private readonly List<CadAppliedMerge> merges = [];
+    private readonly List<CadAppliedQuarterArcRepair> quarterArcRepairs = [];
     private readonly List<CadGapEdge> gaps = [];
     private readonly List<CadScaleCandidate> scaleCandidates = [];
     private readonly Dictionary<ImportEndpointId, BoundedVector> endpoints = [];
@@ -33,12 +34,12 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
     }
 
     internal static CadContourCandidateResult Run(CadImportSession session, CadImportDecisions decisions,
-        long budget, CancellationToken token)
+        long budget, CancellationToken token, bool previewGraph = true)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(decisions);
         long afterPlacement = budget - session.Placement.Charged;
-        var source = SourceTopologyRun.Analyze(session, decisions, afterPlacement, token);
+        var source = SourceTopologyRun.Analyze(session, decisions, afterPlacement, token, previewGraph: previewGraph);
         if (source.Status == CadSourceTopologyStatus.Cancelled)
             return Terminal(source.Status, CadCandidateIssue.Cancelled);
         if (source.Status == CadSourceTopologyStatus.ResourceFailure)
@@ -114,6 +115,7 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
         {
             Status = status, Source = source, CropPlane = cropPlane, Plane = contourPlane, Elements = [.. elements],
             Nodes = nodes, Chains = chains, Normalizations = [.. normalizations], Merges = [.. merges],
+            QuarterArcRepairs = [.. quarterArcRepairs],
             ProvedFrame = frame, Charged = source.Charged + charged,
             GapEdges = [.. gaps], ScaleCandidates = [.. scaleCandidates],
             ConfirmedMetersPerDrawingUnit = confirmedScale, Findings = [.. findings],
@@ -157,7 +159,8 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
             {
                 PlacedLine line => new CurveView(curve, line, null, line.StartBounds, line.EndBounds),
                 PlacedConic conic => new CurveView(curve, conic, null, conic.Shape.Start, conic.Shape.End),
-                _ => Spline(curve),
+                _ => new CurveView(curve, null, curve.PreparedSpline!.Value.Definition,
+                    curve.PreparedSpline.Value.Start, curve.PreparedSpline.Value.End),
             };
             curves.Add(curve.Id, view);
             if (!byEntity.TryGetValue(curve.Entity.Id, out var members))
@@ -168,16 +171,25 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
             members.Add(view);
         }
 
-        CurveView Spline(CadSourceCurve curve)
-        {
-            var (definition, start, end) = SplineDefinition.PlaceSource((RawSpline)curve.Entity.Source.Geometry,
-                curve.Entity.Placement, Check);
-            return new(curve, null, definition, start, end);
-        }
     }
 
     private Planarity.ProvedFrame? ProveContourPlane()
     {
+        // A placed conic supplies a center and two independent vectors. For an exact XY support,
+        // derive the frame directly and avoid rounding world-space center-plus-vector witnesses.
+        if (selected.Count == 1 && selected[0].Analytic is PlacedConic { IsClosed: true } singleConic)
+        {
+            var shape = singleConic.Shape;
+            if (IsExact(shape.Center) && IsExact(shape.U) && IsExact(shape.V) &&
+                shape.U.Z.Value == 0 && shape.V.Z.Value == 0 &&
+                !shape.U.Cross(shape.V).Z.MayBeZero)
+            {
+                var conicFrame = new Planarity.ProvedFrame(shape.Center,
+                    new ObjectBasis(new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)));
+                contourPlane = new(CadPlaneStatus.Projected, conicFrame.Frame, null);
+                return conicFrame;
+            }
+        }
         var witnesses = new List<Planarity.Witness>();
         foreach (var curve in selected)
         {
@@ -208,6 +220,13 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
             return null;
         }
         var (status, frame, evidence) = Planarity.Prove(witnesses, Check);
+        if (frame is { } proved && quarterArcRepairs.Count > 0 &&
+            witnesses.All(w => w.Point.Z.Error == 0 && w.Point.Z.Value == proved.Origin.Z.Value))
+        {
+            // The analytic repair uses a common world-XY lattice, with an exact chosen origin.
+            frame = new Planarity.ProvedFrame(Exact(proved.Origin.Point),
+                new ObjectBasis(new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)));
+        }
         contourPlane = new(status, frame?.Frame, evidence);
         if (frame is null)
             Report(new(CadCandidateIssue.PlaneRefused, evidence?.Curve));

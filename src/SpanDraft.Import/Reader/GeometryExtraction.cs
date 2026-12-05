@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using ACadSharp;
 using ACadSharp.Entities;
 using ACadSharp.Objects;
 using CSMath;
@@ -36,6 +37,10 @@ internal sealed partial class CadExtraction
                 attribute.IsLocked, Pt(attribute.InsertPoint), Pt(attribute.AlignmentPoint), Vec(attribute.Normal),
                 new(attribute.Rotation), budget.Text((attribute as AttributeDefinition)?.Prompt), budget.Text(attribute.MText?.Value)),
             Viewport viewport => new RawViewport(Collect(viewport.FrozenLayers.Where(layers.ContainsKey), layer => layers[layer], sizeof(int))),
+            Solid => new RawUnsupported(origin.SourceType)
+            {
+                IdentifiedSolid = dxf is null ? item.Entity.Handle != 0 : source is not null,
+            },
             _ => new RawUnsupported(origin.SourceType),
         };
 
@@ -46,7 +51,10 @@ internal sealed partial class CadExtraction
         RawAngle Degrees(int code) => new(source.SourceNumber(code) * (Math.PI / 180));
         return new(new(source.SourceNumber(10), source.SourceNumber(20), source.SourceNumber(30)), source.SourceNumber(40),
             Degrees(50), Degrees(51),
-            new(source.SourceNumber(210), source.SourceNumber(220), source.SourceNumber(230, 1)), source.SourceNumber(39));
+            new(source.SourceNumber(210), source.SourceNumber(220), source.SourceNumber(230, 1)), source.SourceNumber(39))
+        {
+            DxfDegrees = (source.SourceNumber(50), source.SourceNumber(51)),
+        };
     }
 
     private static int? RepeatedGeometryIssue(Entity entity, DxfRecord? source)
@@ -226,25 +234,97 @@ internal sealed partial class CadExtraction
         if (source is not null && source.Children.Count != attributes.Count)
             Report(CadDiagnosticCode.SourceInventoryMismatch, CadImpact.OptionalInformation, scope with { Field = "Attributes" },
                 "The INSERT attribute inventory differs from the source.", origin);
+        var dependencies = ImmutableArray.CreateBuilder<RawClipDependency>();
         var decoded = new RawInsert(reference, Pt(insert.InsertPoint), new(insert.Rotation),
             new(insert.XScale, insert.YScale, insert.ZScale), Vec(insert.Normal), insert.RowCount, insert.ColumnCount,
             insert.RowSpacing, insert.ColumnSpacing, Collect(attributes, attribute => index[attribute].Id, sizeof(int)),
-            Clipping(insert, source, scope, origin));
+            Clipping(insert, source, scope, origin, dependencies))
+        {
+            ClipDependencies = dependencies.ToImmutable(),
+        };
         // ACadSharp 3.8.60 keeps or drops the placement groups of a pre-R13 DXF INSERT depending on their order, so a
         // bound record places it alone. The caller has refused unusable records.
         return source is not null && PlacedFromSource(source) ? source.PlaceInsert(decoded) : decoded;
     }
 
-    private RawField<RawClip> Clipping(Insert insert, DxfRecord? source, CadDiagnosticScope scope, RawOrigin origin)
+    private RawField<RawClip> Clipping(Insert insert, DxfRecord? source, CadDiagnosticScope scope, RawOrigin origin,
+        ImmutableArray<RawClipDependency>.Builder dependencies)
     {
-        if (insert.SpatialFilter is not { } filter)
+        const string filterKey = "ACAD_FILTER";
+        const string spatialKey = "SPATIAL";
+        var extension = insert.XDictionary;
+        var filter = insert.SpatialFilter;
+        DxfRecord? clip = null;
+        if (dxf is not null && source is not null)
         {
-            if (source?.ExtensionDictionary is not > 0 || insert.XDictionary is not null)
-                return default;
-            Report(CadDiagnosticCode.UnresolvedClip, CadImpact.ReferenceUnresolved, scope with { Field = "Clip" },
-                "An INSERT extension dictionary was declared but could not be resolved.", origin);
-            return RawField<RawClip>.Unavailable;
+            if (source.ExtensionDictionary.Presence == RawPresence.Unavailable)
+            {
+                Record(RawClipRole.ExtensionDictionary, origin.Handle, source.ExtensionDictionary, RawReferenceStatus.Ambiguous);
+                return Unresolved("The INSERT extension dictionary declaration is malformed.");
+            }
+            if (source.ExtensionDictionary.HasValue)
+            {
+                if (!SourceTarget(RawClipRole.ExtensionDictionary, source.ExtensionDictionary.Value, source.Handle,
+                    "DICTIONARY", extension?.Handle, out var declaredExtension))
+                    return Unresolved("The declared INSERT extension dictionary could not be verified.");
+                if (declaredExtension.DictionaryEntries?.TryGetValue(filterKey, out ulong filterHandle) == true)
+                {
+                    if (!SourceTarget(RawClipRole.FilterDictionary, filterHandle, declaredExtension.Handle, "DICTIONARY",
+                        extension!.TryGetEntry<CadDictionary>(filterKey, out var decodedFilter) ? decodedFilter.Handle : null,
+                        out var declaredFilter))
+                        return Unresolved("The declared ACAD_FILTER target is missing, ambiguous or has an invalid type.");
+                    if (declaredFilter.DictionaryEntries?.TryGetValue(spatialKey, out ulong clipHandle) != true)
+                    {
+                        Record(RawClipRole.SpatialFilter, StoredHandle(declaredFilter.Handle), default, RawReferenceStatus.Missing);
+                        return Unresolved("The declared ACAD_FILTER dictionary has no verifiable SPATIAL entry.");
+                    }
+                    if (!SourceTarget(RawClipRole.SpatialFilter, clipHandle, declaredFilter.Handle, "SPATIAL_FILTER",
+                        filter?.Handle, out clip))
+                        return Unresolved("The declared SPATIAL target is missing, ambiguous or has an invalid type.");
+                }
+            }
+            if (clip is null && (extension is not null && !source.ExtensionDictionary.HasValue || filter is not null))
+                return Unresolved("The decoded INSERT clipping dependencies disagree with the source record.");
         }
+        if (dwg is not null)
+        {
+            var declaration = dwg.InsertExtension(insert.Handle);
+            RawReferenceStatus resolution = declaration.Presence == RawPresence.Unavailable ? RawReferenceStatus.Ambiguous :
+                declaration.HasValue && extension is null
+                    ? document.TryGetCadObject<CadObject>(declaration.Value, out var actual) && actual is not CadDictionary
+                        ? RawReferenceStatus.Unsupported : RawReferenceStatus.Missing :
+                declaration.HasValue != (extension is not null) || declaration.HasValue && declaration.Value != extension!.Handle
+                    ? RawReferenceStatus.Ambiguous : RawReferenceStatus.Resolved;
+            if (declaration.Presence != RawPresence.Missing || resolution != RawReferenceStatus.Resolved)
+                Record(RawClipRole.ExtensionDictionary, origin.Handle, declaration, resolution);
+            if (resolution != RawReferenceStatus.Resolved)
+                return Unresolved("The DWG INSERT extension dictionary declaration could not be tied to the decoded object.");
+            if (extension is not null)
+            {
+                if (!extension.TryGetEntry<NonGraphicalObject>(filterKey, out var filterEntry))
+                {
+                    // Its original key can have been replaced with the target object's name by the builder.
+                    Record(RawClipRole.FilterDictionary, declaration, RawField<ulong>.Unavailable, RawReferenceStatus.Ambiguous);
+                    return Unresolved("The stored keys of this DWG INSERT extension dictionary cannot establish that clipping is absent.");
+                }
+                var nativeFilter = RawField<ulong>.Read(filterEntry.Handle);
+                Record(RawClipRole.FilterDictionary, declaration, nativeFilter,
+                    filterEntry is CadDictionary ? RawReferenceStatus.Resolved : RawReferenceStatus.Unsupported);
+                if (filterEntry is not CadDictionary filterDictionary)
+                    return Unresolved("The decoded ACAD_FILTER entry is not a dictionary.");
+                if (!filterDictionary.TryGetEntry<NonGraphicalObject>(spatialKey, out var spatial))
+                {
+                    Record(RawClipRole.SpatialFilter, nativeFilter, RawField<ulong>.Unavailable, RawReferenceStatus.Ambiguous);
+                    return Unresolved("The decoded ACAD_FILTER entry has no resolved spatial filter.");
+                }
+                Record(RawClipRole.SpatialFilter, nativeFilter, RawField<ulong>.Read(spatial.Handle),
+                    filter is null ? RawReferenceStatus.Unsupported : RawReferenceStatus.Resolved);
+                if (filter is null)
+                    return Unresolved("The decoded SPATIAL target has an invalid type.");
+            }
+        }
+        if (filter is null)
+            return default;
 
         var front = filter.ClipFrontPlane ? RawField<double>.Read(filter.FrontDistance) : default;
         var inverse = RawField<ImmutableArray<double>>.Unavailable;
@@ -254,8 +334,7 @@ internal sealed partial class CadExtraction
             inverse = RawField<ImmutableArray<double>>.Read(Matrix(filter.InverseInsertTransform));
             boundary = RawField<ImmutableArray<double>>.Read(Matrix(filter.InsertTransform));
         }
-        else if (UniqueHandle(filter.Handle) && dxf.SpatialFilters.TryGetValue(filter.Handle, out var clip) &&
-            clip.InvalidGroup is null && clip.ClipMatrixGroups.Count == (filter.ClipFrontPlane ? 25 : 24))
+        else if (clip is { InvalidGroup: null } && clip.ClipMatrixGroups.Count == (filter.ClipFrontPlane ? 25 : 24))
         {
             int start = filter.ClipFrontPlane ? 1 : 0;
             if (start == 1)
@@ -298,6 +377,57 @@ internal sealed partial class CadExtraction
             filter.DisplayBoundary, filter.ClipFrontPlane, filter.ClipBackPlane, front,
             filter.ClipBackPlane ? RawField<double>.Read(filter.BackDistance) : default, inverse, boundary, inversion,
             inverted.ToImmutable(), comparison.ToImmutable()));
+
+        bool SourceTarget(RawClipRole role, ulong handle, ulong? owner, string type, ulong? decodedHandle, out DxfRecord target)
+        {
+            target = null!;
+            dxf!.Objects.TryGetValue(handle, out var record);
+            RawReferenceStatus status = record is null ? RawReferenceStatus.Missing :
+                record.Type != type ? RawReferenceStatus.Unsupported :
+                !UniqueHandle(handle) || owner is null or 0 || record.Owner != owner ||
+                    decodedHandle != handle || record.InvalidDictionary || record.InvalidGroup is 5 or 105 or 330
+                    ? RawReferenceStatus.Ambiguous : RawReferenceStatus.Resolved;
+            Record(role, StoredHandle(owner), RawField<ulong>.Stored(handle), status);
+            target = record!;
+            return status == RawReferenceStatus.Resolved;
+        }
+
+        static RawField<ulong> StoredHandle(ulong? handle) => handle.HasValue ? RawField<ulong>.Stored(handle.Value) : default;
+
+        void Record(RawClipRole role, RawField<ulong> owner, RawField<ulong> target, RawReferenceStatus status)
+        {
+            Check(96);
+            dependencies.Add(new(role, owner, target, status));
+        }
+
+        RawField<RawClip> Unresolved(string description)
+        {
+            Report(CadDiagnosticCode.UnresolvedClip, CadImpact.ReferenceUnresolved, scope with { Field = "Clip" },
+                description, origin);
+            return RawField<RawClip>.Unavailable;
+        }
+    }
+
+    private void ReportOpaqueNamedObjects()
+    {
+        if (document.RootDictionary is not { } root)
+            return;
+        var seen = new HashSet<CadDictionary>(ReferenceEqualityComparer.Instance) { root };
+        var pending = new Queue<CadDictionary>();
+        pending.Enqueue(root);
+        while (pending.TryDequeue(out var dictionary))
+        {
+            Check();
+            foreach (var item in dictionary)
+            {
+                Check(48);
+                if (item is CadDictionary child && seen.Add(child))
+                    pending.Enqueue(child);
+                else if (item is ProxyObject)
+                    Report(CadDiagnosticCode.UnverifiedObjectDependency, CadImpact.ContourCompletenessUncertain, default,
+                        "A named DWG proxy object has no verified dependency payload.", ReaderOrigin(item));
+            }
+        }
     }
 
     private static ImmutableArray<double> Matrix(Matrix4 matrix) =>

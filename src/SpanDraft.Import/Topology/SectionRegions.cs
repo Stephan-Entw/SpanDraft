@@ -12,6 +12,8 @@ internal sealed partial class SectionImportRun
         internal Box Union(Box b) => new(Math.Min(Left, b.Left), Math.Min(Bottom, b.Bottom),
             Math.Max(Right, b.Right), Math.Max(Top, b.Top));
         internal bool Separate(Box b) => Right < b.Left || b.Right < Left || Top < b.Bottom || b.Top < Bottom;
+        internal Box Widen(double error) => new(Math.BitDecrement(Left - error), Math.BitDecrement(Bottom - error),
+            Math.BitIncrement(Right + error), Math.BitIncrement(Top + error));
 
         private static double Lower(Bounded coordinate) => coordinate.Error == 0 ? coordinate.Value :
             Math.BitDecrement(coordinate.Value - coordinate.Error);
@@ -23,45 +25,64 @@ internal sealed partial class SectionImportRun
         SelectRegion(List<Ring> rings)
     {
         Charge(224L * rings.Count);
-        var boundaries = new Edge[rings.Count][];
+        var boundaries = RefineCurveTopology(rings);
         var bounds = new Box[rings.Count];
         var parent = new int[rings.Count];
         Array.Fill(parent, -1);
 
+        var sorted = new List<(int Ring, int Index, Edge Edge)>();
         for (int i = 0; i < rings.Count; i++)
         {
             Check();
-            var ring = rings[i];
-            boundaries[i] = MakeEdges(ring);
             bounds[i] = boundaries[i][0].Bounds;
-            for (int a = 0; a < boundaries[i].Length; a++)
+            Charge(128L * boundaries[i].Length);
+            for (int j = 0; j < boundaries[i].Length; j++)
             {
                 Check();
-                var first = boundaries[i][a];
-                bounds[i] = bounds[i].Union(first.Bounds);
-                for (int b = a + 1; b < boundaries[i].Length; b++)
-                {
-                    Check();
-                    bool adjacent = b == a + 1 || a == 0 && b == boundaries[i].Length - 1;
-                    if (!Disjoint(first, boundaries[i][b], adjacent))
-                        throw new Refusal(CadSectionImportIssue.InvalidBoundary, ring.Sources[0]);
-                }
+                var edge = boundaries[i][j];
+                sorted.Add((i, j, edge));
+                bounds[i] = bounds[i].Union(edge.Bounds);
             }
+        }
+        int checks = 0;
+        var active = new List<(int Ring, int Index, Edge Edge)>();
+        double quarterGuard = quarterOutput.Count == 0 ? 0 : conversionBound;
+        foreach (var next in sorted.OrderBy(e => SweepBounds(e.Edge).Left))
+        {
+            Check();
+            for (int i = active.Count - 1; i >= 0; i--)
+            {
+                CheckPair();
+                var prior = active[i];
+                if (SweepBounds(prior.Edge).Right < SweepBounds(next.Edge).Left)
+                {
+                    active[i] = active[^1];
+                    active.RemoveAt(active.Count - 1);
+                    continue;
+                }
+                // The certificate already includes the final chord or shared joint of such a pair.
+                if (sourceHulls.ContainsKey(prior.Edge.Segment) || sourceHulls.ContainsKey(next.Edge.Segment))
+                    continue;
+                bool sameRing = prior.Ring == next.Ring;
+                int distances = Math.Abs(prior.Index - next.Index);
+                bool adjacent = sameRing && (distances == 1 || distances == boundaries[next.Ring].Length - 1);
+                if (quarterOutput.Count != 0 && !adjacent &&
+                    !SweepBounds(prior.Edge).Separate(SweepBounds(next.Edge)) &&
+                    !QuarterSourceDisjoint(prior.Edge.Segment.Source!.Value, next.Edge.Segment.Source!.Value))
+                    throw new Refusal(CadSectionImportIssue.BoundaryRelationshipUnproved, next.Edge.Segment.Source);
+                if (!Disjoint(prior.Edge, next.Edge, adjacent))
+                    throw new Refusal(sameRing ? CadSectionImportIssue.InvalidBoundary : CadSectionImportIssue.BoundaryRelationshipUnproved,
+                        rings[next.Ring].Sources[0]);
+            }
+            active.Add(next);
         }
 
         for (int i = 0; i < rings.Count; i++)
         for (int j = i + 1; j < rings.Count; j++)
         {
-            Check();
+            CheckPair();
             if (bounds[i].Separate(bounds[j]))
                 continue;
-            foreach (var a in boundaries[i])
-            foreach (var b in boundaries[j])
-            {
-                Check();
-                if (!Disjoint(a, b, adjacent: false))
-                    throw new Refusal(CadSectionImportIssue.BoundaryRelationshipUnproved, rings[j].Sources[0]);
-            }
             if (Contains(boundaries[i], boundaries[j][0].Start))
                 Adopt(j, i);
             else if (Contains(boundaries[j], boundaries[i][0].Start))
@@ -132,6 +153,15 @@ internal sealed partial class SectionImportRun
             if (parent[inner] < 0 || Contains(boundaries[parent[inner]], boundaries[outer][0].Start))
                 parent[inner] = outer;
         }
+
+        void CheckPair()
+        {
+            Check();
+            if (++checks > 2_000_000)
+                throw new Refusal(CadSectionImportIssue.ResourceLimit);
+        }
+
+        Box SweepBounds(Edge edge) => quarterGuard == 0 ? edge.Bounds : edge.Bounds.Widen(quarterGuard);
     }
 
     private Edge[] MakeEdges(Ring ring)

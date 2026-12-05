@@ -22,8 +22,11 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
     private readonly HashSet<ImportEndpointId> moved = [];
     private readonly List<CadMeterPoint> points = [];
     private readonly Dictionary<ImportEntityId, CadMeterSegment> exactSegments = [];
+    private readonly Dictionary<CadMeterSegment, ImmutableArray<HomogeneousPoint>> sourceHulls = [];
     private long charged;
     private double conversionBound;
+    private double repairBound;
+    private double refinementBound;
 
     private readonly record struct Joint(CadMeterPointId Id, PlacedPoint Placed, double Error);
     private readonly record struct Ring(CadMeterRing Geometry, ImmutableArray<ImportEntityId> Sources);
@@ -37,8 +40,12 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             return Terminal(CadSectionImportStatus.Cancelled, CadSectionImportIssue.Cancelled);
         if (session.Parameters is not { } parameters)
             return Terminal(CadSectionImportStatus.DecisionRequired, CadSectionImportIssue.MissingParameters);
+        bool repairsRequested = !decisions.Merges.IsDefaultOrEmpty || !decisions.GapCloses.IsDefaultOrEmpty ||
+            !decisions.QuarterArcRepairs.IsDefaultOrEmpty;
+        if ((repairsRequested || decisions.Revision.HasValue) && decisions.Revision != session.Revision)
+            return Terminal(CadSectionImportStatus.DecisionRequired, CadSectionImportIssue.StaleDecisionRevision);
 
-        var candidate = CandidateRun.Run(session, decisions, budget, token);
+        var candidate = CandidateRun.Run(session, decisions, budget, token, previewGraph: false);
         if (candidate.Status != CadSourceTopologyStatus.Analyzed)
             return candidate.Status switch
             {
@@ -48,6 +55,12 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
                     new(CadSectionImportIssue.CandidateBlocked)),
                 _ => WithCandidate(CadSectionImportStatus.DecisionRequired, new(CadSectionImportIssue.CandidateUnresolved)),
             };
+        if (decisions.OuterBoundarySource is { } outer &&
+            !candidate.Chains.Any(chain => chain.Steps.Any(step => step.Curve == outer)))
+            return WithCandidate(CadSectionImportStatus.DecisionRequired, new(CadSectionImportIssue.StaleMaterialSelection, outer));
+        if (repairsRequested &&
+            (decisions.RepairLimitMeters is not { } cap || !double.IsFinite(cap) || cap <= 0))
+            return WithCandidate(CadSectionImportStatus.DecisionRequired, new(CadSectionImportIssue.RepairLimitRequired));
         var run = new SectionImportRun(candidate, decisions, parameters.ContourToleranceMeters,
             budget - session.Placement.Charged - candidate.Charged, token, converted);
         try
@@ -63,6 +76,15 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             return refusal.Finding.Issue == CadSectionImportIssue.ResourceLimit
                 ? Terminal(CadSectionImportStatus.ResourceFailure, CadSectionImportIssue.ResourceLimit)
                 : WithCandidate(CadSectionImportStatus.Blocked, refusal.Finding);
+        }
+        catch (CurveRefusal refusal)
+        {
+            return new()
+            {
+                Status = CadSectionImportStatus.Blocked, Candidate = candidate,
+                Findings = [new(CadSectionImportIssue.CurveDerivationRefused)],
+                CurveDiagnostics = [new(refusal.Issue, null, refusal.Message)],
+            };
         }
 
         CadSectionImportResult WithCandidate(CadSectionImportStatus status, CadSectionImportFinding finding) =>
@@ -106,17 +128,20 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             Check();
             Charge(160);
             gaps.Add(gap.Id, gap);
+            CheckRepairBound(gap.LengthBound);
         }
         foreach (var merge in candidate.Merges)
         {
             Check();
             Charge(96);
             moved.Add(merge.Decision.Moved);
+            CheckRepairBound(merge.DisplacementBound, merge.Decision.Moved.Segment);
         }
+        PrepareQuarterOutput();
         foreach (var node in candidate.Nodes)
         {
             Check();
-            var (point, error) = Project(Exact(node.Point));
+            var (point, error) = QuarterOutputPoint(node);
             var joint = new Joint(AddPoint(point), node.Point, error);
             converted?.Invoke(node);
             foreach (var id in node.Endpoints)
@@ -161,8 +186,28 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
 
         // Conversion reserves are computed before approximation. No subsequent stage can consume them twice.
         double drawingTolerance = DrawingTolerance(tolerance, conversionBound, scale);
+        // A perforated section subtracts the moments of its individual boundaries. Allocate
+        // half the available chord error to each side of a wall, and half of that to the
+        // boundary being sampled rather than its possible counterpart. This reserves accuracy
+        // for independent section-property qualification, without changing the physical limit.
+        if (candidate.Chains.Length > 1 && envelopes.Count > 0)
+        {
+            drawingTolerance = Math.ScaleB(drawingTolerance, -2);
+            if (drawingTolerance == 0)
+                throw new Refusal(CadSectionImportIssue.ToleranceUnrepresentable);
+        }
         var limits = CurveDerivationLimits.Default with { Budget = Math.Min(budget - charged, CurveDerivationLimits.Default.Budget) };
-        var derivation = CadCurveDerivation.Derive(placement, drawingTolerance, limits, token, ids.ToImmutable());
+        var preparedSplines = new Dictionary<ImportEntityId, CadSourceCurve>();
+        foreach (var curve in candidate.Source!.Curves)
+        {
+            Check();
+            if (curve.PreparedSpline is not null && ids.Contains(curve.Id))
+            {
+                Charge(96);
+                preparedSplines.Add(curve.Id, curve);
+            }
+        }
+        var derivation = CurveDerivationRun.Run(placement, drawingTolerance, limits, token, ids.ToImmutable(), preparedSplines);
         if (derivation.Status == CadCurveDerivationStatus.Cancelled)
             return Terminal(CadSectionImportStatus.Cancelled, CadSectionImportIssue.Cancelled);
         if (derivation.Status == CadCurveDerivationStatus.Failed)
@@ -175,7 +220,6 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             };
         Charge(derivation.Charged);
         double stage5Bound = 0;
-        int approximationCount = 0;
         foreach (var approximation in derivation.Approximations)
         {
             Check();
@@ -185,7 +229,6 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             {
                 Check();
                 stage5Bound = Math.Max(stage5Bound, Up((Dyadic)segment.MaxDeviation * scale));
-                approximationCount++;
             }
         }
 
@@ -224,11 +267,10 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             }
         }
 
-        double total = Up((Dyadic)stage5Bound + conversionBound);
+        var (regions, outer, holes, finding) = SelectRegion(rings);
+        double total = Math.Max(Up((Dyadic)stage5Bound + conversionBound), refinementBound);
         if (!double.IsFinite(total) || total > tolerance)
             throw new Refusal(CadSectionImportIssue.InsufficientPrecision);
-
-        var (regions, outer, holes, finding) = SelectRegion(rings);
         Check();
         if (finding is not null)
             return new()
@@ -248,7 +290,12 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             throw new Refusal(CadSectionImportIssue.InsufficientPrecision);
 
         var summary = new CadSectionImportSummary(tolerance, stage5Bound, conversionBound, total,
-            candidate.Normalizations.Length, normalizationBound, candidate.Merges.Length, candidate.GapEdges.Length, approximationCount);
+            candidate.Normalizations.Length, normalizationBound, candidate.Merges.Length, candidate.GapEdges.Length, sourceHulls.Count)
+        {
+            RepairBoundMeters = repairBound,
+            QuarterArcRepairCount = candidate.QuarterArcRepairs.Length,
+            TopologyRefinementBoundMeters = refinementBound,
+        };
         var snapshot = CompactSnapshot(rings[outer].Geometry, holes.Select(h => rings[h].Geometry), summary);
         Check();
         return new()
@@ -256,6 +303,14 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             Status = CadSectionImportStatus.Verified, Candidate = candidate, Regions = regions, Snapshot = snapshot,
             EstimatedChargedBytes = placement.Charged + candidate.Charged + charged,
         };
+    }
+
+    private void CheckRepairBound(double drawingUnits, ImportEntityId? subject = null)
+    {
+        double metres = double.IsFinite(drawingUnits) ? Up((Dyadic)drawingUnits * scale) : double.PositiveInfinity;
+        if (!double.IsFinite(metres) || metres > decisions.RepairLimitMeters!.Value)
+            throw new Refusal(CadSectionImportIssue.RepairLimitExceeded, subject);
+        repairBound = Math.Max(repairBound, metres);
     }
 
     private CadSectionSnapshot CompactSnapshot(CadMeterRing outer, IEnumerable<CadMeterRing> holes, CadSectionImportSummary summary)
@@ -384,7 +439,11 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             if (order != 0)
             {
                 Charge(144);
-                segments.Add(new(previous, next, null, approximation.Id, null));
+                var segment = new CadMeterSegment(previous, next, null, approximation.Id, null);
+                var hull = approximation.Hulls[reversed ? i : i - 1];
+                Charge(96L + (reversed ? 64L * hull.Length : 0));
+                sourceHulls.Add(segment, reversed ? [.. hull.Reverse()] : hull);
+                segments.Add(segment);
             }
             else
                 first = next;

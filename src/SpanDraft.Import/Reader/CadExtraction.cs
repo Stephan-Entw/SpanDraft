@@ -9,7 +9,7 @@ using CSMath;
 namespace SpanDraft.Import.Reader;
 
 internal sealed partial class CadExtraction(
-    CadDocument document, CadEncoding encoding, string? dwgVersion, DxfSource? dxf,
+    CadDocument document, CadEncoding encoding, string? dwgVersion, DxfSource? dxf, DwgSource? dwg,
     CadReadBudget budget, CadReadLog log, CancellationToken token)
 {
     private readonly Dictionary<BlockRecord, RawBlockId> blocks = new(ReferenceEqualityComparer.Instance);
@@ -72,6 +72,8 @@ internal sealed partial class CadExtraction(
 
         if (dxf is not null)
             MatchSources();
+        else
+            ReportOpaqueNamedObjects();
         foreach (var item in index.Values)
         {
             token.ThrowIfCancellationRequested();

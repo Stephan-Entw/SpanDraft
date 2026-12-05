@@ -1,12 +1,13 @@
-# CAD import reader, placement and curve derivation
+# CAD cross-section import
 
-`SpanDraft.Import` contains the UI-free stages of the import pipeline. The
-reader builds one fully materialized `RawCadDocument` for one import session.
-[Placement](#placement-and-planar-analytic-geometry) derives analytic curves
-from it. [Curve derivation](#curve-derivation) preserves exact primitives
-and bounds the approximation of eligible curves. [Source topology](#source-topology)
-analyzes one drawing space before geometric normalization. The module has no SpanDraft
-project dependencies.
+Start with `CadReaders.CreateDefault().Read` and create an import session from the
+immutable `RawCadDocument`. `CadSectionMeasurement.Import` is the UI-free product
+entry point for a usable section. The neutral importer prepares and converts the
+selected material boundary. The engineering bridge validates and measures the
+result with the existing Core geometry operations. ASCII DXF, binary DXF and DWG
+share the same path after the reader. `CadSourceTopology.Analyze` supplies
+connectivity for drawing preview. Preview findings describe the displayed scope
+and may differ from the findings for the selected material boundary.
 
 ## Read and resource contract
 
@@ -77,7 +78,9 @@ identify duplicate handles without assigning those handles as keys.
 
 DXF source inspection is limited to format framing, source record inventory,
 ownership and sequence evidence, and fields that the pinned reader drops,
-conflates, or assigns incorrectly. ASCII pairs, legacy escaped byte codes,
+conflates, or assigns incorrectly. It retains standard handle references and
+the dictionary slots used to resolve INSERT clipping and prove the narrow
+presentation classifications below. ASCII pairs, legacy escaped byte codes,
 and modern 16-bit binary codes use separate lexical handling. Scoped fields
 include header units, DXF spline field presence, the common DIMENSION
 measurement, the two SPATIAL_FILTER matrices, the [ARC geometry](#dxf-arc-geometry),
@@ -193,6 +196,28 @@ used only when its anchored vertices can be reconciled with the complete
 handleless subsequence. Some old variants expose only part of their mesh
 data. Known producer-specific clipping inversion markers are retained when
 exposed. Unknown effective clipping remains a reference issue.
+Both DXF encodings verify the stored INSERT extension dictionary, its
+`ACAD_FILTER` dictionary, and the declared `SPATIAL` target against the unique
+handles, ownership, types and decoded spatial filter. A missing, malformed,
+ambiguous or wrong-type target yields an unavailable clip.
+`RawInsert.ClipDependencies` preserves the known handles, roles and resolution
+states. In DWG, read-stage progress retains the INSERT's extension-dictionary
+declaration, including a target the document builder could not resolve. A
+decoded `ACAD_FILTER` entry must resolve to a spatial filter. The reader can
+rename built dictionary entries, so a present DWG extension dictionary with
+unproved stored keys cannot establish the absence of clipping. A named proxy
+in the root dictionary tree carries an unresolved dependency finding.
+
+### Presentation evidence
+
+The DXF inspector can classify the pinned notice families for detail view
+styles, section view styles, table cell style maps and unnamed text styles.
+Every potential source subject in the reported family must have a unique
+handle, the corresponding standard owner path and only the permitted standard
+handle uses. The original notices are retained with optional-information
+impact. Missing or conflicting source evidence preserves the original
+completeness impact. DWG notices lack equivalent coverage of opaque reference
+payloads, so this classification is limited to DXF.
 XRef, overlay and external-dependency flags identify external definitions.
 A path on an unflagged block is provenance. A resolved local definition
 with contents remains local, while a path without established local contents
@@ -431,6 +456,10 @@ unavailable or unknown source remains blocking wherever its relevance cannot
 be ruled out. Entity-specific losses for known auxiliary types do not
 establish a boundary loss. Unscoped source-completeness warnings and
 unplaced unknown graphics remain blocking even with an explicit space.
+An explicit exclusion can resolve a known, individually identified decoded
+SOLID occurrence. The finding still blocks if a relevant occurrence of the
+same definition remains unresolved. A source-only placeholder or a proxy
+cannot use this exclusion contract.
 Unresolved clipping blocks potentially relevant descendants. Source
 thickness and polyline width remain in the raw provenance. Affected base
 curves do not enter the graph, and classification cannot authorize using
@@ -460,7 +489,13 @@ caller across multiple analyses.
 ## Selected contour candidate
 
 `CadContourCandidate.Derive` reevaluates immutable decisions using the
-session's exact source analysis. A crop is a rectangle in a plane fixed by
+session's exact source analysis. Preview and preparation share one endpoint
+graph algorithm. The final import builds the directed graph after selection,
+normalization and explicit repairs, without building a separate preview
+graph. With an explicit outer-ring source, preparation discards other closed
+components only when their conservative footprints prove separation. An
+overlapping footprint at a different elevation can still block as a possible
+hole or an inconsistent section plane. A crop is a rectangle in a plane fixed by
 three explicit source references in the selected space. These may address
 true source endpoints, conic basis witnesses, or spline control points.
 The frame is derived from the anchors alone. A curve on a provably separate
@@ -479,8 +514,8 @@ unique. The result records original points, the shared representation, and
 bounds on the displacement and evaluation errors. Decimal digits alone
 provide no quantization interval. ASCII DXF groups 50 and 51 do not establish
 the export precision or rounding rule used for an individual value. The
-reduced-precision ARC expectation in DEV-82 therefore needs a separate
-source-precision proof or a change to the expected outcome.
+reduced-precision ARC requires explicit geometric repair unless independent
+evidence proves original point identity.
 
 Explicit merges retain the requested target and cannot collapse a segment.
 Moving a circular endpoint requires an exact circle-membership proof and
@@ -491,6 +526,19 @@ and stable IDs. Closed sources have no new endpoint IDs. A single shared
 plane is proved for the selected, effective source curves and repairs,
 including analytic witnesses and spline control points together. The
 effective endpoint positions remain available in the graph.
+Downstream conversion requires repair decisions to address the current
+session revision and to confirm a positive finite `RepairLimitMeters`.
+Line endpoint movement, any added bridge length and continuous circular
+endpoint edits are individually bounded in physical units. Exceeding the
+confirmed limit refuses the section. The snapshot reports the maximum of
+these bounds separately from numerical conversion and approximation.
+A confirmed quarter-arc repair specifies one horizontal principal-axis arc,
+its start quadrant and the two directed line endpoints it joins. It preserves
+the original circular support in the repaired source model. The current
+repair scope is one ring of lines and explicitly repaired quarters. The
+converter verifies the repaired ring with exact dyadic predicates, then uses a
+shared power-of-two grid for the centre, radius and joints in metres. The
+resulting lines and arcs receive the final ring tests and Core validation.
 
 Scale proposals rank explicit endpoint references and qualified Aligned
 dimensions above stored insertion units and the millimetre fallback.
@@ -518,15 +566,19 @@ An unresolved qualified-form fit-only instance still carries
 
 Selective curve derivation accepts stable curve IDs, including polyline
 segment IDs, and visits only those curves in the original placement. The
-existing full-placement entry point retains its diagnostic scope. Before
-approximation, the final import reserves a conversion bound from the proved
+existing full-placement entry point retains its diagnostic scope. Preparation
+caches validated spline definitions by raw definition and retains the placed
+endpoints for conversion. Before approximation, the final import reserves a conversion bound from the proved
 frame, confirmed scale, and conservative spatial envelopes. It rounds the
 remaining drawing-unit tolerance down. An approximation node outside the
 proved numerical envelope, an unrepresentable tolerance, or an unproved
 total physical bound refuses the snapshot. The scaled Stage-5 deviation and
 conversion bounds are reported separately. Their conservative sum must fit
 the frozen tolerance. Normalization displacement and explicit repair counts
-remain separate from the Stage-5 bound.
+remain separate from the Stage-5 bound. Where multiple boundaries are being
+classified together, the chord allocation is one quarter of the remaining
+physical budget to reduce error when subtracting boundary moments. Mechanical
+accuracy still uses the independent case-specific evidence.
 
 Each effective joint is projected and scaled once. Its immutable point-table
 ID is shared by adjacent segments. These IDs are local to the result and
@@ -539,8 +591,16 @@ adjustment never makes an arc admissible. The earlier conclusion about
 reduced-precision ASCII DXF ARC angles still applies.
 
 The neutral snapshot stores only ordered metre lines and circular arcs, their
-provenance, one outer ring, its holes and import metadata. Import proves
-boundary relationships conservatively. Unresolved intersections and
+provenance, one outer ring, its holes and import metadata. A positive-weight
+control hull encloses every approximated piece. This includes rational conic
+subarcs and subdivided spline spans. Conversion checks monotone projections
+within pieces, strict separation of nonadjacent hulls and separation at
+adjacent joints. The proof includes the final metre chords. Subdivision
+handles geometric error and local monotonicity, then bisects pieces whose
+pair relationships remain unproved. Each replacement chord has its own
+physical bound measured in the final representation. The summary records the
+maximum replacement bound. Exhaustion of the depth, comparison or memory
+budget refuses the affected conversion. Unresolved intersections and
 containment are blocking. Disjoint containment determines material regions
 independent of source winding. A nested material island is a separate
 candidate. Select among multiple candidates by any source ID on the chosen
@@ -549,8 +609,9 @@ outer ring.
 The import, placement and curve-derivation stages share one estimated-data
 budget. The final pipeline also respects the stricter curve-derivation limit.
 Cancellation and global budget exhaustion discard final geometry.
-The DEV-80 integration handoff validates the neutral geometry and computes
-mechanical properties and orientation with the existing Core operations.
+`CadSectionMeasurement.Import` publishes a Core section after constructing
+`SectionContour`, `SectionGeometry` and `ContourSectionDefinition`. A Core
+refusal blocks the measured result.
 The independent DEV-82 validation still gates release by format and geometry
 coverage, including any future qualification of fit-only sources.
 
@@ -645,5 +706,6 @@ this size and hit the 90 s limit on both versions.
 The existing Product test module exercises the product adapter offline. See
 the [DEV-79 investigation](../validation/investigations/cad-readers/README.md)
 for historical evidence, the [public fixture record](../tests/SpanDraft.Tests/Fixtures/CadImport/README.md)
-for DWG generation and independent checks, and [DEV-82](https://linear.app/stephan-projects/issue/DEV-82/validierung-des-konturimports-unabhangige-fixtures-und-eigene-cad)
-for the independent product acceptance gate by format and geometry scope.
+for DWG generation and independent checks, and the
+[DEV-82 product evidence](../validation/investigations/cad-import-dev82/PRODUCT_RESULTS.md)
+for the observed acceptance matrix and remaining format and geometry gates.

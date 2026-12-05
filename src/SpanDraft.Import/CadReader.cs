@@ -36,7 +36,7 @@ public enum CadDiagnosticCode
     InvalidSource, FormatMismatch, UnsupportedVersion, SourceReadFailed, ReaderFailed, ReaderNotice,
     MissingDocumentStructure, SourceInventoryMismatch, InvalidField, FieldUnavailable, UnsupportedEntity,
     UnsupportedBlock, MissingReference, AmbiguousReference, ExternalReference, CyclicReference, UnresolvedClip,
-    ResourceLimit, DiagnosticsOmitted, Cancelled,
+    ResourceLimit, DiagnosticsOmitted, Cancelled, UnverifiedObjectDependency,
 }
 
 public enum CadDiagnosticSeverity { Information, Warning, Error }

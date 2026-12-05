@@ -10,6 +10,9 @@ internal sealed partial class SourceTopologyRun
         source.Geometry is RawUnsupported { SourceType: "DIMENSION" or "HATCH" or "VIEWPORT" or
             "TEXT" or "MTEXT" or "LEADER" or "MULTILEADER" or "POINT" or "TOLERANCE" or "ATTRIB" or "ATTDEF" };
 
+    private readonly Dictionary<RawEntityId, (SplineDefinition.Source? Source, CadCurveIssue? Issue, string? Message)> splineDefinitions = [];
+    private readonly Dictionary<RawEntityId, CadDiagnostic> localizedLoss = [];
+
     private Entry Classify(PlacedEntity entity, bool inspect)
     {
         var source = entity.Source;
@@ -30,11 +33,29 @@ internal sealed partial class SourceTopologyRun
         {
             try
             {
-                var (definition, start, end) = SplineDefinition.PlaceSource(spline, entity.Placement, Checkpoint);
+                if (!splineDefinitions.TryGetValue(source.Id, out var validated))
+                {
+                    Charge(192); // cached definition or refusal, keyed by raw definition
+                    try
+                    {
+                        validated = (SplineDefinition.ValidateSource(spline, Checkpoint), null, null);
+                    }
+                    catch (CurveRefusal refusal)
+                    {
+                        validated = (null, refusal.Issue, refusal.Message);
+                    }
+                    splineDefinitions.Add(source.Id, validated);
+                }
+                if (validated.Issue is { } invalid)
+                    throw new CurveRefusal(invalid, validated.Message!);
+                var prepared = validated.Source!;
+                var definition = prepared.Definition;
+                var (start, end) = prepared.PlaceEndpoints(entity.Placement);
                 Charge(CurveCost);
                 return new(entity, CadSourceRole.ContourCandidate,
                     new(entity.Id, entity, definition.IsClosed, definition.IsClosed ? null : start.Point,
-                        definition.IsClosed ? null : end.Point, false), null, false);
+                        definition.IsClosed ? null : end.Point, false) { PreparedSpline = (definition, start, end) },
+                    null, false);
             }
             catch (CurveRefusal refusal)
             {
@@ -117,9 +138,20 @@ internal sealed partial class SourceTopologyRun
             Checkpoint();
             if (!IsSourceLoss(diagnostic))
                 continue;
+            if (diagnostic.Code == CadDiagnosticCode.UnsupportedEntity &&
+                diagnostic.Scope.Entity is { } excluded && excludedSolids.Contains(excluded) && !remainingSolids.Contains(excluded))
+                continue;
             var block = DiagnosticBlock(diagnostic);
             bool unscoped = block is null || !blocks.TryGetValue(block.Value, out var owner) ||
                 owner.Kind == RawBlockKind.Unassigned;
+            if (!unscoped && diagnostic.Scope.Entity is { } subject && admissionSources.Contains(subject) &&
+                raw[subject].Block == block && (diagnostic.Impact is CadImpact.GeometryUnavailable ||
+                    diagnostic.Code is CadDiagnosticCode.UnresolvedClip or CadDiagnosticCode.SourceInventoryMismatch))
+            {
+                if (localizedLoss.TryAdd(subject, diagnostic))
+                    Charge(ScopeCost);
+                continue; // the affected occurrence publishes the blocking admission finding
+            }
             if (unscoped || selected is { } space && blockSpaces.TryGetValue(block!.Value, out var owners) &&
                 owners.Contains(space))
                 Report(new(diagnostic.Code == CadDiagnosticCode.UnresolvedClip ? CadSourceIssue.UnresolvedClip :
@@ -147,8 +179,12 @@ internal sealed partial class SourceTopologyRun
             var owner = new ImportEntityId(id.Entity, id.Path);
             if (!inventory.TryGetValue(owner, out var entry) && !id.Path.IsEmpty && id.Path[^1].Insert == id.Entity)
                 inventory.TryGetValue(new(id.Entity, id.Path.RemoveAt(id.Path.Length - 1)), out entry);
-            if (entry is null || entry.Entity.Space != selected || entry.Role == CadSourceRole.Auxiliary)
+            if (entry is null || entry.Entity.Space != selected ||
+                entry.Role is CadSourceRole.Auxiliary or CadSourceRole.Excluded)
                 continue;
+            if (diagnostic.Issue == CadPlacementIssue.SourceGeometryUnavailable &&
+                entry.Role is CadSourceRole.Unsupported or CadSourceRole.Unavailable)
+                continue; // the raw/admission finding carries this cause
             if (diagnostic.Issue == CadPlacementIssue.UnresolvedClip && !relevantClips.Contains(owner))
                 continue;
             Report(new(diagnostic.Issue == CadPlacementIssue.UnresolvedClip ? CadSourceIssue.UnresolvedClip :
