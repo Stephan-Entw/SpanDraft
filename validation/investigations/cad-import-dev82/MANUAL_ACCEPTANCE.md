@@ -49,10 +49,11 @@ geometry if the drawing contains multiple views.
 | 8080.dxf | Select all ten closed polylines, `6F, 3F7, 439, 445, 451, 493, 49F, 4E1, 4ED, 52F`. Use plane tolerance **0.0001 mm** and start automatic preparation. Repeat with contour tolerance **0.001 mm**. | One outer contour and nine holes. 2,678 analytic lines, 16 analytic arcs, 5,952 chords. At 0.01 mm, total bound 0.002409572 mm and Core area 1,549.119496 mm². At 0.001 mm, 16,000 chords and total bound 0.000240957 mm. |
 
 The independent DXF mechanics checks cover A, B, C1, C2, D2, the historical
-rectangle variants and 8080. DXF/DWG counterpart comparisons use the
-corresponding qualified DXF results. For A, B, C1, C2 and D2, the areas and centroidal and principal moments agreed in the counterpart runs. The historical front profiles,
-C-Profil-Inventor and 1108061 have no independent full-section mechanics
-reference here. Their values are reproducible product results.
+rectangle variants and 8080. For A, B, C1, C2 and D2 the corresponding
+DXF/DWG results agree in area and centroidal and principal moments.
+The [closure report](PRODUCT_RESULTS.md#independent-closure-results)
+records the independent stored-geometry references for the historical
+front profiles, C-Profil-Inventor and 1108061 and the resulting scope.
 
 The consolidated 8080 run matched the previous segment counts and error
 bound. The area exceeded the analytical DXF reference by 0.002602%.

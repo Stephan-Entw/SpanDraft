@@ -1,5 +1,9 @@
 # DEV-82 product-path verification
 
+The [closure release matrix](#closure-release-matrix) records the current
+recommendation. The earlier product runs below document their respective
+baselines.
+
 Base `d0f04e4`. Status **locally verified for the demonstrated DXF paths,
 DWG acceptance blocked, CI pending**. The decisions and thresholds are the
 ones in the [target architecture](TARGET_ARCHITECTURE.md) and
@@ -379,3 +383,194 @@ area deviations remain +0.002602% and +0.000212% respectively. The time
 comparison excludes initial read and placement. D1 remains a reader and
 preview check. The independent full-section reference gaps listed above
 remain open.
+
+## Closure comparison criteria
+
+The remaining comparisons use the [predeclared Inventor investigation
+criteria](INVENTOR-BASELINE.md#comparison-protocol-fixed-before-scoring).
+The scope is the selected material boundary in the stored drawing, with
+millimetres confirmed at 1:1, in the source XY frame. Exact paths use
+1e-6 mm for coordinates and 1e-8 relative for mechanics with the stated
+absolute floors. Approximated paths require the continuous 0.01 mm
+physical enclosure, 0.01 mm centroid agreement, 0.1% for area, tensor and
+principal moments and 0.2% for directional section moduli. Use 0.1% of the
+largest reference principal moment as an absolute floor for approximated
+tensor components near zero. These limits retain the existing study's
+mechanical accuracy targets and physical contour budget.
+
+Require unique closed source cycles, matching outer and hole membership and
+a verified product topology. Source endpoint differences up to 1e-6 mm
+may be included as explicit straight connectors in the reference integral.
+This is the existing exact-path coordinate limit, below the product's
+connection limit and four orders below the contour budget. Missing,
+ambiguous or materially displaced endpoints require separate intent
+evidence. Compare the principal direction modulo 180 degrees only when
+the tensor perturbation divided by the principal eigenvalue gap supports
+the existing 0.01 degree criterion. Otherwise compare principal values and
+evaluate section moduli in the reported directions using independent
+support distances. This avoids assigning a unique direction to an
+approximately isotropic tensor.
+
+## Independent closure results
+
+The [closure checker](check-closure.py) reads ASCII group codes directly and
+DWG geometry from LibreDWG 0.14 JSON. LibreDWG returned exit 0 for each of the
+three DWGs. It supplies the stored entities for the chosen sections only.
+For each historical front, the two selected INSERTs have unit scales, zero
+rotation and insertion points coinciding with their respective block bases.
+The six centre marks are excluded. The right-hand C uses its 20 model-space
+entities and 1108061 uses the 172 stored contour entities. The source cycles
+are assembled by unique mutual endpoint proximity, with the largest closing
+segment below 1e-10 mm. Independent winding checks at boundary witnesses
+confirm the outer and hole assignments, which match the verified product
+rings by source handle. Signed Green integrals of the original lines
+and circles or arcs yield the mechanics. Analytic circle supports and line
+endpoints supply extreme fibre distances. The bound compares retained
+analytic segments and uses endpoint displacement plus sagitta for the
+polygonal segments, with complete directed angular coverage checked.
+The product's separate topology and total physical error checks still apply.
+
+All six exports passed at 0.01, 0.005 and 0.0025 mm. The three significant
+digits shown for the bounds are rounded up. Values for the four historical
+fronts agree to the shown precision, with each DWG decoded independently.
+Centroids are expressed in drawing XY at the selected physical scale.
+Moment order is Iy, Iz, Iyz and then I1, I2. The four moduli follow the
+positive and negative sides of axis 1, then axis 2.
+
+| Stored material section | Outer + holes | Area (mm²) | Centroid (mm) | Centroidal and principal moments (mm⁴) | Section moduli (mm³) |
+| --- | --- | ---: | --- | --- | --- |
+| Historical front, framed and unframed, DXF and DWG | 1 + 13 | 1270.372339 | (129.287754, 193.872569) | 666805.376, 668173.795, +449235.392 / 1116725.499, 218253.672 | 20296.496, 20265.902, 8743.092, 8584.487 |
+| C-Profil-Inventor DWG, right view | 1 + 0 | 311.167432 | (220.943060, 123.581486) | 259930.334, 82607.952, ≈0 / 259930.334, 82607.952 | 6931.476, 6931.476, 3676.673, 4711.872 |
+| 1108061 ASCII DXF | 1 + 5 | 2686.516392 | (≈0, ≈0) | 1899748.840925, 1899748.840929, −0.000097 / 1899748.841024, 1899748.840830 | 34597.244 on each side in the reported directions |
+
+| Section at 0.01 mm | Independent continuous bound (mm) | Area delta (mm²) | Centroid distance (mm) | Maximum absolute tensor or principal delta (mm⁴) | Maximum relative modulus error |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Historical front, worst of four | 0.00112 | −0.0217623 | 0.0004792 | 50.691 | 0.00299% |
+| C-Profil-Inventor | 2.17e-13 | +1.05e-11 | 5.43e-14 | 1.08e-8 | 4.0e-12% |
+| 1108061 | 0.00121 | +0.0712624 | 6.11e-12 | 28.817 | 0.00170% |
+
+The bounds for the front and 1108061 fell to 0.000280 and 0.000302 mm
+at the finest request. The finest area and moment deviations were smaller
+than at the coarsest request. Intermediate deviations were nonmonotone
+for some quantities as individual boundary contributions changed. The
+principal gap of 1108061 is about 0.000194 mm⁴ on a 1.90e6 mm⁴ scale.
+The principal direction is unscored and the principal values and directional
+moduli pass. The C section stays analytic at all three requests.
+
+These are references for the chosen stored drawing regions. Native Inventor
+or manufacturer nominal properties, use of arbitrary views as cuts and
+automatic interpretation of frame and view graphics are outside the evidence.
+The earlier 33 reference replays and the user's manual acceptance of the
+rectangle, 8080, historical profile and D2 carry forward. The application
+change in this closure is the menu label.
+
+## Closure release matrix
+
+Go qualifies the stated path after the full CI gate. Restricted Go
+qualifies only the listed codec, geometry and decisions. No-Go identifies
+an intentional refusal or the missing evidence for a wider claim.
+The reader is ACadSharp 3.8.60. See the [DEV-79 reader audit](../cad-readers/README.md),
+the [DEV-81 product contract](../../../docs/CAD_IMPORT.md) and the
+[DEV-82 manual selections](MANUAL_ACCEPTANCE.md). The exact and approximate
+criteria above apply to their respective independent section references.
+Reader and placement tests use the separate limits in the reader audit.
+
+| Format and path | Reader and geometry evidence | Preparation and decisions | Independent evidence and recommendation |
+| --- | --- | --- | --- |
+| ASCII DXF AC1015 and AC1032, exact planar sections | Stored LINE, ARC and CIRCLE contours through Core, including A and B, historical rectangles and D2 | Choose one region and required holes, exclude identified annotations, enter units or view ratio. Confirm qualified compound repairs where offered. D2 uses 2:1. | Analytic rectangles, eccentric hole, repaired C and rectangular cut. **Go** for these demonstrated families. |
+| ASCII DXF AC1032, stored curved C1 and C2 | Closed planar ELLIPSE and saved cubic control-point SPLINE through Core | Select the two material contours and scale. The pipeline bounds approximation. | Analytic ellipses and exact rational integration of the stored unit-weight spline spans with three tolerances. **Go** for these demonstrated representations. General rational SPLINE qualification remains at evaluator and bound level. |
+| ASCII DXF AC1009, 8080 legacy directed POLYLINE and bulges | Stored direction oracle and ten closed rings through Core at 0.01 and 0.001 mm | Select all ten rings, verify mm, authorize bounded XY reconciliation by starting preparation. Selective polygonal conversion keeps valid analytic arcs in other rings. | Independent original-DXF integrals and continuous product error certificate. **Restricted Go** for this legacy geometry and qualified XY path. Earlier and other untested legacy versions, binary R12 and general projection remain outside this scope. |
+| ASCII DXF AC1015 historical fronts and 1108061. DWG AC1015 for the two historical fronts | DXFs complete, DWGs partial with selected occurrence resolved. Four front exports and 1108061 reach Core. | Select material outlines and holes, omit frame, adjoining views and centre marks, set mm at 1:1, confirm proposed connections. Only affected closed contours use certified chords. | Independent six-export closure study including arc and chord bounds. **Restricted Go** for these selected stored sections and the measured repair paths. The unsupported side view and arbitrary partial DWG coverage remain excluded. |
+| Binary DXF AC1032, A rectangles | Both the plain and turned rectangles reach Core after independent transcoding | Select one region and confirm scale. | Independent stored-line and analytic section reference carried from A, with separately verified binary input. **Restricted Go** for the demonstrated modern binary planar LINE path. Reader-only controls for other geometry or versions do not widen it. |
+| DWG AC1032, Inventor A, B, C1, C2, D2 and historical right-hand C | Selected contours reach Core even with partial document coverage. D1 has preview coverage only. | Confirm view, region and scale. Confirm the bounded repair for the C sections and DWG D2 where required. | A uses independently decoded endpoints, B/C1/C2/D2 carry the qualified geometry and mechanics references with the counterpart check, and the historical C has its own DWG integral. **Restricted Go** for these selections with scoped ancillary evidence. A general DWG dependency/completeness claim remains **No-Go**. |
+| DWG AC1015 detached rectangle and DWG AC1014 R14 | The selected R2000 rectangle reaches Core. R14 and R2000 reader and placement fixtures preserve their audited fields. | Require explicit region and units and preserve unresolved dependency diagnostics. | The R2000 rectangle adds successful replay and independent handle inventory. Scope here carries only the separately checked R2000 fronts above. R14 has no independently qualified final section. **No-Go** for broad historical DWG support. |
+| Transformed blocks, independently authored placement controls in ASCII DXF AC1015, binary DXF and ODA DWG AC1014, AC1015 and AC1032, plus AC1009 bridge | Translation and rigid orientation through the A rectangles and historical front translation paths. AC1009 bridge exercises a mirrored, 90° turned and raised analytic profile with independently known Core properties and explicit test-local endpoint choices. Placement oracles cover nesting, offset bases, tilted OCS, mirror at 90°/270°, anisotropy and composed shear. | Known selected occurrence, verified units, actual repairs require consent. | **Restricted Go** for independently measured selected rigid/translation cases above. **No-Go** for advertising arbitrary nested, reflected, tilted, anisotropic or sheared sections through automatic preparation. The lower-stage oracles and bridge do not qualify that whole path. |
+| Fit-only SPLINE, DXF or DWG | Stored fields and narrow reconstruction tests, with product refusal when relevant | A selection may proceed where the spline is proven outside it. | Continuous native reference and producer-specific meaning of tangents remain unqualified. **No-Go** where the spline contributes to the section or relevance is unresolved. |
+| Combined necessary plane and connection repair, relevant loss, unknown effects and D1 | Combined repair and unresolved relevance remain blocked. D1 AC1032 DXF/DWG retains 119 analytic preview curves each. | Establish material cut and resolve real scope conflicts. Starting preparation authorizes qualified plane reconciliation alone. | **No-Go** for combined repair, unresolved coverage or a D1 section. D1 remains a reader and preview check. These boundaries block affected candidates. They do not block release of the listed qualified paths. |
+
+## Windows CI closure
+
+- **Help menu.** Runs [#254](https://github.com/Stephan-Entw/SpanDraft/actions/runs/47523848606/job/145685836279),
+  [#255](https://github.com/Stephan-Entw/SpanDraft/actions/runs/47540270386/job/145736745077)
+  and [#256](https://github.com/Stephan-Entw/SpanDraft/actions/runs/47541385263/job/145740211173)
+  show the extra CAD menu item and its German header in both cultures.
+  Windows reproduced both failures. The menu now uses the existing
+  localization resource and the test checks the complete ordered menu
+  using literal labels for each culture. The document/window assertions
+  and the CAD preview-window test pass. Giving English the German string
+  again failed only the English row at the CAD menu position.
+- **Activation IPC.** In #255 the second request returned null. The
+  original test passed 30 of 30 bounded Windows repetitions, so the exact
+  CI interleaving remains unconfirmed. The hook awaits the first served
+  connection while the replacement listener already exists. The original
+  test released its empty probe as the hook completed and started the
+  next request as soon as the probe connected. A diagnostic run that
+  waited for a handoff of the already-disposed probe timed out on Windows,
+  showing why probe connection alone is an insufficient checkpoint.
+  The corrected test keeps the same probe connected through a valid
+  request and Retry response before sending a further valid request
+  through BrokerClient. The broker and timeout values stay as before.
+  Moving listener creation after the hook failed the corrected test at
+  the endpoint reachability assertion. The corrected test passed 30 of
+  30 Windows repetitions and the 14-test activation class passed.
+
+## Closure reproduction and disposition
+
+On Windows, start from `3303cc1` with the closure changes. From the
+repository root use the solution Release build and the xUnit runners:
+
+```powershell
+dotnet build SpanDraft.sln --configuration Release --no-restore -m:1 -p:UseSharedCompilation=false
+dotnet tests/SpanDraft.Desktop.Tests/bin/Release/net10.0/SpanDraft.Desktop.Tests.dll -class '*DesktopDocumentTests' -class '*CadImportPreviewTests'
+dotnet tests/SpanDraft.Platform.Tests/bin/Release/net10.0/SpanDraft.Platform.Tests.dll -class '*ActivationTests'
+dotnet tests/SpanDraft.Tests/bin/Release/net10.0/SpanDraft.Tests.dll -class '*CadSectionImportTests' -class '*CadImportSectionBridgeTests' -class '*CadFitSplineTests'
+```
+
+For the IPC repetition, invoke the Platform runner with
+`-method '*NextListenerExistsBeforeAServedConnectionIsReleased'`
+30 times, recording each exit code. For repository completion checks
+run `bash scripts/agent verify diff` and
+`bash scripts/agent verify ignored-sources`.
+
+For the independent closure study use a private input directory containing
+only the six source files in the closure table and a separate private
+output directory. Build the [probe project](CadImportProbe.csproj) in
+Release and set `$probe` to its Release DLL. Decode the three DWGs with
+LibreDWG 0.14 as shown and retain each decoder log. The checker verifies
+the [original hashes](ORIGINAL-SHA256SUMS) and reports the reference values
+and signed deltas to stdout. Keep captures and decoder output in the private
+working directory.
+
+```powershell
+$stage = 'validation/investigations/cad-import-dev82'
+dotnet build "$stage/CadImportProbe.csproj" --configuration Release
+if ($LASTEXITCODE) { throw 'Probe build failed' }
+$probe = "$stage/bin/Release/net10.0/CadImportProbe.dll"
+foreach ($file in Get-ChildItem -LiteralPath $inputDir -Filter '*.dwg') {
+  dwgread -O JSON -o "$scratch/$($file.Name).json" $file.FullName *> "$scratch/$($file.Name).log"
+  if ($LASTEXITCODE) { throw "LibreDWG failed for $($file.Name)" }
+}
+$tolerances = [ordered]@{'0.01'='0.00001'; '0.005'='0.000005'; '0.0025'='0.0000025'}
+foreach ($mm in $tolerances.Keys) {
+  dotnet $probe $inputDir "$scratch/$mm" --automatic --tolerance-meters $tolerances[$mm]
+  if ($LASTEXITCODE) { throw "Probe failed at $mm mm" }
+  python "$stage/check-closure.py" $inputDir $scratch "$scratch/$mm" $mm
+  if ($LASTEXITCODE) { throw "Reference comparison failed at $mm mm" }
+}
+```
+
+The closure checker rejected independent perturbations of the reported area,
+hole roster and output coordinates. Windows Release, the 7 targeted Desktop
+tests, 14 activation tests and 91 targeted CAD tests passed. The repository
+diff and ignored-source checks passed. The existing recovery tests emit
+two xUnit1031 warnings on a rebuild. The added tolerance option belongs to
+the investigation probe. The shared test infrastructure and CI gate are
+unchanged.
+
+**Recommendation: restricted Go for the demonstrated import scope, locally
+verified and CI pending.** Defer completion of DEV-82 until the closure
+evidence has been accepted and the full CI run for the eventual commit
+is green. The unchecked transform combinations and format/geometry
+extensions remain outside that scope. Broad DWG completeness and the
+combined necessary plane/connection repair would require additional
+evidence or product work before expanding the scope.

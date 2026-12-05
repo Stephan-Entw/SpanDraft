@@ -55,6 +55,7 @@ public static class Strings
     public static string Yesterday => Get(nameof(Yesterday));
 
     public static string UserManual => Get(nameof(UserManual));
+    public static string CadImportPreviewMenuItem => Get(nameof(CadImportPreviewMenuItem));
     public static string InstanceRequestRejected => Get(nameof(InstanceRequestRejected));
     public static string InstanceNotReachable => Get(nameof(InstanceNotReachable));
     public static string DataAreaUnavailable => Get(nameof(DataAreaUnavailable));

@@ -382,22 +382,28 @@ public sealed class ActivationTests : IDisposable
     {
         var primary = Track(PrimaryInstance.TryAcquire(Scope())!);
         var metadata = primary.Metadata;
+        var cancellation = TestContext.Current.CancellationToken;
+        await using var probe = new System.IO.Pipes.NamedPipeClientStream(".", metadata.Endpoint, System.IO.Pipes.PipeDirection.InOut,
+            System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly);
         var reachable = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         Track(BrokerServer.Start(metadata, async served =>
         {
             if (reachable.Task.IsCompleted) return;
             // The handed-off instance is fully served and disposed; the endpoint must still accept a connection now.
             await served;
-            await using var probe = new System.IO.Pipes.NamedPipeClientStream(".", metadata.Endpoint, System.IO.Pipes.PipeDirection.InOut,
-                System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly);
-            try { await probe.ConnectAsync(500, TestContext.Current.CancellationToken); reachable.TrySetResult(true); }
+            try { await probe.ConnectAsync(500, cancellation); reachable.TrySetResult(true); }
             catch (Exception error) when (error is TimeoutException or IOException) { reachable.TrySetResult(false); }
         }));
         var valid = LaunchRequest.OpenProject(Path.Combine(_root, "ok.spandraft"));
 
-        Assert.Equal(BrokerStatus.Retry, await BrokerClient.SendAsync(metadata, valid, TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
+        Assert.Equal(BrokerStatus.Retry, await BrokerClient.SendAsync(metadata, valid, TimeSpan.FromSeconds(2), cancellation));
         Assert.True(await WaitFor(reachable.Task));
-        Assert.Equal(BrokerStatus.Retry, await BrokerClient.SendAsync(metadata, valid, TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
+        // Keep the probe connected until the server has accepted it and served a valid request.
+        await WaitFor(BrokerProtocol.WriteLineAsync(probe, BrokerProtocol.EncodeRequest(metadata.DataScopeId, valid), cancellation));
+        var reply = await WaitFor(BrokerProtocol.ReadLineAsync(probe, cancellation));
+        Assert.NotNull(reply);
+        Assert.Equal(BrokerStatus.Retry, BrokerProtocol.DecodeResponse(reply, metadata.DataScopeId));
+        Assert.Equal(BrokerStatus.Retry, await BrokerClient.SendAsync(metadata, valid, TimeSpan.FromSeconds(2), cancellation));
     }
 
     [Fact]

@@ -79,12 +79,12 @@ if (args.Length is 3 or 4 && args[0] is "--selective-arc-approximation" or "--au
 }
 
 bool isolate = args.Length == 3 && args[2] == "--isolate";
-bool automatic = args.Length == 3 && args[2] == "--automatic";
+bool automatic = args is [_, _, "--automatic"] or [_, _, "--automatic", "--tolerance-meters", _];
 double tolerance = 0.00001;
-if (args.Length == 4 && args[2] == "--tolerance-meters")
-    tolerance = double.Parse(args[3], NumberStyles.Float, CultureInfo.InvariantCulture);
+if (args is [_, _, "--tolerance-meters", _] or [_, _, "--automatic", "--tolerance-meters", _])
+    tolerance = double.Parse(args[^1], NumberStyles.Float, CultureInfo.InvariantCulture);
 else if (args.Length != 2 && !isolate && !automatic)
-    throw new ArgumentException("Expected input directory, scratch output directory and optional --tolerance-meters VALUE or --isolate.");
+    throw new ArgumentException("Expected input and scratch output directories, then --isolate or optional --automatic and --tolerance-meters VALUE.");
 
 var json = new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } };
 Directory.CreateDirectory(args[1]);

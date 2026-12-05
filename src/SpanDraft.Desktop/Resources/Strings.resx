@@ -349,6 +349,7 @@
   <data name="MaterialLibrary" xml:space="preserve"><value>Library</value></data>
   <data name="MaterialDetailsTitle" xml:space="preserve"><value>Properties</value></data>
   <data name="UserManual" xml:space="preserve"><value>User Manual</value></data>
+  <data name="CadImportPreviewMenuItem" xml:space="preserve"><value>CAD Import (experimental)</value></data>
   <data name="WhatsNew" xml:space="preserve"><value>What's new</value></data>
   <data name="WhatsNewOpenError" xml:space="preserve"><value>The release notes could not be opened.</value></data>
   <data name="InstanceRequestRejected" xml:space="preserve"><value>The request could not be handled by the running SpanDraft instance.</value></data>
