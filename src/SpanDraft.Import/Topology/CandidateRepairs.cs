@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using SpanDraft.Import.Placement;
 
 namespace SpanDraft.Import.Topology;
@@ -135,11 +136,17 @@ internal sealed partial class CandidateRun
     private static ImportEndpointId Other(ImportEndpointId id) =>
         new(id.Segment, id.Endpoint == ImportEndpoint.Start ? ImportEndpoint.End : ImportEndpoint.Start);
 
-    private void Repair()
+    private bool CanMerge(CadEndpointMerge merge) => curves[merge.Moved.Segment].Analytic is PlacedLine ||
+        curves[merge.Moved.Segment].Analytic is PlacedConic arc && endpoints[merge.Target] is var b &&
+        IsExact(b) && IsExact(arc.Shape.Center) && IsExact(arc.Shape.U) && IsExact(arc.Shape.V) &&
+        OnStoredCircle(arc, b.Point);
+
+    private void Repair(ImmutableArray<CadEndpointMerge>? connections = null,
+        ImmutableArray<CadQuarterArcRepair>? quarters = null)
     {
-        var mergeDecisions = decisions.Merges.IsDefault ? [] : decisions.Merges;
+        var mergeDecisions = connections ?? (decisions.Merges.IsDefault ? [] : decisions.Merges);
         var gapDecisions = decisions.GapCloses.IsDefault ? [] : decisions.GapCloses;
-        var quarterDecisions = decisions.QuarterArcRepairs.IsDefault ? [] : decisions.QuarterArcRepairs;
+        var quarterDecisions = quarters ?? (decisions.QuarterArcRepairs.IsDefault ? [] : decisions.QuarterArcRepairs);
         if (mergeDecisions.IsEmpty && gapDecisions.IsEmpty && quarterDecisions.IsEmpty)
             return;
         Charge(480L * (mergeDecisions.Length + (long)gapDecisions.Length) + 1024L * quarterDecisions.Length);
@@ -155,17 +162,16 @@ internal sealed partial class CandidateRun
             Check();
             if (!Pair(merge.Moved, merge.Target, out var a, out var b))
                 continue;
-            var curve = curves[merge.Moved.Segment];
-            bool validTarget = curve.Analytic is PlacedLine ||
-                curve.Analytic is PlacedConic arc && IsExact(b) && IsExact(arc.Shape.Center) &&
-                IsExact(arc.Shape.U) && IsExact(arc.Shape.V) && OnStoredCircle(arc, b.Point);
-            if (!validTarget)
+            if (!CanMerge(merge))
             {
                 Report(new(CadCandidateIssue.InvalidRepair, First: merge.Moved, Second: merge.Target));
                 continue;
             }
             moves.Add(merge.Moved, b);
-            stagedMerges.Add(new(merge, a.Point, b.Point) { DisplacementBound = UpperMagnitude(b - a) });
+            stagedMerges.Add(new(merge, a.Point, b.Point)
+            {
+                DisplacementBound = connections.HasValue ? DistanceUpper(Exact(b.Point) - a) : UpperMagnitude(b - a),
+            });
         }
         foreach (var gap in gapDecisions)
         {
@@ -185,30 +191,11 @@ internal sealed partial class CandidateRun
             if (!Pair(start, edit.StartLine, out var a, out var firstLine, allowExistingJoint: true) ||
                 !Pair(end, edit.EndLine, out var b, out var lastLine, allowExistingJoint: true))
                 continue;
-            if (edit.StartQuadrant is < 0 or > 3 ||
-                curves[start.Segment].Analytic is not PlacedConic { CircleRadius: { } radius } arc ||
-                arc.Entity.Source.Geometry is not RawArc raw || curves[edit.StartLine.Segment].Analytic is not PlacedLine ||
-                curves[edit.EndLine.Segment].Analytic is not PlacedLine || !QuarterSupport(arc.Shape, radius))
+            if (!TryQuarter(edit, out var repairedFirst, out var repairedLast, out double displacement))
             {
                 Report(new(CadCandidateIssue.InvalidRepair, edit.Arc));
                 continue;
             }
-
-            var shape = arc.Shape;
-            var deltaStart = Deviation(raw, end: false, edit.StartQuadrant);
-            var deltaEnd = Deviation(raw, end: true, edit.StartQuadrant + 1);
-            double angular = Math.Max(Upper(deltaStart), Upper(deltaEnd));
-            if (!(angular < Math.PI / 4) || shape.SweepBounds.Value <= shape.SweepBounds.Error ||
-                Upper(shape.SweepBounds) >= Math.PI)
-            {
-                Report(new(CadCandidateIssue.InvalidRepair, edit.Arc));
-                continue;
-            }
-            var repairedFirst = shape.Center + QuarterRadial(shape, edit.StartQuadrant);
-            var repairedLast = shape.Center + QuarterRadial(shape, edit.StartQuadrant + 1);
-            double displacement = Math.Max(Bounded.Multiply(radius, angular),
-                Math.Max(UpperMagnitude(repairedFirst - OriginalLinePoint(edit.StartLine)),
-                    UpperMagnitude(repairedLast - OriginalLinePoint(edit.EndLine))));
             moves.Add(start, repairedFirst);
             moves.Add(edit.StartLine, repairedFirst);
             moves.Add(end, repairedLast);
@@ -255,6 +242,33 @@ internal sealed partial class CandidateRun
             Report(new(CadCandidateIssue.ConflictingRepair, First: first, Second: second));
             return false;
         }
+
+    }
+
+    private bool TryQuarter(CadQuarterArcRepair edit, out BoundedVector first, out BoundedVector last,
+        out double displacement)
+    {
+        first = last = default;
+        displacement = double.PositiveInfinity;
+        if (edit.StartQuadrant is < 0 or > 3 ||
+            curves[edit.Arc].Analytic is not PlacedConic { CircleRadius: { } radius } arc ||
+            arc.Entity.Source.Geometry is not RawArc raw || curves[edit.StartLine.Segment].Analytic is not PlacedLine ||
+            curves[edit.EndLine.Segment].Analytic is not PlacedLine || !QuarterSupport(arc.Shape, radius))
+            return false;
+
+        var shape = arc.Shape;
+        double angular = Math.Max(Upper(Deviation(raw, end: false, edit.StartQuadrant)),
+            Upper(Deviation(raw, end: true, edit.StartQuadrant + 1)));
+        if (!(angular < Math.PI / 4) || shape.SweepBounds.Value <= shape.SweepBounds.Error ||
+            Upper(shape.SweepBounds) >= Math.PI)
+            return false;
+
+        first = shape.Center + QuarterRadial(shape, edit.StartQuadrant);
+        last = shape.Center + QuarterRadial(shape, edit.StartQuadrant + 1);
+        displacement = Math.Max(Bounded.Multiply(radius, angular),
+            Math.Max(UpperMagnitude(first - OriginalLinePoint(edit.StartLine)),
+                UpperMagnitude(last - OriginalLinePoint(edit.EndLine))));
+        return true;
 
         BoundedVector OriginalLinePoint(ImportEndpointId id) => id.Endpoint == ImportEndpoint.Start
             ? curves[id.Segment].Start!.Value : curves[id.Segment].End!.Value;

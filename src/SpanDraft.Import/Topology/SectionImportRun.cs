@@ -7,8 +7,9 @@ namespace SpanDraft.Import.Topology;
 internal sealed partial class SectionImportRun(CadContourCandidateResult candidate, CadImportDecisions decisions,
     double tolerance, long budget, CancellationToken token, Action<CadSourceNode>? converted)
 {
-    private sealed class Refusal(CadSectionImportIssue issue, ImportEntityId? subject = null) : Exception
+    private sealed class Refusal(CadSectionImportIssue issue, ImportEntityId? subject = null, bool radialRepresentation = false) : Exception
     {
+        internal bool RadialRepresentation { get; } = radialRepresentation;
         internal CadSectionImportFinding Finding { get; } = new(issue, subject);
     }
 
@@ -20,6 +21,9 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
     private readonly Dictionary<ImportEntityId, CadCurveApproximation> approximations = [];
     private readonly Dictionary<CadGapId, CadGapEdge> gaps = [];
     private readonly HashSet<ImportEndpointId> moved = [];
+    private readonly HashSet<ImportEntityId> polygonalCircles = [];
+    private readonly HashSet<CadMeterPointId> repairedJoints = [];
+    private readonly Dictionary<CadMeterPointId, PlacedPoint> polygonalJoints = [];
     private readonly List<CadMeterPoint> points = [];
     private readonly Dictionary<ImportEntityId, CadMeterSegment> exactSegments = [];
     private readonly Dictionary<CadMeterSegment, ImmutableArray<HomogeneousPoint>> sourceHulls = [];
@@ -41,7 +45,7 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
         if (session.Parameters is not { } parameters)
             return Terminal(CadSectionImportStatus.DecisionRequired, CadSectionImportIssue.MissingParameters);
         bool repairsRequested = !decisions.Merges.IsDefaultOrEmpty || !decisions.GapCloses.IsDefaultOrEmpty ||
-            !decisions.QuarterArcRepairs.IsDefaultOrEmpty;
+            !decisions.QuarterArcRepairs.IsDefaultOrEmpty || decisions.Connections is not null;
         if ((repairsRequested || decisions.Revision.HasValue) && decisions.Revision != session.Revision)
             return Terminal(CadSectionImportStatus.DecisionRequired, CadSectionImportIssue.StaleDecisionRevision);
 
@@ -58,7 +62,7 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
         if (decisions.OuterBoundarySource is { } outer &&
             !candidate.Chains.Any(chain => chain.Steps.Any(step => step.Curve == outer)))
             return WithCandidate(CadSectionImportStatus.DecisionRequired, new(CadSectionImportIssue.StaleMaterialSelection, outer));
-        if (repairsRequested &&
+        if (repairsRequested && decisions.Connections is null &&
             (decisions.RepairLimitMeters is not { } cap || !double.IsFinite(cap) || cap <= 0))
             return WithCandidate(CadSectionImportStatus.DecisionRequired, new(CadSectionImportIssue.RepairLimitRequired));
         var run = new SectionImportRun(candidate, decisions, parameters.ContourToleranceMeters,
@@ -130,7 +134,7 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             gaps.Add(gap.Id, gap);
             CheckRepairBound(gap.LengthBound);
         }
-        foreach (var merge in candidate.Merges)
+        foreach (var merge in candidate.Merges.Concat(candidate.ApproximateMerges))
         {
             Check();
             Charge(96);
@@ -153,10 +157,14 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             conversionBound = Math.Max(conversionBound, error);
         }
 
+        PrepareConnections();
         foreach (var id in ids.Order(new SourceTopologyRun.SourceIdOrder()))
         {
             Check();
-            if (analytic.GetValueOrDefault(id) is PlacedLine or PlacedConic { CircleRadius: not null })
+            if (exactSegments.ContainsKey(id))
+                continue;
+            if (!polygonalCircles.Contains(id) &&
+                analytic.GetValueOrDefault(id) is (PlacedLine or PlacedConic { CircleRadius: not null }))
             {
                 Charge(160);
                 exactSegments.Add(id, ExactSegment(analytic[id]));
@@ -185,7 +193,27 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
         }
 
         // Conversion reserves are computed before approximation. No subsequent stage can consume them twice.
-        double drawingTolerance = DrawingTolerance(tolerance, conversionBound, scale);
+        double approximationReserve = 0;
+        if (polygonalCircles.Count != 0 || !candidate.ApproximateMerges.IsEmpty)
+        {
+            foreach (var merge in candidate.Merges.Concat(candidate.ApproximateMerges))
+            {
+                Check();
+                double bound;
+                if (polygonalCircles.Contains(merge.Decision.Moved.Segment))
+                {
+                    // Conic subdivision already accounts for evaluating its source endpoint.
+                    // Only the displacement of the retained sample is additional.
+                    double movement = CandidateRun.DistanceUpper(Exact(merge.Target) - Exact(merge.Original));
+                    bound = Up((Dyadic)movement * scale);
+                }
+                else
+                    bound = Up((Dyadic)merge.DisplacementBound * scale);
+                approximationReserve = Math.Max(approximationReserve, bound);
+            }
+            repairBound = approximationReserve;
+        }
+        double drawingTolerance = DrawingTolerance(tolerance, Bounded.Add(conversionBound, approximationReserve), scale);
         // A perforated section subtracts the moments of its individual boundaries. Allocate
         // half the available chord error to each side of a wall, and half of that to the
         // boundary being sampled rather than its possible counterpart. This reserves accuracy
@@ -207,7 +235,7 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
                 preparedSplines.Add(curve.Id, curve);
             }
         }
-        var derivation = CurveDerivationRun.Run(placement, drawingTolerance, limits, token, ids.ToImmutable(), preparedSplines);
+        var derivation = CurveDerivationRun.Run(placement, drawingTolerance, limits, token, ids.ToImmutable(), preparedSplines, polygonalCircles);
         if (derivation.Status == CadCurveDerivationStatus.Cancelled)
             return Terminal(CadSectionImportStatus.Cancelled, CadSectionImportIssue.Cancelled);
         if (derivation.Status == CadCurveDerivationStatus.Failed)
@@ -268,7 +296,7 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
         }
 
         var (regions, outer, holes, finding) = SelectRegion(rings);
-        double total = Math.Max(Up((Dyadic)stage5Bound + conversionBound), refinementBound);
+        double total = Math.Max(Up((Dyadic)stage5Bound + conversionBound + approximationReserve), refinementBound);
         if (!double.IsFinite(total) || total > tolerance)
             throw new Refusal(CadSectionImportIssue.InsufficientPrecision);
         Check();
@@ -290,7 +318,7 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             throw new Refusal(CadSectionImportIssue.InsufficientPrecision);
 
         var summary = new CadSectionImportSummary(tolerance, stage5Bound, conversionBound, total,
-            candidate.Normalizations.Length, normalizationBound, candidate.Merges.Length, candidate.GapEdges.Length, sourceHulls.Count)
+            candidate.Normalizations.Length, normalizationBound, candidate.Merges.Length + candidate.ApproximateMerges.Length, candidate.GapEdges.Length, sourceHulls.Count)
         {
             RepairBoundMeters = repairBound,
             QuarterArcRepairCount = candidate.QuarterArcRepairs.Length,
@@ -305,10 +333,113 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
         };
     }
 
+    private void PrepareConnections()
+    {
+        if (decisions.Connections?.AllowApproximation != true || candidate.AppliedConnections.IsEmpty)
+            return;
+        var affected = new HashSet<ImportEntityId>();
+        var requiresPolygon = new HashSet<ImportEntityId>();
+        var confirmedJoints = new HashSet<CadMeterPointId>();
+        foreach (var proposal in candidate.AppliedConnections)
+        {
+            Check();
+            if (!joints.TryGetValue(proposal.First, out var joint))
+                continue;
+            Charge(192);
+            affected.Add(proposal.First.Segment);
+            affected.Add(proposal.Second.Segment);
+            confirmedJoints.Add(joint.Id);
+            if (proposal.Kind == CadConnectionKind.Approximation)
+                requiresPolygon.Add(proposal.Merge.Moved.Segment);
+        }
+        foreach (var normalization in candidate.Normalizations)
+        {
+            Check();
+            if (joints.TryGetValue(normalization.First, out var joint))
+            {
+                Charge(48);
+                confirmedJoints.Add(joint.Id);
+            }
+        }
+
+        foreach (var chain in candidate.Chains)
+        {
+            Check();
+            if (!chain.Steps.Any(step => step.Curve is { } id && affected.Contains(id)))
+                continue;
+            Charge(128L * chain.Steps.Length);
+            var ids = chain.Steps.Select(step => step.Curve!.Value).ToHashSet();
+            var circles = ids.Where(id => analytic.GetValueOrDefault(id) is PlacedConic { CircleRadius: not null })
+                .Order(new SourceTopologyRun.SourceIdOrder()).ToArray();
+            if (circles.Length == 0)
+                continue;
+
+            bool polygon = ids.Overlaps(requiresPolygon);
+            if (!polygon)
+            {
+                double before = conversionBound;
+                try
+                {
+                    foreach (var id in circles)
+                    {
+                        Check();
+                        Charge(160);
+                        exactSegments.Add(id, ExactSegment(analytic[id]));
+                    }
+                    // An exact arc-to-arc joint must survive conversion on both circle supports.
+                    for (int i = 0; i < chain.Steps.Length; i++)
+                    {
+                        Check();
+                        var step = chain.Steps[i];
+                        var previous = chain.Steps[(i + chain.Steps.Length - 1) % chain.Steps.Length];
+                        if (!exactSegments.TryGetValue(step.Curve!.Value, out var current) ||
+                            !exactSegments.TryGetValue(previous.Curve!.Value, out var prior) ||
+                            current.Arc is not { } right || prior.Arc is not { } left)
+                            continue;
+                        var point = points[(step.Reversed ? current.End : current.Start).Value];
+                        if (SharedArcPointRepresentable(point, left, right))
+                            continue;
+                        polygon = true;
+                        break;
+                    }
+                    if (polygon)
+                        conversionBound = before;
+                }
+                catch (Refusal refusal) when (refusal.RadialRepresentation)
+                {
+                    polygon = true;
+                    conversionBound = before;
+                }
+            }
+            if (!polygon)
+                continue;
+            foreach (var id in circles)
+            {
+                Check();
+                exactSegments.Remove(id);
+                polygonalCircles.Add(id);
+            }
+            foreach (var id in ids)
+            {
+                Check();
+                foreach (var endpoint in (ReadOnlySpan<ImportEndpoint>)[ImportEndpoint.Start, ImportEndpoint.End])
+                {
+                    if (!joints.TryGetValue(new(id, endpoint), out var joint))
+                        continue;
+                    Charge(96);
+                    polygonalJoints.TryAdd(joint.Id, joint.Placed);
+                    if (confirmedJoints.Contains(joint.Id))
+                        repairedJoints.Add(joint.Id);
+                }
+            }
+        }
+    }
+
     private void CheckRepairBound(double drawingUnits, ImportEntityId? subject = null)
     {
         double metres = double.IsFinite(drawingUnits) ? Up((Dyadic)drawingUnits * scale) : double.PositiveInfinity;
-        if (!double.IsFinite(metres) || metres > decisions.RepairLimitMeters!.Value)
+        var limit = decisions.Connections is null ? decisions.RepairLimitMeters : decisions.ConnectionToleranceMeters;
+        if (!double.IsFinite(metres) || metres > limit!.Value)
             throw new Refusal(CadSectionImportIssue.RepairLimitExceeded, subject);
         repairBound = Math.Max(repairBound, metres);
     }
@@ -419,7 +550,8 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             if (end && !approximation.IsClosed)
             {
                 var joint = joints[new(approximation.Id, i == 0 ? ImportEndpoint.Start : ImportEndpoint.End)];
-                if (joint.Placed != approximation.Nodes[i])
+                if (joint.Placed != approximation.Nodes[i] &&
+                    !(polygonalCircles.Contains(approximation.Id) && repairedJoints.Contains(joint.Id)))
                     throw new Refusal(CadSectionImportIssue.InsufficientPrecision, approximation.Id);
                 next = joint.Id;
             }

@@ -97,6 +97,7 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
 
         Normalize(space);
         Repair();
+        Connect(space);
         var (nodes, chains) = BuildChains();
         var frame = ProveContourPlane();
         DeriveScale(space, frame);
@@ -116,6 +117,8 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
             Status = status, Source = source, CropPlane = cropPlane, Plane = contourPlane, Elements = [.. elements],
             Nodes = nodes, Chains = chains, Normalizations = [.. normalizations], Merges = [.. merges],
             QuarterArcRepairs = [.. quarterArcRepairs],
+            ConnectionProposals = connectionProposals, AppliedConnections = [.. appliedConnections],
+            ApproximateMerges = [.. approximateMerges],
             ProvedFrame = frame, Charged = source.Charged + charged,
             GapEdges = [.. gaps], ScaleCandidates = [.. scaleCandidates],
             ConfirmedMetersPerDrawingUnit = confirmedScale, Findings = [.. findings],
@@ -199,6 +202,12 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
             {
                 Add(curve.Id, endpoints[new(curve.Id, ImportEndpoint.Start)]);
                 Add(curve.Id, endpoints[new(curve.Id, ImportEndpoint.End)]);
+                if (appliedConnections.Count > 0 && movedCurves.Contains(curve.Id) && curve.Analytic is PlacedLine line)
+                {
+                    // Connection repair cannot make an out-of-plane source line admissible.
+                    Add(curve.Id, line.StartBounds);
+                    Add(curve.Id, line.EndBounds);
+                }
             }
             if (curve.Analytic is PlacedConic conic)
                 foreach (var point in conic.Shape.PlaneWitnesses)

@@ -445,6 +445,17 @@ retain placement once. `CadSourceTopology.Analyze` reuses it with immutable
 and explicit inclusion or exclusion of whole placed entity instances.
 Classification keys use structural `ImportEntityId` equality. Unknown IDs
 are stale, and existing but inadmissible overrides are reported separately.
+`SelectedElements` optionally supplies the whole placed element instances to
+process, including instance paths. Null retains the classification contract;
+an empty selection imports nothing. In explicit selection mode, classification
+overrides cannot be combined with the selection. Only selected instances and
+their required INSERT ancestors participate in source qualification. Scoped raw
+diagnostics remain relevant for selected source elements and required blocks;
+placement diagnostics retain their instance identity. Unlocated structured
+loss and errors remain blocking. A global unscoped ReaderNotice warning without
+an exception remains visible but does not block explicit selection. A verified
+section does not establish that the reader captured the whole drawing.
+
 A valid explicit space controls analysis. A single plausible space can be
 chosen automatically; multiple plausible spaces require a decision. A
 definition has no topology of its own outside a placed instance.
@@ -454,7 +465,7 @@ source-type list also recognizes these when the reader has no geometry
 contract for them. Layer and linetype do not establish relevance. An
 unavailable or unknown source remains blocking wherever its relevance cannot
 be ruled out. Entity-specific losses for known auxiliary types do not
-establish a boundary loss. Unscoped source-completeness warnings and
+establish a boundary loss. In the legacy classification mode, unscoped source-completeness warnings and
 unplaced unknown graphics remain blocking even with an explicit space.
 An explicit exclusion can resolve a known, individually identified decoded
 SOLID occurrence. The finding still blocks if a relevant occurrence of the
@@ -547,7 +558,16 @@ extension origins match two selected endpoints, with a matching stored
 measurement, an understood inch display format and an applicable positive
 linear factor. Conflicting evidence stays visible. Confirmation consists of
 one positive finite metres-per-drawing-unit value for the selected space.
-There is no physical-tolerance approximation at this stage.
+With a confirmed scale, the contour candidate can propose tolerance-based
+connections after normalization. The prototype starts at 0.0001 mm. Each
+proposal identifies two degree-one endpoints with mutually unique partners
+within the physical tolerance. Nearby third endpoints, existing incidences,
+and potential collapses prevent a proposal. Proposals are ordered by stable
+endpoint IDs and leave the drawing intact. Confirmation addresses the current
+session revision, selection, scale, and connection tolerance. A changed input
+requires new proposals. Exact merges retain an existing endpoint, preferring
+the circular endpoint at a line-to-arc joint. A quarter-arc group can be
+confirmed together when the existing whole-ring quarter proof is applicable.
 
 The analysis charges one shared 256 MiB estimated data envelope for
 placement, Block 1 and this derivation. It includes the retained structures
@@ -575,7 +595,19 @@ proved numerical envelope, an unrepresentable tolerance, or an unproved
 total physical bound refuses the snapshot. The scaled Stage-5 deviation and
 conversion bounds are reported separately. Their conservative sum must fit
 the frozen tolerance. Normalization displacement and explicit repair counts
-remain separate from the Stage-5 bound. Where multiple boundaries are being
+remain separate from the Stage-5 bound.
+
+An explicitly enabled approximate connection may map circular endpoints to a
+common existing point. A repaired ring may use the same Stage-5 conic chords
+for all its circular arcs when an approved connection needs that representation
+or the analytic output fails its radial representation check. Chords follow
+the original parameter intervals and retain source bounds for nonadjacent
+topology checks. At a confirmed repaired joint, adjacent segments are checked
+on the generated contour. The repair contribution is bounded by the largest
+endpoint displacement under linear interpolation. The converter reserves it
+along with numerical conversion before subdivision and checks the combined
+physical budget. The repaired model passes the section region and Core
+validation gates. Where multiple boundaries are being
 classified together, the chord allocation is one quarter of the remaining
 physical budget to reduce error when subtracting boundary moments. Mechanical
 accuracy still uses the independent case-specific evidence.

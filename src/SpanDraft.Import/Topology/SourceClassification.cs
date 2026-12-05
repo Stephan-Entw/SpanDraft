@@ -136,7 +136,17 @@ internal sealed partial class SourceTopologyRun
         foreach (var diagnostic in document.Diagnostics)
         {
             Checkpoint();
-            if (!IsSourceLoss(diagnostic))
+            if (selectedInstances is not null)
+            {
+                if (diagnostic is { Code: CadDiagnosticCode.ReaderNotice, Severity: CadDiagnosticSeverity.Warning,
+                    ReaderException: null, Scope: { Block: null, Entity: null } }) continue;
+                if (diagnostic.Severity != CadDiagnosticSeverity.Error && diagnostic.ReaderException is null)
+                {
+                    if (diagnostic.Scope.Entity is { } scopedEntity && !selectedRaw.Contains(scopedEntity)) continue;
+                    if (diagnostic.Scope.Entity is null && diagnostic.Scope.Block is { } scopedBlock && !selectedBlocks.Contains(scopedBlock)) continue;
+                }
+            }
+            if (!IsSourceLoss(diagnostic) && diagnostic.Severity != CadDiagnosticSeverity.Error && diagnostic.ReaderException is null)
                 continue;
             if (diagnostic.Code == CadDiagnosticCode.UnsupportedEntity &&
                 diagnostic.Scope.Entity is { } excluded && excludedSolids.Contains(excluded) && !remainingSolids.Contains(excluded))
@@ -161,7 +171,7 @@ internal sealed partial class SourceTopologyRun
         foreach (var diagnostic in placement.Diagnostics)
         {
             Checkpoint();
-            if (diagnostic.Subject is { } id && !inventory.ContainsKey(id) &&
+            if (selectedInstances is null && diagnostic.Subject is { } id && !inventory.ContainsKey(id) &&
                 raw.TryGetValue(id.Entity, out var entity) &&
                 blocks.TryGetValue(entity.Block, out var block) && block.Kind == RawBlockKind.Unassigned &&
                 !IsAuxiliary(entity))
@@ -177,6 +187,9 @@ internal sealed partial class SourceTopologyRun
             if (diagnostic.Subject is not { } id)
                 continue;
             var owner = new ImportEntityId(id.Entity, id.Path);
+            if (selectedInstances is not null && !selectedInstances.Contains(owner) &&
+                (id.Path.IsEmpty || id.Path[^1].Insert != id.Entity ||
+                 !selectedInstances.Contains(new(id.Entity, id.Path.RemoveAt(id.Path.Length - 1))))) continue;
             if (!inventory.TryGetValue(owner, out var entry) && !id.Path.IsEmpty && id.Path[^1].Insert == id.Entity)
                 inventory.TryGetValue(new(id.Entity, id.Path.RemoveAt(id.Path.Length - 1)), out entry);
             if (entry is null || entry.Entity.Space != selected ||

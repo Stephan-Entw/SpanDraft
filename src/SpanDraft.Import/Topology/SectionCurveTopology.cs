@@ -159,8 +159,15 @@ internal sealed partial class SectionImportRun
                 bool sameRing = next.Ring == earlier.Ring;
                 bool EarlierPrecedes(CurveHull first, CurveHull second) =>
                     (first.Index + 1) % rings[first.Ring].Length == second.Index;
-                bool proved = sameRing && EarlierPrecedes(earlier, next) ? Adjacent(earlier, next) :
-                    sameRing && EarlierPrecedes(next, earlier) ? Adjacent(next, earlier) : Separate(earlier, next);
+                bool forward = sameRing && EarlierPrecedes(earlier, next);
+                bool backward = sameRing && EarlierPrecedes(next, earlier);
+                if (earlier.Edge.Segment.Arc is null && next.Edge.Segment.Arc is null &&
+                    (IsPolygonalRepair(earlier) || IsPolygonalRepair(next)) &&
+                    !Disjoint(earlier.Edge, next.Edge, forward || backward))
+                    throw new Refusal(sameRing ? CadSectionImportIssue.InvalidBoundary :
+                        CadSectionImportIssue.BoundaryRelationshipUnproved, next.Edge.Segment.Source);
+                bool proved = forward ? ProveAdjacent(earlier, next) :
+                    backward ? ProveAdjacent(next, earlier) : Separate(earlier, next);
                 if (!proved)
                 {
                     var issue = sameRing ? CadSectionImportIssue.InvalidBoundary : CadSectionImportIssue.BoundaryRelationshipUnproved;
@@ -173,6 +180,25 @@ internal sealed partial class SectionImportRun
             active.Add(next);
         }
         return failure;
+
+        bool IsPolygonalRepair(CurveHull hull) =>
+            hull.Edge.Segment.Source is { } id && polygonalCircles.Contains(id);
+
+        bool ProveAdjacent(CurveHull first, CurveHull second)
+        {
+            var joint = first.Edge.Segment.End;
+            if (joint != second.Edge.Segment.Start)
+                return false;
+            if (repairedJoints.Contains(joint))
+                return Disjoint(first.Edge, second.Edge, adjacent: true);
+
+            // The ring uses the candidate's existing shared placed endpoint. The original source
+            // controls still have to enclose that point and pass the directional separation proof.
+            bool commonPlacedPoint = polygonalJoints.TryGetValue(joint, out var point) &&
+                !first.Source.IsDefaultOrEmpty && !second.Source.IsDefaultOrEmpty &&
+                (first.Source[^1] - Exact(point)).MayBeZero && (second.Source[0] - Exact(point)).MayBeZero;
+            return Adjacent(first, second, commonPlacedPoint);
+        }
 
         void Mark(CadSectionImportIssue issue, CadMeterSegment segment)
         {
@@ -195,13 +221,13 @@ internal sealed partial class SectionImportRun
         return strict;
     }
 
-    private static bool Adjacent(CurveHull first, CurveHull second)
+    private static bool Adjacent(CurveHull first, CurveHull second, bool commonPlacedPoint)
     {
         if (first.Metres.IsEmpty || second.Metres.IsEmpty || first.Edge.Segment.End != second.Edge.Segment.Start)
             return false;
         // A shared parameter or a validated closed seam establishes identity inside one source curve.
         // Joins across sources require exact matching source endpoint coordinates.
-        if (first.Edge.Segment.Source != second.Edge.Segment.Source &&
+        if (!commonPlacedPoint && first.Edge.Segment.Source != second.Edge.Segment.Source &&
             (!Exact3(first.Source[^1]) || !Exact3(second.Source[0]) || first.Source[^1].Point != second.Source[0].Point))
             return false;
 
@@ -229,14 +255,21 @@ internal sealed partial class SectionImportRun
         static bool Exact3(BoundedVector point) => Exact2(point) && point.Z.Error == 0;
     }
 
-    private static bool Separate(CurveHull first, CurveHull second)
+    private bool Separate(CurveHull first, CurveHull second)
     {
-        if (first.Metres.IsEmpty || second.Metres.IsEmpty)
+        if (!HasProjection(first) || !HasProjection(second))
             return false;
         var a = first.Edge.End - first.Edge.Start;
         var b = second.Edge.End - second.Edge.Start;
         return OnAxis(new(-a.Y, a.X, 0)) || OnAxis(new(-b.Y, b.X, 0)) ||
-            OnAxis(second.Edge.Start + second.Edge.End - first.Edge.Start - first.Edge.End);
+            OnAxis(second.Edge.Start + second.Edge.End - first.Edge.Start - first.Edge.End) ||
+            RadialAxis(first, second) || RadialAxis(second, first);
+
+        bool HasProjection(CurveHull hull) => !hull.Metres.IsEmpty ||
+            (polygonalCircles.Count != 0 && hull.Edge.Segment.Arc is not null);
+
+        bool RadialAxis(CurveHull circle, CurveHull other) => circle.Edge.Segment.Arc is { } arc &&
+            OnAxis((other.Edge.Start + other.Edge.End) * .5 - Meter(arc.Center));
 
         bool OnAxis(BoundedVector direction)
         {
@@ -248,7 +281,7 @@ internal sealed partial class SectionImportRun
             return one.Max < two.Min || two.Max < one.Min;
         }
 
-        static (double Min, double Max) Projection(CurveHull hull, BoundedVector origin, BoundedVector axis)
+        (double Min, double Max) Projection(CurveHull hull, BoundedVector origin, BoundedVector axis)
         {
             double min = double.PositiveInfinity;
             double max = double.NegativeInfinity;
@@ -256,11 +289,26 @@ internal sealed partial class SectionImportRun
             Add(hull.Edge.End);
             foreach (var point in hull.Metres)
                 Add(point);
+            if (hull.Metres.IsEmpty && hull.Edge.Segment.Arc is { } arc)
+            {
+                // Use the extrema in this direction, including either extremum whose angular
+                // membership is uncertain. Enclose both the analytic output and its source.
+                var center = (Meter(arc.Center) - origin).Dot(axis);
+                var radius = axis.Length() * arc.Radius;
+                if (OnArc(hull.Edge.Segment, axis) != false)
+                    Include(center + radius);
+                if (OnArc(hull.Edge.Segment, -axis) != false)
+                    Include(center - radius);
+                double guard = Bounded.Multiply(Bounded.Add(conversionBound, repairBound), Up(axis.Length()));
+                min = Math.BitDecrement(min - guard);
+                max = Math.BitIncrement(max + guard);
+            }
             return (min, max);
 
-            void Add(BoundedVector point)
+            void Add(BoundedVector point) => Include((point - origin).Dot(axis));
+
+            void Include(Bounded projection)
             {
-                var projection = (point - origin).Dot(axis);
                 min = Math.Min(min, Math.BitDecrement(projection.Value - projection.Error));
                 max = Math.Max(max, Math.BitIncrement(projection.Value + projection.Error));
             }

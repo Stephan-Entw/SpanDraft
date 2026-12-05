@@ -14,6 +14,9 @@ internal sealed partial class SourceTopologyRun(long remaining, CancellationToke
     private const int CurveCost = 192; // descriptor (including two nullable XYZ points), slots and graph work index
 
     private long charged;
+    private HashSet<ImportEntityId>? selectedInstances;
+    private readonly HashSet<RawEntityId> selectedRaw = [];
+    private readonly HashSet<RawBlockId> selectedBlocks = [];
 
     private sealed class BudgetExhausted : Exception;
 
@@ -101,6 +104,31 @@ internal sealed partial class SourceTopologyRun(long remaining, CancellationToke
             raw.Add(source.Id, source);
         }
 
+        if (decisions.SelectedElements is { } selection)
+        {
+            selectedInstances = [];
+            foreach (var id in selection)
+            {
+                selectedInstances.Add(id);
+                for (int i = 0; i < id.Path.Length; i++)
+                    selectedInstances.Add(new ImportEntityId(id.Path[i].Insert, id.Path.Take(i).ToImmutableArray()));
+            }
+            foreach (var entity in placement.Entities.Where(e => selectedInstances.Contains(e.Id)))
+            {
+                selectedRaw.Add(entity.Source.Id);
+                selectedBlocks.Add(entity.Source.Block);
+                selectedBlocks.Add(entity.Space);
+                if (entity.Source.Geometry is RawInsert { Reference.Target: { } target }) selectedBlocks.Add(target);
+            }
+            if (decisions.Classification.Count != 0) Report(new(CadSourceIssue.InvalidClassification));
+            foreach (var id in selection)
+            {
+                var entity = placement.Entities.FirstOrDefault(e => e.Id == id);
+                if (id.SourceSegment is not null || entity is null) Report(new(CadSourceIssue.StaleClassification, Subject: id));
+                else if (decisions.DrawingSpace is { } space && entity.Space != space)
+                    Report(new(CadSourceIssue.StaleDrawingSpace, space, id));
+            }
+        }
         foreach (var entity in placement.Entities)
         {
             Checkpoint();
@@ -111,7 +139,11 @@ internal sealed partial class SourceTopologyRun(long remaining, CancellationToke
                 Scope(target, entity.Space);
             bool overridden = decisions.Classification.TryGetValue(entity.Id, out var decision);
             bool inspect = decisions.DrawingSpace is null || decisions.DrawingSpace == entity.Space || overridden;
-            var entry = Classify(entity, inspect);
+            var entry = selectedInstances is not null && !selectedInstances.Contains(entity.Id)
+                ? new Entry(entity, CadSourceRole.Excluded, null, null, false)
+                : Classify(entity, inspect);
+            if (decisions.SelectedElements?.Contains(entity.Id) == true && entry.Role is CadSourceRole.Auxiliary or CadSourceRole.Container)
+                Report(new(CadSourceIssue.InvalidClassification, entity.Space, entity.Id));
             bool potential = entry.Role is not (CadSourceRole.Auxiliary or CadSourceRole.Container);
             bool clipped = potential && !entity.Clips.IsEmpty;
 
@@ -155,7 +187,7 @@ internal sealed partial class SourceTopologyRun(long remaining, CancellationToke
         foreach (var diagnostic in document.Diagnostics)
         {
             Checkpoint();
-            if (IsSourceLoss(diagnostic) && DiagnosticBlock(diagnostic) is { } block &&
+            if (selectedInstances is null && IsSourceLoss(diagnostic) && DiagnosticBlock(diagnostic) is { } block &&
                 blockSpaces.TryGetValue(block, out var affected))
             {
                 foreach (var space in affected)
@@ -219,7 +251,7 @@ internal sealed partial class SourceTopologyRun(long remaining, CancellationToke
             if (entry.Refusal is { } refusal)
                 Report(new(refusal.Issue == CadCurveIssue.FitOnlyUnqualified ? CadSourceIssue.FitOnlyUnqualified :
                     CadSourceIssue.SplineRefused, entity.Space, entity.Id, CurveDiagnostic: refusal));
-            else if (entity.Source.Geometry is RawInsert { Clip.Presence: RawPresence.Unavailable })
+            else if (entry.Role != CadSourceRole.Excluded && entity.Source.Geometry is RawInsert { Clip.Presence: RawPresence.Unavailable })
                 Report(new(CadSourceIssue.UnresolvedClip, entity.Space, entity.Id,
                     RawDiagnostic: localizedLoss.GetValueOrDefault(entity.Source.Id)));
             else if (entry.Role is CadSourceRole.Unavailable or CadSourceRole.Unsupported)
@@ -253,7 +285,7 @@ internal sealed partial class SourceTopologyRun(long remaining, CancellationToke
                     analytic++;
                 else
                     degenerate++;
-                if (source.Entity.Space == selected)
+                if (source.Entity.Space == selected && entry.Role != CadSourceRole.Excluded)
                     AddCurve(source, entry);
                 Checkpoint();
             }

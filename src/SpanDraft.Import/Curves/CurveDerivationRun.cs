@@ -32,7 +32,8 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
 
     internal static CadCurveDerivationResult Run(CadPlacementResult placement, double tolerance, CurveDerivationLimits limits,
         CancellationToken token, ImmutableHashSet<ImportEntityId>? sourceIds = null,
-        IReadOnlyDictionary<ImportEntityId, CadSourceCurve>? preparedSplines = null)
+        IReadOnlyDictionary<ImportEntityId, CadSourceCurve>? preparedSplines = null,
+        IReadOnlySet<ImportEntityId>? polygonalCircles = null)
     {
         var run = new CurveDerivationRun(tolerance, limits, token, retainHulls: preparedSplines is not null);
         try
@@ -61,7 +62,8 @@ internal sealed class CurveDerivationRun(double tolerance, CurveDerivationLimits
                 run.Checkpoint();
                 if (pending is not null && !pending.Remove(curve.Id))
                     continue;
-                if (curve is PlacedConic { CircleRadius: null } general)
+                if (curve is PlacedConic general &&
+                    (general.CircleRadius is null || polygonalCircles?.Contains(curve.Id) == true))
                     run.Derive(curve.Id, () => run.Conic(general));
                 else
                 {

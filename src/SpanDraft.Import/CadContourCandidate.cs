@@ -16,6 +16,44 @@ public readonly record struct CadQuarterArcRepair(ImportEntityId Arc, int StartQ
 public readonly record struct CadReferenceMeasurement(ImportEndpointId First, ImportEndpointId Second, double Meters);
 public readonly record struct CadScaleConfirmation(RawBlockId Space, double MetersPerDrawingUnit);
 
+public enum CadConnectionKind { EndpointMerge, QuarterArc, Approximation }
+public sealed record CadConnectionProposal(ImportEndpointId First, ImportEndpointId Second,
+    PlacedPoint FirstOriginal, PlacedPoint SecondOriginal, double DistanceMeters,
+    double DisplacementBoundMeters, CadConnectionKind Kind, CadEndpointMerge Merge);
+
+public sealed class CadConnectionProposals
+{
+    internal CadConnectionProposals(Guid revision, CadScaleConfirmation scale, double toleranceMeters,
+        ImportEntityId? outerBoundary, ImmutableHashSet<ImportEntityId> selection,
+        ImmutableHashSet<ImportEntityId>? explicitSelection,
+        ImmutableArray<CadConnectionProposal> items, int conflictCount,
+        ImmutableArray<CadQuarterArcRepair> quarterArcRepairs)
+    {
+        Revision = revision;
+        Scale = scale;
+        ToleranceMeters = toleranceMeters;
+        OuterBoundary = outerBoundary;
+        Selection = selection;
+        ExplicitSelection = explicitSelection;
+        Items = items;
+        ConflictCount = conflictCount;
+        QuarterArcRepairs = quarterArcRepairs;
+    }
+
+    internal Guid Revision { get; }
+    internal CadScaleConfirmation Scale { get; }
+    internal double ToleranceMeters { get; }
+    internal ImportEntityId? OuterBoundary { get; }
+    internal ImmutableHashSet<ImportEntityId> Selection { get; }
+    internal ImmutableHashSet<ImportEntityId>? ExplicitSelection { get; }
+    public ImmutableArray<CadConnectionProposal> Items { get; }
+    public int ConflictCount { get; }
+    public ImmutableArray<CadQuarterArcRepair> QuarterArcRepairs { get; }
+}
+
+public sealed record CadConnectionConfirmation(CadConnectionProposals Proposals,
+    ImmutableHashSet<int> Included, bool AllowApproximation);
+
 public sealed partial record CadImportDecisions
 {
     private readonly ImmutableDictionary<ImportEntityId, CadClassificationDecision> cropBoundary =
@@ -30,6 +68,8 @@ public sealed partial record CadImportDecisions
     public ImmutableArray<CadEndpointMerge> Merges { get; init; } = [];
     public ImmutableArray<CadGapClose> GapCloses { get; init; } = [];
     public ImmutableArray<CadQuarterArcRepair> QuarterArcRepairs { get; init; } = [];
+    public double? ConnectionToleranceMeters { get; init; }
+    public CadConnectionConfirmation? Connections { get; init; }
     public double? RepairLimitMeters { get; init; }
     public Guid? Revision { get; init; }
     public CadReferenceMeasurement? ReferenceMeasurement { get; init; }
@@ -44,7 +84,7 @@ public enum CadCandidateIssue
     CropUnknown, StaleCropDecision, InvalidCropDecision, PlaneRefused, NoSelectedGeometry,
     NormalizationAmbiguous, StaleEndpoint, EndpointOutsideSelection, InvalidRepair, ConflictingRepair,
     OpenChain, BranchedTopology, InvalidReferenceMeasurement, ScaleConfirmationRequired, StaleScale,
-    InvalidScale, ConflictingScaleEvidence, ResourceLimit, Cancelled,
+    StaleConnections, InvalidScale, ConflictingScaleEvidence, ResourceLimit, Cancelled,
 }
 
 public sealed record CadCandidateFinding(CadCandidateIssue Issue, ImportEntityId? Subject = null,
@@ -96,6 +136,10 @@ public sealed class CadContourCandidateResult
     public ImmutableArray<CadScaleCandidate> ScaleCandidates { get; internal init; } = [];
     public double? ConfirmedMetersPerDrawingUnit { get; internal init; }
     public ImmutableArray<CadCandidateFinding> Findings { get; internal init; } = [];
+
+    public CadConnectionProposals? ConnectionProposals { get; internal init; }
+    public ImmutableArray<CadConnectionProposal> AppliedConnections { get; internal init; } = [];
+    internal ImmutableArray<CadAppliedMerge> ApproximateMerges { get; init; } = [];
 
     internal Planarity.ProvedFrame? ProvedFrame { get; init; }
     internal long Charged { get; init; }

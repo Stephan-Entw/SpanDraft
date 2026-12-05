@@ -72,6 +72,27 @@ foreach (var path in Directory.EnumerateFiles(args[0]).Order(StringComparer.Ordi
         CadSectionImportResult RunOn(CadImportSession active, string label, CadImportDecisions decisions)
         {
             decisions = decisions with { Revision = active.Revision };
+            if (label.EndsWith(": tolerance connections", StringComparison.Ordinal))
+            {
+                const double connectionToleranceMeters = 1e-7;
+                decisions = decisions with { ConnectionToleranceMeters = connectionToleranceMeters };
+                var proposals = CadContourCandidate.Derive(active, decisions).ConnectionProposals;
+                if (proposals is not null && !proposals.Items.IsEmpty)
+                {
+                    var indices = Enumerable.Range(0, proposals.Items.Length).ToImmutableHashSet();
+                    var confirmation = new CadConnectionConfirmation(proposals, indices, false);
+                    if (proposals.Items.All(p => p.Kind != CadConnectionKind.Approximation))
+                    {
+                        var exact = RunOn(active, label + " (analytic)", decisions with { Connections = confirmation });
+                        if (exact.Status == CadSectionImportStatus.Verified)
+                            return exact;
+                    }
+                    return RunOn(active, label + " (approximation enabled)", decisions with
+                    {
+                        Connections = confirmation with { AllowApproximation = true },
+                    });
+                }
+            }
             long start = Stopwatch.GetTimestamp();
             var measured = CadSectionMeasurement.Import(active, decisions);
             var result = measured.Geometry;
@@ -99,7 +120,7 @@ foreach (var path in Directory.EnumerateFiles(args[0]).Order(StringComparer.Ordi
                 {
                     candidate.Status, candidate.Findings, candidate.Elements, candidate.ScaleCandidates,
                     candidate.Normalizations, candidate.Merges, candidate.GapEdges, AppliedQuarters = candidate.QuarterArcRepairs,
-                    candidate.Nodes, candidate.Chains, candidate.Plane,
+                    candidate.Nodes, candidate.Chains, candidate.Plane, candidate.ConnectionProposals, candidate.AppliedConnections,
                     Source = source == null ? null : new
                     {
                         source.Status, source.Space, source.PlausibleSpaces, source.Findings, source.Components,
@@ -140,9 +161,9 @@ static void Investigate(string name, CadImportDecisions choices, CadSectionImpor
         rawHandles[id.Path[0].Insert] == a && rawHandles[id.Path[1].Insert] == b;
     CadImportDecisions Select(Func<ImportEntityId, bool> keep) => choices with
     {
-        Classification = source.Elements
-            .Where(e => e.Role is not (CadSourceRole.Auxiliary or CadSourceRole.Container) && !keep(e.Entity.Id))
-            .ToImmutableDictionary(e => e.Entity.Id, _ => CadClassificationDecision.Exclude),
+        SelectedElements = source.Elements
+            .Where(e => e.Role is not (CadSourceRole.Auxiliary or CadSourceRole.Container) && keep(e.Entity.Id))
+            .Select(e => e.Entity.Id).ToImmutableHashSet(),
     };
 
     // Explicit, file-specific investigative selections. Handles identify the observed
@@ -183,6 +204,8 @@ static void Investigate(string name, CadImportDecisions choices, CadSectionImpor
         var result = run(label + ": selected entities", selected);
         if (result.Candidate is not null)
             Repair(label + ": explicit close-pair joins", selected, result, 1e-8);
+        if (label is "C section" or "section view exploratory")
+            run(label + ": tolerance connections", selected);
         if (label == "C section")
         {
             const ImportEndpoint start = ImportEndpoint.Start, end = ImportEndpoint.End;
@@ -216,7 +239,7 @@ static void Investigate(string name, CadImportDecisions choices, CadSectionImpor
         var last = framed ? 0xF3ul : 0x79ul;
         var clean = Select(id => Handle(id) >= first && Handle(id) <= last);
         run("both profile outlines, frame and exploded graphics excluded", clean);
-        run("50 x 60 rectangular profile", clean with
+        run("50 x 60 rectangular profile", Select(id => Handle(id) >= first && Handle(id) < first + 4) with
         {
             OuterBoundarySource = instances.Keys.Single(id => Handle(id) == first),
         });
@@ -233,7 +256,7 @@ static void Investigate(string name, CadImportDecisions choices, CadSectionImpor
                     new(-1, -1), new(51, 61)),
             });
         }
-        run("other rectangular profile", clean with
+        run("other rectangular profile", Select(id => Handle(id) >= first + 4 && Handle(id) <= last) with
         {
             OuterBoundarySource = instances.Keys.Single(id => Handle(id) == first + 4),
         });
@@ -258,19 +281,31 @@ static void Investigate(string name, CadImportDecisions choices, CadSectionImpor
         var section = Select(id => Handle(id) is >= 0x1AD and <= 0x1C0);
         var selected = run("right-hand C section only", section);
         Repair("C section with explicit joins", section, selected, 1e-8);
+        run("right-hand C section: tolerance connections", section);
     }
     else if (name.StartsWith("Profil", StringComparison.Ordinal))
     {
         bool framed = name is "Profil.dxf" or "Profil.dwg";
-        run("front view, excluding frame, other view and dimension pictures",
-            Select(id => framed ? InView(id, 0x89, 0x7E) : InView(id, 0x79, 0x76)));
+        var front = Select(id => framed ? InView(id, 0x89, 0x7E) : InView(id, 0x79, 0x76));
+        run("front view, excluding frame, other view and dimension pictures", front);
+        // The hole centre marks are six crossing open lines, separate from the material selection.
+        ulong firstCenterMark = framed ? 0xF6ul : 0x7Aul;
+        run("front material contours: tolerance connections", front with
+        {
+            SelectedElements = front.SelectedElements!.Where(id =>
+                Handle(id) < firstCenterMark || Handle(id) >= firstCenterMark + 6).ToImmutableHashSet(),
+        });
         if (framed)
             run("spline side view with frame, front view and dimension pictures excluded",
                 Select(id => InView(id, 0x88, 0x77)));
     }
     else if (name is "1108061.dxf" or "arc-45-rounded.dxf" or "arc-90-true-gap.dxf")
     {
-        Repair("explicit joins on the selected contour", choices, confirmed,
+        var selected = Select(id => instances[id].Role == CadSourceRole.ContourCandidate);
+        var baseline = run("explicitly selected contour", selected);
+        if (name == "1108061.dxf")
+            run("explicitly selected contour: tolerance connections", selected);
+        Repair("explicit joins on the selected contour", selected, baseline,
             name == "1108061.dxf" ? 1e-8 : 0.001);
     }
 
