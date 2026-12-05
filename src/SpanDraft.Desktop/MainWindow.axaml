@@ -3,6 +3,7 @@
         xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
         xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels"
         xmlns:views="clr-namespace:SpanDraft.Desktop.Views"
+        xmlns:controls="clr-namespace:SpanDraft.Desktop.Controls"
         x:Class="SpanDraft.Desktop.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding WindowTitle}"
@@ -25,7 +26,7 @@
       <views:RecoveryCenterView />
     </DataTemplate>
   </Window.DataTemplates>
-  <Grid RowDefinitions="Auto,Auto,*">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
     <Menu x:Name="MainMenu" KeyboardNavigation.TabNavigation="None" KeyboardNavigation.IsTabStop="False">
       <MenuItem Header="{x:Static resources:Strings.File}">
         <MenuItem x:Name="NewMenuItem" Header="{x:Static resources:Strings.NewProject}" Command="{Binding NewCommand}" />
@@ -71,5 +72,6 @@
       </Grid>
     </Border>
     <ContentControl x:Name="WorkspaceContent" Grid.Row="2" Content="{Binding CurrentViewModel}" IsEnabled="{Binding IsWorkspaceEditable}" />
+    <controls:WorkspaceStatusBar x:Name="MainStatusBar" Grid.Row="3" />
   </Grid>
 </Window>

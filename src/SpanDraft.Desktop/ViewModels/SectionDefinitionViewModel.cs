@@ -264,21 +264,10 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
                 }
                 var properties = _draftSection?.GetAxis(axis);
                 string letter = combined ? "" : axis.ToString().ToLowerInvariant();
-                string heading = new AxisChoice(axis).Label;
-                if (combined) heading = string.Join(" / ", AvailableAxes.Select(a => a.Label))
-                    + (AxesEquivalent ? " · " + Strings.SectionDefinitionEquivalent : "");
-                else if (AxesEquivalent) heading += " · " + Strings.SectionDefinitionEquivalent;
-                else if (_draftSection?.Axes.Count == 2)
-                {
-                    var other = _draftSection.Axes.Single(a => a.AxisDesignation != axis);
-                    double inertia = properties!.SecondMomentOfArea.MetersToTheFourth, otherInertia = other.SecondMomentOfArea.MetersToTheFourth;
-                    if (!NearlyEqual(inertia, otherInertia)) heading += " · " + (inertia > otherInertia ? Strings.SectionDefinitionStrongAxis : Strings.SectionDefinitionWeakAxis);
-                }
-                block.Update(heading, Strings.SectionDefinitionInertia + " " + TechnicalSymbols.Inertia(letter),
-                    Strings.SectionDefinitionModulus + " " + TechnicalSymbols.Modulus(letter, 1), Strings.SectionDefinitionModulus + " " + TechnicalSymbols.Modulus(letter, -1),
-                    properties is null ? "—" : Format(properties.SecondMomentOfArea.MetersToTheFourth, QuantityKind.SecondMomentOfArea),
-                    properties is null ? "—" : Format(properties.PositiveSectionModulus.CubicMeters, QuantityKind.SectionModulus),
-                    properties is null ? "—" : Format(properties.NegativeSectionModulus.CubicMeters, QuantityKind.SectionModulus),
+                string heading = combined ? string.Join(" / ", AvailableAxes.Select(a => a.Label))
+                    + (AxesEquivalent ? " · " + Strings.SectionDefinitionEquivalent : "")
+                    : SectionAxisPresentation.Heading(axis, _draftSection, AxesEquivalent);
+                SectionAxisPresentation.Update(block, heading, letter, properties, Format,
                     RequiresAxisSelection && SelectedAxis == axis, RequiresAxisSelection);
                 blocks.Add(block);
             }

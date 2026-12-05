@@ -1,13 +1,20 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using Avalonia.Threading;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text;
+using SpanDraft.Core.Sections;
 using SpanDraft.Import;
 using SpanDraft.Desktop;
+using SpanDraft.Desktop.Controls;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.Presentation;
+using SpanDraft.Desktop.ViewModels;
 using Xunit;
 using static SpanDraft.Tests.ProjectTestSupport;
 
@@ -16,40 +23,58 @@ namespace SpanDraft.Tests;
 [Collection("Avalonia")]
 public sealed class CadImportPreviewTests
 {
+    private const string Header = "0|SECTION|2|HEADER|9|$ACADVER|1|AC1015|0|ENDSEC|0|SECTION|2|ENTITIES|";
+
     [Fact]
-    public void AutomaticImportReconcilesPlaneInOneRunAndClearsPreviousResults()
+    public void AutomaticImportReconcilesPlaneInOneRunShowsTheFilledSectionAndClearsPreviousResults()
     {
         using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
         var window = new CadImportPreviewWindow();
-        const string header = "0|SECTION|2|HEADER|9|$ACADVER|1|AC1015|0|ENDSEC|0|SECTION|2|ENTITIES|";
+        var model = window.Model;
         const string outer = "0|LWPOLYLINE|5|100|100|AcDbEntity|8|0|100|AcDbPolyline|90|4|70|1|38|2000|" +
             "10|-7.8000000000286|20|34.949988053412196|10|-30|20|34.949988053412196|10|-30|20|0|10|-7.8000000000286|20|0|";
         const string inner = "0|LWPOLYLINE|5|101|100|AcDbEntity|8|0|100|AcDbPolyline|90|4|70|1|38|2000.000000000009|" +
             "10|-18.34684788823017|20|14.23223716722237|42|-0.4297215771585148|" +
             "10|-18.72184432919675|20|14.45326059012814|10|-19|20|14.9|10|-17|20|14.9|";
-        using var stream = new MemoryStream(Encoding.ASCII.GetBytes((header + outer + inner + "0|ENDSEC|0|EOF|").Replace('|', '\n')));
-        var drawing = CadReaders.CreateDefault().Read(stream, CadFormat.Dxf, TestContext.Current.CancellationToken);
-        Assert.NotNull(drawing.Document);
+        var drawing = Read(outer + inner);
         Complete(window.LoadDrawingAsync(drawing));
-        var canvas = Assert.Single(window.GetLogicalDescendants().OfType<CadPreviewCanvas>());
-        canvas.Selected.UnionWith(drawing.Document.Entities.Select(entity => new ImportEntityId(entity.Id)));
+        Assert.Equal("Einheit in der Datei unbekannt. Millimeter wurden vorgeschlagen. Bitte die Abmessungen prüfen.", model.UnitHint);
+        model.SetSelection(drawing.Document!.Entities.Select(entity => new ImportEntityId(entity.Id)));
         var run = window.PrepareAsync();
-        Assert.True(Assert.Single(window.GetLogicalDescendants().OfType<ProgressBar>()).IsVisible);
+        Assert.True(Named<ProgressBar>(window, "BusyIndicator").IsVisible);
+        Assert.True(Named<Button>(window, "CancelOperationButton").IsVisible);
+        Assert.False(Named<Button>(window, "ApplyButton").IsEffectivelyEnabled);
         Assert.True(window.PrepareAsync().IsCompletedSuccessfully);
         Complete(run);
-        Assert.DoesNotContain("Nutzerentscheidung erforderlich", ResultText(window));
-        Assert.False(ButtonWith(window, "Geometrische Änderungen bestätigen").IsEnabled);
-        Assert.Contains("XY-Ebenen vereinigt", ResultText(window));
-        Assert.Contains("Zeichnungseinheit unbekannt", ResultText(window));
-        Assert.Contains("Import vollständig verifiziert", ResultText(window));
-        Assert.Contains("Löcher: 1", ResultText(window));
-        Assert.Matches(@"[1-9]\d* approximierte Segmente", ResultText(window));
+        Assert.False(Named<ProgressBar>(window, "BusyIndicator").IsVisible);
+        Assert.False(model.HasRepairs);
+        Assert.False(Named<Button>(window, "ApproveRepairsButton").IsEffectivelyEnabled);
+        Assert.Equal("Querschnitt bereit", model.OutcomeTitle);
+        Assert.Equal("1 Außenkontur · Löcher: 1", model.ResultTopology);
+        Assert.Contains("XY-Ebenen vereinigt", model.DetailsText);
+        Assert.Matches(@"[1-9]\d* approximierte Segmente", model.DetailsText);
+        Assert.Equal("Querschnitt bereit", model.StatusText);
 
-        var tolerance = Assert.Single(window.GetLogicalDescendants().OfType<TextBox>(), box => box.Text == "0,01");
+        // The verified section replaces the drawing in the same area: one outer contour and one hole, filled even-odd.
+        Assert.True(model.IsSectionView);
+        var preview = Named<SectionPreviewControl>(window, "SectionView");
+        Assert.True(preview.IsVisible);
+        Assert.False(Named<CadPreviewCanvas>(window, "DrawingCanvas").IsVisible);
+        Assert.Equal(2, preview.Geometry!.Contours.Count);
+        Assert.Equal(model.Section!.Axes.Select(a => a.AxisDesignation), model.AxisValues.Select(a => a.Axis));
+        Assert.All(model.AxisValues, block => Assert.True(block.IsSelectable));
+        Assert.True(Named<TextBlock>(window, "AxisSelectionHint").IsVisible);
+
+        var tolerance = Named<TextBox>(window, "ContourToleranceInput");
+        Assert.Equal("0,01", tolerance.Text);
         tolerance.Text = "ungültig";
-        Assert.DoesNotContain("Iyz =", ResultText(window));
+        Assert.Null(model.Section);
+        Assert.False(model.IsSectionView);
+        Assert.Empty(model.AxisValues);
+        Assert.DoesNotContain("Iyz =", model.DetailsText);
         Complete(window.PrepareAsync());
-        Assert.Contains("positiv und endlich", ResultText(window));
+        Assert.Equal("Alle drei Toleranzen müssen positiv und endlich sein.", model.OutcomeDetail);
         window.Close();
     }
 
@@ -57,71 +82,460 @@ public sealed class CadImportPreviewTests
     public void ConfirmedConnectionsUseTheCurrentToleranceAndAreInvalidatedOnScaleChange()
     {
         using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
         var window = new CadImportPreviewWindow();
-        const string header = "0|SECTION|2|HEADER|9|$ACADVER|1|AC1015|0|ENDSEC|0|SECTION|2|ENTITIES|";
-        string[] lines =
-        [
-            Line("100", "0", "0", "4", "0"),
-            Line("101", "4", "0", "4", "4"),
-            Line("102", "4", "4", "0", "4"),
-            Line("103", "0", "4", "0", "0.00005"),
-        ];
-        using var stream = new MemoryStream(Encoding.ASCII.GetBytes((header + string.Concat(lines) + "0|ENDSEC|0|EOF|").Replace('|', '\n')));
-        var drawing = CadReaders.CreateDefault().Read(stream, CadFormat.Dxf, TestContext.Current.CancellationToken);
-        Assert.NotNull(drawing.Document);
+        var model = window.Model;
+        var drawing = Read(GapSquare);
         Complete(window.LoadDrawingAsync(drawing));
-        Assert.Single(window.GetLogicalDescendants().OfType<CadPreviewCanvas>()).Selected.UnionWith(
-            drawing.Document.Entities.Select(entity => new ImportEntityId(entity.Id)));
+        model.SetSelection(drawing.Document!.Entities.Select(entity => new ImportEntityId(entity.Id)));
         var stopped = window.PrepareAsync();
-        ButtonWith(window, "Abbrechen").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        // Cancelling the calculation in the status bar stops the run and keeps the window.
+        Press(Named<Button>(window, "CancelOperationButton"));
         Complete(stopped);
-        Assert.Contains("Import abgebrochen", ResultText(window));
+        Assert.Equal("Aufbereitung abgebrochen.", model.OutcomeTitle);
+        Assert.Equal("Aufbereitung abgebrochen.", model.StatusText);
 
         Complete(window.PrepareAsync());
-        var confirm = ButtonWith(window, "Geometrische Änderungen bestätigen");
-        Assert.True(confirm.IsEnabled);
-        Assert.Contains("1 Reparaturen vorgeschlagen", ResultText(window));
-        confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        WaitUntil(() => ButtonWith(window, "Querschnitt automatisch aufbereiten").IsEnabled);
-        Assert.Contains("Import vollständig verifiziert", ResultText(window));
-        var scale = Assert.Single(window.GetLogicalDescendants().OfType<TextBox>(), box => box.Text == "1:1");
+        var confirm = Named<Button>(window, "ApproveRepairsButton");
+        Assert.True(confirm.IsEffectivelyEnabled);
+        Assert.False(model.CanApply);
+        Assert.False(model.IsSectionView);
+        Assert.Equal("Anschlussreparatur erforderlich", model.OutcomeTitle);
+        Assert.StartsWith("1 Reparaturen vorgeschlagen", model.RepairSummary);
+        Assert.NotEmpty(model.ProposedJoints);
+        Press(confirm);
+        WaitUntil(() => Named<Button>(window, "PrepareButton").IsEffectivelyEnabled);
+        Assert.Equal("Querschnitt bereit", model.OutcomeTitle);
+        Assert.False(model.HasRepairs);
+        var scale = Named<TextBox>(window, "ScaleInput");
+        Assert.Equal("1:1", scale.Text);
         scale.Text = "1:2";
-        Assert.DoesNotContain("Iyz =", ResultText(window));
-        Assert.Contains("Außenabmessungen aus Vorschau (ca.): 8 × 8 mm", ResultText(window));
-        var units = Assert.Single(window.GetLogicalDescendants().OfType<ComboBox>(),
-            combo => combo.Items.OfType<string>().Contains("inch"));
+        Assert.DoesNotContain("Iyz =", model.DetailsText);
+        Assert.Equal("8 × 8 mm", model.ExtentText);
+        Assert.Equal("Außenabmessungen aus der Vorschau (indikativ)", model.ExtentLabel);
+        var units = Named<ComboBox>(window, "UnitSelector");
         units.SelectedIndex = 1;
-        Assert.Contains("Außenabmessungen aus Vorschau (ca.): 80 × 80 mm", ResultText(window));
+        Assert.Equal("80 × 80 mm", model.ExtentText);
         units.SelectedIndex = 0;
         scale.Text = "1:0";
-        Assert.DoesNotContain("Außenabmessungen aus Vorschau", ResultText(window));
+        Assert.Null(model.ExtentText);
         Complete(window.PrepareAsync());
-        Assert.Contains("gültiges positives Verhältnis", ResultText(window));
-        Assert.DoesNotContain("Import vollständig verifiziert", ResultText(window));
+        Assert.Equal("Eine Zeichnungseinheit und ein gültiges positives Verhältnis eingeben.", model.OutcomeDetail);
+        Assert.NotEqual("Querschnitt bereit", model.OutcomeTitle);
 
         scale.Text = "1:2";
         var stale = window.PrepareAsync();
         scale.Text = "2:1";
         Complete(stale);
-        Assert.DoesNotContain("Import vollständig verifiziert", ResultText(window));
-        Assert.DoesNotContain("Reparaturen vorgeschlagen", ResultText(window));
-        Assert.Contains("Außenabmessungen aus Vorschau (ca.): 2 × 2 mm", ResultText(window));
+        Assert.Null(model.OutcomeTitle);
+        Assert.False(model.HasRepairs);
+        Assert.Equal("2 × 2 mm", model.ExtentText);
         Complete(window.PrepareAsync());
-        Assert.Contains("1 Reparaturen vorgeschlagen", ResultText(window));
-        Assert.DoesNotContain("Iyz =", ResultText(window));
-        Assert.Single(window.GetLogicalDescendants().OfType<CadPreviewCanvas>()).ResetSelection();
-        Assert.DoesNotContain("Außenabmessungen aus Vorschau", ResultText(window));
+        Assert.StartsWith("1 Reparaturen vorgeschlagen", model.RepairSummary);
+        Assert.Null(model.Section);
+        Press(Named<Button>(window, "ClearSelectionButton"));
+        Assert.Null(model.ExtentText);
+        Assert.False(model.HasRepairs);
         window.Close();
-
-        static string Line(string handle, string x1, string y1, string x2, string y2) =>
-            $"0|LINE|5|{handle}|100|AcDbEntity|8|0|100|AcDbLine|10|{x1}|20|{y1}|30|0|11|{x2}|21|{y2}|31|0|";
     }
 
-    private static Button ButtonWith(CadImportPreviewWindow window, string label) =>
-        Assert.Single(window.GetLogicalDescendants().OfType<Button>(), b => Equals(b.Content, label));
+    [Fact]
+    public void ApplyIsEnabledOnlyForACurrentVerifiedSectionWithAnAxisAndChangesNothing()
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
+        var window = new CadImportPreviewWindow();
+        var model = window.Model;
+        var apply = Named<Button>(window, "ApplyButton");
+        Assert.False(apply.IsEffectivelyEnabled); // no drawing
+        var drawing = Read(ClosedSquare);
+        Complete(window.LoadDrawingAsync(drawing));
+        Assert.False(apply.IsEffectivelyEnabled); // no selection
+        Complete(window.PrepareAsync());
+        Assert.Equal("Eingabe erforderlich", model.OutcomeTitle);
+        Assert.False(apply.IsEffectivelyEnabled);
+        model.SetSelection(drawing.Document!.Entities.Select(entity => new ImportEntityId(entity.Id)));
+        var run = window.PrepareAsync();
+        Assert.False(apply.IsEffectivelyEnabled); // running
+        Complete(run);
+        Assert.NotNull(model.Section);
+        Assert.False(apply.IsEffectivelyEnabled); // no bending axis yet
+        var axis = model.Section!.Axes[0].AxisDesignation;
+        model.SelectAxis(axis);
+        Assert.True(model.CanApply);
+        Assert.True(apply.IsEffectivelyEnabled);
+        Assert.Equal(axis, Named<SectionPreviewControl>(window, "SectionView").SelectedAxis);
+        Assert.True(model.AxisValues.Single(a => a.Axis == axis).IsSelected);
 
-    private static string ResultText(CadImportPreviewWindow window) =>
-        string.Join("\n", window.GetLogicalDescendants().OfType<TextBlock>().Where(b => b.IsVisible).Select(b => b.Text));
+        // Experimental stage: the action keeps the window, the result and the selection; it only reports that it is not connected.
+        bool closed = false;
+        window.Closed += (_, _) => closed = true;
+        Press(apply);
+        Assert.False(closed);
+        Assert.NotNull(model.Section);
+        Assert.True(model.CanApply);
+        Assert.Equal(4, model.SelectedEntities.Count);
+        Assert.Contains("nicht angebunden", model.StatusText);
+
+        // Every relevant input invalidates immediately and discards the axis choice.
+        foreach (var change in new Action[]
+        {
+            () => Named<TextBox>(window, "ScaleInput").Text = "1:2",
+            () => Named<ComboBox>(window, "UnitSelector").SelectedIndex = 1,
+            () => Named<TextBox>(window, "ConnectionToleranceInput").Text = "0,0002",
+            () => Named<TextBox>(window, "PlaneToleranceInput").Text = "0,0002",
+            () =>
+            {
+                model.ShowOriginalCommand.Execute(null);
+                var line = new ImportEntityId(drawing.Document.Entities[0].Id);
+                model.Click(line, line);
+            },
+        })
+        {
+            Complete(window.PrepareAsync());
+            Assert.NotNull(model.Section);
+            model.SelectAxis(model.Section!.Axes[0].AxisDesignation);
+            Assert.True(apply.IsEffectivelyEnabled);
+            change();
+            Assert.False(apply.IsEffectivelyEnabled);
+            Assert.Null(model.SelectedAxis);
+            Assert.False(model.IsSectionView);
+            if (model.SelectedEntities.Count < 4)
+                model.SetSelection(drawing.Document.Entities.Select(entity => new ImportEntityId(entity.Id)));
+        }
+
+        // Negative control: a result computed for an earlier input revision never enables the action.
+        var stale = window.PrepareAsync();
+        Named<TextBox>(window, "ContourToleranceInput").Text = "0,02";
+        Complete(stale);
+        Assert.Null(model.Section);
+        Assert.False(apply.IsEffectivelyEnabled);
+
+        // A blocked result never enables the action.
+        model.SetSelection([new ImportEntityId(drawing.Document.Entities[0].Id)]);
+        Complete(window.PrepareAsync());
+        Assert.Equal(CadImportTone.Error, model.OutcomeTone);
+        Assert.False(apply.IsEffectivelyEnabled);
+        window.Close();
+    }
+
+    [Fact]
+    public void ContourToolSelectsClosedContoursAndOpenChainsAndFallsBackToTheElement()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var window = new CadImportPreviewWindow();
+        var model = window.Model;
+        Complete(window.LoadDrawingAsync(Read(ClosedSquare + OpenChain + SingleLine + Branch)));
+        var square = Stroke(model, 0, 0, 4, 0);
+        var chain = Stroke(model, 10, 0, 12, 0);
+        var single = Stroke(model, 20, 0, 22, 0);
+        var branch = Stroke(model, 30, 0, 32, 0);
+
+        Assert.True(model.IsContourMode);
+        Assert.True(Named<ToggleButton>(window, "ContourModeButton").IsChecked);
+        model.Click(square.Entity, square.Curve);
+        Assert.Equal(4, model.SelectedEntities.Count);
+        Assert.Equal("1", model.ContourCountText);
+        Assert.Empty(model.OpenNodes);
+        model.Click(square.Entity, square.Curve);
+        Assert.Empty(model.SelectedEntities);
+
+        model.Click(chain.Entity, chain.Curve);
+        Assert.Equal(2, model.SelectedEntities.Count);
+        Assert.Equal("0", model.ContourCountText);
+        // Open ends follow from the analysed connectivity of the drawing space, before any import run.
+        Assert.Equal(2, model.OpenNodes.Count);
+        model.ClearSelection();
+
+        model.Click(single.Entity, single.Curve);
+        Assert.Equal(single.Entity, Assert.Single(model.SelectedEntities));
+        model.ClearSelection();
+
+        model.Click(branch.Entity, branch.Curve);
+        Assert.Equal(branch.Entity, Assert.Single(model.SelectedEntities));
+        model.ClearSelection();
+
+        // The element tool selects one element of a closed contour; the modes are mutually exclusive.
+        Named<ToggleButton>(window, "ElementModeButton").Command!.Execute(null);
+        Assert.True(model.IsElementMode);
+        Assert.False(model.IsContourMode);
+        Assert.False(model.IsOuterMode);
+        Assert.True(Named<ToggleButton>(window, "ElementModeButton").IsChecked);
+        Assert.False(Named<ToggleButton>(window, "ContourModeButton").IsChecked);
+        model.Click(square.Entity, square.Curve);
+        Assert.Equal(square.Entity, Assert.Single(model.SelectedEntities));
+
+        // The outer tool marks one curve as outer boundary; clearing the selection also discards it.
+        model.OuterModeCommand.Execute(null);
+        model.Click(square.Entity, square.Curve);
+        Assert.Equal(square.Curve, model.OuterBoundary);
+        Assert.Equal(model.OuterBoundary, window.Model.OuterBoundary);
+        model.ClearSelectionCommand.Execute(null);
+        Assert.Null(model.OuterBoundary);
+        Assert.Empty(model.SelectedEntities);
+        window.Close();
+    }
+
+    [Fact]
+    public void ContourResolutionUsesSourceConnectivityOnly()
+    {
+        var a = Id(1); var b = Id(2); var c = Id(3); var d = Id(4);
+        var polyline = new ImportEntityId(new RawEntityId(5), [], 0);
+        var segment = new ImportEntityId(new RawEntityId(5), [], 1);
+        CadSourceComponent[] components =
+        [
+            new(CadSourceComponentKind.ClosedCycle, [a, b]),
+            new(CadSourceComponentKind.OpenChain, [c]),
+            new(CadSourceComponentKind.Branched, [d]),
+            new(CadSourceComponentKind.ClosedCycle, [polyline, segment]),
+        ];
+        Assert.Equal(new[] { a, b }, CadContourSelection.Resolve(components, a, a));
+        Assert.Equal(new[] { c }, CadContourSelection.Resolve(components, c, c));
+        Assert.Equal(new[] { d }, CadContourSelection.Resolve(components, d, d));
+        Assert.Equal(new[] { Id(9) }, CadContourSelection.Resolve(components, Id(9), Id(9)));
+        Assert.Equal(new[] { new ImportEntityId(new RawEntityId(5)) },
+            CadContourSelection.Resolve(components, segment, new ImportEntityId(new RawEntityId(5))));
+        // Ambiguous membership falls back to the clicked element.
+        CadSourceComponent[] ambiguous = [new(CadSourceComponentKind.ClosedCycle, [a, b]), new(CadSourceComponentKind.ClosedCycle, [a, c])];
+        Assert.Equal(new[] { a }, CadContourSelection.Resolve(ambiguous, a, a));
+
+        static ImportEntityId Id(int value) => new(new RawEntityId(value));
+    }
+
+    [Fact]
+    public void SwitchingViewsKeepsSelectionAndViewportAndDisablesDrawingTools()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var window = new CadImportPreviewWindow();
+        var model = window.Model;
+        DesktopControlEnvironment.ArrangeSection(window, 1300, 800);
+        Complete(window.LoadDrawingAsync(Read(ClosedSquare)));
+        DesktopControlEnvironment.ArrangeSection(window, 1300, 800);
+        var canvas = Named<CadPreviewCanvas>(window, "DrawingCanvas");
+        Named<Button>(window, "ZoomInButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var (zoom, centre, width) = (canvas.Zoom, Centre(canvas), canvas.Bounds.Width);
+        var square = Stroke(model, 0, 0, 4, 0);
+        model.Click(square.Entity, square.Curve);
+        Assert.False(Named<ToggleButton>(window, "SectionViewButton").IsEffectivelyEnabled);
+        Complete(window.PrepareAsync());
+        Assert.True(model.IsSectionView);
+        Assert.False(Named<Button>(window, "ZoomInButton").IsEnabled);
+        Assert.False(Named<ToggleButton>(window, "ContourModeButton").IsEffectivelyEnabled);
+        Assert.False(Named<Button>(window, "ClearSelectionButton").IsEffectivelyEnabled);
+        model.ShowOriginalCommand.Execute(null);
+        Relayout(window, 1300, 800);
+        Assert.Equal(width - 360, canvas.Bounds.Width, 3);
+        Assert.True(canvas.IsVisible);
+        // The result column narrows the drawing; zoom and the drawing point at the centre of the view stay.
+        Assert.Equal(zoom, canvas.Zoom);
+        Assert.Equal(centre.X, Centre(canvas).X, 6);
+        Assert.Equal(centre.Y, Centre(canvas).Y, 6);
+        Assert.Equal(4, canvas.Selected.Count);
+        Assert.NotNull(model.Section);
+        model.ShowSectionCommand.Execute(null);
+        Assert.True(model.IsSectionView);
+        window.Close();
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public void WorkspaceFitsTheMinimumWindowWithToolDrawingAndResultColumns(string cultureName)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope(cultureName);
+        var window = new CadImportPreviewWindow();
+        Assert.Equal((1100d, 650d), (window.MinWidth, window.MinHeight));
+        Complete(window.LoadDrawingAsync(Read(GapSquare)));
+        window.Model.SetSelection(window.Model.Geometry!.Strokes.Select(s => s.Entity));
+        Complete(window.PrepareAsync());
+        Assert.True(window.Model.HasRepairs);
+        foreach (string name in new[] { "AccuracyGroup", "DetailsGroup", "DiagnosticsGroup" })
+            Assert.False(Named<Expander>(window, name).IsExpanded);
+        window.Show();
+        DesktopControlEnvironment.ArrangeSection(window, 1100, 650);
+        var root = (Control)window.Content!;
+
+        var header = Named<Border>(window, "ImportHeaderBar");
+        Assert.Equal(70, header.Bounds.Height);
+        var actions = Named<StackPanel>(window, "ImportHeaderActions");
+        Assert.True(Within(actions, root));
+        Assert.True(Named<TextBlock>(window, "ImportTitle").Bounds.Right <= actions.Bounds.Left);
+
+        var toolbar = Named<Border>(window, "ImportToolbar");
+        var strip = Named<StackPanel>(window, "ImportToolStrip");
+        Assert.True(strip.DesiredSize.Width <= toolbar.Bounds.Width - toolbar.Padding.Left - toolbar.Padding.Right,
+            $"Toolbar needs {strip.DesiredSize.Width}, has {toolbar.Bounds.Width}.");
+        foreach (var button in strip.Children.OfType<Button>())
+            Assert.True(Within(button, root), button.Name);
+
+        // Without a verified section: tool column on the left, the drawing takes all remaining width.
+        var tools = Named<Border>(window, "InspectorColumn");
+        var drawing = Named<Border>(window, "DrawingArea");
+        var results = Named<Border>(window, "ResultColumn");
+        Assert.False(results.IsVisible);
+        Assert.Equal(320, tools.Bounds.Width);
+        Assert.Equal(0, tools.TranslatePoint(default, root)!.Value.X, 3);
+        Assert.Equal(320, drawing.TranslatePoint(default, root)!.Value.X, 3);
+        Assert.Equal(1100, drawing.TranslatePoint(new Point(drawing.Bounds.Width, 0), root)!.Value.X, 3);
+
+        // Unit and scale share one row: both captions stay on one line, so both inputs start at the same height.
+        var unitCaption = Named<TextBlock>(window, "UnitCaption");
+        var scaleCaption = Named<TextBlock>(window, "ScaleCaption");
+        Assert.Equal(1, unitCaption.TextLayout.TextLines.Count);
+        Assert.True(scaleCaption.TextLayout.TextLines.Count == 1, $"scale caption {scaleCaption.Bounds.Width} needs {scaleCaption.TextLayout.WidthIncludingTrailingWhitespace} grid {Named<Grid>(window, "ScaleInputs").Bounds.Width}");
+        Assert.Equal(Named<ComboBox>(window, "UnitSelector").TranslatePoint(default, root)!.Value.Y,
+            Named<TextBox>(window, "ScaleInput").TranslatePoint(default, root)!.Value.Y, 3);
+
+        var status = Named<WorkspaceStatusBar>(window, "ImportStatusBar");
+        Assert.Equal(650, status.TranslatePoint(new Point(0, status.Bounds.Height), root)!.Value.Y, 3);
+        Assert.True(status.Bounds.Height >= 28);
+        Assert.Equal(drawing.TranslatePoint(new Point(0, drawing.Bounds.Height), root)!.Value.Y,
+            status.TranslatePoint(default, root)!.Value.Y, 3);
+        // Only the side columns scroll: the repair proposal stays reachable within the tool column.
+        var inspector = Named<ScrollViewer>(window, "InspectorScroll");
+        Assert.True(inspector.Extent.Height >= inspector.Viewport.Height);
+
+        // The icon glyphs of the navigation group share one size and one centre line.
+        var glyphs = new[] { "ZoomOutButton", "ZoomInButton", "FitButton" }
+            .Select(name => Assert.Single(Named<Button>(window, name).GetLogicalDescendants().OfType<PathIcon>())).ToArray();
+        Assert.All(glyphs, glyph => Assert.Equal(new Size(20, 20), glyph.Bounds.Size));
+        // Compare the drawn ink, not the boxes: each glyph's geometry centre on screen, after the artboard scaling.
+        var centres = glyphs.Select(glyph =>
+        {
+            var path = Assert.Single(glyph.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>());
+            var ink = path.Data!.Bounds;
+            return path.TranslatePoint(ink.Center, root)!.Value;
+        }).ToArray();
+        Assert.All(centres, centre => Assert.InRange(centre.Y - centres[0].Y, -1.5, 1.5));
+        Assert.All(centres, centre => Assert.InRange(centre.Y - glyphs[0].TranslatePoint(new Point(10, 10), root)!.Value.Y, -2, 2));
+
+        // With a verified section: the result column appears on the right and stays while switching views.
+        Complete(window.LoadDrawingAsync(Read(ClosedSquare)));
+        window.Model.SetSelection(window.Model.Geometry!.Strokes.Select(s => s.Entity));
+        Complete(window.PrepareAsync());
+        Assert.True(results.IsVisible);
+        window.Model.ShowOriginalCommand.Execute(null);
+        Assert.True(results.IsVisible);
+        Named<TextBox>(window, "ScaleInput").Text = "1:2";
+        Assert.False(results.IsVisible);
+
+        // Result layout at the minimum size, arranged for the first time with the result column shown.
+        var verified = new CadImportPreviewWindow();
+        Complete(verified.LoadDrawingAsync(Read(ClosedSquare)));
+        verified.Model.SetSelection(verified.Model.Geometry!.Strokes.Select(s => s.Entity));
+        Complete(verified.PrepareAsync());
+        verified.Show();
+        DesktopControlEnvironment.ArrangeSection(verified, 1100, 650);
+        var verifiedRoot = (Control)verified.Content!;
+        var resultColumn = Named<Border>(verified, "ResultColumn");
+        var sectionArea = Named<Border>(verified, "DrawingArea");
+        Assert.Equal(360, resultColumn.Bounds.Width);
+        Assert.Equal(1100, resultColumn.TranslatePoint(new Point(resultColumn.Bounds.Width, 0), verifiedRoot)!.Value.X, 3);
+        Assert.Equal(resultColumn.TranslatePoint(default, verifiedRoot)!.Value.X,
+            sectionArea.TranslatePoint(new Point(sectionArea.Bounds.Width, 0), verifiedRoot)!.Value.X, 3);
+        Assert.True(sectionArea.Bounds.Width >= 400, $"Section view has {sectionArea.Bounds.Width}.");
+        // The axis blocks fit the column width; at the minimum height they scroll within the result column only.
+        var axes = Named<ItemsControl>(verified, "AxisValueList");
+        Assert.InRange(axes.Bounds.Width, 1, resultColumn.Bounds.Width - 24);
+        Assert.True(Within(Named<ScrollViewer>(verified, "ResultScroll"), verifiedRoot));
+        verified.Close();
+        window.Close();
+    }
+
+    [Fact]
+    public void MenuOpensOneModelessPreviewThatCancelsCloseAndReopensWithoutChangingTheProject()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var files = new Files();
+        var startup = new DesktopStartupContext(files, new LocalSettingsStore(files, "settings"), UserSettings.Default);
+        var main = HostWithLaunchArguments(startup, []).Workspaces.CreateInitial().Window;
+        DesktopControlEnvironment.ShowInitialized(main);
+        Assert.Single(main.GetLogicalDescendants().OfType<WorkspaceStatusBar>());
+        var title = main.Title;
+        int writes = files.Writes.Count;
+        var item = main.FindControl<MenuItem>("CadImportPreviewMenuItem")!;
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        var first = Assert.IsType<CadImportPreviewWindow>(Assert.Single(main.OwnedWindows));
+        Assert.Single(first.GetLogicalDescendants().OfType<WorkspaceStatusBar>());
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Assert.Same(first, Assert.Single(main.OwnedWindows));
+
+        var drawing = Read(ClosedSquare);
+        Complete(first.LoadDrawingAsync(drawing));
+        first.Model.SetSelection(drawing.Document!.Entities.Select(entity => new ImportEntityId(entity.Id)));
+        Complete(first.PrepareAsync());
+        first.Model.SelectAxis(first.Model.Section!.Axes[0].AxisDesignation);
+        Press(Named<Button>(first, "ApplyButton"));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(first, Assert.Single(main.OwnedWindows));
+        Assert.Equal(title, main.Title);
+        Assert.Equal(writes, files.Writes.Count);
+
+        // "Cancel" discards the window-local work and closes; running work is ignored.
+        var running = first.PrepareAsync();
+        Press(Named<Button>(first, "CancelButton"));
+        Complete(running);
+        Assert.Empty(main.OwnedWindows);
+        Assert.Null(first.Model.Section);
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        var second = Assert.IsType<CadImportPreviewWindow>(Assert.Single(main.OwnedWindows));
+        Assert.NotSame(first, second);
+        Assert.False(second.Model.HasDrawing);
+        Assert.Equal(title, main.Title);
+        main.Close();
+    }
+
+    private const string ClosedSquare = "0|LINE|5|100|100|AcDbEntity|8|0|100|AcDbLine|10|0|20|0|30|0|11|4|21|0|31|0|" +
+        "0|LINE|5|101|100|AcDbEntity|8|0|100|AcDbLine|10|4|20|0|30|0|11|4|21|4|31|0|" +
+        "0|LINE|5|102|100|AcDbEntity|8|0|100|AcDbLine|10|4|20|4|30|0|11|0|21|4|31|0|" +
+        "0|LINE|5|103|100|AcDbEntity|8|0|100|AcDbLine|10|0|20|4|30|0|11|0|21|0|31|0|";
+    private const string GapSquare = "0|LINE|5|100|100|AcDbEntity|8|0|100|AcDbLine|10|0|20|0|30|0|11|4|21|0|31|0|" +
+        "0|LINE|5|101|100|AcDbEntity|8|0|100|AcDbLine|10|4|20|0|30|0|11|4|21|4|31|0|" +
+        "0|LINE|5|102|100|AcDbEntity|8|0|100|AcDbLine|10|4|20|4|30|0|11|0|21|4|31|0|" +
+        "0|LINE|5|103|100|AcDbEntity|8|0|100|AcDbLine|10|0|20|4|30|0|11|0|21|0.00005|31|0|";
+    private const string OpenChain = "0|LINE|5|110|100|AcDbEntity|8|0|100|AcDbLine|10|10|20|0|30|0|11|12|21|0|31|0|" +
+        "0|LINE|5|111|100|AcDbEntity|8|0|100|AcDbLine|10|12|20|0|30|0|11|12|21|2|31|0|";
+    private const string SingleLine = "0|LINE|5|120|100|AcDbEntity|8|0|100|AcDbLine|10|20|20|0|30|0|11|22|21|0|31|0|";
+    private const string Branch = "0|LINE|5|130|100|AcDbEntity|8|0|100|AcDbLine|10|30|20|0|30|0|11|32|21|0|31|0|" +
+        "0|LINE|5|131|100|AcDbEntity|8|0|100|AcDbLine|10|32|20|0|30|0|11|34|21|0|31|0|" +
+        "0|LINE|5|132|100|AcDbEntity|8|0|100|AcDbLine|10|32|20|0|30|0|11|32|21|2|31|0|";
+
+    private static CadReadResult Read(string entities)
+    {
+        using var stream = new MemoryStream(Encoding.ASCII.GetBytes((Header + entities + "0|ENDSEC|0|EOF|").Replace('|', '\n')));
+        var drawing = CadReaders.CreateDefault().Read(stream, CadFormat.Dxf, TestContext.Current.CancellationToken);
+        Assert.NotNull(drawing.Document);
+        return drawing;
+    }
+
+    private static CadPreviewCanvas.Stroke Stroke(CadImportWorkspaceViewModel model, double x1, double y1, double x2, double y2) =>
+        Assert.Single(model.Geometry!.Strokes, s => s.Points[0] == new Point(x1, y1) && s.Points[^1] == new Point(x2, y2));
+
+    // The inert environment has no layout pass of its own: a changed constraint makes the columns measure again
+    // after a visibility change, then the target size is arranged.
+    private static void Relayout(Window window, double width, double height)
+    {
+        DesktopControlEnvironment.ArrangeSection(window, width + 1, height + 1);
+        DesktopControlEnvironment.ArrangeSection(window, width, height);
+    }
+
+    private static Point Centre(CadPreviewCanvas canvas) =>
+        new((canvas.Bounds.Width / 2 - canvas.Offset.X) / canvas.Zoom, (canvas.Offset.Y - canvas.Bounds.Height / 2) / canvas.Zoom);
+
+    // A command button acts through its command, as a pointer click or an automation invoke would.
+    private static void Press(Button button)
+    {
+        Assert.True(button.IsEffectivelyEnabled, button.Name);
+        button.Command!.Execute(button.CommandParameter);
+    }
+
+    private static T Named<T>(Window window, string name) where T : Control =>
+        Assert.Single(window.GetLogicalDescendants().OfType<T>(), control => control.Name == name);
+
+    private static bool Within(Control control, Control root) =>
+        control.TranslatePoint(default, root) is { } origin && origin.X >= 0 && origin.Y >= 0
+        && origin.X + control.Bounds.Width <= root.Bounds.Width + 0.5 && origin.Y + control.Bounds.Height <= root.Bounds.Height + 0.5;
 
     private static void Complete(Task task)
     {
@@ -138,24 +552,5 @@ public sealed class CadImportPreviewTests
             Thread.Yield();
         }
         Assert.True(done(), "The background CAD operation did not complete.");
-    }
-
-    [Fact]
-    public void MenuOpensOneModelessPreviewAndReopensAfterClose()
-    {
-        using var environment = new DesktopControlEnvironment();
-        var files = new Files();
-        var startup = new DesktopStartupContext(files, new LocalSettingsStore(files, "settings"), UserSettings.Default);
-        var main = HostWithLaunchArguments(startup, []).Workspaces.CreateInitial().Window;
-        DesktopControlEnvironment.ShowInitialized(main);
-        var item = main.FindControl<MenuItem>("CadImportPreviewMenuItem")!;
-        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        var first = Assert.IsType<CadImportPreviewWindow>(Assert.Single(main.OwnedWindows));
-        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        Assert.Same(first, Assert.Single(main.OwnedWindows));
-        first.Close();
-        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        Assert.IsType<CadImportPreviewWindow>(Assert.Single(main.OwnedWindows));
-        main.Close();
     }
 }
