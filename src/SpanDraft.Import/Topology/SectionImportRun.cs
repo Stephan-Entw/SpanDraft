@@ -72,11 +72,11 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
         if (repairsRequested && decisions.Connections is null &&
             (decisions.RepairLimitMeters is not { } cap || !double.IsFinite(cap) || cap <= 0))
             return WithCandidate(CadSectionImportStatus.DecisionRequired, new(CadSectionImportIssue.RepairLimitRequired));
-        if (decisions.AutomaticPreparation is { Approval.Plan.Connections: { } proposed } automatic)
+        if (decisions.AutomaticPreparation?.Approval is { } approval)
             decisions = decisions with
             {
-                ConnectionToleranceMeters = proposed.ToleranceMeters,
-                Connections = new(proposed, automatic.Approval!.Connections, true),
+                ConnectionToleranceMeters = approval.Plan.Connections.ToleranceMeters,
+                Connections = new(approval.Plan.Connections, approval.Connections, true),
             };
         decisions.AutomaticPreparation?.Progress?.Report(CadImportPhase.Conversion);
         var run = new SectionImportRun(candidate, decisions, parameters.ContourToleranceMeters,

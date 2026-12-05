@@ -540,11 +540,13 @@ effective endpoint positions remain available in the graph.
 The automatic path first proves the original common plane after identifying
 mathematically coincident endpoints and building contour chains. A
 non-coplanar result can prepare a parallel XY reconciliation only through
-the existing closed-contour proof. This requires confirmed scale, proved
+the existing closed-contour proof. This requires a valid scale, proved
 horizontal source geometry and enough room in the physical plane and
-contour budgets. Different stored planes require explicit approval of the
-bounded displacement. When the original common plane already follows from
-the roundoff enclosure, no displacement is requested. Necessary plane
+contour budgets. Starting automatic preparation authorizes this bounded
+projection of different stored planes. The operation retains the source
+geometry, records the displacement and must still pass downstream topology,
+material and budget validation. When the original common plane follows
+from the roundoff enclosure, no displacement is needed. Necessary plane
 reconciliation and necessary connection repair cannot be combined.
 
 Scale proposals rank explicit endpoint references and qualified Aligned
@@ -554,7 +556,12 @@ extension origins match two selected endpoints, with a matching stored
 measurement, an understood inch display format and an applicable positive
 linear factor. Conflicting evidence stays visible. Confirmation consists of
 one positive finite metres-per-drawing-unit value for the selected space.
-With a confirmed scale, the contour candidate can propose tolerance-based
+The automatic prototype uses the visible valid unit and ratio at the start
+of each run. Its preview shows indicative XY extents from the selected
+drawing strokes before preparation and reports proved planar bounds when
+available. Missing or conflicting scale evidence remains visible. Any
+future project adoption must accept the concrete displayed scale as part
+of that action. With a valid scale, the contour candidate can propose tolerance-based
 connections after normalization. The prototype starts at 0.0001 mm. Each
 proposal identifies two degree-one endpoints with mutually unique partners
 within the physical tolerance. Nearby third endpoints, existing incidences,
@@ -573,7 +580,7 @@ cancellation discard the candidate topology.
 ### Automatic preparation and consent
 
 `CadSectionImport.DeriveAutomatic` accepts an explicit selection, a
-confirmed drawing scale and physical tolerances. It infers the drawing space
+valid drawing scale and physical tolerances. It infers the drawing space
 from the selected placed instances. A supplied space must agree with the
 selection. The unit/ratio overload converts the unit once using
 `metresPerUnit × actual / drawing`. The placement already includes block and
@@ -583,8 +590,8 @@ stored geometry, independently of visual sheet layout.
 After the original plane proof, the candidate stage searches automatically
 for connections only if unbranched chains remain open and the source is
 eligible. The physical search cap is the lesser of the connection tolerance
-and the contour tolerance. A returned plan identifies the plane shift or
-repair proposals available for consent. Consent is bound to the session
+and the contour tolerance. A returned plan contains connection repairs
+available for consent. Consent is bound to the session
 revision, geometry selection, scale, crop, outer selection and local
 tolerances. A different contour tolerance creates a new revision with the
 same underlying placement. Approval resumes the normal path with the

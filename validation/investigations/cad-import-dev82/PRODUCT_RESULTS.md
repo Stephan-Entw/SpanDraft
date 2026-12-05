@@ -322,8 +322,9 @@ Use the Release probe with `<originals directory> <capture directory>
 millimetres, drawing ratios and the previously qualified repair consents.
 No technical preparation flags are used by the automatic API. For the
 historical 8080 original use `--automatic-8080 <DXF> <JSON output>` and the
-independent `arc-approximation-reference.py` checker. This mode approves
-the eligible XY shift as part of the qualified reference replay.
+independent `arc-approximation-reference.py` checker. At the time of this
+baseline, this mode explicitly approved the eligible XY shift. The updated
+authorization replay is recorded below.
 
 Both 8080 results were Verified including Core, with outer handle 52F and
 nine holes. Both retained 2,678 analytic lines and 16 analytic arcs.
@@ -338,9 +339,9 @@ bound. The 0.001 mm run now passes using the radial proof, which was absent
 from the earlier resource-limited run at this tolerance. The geometric
 error bounds include the XY displacement and are distinct from the area
 and inertia differences against the independent DXF integrals. The JSON
-records runtime through Core as well as placement time. The measured
-runtime includes plan preparation and the approved run and excludes user
-response time.
+records runtime through Core as well as placement time. These measurements
+from before the final authorization change include plan preparation and the
+approved run and exclude user response time.
 
 Qualified replays covered both rectangle variants, the eccentric-hole
 plate, both C sections, ellipse and spline contours, the framed and
@@ -350,3 +351,31 @@ Core properties and hole counts matched the consolidated results. D1 retained 11
 each format with partial placement coverage and remained a reader and
 preview check. Independent full-section mechanics are unavailable for the
 historical front profiles, C-Profil-Inventor and 1108061.
+
+### Final authorization replay based on 36014ec
+
+Run the same automatic reference commands. The 8080 mode now calls the
+automatic product path once per tolerance with no approval object. Starting
+preparation authorizes the existing qualified XY projection. Its measured
+displacement and all downstream validations remain in the result. The
+desktop preview uses valid visible units and scale, shows indicative XY
+dimensions from the selected preview bounds before preparation and still
+requires revision-bound consent for actual connection repairs.
+
+All 33 previously qualified paths reproduced the same Core properties, hole
+counts and complete error summaries, including D2 with millimetres and 2:1.
+The sum of the measured import times for those paths was 1.56 s on the
+baseline and 1.57 s on the updated local run. These are elapsed-time
+observations rather than a performance acceptance criterion.
+
+| 8080 contour tolerance (mm) | Authorization requests | Result | Prior → updated time through Core |
+| ---: | --- | --- | ---: |
+| 0.01 | None | Verified, one outer contour and nine holes | 2.19 → 2.04 s |
+| 0.001 | None | Verified, one outer contour and nine holes | 4.01 → 4.04 s |
+
+Both 8080 runs matched the prior segment counts, Core properties and
+complete error summaries. Compared with the independent DXF integrals, the
+area deviations remain +0.002602% and +0.000212% respectively. The time
+comparison excludes initial read and placement. D1 remains a reader and
+preview check. The independent full-section reference gaps listed above
+remain open.

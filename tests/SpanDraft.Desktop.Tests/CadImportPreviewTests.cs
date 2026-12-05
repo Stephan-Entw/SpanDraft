@@ -17,7 +17,7 @@ namespace SpanDraft.Tests;
 public sealed class CadImportPreviewTests
 {
     [Fact]
-    public void AutomaticImportRequestsPlaneConsentAndClearsPreviousResults()
+    public void AutomaticImportReconcilesPlaneInOneRunAndClearsPreviousResults()
     {
         using var environment = new DesktopControlEnvironment();
         var window = new CadImportPreviewWindow();
@@ -33,19 +33,14 @@ public sealed class CadImportPreviewTests
         Complete(window.LoadDrawingAsync(drawing));
         var canvas = Assert.Single(window.GetLogicalDescendants().OfType<CadPreviewCanvas>());
         canvas.Selected.UnionWith(drawing.Document.Entities.Select(entity => new ImportEntityId(entity.Id)));
-        Complete(window.PrepareAsync());
-        Assert.Contains("bestätigen", ResultText(window));
-
-        ConfirmScale(window);
         var run = window.PrepareAsync();
         Assert.True(Assert.Single(window.GetLogicalDescendants().OfType<ProgressBar>()).IsVisible);
         Assert.True(window.PrepareAsync().IsCompletedSuccessfully);
         Complete(run);
-        Assert.Contains("Nutzerentscheidung erforderlich", ResultText(window));
-        Assert.Contains("XY-Ebenen vereinigen?", ResultText(window));
-        var confirm = ButtonWith(window, "Geometrische Änderungen bestätigen");
-        confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        WaitUntil(() => ButtonWith(window, "Querschnitt automatisch aufbereiten").IsEnabled);
+        Assert.DoesNotContain("Nutzerentscheidung erforderlich", ResultText(window));
+        Assert.False(ButtonWith(window, "Geometrische Änderungen bestätigen").IsEnabled);
+        Assert.Contains("XY-Ebenen vereinigt", ResultText(window));
+        Assert.Contains("Zeichnungseinheit unbekannt", ResultText(window));
         Assert.Contains("Import vollständig verifiziert", ResultText(window));
         Assert.Contains("Löcher: 1", ResultText(window));
         Assert.Matches(@"[1-9]\d* approximierte Segmente", ResultText(window));
@@ -77,7 +72,6 @@ public sealed class CadImportPreviewTests
         Complete(window.LoadDrawingAsync(drawing));
         Assert.Single(window.GetLogicalDescendants().OfType<CadPreviewCanvas>()).Selected.UnionWith(
             drawing.Document.Entities.Select(entity => new ImportEntityId(entity.Id)));
-        ConfirmScale(window);
         var stopped = window.PrepareAsync();
         ButtonWith(window, "Abbrechen").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Complete(stopped);
@@ -93,15 +87,30 @@ public sealed class CadImportPreviewTests
         var scale = Assert.Single(window.GetLogicalDescendants().OfType<TextBox>(), box => box.Text == "1:1");
         scale.Text = "1:2";
         Assert.DoesNotContain("Iyz =", ResultText(window));
+        Assert.Contains("Außenabmessungen aus Vorschau (ca.): 8 × 8 mm", ResultText(window));
+        var units = Assert.Single(window.GetLogicalDescendants().OfType<ComboBox>(),
+            combo => combo.Items.OfType<string>().Contains("inch"));
+        units.SelectedIndex = 1;
+        Assert.Contains("Außenabmessungen aus Vorschau (ca.): 80 × 80 mm", ResultText(window));
+        units.SelectedIndex = 0;
+        scale.Text = "1:0";
+        Assert.DoesNotContain("Außenabmessungen aus Vorschau", ResultText(window));
         Complete(window.PrepareAsync());
-        Assert.Contains("bestätigen", ResultText(window));
+        Assert.Contains("gültiges positives Verhältnis", ResultText(window));
+        Assert.DoesNotContain("Import vollständig verifiziert", ResultText(window));
 
-        ConfirmScale(window);
+        scale.Text = "1:2";
         var stale = window.PrepareAsync();
         scale.Text = "2:1";
         Complete(stale);
         Assert.DoesNotContain("Import vollständig verifiziert", ResultText(window));
         Assert.DoesNotContain("Reparaturen vorgeschlagen", ResultText(window));
+        Assert.Contains("Außenabmessungen aus Vorschau (ca.): 2 × 2 mm", ResultText(window));
+        Complete(window.PrepareAsync());
+        Assert.Contains("1 Reparaturen vorgeschlagen", ResultText(window));
+        Assert.DoesNotContain("Iyz =", ResultText(window));
+        Assert.Single(window.GetLogicalDescendants().OfType<CadPreviewCanvas>()).ResetSelection();
+        Assert.DoesNotContain("Außenabmessungen aus Vorschau", ResultText(window));
         window.Close();
 
         static string Line(string handle, string x1, string y1, string x2, string y2) =>
@@ -110,10 +119,6 @@ public sealed class CadImportPreviewTests
 
     private static Button ButtonWith(CadImportPreviewWindow window, string label) =>
         Assert.Single(window.GetLogicalDescendants().OfType<Button>(), b => Equals(b.Content, label));
-
-    private static void ConfirmScale(CadImportPreviewWindow window) =>
-        Assert.Single(window.GetLogicalDescendants().OfType<CheckBox>(),
-            b => Equals(b.Content, "Einheit und Maßstab bestätigen")).IsChecked = true;
 
     private static string ResultText(CadImportPreviewWindow window) =>
         string.Join("\n", window.GetLogicalDescendants().OfType<TextBlock>().Where(b => b.IsVisible).Select(b => b.Text));

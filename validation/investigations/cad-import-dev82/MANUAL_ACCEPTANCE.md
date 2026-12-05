@@ -9,17 +9,20 @@ required view. For more than one candidate material region, use
 **Außenkontur über Kante wählen**.
 
 1. Choose **Zeichnungseinheit** and enter the drawing-to-actual ratio in
-   **Maßstab Zeichnung : tatsächlich**. Confirm both. Use mm and `1:1` for
-   the references unless specified below. A ratio of `2:1` halves the
-   physical size of the stored coordinates. Block scales are already applied.
+   **Maßstab Zeichnung : tatsächlich**. Review the unit hint and indicative
+   dimensions. Use mm and `1:1` for the references unless specified below.
+   A ratio of `2:1` halves the physical size of the stored coordinates.
+   Block scales are already applied.
 2. Keep the defaults of 0.01 mm for contour tolerance and 0.0001 mm each for
    connection and plane tolerance unless the reference calls for another
-   value. Press **Querschnitt automatisch aufbereiten**.
-3. Review any proposed geometric changes, retain the desired repairs and
-   select **Geometrische Änderungen bestätigen**. A proved common plane and
-   valid joins require no additional consent. Selective circular
-   approximation follows from the analytic conversion and does not have a
-   switch. For an eligible XY shift, review its displayed maximum displacement.
+   value. Press **Querschnitt automatisch aufbereiten**. This uses the
+   visible scale and authorizes eligible XY reconciliation within the local
+   and total budgets. The result reports the measured shift. Selective
+   circular approximation follows from the analytic conversion.
+3. If connection repairs are proposed, retain the desired repairs and select
+   **Geometrische Änderungen bestätigen**. The resulting section remains
+   a preview. Project adoption and acceptance of its displayed scale are
+   part of DEV-83.
 4. Check the physical extents, material topology, error certificate and Core
    properties. **Technische Diagnosen** contains the original and current
    findings. **Abbrechen** discards the active result. Changing an input
@@ -43,7 +46,7 @@ geometry if the drawing contains multiple views.
 | Profil with and without frame, DXF and DWG | Select the front material outlines including the holes. Leave the frame, other views, dimension pictures and the six crossing centre-mark lines unselected. The framed front is insert path `89/7E` with centre marks `F6–FB`. The unframed front is `79/76` with marks `7A–7F`. Confirm the automatically proposed repairs at 0.0001 mm. | 13 holes, 1,270.350577 mm². |
 | Zwei Viereckprofile, with and without frame | Select one outline at a time. With frame and in `Zwei Viereckprofile Zwei Viereckprofile.dxf`, use `EC–EF` or `F0–F3`. Unframed use `72–75` or `76–79`. Exclude frame and exploded graphics. | 3,000 mm² or 3,186.819264 mm². |
 | 1108061.dxf | Select the material contours, confirm the automatically proposed repairs at 0.0001 mm. | Five holes, 2,686.587655 mm². |
-| 8080.dxf | Select all ten closed polylines, `6F, 3F7, 439, 445, 451, 493, 49F, 4E1, 4ED, 52F`. Use plane tolerance **0.0001 mm** and approve the proposed XY shift. Repeat with contour tolerance **0.001 mm**. | One outer contour and nine holes. 2,678 analytic lines, 16 analytic arcs, 5,952 chords. At 0.01 mm, total bound 0.002409572 mm and Core area 1,549.119496 mm². At 0.001 mm, 16,000 chords and total bound 0.000240957 mm. |
+| 8080.dxf | Select all ten closed polylines, `6F, 3F7, 439, 445, 451, 493, 49F, 4E1, 4ED, 52F`. Use plane tolerance **0.0001 mm** and start automatic preparation. Repeat with contour tolerance **0.001 mm**. | One outer contour and nine holes. 2,678 analytic lines, 16 analytic arcs, 5,952 chords. At 0.01 mm, total bound 0.002409572 mm and Core area 1,549.119496 mm². At 0.001 mm, 16,000 chords and total bound 0.000240957 mm. |
 
 The independent DXF mechanics checks cover A, B, C1, C2, D2, the historical
 rectangle variants and 8080. DXF/DWG counterpart comparisons use the

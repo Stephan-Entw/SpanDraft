@@ -17,9 +17,10 @@ if (args is ["--reader-evidence", _, _])
 if (args.Length is 3 or 4 && args[0] is "--selective-arc-approximation" or "--automatic-8080")
 {
     string sourcePath = args[1], outputPath = args[2];
+    bool automatic8080 = args[0] == "--automatic-8080";
     double[] tolerances = args.Length == 4
         ? [double.Parse(args[3], NumberStyles.Float, CultureInfo.InvariantCulture)] :
-        args[0] == "--automatic-8080" ? [1e-5, 1e-6] : [1e-5, 1e-6, 1e-7];
+        automatic8080 ? [1e-5, 1e-6] : [1e-5, 1e-6, 1e-7];
     using var input = File.OpenRead(sourcePath);
     var document = CadReaders.CreateDefault().Read(input, CadFormat.Dxf).Document
         ?? throw new InvalidOperationException("The drawing could not be read.");
@@ -37,16 +38,18 @@ if (args.Length is 3 or 4 && args[0] is "--selective-arc-approximation" or "--au
             Revision = session.Revision,
             Scale = new(space.Id, 0.001),
             SelectedElements = contours.Select(e => new ImportEntityId(e.Id)).ToImmutableHashSet(),
-            ExperimentalXyPlaneReconciliation = true,
-            ExperimentalPlaneToleranceMeters = 1e-7,
-            ExperimentalSelectiveArcApproximation = true,
         };
         watch.Restart();
-        var product = args[0] == "--automatic-8080"
-            ? RunAutomatic(session, choices, approve: true) : CadSectionMeasurement.Import(session, choices);
+        var product = automatic8080 ? RunAutomatic(session, choices, approve: false) :
+            CadSectionMeasurement.Import(session, choices = choices with
+            {
+                ExperimentalXyPlaneReconciliation = true,
+                ExperimentalPlaneToleranceMeters = 1e-7,
+                ExperimentalSelectiveArcApproximation = true,
+            });
         var importMilliseconds = watch.Elapsed.TotalMilliseconds;
         SectionImportRun.PreliminaryApproximation? preliminary = null;
-        if (product.Geometry.Snapshot is null && args[0] != "--automatic-8080")
+        if (product.Geometry.Snapshot is null && !automatic8080)
             SectionImportRun.Run(session, choices, PlacementLimits.Default.Budget, default,
                 observeApproximation: value => preliminary = value);
         var snapshot = product.Geometry.Snapshot;
@@ -235,10 +238,8 @@ static CadMeasuredSection RunAutomatic(CadImportSession session, CadImportDecisi
     var result = CadSectionMeasurement.ImportAutomatic(session, decisions, drawingScale, tolerances);
     if (approve && result.Geometry.Candidate?.Preparation is { } plan)
     {
-        var included = plan.Connections is { } connections
-            ? Enumerable.Range(0, connections.Items.Length).ToImmutableHashSet() : [];
-        result = CadSectionMeasurement.ImportAutomatic(session, decisions, drawingScale, tolerances,
-            new(plan, plan.Plane is not null, included));
+        var included = Enumerable.Range(0, plan.Connections.Items.Length).ToImmutableHashSet();
+        result = CadSectionMeasurement.ImportAutomatic(session, decisions, drawingScale, tolerances, new(plan, included));
     }
     return result;
 }
