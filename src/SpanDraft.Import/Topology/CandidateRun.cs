@@ -3,7 +3,7 @@ using SpanDraft.Import.Placement;
 
 namespace SpanDraft.Import.Topology;
 
-internal sealed partial class CandidateRun(CadImportSession session, CadImportDecisions decisions,
+internal sealed partial class CandidateRun(CadImportSession session, CadImportDecisions initialDecisions,
     CadSourceTopologyResult source, long remaining, CancellationToken token)
 {
     private sealed class BudgetExhausted : Exception;
@@ -24,6 +24,10 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
     private CadCandidatePlane? cropPlane;
     private CadCandidatePlane? contourPlane;
     private double? confirmedScale;
+    private PlaneCoordinate? physicalExtent;
+    private CadImportDecisions decisions = initialDecisions;
+    private CadExperimentalPlaneEvidence? experimentalPlane;
+    private string? experimentalPlaneRefusal;
 
     private sealed record CurveView(CadSourceCurve Source, PlacedCurve? Analytic, SplineDefinition? Spline,
         BoundedVector? Start, BoundedVector? End)
@@ -96,10 +100,59 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
         }
 
         Normalize(space);
-        Repair();
-        Connect(space);
+        var planInputs = decisions;
+        var automatic = decisions.AutomaticPreparation;
+        if (automatic is null)
+        {
+            Repair();
+            Connect(space);
+        }
+        int beforeChains = findings.Count;
         var (nodes, chains) = BuildChains();
-        var frame = ProveContourPlane();
+        automatic?.Progress?.Report(CadImportPhase.Plane);
+        var frame = ProveContourPlane(chains);
+        CadPreparationPlan? preparation = null;
+        if (automatic is not null && frame is not null && source.Status != CadSourceTopologyStatus.Blocked &&
+            source.Findings.All(f => f.Issue is CadSourceIssue.OpenChain or CadSourceIssue.BranchedTopology))
+        {
+            if (experimentalPlane is { } plane && automatic.Approval?.AllowPlaneShift != true)
+                preparation = new(session, planInputs, automatic.Tolerances, plane, null);
+            else if (experimentalPlane is null &&
+                decisions.Scale is { } scale && scale.Space == space && Positive(scale.MetersPerDrawingUnit))
+            {
+                bool explicitRepair = !decisions.Merges.IsDefaultOrEmpty || !decisions.GapCloses.IsDefaultOrEmpty ||
+                    !decisions.QuarterArcRepairs.IsDefaultOrEmpty;
+                if (explicitRepair || chains.Any(chain => chain.Kind == CadSourceComponentKind.OpenChain) &&
+                    chains.All(chain => chain.Kind != CadSourceComponentKind.Branched))
+                {
+                    automatic.Progress?.Report(CadImportPhase.Connections);
+                    int beforeRepair = findings.Count;
+                    if (explicitRepair)
+                        Repair();
+                    else
+                    {
+                        var approval = automatic.Approval;
+                        decisions = decisions with
+                        {
+                            ConnectionToleranceMeters = Math.Min(automatic.Tolerances.ConnectionMeters,
+                                session.Parameters!.ContourToleranceMeters),
+                            Connections = approval?.Plan.Connections is { } proposed
+                                ? new(proposed, approval.Connections, true) : null,
+                        };
+                        Connect(space);
+                        if (approval is null && connectionProposals is { Items.IsEmpty: false } proposals)
+                            preparation = new(session, planInputs, automatic.Tolerances, null, proposals);
+                    }
+                    if (findings.Count == beforeRepair &&
+                        (merges.Count != 0 || gaps.Count != 0 || quarterArcRepairs.Count != 0 || appliedConnections.Count != 0))
+                    {
+                        findings.RemoveRange(beforeChains, beforeRepair - beforeChains);
+                        (nodes, chains) = BuildChains();
+                        frame = ProveContourPlane(chains);
+                    }
+                }
+            }
+        }
         DeriveScale(space, frame);
         if (selected.Count == 0)
             Report(new(CadCandidateIssue.NoSelectedGeometry));
@@ -109,7 +162,7 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
         bool unresolved = source.Findings.Any(f => f.Issue is not (CadSourceIssue.OpenChain or CadSourceIssue.BranchedTopology))
             || findings.Any(f => f.Issue is not (CadCandidateIssue.ConflictingScaleEvidence or
                 CadCandidateIssue.NormalizationAmbiguous));
-        var status = blocked ? CadSourceTopologyStatus.Blocked : unresolved
+        var status = blocked ? CadSourceTopologyStatus.Blocked : unresolved || preparation is not null
             ? CadSourceTopologyStatus.DecisionRequired : CadSourceTopologyStatus.Analyzed;
         Check();
         return new()
@@ -119,7 +172,8 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
             QuarterArcRepairs = [.. quarterArcRepairs],
             ConnectionProposals = connectionProposals, AppliedConnections = [.. appliedConnections],
             ApproximateMerges = [.. approximateMerges],
-            ProvedFrame = frame, Charged = source.Charged + charged,
+            ExperimentalPlane = experimentalPlane, ExperimentalPlaneRefusal = experimentalPlaneRefusal,
+            ProvedFrame = frame, Charged = source.Charged + charged, Preparation = preparation, PhysicalExtentMeters = physicalExtent,
             GapEdges = [.. gaps], ScaleCandidates = [.. scaleCandidates],
             ConfirmedMetersPerDrawingUnit = confirmedScale, Findings = [.. findings],
         };
@@ -176,7 +230,7 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
 
     }
 
-    private Planarity.ProvedFrame? ProveContourPlane()
+    private Planarity.ProvedFrame? ProveContourPlane(System.Collections.Immutable.ImmutableArray<CadCandidateChain> chains)
     {
         // A placed conic supplies a center and two independent vectors. For an exact XY support,
         // derive the frame directly and avoid rounding world-space center-plus-vector witnesses.
@@ -236,6 +290,9 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
             frame = new Planarity.ProvedFrame(Exact(proved.Origin.Point),
                 new ObjectBasis(new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)));
         }
+        if (status == CadPlaneStatus.NotCoplanar &&
+            (decisions.ExperimentalXyPlaneReconciliation || decisions.AutomaticPreparation is not null))
+            frame = ReconcileXy(chains);
         contourPlane = new(status, frame?.Frame, evidence);
         if (frame is null)
             Report(new(CadCandidateIssue.PlaneRefused, evidence?.Curve));

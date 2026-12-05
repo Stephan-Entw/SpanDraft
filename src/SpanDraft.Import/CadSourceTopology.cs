@@ -16,6 +16,13 @@ public sealed class CadImportSession
     public CadImportParameters? Parameters { get; }
     public CadPlacementResult Placement { get; }
 
+    public CadImportSession WithParameters(CadImportParameters parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        return Parameters?.ContourToleranceMeters == parameters.ContourToleranceMeters
+            ? this : new(Document, Placement, parameters);
+    }
+
     public static CadImportSession Create(RawCadDocument document, CancellationToken cancellationToken = default) =>
         Create(document, PlacementLimits.Default, cancellationToken);
 

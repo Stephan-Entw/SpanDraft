@@ -18,6 +18,8 @@ public sealed class CadImportParameters
 
 public sealed partial record CadImportDecisions
 {
+    internal CadAutomaticPreparation? AutomaticPreparation { get; init; }
+    public bool ExperimentalSelectiveArcApproximation { get; init; }
     public ImportEntityId? OuterBoundarySource { get; init; }
 }
 
@@ -36,6 +38,7 @@ public sealed record CadSectionImportSummary(double ContourToleranceMeters, doub
 {
     public double RepairBoundMeters { get; init; }
     public int QuarterArcRepairCount { get; init; }
+    public int PolygonalContourCount { get; init; }
     public double TopologyRefinementBoundMeters { get; init; }
 }
 
@@ -48,7 +51,7 @@ public enum CadSectionImportIssue
     MissingParameters, CandidateUnresolved, CandidateBlocked, ToleranceUnrepresentable, InsufficientPrecision,
     CurveDerivationRefused, ArcSweepChanged, InvalidBoundary, BoundaryRelationshipUnproved, MaterialSelectionRequired,
     StaleMaterialSelection, InvalidMaterialSelection, ResourceLimit, Cancelled, RepairLimitRequired, RepairLimitExceeded,
-    StaleDecisionRevision,
+    StaleDecisionRevision, PreparationApprovalRequired, StalePreparationApproval, DrawingSpaceSelectionRequired, InvalidDrawingScale,
 }
 
 public sealed record CadSectionImportFinding(CadSectionImportIssue Issue, ImportEntityId? Subject = null);
@@ -69,6 +72,61 @@ public sealed class CadSectionImportResult
 
 public static class CadSectionImport
 {
+    public static CadSectionImportResult DeriveAutomatic(CadImportSession session, CadImportDecisions decisions,
+        CadDrawingScale scale, CadPreparationTolerances tolerances, CadPreparationApproval? approval = null,
+        IProgress<CadImportPhase>? progress = null, CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return DeriveCancelled();
+        if (!scale.TryMetersPerDrawingUnit(out double factor))
+            return new() { Status = CadSectionImportStatus.DecisionRequired, Findings = [new(CadSectionImportIssue.InvalidDrawingScale)] };
+
+        RawBlockId? space = decisions.DrawingSpace;
+        if (decisions.SelectedElements is { } selection)
+        {
+            foreach (var entity in session.Placement.Entities)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    return DeriveCancelled();
+                if (!selection.Contains(entity.Id))
+                    continue;
+                if (space is { } previous && previous != entity.Space)
+                    return SpaceRequired();
+                space = entity.Space;
+            }
+        }
+        if (space is null)
+            return SpaceRequired();
+        return DeriveAutomatic(session, decisions with { DrawingSpace = space, Scale = new(space.Value, factor) },
+            tolerances, approval, progress, cancellationToken);
+
+        static CadSectionImportResult SpaceRequired() => new()
+        {
+            Status = CadSectionImportStatus.DecisionRequired, Findings = [new(CadSectionImportIssue.DrawingSpaceSelectionRequired)],
+        };
+    }
+
+    public static CadSectionImportResult DeriveAutomatic(CadImportSession session, CadImportDecisions decisions,
+        CadPreparationTolerances tolerances, CadPreparationApproval? approval = null,
+        IProgress<CadImportPhase>? progress = null, CancellationToken cancellationToken = default)
+    {
+        if (approval is not null && !approval.Plan.Matches(session, decisions, tolerances))
+            return new() { Status = CadSectionImportStatus.DecisionRequired, Findings = [new(CadSectionImportIssue.StalePreparationApproval)] };
+
+        var automatic = decisions with
+        {
+            ExperimentalSelectiveArcApproximation = true,
+            ExperimentalXyPlaneReconciliation = false,
+            ExperimentalPlaneToleranceMeters = tolerances.PlaneMeters,
+            ConnectionToleranceMeters = null,
+            Connections = null,
+            AutomaticPreparation = new(tolerances, approval, progress),
+        };
+        return SectionImportRun.Run(session, automatic, PlacementLimits.Default.Budget, cancellationToken);
+    }
+
+    public static CadSectionImportResult DeriveCancelled() => new() { Status = CadSectionImportStatus.Cancelled, Findings = [new(CadSectionImportIssue.Cancelled)] };
+
     public static CadSectionImportResult Derive(CadImportSession session, CadImportDecisions decisions,
         CancellationToken cancellationToken = default) =>
         SectionImportRun.Run(session, decisions, PlacementLimits.Default.Budget, cancellationToken);

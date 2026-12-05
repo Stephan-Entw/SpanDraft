@@ -16,12 +16,37 @@ public static class CadSectionMeasurement
     public static CadMeasuredSection Import(CadImportSession session, CadImportDecisions decisions,
         CancellationToken cancellationToken = default)
     {
-        var geometry = CadSectionImport.Derive(session, decisions, cancellationToken);
+        return Measure(CadSectionImport.Derive(session, decisions, cancellationToken), null, cancellationToken);
+    }
+
+    public static CadMeasuredSection ImportAutomatic(CadImportSession session, CadImportDecisions decisions,
+        CadDrawingScale scale, CadPreparationTolerances tolerances, CadPreparationApproval? approval = null,
+        IProgress<CadImportPhase>? progress = null, CancellationToken cancellationToken = default) =>
+        Measure(CadSectionImport.DeriveAutomatic(session, decisions, scale, tolerances, approval, progress, cancellationToken),
+            progress, cancellationToken);
+
+    public static CadMeasuredSection ImportAutomatic(CadImportSession session, CadImportDecisions decisions,
+        CadPreparationTolerances tolerances, CadPreparationApproval? approval = null,
+        IProgress<CadImportPhase>? progress = null, CancellationToken cancellationToken = default) =>
+        Measure(CadSectionImport.DeriveAutomatic(session, decisions, tolerances, approval, progress, cancellationToken),
+            progress, cancellationToken);
+
+    private static CadMeasuredSection Measure(CadSectionImportResult geometry, IProgress<CadImportPhase>? progress,
+        CancellationToken cancellationToken)
+    {
         if (geometry.Snapshot is not { } snapshot)
             return new(geometry, null, null);
         try
         {
-            return new(geometry, ValidateAndMeasure(snapshot), null);
+            progress?.Report(CadImportPhase.Core);
+            cancellationToken.ThrowIfCancellationRequested();
+            var section = ValidateAndMeasure(snapshot);
+            cancellationToken.ThrowIfCancellationRequested();
+            return new(geometry, section, null);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new(CadSectionImport.DeriveCancelled(), null, null);
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
         {

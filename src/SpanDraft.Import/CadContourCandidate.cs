@@ -59,6 +59,8 @@ public sealed partial record CadImportDecisions
     private readonly ImmutableDictionary<ImportEntityId, CadClassificationDecision> cropBoundary =
         ImmutableDictionary<ImportEntityId, CadClassificationDecision>.Empty;
 
+    public bool ExperimentalXyPlaneReconciliation { get; init; }
+    public double ExperimentalPlaneToleranceMeters { get; init; }
     public CadCropRectangle? Crop { get; init; }
     public ImmutableDictionary<ImportEntityId, CadClassificationDecision> CropBoundary
     {
@@ -90,6 +92,8 @@ public enum CadCandidateIssue
 public sealed record CadCandidateFinding(CadCandidateIssue Issue, ImportEntityId? Subject = null,
     ImportEndpointId? First = null, ImportEndpointId? Second = null);
 public sealed record CadCandidateElement(ImportEntityId Id, CadCandidateSelection Selection, CadCropRelation Crop);
+public sealed record CadExperimentalPlaneEvidence(int ContourCount, int PlaneCount, double MinimumHeight, double MaximumHeight,
+    double TargetHeight, double ProjectionBoundMeters, double ToleranceMeters);
 public sealed record CadCandidatePlane(CadPlaneStatus Status, CadPlaneFrame? Frame, CadPlaneEvidence? Evidence);
 public enum CadNormalizationReason { CommonOwnerPoint }
 public sealed record CadEndpointNormalization(ImportEndpointId First, ImportEndpointId Second,
@@ -126,6 +130,8 @@ public sealed class CadContourCandidateResult
     public CadSourceTopologyResult? Source { get; internal init; }
     public CadCandidatePlane? CropPlane { get; internal init; }
     public CadCandidatePlane? Plane { get; internal init; }
+    public CadExperimentalPlaneEvidence? ExperimentalPlane { get; internal init; }
+    public string? ExperimentalPlaneRefusal { get; internal init; }
     public ImmutableArray<CadCandidateElement> Elements { get; internal init; } = [];
     public ImmutableArray<CadSourceNode> Nodes { get; internal init; } = [];
     public ImmutableArray<CadCandidateChain> Chains { get; internal init; } = [];
@@ -134,6 +140,8 @@ public sealed class CadContourCandidateResult
     public ImmutableArray<CadAppliedQuarterArcRepair> QuarterArcRepairs { get; internal init; } = [];
     public ImmutableArray<CadGapEdge> GapEdges { get; internal init; } = [];
     public ImmutableArray<CadScaleCandidate> ScaleCandidates { get; internal init; } = [];
+    public CadPreparationPlan? Preparation { get; internal init; }
+    public PlaneCoordinate? PhysicalExtentMeters { get; internal init; }
     public double? ConfirmedMetersPerDrawingUnit { get; internal init; }
     public ImmutableArray<CadCandidateFinding> Findings { get; internal init; } = [];
 

@@ -7,17 +7,80 @@ using System.Text.Json.Serialization;
 using SpanDraft.Engineering;
 using SpanDraft.Import;
 using SpanDraft.Import.Placement;
+using SpanDraft.Import.Topology;
 
 if (args is ["--reader-evidence", _, _])
 {
     ReaderEvidence.Run(args[1], args[2]);
     return;
 }
+if (args.Length is 3 or 4 && args[0] is "--selective-arc-approximation" or "--automatic-8080")
+{
+    string sourcePath = args[1], outputPath = args[2];
+    double[] tolerances = args.Length == 4
+        ? [double.Parse(args[3], NumberStyles.Float, CultureInfo.InvariantCulture)] :
+        args[0] == "--automatic-8080" ? [1e-5, 1e-6] : [1e-5, 1e-6, 1e-7];
+    using var input = File.OpenRead(sourcePath);
+    var document = CadReaders.CreateDefault().Read(input, CadFormat.Dxf).Document
+        ?? throw new InvalidOperationException("The drawing could not be read.");
+    var space = document.Blocks.Single(b => b.Kind == RawBlockKind.ModelSpace);
+    var contours = document.Entities.Where(e => space.Entities.Contains(e.Id) &&
+        e.Geometry is RawPolyline p && (p.Flags & 1) != 0).ToArray();
+    var results = new List<object>();
+    foreach (double toleranceMeters in tolerances)
+    {
+        var watch = Stopwatch.StartNew();
+        var session = CadImportSession.Create(document, new CadImportParameters(toleranceMeters));
+        double placementMilliseconds = watch.Elapsed.TotalMilliseconds;
+        var choices = new CadImportDecisions(space.Id)
+        {
+            Revision = session.Revision,
+            Scale = new(space.Id, 0.001),
+            SelectedElements = contours.Select(e => new ImportEntityId(e.Id)).ToImmutableHashSet(),
+            ExperimentalXyPlaneReconciliation = true,
+            ExperimentalPlaneToleranceMeters = 1e-7,
+            ExperimentalSelectiveArcApproximation = true,
+        };
+        watch.Restart();
+        var product = args[0] == "--automatic-8080"
+            ? RunAutomatic(session, choices, approve: true) : CadSectionMeasurement.Import(session, choices);
+        var importMilliseconds = watch.Elapsed.TotalMilliseconds;
+        SectionImportRun.PreliminaryApproximation? preliminary = null;
+        if (product.Geometry.Snapshot is null && args[0] != "--automatic-8080")
+            SectionImportRun.Run(session, choices, PlacementLimits.Default.Budget, default,
+                observeApproximation: value => preliminary = value);
+        var snapshot = product.Geometry.Snapshot;
+        var segments = snapshot is null ? [] : snapshot.Outer.Segments.Concat(
+            snapshot.Holes.SelectMany(hole => hole.Segments)).ToArray();
+        results.Add(new
+        {
+            ToleranceMeters = toleranceMeters, product.Status, product.CoreRefusal,
+            product.Geometry.Findings, product.Geometry.CurveDiagnostics, product.Geometry.Regions,
+            Plane = product.Geometry.Candidate?.ExperimentalPlane, Summary = snapshot?.Summary,
+            HoleCount = snapshot?.Holes.Length, AnalyticArcs = snapshot is null ? (int?)null : segments.Count(s => s.Arc.HasValue),
+            SegmentCount = snapshot is null ? (int?)null : segments.Length,
+            FrameOrigin = product.Geometry.Candidate?.ProvedFrame?.Origin.Point,
+            product.Geometry.EstimatedChargedBytes,
+            Preliminary = preliminary, Properties = product.Section?.GeometryProperties, Axes = product.Section?.Axes,
+            PlacementMilliseconds = placementMilliseconds, ImportMilliseconds = importMilliseconds,
+        });
+    }
+    var options = new JsonSerializerOptions { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
+    File.WriteAllText(outputPath, JsonSerializer.Serialize(new
+    {
+        Sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(sourcePath))),
+        Selected = contours.Select(e => new { e.Id, Handle = e.Origin.Handle.Value.ToString("X") }),
+        Results = results,
+    }, options));
+    return;
+}
+
 bool isolate = args.Length == 3 && args[2] == "--isolate";
+bool automatic = args.Length == 3 && args[2] == "--automatic";
 double tolerance = 0.00001;
 if (args.Length == 4 && args[2] == "--tolerance-meters")
     tolerance = double.Parse(args[3], NumberStyles.Float, CultureInfo.InvariantCulture);
-else if (args.Length != 2 && !isolate)
+else if (args.Length != 2 && !isolate && !automatic)
     throw new ArgumentException("Expected input directory, scratch output directory and optional --tolerance-meters VALUE or --isolate.");
 
 var json = new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } };
@@ -39,10 +102,17 @@ foreach (var path in Directory.EnumerateFiles(args[0]).Order(StringComparer.Ordi
     var sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
     var read = reader.Read(File.OpenRead(path), format.Value);
     var attempts = new List<object>();
+    object? preview = null;
     var doc = read.Document;
     if (doc is not null)
     {
         var session = CadImportSession.Create(doc, new CadImportParameters(tolerance));
+        if (name.StartsWith("D1 ", StringComparison.Ordinal))
+        {
+            var curves = CadCurveDerivation.Derive(session.Placement, .01);
+            preview = new { Placement = session.Placement.Status, Curves = curves.Status,
+                Exact = curves.ExactCurves.Length, Approximated = curves.Approximations.Length, curves.Diagnostics };
+        }
         if (!isolate || !ArchitectureControls.Run(name, doc, RunOn))
             Baseline();
 
@@ -72,7 +142,7 @@ foreach (var path in Directory.EnumerateFiles(args[0]).Order(StringComparer.Ordi
         CadSectionImportResult RunOn(CadImportSession active, string label, CadImportDecisions decisions)
         {
             decisions = decisions with { Revision = active.Revision };
-            if (label.EndsWith(": tolerance connections", StringComparison.Ordinal))
+            if (!automatic && label.EndsWith(": tolerance connections", StringComparison.Ordinal))
             {
                 const double connectionToleranceMeters = 1e-7;
                 decisions = decisions with { ConnectionToleranceMeters = connectionToleranceMeters };
@@ -90,11 +160,13 @@ foreach (var path in Directory.EnumerateFiles(args[0]).Order(StringComparer.Ordi
                     return RunOn(active, label + " (approximation enabled)", decisions with
                     {
                         Connections = confirmation with { AllowApproximation = true },
+                        ExperimentalSelectiveArcApproximation = true,
                     });
                 }
             }
             long start = Stopwatch.GetTimestamp();
-            var measured = CadSectionMeasurement.Import(active, decisions);
+            var measured = automatic ? RunAutomatic(active, decisions, label.EndsWith(": tolerance connections", StringComparison.Ordinal)) :
+                CadSectionMeasurement.Import(active, decisions);
             var result = measured.Geometry;
             double totalMilliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             var candidate = result.Candidate;
@@ -105,7 +177,8 @@ foreach (var path in Directory.EnumerateFiles(args[0]).Order(StringComparer.Ordi
             bool? repeated = null;
             if (snapshot != null)
             {
-                var again = CadSectionImport.Derive(active, decisions);
+                var again = automatic ? RunAutomatic(active, decisions, label.EndsWith(": tolerance connections", StringComparison.Ordinal)).Geometry :
+                    CadSectionImport.Derive(active, decisions);
                 repeated = JsonSerializer.Serialize(snapshot, json) == JsonSerializer.Serialize(again.Snapshot, json);
             }
 
@@ -144,9 +217,30 @@ foreach (var path in Directory.EnumerateFiles(args[0]).Order(StringComparer.Ordi
                 s.ControlPoints, s.FitPoints, s.StartTangent, s.EndTangent },
             _ => e.Geometry,
         }),
-        Attempts = attempts };
+        Preview = preview, Attempts = attempts };
     File.WriteAllText(Path.Combine(args[1], name + ".json"), JsonSerializer.Serialize(report, json));
     Console.WriteLine($"{name}: {read.Status}, {attempts.Count} attempts");
+}
+
+static CadMeasuredSection RunAutomatic(CadImportSession session, CadImportDecisions decisions, bool approve)
+{
+    var tolerances = new CadPreparationTolerances(1e-7, 1e-7);
+    if (decisions.Scale is not { } scale)
+        return CadSectionMeasurement.ImportAutomatic(session, decisions, tolerances);
+
+    // Qualified replay cases use mm. Convert the recorded SI factor back to their drawing ratio.
+    var drawingScale = new CadDrawingScale(CadDrawingUnit.Millimeter, 1, scale.MetersPerDrawingUnit / .001);
+    if (decisions.SelectedElements is not null)
+        decisions = decisions with { DrawingSpace = null };
+    var result = CadSectionMeasurement.ImportAutomatic(session, decisions, drawingScale, tolerances);
+    if (approve && result.Geometry.Candidate?.Preparation is { } plan)
+    {
+        var included = plan.Connections is { } connections
+            ? Enumerable.Range(0, connections.Items.Length).ToImmutableHashSet() : [];
+        result = CadSectionMeasurement.ImportAutomatic(session, decisions, drawingScale, tolerances,
+            new(plan, plan.Plane is not null, included));
+    }
+    return result;
 }
 
 static void Investigate(string name, CadImportDecisions choices, CadSectionImportResult confirmed, CadSourceTopologyResult source,
