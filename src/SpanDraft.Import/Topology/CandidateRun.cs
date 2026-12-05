@@ -112,44 +112,39 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
         automatic?.Progress?.Report(CadImportPhase.Plane);
         var frame = ProveContourPlane(chains);
         CadPreparationPlan? preparation = null;
-        if (automatic is not null && frame is not null && source.Status != CadSourceTopologyStatus.Blocked &&
-            source.Findings.All(f => f.Issue is CadSourceIssue.OpenChain or CadSourceIssue.BranchedTopology))
+        if (automatic is not null && frame is not null && experimentalPlane is null &&
+            source.Status != CadSourceTopologyStatus.Blocked &&
+            source.Findings.All(f => f.Issue is CadSourceIssue.OpenChain or CadSourceIssue.BranchedTopology) &&
+            decisions.Scale is { } scale && scale.Space == space && Positive(scale.MetersPerDrawingUnit))
         {
-            if (experimentalPlane is { } plane && automatic.Approval?.AllowPlaneShift != true)
-                preparation = new(session, planInputs, automatic.Tolerances, plane, null);
-            else if (experimentalPlane is null &&
-                decisions.Scale is { } scale && scale.Space == space && Positive(scale.MetersPerDrawingUnit))
+            bool explicitRepair = !decisions.Merges.IsDefaultOrEmpty || !decisions.GapCloses.IsDefaultOrEmpty ||
+                !decisions.QuarterArcRepairs.IsDefaultOrEmpty;
+            if (explicitRepair || chains.Any(chain => chain.Kind == CadSourceComponentKind.OpenChain) &&
+                chains.All(chain => chain.Kind != CadSourceComponentKind.Branched))
             {
-                bool explicitRepair = !decisions.Merges.IsDefaultOrEmpty || !decisions.GapCloses.IsDefaultOrEmpty ||
-                    !decisions.QuarterArcRepairs.IsDefaultOrEmpty;
-                if (explicitRepair || chains.Any(chain => chain.Kind == CadSourceComponentKind.OpenChain) &&
-                    chains.All(chain => chain.Kind != CadSourceComponentKind.Branched))
+                automatic.Progress?.Report(CadImportPhase.Connections);
+                int beforeRepair = findings.Count;
+                if (explicitRepair)
+                    Repair();
+                else
                 {
-                    automatic.Progress?.Report(CadImportPhase.Connections);
-                    int beforeRepair = findings.Count;
-                    if (explicitRepair)
-                        Repair();
-                    else
+                    var approval = automatic.Approval;
+                    decisions = decisions with
                     {
-                        var approval = automatic.Approval;
-                        decisions = decisions with
-                        {
-                            ConnectionToleranceMeters = Math.Min(automatic.Tolerances.ConnectionMeters,
-                                session.Parameters!.ContourToleranceMeters),
-                            Connections = approval?.Plan.Connections is { } proposed
-                                ? new(proposed, approval.Connections, true) : null,
-                        };
-                        Connect(space);
-                        if (approval is null && connectionProposals is { Items.IsEmpty: false } proposals)
-                            preparation = new(session, planInputs, automatic.Tolerances, null, proposals);
-                    }
-                    if (findings.Count == beforeRepair &&
-                        (merges.Count != 0 || gaps.Count != 0 || quarterArcRepairs.Count != 0 || appliedConnections.Count != 0))
-                    {
-                        findings.RemoveRange(beforeChains, beforeRepair - beforeChains);
-                        (nodes, chains) = BuildChains();
-                        frame = ProveContourPlane(chains);
-                    }
+                        ConnectionToleranceMeters = Math.Min(automatic.Tolerances.ConnectionMeters,
+                            session.Parameters!.ContourToleranceMeters),
+                        Connections = approval is null ? null : new(approval.Plan.Connections, approval.Connections, true),
+                    };
+                    Connect(space);
+                    if (approval is null && connectionProposals is { Items.IsEmpty: false } proposals)
+                        preparation = new(session, planInputs, automatic.Tolerances, proposals);
+                }
+                if (findings.Count == beforeRepair &&
+                    (merges.Count != 0 || gaps.Count != 0 || quarterArcRepairs.Count != 0 || appliedConnections.Count != 0))
+                {
+                    findings.RemoveRange(beforeChains, beforeRepair - beforeChains);
+                    (nodes, chains) = BuildChains();
+                    frame = ProveContourPlane(chains);
                 }
             }
         }

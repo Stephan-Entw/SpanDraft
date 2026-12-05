@@ -44,20 +44,18 @@ public enum CadImportPhase { Analyze, Plane, Connections, Conversion, Topology, 
 public sealed class CadPreparationPlan
 {
     internal CadPreparationPlan(CadImportSession session, CadImportDecisions decisions, CadPreparationTolerances tolerances,
-        CadExperimentalPlaneEvidence? plane, CadConnectionProposals? connections)
+        CadConnectionProposals connections)
     {
         Revision = session.Revision;
         Decisions = decisions with { AutomaticPreparation = null };
         Tolerances = tolerances;
-        Plane = plane;
         Connections = connections;
     }
 
     private Guid Revision { get; }
     private CadImportDecisions Decisions { get; }
     private CadPreparationTolerances Tolerances { get; }
-    public CadExperimentalPlaneEvidence? Plane { get; }
-    public CadConnectionProposals? Connections { get; }
+    public CadConnectionProposals Connections { get; }
 
     internal bool Matches(CadImportSession session, CadImportDecisions decisions, CadPreparationTolerances tolerances) =>
         Revision == session.Revision && Tolerances == tolerances &&
@@ -74,7 +72,7 @@ public sealed class CadPreparationPlan
         Decisions.QuarterArcRepairs.SequenceEqual(decisions.QuarterArcRepairs) && Decisions.RepairLimitMeters == decisions.RepairLimitMeters;
 }
 
-public sealed record CadPreparationApproval(CadPreparationPlan Plan, bool AllowPlaneShift,
+public sealed record CadPreparationApproval(CadPreparationPlan Plan,
     ImmutableHashSet<int> Connections);
 
 internal sealed record CadAutomaticPreparation(CadPreparationTolerances Tolerances, CadPreparationApproval? Approval,

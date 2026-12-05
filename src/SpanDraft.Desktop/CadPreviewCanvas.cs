@@ -10,6 +10,7 @@ internal sealed class CadPreviewCanvas : Control
 {
     internal sealed record Stroke(ImportEntityId Entity, ImportEntityId Curve, RawBlockId Space, Point[] Points);
     private readonly List<Stroke> strokes = [];
+    private IReadOnlyDictionary<ImportEntityId, (RawBlockId Space, PreviewBounds Bounds)> entityBounds = new Dictionary<ImportEntityId, (RawBlockId Space, PreviewBounds Bounds)>();
     private double zoom = 1;
     private Vector offset;
     private Point? dragStart;
@@ -29,8 +30,41 @@ internal sealed class CadPreviewCanvas : Control
     public event Action<ImportEntityId>? OuterChosen;
 
     public CadPreviewCanvas() { ClipToBounds = true; Focusable = true; }
-    public void Clear() { strokes.Clear(); Selected.Clear(); OpenNodes = []; DerivationDiagnostics = []; InvalidateVisual(); }
-    internal sealed record Geometry(IReadOnlyList<Stroke> Strokes, string[] Diagnostics);
+    public void Clear()
+    {
+        strokes.Clear();
+        entityBounds = new Dictionary<ImportEntityId, (RawBlockId Space, PreviewBounds Bounds)>();
+        Selected.Clear();
+        OpenNodes = [];
+        DerivationDiagnostics = [];
+        InvalidateVisual();
+    }
+
+    internal readonly record struct PreviewBounds(double MinX, double MinY, double MaxX, double MaxY)
+    {
+        internal PreviewBounds Union(PreviewBounds other) => new(
+            Math.Min(MinX, other.MinX), Math.Min(MinY, other.MinY), Math.Max(MaxX, other.MaxX), Math.Max(MaxY, other.MaxY));
+    }
+
+    internal sealed record Geometry(IReadOnlyList<Stroke> Strokes,
+        IReadOnlyDictionary<ImportEntityId, (RawBlockId Space, PreviewBounds Bounds)> EntityBounds, string[] Diagnostics);
+
+    internal PreviewBounds? SelectionBounds
+    {
+        get
+        {
+            PreviewBounds? extent = null;
+            RawBlockId? space = null;
+            foreach (var id in Selected)
+            {
+                if (!entityBounds.TryGetValue(id, out var entry) || (space is { } selectedSpace && selectedSpace != entry.Space))
+                    return null;
+                space = entry.Space;
+                extent = extent?.Union(entry.Bounds) ?? entry.Bounds;
+            }
+            return extent;
+        }
+    }
 
     internal static Geometry PrepareGeometry(CadPlacementResult placement, CadCurveDerivationResult curves, CancellationToken token)
     {
@@ -51,13 +85,29 @@ internal sealed class CadPreviewCanvas : Control
             token.ThrowIfCancellationRequested();
             prepared.Add(new(a.Entity.Id, a.Id, a.Entity.Space, a.Nodes.Select(ToPoint).ToArray()));
         }
-        return new(prepared, curves.Diagnostics.Select(d => $"Kurve {d.Issue}: {d.Description}").ToArray());
+        var bounds = new Dictionary<ImportEntityId, (RawBlockId Space, PreviewBounds Bounds)>();
+        foreach (var stroke in prepared)
+        {
+            token.ThrowIfCancellationRequested();
+            PreviewBounds? extent = null;
+            foreach (var point in stroke.Points)
+            {
+                if (!double.IsFinite(point.X) || !double.IsFinite(point.Y))
+                    continue;
+                var bound = new PreviewBounds(point.X, point.Y, point.X, point.Y);
+                extent = extent?.Union(bound) ?? bound;
+            }
+            if (extent is { } value)
+                bounds[stroke.Entity] = (stroke.Space, bounds.TryGetValue(stroke.Entity, out var existing) ? existing.Bounds.Union(value) : value);
+        }
+        return new(prepared, bounds, curves.Diagnostics.Select(d => $"Kurve {d.Issue}: {d.Description}").ToArray());
     }
 
     internal void SetGeometry(Geometry geometry)
     {
         Clear();
         strokes.AddRange(geometry.Strokes);
+        entityBounds = geometry.EntityBounds;
         DerivationDiagnostics = geometry.Diagnostics;
     }
     private static Point ToPoint(PlacedPoint p) => new(p.X, p.Y);

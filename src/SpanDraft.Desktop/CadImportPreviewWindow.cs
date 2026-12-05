@@ -21,7 +21,6 @@ public sealed class CadImportPreviewWindow : Window
     private readonly ComboBox spaces = new() { MinWidth = 160 };
     private readonly ComboBox unit = new() { ItemsSource = new[] { "mm", "cm", "m", "inch" }, SelectedIndex = 0, Width = 75 };
     private readonly TextBox scale = new() { Text = "1:1", Width = 80 };
-    private readonly CheckBox scaleConfirmed = new() { Content = "Einheit und Maßstab bestätigen" };
     private readonly TextBlock scaleEvidence = Wrapped();
     private readonly TextBlock extent = Wrapped();
     private readonly TextBox contourTolerance = new() { Text = "0,01", Width = 90 };
@@ -46,6 +45,7 @@ public sealed class CadImportPreviewWindow : Window
     private CadImportSession? session;
     private ImportEntityId? outer;
     private CadPreparationPlan? plan;
+    private double[] scaleFactors = [];
     private CancellationTokenSource? active;
     private long revision;
     private bool updating;
@@ -67,7 +67,9 @@ public sealed class CadImportPreviewWindow : Window
         var side = new StackPanel { Margin = new Thickness(8), Spacing = 6 };
         side.Children.Add(Labelled("Zeichnungseinheit", unit));
         side.Children.Add(Labelled("Maßstab Zeichnung : tatsächlich", scale));
-        side.Children.Add(scaleConfirmed);
+        var preparationHint = Wrapped();
+        preparationHint.Text = "Konturen werden bei Bedarf innerhalb der eingestellten Toleranzen aufbereitet. Offene oder mehrdeutige Anschlüsse werden zur Prüfung angezeigt.";
+        side.Children.Add(preparationHint);
         side.Children.Add(scaleEvidence);
         side.Children.Add(extent);
         side.Children.Add(Labelled("Konturtoleranz (mm)", contourTolerance));
@@ -98,7 +100,7 @@ public sealed class CadImportPreviewWindow : Window
         approve.Click += async (_, _) =>
         {
             if (plan is { } proposal)
-                await PrepareAsync(new(proposal, proposal.Plane is not null, IncludedConnections()));
+                await PrepareAsync(new(proposal, IncludedConnections()));
         };
         cancel.Click += (_, _) => CancelCurrent();
         fit.Click += (_, _) => canvas.Fit();
@@ -106,13 +108,12 @@ public sealed class CadImportPreviewWindow : Window
         chooseOuter.IsCheckedChanged += (_, _) => canvas.ChooseOuter = chooseOuter.IsChecked == true;
         chooseComponent.IsCheckedChanged += (_, _) => canvas.ChooseComponent = chooseComponent.IsChecked == true;
         spaces.SelectionChanged += (_, _) => ApplyView();
-        unit.SelectionChanged += (_, _) => ScaleChanged();
-        scale.PropertyChanged += (_, args) => { if (args.Property == TextBox.TextProperty) ScaleChanged(); };
-        scaleConfirmed.IsCheckedChanged += (_, _) => InvalidateInput();
+        unit.SelectionChanged += (_, _) => InvalidateInput();
+        scale.PropertyChanged += (_, args) => { if (args.Property == TextBox.TextProperty) InvalidateInput(); };
         foreach (var input in new[] { contourTolerance, connectionTolerance, planeTolerance })
             input.PropertyChanged += (_, args) => { if (args.Property == TextBox.TextProperty) InvalidateInput(); };
-        canvas.SelectionChanged += ScaleChanged;
-        canvas.OuterChosen += id => { outer = id; InvalidateInput(); };
+        canvas.SelectionChanged += InvalidateSelection;
+        canvas.OuterChosen += id => { outer = id; InvalidateSelection(); };
         Closed += (_, _) => { closed = true; revision++; active?.Cancel(); };
         InvalidateInput();
     }
@@ -132,13 +133,9 @@ public sealed class CadImportPreviewWindow : Window
         canvas.Fit();
     }
 
-    private void ScaleChanged()
+    private void InvalidateSelection()
     {
-        if (updating)
-            return;
-        updating = true;
-        scaleConfirmed.IsChecked = false;
-        updating = false;
+        scaleFactors = [];
         InvalidateInput();
     }
 
@@ -149,8 +146,9 @@ public sealed class CadImportPreviewWindow : Window
         revision++;
         active?.Cancel();
         ResetResult();
+        ShowScaleEvidence();
         outcome.Text = session is null ? "Noch keine CAD-Datei geöffnet." :
-            $"Ausgewählte Elemente: {canvas.Selected.Count}. Einheit und Maßstab bestätigen und Aufbereitung starten.";
+            $"Ausgewählte Elemente: {canvas.Selected.Count}. Einheit und Maßstab prüfen und Aufbereitung starten.";
         ShowDiagnostics();
     }
 
@@ -163,10 +161,45 @@ public sealed class CadImportPreviewWindow : Window
         connectionChecks.Clear();
         preview.Geometry = null;
         preview.IsVisible = false;
-        extent.Text = "";
+        ShowIndicativeExtent();
         canvas.OpenNodes = [];
         canvas.ProposedJoints = [];
         canvas.InvalidateVisual();
+    }
+
+    private void ShowIndicativeExtent()
+    {
+        extent.Text = "";
+        if (canvas.SelectionBounds is not { } bounds || !TryScale(out var drawingScale) ||
+            !drawingScale.TryMetersPerDrawingUnit(out double factor))
+            return;
+
+        double width = (bounds.MaxX - bounds.MinX) * factor;
+        double height = (bounds.MaxY - bounds.MinY) * factor;
+        if (double.IsFinite(width * 1000) && double.IsFinite(height * 1000))
+            extent.Text = $"Außenabmessungen aus Vorschau (ca.): {Mm(width)} × {Mm(height)} mm";
+    }
+
+    private void ShowScaleEvidence(CadContourCandidateResult? candidate = null)
+    {
+        if (session is null)
+        {
+            scaleEvidence.Text = "";
+            return;
+        }
+
+        bool known = session.Document.Header.InsertionUnits is { Presence: RawPresence.Stored, Value: 4 or 5 or 6 or 1 };
+        scaleEvidence.Text = known ? "Einheit aus dem DXF/DWG-Header vorgeschlagen." :
+            "Zeichnungseinheit unbekannt oder nicht unterstützt. Millimeter ist der Vorschlag.";
+        if (candidate is not null)
+            scaleFactors = candidate.ScaleCandidates
+                .Where(c => c.Evidence.Any(e => e.Kind != CadScaleEvidenceKind.MillimeterFallback))
+                .Select(c => c.MetersPerDrawingUnit).ToArray();
+        if (scaleFactors.Length > 0)
+        {
+            string label = scaleFactors.Length > 1 ? "Abweichende Maßstabshinweise" : "Maßstabshinweis aus Header oder Bemaßung";
+            scaleEvidence.Text += $"\n{label}: {string.Join(" / ", scaleFactors.Select(Mm))} mm je Zeichnungseinheit.";
+        }
     }
 
     private void CancelCurrent()
@@ -216,8 +249,10 @@ public sealed class CadImportPreviewWindow : Window
         session = null;
         read = null;
         outer = null;
+        scaleFactors = [];
         canvas.Clear();
         ResetResult();
+        ShowScaleEvidence();
         return RunInBackground("CAD-Datei einlesen …", (token, report) =>
         {
             var drawing = load(token);
@@ -250,13 +285,11 @@ public sealed class CadImportPreviewWindow : Window
             int? code = session?.Document.Header.InsertionUnits is { Presence: RawPresence.Stored, Value: var stored } ? stored : null;
             unit.SelectedIndex = code switch { 4 => 0, 5 => 1, 6 => 2, 1 => 3, _ => 0 };
             scale.Text = "1:1";
-            scaleConfirmed.IsChecked = false;
-            scaleEvidence.Text = code is 4 or 5 or 6 or 1 ? "Einheit aus dem DXF/DWG-Header vorgeschlagen." :
-                "Zeichnungseinheit unbekannt oder nicht unterstützt. Millimeter ist der Vorschlag.";
+            ShowScaleEvidence();
             updating = false;
             ApplyView();
             outcome.Text = session is null ? $"Einlesen beendet ({read.Status}). Details unter Technische Diagnosen." :
-                "Geometrie auswählen und Einheit sowie Maßstab bestätigen.";
+                "Geometrie auswählen und Einheit sowie Maßstab prüfen.";
             ShowDiagnostics();
         });
     }
@@ -268,8 +301,8 @@ public sealed class CadImportPreviewWindow : Window
     {
         if (active is not null || session is null)
             return Task.CompletedTask;
-        if (!scaleConfirmed.IsChecked.GetValueOrDefault() || !TryScale(out var drawingScale))
-            return InputRequired("Eine Zeichnungseinheit und ein positives Verhältnis wählen und bestätigen.");
+        if (!TryScale(out var drawingScale))
+            return InputRequired("Eine Zeichnungseinheit und ein gültiges positives Verhältnis eingeben.");
         if (!TryTolerance(contourTolerance.Text, out double contour) ||
             !TryTolerance(connectionTolerance.Text, out double connection) ||
             !TryTolerance(planeTolerance.Text, out double plane))
@@ -414,12 +447,11 @@ public sealed class CadImportPreviewWindow : Window
 
     private void UpdateApproval()
     {
+        var included = IncludedConnections();
+        approve.IsEnabled = active is null && plan is not null && included.Count != 0;
         if (plan is null)
             return;
-        var included = IncludedConnections();
-        approve.IsEnabled = active is null && (plan.Plane is not null || included.Count != 0);
-        if (plan.Connections is not { } proposals)
-            return;
+        var proposals = plan.Connections;
         var selected = included.Order().Select(i => proposals.Items[i]).ToArray();
         canvas.ProposedJoints = selected.SelectMany(p => new[] { p.FirstOriginal, p.SecondOriginal }).ToArray();
         canvas.InvalidateVisual();
@@ -433,41 +465,36 @@ public sealed class CadImportPreviewWindow : Window
     {
         plan = proposed;
         preparation.IsVisible = true;
-        connectionList.IsVisible = proposed.Connections is not null;
-        if (proposed.Plane is { } plane)
-            actionSummary.Text = $"XY-Ebenen vereinigen? {plane.PlaneCount} Ebenen · max. {Mm(plane.ProjectionBoundMeters)} mm";
-        if (proposed.Connections is { } proposals)
+        var proposals = proposed.Connections;
+        bool grouping = false;
+        foreach (var proposal in proposals.Items)
         {
-            bool grouping = false;
-            foreach (var proposal in proposals.Items)
+            var check = new CheckBox
             {
-                var check = new CheckBox
+                IsChecked = true,
+                Content = $"{connectionChecks.Count + 1}. {(proposal.Kind switch
                 {
-                    IsChecked = true,
-                    Content = $"{connectionChecks.Count + 1}. {(proposal.Kind switch
-                    {
-                        CadConnectionKind.QuarterArc => "Viertelkreis",
-                        CadConnectionKind.Approximation => "Endpunkt, polygonale Ausgabe",
-                        _ => "Endpunkte vereinen",
-                    })} · {Mm(proposal.DisplacementBoundMeters)} mm",
-                };
-                check.IsCheckedChanged += (_, _) =>
+                    CadConnectionKind.QuarterArc => "Viertelkreis",
+                    CadConnectionKind.Approximation => "Endpunkt, polygonale Ausgabe",
+                    _ => "Endpunkte vereinen",
+                })} · {Mm(proposal.DisplacementBoundMeters)} mm",
+            };
+            check.IsCheckedChanged += (_, _) =>
+            {
+                if (grouping)
+                    return;
+                if (proposal.Kind == CadConnectionKind.QuarterArc)
                 {
-                    if (grouping)
-                        return;
-                    if (proposal.Kind == CadConnectionKind.QuarterArc)
-                    {
-                        grouping = true;
-                        for (int i = 0; i < connectionChecks.Count; i++)
-                            if (proposals.Items[i].Kind == CadConnectionKind.QuarterArc)
-                                connectionChecks[i].IsChecked = check.IsChecked;
-                        grouping = false;
-                    }
-                    UpdateApproval();
-                };
-                connectionChecks.Add(check);
-                connectionList.Items.Add(check);
-            }
+                    grouping = true;
+                    for (int i = 0; i < connectionChecks.Count; i++)
+                        if (proposals.Items[i].Kind == CadConnectionKind.QuarterArc)
+                            connectionChecks[i].IsChecked = check.IsChecked;
+                    grouping = false;
+                }
+                UpdateApproval();
+            };
+            connectionChecks.Add(check);
+            connectionList.Items.Add(check);
         }
         UpdateApproval();
     }
@@ -478,12 +505,7 @@ public sealed class CadImportPreviewWindow : Window
         var candidate = result.Candidate;
         if (candidate?.PhysicalExtentMeters is { } size)
             extent.Text = $"Ausgewählte Außenabmessungen: {Mm(size.X)} × {Mm(size.Y)} mm";
-        if (candidate?.ScaleCandidates is { } candidates)
-        {
-            var evidence = candidates.Where(c => c.Evidence.Any(e => e.Kind != CadScaleEvidenceKind.MillimeterFallback)).ToArray();
-            if (evidence.Length > 0)
-                scaleEvidence.Text = $"Maßstabshinweise aus Header oder Bemaßung: {string.Join(" / ", evidence.Select(c => Mm(c.MetersPerDrawingUnit)))} mm je Zeichnungseinheit.";
-        }
+        ShowScaleEvidence(candidate);
         canvas.OpenNodes = candidate?.Nodes.Where(n => n.Endpoints.Length == 1).Select(n => n.Point).ToArray() ?? [];
         canvas.InvalidateVisual();
         outcome.Text = measured.Status switch

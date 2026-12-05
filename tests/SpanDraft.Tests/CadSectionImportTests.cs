@@ -725,12 +725,17 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
         var pending = CadSectionImport.DeriveAutomatic(session, choices, options, cancellationToken: Token);
         Assert.Equal(CadSectionImportIssue.PreparationApprovalRequired, Assert.Single(pending.Findings).Issue);
         var plan = Assert.IsType<CadPreparationPlan>(pending.Candidate!.Preparation);
-        Assert.Single(plan.Connections!.Items);
+        Assert.Single(plan.Connections.Items);
         Assert.Empty(pending.Candidate.AppliedConnections);
-        var approval = new CadPreparationApproval(plan, false, [0]);
+        var approval = new CadPreparationApproval(plan, [0]);
         var snapshot = Verified(CadSectionImport.DeriveAutomatic(session, choices, options, approval, cancellationToken: Token));
         Assert.InRange(snapshot.Summary.RepairBoundMeters, 5e-8, options.ConnectionMeters);
         Assert.InRange(snapshot.Summary.TotalBoundMeters, snapshot.Summary.RepairBoundMeters, 1e-5);
+        var wrongScale = CadSectionImport.DeriveAutomatic(session, Decisions(doc, .0005), options, approval, cancellationToken: Token);
+        Assert.Equal(CadSectionImportIssue.StalePreparationApproval, Assert.Single(wrongScale.Findings).Issue);
+        var declined = CadSectionImport.DeriveAutomatic(session, choices, options, new(plan, []), cancellationToken: Token);
+        Assert.Null(declined.Snapshot);
+        Assert.Empty(declined.Candidate!.AppliedConnections);
         var stale = CadSectionImport.DeriveAutomatic(session, choices, new(2e-7, 1e-7), approval, cancellationToken: Token);
         Assert.Equal(CadSectionImportIssue.StalePreparationApproval, Assert.Single(stale.Findings).Issue);
         var changed = session.WithParameters(new CadImportParameters(1e-6));
@@ -781,7 +786,7 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void AutomaticPreparationRequestsPlaneShiftOnlyWithinBothBudgets()
+    public void AutomaticPreparationAppliesPlaneShiftOnlyWithinBothBudgets()
     {
         var doc = new CadPlacementDocument();
         Rectangle(doc, 0, 0, 8, 6);
@@ -789,19 +794,47 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
         var session = Session(doc, 1e-5);
         var choices = Decisions(doc, .001);
         var options = new CadPreparationTolerances(1e-7, 1e-7);
-        var pending = CadSectionImport.DeriveAutomatic(session, choices, options, cancellationToken: Token);
-        var plan = Assert.IsType<CadPreparationPlan>(pending.Candidate!.Preparation);
-        Assert.NotNull(plan.Plane);
-        Assert.Null(plan.Connections);
-        Assert.Null(pending.Snapshot);
-        var approval = new CadPreparationApproval(plan, true, []);
-        var result = CadSectionImport.DeriveAutomatic(session, choices, options, approval, cancellationToken: Token);
-        Assert.Single(Verified(result).Holes);
+        var result = CadSectionImport.DeriveAutomatic(session, choices, options, cancellationToken: Token);
+        var snapshot = Verified(result);
+        Assert.Single(snapshot.Holes);
         Assert.Null(result.Candidate!.Preparation);
-        Assert.Equal(CadSectionImportStatus.Blocked,
-            CadSectionImport.DeriveAutomatic(session, choices, new(1e-7, 1e-8), cancellationToken: Token).Status);
-        Assert.Equal(CadSectionImportStatus.Blocked, CadSectionImport.DeriveAutomatic(
-            session.WithParameters(new CadImportParameters(1e-8)), choices, options, cancellationToken: Token).Status);
+        var plane = Assert.IsType<CadExperimentalPlaneEvidence>(result.Candidate.ExperimentalPlane);
+        Assert.InRange(plane.ProjectionBoundMeters, 5e-8, options.PlaneMeters);
+        Assert.InRange(snapshot.Summary.TotalBoundMeters,
+            plane.ProjectionBoundMeters + snapshot.Summary.ConversionBoundMeters, 1e-5);
+        var outsidePlaneTolerance = CadSectionImport.DeriveAutomatic(session, choices, new(1e-7, 1e-8), cancellationToken: Token);
+        Assert.Equal(CadSectionImportStatus.Blocked, outsidePlaneTolerance.Status);
+        Assert.Null(outsidePlaneTolerance.Snapshot);
+        Assert.Contains("Toleranz", outsidePlaneTolerance.Candidate!.ExperimentalPlaneRefusal);
+        var outsideContourBudget = CadSectionImport.DeriveAutomatic(
+            session.WithParameters(new CadImportParameters(1e-8)), choices, options, cancellationToken: Token);
+        Assert.Equal(CadSectionImportStatus.Blocked, outsideContourBudget.Status);
+        Assert.Null(outsideContourBudget.Snapshot);
+        Assert.Contains("Konturbudget", outsideContourBudget.Candidate!.ExperimentalPlaneRefusal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AutomaticPreparationRejectsTiltedOrTouchingProjectedContours(bool tilted)
+    {
+        var doc = new CadPlacementDocument();
+        Rectangle(doc, 0, 0, 8, 6);
+        doc.Add(doc.Model, tilted
+            ? new RawCircle(new(4, 3, .00005), 1, new(0, .1, 1), 0)
+            : new RawCircle(new(1, 3, .00005), 1, Up, 0));
+        var result = CadSectionImport.DeriveAutomatic(Session(doc, 1e-5), Decisions(doc, .001), new(1e-7, 1e-7),
+            cancellationToken: Token);
+        Assert.Equal(CadSectionImportStatus.Blocked, result.Status);
+        Assert.Null(result.Snapshot);
+        Assert.Null(result.Candidate!.Preparation);
+        if (tilted)
+            Assert.Null(result.Candidate.ExperimentalPlane);
+        else
+        {
+            Assert.NotNull(result.Candidate.ExperimentalPlane);
+            Assert.Contains(result.Findings, finding => finding.Issue == CadSectionImportIssue.BoundaryRelationshipUnproved);
+        }
     }
 
     [Fact]
@@ -943,18 +976,25 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
         Assert.Contains(result.Findings, f => f.Issue is CadSectionImportIssue.InvalidBoundary or CadSectionImportIssue.CurveDerivationRefused);
     }
 
-    [Fact]
-    public void ThinEllipticalWallRefinesOnlyConflictingHullsAndKeepsItsHole()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ThinEllipticalWallRefinesOnlyConflictingHullsAndKeepsItsHole(bool automatic)
     {
         var doc = new CadPlacementDocument();
         doc.Add(doc.Model, new RawEllipse(default, new(10, 0, 0), .5, 0, Math.Tau, Up, default));
         doc.Add(doc.Model, new RawEllipse(default, new(9.999, 0, 0), 4.999 / 9.999, 0, Math.Tau, Up, default));
         var session = Session(doc, .00001);
         var decisions = Decisions(doc, .001);
-        var snapshot = Verified(CadSectionImport.Derive(session, decisions, Token));
+        var snapshot = Verified(automatic
+            ? CadSectionImport.DeriveAutomatic(session, decisions, new(1e-7, 1e-7), cancellationToken: Token)
+            : CadSectionImport.Derive(session, decisions, Token));
         Assert.Single(snapshot.Holes);
-        Assert.InRange(snapshot.Summary.TopologyRefinementBoundMeters, double.Epsilon, snapshot.Summary.ContourToleranceMeters);
-        Assert.True(snapshot.Summary.TotalBoundMeters <= snapshot.Summary.ContourToleranceMeters);
+        var summary = snapshot.Summary;
+        Assert.InRange(summary.TopologyRefinementBoundMeters, double.Epsilon, summary.ContourToleranceMeters);
+        Assert.InRange(summary.TotalBoundMeters,
+            Math.Max(summary.TopologyRefinementBoundMeters, summary.Stage5BoundMeters + summary.ConversionBoundMeters),
+            summary.ContourToleranceMeters);
         var section = Handoff(snapshot);
         const double area = Math.PI * (10 * 5 - 9.999 * 4.999);
         Assert.True(section.Area.SquareMillimeters > 0);
