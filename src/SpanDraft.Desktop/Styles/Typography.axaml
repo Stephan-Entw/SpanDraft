@@ -44,4 +44,14 @@
     <Setter Property="Foreground" Value="{DynamicResource Error}" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
+  <!-- Section property rows and axis blocks, shared by the section editor and the CAD import workspace. -->
+  <Style Selector=":is(TextBlock).definitionLabel, :is(TextBlock).definitionValue">
+    <Setter Property="FontSize" Value="{DynamicResource BodySize}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector=":is(TextBlock).definitionAxisTitle">
+    <Setter Property="FontSize" Value="{DynamicResource SubtitleSize}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
 </Styles>

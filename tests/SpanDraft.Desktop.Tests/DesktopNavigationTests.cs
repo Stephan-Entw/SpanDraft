@@ -309,7 +309,7 @@ public sealed class DesktopNavigationTests
             var window = new MainWindow { DataContext = model };
             Layout(window);
             Assert.Single(window.GetVisualDescendants().OfType<ProjectSetupView>());
-            var host = Assert.Single(((Grid)window.Content!).Children.OfType<ContentControl>());
+            var host = Assert.Single(((Grid)window.Content!).Children.OfType<ContentControl>(), control => control.Name == "WorkspaceContent");
             Assert.Same(model.Setup, host.Content);
 
             ProjectTestSupport.CompleteSetup(model); model.Setup.ApplyCommand.Execute(null);

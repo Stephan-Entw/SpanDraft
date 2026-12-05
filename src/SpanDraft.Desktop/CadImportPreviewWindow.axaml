@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels"
+        xmlns:views="clr-namespace:SpanDraft.Desktop.Views"
+        xmlns:controls="clr-namespace:SpanDraft.Desktop.Controls"
+        xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
+        x:Class="SpanDraft.Desktop.CadImportPreviewWindow"
+        x:DataType="vm:CadImportWorkspaceViewModel"
+        Title="{x:Static resources:Strings.CadImportWindowTitle}"
+        Width="1300" Height="800" MinWidth="1100" MinHeight="650">
+  <Grid RowDefinitions="*,Auto">
+    <views:CadImportWorkspaceView x:Name="Workspace" />
+    <controls:WorkspaceStatusBar x:Name="ImportStatusBar" Grid.Row="1"
+                                 StatusText="{Binding StatusText}" ContextText="{Binding ContextText}" IsBusy="{Binding IsBusy}"
+                                 CancelCommand="{Binding CancelRunCommand}" CancelText="{x:Static resources:Strings.CadImportCancelRun}" />
+  </Grid>
+</Window>

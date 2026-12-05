@@ -526,4 +526,121 @@ Remove the entry from Recent projects?</value></data>
   <data name="ExampleLinkInvalid" xml:space="preserve"><value>The SpanDraft link is not valid and cannot be opened.</value></data>
   <data name="ExampleUnknown" xml:space="preserve"><value>The requested example is not known to this version of SpanDraft.</value></data>
   <data name="ExampleOpenError" xml:space="preserve"><value>The example “{0}” could not be opened.</value></data>
+  <data name="CadImportWindowTitle" xml:space="preserve"><value>Import CAD section (experimental)</value></data>
+  <data name="CadImportTitle" xml:space="preserve"><value>Import CAD section</value></data>
+  <data name="CadImportCancelTip" xml:space="preserve"><value>Discard this import and close the window</value></data>
+  <data name="CadImportApplyTip" xml:space="preserve"><value>Available when a verified section and a bending axis are present</value></data>
+  <data name="CadImportApplyNotConnected" xml:space="preserve"><value>Adoption is not connected in this experimental version. Nothing was saved.</value></data>
+  <data name="CadImportOpen" xml:space="preserve"><value>Open file …</value></data>
+  <data name="CadImportOpenTip" xml:space="preserve"><value>Open a DXF or DWG file</value></data>
+  <data name="CadImportFileType" xml:space="preserve"><value>CAD drawings</value></data>
+  <data name="CadImportModeElement" xml:space="preserve"><value>Element</value></data>
+  <data name="CadImportModeElementTip" xml:space="preserve"><value>Select or deselect single drawing elements</value></data>
+  <data name="CadImportModeContour" xml:space="preserve"><value>Contour</value></data>
+  <data name="CadImportModeContourTip" xml:space="preserve"><value>Select a whole contour or an unbranched open chain; branched geometry selects the clicked element</value></data>
+  <data name="CadImportModeOuter" xml:space="preserve"><value>Outer contour</value></data>
+  <data name="CadImportModeOuterTip" xml:space="preserve"><value>Click an edge of the material's outer contour</value></data>
+  <data name="CadImportClearSelection" xml:space="preserve"><value>Clear selection</value></data>
+  <data name="CadImportClearSelectionTip" xml:space="preserve"><value>Clear the selection and the outer contour (Esc)</value></data>
+  <data name="CadImportZoomIn" xml:space="preserve"><value>Zoom in</value></data>
+  <data name="CadImportZoomInTip" xml:space="preserve"><value>Zoom in (+)</value></data>
+  <data name="CadImportZoomOut" xml:space="preserve"><value>Zoom out</value></data>
+  <data name="CadImportZoomOutTip" xml:space="preserve"><value>Zoom out (−)</value></data>
+  <data name="CadImportFit" xml:space="preserve"><value>Fit drawing</value></data>
+  <data name="CadImportFitTip" xml:space="preserve"><value>Show the whole drawing (0)</value></data>
+  <data name="CadImportViewOriginal" xml:space="preserve"><value>Drawing</value></data>
+  <data name="CadImportViewOriginalTip" xml:space="preserve"><value>Show the original drawing</value></data>
+  <data name="CadImportViewSection" xml:space="preserve"><value>Section</value></data>
+  <data name="CadImportViewSectionTip" xml:space="preserve"><value>Show the verified section</value></data>
+  <data name="CadImportCanvasName" xml:space="preserve"><value>Original drawing</value></data>
+  <data name="CadImportCanvasHint" xml:space="preserve"><value>Click selects, dragging selects an area, the right or middle mouse button pans.</value></data>
+  <data name="CadImportCanvasLegend" xml:space="preserve"><value>Selection in blue · open ends in red · proposed repairs circled</value></data>
+  <data name="CadImportEmptyHint" xml:space="preserve"><value>No CAD file open. Use “Open file …” to load a DXF or DWG drawing.</value></data>
+  <data name="CadImportSelectionCaption" xml:space="preserve"><value>{0} elements selected · {1} closed contours</value></data>
+  <data name="CadImportSelectionHeading" xml:space="preserve"><value>Selection and dimensions</value></data>
+  <data name="CadImportSelectedElements" xml:space="preserve"><value>Selected elements</value></data>
+  <data name="CadImportClosedContours" xml:space="preserve"><value>Closed contours</value></data>
+  <data name="CadImportSpace" xml:space="preserve"><value>Drawing space</value></data>
+  <data name="CadImportModelSpace" xml:space="preserve"><value>Model space</value></data>
+  <data name="CadImportPaperSpace" xml:space="preserve"><value>Layout {0}</value></data>
+  <data name="CadImportUnit" xml:space="preserve"><value>Drawing unit</value></data>
+  <data name="CadImportUnitShort" xml:space="preserve"><value>Unit</value></data>
+  <data name="CadImportScale" xml:space="preserve"><value>Scale (drawing : actual)</value></data>
+  <data name="CadImportScaleTip" xml:space="preserve"><value>Ratio of drawing to actual size, for example 1:1 or 2:1</value></data>
+  <data name="CadImportExtentProved" xml:space="preserve"><value>Actual outer dimensions</value></data>
+  <data name="CadImportExtentIndicative" xml:space="preserve"><value>Outer dimensions from the preview (indicative)</value></data>
+  <data name="CadImportUnitFromFile" xml:space="preserve"><value>Unit taken from the file header.</value></data>
+  <data name="CadImportUnitUnknown" xml:space="preserve"><value>Unit unknown in the file. Millimetres were proposed. Please check the dimensions.</value></data>
+  <data name="CadImportScaleEvidence" xml:space="preserve"><value>Scale evidence from the file or a dimension: {0} mm per drawing unit.</value></data>
+  <data name="CadImportScaleConflict" xml:space="preserve"><value>Conflicting scale evidence: {0} mm per drawing unit. Please check the scale.</value></data>
+  <data name="CadImportPreparationHeading" xml:space="preserve"><value>Preparation</value></data>
+  <data name="CadImportPrepare" xml:space="preserve"><value>Prepare</value></data>
+  <data name="CadImportPrepareAgain" xml:space="preserve"><value>Prepare again</value></data>
+  <data name="CadImportPrepareTip" xml:space="preserve"><value>Prepare and verify the selected contours with the current unit, scale and tolerances</value></data>
+  <data name="CadImportApproveRepairs" xml:space="preserve"><value>Apply repairs</value></data>
+  <data name="CadImportApproveRepairsTip" xml:space="preserve"><value>Approve the checked repairs for the current inputs and prepare again</value></data>
+  <data name="CadImportRepairTitle" xml:space="preserve"><value>Connection repair required</value></data>
+  <data name="CadImportRepairDetail" xml:space="preserve"><value>Open contour ends lie within the connection tolerance. Check the proposed repairs and apply them.</value></data>
+  <data name="CadImportRepairMerge" xml:space="preserve"><value>Join endpoints</value></data>
+  <data name="CadImportRepairQuarter" xml:space="preserve"><value>Quarter arc</value></data>
+  <data name="CadImportRepairApproximation" xml:space="preserve"><value>Endpoint, polygonal output</value></data>
+  <data name="CadImportRepairItem" xml:space="preserve"><value>{0}. {1} · {2}</value></data>
+  <data name="CadImportRepairSummary" xml:space="preserve"><value>{0} repairs proposed · {1} chosen · max. {2}
+Open endpoints: {3} · without chosen proposal: {4} · conflicts: {5}</value></data>
+  <data name="CadImportVerifiedTitle" xml:space="preserve"><value>Section ready</value></data>
+  <data name="CadImportResultTopology" xml:space="preserve"><value>1 outer contour · holes: {0}</value></data>
+  <data name="CadImportDecisionTitle" xml:space="preserve"><value>Decision required</value></data>
+  <data name="CadImportBlockedTitle" xml:space="preserve"><value>Import blocked</value></data>
+  <data name="CadImportInputTitle" xml:space="preserve"><value>Input required</value></data>
+  <data name="CadImportInputScale" xml:space="preserve"><value>Enter a drawing unit and a valid positive ratio.</value></data>
+  <data name="CadImportInputTolerance" xml:space="preserve"><value>All three tolerances must be positive and finite.</value></data>
+  <data name="CadImportInputSelection" xml:space="preserve"><value>Select the material contours in the drawing.</value></data>
+  <data name="CadImportBlockSpace" xml:space="preserve"><value>The selection does not belong to one drawing space. Choose the drawing space and select again.</value></data>
+  <data name="CadImportBlockOuter" xml:space="preserve"><value>Several material regions were found. Use “Outer contour” to click an edge of the intended outer contour.</value></data>
+  <data name="CadImportBlockPlane" xml:space="preserve"><value>The contours cannot be proved to lie in one common plane.</value></data>
+  <data name="CadImportBlockOpen" xml:space="preserve"><value>The selection contains open contours without an admissible connection repair. Open ends are marked in red.</value></data>
+  <data name="CadImportBlockBranched" xml:space="preserve"><value>The selection contains branched contours. Deselect auxiliary geometry or select contours individually.</value></data>
+  <data name="CadImportBlockResource" xml:space="preserve"><value>A processing limit was reached.</value></data>
+  <data name="CadImportBlockGeneric" xml:space="preserve"><value>The section could not be verified. See “Technical diagnostics” for details.</value></data>
+  <data name="CadImportBlockError" xml:space="preserve"><value>A processing error occurred.</value></data>
+  <data name="CadImportOpenFailed" xml:space="preserve"><value>The file could not be opened: {0}</value></data>
+  <data name="CadImportReadFailed" xml:space="preserve"><value>The file contains no readable drawing ({0}). See “Technical diagnostics” for details.</value></data>
+  <data name="CadImportCancelled" xml:space="preserve"><value>Preparation cancelled.</value></data>
+  <data name="CadImportCancelRequested" xml:space="preserve"><value>Cancellation requested. The current processing step is still being finished.</value></data>
+  <data name="CadImportCancelRun" xml:space="preserve"><value>Cancel calculation</value></data>
+  <data name="CadImportStatusNoFile" xml:space="preserve"><value>No CAD file open.</value></data>
+  <data name="CadImportStatusSelect" xml:space="preserve"><value>Select the material contours and check unit and scale.</value></data>
+  <data name="CadImportStatusReady" xml:space="preserve"><value>Selection ready for preparation.</value></data>
+  <data name="CadImportPhaseRead" xml:space="preserve"><value>Reading the CAD file …</value></data>
+  <data name="CadImportPhasePlace" xml:space="preserve"><value>Placing geometry and preparing the preview …</value></data>
+  <data name="CadImportPhasePrepare" xml:space="preserve"><value>Preparation running …</value></data>
+  <data name="CadImportPhaseAnalyze" xml:space="preserve"><value>Analysing selection, sources and contours …</value></data>
+  <data name="CadImportPhasePlane" xml:space="preserve"><value>Proving the common contour plane …</value></data>
+  <data name="CadImportPhaseConnections" xml:space="preserve"><value>Checking open connections …</value></data>
+  <data name="CadImportPhaseConversion" xml:space="preserve"><value>Converting curves analytically, approximating where needed …</value></data>
+  <data name="CadImportPhaseTopology" xml:space="preserve"><value>Validating topology and material regions …</value></data>
+  <data name="CadImportPhaseCore" xml:space="preserve"><value>Calculating section properties …</value></data>
+  <data name="CadImportTotalBound" xml:space="preserve"><value>Total error bound</value></data>
+  <data name="CadImportAccuracyHeading" xml:space="preserve"><value>Accuracy</value></data>
+  <data name="CadImportAccuracyHint" xml:space="preserve"><value>The bounds apply to the actual section size. Connection and plane tolerances are local limits within the total contour budget.</value></data>
+  <data name="CadImportContourTolerance" xml:space="preserve"><value>Contour tolerance (mm)</value></data>
+  <data name="CadImportConnectionTolerance" xml:space="preserve"><value>Connection tolerance (mm)</value></data>
+  <data name="CadImportPlaneTolerance" xml:space="preserve"><value>Plane tolerance (mm)</value></data>
+  <data name="CadImportDetailsHeading" xml:space="preserve"><value>Preparation details</value></data>
+  <data name="CadImportDetailRun" xml:space="preserve"><value>Reader: {0} · placement: {1} · contour chains: {2} · open endpoints: {3} · import time: {4} ms</value></data>
+  <data name="CadImportDetailRegions" xml:space="preserve"><value>Outer contours: {0} found · 1 imported · holes: {1}</value></data>
+  <data name="CadImportDetailSegments" xml:space="preserve"><value>{0} analytic lines · {1} analytic arcs · {2} approximated segments</value></data>
+  <data name="CadImportDetailPolygonal" xml:space="preserve"><value>Arc contours prepared as polygons: {0}</value></data>
+  <data name="CadImportDetailPlanes" xml:space="preserve"><value> · {0} XY planes unified</value></data>
+  <data name="CadImportDetailRepairs" xml:space="preserve"><value>Normalisations: {0} · merges: {1} · gap closures: {2} · quarter arcs: {3}</value></data>
+  <data name="CadImportDetailBounds" xml:space="preserve"><value>Error bounds in mm · connection {0} · plane {1} · conversion {2} · approximation {3} · refinement {4}</value></data>
+  <data name="CadImportDetailTotal" xml:space="preserve"><value>Total bound {0} / {1} mm</value></data>
+  <data name="CadImportDetailCentroid" xml:space="preserve"><value>A = {0} mm² · centroid y/z = {1} / {2} mm</value></data>
+  <data name="CadImportDetailInertia" xml:space="preserve"><value>Iy = {0} · Iz = {1} · Iyz = {2} mm⁴</value></data>
+  <data name="CadImportDiagnosticsHeading" xml:space="preserve"><value>Technical diagnostics</value></data>
+  <data name="CadImportDiagnosticsCurrent" xml:space="preserve"><value>Current import finding</value></data>
+  <data name="CadImportDiagnosticsNone" xml:space="preserve"><value>No import attempt yet.</value></data>
+  <data name="CadImportDiagnosticsClear" xml:space="preserve"><value>No remaining import blockers.</value></data>
+  <data name="CadImportDiagnosticsOriginal" xml:space="preserve"><value>Original findings</value></data>
+  <data name="CadImportDiagnosticsStatus" xml:space="preserve"><value>Reader: {0} · placement: {1} · plane: {2}</value></data>
 </root>

@@ -41,15 +41,6 @@
       <Setter Property="MaxWidth" Value="720" />
       <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
-    <Style Selector=":is(TextBlock).definitionLabel, :is(TextBlock).definitionValue">
-      <Setter Property="FontSize" Value="{DynamicResource BodySize}" />
-      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-    </Style>
-    <Style Selector=":is(TextBlock).definitionAxisTitle">
-      <Setter Property="FontSize" Value="{DynamicResource SubtitleSize}" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-    </Style>
   </UserControl.Styles>
   <Grid Background="{DynamicResource AppBackground}" RowDefinitions="Auto,*">
     <Border x:Name="DefinitionHeaderBar" Grid.Row="0" Classes="workspaceHeader">

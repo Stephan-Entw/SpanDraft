@@ -6,39 +6,37 @@ using SpanDraft.Import;
 
 namespace SpanDraft.Desktop;
 
-internal sealed class CadPreviewCanvas : Control
+/// <summary>
+/// Original CAD drawing with zoom, pan, click and area selection. The canvas reports hits by placed entity and
+/// curve identity; the workspace decides what a hit selects and supplies the selection to display.
+/// </summary>
+public sealed class CadPreviewCanvas : Control
 {
     internal sealed record Stroke(ImportEntityId Entity, ImportEntityId Curve, RawBlockId Space, Point[] Points);
-    private readonly List<Stroke> strokes = [];
-    private IReadOnlyDictionary<ImportEntityId, (RawBlockId Space, PreviewBounds Bounds)> entityBounds = new Dictionary<ImportEntityId, (RawBlockId Space, PreviewBounds Bounds)>();
+    private const double ZoomStep = 1.25;
+    private IReadOnlyList<Stroke> strokes = [];
     private double zoom = 1;
     private Vector offset;
     private Point? dragStart;
     private Point dragCurrent;
     private bool panning;
-    public RawBlockId? Space { get; set; }
-    public IReadOnlyList<PlacedPoint> ProposedJoints { get; set; } = [];
-    public HashSet<ImportEntityId> Selected { get; } = [];
-    public HashSet<ImportEntityId> DrawableEntities => Visible.Select(s => s.Entity).ToHashSet();
-    public bool ChooseOuter { get; set; }
-    public bool ChooseComponent { get; set; }
-    public IReadOnlyList<CadSourceComponent> Components { get; set; } = [];
-    public void ResetSelection() { Selected.Clear(); SelectionChanged?.Invoke(); InvalidateVisual(); }
-    public PlacedPoint[] OpenNodes { get; set; } = [];
-    public string[] DerivationDiagnostics { get; private set; } = [];
-    public event Action? SelectionChanged;
-    public event Action<ImportEntityId>? OuterChosen;
+    private bool fitPending = true;
 
     public CadPreviewCanvas() { ClipToBounds = true; Focusable = true; }
-    public void Clear()
-    {
-        strokes.Clear();
-        entityBounds = new Dictionary<ImportEntityId, (RawBlockId Space, PreviewBounds Bounds)>();
-        Selected.Clear();
-        OpenNodes = [];
-        DerivationDiagnostics = [];
-        InvalidateVisual();
-    }
+
+    internal RawBlockId? Space { get; set; }
+    internal IReadOnlySet<ImportEntityId> Selected { get; set; } = new HashSet<ImportEntityId>();
+    internal ImportEntityId? OuterBoundary { get; set; }
+    internal IReadOnlyList<PlacedPoint> OpenNodes { get; set; } = [];
+    internal IReadOnlyList<PlacedPoint> ProposedJoints { get; set; } = [];
+    internal double Zoom => zoom;
+    internal Vector Offset => offset;
+
+    /// <summary>A click hit the given placed entity through the given curve.</summary>
+    internal event Action<ImportEntityId, ImportEntityId>? ElementClicked;
+    /// <summary>An area drag touched the given visible entities.</summary>
+    internal event Action<IReadOnlyList<ImportEntityId>>? AreaSelected;
+    internal event Action? ClearRequested;
 
     internal readonly record struct PreviewBounds(double MinX, double MinY, double MaxX, double MaxY)
     {
@@ -47,23 +45,24 @@ internal sealed class CadPreviewCanvas : Control
     }
 
     internal sealed record Geometry(IReadOnlyList<Stroke> Strokes,
-        IReadOnlyDictionary<ImportEntityId, (RawBlockId Space, PreviewBounds Bounds)> EntityBounds, string[] Diagnostics);
-
-    internal PreviewBounds? SelectionBounds
+        IReadOnlyDictionary<ImportEntityId, (RawBlockId Space, PreviewBounds Bounds)> EntityBounds, string[] Diagnostics)
     {
-        get
+        /// <summary>The drawing-unit extent of the given entities, or null when it is empty or spans drawing spaces.</summary>
+        internal PreviewBounds? BoundsOf(IEnumerable<ImportEntityId> entities)
         {
             PreviewBounds? extent = null;
             RawBlockId? space = null;
-            foreach (var id in Selected)
+            foreach (var id in entities)
             {
-                if (!entityBounds.TryGetValue(id, out var entry) || (space is { } selectedSpace && selectedSpace != entry.Space))
+                if (!EntityBounds.TryGetValue(id, out var entry) || (space is { } selectedSpace && selectedSpace != entry.Space))
                     return null;
                 space = entry.Space;
                 extent = extent?.Union(entry.Bounds) ?? entry.Bounds;
             }
             return extent;
         }
+
+        internal IEnumerable<RawBlockId> Spaces => Strokes.Select(stroke => stroke.Space).Distinct();
     }
 
     internal static Geometry PrepareGeometry(CadPlacementResult placement, CadCurveDerivationResult curves, CancellationToken token)
@@ -100,51 +99,111 @@ internal sealed class CadPreviewCanvas : Control
             if (extent is { } value)
                 bounds[stroke.Entity] = (stroke.Space, bounds.TryGetValue(stroke.Entity, out var existing) ? existing.Bounds.Union(value) : value);
         }
-        return new(prepared, bounds, curves.Diagnostics.Select(d => $"Kurve {d.Issue}: {d.Description}").ToArray());
+        return new(prepared, bounds, curves.Diagnostics.Select(d => $"Curve {d.Issue}: {d.Description}").ToArray());
     }
 
-    internal void SetGeometry(Geometry geometry)
+    internal void SetGeometry(Geometry? geometry)
     {
-        Clear();
-        strokes.AddRange(geometry.Strokes);
-        entityBounds = geometry.EntityBounds;
-        DerivationDiagnostics = geometry.Diagnostics;
+        strokes = geometry?.Strokes ?? [];
+        fitPending = true;
+        Fit();
     }
+
     private static Point ToPoint(PlacedPoint p) => new(p.X, p.Y);
     private IEnumerable<Stroke> Visible => strokes.Where(s => Space is null || s.Space == Space);
     private Point Screen(Point p) => new(p.X * zoom + offset.X, -p.Y * zoom + offset.Y);
+
     public void Fit()
     {
         var pts = Visible.SelectMany(s => s.Points).Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y)).ToArray();
         if (pts.Length == 0 || Bounds.Width <= 0 || Bounds.Height <= 0) { InvalidateVisual(); return; }
+        fitPending = false;
         var minX = pts.Min(p => p.X); var maxX = pts.Max(p => p.X); var minY = pts.Min(p => p.Y); var maxY = pts.Max(p => p.Y);
-        zoom = Math.Min(Math.Max(1, Bounds.Width - 40) / Math.Max(maxX - minX, 1e-9), Math.Max(1, Bounds.Height - 40) / Math.Max(maxY - minY, 1e-9));
-        offset = new(Bounds.Width / 2 - (minX + maxX) / 2 * zoom, Bounds.Height / 2 + (minY + maxY) / 2 * zoom); InvalidateVisual();
+        // Keep the drawing clear of the selection badge at the top and the legend at the bottom.
+        const double side = 32, top = 64, bottom = 56;
+        zoom = Math.Min(Math.Max(1, Bounds.Width - 2 * side) / Math.Max(maxX - minX, 1e-9), Math.Max(1, Bounds.Height - top - bottom) / Math.Max(maxY - minY, 1e-9));
+        offset = new(Bounds.Width / 2 - (minX + maxX) / 2 * zoom, top + (Bounds.Height - top - bottom) / 2 + (minY + maxY) / 2 * zoom); InvalidateVisual();
     }
-    protected override void OnSizeChanged(SizeChangedEventArgs e) { base.OnSizeChanged(e); if (e.PreviousSize.Width == 0) Fit(); }
+
+    /// <summary>Zooms about the centre of the visible area.</summary>
+    public void ZoomBy(bool enlarge) => ZoomAt(new Point(Bounds.Width / 2, Bounds.Height / 2), enlarge ? ZoomStep : 1 / ZoomStep);
+
+    private void ZoomAt(Point p, double factor)
+    {
+        zoom *= factor;
+        offset = new(p.X - (p.X - offset.X) * factor, p.Y - (p.Y - offset.Y) * factor);
+        InvalidateVisual();
+    }
+
+    // Only the first arrangement with a size fits the drawing. Later size changes, such as the result column
+    // appearing, keep the zoom and the drawing point at the centre of the visible area.
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        if (fitPending) { Fit(); return; }
+        if (e.PreviousSize.Width > 0 && e.PreviousSize.Height > 0)
+        {
+            offset += new Vector(e.NewSize.Width - e.PreviousSize.Width, e.NewSize.Height - e.PreviousSize.Height) / 2;
+            InvalidateVisual();
+        }
+    }
+
+    private IBrush Brush(string key, IBrush fallback) =>
+        this.TryFindResource(key, ActualThemeVariant, out var value) && value is IBrush brush ? brush : fallback;
+
     public override void Render(DrawingContext context)
     {
-        base.Render(context); context.DrawRectangle(Brushes.White, null, new Rect(Bounds.Size));
-        foreach (var s in Visible)
-        {
-            var pen = new Pen(Selected.Contains(s.Entity) ? Brushes.DodgerBlue : Brushes.Black, Selected.Contains(s.Entity) ? 2.5 : 1);
-            for (int i = 1; i < s.Points.Length; i++) context.DrawLine(pen, Screen(s.Points[i - 1]), Screen(s.Points[i]));
-        }
-        foreach (var node in OpenNodes) context.DrawEllipse(Brushes.OrangeRed, null, Screen(ToPoint(node)), 4, 4);
-        foreach (var node in ProposedJoints) context.DrawEllipse(null, new Pen(Brushes.MediumVioletRed, 2), Screen(ToPoint(node)), 8, 8);
-        if (dragStart is { } start && !panning) context.DrawRectangle(null, new Pen(Brushes.DodgerBlue, 1), new Rect(start, dragCurrent));
+        base.Render(context);
+        context.DrawRectangle(Brush("CanvasBackground", Brushes.White), null, new Rect(Bounds.Size));
+        var accent = Brush("Accent", Brushes.RoyalBlue);
+        var normal = new Pen(Brush("TextPrimary", Brushes.Black), 1);
+        // Once material is selected, everything else is drawn as secondary context.
+        var context1 = Selected.Count == 0 ? normal : new Pen(Brush("TextMuted", Brushes.Gray), 1);
+        var selected = new Pen(accent, 2);
+        var outer = new Pen(Brush("AccentPressed", Brushes.Navy), 3.5);
+        var visible = Visible.ToArray();
+        foreach (var pass in new[] { false, true })
+            foreach (var s in visible.Where(s => Selected.Contains(s.Entity) == pass))
+            {
+                var pen = OuterBoundary == s.Curve ? outer : pass ? selected : context1;
+                for (int i = 1; i < s.Points.Length; i++) context.DrawLine(pen, Screen(s.Points[i - 1]), Screen(s.Points[i]));
+            }
+        var error = Brush("Error", Brushes.OrangeRed);
+        foreach (var node in OpenNodes) context.DrawEllipse(error, null, Screen(ToPoint(node)), 4, 4);
+        var repair = new Pen(Brush("AccentPressed", Brushes.Navy), 2);
+        foreach (var node in ProposedJoints) context.DrawEllipse(null, repair, Screen(ToPoint(node)), 8, 8);
+        if (dragStart is { } start && !panning)
+            context.DrawRectangle(null, new Pen(accent, 1, new DashStyle([4, 3], 0)), new Rect(start, dragCurrent));
     }
+
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
-        var p = e.GetPosition(this); var factor = Math.Pow(1.15, e.Delta.Y); zoom *= factor;
-        offset = new(p.X - (p.X - offset.X) * factor, p.Y - (p.Y - offset.Y) * factor); InvalidateVisual(); e.Handled = true;
+        ZoomAt(e.GetPosition(this), Math.Pow(1.15, e.Delta.Y)); e.Handled = true;
     }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || e.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift)) return;
+        switch (e.Key)
+        {
+            case Key.OemPlus or Key.Add: ZoomBy(true); break;
+            case Key.OemMinus or Key.Subtract: ZoomBy(false); break;
+            case Key.D0 or Key.NumPad0: Fit(); break;
+            case Key.Escape: ClearRequested?.Invoke(); break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         var properties = e.GetCurrentPoint(this).Properties;
         if (!properties.IsLeftButtonPressed && !properties.IsMiddleButtonPressed && !properties.IsRightButtonPressed) return;
+        Focus();
         panning = !properties.IsLeftButtonPressed; dragStart = dragCurrent = e.GetPosition(this); e.Pointer.Capture(this); e.Handled = true;
     }
+
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         if (dragStart is null) return;
@@ -152,6 +211,7 @@ internal sealed class CadPreviewCanvas : Control
         if (panning) { offset += p - dragCurrent; }
         dragCurrent = p; InvalidateVisual();
     }
+
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         if (dragStart is not { } start) return;
@@ -162,29 +222,18 @@ internal sealed class CadPreviewCanvas : Control
             {
                 var hit = Visible.SelectMany(s => Enumerable.Range(1, s.Points.Length - 1).Select(i => (Stroke: s, Distance: Distance(end, Screen(s.Points[i - 1]), Screen(s.Points[i]))))).OrderBy(x => x.Distance).FirstOrDefault();
                 if (hit.Stroke is not null && hit.Distance <= 7)
-                {
-                    if (ChooseOuter) OuterChosen?.Invoke(hit.Stroke.Curve);
-                    else
-                    {
-                        var component = ChooseComponent ? Components.Where(c => c.Kind is CadSourceComponentKind.ClosedCycle or CadSourceComponentKind.IntrinsicallyClosed)
-                            .Where(c => c.Members.Contains(hit.Stroke.Curve)).ToArray() : [];
-                        if (ChooseComponent && component.Length != 1) return;
-                        var ids = ChooseComponent ? component[0].Members.Select(id => new ImportEntityId(id.Entity, id.Path)).Distinct().ToArray() : [hit.Stroke.Entity];
-                        bool remove = ids.All(Selected.Contains);
-                        foreach (var id in ids) { if (remove) Selected.Remove(id); else Selected.Add(id); }
-                        SelectionChanged?.Invoke();
-                    }
-                }
+                    ElementClicked?.Invoke(hit.Stroke.Entity, hit.Stroke.Curve);
             }
             else
             {
                 var rect = new Rect(start, end);
-                foreach (var s in Visible.Where(s => Enumerable.Range(1, s.Points.Length - 1).Any(i => Intersects(rect, Screen(s.Points[i - 1]), Screen(s.Points[i]))))) Selected.Add(s.Entity);
-                SelectionChanged?.Invoke();
+                AreaSelected?.Invoke(Visible.Where(s => Enumerable.Range(1, s.Points.Length - 1)
+                    .Any(i => Intersects(rect, Screen(s.Points[i - 1]), Screen(s.Points[i])))).Select(s => s.Entity).Distinct().ToArray());
             }
         }
         InvalidateVisual();
     }
+
     private static bool Intersects(Rect r, Point a, Point b)
     {
         if (r.Contains(a) || r.Contains(b)) return true;
@@ -199,6 +248,7 @@ internal sealed class CadPreviewCanvas : Control
             return lo <= hi;
         }
     }
+
     private static double Distance(Point p, Point a, Point b)
     {
         var d = b - a; var length = d.X * d.X + d.Y * d.Y;

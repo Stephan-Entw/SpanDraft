@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SpanDraft.Desktop.Controls.WorkspaceStatusBar">
+  <Border x:Name="StatusBarFrame" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}"
+          BorderThickness="0,1,0,0" MinHeight="{DynamicResource CompactControl}" Padding="12,0">
+    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="{StaticResource Space8}">
+      <ProgressBar x:Name="BusyIndicator" IsIndeterminate="True" IsVisible="False" Width="80" MinWidth="0" Height="4"
+                   VerticalAlignment="Center" Foreground="{DynamicResource Accent}" />
+      <TextBlock x:Name="StatusLabel" Grid.Column="1" Classes="caption" VerticalAlignment="Center"
+                 TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+      <TextBlock x:Name="ContextLabel" Grid.Column="2" Classes="caption" VerticalAlignment="Center"
+                 TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="480" />
+      <Button x:Name="CancelOperationButton" Grid.Column="3" Classes="ghost" IsVisible="False" Padding="8,0"
+              VerticalAlignment="Center" />
+    </Grid>
+  </Border>
+</UserControl>
