@@ -349,6 +349,7 @@
   <data name="MaterialLibrary" xml:space="preserve"><value>Bibliothek</value></data>
   <data name="MaterialDetailsTitle" xml:space="preserve"><value>Eigenschaften</value></data>
   <data name="UserManual" xml:space="preserve"><value>Benutzerhandbuch</value></data>
+  <data name="CadImportPreviewMenuItem" xml:space="preserve"><value>CAD-Import (experimentell)</value></data>
   <data name="WhatsNew" xml:space="preserve"><value>Was ist neu?</value></data>
   <data name="WhatsNewOpenError" xml:space="preserve"><value>Die Versionshinweise konnten nicht geöffnet werden.</value></data>
   <data name="InstanceRequestRejected" xml:space="preserve"><value>Die Anfrage konnte von der laufenden SpanDraft-Instanz nicht verarbeitet werden.</value></data>

@@ -1,5 +1,8 @@
 # DEV-82 Stage 1 · Independent inventory and practice check
 
+The [closure assessment](PRODUCT_RESULTS.md#closure-release-matrix)
+records the later evidence and current release recommendation.
+
 **Result on 2026-12-04.** All eleven originals entered the shipping import
 assemblies on `feat/DXF-Import` at
 `4be852e873bb83c70159181cd1fd7fe92904aa86`, with ACadSharp 3.8.60.
