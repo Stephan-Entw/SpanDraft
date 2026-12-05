@@ -45,6 +45,7 @@ public sealed record ProjectState(EditorDocument Document, EditorPresentationSta
             (AngleSectionGeometry x, AngleSectionGeometry y) => x.Width == y.Width && x.Height == y.Height
                 && x.Thickness == y.Thickness && x.InnerRadius == y.InnerRadius,
             (ContourSectionDefinition x, ContourSectionDefinition y) => x.ImportTolerance == y.ImportTolerance
+                && x.ImportDeviation == y.ImportDeviation
                 && LoopEquals(x.Geometry.OuterContour, y.Geometry.OuterContour)
                 && x.Geometry.Holes.Count == y.Geometry.Holes.Count
                 && x.Geometry.Holes.Zip(y.Geometry.Holes).All(pair => LoopEquals(pair.First, pair.Second)),

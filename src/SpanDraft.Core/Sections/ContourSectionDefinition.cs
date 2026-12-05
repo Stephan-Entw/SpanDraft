@@ -9,21 +9,44 @@ public sealed class ContourSectionDefinition : IGeometricSectionDefinition
     private readonly SectionAxes axes;
     private readonly GeometryMeasure measure;
 
-    public ContourSectionDefinition(SectionGeometry geometry, Length? importTolerance = null)
+    public ContourSectionDefinition(SectionGeometry geometry, Length? importTolerance = null, Length? importDeviation = null)
     {
         ArgumentNullException.ThrowIfNull(geometry);
         if (importTolerance is { } tolerance)
             DomainGuard.NonNegative(tolerance.Meters, nameof(importTolerance));
+        if (importDeviation is { } deviation)
+            DomainGuard.NonNegative(deviation.Meters, nameof(importDeviation));
         ImportTolerance = importTolerance;
+        ImportDeviation = importDeviation;
         Geometry = geometry;
         GeometryProperties = GeometryIntegration.CalculateForContour(geometry, out var moduli, out var usesCoordinateAxes, out measure);
-        axes = usesCoordinateAxes
+        axes = usesCoordinateAxes || CouplingWithinDeviation()
             ? SectionAxes.Coordinate(GeometryProperties, moduli)
             : SectionAxes.Principal(GeometryProperties);
     }
 
     /// <summary>The tolerance used to produce the input contour, when known.</summary>
     public Length? ImportTolerance { get; }
+
+    /// <summary>
+    /// A certified bound on the distance between each stored boundary point and the source boundary, along a common
+    /// parameterization, including the resolution of the source coordinates. A product moment that this deviation
+    /// can explain does not select principal axes.
+    /// </summary>
+    public Length? ImportDeviation { get; }
+
+    // The stored product moment is indistinguishable from zero when its certified value, enlarged by the kernel's
+    // rounding budget, lies within the change the recorded source deviation can cause.
+    private bool CouplingWithinDeviation()
+    {
+        if (ImportDeviation is not { Meters: > 0 } deviation)
+            return false;
+        var properties = GeometryProperties;
+        double iy = properties.Iy.MetersToTheFourth, iz = properties.Iz.MetersToTheFourth;
+        var bound = GeometryCouplingBound.ProductMoment(Geometry, properties.Centroid, properties.Area.SquareMeters, deviation.Meters);
+        var coupling = Math.Abs(properties.Iyz.MetersToTheFourth) + GeometryMath.Roundoff * 4 * Math.Sqrt(iy * iz);
+        return bound is { } allowance && coupling <= allowance;
+    }
 
     internal GeometryMeasure Measure => measure;
 
@@ -94,7 +117,8 @@ public sealed class ContourSectionDefinition : IGeometricSectionDefinition
     {
         GeometryBounds outerDisplacement = default;
         var result = new ContourSectionDefinition(
-            new SectionGeometry(TransformContour(Geometry.OuterContour), Geometry.Holes.Select(TransformContour)), ImportTolerance);
+            new SectionGeometry(TransformContour(Geometry.OuterContour), Geometry.Holes.Select(TransformContour)), ImportTolerance,
+            ImportDeviation);
         if (rotation is { } transform)
             GeometryTransformCheck.Properties(result.Geometry.OuterContour, measure, result.measure, transform, outerDisplacement);
         return result;

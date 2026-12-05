@@ -197,16 +197,34 @@ Y/Z and U/V retain distinct identities even when properties are equal.
 
 A contour definition retains its geometry and derives its section properties
 from that geometry. An optional import tolerance records how the canonical
-geometry was produced and is carried through transformations. It does not
-participate in geometry validation, integration or axis selection. The
-definition offers Y/Z when ρ = |Iᵧz| / √(Iᵧ I_z) ≤ `64 × 2⁻⁵²`,
-and U/V otherwise. The dimensionless ρ is the absolute off-diagonal entry
+geometry was produced. An optional import deviation δ is a certified bound on
+the distance between each stored boundary point and the source boundary,
+along a common parameterization, including the resolution of the source
+coordinates. Both are carried through transformations, whose rounding stays
+far below the source resolution. Neither participates in geometry validation
+or integration. The definition offers Y/Z when ρ = |Iᵧz| / √(Iᵧ I_z) ≤
+`64 × 2⁻⁵²`, or when a recorded δ can explain the product moment, and U/V
+otherwise. The dimensionless ρ is the absolute off-diagonal entry
 of the inertia tensor after normalizing both diagonal entries to one. The
 threshold bounds the change in this normalized tensor when its coupling is
 omitted for axis selection. It uses the geometry kernel's rounding budget.
 The integration evaluates ρ in its scaled frame, so the decision survives
 underflow of Iᵧz in SI units. A badly conditioned geometry can amplify input
 rounding, and the threshold does not bound that error.
+
+Displacing the boundary by at most δ keeps the symmetric difference of the
+true and stored regions in the tube of radius δ around the stored boundary.
+About the stored centroid c the product moment changes by at most the tube
+integral of |y − cᵧ|·|z − c_z|; the centroid shift adds at most the product
+of the tube's first absolute moments divided by the smallest possible true
+area. Lines contribute 2δ times their length, arcs their annular sector,
+convex corners the uncovered normal sector, each weighted by its largest
+coordinate distances. The definition offers Y/Z when |Iᵧz| plus `256 × 2⁻⁵²`
+√(Iᵧ I_z) does not exceed this bound and the tube area stays below half the
+section area. Coupling within the bound cannot be distinguished from zero by
+the certified geometry. Ignoring it changes a bending stiffness by at most
+ρ relative, the order of the certified uncertainty of the moments
+themselves. Every coupling beyond the bound keeps the principal axes.
 
 Contour rotations, reflections about Y or Z, and vertical edge alignment
 operate about the coordinate origin. Positive rotation in degrees moves +y

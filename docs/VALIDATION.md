@@ -30,7 +30,7 @@ checkout rules. A change to those inputs requires fresh acceptance and an
 explicit baseline update. Routine runs write local output and leave reviewed
 reports untouched.
 
-[The latest accepted source report](../validation/results/acceptance-contour-product.json)
+[The latest accepted source report](../validation/results/acceptance-contour-axis-deviation.json)
 records the baseline used by the current CI configuration. Consult each dated
 report for its exact inputs, version, run environment and comparison outcomes.
 The [solver contract](SOLVER.md) defines what the current product computes.
@@ -1162,6 +1162,27 @@ validation (469 tests) suites passed. Windows acceptance is pending in CI.
 
 ```text
 4e95f6cc3c2567bd04574b39639e3353e2e99190231c72fb2789190219e7451e
+```
+
+This hash is the new CI baseline in [ci.yml](../.github/workflows/ci.yml). The earlier acceptance
+reports remain unchanged as historical evidence.
+
+**Acceptance after the contour axis selection with import deviation.** A contour may record a
+certified import deviation, and coupling that this deviation can explain no longer selects principal
+axes ([axis selection](DOMAIN.md#cross-section-definitions-and-axis-selection)). The Core change
+adds `GeometryCouplingBound`, extends `ContourSectionDefinition` and computes coordinate moduli for
+every contour evaluation. No solver numerics changed. A fresh `compare` without `--actual` produced
+[`acceptance-contour-axis-deviation.json`](../validation/results/acceptance-contour-axis-deviation.json)
+(Windows x64, LF checkout, `entryPoint` `EulerBernoulliBeamSolver`): 40 cases, 5088 external and
+3137 analytical scalar comparisons, 228 metamorphic checks, `validated = true`. Apart from
+`generatedAt` and `solverSourceSha256` the report is identical to a fresh run of the previous
+baseline `3e1eeeeb…` in the same environment. The Product (5584 tests), Numerics (1009 tests),
+Desktop (659 tests) and separate validation (469 tests) suites passed.
+
+**SolverSourceSha256:**
+
+```text
+71a7d062e53df44de481eb73a74168e966943246795145df3de274578249057a
 ```
 
 This hash is the new CI baseline in [ci.yml](../.github/workflows/ci.yml). The earlier acceptance

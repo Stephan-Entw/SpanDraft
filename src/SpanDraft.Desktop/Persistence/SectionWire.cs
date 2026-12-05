@@ -72,7 +72,8 @@ internal static class SectionWire
     {
         OuterContour = WriteLoop(section.Geometry.OuterContour),
         Holes = section.Geometry.Holes.Select(WriteLoop).ToArray(),
-        ImportTolerance = section.ImportTolerance?.Meters
+        ImportTolerance = section.ImportTolerance?.Meters,
+        ImportDeviation = section.ImportDeviation?.Meters
     };
 
     private static ContourSegmentWire[] WriteLoop(SectionContour contour) => contour.Segments.Select(segment =>
@@ -88,7 +89,8 @@ internal static class SectionWire
     private static ContourSectionDefinition ReadContour(ContourSectionWire section) => new(
         new SectionGeometry(ReadLoop(Required(section.OuterContour, "outerContour")),
             Required(section.Holes, "holes").Select(hole => ReadLoop(Required(hole, "hole")))),
-        section.ImportTolerance is { } tolerance ? L(tolerance, "importTolerance") : null);
+        section.ImportTolerance is { } tolerance ? L(tolerance, "importTolerance") : null,
+        section.ImportDeviation is { } deviation ? L(deviation, "importDeviation") : null);
 
     private static SectionContour ReadLoop(ContourSegmentWire[] loop) => new(loop.Select(entry =>
     {
@@ -125,6 +127,7 @@ public sealed record ContourSectionWire : SectionV2
     public required ContourSegmentWire[] OuterContour { get; init; }
     public required ContourSegmentWire[][] Holes { get; init; }
     public double? ImportTolerance { get; init; }
+    public double? ImportDeviation { get; init; }
 }
 
 public sealed record ContourSegmentWire
