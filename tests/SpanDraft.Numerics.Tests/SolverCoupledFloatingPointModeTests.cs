@@ -133,8 +133,9 @@ public sealed class SolverCoupledFloatingPointModeTests
     [MemberData(nameof(Modes))]
     public void CancelledSumStaysEnclosedWhenTheModeFlushesItsSubnormalOperand(FloatingPointMode mode)
     {
-        // Regression for B1-F1, managed: lambda + (-(lambda - Epsilon)) is Epsilon in gradual mode and lambda where the mode
-        // reads the subnormal operand as zero. Magnitude and Error keep their bits and enclose either value.
+        // Regression for B1-F1, managed: the exact sum lambda + (-(lambda - Epsilon)) is Epsilon. Gradual mode gives Epsilon,
+        // a flushed subnormal operand gives lambda (DAZ, DAZ+FTZ, AArch64 FZ), and a flushed subnormal result alone gives
+        // zero (FTZ). Magnitude and Error keep their bits in every mode and enclose each of the three values.
         RequireHelper();
         Bounded left = new(Lambda), right = new(-CancellingOperand);
         Bounded expected = left + right;
@@ -144,11 +145,20 @@ public sealed class SolverCoupledFloatingPointModeTests
             actual = left + right;
             scope.VerifyActive("after the cancelling sum");
         }
-        Assert.Equal(FloatingPointControl.Effect(mode).InputsFlushed ? Lambda : double.Epsilon, actual.Value);
+        var (inputsFlushed, resultsFlushed) = FloatingPointControl.Effect(mode);
+        double value = inputsFlushed ? Lambda : resultsFlushed ? 0 : double.Epsilon;
+        Assert.Equal(DoubleToUInt64Bits(value), DoubleToUInt64Bits(actual.Value));
         Assert.Equal(DoubleToUInt64Bits(expected.Magnitude), DoubleToUInt64Bits(actual.Magnitude));
         Assert.Equal(DoubleToUInt64Bits(expected.Error), DoubleToUInt64Bits(actual.Error));
-        Assert.True(actual.Value <= actual.Magnitude);
-        Assert.True(actual.Value - double.Epsilon <= actual.Error);
+        SolverExactNumber exact = SolverExactNumber.From(double.Epsilon);
+        foreach (double possible in new[] { 0, double.Epsilon, Lambda })
+        {
+            SolverExactNumber candidate = SolverExactNumber.From(possible);
+            Assert.True(candidate.Abs().CompareTo(SolverExactNumber.From(actual.Magnitude)) <= 0,
+                $"{possible:R} exceeds the magnitude {actual.Magnitude:R}");
+            Assert.True((candidate - exact).Abs().CompareTo(SolverExactNumber.From(actual.Error)) <= 0,
+                $"{possible:R} is not enclosed by the error {actual.Error:R}");
+        }
     }
 
     [Theory]
