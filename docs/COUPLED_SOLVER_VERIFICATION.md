@@ -1,6 +1,7 @@
 # Coupled bending solver — Stage 2 verification specification (DEV-96)
 
-Status: proposed Stage 2 acceptance contract, for independent design review.
+Status: revised proposed Stage 2 acceptance contract after independent
+review (F1–F8, 2026-12-06); focused follow-up review required.
 Read [the technical design](COUPLED_SOLVER_DESIGN.md) and the frozen
 [mechanics](COUPLED_BENDING.md) first. Baseline: commit
 [813495f](https://github.com/Stephan-Entw/SpanDraft/commit/813495f3f12bfff687531d067abc5394b33994a7).
@@ -158,10 +159,26 @@ normal outputs from extreme products, large finite inputs, exact zero
 coupling and nonzero coupling with a rounded-zero projection. Include
 the deterministic indefinite-projection fixture of Stage 1 and
 I1=MaxDouble, I2=Epsilon, d=(1,Epsilon) at the stored-bit boundary.
-Separate tests of local algebra/dispatch from tests that require the full
-model to satisfy all analysis range rules. The latter extreme may
-legitimately fail the solver range gate; it must not be reclassified as
-mechanically decoupled or unstable.
+Separate tests of local algebra/dispatch from the full model. C5 has
+three distinct fixtures (see design section 3.1):
+
+- Both signed zeros and exact cardinal directions: mechanically decoupled.
+- I1=MaxDouble, I2=Epsilon, d=(1,Epsilon), E=L=1, fixed at 0, nonzero
+  vertical tip load: mechanically coupled, stable, required NumericalFailure
+  under normalized compliance/range rules. It must not reach scalar dispatch.
+  Test classification separately: the full model could reject before the
+  wrong branch is observable. This cannot be a test of upstream geometry
+  construction in altered modes.
+- I1=2*Epsilon, I2=Epsilon, beta=0.3, E=2^1000, L=1, fixed at 0,
+  Pz=-1 at L: normal direction components, mechanically coupled despite
+  projected Iyz=0. Both exact principal products are normal and normalized
+  H is finite and normal. Required positive kernel fixture, with actual
+  stored-bit independent reference and nonzero lateral displacement.
+  Use a synthetic snapshot if public geometry cannot produce those inputs.
+
+Construct these tensors in gradual mode before any altered-mode scope.
+Ensure direct classification and data ingestion read bits, not floating
+comparisons. No test may conflate subnormal moments with subnormal direction.
 
 Positive acceptance is mandatory, not merely safe rejection. At minimum
 all nondegenerate frozen fixtures and ordinary engineering-scale mixed
@@ -169,14 +186,41 @@ segment, spring and release fixtures must solve and pass the output gate.
 Include stable loaded oblique cantilever cases with synthetic exact
 principal stiffness ratios 10^4 and 10^8 (e.g. weak stiffness 1, strong
 stiffness ratio, length 1, unit tip force, direction (4/5,3/5) or stored
-Binary64 equivalents) as explicit positive test targets. Include an
-indeterminate multi-section model with substantially different principal
-stiffnesses and orientations. Choose and pin the detailed positive
-fixture set before implementation. This is not a universal promise for
-every topology at those ratios. Investigate unexpected proof failures;
-do not quietly drop a positive fixture or relax tau. For more extreme
-cases a typed, explained range/proof failure is acceptable. Report
-attempted, accepted and rejected cases by category, not just successes.
+Binary64 equivalents) as explicit positive test targets. For the stored-bit kernel tests use the following additional fixed positive
+targets, all with E=L=1, both ends fixed, a single uniform qz=-1 over the
+whole beam, sections [0,1/2] and [1/2,1], and no other loads or releases:
+
+| Fixture | First section (I1,I2,d) | Second section (I1,I2,d) |
+| --- | --- | --- |
+| C13a | (10^4,1,(0.6,0.8)) | (2*10^4,2,(0.8,-0.6)) |
+| C13b | (10^5,1,(0.6,0.8)) | (2*10^5,2,(0.8,-0.6)) |
+
+Use the exact stored Binary64 components of the listed directions.
+These are concrete acceptance targets, not already proven accepted cases.
+The reviewer and follow-up numerical experiments do not establish their
+actual Binary64 proof success. Pin detailed remaining ordinary cases
+before implementation. Investigate unexpected proof failures; do not
+quietly drop a positive fixture or relax tau. There is no global rho
+cutoff; the selected indeterminate ratios are fixture choices only.
+
+C14 is a mandatory negative certification fixture under the current
+independent-box proof: fixed-fixed, single section, L=E=I2=1, I1=10^8,
+d=(stored 0.6,stored 0.8), uniform qz=-1. Verify the exact initial resultants
+[0,-1/12,0,1/2], the positive mechanical stability and normal coefficient
+range. Reproduce the two in-box matrix-only witness solutions in the
+review script. Their Vy half-separation is >2.387*tau*S_V,y, with S_V,y=1.
+The original proof/output gate must reject this case as IllConditionedSystem
+(no contraction or inadequate certified output), not InvalidModel,
+UnstableModel or an artificial ratio-range rejection. This is a property of
+the specified independent coefficient box and reference budget; not a
+universal impossibility of certifying the exact model by other methods.
+Do not use C14 alone as a negative control for multiple proof mutations:
+a mutant can still reject for another reason. Check the violated enclosure
+or gate decision directly with focused witnesses.
+
+For other extreme cases a typed, explained range/proof failure is
+acceptable. Report attempted, accepted and rejected cases by topology,
+orientation, stiffness ratio and phase, not just successes.
 
 ### D — Fields, reactions and events
 
@@ -199,6 +243,14 @@ far from origin. For D8 audit every positive majorant, range bound,
 denominator and normalization/underflow term against the chosen query
 evaluation order. Test an adversarial interior cancellation case where
 the endpoint computed errors or field values alone are insufficient.
+Also pin the exact local coefficient rounding counterexample Hzz=1/2,
+t in [0,1], c=t^2/4: endpoint discrepancies are zero, but at the actual
+Binary64 point t=BitDecrement(1) the error is 2^-108. A maximum of actual
+endpoint rounding discrepancies cannot be the uniform coefficient bound.
+Test the uniform Bounded recurrence for addition, multiplication, division,
+exact-zero shortcut and underflow loss against exact independent inputs;
+instantiate all divisor and range requirements. Verify that upper physical
+field bounds include the other moment direction even when qy=0.
 Independent rational checks at interior points are additional evidence,
 not a substitute for the uniform proof. For D9 retain root completeness
 and position checks separately from field-value certification; do not
@@ -209,13 +261,13 @@ extend to resultant/stress extrema in this stage.
 | ID | Case | Required result |
 | --- | --- | --- |
 | E1 | PlanarAxis | Existing scalar output, stability, ordering, error codes, proof and acceptance unchanged |
-| E2 | Fully decoupled installed stable model | Vertical mechanics matches scalar input with actual installed vertical EI; full stability first |
+| E2 | Fully decoupled installed stable model | Three-way comparison: scalar fast path, test-only forced general coupled path, independent exact oracle; full stability first |
 | E3 | Decoupled lateral solution | All modeled lateral fields exactly +0, reactions present only in bound directions |
 | E4 | Mixed coupled/decoupled segments, all installed | One global coupled solve; possible nonzero lateral fields even in decoupled neighbor |
 | E5 | V6 | Existing representation and round-trip semantics unchanged |
 | E6 | V1-V5, historical projects | Still planar; no hidden installed conversion or changed mechanics |
-| E7 | Application/engineering gate | Direct coupled solver succeeds; application refuses Installed in a typed way; direct engineering cannot silently use M/W or invalid BendingAxisProperties |
-| E8 | Gradual, FTZ, DAZ, FTZ+DAZ | Bit-based zero classification and certified arithmetic remain correct in supported execution modes |
+| E7 | Application/engineering gate | Core-invalid keeps structured diagnostics; Core-valid Installed returns existing InvalidModel before Solve, even if unstable/out of range; direct engineering throws NotSupportedException before scalar access |
+| E8 | Architecture-specific modes | x86-64: four MXCSR DAZ/FTZ combinations; AArch64: gradual and FPCR.FZ; stored-bit classification and solver proof under actual managed execution |
 | E9 | Axial | u and N exact +0; reaction presence preserved |
 | E10 | Current planar validation | Fresh acceptance fully PASS, original accepted report/hash pin unchanged |
 
@@ -224,16 +276,35 @@ reaction names, distinction between unmodeled planar and exact-zero
 installed fields, invalid side/position handling and original BeamModel
 identity. A direct solver result must not inadvertently activate old
 engineering through BeamAnalysis, desktop or reporting. Check the
-application's Core validation precedence.
+application's Core validation precedence and distinct technical diagnosis
+for the temporary application gate. No new public failure code. The
+existing desktop IncompleteModel mapping is a known temporary presentation
+limitation, not a reason to add an unhandled enum member. Verify direct
+solver failure codes independently of the pre-Solve application refusal.
+For E2 exercise both cardinal axes, differing segments, vertical springs,
+releases, loaded/unloaded models and zero reaction presence. The forced
+coupled path is an internal test seam only. Compare exact references and
+certified errors, not an unconditional bitwise identity between algorithms.
 
-For E8 test a managed-code dispatch using already constructed stored
-tensor bits under supported floating-point modes. Record actual mode and
-platform; demonstrate that DAZ comparison mutation is caught on a
-platform where it is meaningful. Upstream geometry construction under
-altered modes is a distinct, unproven contract. The native SSE probe
-is not sufficient to mark the .NET check passed. If an environment
-cannot exercise a mode, report the check as blocked with the remaining
-platform verification needed, not as success.
+For E8 test managed-code dispatch and representative coefficient/range,
+state proof and field evaluation cases using mechanical snapshots created
+before altering the floating-point environment. Record architecture, OS,
+runtime, actual control register values and effective mode. A minimal native
+helper may set/read/restore MXCSR or FPCR on the calling thread; isolate
+the test from other suites, do not cross async/thread boundaries, restore
+original bits in finally/cleanup, and independently verify the mode is
+active during the relevant managed operations. Catch the floating-compare
+mutation with the subnormal direction fixture on a mode where it differs
+from the bit test. A native comparison probe or Python simulation alone
+cannot mark managed E8 passed. Do not expect separate x86 DAZ/FTZ modes on
+AArch64. Upstream geometry creation under these modes is not claimed.
+
+If local infrastructure cannot exercise a required architecture, report
+that specific check as blocked, with compensating exact arithmetic/bit
+checks and concrete platform verification plan. Local Block 1 can proceed
+conditionally with that documented deferral; by Block 6 the managed
+checks on both architectures must pass (locally or in an appropriate CI
+job). No final Stage 2 acceptance with E8 silently skipped.
 
 ## 3. Mathematical invariants and metamorphic tests
 
@@ -291,9 +362,32 @@ mutation needs a stronger test or an explicit explanation of equivalence.
 | M18 Floating equality instead of stored-bit zero | C5, E8 managed DAZ case |
 | M19 Unloaded shortcut before stability/setup | B9-B10, E2 |
 | M20 Swap y/z reaction result mappings | A10, D10, E9 |
+| M21 Use Kmin instead of Kmax in the lower reference | C11, direction-specific scale fixture |
+| M22 Merge y/z lower scales | C11, one direction exceeds own budget but fits other |
+| M23 Replace ThresholdDown with round-to-nearest division or diagnostic ratio | C11, exact boundary witness |
+| M24 Use actual endpoint rounding error maximum as the uniform bound | D8, t=BitDecrement(1) coefficient witness |
+| M25 Omit cross-direction term in physical magnitude upper bound | D7-D8, nonzero orthogonal moment and curvature |
+| M26 Move application gate after Solve or skip Core validation | E7, unstable/range/invalid Installed fixtures |
 
 Where necessary include distinct mutations for each spring sign, omitted
 RHS or matrix bound, reduced-state mapping and endpoint event inclusion.
+Pin local gate counterexamples rather than relying solely on C14. For
+M21 use L=F_exc=S_M=1, Kmax=100, Kmin=1, A_psi=0 and error 5e-9:
+correct S_psi=0.01 rejects, incorrect Kmin scale accepts. For M22 use
+S_y=1, S_z=100 and B_y=5e-8: correct y gate rejects, shared max accepts.
+These are isolated gate-input fixtures, not claimed beam solutions.
+For M23 use D=1: the nearest Binary64 value of 1/100000000 rounds
+upward, as proved by the review script. Use that rounded value as the
+bound and assert ThresholdDown rejects it. Check the immediately lower
+representable bound is accepted. For
+M24 test the uniform coefficient bound itself with the exact interior
+rounding discrepancy; an unrelated rejection is not detection. For M25
+choose m_j=0, m_other nonzero, H_j,other nonzero, zero q_j; the required
+upper curvature bound is nonzero. Add actual model fixtures that exercise
+these contracts where useful. For M14 verify exact A*,b* containment
+and candidate-error enclosure directly; include a fixed-fixed oblique
+rho=10^6 reference case, with independent exact and rounded-data solves.
+Do not treat every perturbation witness as the actual input error.
 Critical proof mutations must be caught by evidence of an invalid
 enclosure or an incorrectly accepted fixture, not just checking that
 a method was called. Document the concrete counterexample for each
@@ -309,12 +403,12 @@ gates.
 
 | Block | Required completion before advancing |
 | --- | --- |
-| 1 — numerical primitives | Exact rational coefficients, normalized range, bit-zero decisions, independent local bounds (C1-C6, E8 boundary) |
+| 1 — numerical primitives | Exact rational coefficients, normalized range, bit-zero decisions, independent local bounds (C1-C6); architecture-specific E8 may be locally deferred only as documented above |
 | 2 — mechanics/system | Exact rank, station/event ownership, reduced mapping and exact coefficient/RHS enclosure (B, A6-A9, C7) |
 | 3 — verified state | Candidate, adjoints, directed contraction, exact state enclosure, classified rejections (C8-C12) |
 | 4 — fields/reactions | Analytic one-sided fields, continuous proof and range, reaction consistency and component extrema (A, D) |
 | 5 — result and dispatch | Full installed/planar boundary, scalar fast path, application refusal, persistence/legacy regression (E) |
-| 6 — review and verification | All mandatory tests, mutation evidence, independent adversarial code review, full risk-based suites and fresh validation |
+| 6 — review and verification | All mandatory tests (including deferred managed E8 mode checks), mutation evidence, independent adversarial code review, full risk-based suites and fresh validation |
 
 The existing acceptance matrix validates legacy results; it cannot alone
 certify coupled mechanics. Stage 2 must already demonstrate independently
@@ -382,6 +476,48 @@ not execute the managed property/JIT. There is no coupled production C#
 implementation or local C# test run in this investigation. The global
 Binary64 proof, continuous output majorants, managed mode boundary and
 actual solver acceptance remain to be established.
+
+### 6.1 Independent review and follow-up (2026-12-06)
+
+The external concept review reported reproducing the four Python scripts,
+400 additional exact reduced-system topology checks (216 stable, 184
+unstable), agreement with frozen fixtures and spring signs, and an
+AArch64 native FZ comparison experiment. Its scratchpad scripts were not
+available for direct inspection here; these are reported reviewer results,
+not rerun evidence. The reviewer did not execute a managed solver or
+complete a coupled Binary64 proof.
+
+The new [review follow-up script](../validation/investigations/coupled-solver-design/spandraft_dev96_review.py)
+is an independent reproducible check of F1, F2 and F5. It constructs the
+actual rounded coefficient centers for the fixed-fixed reduced system,
+uses exact RHS and matrix-only perturbations inside the specified
+one-round box, and solves both systems exactly. Results for d=(0.6,0.8):
+
+| rho | Matrix-only witness half-width / (tau*S_V,y) |
+| --- | ---: |
+| 10^5 | 0.00238741314717 |
+| 10^6 | 0.023874225475 |
+| 10^7 | 0.238742349845 |
+| 10^8 | 2.38742353844 |
+
+At rho=10^8 with d=(0.8,0.6) the matrix-only value is 1.34292575669.
+These are lower bounds on the required radius for the independent-box
+proof, not predicted solver errors or acceptance rates. The script also
+reproduces the representable interior rounding counterexample (2^-108)
+and the normal-direction, subnormal-moment counterexample with projected
+Iyz=0, coupling about 0.1957684, and ordinary normalized compliance.
+It does not prove actual C# acceptance or the continuous gate.
+
+Review disposition: F1 proof scope/fixtures (design 6.3, C13/C14), F2
+uniform majorants (design 8.2, D8), F3 pre-Solve application gate (design
+9, E7), F4 mode-specific verification and deferred local gate (E8), F5
+separate subnormal direction/moment cases and corrected false implication
+(design 3.1, C5), F6 cross-direction physical magnitude bounds (design
+8.1), F7 focused gate mutations (M21-M26), F8 three-way fast-path checks
+and bounded optimization/weight policy (design 7,10, E2). The mechanics
+and frozen reference values remain unchanged. No general anisotropy limit
+or new precision algorithm is introduced. Focused independent review of
+these changes remains required before plan approval.
 
 ## 7. Independent review before implementation
 
