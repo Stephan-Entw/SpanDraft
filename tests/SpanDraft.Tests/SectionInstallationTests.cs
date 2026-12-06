@@ -43,6 +43,19 @@ public sealed class SectionInstallationTests
     }
 
     [Theory]
+    [InlineData(3)]
+    [InlineData(-3)]
+    [InlineData(5)]
+    [InlineData(-5)]
+    public void ARemainderOnTheLowerEndOfTheRangeIsTheHalfTurn(int halfTurns)
+    {
+        // Binary64 remainders of odd multiples of Math.PI by Tau land on -Math.PI or +Math.PI.
+        double radians = halfTurns * Math.PI;
+        Assert.Equal(Math.PI, Math.Abs(Math.IEEERemainder(radians, Math.Tau)));
+        Assert.Equal(Bits(Math.PI), Bits(SectionInstallation.FromRadians(radians).Radians));
+    }
+
+    [Theory]
     [InlineData(1e6)]
     [InlineData(-1e6)]
     [InlineData(1e300)]
@@ -113,11 +126,9 @@ public sealed class SectionInstallationTests
     {
         var section = new AngleSectionGeometry(M(0.1), M(0.06), M(0.008), M(0.01));
         var tensor = InstalledSectionTensor.For(section, SectionInstallation.FromPlanarAxis(section, axis));
-        double expected = section.GetAxis(axis).SecondMomentOfArea.MetersToTheFourth;
-        // The rotation uses Binary64 sine and cosine of a rounded angle: a few ulps relative to I1.
-        double scale = section.GeometryProperties.I1.MetersToTheFourth;
-        Assert.True(Math.Abs(tensor.Iy.MetersToTheFourth - expected) <= 1e-14 * scale, $"{tensor.Iy} vs {expected}");
-        Assert.True(Math.Abs(tensor.Iyz.MetersToTheFourth) <= 1e-14 * scale, $"Iyz {tensor.Iyz}");
+        // The conversion aligns a principal axis with z, so the tensor is exactly diagonal.
+        Assert.Equal(section.GetAxis(axis).SecondMomentOfArea, tensor.Iy);
+        Assert.Equal(BitConverter.DoubleToInt64Bits(0.0), Bits(tensor.Iyz.MetersToTheFourth));
     }
 
     [Fact]

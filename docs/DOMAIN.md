@@ -160,11 +160,18 @@ has no installed tensor.
 
 The installed tensor is defined as follows:
 
-- If a section offers Y and Z, these are its principal axes and the product
-  moment is zero.
-- Other sections use their geometric Iy, Iz and Iyz.
+- A geometric section that exposes Y and Z as its canonical axes has
+  classified its product moment as zero for the domain model. The tensor
+  uses the I of these axes with zero coupling.
+- Other geometric sections use their principal moments I₁ ≥ I₂ and the
+  principal axis angle φ. With β = a + φ, the tensor is
+  R(β) diag(I₂, I₁) R(β)ᵀ, so the smaller principal moment never results
+  from a cancelling subtraction. An installation that aligns a principal
+  axis with y or z gives exactly I₁ and I₂ with zero coupling.
 - After installation, a product moment with
   `|Iyz| ≤ 64 × 2⁻⁵² × √(Iy Iz)` is exactly zero.
+- The tensor is positive definite, `|Iyz| < √(Iy Iz)`. A tensor whose
+  Binary64 components are only semidefinite is rejected as unrepresentable.
 
 A beam has one `BendingMode`. Mixing planar and installed segments is
 rejected at construction. The current solver supports planar bending only
