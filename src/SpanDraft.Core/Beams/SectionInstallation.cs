@@ -4,8 +4,9 @@ namespace SpanDraft.Core.Beams;
 
 /// <summary>
 /// The mechanical rotation of a section about global x, from +y towards +z, in radians. Values are finite and
-/// canonical in (-pi, pi], without negative zero; 0, +-pi/2 and pi denote the exact quarter and half turns. The
-/// stored section geometry is never rotated.
+/// canonical in (-pi, pi], without negative zero. The Binary64 values 0, +-Math.PI/2 and Math.PI denote the exact
+/// cardinal turns 0, +-pi/2 and pi; every other value denotes exactly its own Binary64 value. The stored section
+/// geometry is never rotated.
 /// </summary>
 public readonly record struct SectionInstallation
 {
@@ -38,9 +39,11 @@ public readonly record struct SectionInstallation
 
     /// <summary>
     /// The installation that maps the positive transverse side of a planar axis to global +z: Y gives 0, Z gives
-    /// +pi/2, U gives -phi and V gives pi/2 - phi, where phi is the principal axis angle of the geometry. This is the
-    /// explicit conversion rule for switching a geometric planar segment to installed mechanics; loading historical
-    /// projects never applies it.
+    /// +pi/2, U gives -phi and V gives pi/2 - phi, where phi is the principal axis angle of the geometry. Y, Z and U
+    /// are exact. V is exact only for a cardinal phi; otherwise pi/2 - phi has no exact Binary64 meaning and the result
+    /// is the canonical installation whose exact meaning lies nearest to it, so V conversion does not guarantee
+    /// mechanical equivalence to the planar V state. This is the explicit conversion rule for switching a geometric
+    /// planar segment to installed mechanics; loading historical projects never applies it.
     /// </summary>
     public static SectionInstallation FromPlanarAxis(IGeometricSectionDefinition section, SectionAxisDesignation axis)
     {
@@ -62,7 +65,7 @@ public readonly record struct SectionInstallation
             SectionAxisDesignation.Y => Zero,
             SectionAxisDesignation.Z => QuarterTurn,
             SectionAxisDesignation.U => FromRadians(-phi),
-            _ => FromRadians(Math.PI / 2 - phi)
+            _ => FromRadians((InstallationAngle.Cardinal(1) + -InstallationAngle.FromRadians(phi)).NearestCanonicalRadians())
         };
     }
 }

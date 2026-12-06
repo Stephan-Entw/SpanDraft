@@ -84,15 +84,84 @@ R(a) = [[cos a, −sin a], [sin a, cos a]]
 J(a) = R(a) J0 R(a)ᵀ
 ```
 
-The specification and reference logic use exact branches. 0° gives
-`J0`, ±180° gives `J0`, and ±90° gives `[[Iy0, −Iyz0], [−Iyz0, Iz0]]`.
-Rotations by rational Pythagorean pairs such as cos a = 4/5, sin a = 3/5
-are also exact. Other angles evaluate Binary64 cos and sin, so the
-resulting tensor is exact only relative to those rounded values.
+The Binary64 values 0, ±`Math.PI/2` and `Math.PI` denote the exact angles
+0, ±π/2 and π, both as installation rotations and as principal axis angles.
+Every other finite value denotes itself. The installed principal axis angle
+is β = a + φ without rounding; see [Numerical contract](#numerical-contract).
+So 0° gives `J0`, ±180° gives `J0`, and ±90° gives
+`[[Iy0, −Iyz0], [−Iyz0, Iz0]]` exactly. No other angle is snapped.
 
 The solver has no Iyz tolerance of its own. Canonicalization of near-zero
 coupling belongs to the section and domain geometry. The solver consumes
 the canonical tensor as given.
+
+## Numerical contract
+
+**Representation.** The installed tensor is authoritatively stored as two
+Binary64 principal moments I₁ ≥ I₂ > 0, taken exactly from the section, and
+a Binary64 direction d = (dy, dz) of principal axis 1. It represents exactly
+
+```text
+J = I₂ ê êᵀ + I₁ ê⊥ ê⊥ᵀ,   ê = d / |d|
+```
+
+J is positive definite by construction and its eigenvalues are exactly I₁
+and I₂. d is an exact cardinal vector if and only if β is exactly cardinal
+or the tensor was canonicalized. `IsDecoupled` reports exactly that state.
+d and −d represent the same tensor; record equality is structural and
+distinguishes them.
+
+**Angle reduction.** Angles are held as k·π/2 + δ with an exact dyadic δ.
+The residual r = δ − j·π/2 to the nearest quarter turn needs no π when
+j = 0 and is then exact. Otherwise it uses π/2 to 256 bits; a residual
+that needs π is then at least 2⁻¹¹⁴ in magnitude. So the residual is
+correctly rounded (faithful in the theoretical case of an exact rounding
+midpoint) and never falsely zero. For |r̃| ≤ 2⁻²⁷ the direction is (1, r̃), which is
+correctly rounded without a platform function; larger residuals use the
+platform sin and cos.
+
+**Canonicalization.** The frozen criterion
+`|Jyz| ≤ 64 × 2⁻⁵² × √(Jyy Jzz)` is applied exactly to the represented
+tensor before any rounded projection, as the equivalent integer inequality
+`dy² dz² Δ² (2⁹² − 1) ≤ |d|⁴ I₁ I₂` with Δ = I₁ − I₂. If it holds, d is set
+to the cardinal vector of the nearest quadrant. I₁ and I₂ stay exact.
+
+**Projection.** `Projection` returns (Iz, Iyz, Iy) as rounded Binary64
+components. The formula branch depends only on component magnitudes, so
+quarter and half turns map the projection bitwise. β → −β mirrors it bitwise
+when the platform sin is odd, as in common libraries. The
+diagonals lie in [I₂, I₁] and never overflow. The projection as a whole can
+be singular or indefinite for strongly anisotropic sections, and a projected
+Iyz of zero does not mean decoupled. Analysis must therefore never invert
+the projection; it must evaluate the compliance from (I₁, I₂, d).
+
+**Error bounds.** With u = 2⁻⁵³:
+
+| Bound | Statement |
+| --- | --- |
+| E1 direction | angle(d) − β ≤ 4u·\|r\| + 2⁻¹⁰⁷⁵ before canonicalization. Assumes platform sin and cos within 1 ulp for \|r\| > 2⁻²⁷. |
+| E2 canonicalization | Removes only coupling within the criterion. Each diagonal moves by at most 2⁻⁴⁵ relative. This is a deliberate change, not rounding. |
+| E3 projection | Each component against the represented tensor: Iz, Iy ≤ 8u and Iyz ≤ 6u relative, plus 2⁻¹⁰⁷³ absolute. No platform assumption. |
+
+For a tensor that is not canonicalized, each projected component is within
+16u of the mathematical tensor of the given (a, φ, I₁, I₂), plus the
+absolute term. The bound excludes E2.
+
+**Totality and persistence.** Tensor construction is total for finite
+I₁ ≥ I₂ > 0, a finite φ and a canonical installation. Every valid installed
+segment can therefore be constructed, saved, read and recovered unchanged.
+Numerical limits of the coupled solver are analysis errors, never read
+failures.
+
+**Limitations.**
+
+- Results are not bitwise equal across platforms: the direction depends on
+  the platform sin and cos, and φ comes from the platform `Atan2`. One ulp in
+  φ can change the sign of a tiny Iyz or the canonicalization decision near
+  an alignment.
+- The geometric kernel determines φ with an error of about u·I₁/(I₁ − I₂)
+  and I₂ as det/I₁. Under high anisotropy this uncertainty dominates.
+- In the subnormal range the projection has only absolute resolution.
 
 ## Planar compatibility and axis conversion
 
@@ -126,8 +195,14 @@ from +y toward +z, as in [DOMAIN.md](DOMAIN.md#cross-section-geometry).
 | U (e₁) | e₂ | −φ |
 | V (e₂) | e₁ | 90° − φ |
 
-Angles normalize to (−180°, 180°], so that 0°, ±90° and 180° hit the
-exact branches. After the conversion, `Iy(a)` equals the old selected I.
+Angles normalize to (−180°, 180°]. Y, Z and U are exact: their rotation
+aligns the selected axis with +z. A V rotation 90° − φ is in general not a
+Binary64 value. The conversion takes the canonical installation nearest to
+the exact π/2 − φ, with cardinal values at their exact meaning. An exact tie
+is only possible between a cardinal and a non-cardinal value and resolves to
+the cardinal value. The conversion is exact only for a cardinal φ. Otherwise a residual of at most about one ulp of the
+angle remains, and full mechanical equivalence to the planar V state is not
+promised.
 
 ## Supports and directional features
 

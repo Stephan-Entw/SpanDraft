@@ -72,6 +72,10 @@ public sealed class BeamSegment
         throw new InvalidOperationException("An installed-geometry segment has no planar bending axis.");
 
     /// <summary>The installed global section tensor; only defined for <see cref="BendingMode.InstalledGeometry"/>.</summary>
+    /// <remarks>
+    /// Resolution is total for every valid geometric section and installation, so an installed segment never fails
+    /// to construct for numerical reasons. Numerical limits of the analysis are analysis errors, never read failures.
+    /// </remarks>
     public InstalledSectionTensor InstalledTensor => _installedTensor ??
         throw new InvalidOperationException("A planar segment has no installed section tensor.");
 

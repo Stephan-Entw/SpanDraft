@@ -164,14 +164,12 @@ The installed tensor is defined as follows:
   classified its product moment as zero for the domain model. The tensor
   uses the I of these axes with zero coupling.
 - Other geometric sections use their principal moments I₁ ≥ I₂ and the
-  principal axis angle φ. With β = a + φ, the tensor is
-  R(β) diag(I₂, I₁) R(β)ᵀ, so the smaller principal moment never results
-  from a cancelling subtraction. An installation that aligns a principal
-  axis with y or z gives exactly I₁ and I₂ with zero coupling.
-- After installation, a product moment with
-  `|Iyz| ≤ 64 × 2⁻⁵² × √(Iy Iz)` is exactly zero.
-- The tensor is positive definite, `|Iyz| < √(Iy Iz)`. A tensor whose
-  Binary64 components are only semidefinite is rejected as unrepresentable.
+  principal axis angle φ, installed at β = a + φ.
+- The tensor is stored as I₁, I₂ and a direction of principal axis 1, is
+  positive definite by construction and canonicalizes coupling within
+  `64 × 2⁻⁵² × √(Iy Iz)` exactly. Its rounded component projection may be
+  indefinite and is never inverted. See the
+  [numerical contract](COUPLED_BENDING.md#numerical-contract).
 
 A beam has one `BendingMode`. Mixing planar and installed segments is
 rejected at construction. The current solver supports planar bending only
