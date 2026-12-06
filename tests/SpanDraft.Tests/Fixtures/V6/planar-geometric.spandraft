@@ -1,0 +1,73 @@
+{
+  "format": "SpanDraft.Project",
+  "formatVersion": 6,
+  "info": {
+    "calculationTitle": "Planar geometric cantilever"
+  },
+  "document": {
+    "length": 1.5,
+    "segmentId": "33333333-3333-3333-3333-333333333333",
+    "bendingAxis": "u",
+    "material": {
+      "name": "Test steel",
+      "youngsModulus": 210000000000,
+      "yieldStrength": 235000000,
+      "strengthType": "re",
+      "density": 7850
+    },
+    "section": {
+      "type": "angle",
+      "width": 0.1,
+      "height": 0.06,
+      "thickness": 0.008,
+      "innerRadius": 0.01
+    },
+    "supports": [
+      {
+        "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "name": "A",
+        "type": "fixed",
+        "position": 0
+      }
+    ],
+    "pointLoads": [
+      {
+        "id": "11111111-1111-1111-1111-111111111111",
+        "name": "F1",
+        "type": "force",
+        "position": 2.5,
+        "value": -1500
+      }
+    ],
+    "distributedLoads": [],
+    "namingState": {
+      "nextSupportOrdinal": 2,
+      "nextForceNumber": 2,
+      "nextMomentNumber": 1,
+      "nextDistributedLoadNumber": 1
+    },
+    "furtherSegments": [
+      {
+        "id": "44444444-4444-4444-4444-444444444444",
+        "length": 1,
+        "material": {
+          "name": "Test steel",
+          "youngsModulus": 210000000000,
+          "yieldStrength": 235000000,
+          "strengthType": "re",
+          "density": 7850
+        },
+        "section": {
+          "type": "rectangle",
+          "width": 0.04,
+          "height": 0.08
+        },
+        "bendingAxis": "z",
+        "sectionDisplayName": "Flat bar"
+      }
+    ]
+  },
+  "presentation": {
+    "annotationOffsets": []
+  }
+}

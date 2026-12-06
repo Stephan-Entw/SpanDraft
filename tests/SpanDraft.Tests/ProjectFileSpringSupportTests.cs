@@ -42,7 +42,7 @@ public sealed class ProjectFileSpringSupportTests
         var loaded = ProjectFileCodec.Deserialize(bytes);
         Assert.True(state.ContentEquals(loaded));
         var root = JsonNode.Parse(bytes)!;
-        Assert.Equal(5, root["formatVersion"]!.GetValue<int>());
+        Assert.Equal(ProjectFileCodec.Version, root["formatVersion"]!.GetValue<int>());
         var supports = root["document"]!["supports"]!.AsArray();
         Assert.Equal(new[] { "id", "name", "type", "position" }, supports[0]!.AsObject().Select(p => p.Key));
         Assert.Equal(new[] { "id", "name", "type", "position", "translationalStiffness" }, supports[1]!.AsObject().Select(p => p.Key));

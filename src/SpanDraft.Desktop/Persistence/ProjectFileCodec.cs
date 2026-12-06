@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
@@ -19,7 +20,7 @@ public sealed class ProjectFormatException(string message, Exception? inner = nu
 public static class ProjectFileCodec
 {
     public const string Format = "SpanDraft.Project";
-    public const int Version = 5;
+    public const int Version = 6;
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -45,6 +46,7 @@ public static class ProjectFileCodec
                 3 => FromDto(root.Deserialize<ProjectFileV3>(JsonOptions)!),
                 4 => FromDto(root.Deserialize<ProjectFileV4>(JsonOptions)!),
                 5 => FromDto(root.Deserialize<ProjectFileV5>(JsonOptions)!),
+                6 => FromDto(root.Deserialize<ProjectFileV6>(JsonOptions)!),
                 _ => throw new ProjectFormatException("Unsupported project format version.", isNewerVersion: number > Version)
             };
         }
@@ -79,7 +81,7 @@ public static class ProjectFileCodec
 
     public static ProjectState FromDto(ProjectFileV1 file) => FromDto(ProjectFileV1Reader.Migrate(file));
 
-    public static ProjectFileV5 ToDto(ProjectState state)
+    public static ProjectFileV6 ToDto(ProjectState state)
     {
         if (state.Document.Supports.Any(s => s.Spring is { Translational: not null, Rotational: not null }))
             throw new ProjectFormatException("Translational and rotational springs must be separate support entities.");
@@ -93,7 +95,7 @@ public static class ProjectFileCodec
     internal static JsonElement RecoveryElement(ProjectState state) =>
         JsonSerializer.SerializeToElement(ToDto(state, allowLegacy: true), JsonOptions);
 
-    private static ProjectFileV5 ToDto(ProjectState state, bool allowLegacy)
+    private static ProjectFileV6 ToDto(ProjectState state, bool allowLegacy)
     {
         var d = state.Document;
         if (!allowLegacy && d.Segments.Any(segment => segment.Material.StrengthType is null))
@@ -109,14 +111,16 @@ public static class ProjectFileCodec
             Document = new()
             {
                 Length = d.Segments[0].Length.Meters, SegmentId = d.Segments[0].Id,
-                BendingAxis = SectionAxisWire.Write(d.Segments[0].BendingAxis),
+                BendingAxis = AxisToWire(d.Segments[0].Bending),
+                InstallationAngleRadians = AngleToWire(d.Segments[0].Bending),
                 SectionDisplayName = d.Segments[0].SectionDisplayName,
                 Material = MaterialToDto(d.Segments[0].Material),
                 Section = SectionToDto(d.Segments[0].Section),
-                FurtherSegments = d.HasSeveralSegments ? d.Segments.Skip(1).Select(segment => new SegmentV5
+                FurtherSegments = d.HasSeveralSegments ? d.Segments.Skip(1).Select(segment => new SegmentV6
                 {
                     Id = segment.Id, Length = segment.Length.Meters, Material = MaterialToDto(segment.Material),
-                    Section = SectionToDto(segment.Section), BendingAxis = SectionAxisWire.Write(segment.BendingAxis),
+                    Section = SectionToDto(segment.Section), BendingAxis = AxisToWire(segment.Bending),
+                    InstallationAngleRadians = AngleToWire(segment.Bending),
                     SectionDisplayName = segment.SectionDisplayName
                 }).ToArray() : null,
                 SelfWeight = d.SelfWeight is { } weight ? new() { Id = weight.Id, Enabled = weight.Enabled } : null,
@@ -151,6 +155,13 @@ public static class ProjectFileCodec
                 new OffsetV2 { EntityId = o.Key, Dx = o.Value.Dx, Dy = o.Value.Dy }).ToArray() }
         };
     }
+
+    // A segment's bending is written in exactly one form: the planar axis or the installation angle.
+    private static string? AxisToWire(SegmentBending bending) =>
+        bending is SegmentBending.PlanarAxis planar ? SectionAxisWire.Write(planar.Axis) : null;
+
+    private static double? AngleToWire(SegmentBending bending) =>
+        bending is SegmentBending.InstalledGeometry installed ? installed.Installation.Radians : null;
 
     // A position is written in exactly one form: the distance from the beam start, or the segment reference. A
     // referenced position stores no global x, which is derived and would be a second truth.
@@ -269,7 +280,7 @@ public static class ProjectFileCodec
             Required(file, "project");
             if (file.Format != Format || file.FormatVersion != 2)
                 throw new ProjectFormatException("Invalid V2 project format or version.");
-            return MapValidated(ToV5(Required(file.Document, "document")), file.Presentation);
+            return MapValidated(ToV6(ToV5(Required(file.Document, "document"))), file.Presentation);
         }
         catch (Exception e) when (e is ArgumentException or OverflowException)
         { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
@@ -299,7 +310,7 @@ public static class ProjectFileCodec
             if (file.Format != Format || file.FormatVersion != 4)
                 throw new ProjectFormatException("Invalid V4 project format or version.");
             var info = file.Info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
-            return MapValidated(ToV5(Required(file.Document, "document")), file.Presentation) with { Info = info };
+            return MapValidated(ToV6(ToV5(Required(file.Document, "document"))), file.Presentation) with { Info = info };
         }
         catch (Exception e) when (e is ArgumentException or OverflowException)
         { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
@@ -310,13 +321,79 @@ public static class ProjectFileCodec
         try
         {
             Required(file, "project");
-            if (file.Format != Format || file.FormatVersion != Version)
+            // Historical version 5, never the current Version constant.
+            if (file.Format != Format || file.FormatVersion != 5)
                 throw new ProjectFormatException("Invalid V5 project format or version.");
             var info = file.Info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
-            return MapValidated(file.Document, file.Presentation) with { Info = info };
+            return MapValidated(ToV6(Required(file.Document, "document")), file.Presentation) with { Info = info };
         }
         catch (Exception e) when (e is ArgumentException or OverflowException)
         { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
+    }
+
+    public static ProjectState FromDto(ProjectFileV6 file)
+    {
+        try
+        {
+            Required(file, "project");
+            if (file.Format != Format || file.FormatVersion != 6)
+                throw new ProjectFormatException("Invalid V6 project format or version.");
+            var info = file.Info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
+            return MapValidated(Required(file.Document, "document"), file.Presentation) with { Info = info };
+        }
+        catch (Exception e) when (e is ArgumentException or OverflowException)
+        { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
+    }
+
+    /// <summary>
+    /// Every historical segment keeps its selected axis and stays planar, including geometric sections: V1-V5 never
+    /// become installed geometry. Earlier V5 drafts stated further segments by their start; their lengths follow from
+    /// the starts and the beam length. Combined spring entries of earlier V5 files are split first.
+    /// </summary>
+    private static DocumentV6 ToV6(DocumentV5 document)
+    {
+        var d = SpringSupportSplit.Apply(document);
+        var further = d.FurtherSegments ?? [];
+        foreach (var entry in further) Required(entry, "segment");
+        bool starts = further.Any(x => x.Start is not null);
+        if (starts && further.Any(x => x.Start is null || x.Length is not null))
+            throw new ProjectFormatException("A segment has either a length or a start, never both, and not both kinds in one project.");
+        if (!starts && further.Any(x => x.Length is null))
+            throw new ProjectFormatException("Missing or non-finite number: length");
+
+        var lengths = new List<double>();
+        if (starts)
+        {
+            // The draft shape: the first length is the beam length and the segments end where the next one starts.
+            double beam = Number(d.Length, "length"), previous = 0;
+            foreach (var x in further)
+            {
+                double start = Number(x.Start, "start");
+                if (!(start > previous) || !(start < beam))
+                    throw new ProjectFormatException("Segment boundaries must ascend strictly inside the beam.");
+                lengths.Add(start - previous);
+                previous = start;
+            }
+            lengths.Add(beam - previous);
+        }
+        else
+        {
+            lengths.Add(d.Length);
+            lengths.AddRange(further.Select(x => x.Length!.Value));
+        }
+
+        return new()
+        {
+            Length = lengths[0], SegmentId = d.SegmentId, BendingAxis = Required(d.BendingAxis, "bendingAxis"),
+            SectionDisplayName = d.SectionDisplayName, Material = d.Material, Section = d.Section,
+            Supports = d.Supports, PointLoads = d.PointLoads, DistributedLoads = d.DistributedLoads,
+            NamingState = d.NamingState, SelfWeight = d.SelfWeight, MomentReleases = d.MomentReleases,
+            FurtherSegments = further.Length == 0 ? null : further.Select((x, i) => new SegmentV6
+            {
+                Id = x.Id, Length = lengths[i + 1], Material = x.Material, Section = x.Section,
+                BendingAxis = Required(x.BendingAxis, "segment.bendingAxis"), SectionDisplayName = x.SectionDisplayName
+            }).ToArray()
+        };
     }
 
     /// <summary>Historical distributed loads had one intensity, which is both end intensities of a constant load.</summary>
@@ -347,9 +424,9 @@ public static class ProjectFileCodec
         SelfWeight = d.SelfWeight
     };
 
-    private static ProjectState MapValidated(DocumentV5 documentDto, PresentationV2 presentationDto)
+    private static ProjectState MapValidated(DocumentV6 documentDto, PresentationV2 presentationDto)
     {
-        var d = SpringSupportSplit.Apply(Required(documentDto, "document"));
+        var d = Required(documentDto, "document");
         var m = Required(d.Material, "material");
         var s = Required(d.Section, "section");
         var n = Required(d.NamingState, "namingState");
@@ -412,58 +489,47 @@ public static class ProjectFileCodec
         return new(document, new(offsets, p.SelfWeightVisible));
     }
 
-    /// <summary>
-    /// The chain of segments: the first one from the document fields, the others from <c>furtherSegments</c>. A file
-    /// states each further segment by its length; drafts of this format stated its start instead, and the lengths
-    /// follow from the starts and the beam length.
-    /// </summary>
-    private static EditorSegment[] SegmentsFromDto(DocumentV5 d, MaterialV2 material, SectionV2 section)
+    /// <summary>The chain of segments: the first one from the document fields, the others from <c>furtherSegments</c>.</summary>
+    private static EditorSegment[] SegmentsFromDto(DocumentV6 d, MaterialV2 material, SectionV2 section)
     {
         var further = d.FurtherSegments ?? [];
         foreach (var entry in further) Required(entry, "segment");
-        bool starts = further.Any(x => x.Start is not null);
-        if (starts && further.Any(x => x.Start is null || x.Length is not null))
-            throw new ProjectFormatException("A segment has either a length or a start, never both, and not both kinds in one project.");
-        if (!starts && further.Any(x => x.Length is null))
-            throw new ProjectFormatException("Missing or non-finite number: length");
         Guid Id(Guid? id) => id is { } value
             ? value != Guid.Empty ? value : throw new ProjectFormatException("Segment IDs must be non-empty.")
             : Guid.Empty;
 
-        var lengths = new List<Length>();
-        if (starts)
-        {
-            // The draft shape: the first length is the beam length and the segments end where the next one starts.
-            double beam = Number(d.Length, "length"), previous = 0;
-            foreach (var x in further)
-            {
-                double start = Number(x.Start, "start");
-                if (!(start > previous) || !(start < beam))
-                    throw new ProjectFormatException("Segment boundaries must ascend strictly inside the beam.");
-                lengths.Add(Length.FromMeters(start - previous));
-                previous = start;
-            }
-            lengths.Add(Length.FromMeters(beam - previous));
-        }
-        else
-        {
-            lengths.Add(L(d.Length, "length"));
-            lengths.AddRange(further.Select(x => L(x.Length, "length")));
-        }
-
         var segments = new List<EditorSegment>
         {
-            new EditorSegment(MaterialFromDto(material), SectionFromDto(section), SectionAxisWire.Read(d.BendingAxis), d.SectionDisplayName)
-                { Id = Id(d.SegmentId), Length = lengths[0] }
+            new EditorSegment(MaterialFromDto(material), SectionFromDto(section),
+                BendingFromWire(d.BendingAxis, d.InstallationAngleRadians), d.SectionDisplayName)
+                { Id = Id(d.SegmentId), Length = L(d.Length, "length") }
         };
-        for (int i = 0; i < further.Length; i++)
+        foreach (var x in further)
         {
-            var x = further[i];
             segments.Add(new EditorSegment(MaterialFromDto(Required(x.Material, "segment.material")),
-                SectionFromDto(Required(x.Section, "segment.section")), SectionAxisWire.Read(Required(x.BendingAxis, "segment.bendingAxis")),
-                x.SectionDisplayName) { Id = Id(x.Id), Length = lengths[i + 1] });
+                SectionFromDto(Required(x.Section, "segment.section")),
+                BendingFromWire(x.BendingAxis, x.InstallationAngleRadians), x.SectionDisplayName)
+                { Id = Id(x.Id), Length = L(x.Length, "length") });
         }
         return [.. segments];
+    }
+
+    /// <summary>
+    /// Exactly one non-null bending representation. An installation angle must be finite and already canonical; the
+    /// reader never normalizes or converts it. Whether the section supports the representation is checked by the
+    /// segment.
+    /// </summary>
+    private static SegmentBending BendingFromWire(string? axis, double? angle)
+    {
+        if ((axis is null) == (angle is null))
+            throw new ProjectFormatException("A segment states exactly one of bendingAxis and installationAngleRadians.");
+        if (axis is not null)
+            return new SegmentBending.PlanarAxis(SectionAxisWire.Read(axis));
+        double radians = Number(angle, "installationAngleRadians");
+        var installation = SectionInstallation.FromRadians(radians);
+        if (BitConverter.DoubleToInt64Bits(installation.Radians) != BitConverter.DoubleToInt64Bits(radians))
+            throw new ProjectFormatException("The installation angle must be canonical in (-pi, pi].");
+        return new SegmentBending.InstalledGeometry(installation);
     }
 
     /// <summary>Springs exist only on <c>spring</c> supports; their values and combination are checked by Core.</summary>

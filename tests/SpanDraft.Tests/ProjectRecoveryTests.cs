@@ -302,13 +302,13 @@ public sealed class ProjectRecoveryTests
     }
 
     [Fact]
-    public async Task AuthorlessProjectRecoveryWritesVersionFiveAndPreservesEveryValueWithoutLearningAnAuthor()
+    public async Task AuthorlessProjectRecoveryWritesTheCurrentVersionAndPreservesEveryValueWithoutLearningAnAuthor()
     {
         var state = State() with { Info = new("Beam", "Project", "Drawing", null) };
         var bytes = ProjectRecovery.Encode(new(state, TestPath("original.spandraft"), Now));
         var json = JsonNode.Parse(bytes)!;
         Assert.Equal(1, json["recoveryVersion"]!.GetValue<int>());
-        Assert.Equal(5, json["project"]!["formatVersion"]!.GetValue<int>());
+        Assert.Equal(ProjectFileCodec.Version, json["project"]!["formatVersion"]!.GetValue<int>());
         Assert.False(json["project"]!["info"]!.AsObject().ContainsKey("author"));
         var snapshot = ProjectRecovery.Decode(bytes);
         Assert.True(state.ContentEquals(snapshot.State)); Assert.Equal(Now, snapshot.WrittenAtUtc);

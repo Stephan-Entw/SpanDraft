@@ -7,7 +7,7 @@ namespace SpanDraft.Desktop.State;
 /// <summary>
 /// The single explicit definition of current solver/engineering input equivalence.
 /// When Domain semantics grow, update this comparer and its behavioral tests together.
-/// Section definitions are compared through their selected mechanical properties.
+/// Planar section definitions are compared through their selected mechanical properties, installed ones by content.
 /// Material metadata is not compared directly; density affects the derived self-weight load.
 /// Unknown support/load variants are never considered equivalent, even by reference identity.
 /// </summary>
@@ -28,16 +28,22 @@ public static class BeamModelMechanicalComparer
         && left.MomentReleases.Count == right.MomentReleases.Count
         && left.MomentReleases.Zip(right.MomentReleases).All(pair => pair.First.Position == pair.Second.Position);
 
-    /// <summary>A segment is compared by its extent and the properties the analysis reads; names and metadata are not.</summary>
+    /// <summary>
+    /// A segment is compared by its extent and the properties the analysis reads; names and metadata are not. Planar
+    /// segments compare their selected axis and its I and W. Installed segments compare the installation and the
+    /// complete section content, because coupled stiffness and contour stress depend on the whole geometry.
+    /// </summary>
     public static bool SegmentsEquivalent(BeamSegment left, BeamSegment right) =>
         left.Start == right.Start && left.End == right.End
         && left.Material.YoungsModulus == right.Material.YoungsModulus
         && left.Material.YieldStrength == right.Material.YieldStrength
         && left.Section.Area == right.Section.Area
-        && left.BendingAxis == right.BendingAxis
-        && left.BendingAxisProperties.SecondMomentOfArea == right.BendingAxisProperties.SecondMomentOfArea
-        && left.BendingAxisProperties.PositiveSectionModulus == right.BendingAxisProperties.PositiveSectionModulus
-        && left.BendingAxisProperties.NegativeSectionModulus == right.BendingAxisProperties.NegativeSectionModulus;
+        && left.Bending == right.Bending
+        && (left.Bending.Mode == BendingMode.InstalledGeometry
+            ? ProjectState.SectionContentEquals(left.Section, right.Section)
+            : left.BendingAxisProperties.SecondMomentOfArea == right.BendingAxisProperties.SecondMomentOfArea
+                && left.BendingAxisProperties.PositiveSectionModulus == right.BendingAxisProperties.PositiveSectionModulus
+                && left.BendingAxisProperties.NegativeSectionModulus == right.BendingAxisProperties.NegativeSectionModulus);
 
     public static bool IsKnownSupportType(SupportType type) => type is SupportType.Fixed or SupportType.Pinned or SupportType.Roller or SupportType.Spring;
 

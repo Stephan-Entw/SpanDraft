@@ -94,9 +94,26 @@ The solver has no Iyz tolerance of its own. Canonicalization of near-zero
 coupling belongs to the section and domain geometry. The solver consumes
 the canonical tensor as given.
 
-## Legacy migration
+## Planar compatibility and axis conversion
 
-A legacy segment stores one selected axis. Migration chooses the
+Each segment has exactly one mechanical bending state, and all segments of
+a beam share it:
+
+- `PlanarAxis` is today's scalar bending about one selected axis. It is
+  valid for every section definition. It is the permanent state of manual
+  sections and the compatibility state of historical geometric sections.
+- `InstalledGeometry` installs the complete geometric section about x with
+  the rotation `a` defined above. Only a geometric section can be installed.
+
+Projects that store an axis stay `PlanarAxis` when they are read, including
+geometric sections. They keep the planar mechanics and the 2D stability
+semantics. An automatic conversion would change mechanics and stability:
+`Pinned at 0 + z-only translational spring at L` is stable in the planar
+model, but the installed model keeps the y rigid rotation `wy = b x` (see
+[Stability](#stability)).
+
+The table below is the deterministic conversion rule for an explicit switch
+of a geometric planar segment to `InstalledGeometry`. It chooses the
 installation rotation that maps the positive transverse side of the old
 selected axis to global +z. This preserves the side and therefore the sign
 of displacement and stress, not only I. φ is the angle of principal axis e₁
@@ -110,7 +127,7 @@ from +y toward +z, as in [DOMAIN.md](DOMAIN.md#cross-section-geometry).
 | V (e₂) | e₁ | 90° − φ |
 
 Angles normalize to (−180°, 180°], so that 0°, ±90° and 180° hit the
-exact branches. After migration, `Iy(a)` equals the old selected I.
+exact branches. After the conversion, `Iy(a)` equals the old selected I.
 
 ## Supports and directional features
 
@@ -146,6 +163,11 @@ effective directions, regardless of stiffness.
 The `Pinned + z-spring` case is stable in the current planar model and
 must be rejected in the coupled model. A model without an axial restraint
 remains unstable, as today.
+
+The full y/z stability check applies to `InstalledGeometry`. `PlanarAxis`
+deliberately retains the planar 2D stability semantics for backward
+compatibility. The `Pinned + z-spring` case is the reason why the two
+states cannot be merged.
 
 ## Frozen fixtures
 

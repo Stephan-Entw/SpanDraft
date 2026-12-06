@@ -45,7 +45,7 @@ public sealed class ProjectFileSegmentTests
         byte[] bytes = ProjectFileCodec.Serialize(loaded);
         var root = JsonNode.Parse(bytes)!["document"]!;
 
-        Assert.Equal(5, JsonNode.Parse(bytes)!["formatVersion"]!.GetValue<int>());
+        Assert.Equal(ProjectFileCodec.Version, JsonNode.Parse(bytes)!["formatVersion"]!.GetValue<int>());
         var further = root["furtherSegments"]!.AsArray();
         // The draft form with starts is rewritten with the segment lengths and identities.
         Assert.Equal(["id", "length", "material", "section", "bendingAxis"], further[0]!.AsObject().Select(p => p.Key));

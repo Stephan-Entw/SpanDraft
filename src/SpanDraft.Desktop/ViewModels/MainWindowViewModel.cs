@@ -462,6 +462,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     public void EditProject()
     {
         if (!CanSaveProject || IsRecoveryFaulted || Workspace != MainWorkspaceKind.BeamEditor || Editor is null) return;
+        // The setup edits planar axes only; installed geometry gets its own editor later and is never given an axis.
+        if (Editor.Document.BendingMode != BendingMode.PlanarAxis) return;
         Editor.CancelEditorInteraction();
         _setupReturnMode = MainViewMode.Editor;
         var first = Editor.Document.Segments[0];
