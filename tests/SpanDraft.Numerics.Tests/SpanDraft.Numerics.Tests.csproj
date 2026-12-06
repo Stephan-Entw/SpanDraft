@@ -5,6 +5,7 @@
     <OutputType>Exe</OutputType>
     <IsTestProject>true</IsTestProject>
     <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/SpanDraft.Core/SpanDraft.Core.csproj" />
@@ -19,4 +20,22 @@
     <Compile Include="../Support/SectionAxisTestSupport.cs" Link="Support/SectionAxisTestSupport.cs" />
     <Compile Include="../Support/SolverTestSupport.cs" Link="Support/SolverTestSupport.cs" />
   </ItemGroup>
+  <!-- Test-only native helper for the managed floating-point mode tests (DEV-96 E8, docs/TESTING.md): reads and writes
+       MXCSR or FPCR of the calling thread. Built with clang on Windows and macOS; on the required platforms
+       (win-x64, osx-arm64) the tests fail when it is missing, they are never skipped there. -->
+  <PropertyGroup>
+    <FloatingPointHelperName Condition="$([MSBuild]::IsOSPlatform('Windows'))">spandraft_fpmode.dll</FloatingPointHelperName>
+    <FloatingPointHelperName Condition="$([MSBuild]::IsOSPlatform('OSX'))">libspandraft_fpmode.dylib</FloatingPointHelperName>
+    <FloatingPointHelperOptions Condition="$([MSBuild]::IsOSPlatform('Windows'))">-shared -nostdlib -fuse-ld=lld -Wl,/NOENTRY</FloatingPointHelperOptions>
+    <FloatingPointHelperOptions Condition="$([MSBuild]::IsOSPlatform('OSX'))">-dynamiclib</FloatingPointHelperOptions>
+  </PropertyGroup>
+  <Target Name="BuildFloatingPointHelper" AfterTargets="Build" Condition="'$(FloatingPointHelperName)' != ''"
+          Inputs="Native/fpmode.c" Outputs="$(OutDir)$(FloatingPointHelperName)">
+    <Exec Command="clang -O1 $(FloatingPointHelperOptions) -o &quot;$(OutDir)$(FloatingPointHelperName)&quot; &quot;Native/fpmode.c&quot;"
+          IgnoreExitCode="true" StandardOutputImportance="low">
+      <Output TaskParameter="ExitCode" PropertyName="FloatingPointHelperExitCode" />
+    </Exec>
+    <Message Importance="high" Condition="'$(FloatingPointHelperExitCode)' != '0'"
+             Text="The floating-point mode helper was not built (clang exit code $(FloatingPointHelperExitCode)); the E8 tests will fail on the required platforms." />
+  </Target>
 </Project>

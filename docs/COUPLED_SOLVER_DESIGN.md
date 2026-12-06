@@ -717,3 +717,95 @@ N1–N3 incorporated. The file-level implementation plan must instantiate
 and justify the remaining proof obligations and be separately reviewed
 before approval. No product implementation is authorized
 by publication of this design alone.
+
+## 11. Implementation record
+
+This section records the implementation decisions and closed proof
+obligations of Stage 2 as they are completed. Sections 1–10 remain the
+contract; where an entry instantiates an open choice, it names the choice.
+
+### 11.1 Exact order and gradual arithmetic
+
+`ExactOrder` orders and identifies stored values by their bits (both zeros
+equal, NaN first). It agrees with `double.CompareTo` for every value in
+gradual mode, so replacing a native comparison changes nothing there; under
+DAZ/FTZ it keeps distinct subnormal positions distinct.
+`GradualArithmetic` repeats an addition, subtraction or multiplication
+exactly and rounds once with gradual underflow whenever an operand or the
+result is subnormal or the result is zero. In gradual mode this is the
+native result bit for bit, including the sign of zero and NaN propagation.
+`SolverExactOrderTests` checks both properties.
+
+### 11.2 Coefficients and range
+
+`CoupledCompliance` forms N_jk and D of section 6.1 in units of 2^-1074 and
+rounds every coefficient once with `RoundExact`. `ExactRange` applies the
+range rule of section 6.2: lambda < |exact| <= MaxDouble decided exactly,
+then |rounded| > lambda and finite. An exact zero numerator is a structural
+zero with count 0. Every other rounded coefficient has count 1, also when it
+is exactly representable. `InstalledRange` checks E, I1, I2 and d from their
+bits, both exact principal stiffnesses against [lambda, MaxDouble] and both
+normalized stiffnesses against the coefficient rule, for both installed
+paths, and returns k = floor(log2 Kmax).
+
+### 11.3 Lemma L1: Bounded operations
+
+Audit of `Bounded` and `Directed`, with `SolverCoupledBoundedMajorantTests`
+and the managed E8 tests:
+
+- (a) Error and Magnitude of `+`, `-`, `*` and `/` are formed from the
+  operand Error and Magnitude and the divisor only: `ErrorWithDaz =
+  up(E + min(M, lambda))`, the sum, product and quotient bounds, and
+  `Result` with rounding `up(up(u m) + lambda)`. The operand values only
+  form the stored Value.
+- (b) Every directed upper operation used there is monotone non-decreasing
+  in nonnegative operands. `Add` returns 0 only for a (+0, -0) pair, which
+  stored bounds never are (`StoreUpperBound`, `Multiply` and `Divide`
+  return +0). `Outward` maps 0 and subnormals to lambda and a normal value
+  to its successor. `StoreUpperBound` maps 0 to 0, subnormals to lambda and
+  keeps normal values. `DirectedScale` is not monotone (see 11.4) and does
+  not occur in these operations except with a constant argument.
+- (c) |Value| <= Magnitude is preserved: the rounded native sum, product or
+  quotient never exceeds the rounded bound of the operand magnitudes, and
+  DAZ/FTZ only reduce a native result. With a finite Magnitude no Value
+  can overflow.
+- (d) An exact-zero shortcut depends only on the bits of Magnitude and
+  Error. `Result` adds lambda, so an arithmetic result is never an exact
+  zero; exact zeros come only from exact-zero leaves.
+- (e) Mode independence: the native path of `Directed` is used only when
+  neither operand nor the result is subnormal and the result is nonzero, so
+  every directed result, and with it every Error and Magnitude, has the same
+  bits in all modes. Verified on AArch64 gradual and FZ; the x86-64 run is
+  part of the Windows CI job.
+
+### 11.4 Lemma L4: SI conversion of a bound
+
+`DirectedScale(v, e, up)` is not monotone: `DirectedScale(BitDecrement(1),
+-1022, up)` is nextUp(lambda), `DirectedScale(1, -1022, up)` is lambda. For
+v zero or normal, v 2^e <= DirectedScale(v, e, up) <= max(v 2^e,
+nextUp(lambda)) (L4a, from its branches). `Add(lambda, lambda, up)` and
+`Add(nextUp(lambda), lambda, up)` are the same bits (L4b: the second sum is
+a tie that rounds to the even 2 lambda). Hence for every bound beta <= B,
+both in {0} or normal, `ToSi(value, beta, e)` reports a bound of at most
+`OutputGateCheck.Check(B, D, e).BoundSI`, whichever of its two conditional
+lambda additions occur. The unchanged `Check` is therefore a valid SI
+majorant for event sides and, with the uniform majorant B(x1), for pieces.
+`SolverCoupledOutputGateTests` pins the non-monotone case, L4b and the
+theorem over boundary bounds and exponents.
+
+### 11.5 Native arithmetic inventory
+
+Classes: (i) protected or mode-independent, (ii) covered by a propagated
+bound, (iii) candidate data only, (iv) an unprotected decision or datum.
+Stage 2 requires class (iv) to be empty.
+
+| Location | Operation | Class |
+| --- | --- | --- |
+| `Binary64.ThresholdDown` | `denominator / 10^8` | (i): normal operands; a subnormal or flushed quotient both yield 0 |
+| `Binary64.StiffnessProduct` | `E * I` | (i): normal operands, exactly checked normal product |
+| `Directed`, `ExactOrder`, `GradualArithmetic`, `CoupledCompliance`, `ExactRange`, `InstalledRange` | bit or exact operations | (i) |
+| `Bounded` operators | stored Value | (ii): `ErrorWithDaz` covers DAZ/FTZ loss |
+| `RoundCounted.BoundedDistance` | exact difference | (i) |
+| `RoundCounted.Distance` | `x - origin` | (iv): to be protected with `GradualArithmetic` in block 2 |
+
+The remaining kernel files follow in blocks 2 and 4.

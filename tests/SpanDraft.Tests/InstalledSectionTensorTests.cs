@@ -358,6 +358,25 @@ public sealed class InstalledSectionTensorTests
     }
 
     [Fact]
+    public void DecouplingIsDecidedFromTheStoredDirectionBits()
+    {
+        // A subnormal direction component is a mechanical coupling: the classification reads the stored bits, never a
+        // floating comparison that DAZ would turn into zero (DEV-96 C5; the managed DAZ case is in the Numerics E8 tests).
+        double tiny = Math.ScaleB(1.0, -1023);
+        var coupled = Principal(Math.ScaleB(1.0, 1023), Math.ScaleB(1.0, -1000), tiny, 0);
+        Assert.Equal((1.0, Bits(tiny)), (coupled.Axis1Y, Bits(coupled.Axis1Z)));
+        Assert.False(coupled.IsDecoupled);
+
+        foreach (double phi in new[] { 0, -Math.PI / 2 })
+            foreach (double installation in new[] { 0, Math.PI / 2, Math.PI, -Math.PI / 2 })
+            {
+                var cardinal = Principal(2, 1, phi, installation);
+                Assert.True(cardinal.Axis1Y == 0 || cardinal.Axis1Z == 0);
+                Assert.True(cardinal.IsDecoupled);
+            }
+    }
+
+    [Fact]
     public void TheProjectionCanBeIndefiniteWhileThePrincipalTensorIsExactAndPositiveDefinite()
     {
         // a = 2^-27 - 2^-80 takes the small-angle branch, so d = (1, a) without any library sine and the case is
