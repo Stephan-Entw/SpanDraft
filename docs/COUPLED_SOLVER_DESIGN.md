@@ -970,3 +970,105 @@ comparison is the native one, NaN included (`SolverExactOrderTests`).
   without the data term d misses the exact residual 2^-34. M15: a forced
   R = 0 fails the contraction (NotVerified), while its zero raw bound would
   miss the exact error.
+
+### 11.9 Fields, reactions, output gate and extrema (block 4)
+
+- `CoupledFields.EvaluateInterior(interval, x, side)` evaluates one fixed
+  `Bounded` expression from the right state of the interval's left station
+  (DEV-96 plan, section 5.7): s = `BoundedDistance(x, x_j)`, C1 = s Hb,
+  C2 = ((s s) / 2) Hb, C3 = (((s s) s) / 6) Hb, the z load integrals
+  P_p = `Integral(x, p, side)` and the summation order of section 5.7.
+  Every subexpression is evaluated; only the exact-zero shortcuts of
+  `Bounded` skip arithmetic.
+- Station kinematics (decision): both sides of a mechanical station share
+  w and psi of the verified state bitwise, value and state bound, except
+  psiZ left of a release. The exact kinematics are continuous, so the state
+  bound encloses both sides. The scalar path reports max(propagated, state)
+  because its pieces are certified from endpoint bounds; the coupled path
+  certifies every open piece with its own uniform majorant, so it keeps the
+  tighter state bound. The left My of a release is reported as the exact
+  zero after |value| <= error is checked.
+- Trace (decision D10, form changed): `BoundedTrace` is a thread-local,
+  read-only recording scope; the `Bounded` constructor records every leaf
+  and arithmetic result while a scope is open. This replaces the planned
+  optional trace parameter of `Integral` and `BendingLoadTerms`: it records
+  every node of the expression, including operands that a later exact-zero
+  shortcut discards, without changing a shared signature, and it changes no
+  value. Outside a scope the constructor reads one thread-static field.
+- L3 (audit of `CoupledFields.EvaluateInterior`,
+  `SegmentBendingLoads.Integral` and `BendingLoadTerms` on an open event
+  piece (x0, x1) and at x1 with the left side):
+  - (i) Branches are constant. Every load position, load end and station
+    is an event, so it is <= x0 or >= x1. A point load or moment is
+    included iff its position is <= x0 (`Greater(x, position)`; the
+    equality clause needs the right side). A line load is included iff its
+    start is <= x0 and takes the inner branch iff its end is >= x1. The
+    loop over p, `HasRamp` and the direction switch do not depend on x.
+    The divisor checks of `Bounded./` read only the divisor.
+  - (ii) The x-dependent leaves are `BoundedDistance(x, o)` with o <= x0:
+    the origin x_j, the load starts, the load ends left of the piece and
+    the point positions. On (x0, x1] x differs from o, so no zero shortcut
+    occurs; value (RN of the exact difference, exact power-of-two scaling),
+    Magnitude and Error (up(u |value|) plus a constant) are nondecreasing
+    in x.
+  - (iii) The divisors are the constants 1, 2, 6, 24, 120 and the load
+    width `BoundedDistance(End, Start)`, all independent of x.
+  - (iv) All other leaves are independent of x: the state X, Hb, the
+    intensities, the rise and the constants.
+  - (v) The exact-zero leaves are independent of x: structural Hb_yz,
+    prescribed state components and zero loads.
+
+  With L1 (a)-(d), every node at x has a Magnitude and an Error at most
+  those at x1 (L2), and a query raises no range failure when every node at
+  x1 is finite. `EveryTracedNodeIsMajorizedByThePieceEnd` checks the node
+  count and the node-wise inequalities at interior positions;
+  `DiscardedOverflowingOperandIsRejectedByTheMajorant` pins Mtrace.
+- Output gate (`CoupledOutputQuality`): the lower scales of section 8.1 per
+  direction with the largest normalized principal stiffness plus its data
+  error (no Kmin); the upper scales with the largest lower bound of the
+  principal stiffnesses only check the SI range. Event sides and pieces use
+  D = S (no local M/V improvement, decision D3); reactions use
+  D = max(S, |R| - B). Every open piece is checked with the Error of its
+  interior expression at x1 (L2) through the unchanged `Check` (L4), and
+  max(physical upper bound of section 5.9, Magnitude) must stay at or below
+  2^1000. Since the station kinematics carry the state bound, the piece
+  check is not implied by the side checks: on one oblique fixed-fixed
+  section with rho = 10^4 every side and reaction passes and the piece fails
+  (B / (tau S) = 5.2, M16).
+- Reactions (`CoupledReactions`): the scalar jump per direction through the
+  shared `BendingFunctional.Evaluate` (extracted from `BendingSolveContext`,
+  same order of operations); the moment jump uses the interval coefficient
+  t of the system (count 1). The z spring laws are compared with
+  `BendingReactions.Choose`. Presence: Wy if RigidWy, Wz if RigidWz or
+  ElasticWz, MomentZ (psiY) if RigidPsiY, MomentY (psiZ) if RigidPsiZ or
+  ElasticPsiZ, axial exact +0 where U is bound (spring supports included).
+- Extrema (`CoupledPiece`, `CoupledExtrema`): the candidate polynomials of
+  plan section 5.13 with q0 and dq formed as in the scalar
+  `BendingPiece.Create`; the scalar root machinery, candidate position and
+  tie rule are shared.
+- Shared-code changes, all bit-identical in the scalar path (legacy
+  suites): `BendingFunctional`, `BendingOutputQuality.QSum` per interval,
+  `BendingPiece.CandidatePosition` per piece bounds,
+  `BendingExtrema.Find` per candidate lists, the `BoundedTrace` record call.
+- Acceptance profile (certified B / (tau S), largest over the phases): the
+  block 2 fixtures <= 4.3e-5 (F1-F4 <= 1.6e-5), K4/K8 3.6e-7, C5-4 1.9e-7,
+  C13a 5.6e-3, C13b 5.6e-2, F5 4.9e-5, F6 2.4e-4. C14 is rejected
+  (IllConditionedSystem); its first failing decision is the event side Mz
+  at x = 0 (8.1), its largest quotient 1.7e9 (piece, psiZ). The in-box
+  witness of the review script is reproduced exactly: the Vy half
+  separation is 2.3874 tau S_V,y.
+- Native arithmetic and comparisons of the coupled path: class (iv) is
+  empty.
+
+| Location | Operation or decision | Class |
+| --- | --- | --- |
+| `CoupledFields`, `CoupledReactions` | `Bounded` chains | (ii) |
+| `CoupledFields.EvaluateNormalized` | release moment `abs(Value) <= Error` | threshold: Error >= lambda |
+| `CoupledFields` | query validation, interval search, station identity, event positions | bits (`ExactOrder`) |
+| `CoupledFields.Majorant` | finiteness of every recorded node | bits |
+| `CoupledOutputQuality` | scales, physical bounds, gate, magnitude and range checks | (i): `Directed`; `Math.Max` of 0 or normal directed values |
+| `CoupledOutputQuality` | piece length | (i): `GradualArithmetic` |
+| `CoupledReactions` | coefficient error, spring law, choice | (i) and (ii), as the scalar reactions |
+| `CoupledPreparation.LeastStiffness`, `CoupledStateSolver.Weights` | `Math.Min`, `Math.Max`, `sm / least` | (iii): contraction weights |
+| `CoupledPiece.Create` | q0, change, polynomial coefficients | (iii) |
+| `CoupledExtrema` | candidate order and ties | (iii), scalar rule |

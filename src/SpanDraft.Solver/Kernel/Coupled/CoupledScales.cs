@@ -20,4 +20,19 @@ internal static class CoupledScales
             stiffnessUpper, false)), Multiply(st, lengthLower, false));
         return [Math.Max(sw, 0), Math.Max(st, 0), Math.Max(sm, 0), Math.Max(sv, 0)];
     }
+
+    /// <summary>
+    /// The upper enclosure of the same scales (decision D5), directed upward with a lower bound of the largest principal
+    /// stiffness. It serves only the SI range check of the reference scales [2^-969, 2^1000], never as a field bound.
+    /// </summary>
+    internal static double[] Upper(double highW, double highPsi, double highM, double excitationUpper, double length,
+        double stiffnessLower)
+    {
+        double hm = Math.Max(highM, Multiply(excitationUpper, length, true));
+        double hv = Math.Max(Divide(hm, length, true), excitationUpper);
+        double ht = Math.Max(highPsi, Divide(Multiply(hm, length, true), stiffnessLower, true));
+        double hw = Math.Max(Math.Max(highW, Divide(Multiply(Multiply(hm, length, true), length, true),
+            stiffnessLower, true)), Multiply(ht, length, true));
+        return [hw, ht, hm, hv];
+    }
 }

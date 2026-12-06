@@ -115,6 +115,10 @@ public sealed class SolverCoupledStateProofTests
             Assert.True(Binary64.IsPositive(value) && Binary64.IsNormal(value));
             return SolverExactNumber.From(value);
         })];
+        // B3-F1: the selected candidate dominates the raw bound componentwise, exactly. Without v >= RawBound the bound
+        // raw + M v / (1 - mu) is not valid (RawBoundBelowTheCandidateWouldInvalidateTheBound).
+        for (int i = 0; i < n; i++)
+            Assert.True(SolverExactNumber.From(raw[i]).CompareTo(v[i]) <= 0, $"{name}: RawBound {i} exceeds v.");
         for (int i = 0; i < n; i++)
         {
             SolverExactNumber rawExact = Zero;
@@ -137,6 +141,123 @@ public sealed class SolverCoupledStateProofTests
             SolverExactNumber bound = SolverExactNumber.From(raw[i]) + mvStored / (One - mu);
             Assert.True(bound.CompareTo(SolverExactNumber.From(proof.Bound[i])) <= 0, $"{name}: directed bound {i}.");
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void ProofTermsEncloseTheirExactValuesIndividually(string name)
+    {
+        // B3-F2: every term of the proof is checked on its own against its exact value, so a composite bound cannot hide
+        // a wrong term. Stored S, SB are the equilibrated system; S*, SB* the exact one of R2.
+        InstalledTestCase test = Fixtures[name]();
+        CoupledSystem system = CoupledSetup.Build(test.Snapshot());
+        VerifiedCoupledState state = CoupledStateSolver.Solve(system, out BendingSolveContext? context);
+        Assert.NotNull(context);
+        EquilibratedSystem scaled = context.Scaled;
+        var exact = new ExactSystem(test, system, state.RS, state.CS);
+        int n = system.Dimension;
+        double[] y = [.. state.Y], d = [.. state.D];
+        for (int i = 0; i < n; i++)
+        {
+            // Primary residual: |(SB - S y)_exact - residual| <= rounding bound.
+            SolverExactNumber stored = SolverExactNumber.From(scaled.SB[i]);
+            for (int j = 0; j < n; j++)
+                if (!Binary64.IsZero(scaled.S[i * n + j]) && !Binary64.IsZero(y[j]))
+                    stored = Reduced(stored - SolverExactNumber.From(scaled.S[i * n + j]) * SolverExactNumber.From(y[j]));
+            Assert.True((stored - SolverExactNumber.From(state.Residual[i])).Abs()
+                .CompareTo(SolverExactNumber.From(state.ResidualRoundingBound[i])) <= 0, $"{name}: residual rounding {i}.");
+
+            // Matrix data term: sum_j |S*_ij - S_ij| |y_j| <= UpperDot(DS_i, |y|); RHS data term: |SB*_i - SB_i| <= DSB_i.
+            SolverExactNumber matrixError = Zero;
+            for (int j = 0; j < n; j++)
+                if (!Binary64.IsZero(y[j]))
+                    matrixError = Reduced(matrixError + (exact.A[i, j] - SolverExactNumber.From(scaled.S[i * n + j])).Abs() *
+                        SolverExactNumber.From(y[j]).Abs());
+            double matrixTerm = BendingVerification.UpperDot(scaled.Rows[i].Select(j => (scaled.DS[i * n + j], y[j])));
+            Assert.True(matrixError.CompareTo(SolverExactNumber.From(matrixTerm)) <= 0, $"{name}: matrix data term {i}.");
+            Assert.True((exact.B[i] - SolverExactNumber.From(scaled.SB[i])).Abs()
+                .CompareTo(SolverExactNumber.From(scaled.DSB[i])) <= 0, $"{name}: RHS data term {i}.");
+
+            // d is at least the exact sum of its terms.
+            SolverExactNumber sum = SolverExactNumber.From(Binary64.Abs(state.Residual[i])) +
+                SolverExactNumber.From(state.ResidualRoundingBound[i]) + SolverExactNumber.From(matrixTerm) +
+                SolverExactNumber.From(scaled.DSB[i]);
+            Assert.True(sum.CompareTo(SolverExactNumber.From(d[i])) <= 0, $"{name}: d {i} below its terms.");
+        }
+
+        // Adjoint residuals: for each column j, |(e_i - S^T z_i)_j exact - r| <= dr and ResidualBound = up(|r| + dr).
+        var z = new double[n][];
+        var sb = new double[n][];
+        for (int i = 0; i < n; i++)
+        {
+            BendingVerification.AdjointState adjoint = BendingVerification.Adjoint(scaled, context.Lu, d, i);
+            (z[i], sb[i]) = (adjoint.Z, adjoint.ResidualBound);
+            for (int j = 0; j < n; j++)
+            {
+                int column = j, row = i;
+                var (r, dr) = CertifiedResidual.Evaluate(i == j ? 1 : 0,
+                    scaled.Columns[j].Select(k => (scaled.S[k * n + column], z[row][k])));
+                Assert.Equal(Directed.Add(Binary64.Abs(r), dr, upper: true), sb[i][j]);
+                SolverExactNumber residual = i == j ? One : Zero;
+                for (int k = 0; k < n; k++)
+                    if (!Binary64.IsZero(scaled.S[k * n + j]) && !Binary64.IsZero(z[i][k]))
+                        residual = Reduced(residual - SolverExactNumber.From(scaled.S[k * n + j]) * SolverExactNumber.From(z[i][k]));
+                Assert.True((residual - SolverExactNumber.From(r)).Abs().CompareTo(SolverExactNumber.From(dr)) <= 0,
+                    $"{name}: adjoint {i} residual rounding in column {j}.");
+            }
+        }
+
+        // Contraction terms for the selected candidate: |S* - S| v <= GS(v) and |I - Z S| v <= sb v, row by row.
+        BendingVerification.Contraction proof = BendingVerification.VerifyContraction(scaled, z, sb, [.. state.RawBound],
+            [.. state.Weights]);
+        double[] gs = BendingVerification.GS(scaled, proof.V);
+        for (int k = 0; k < n; k++)
+        {
+            SolverExactNumber dataError = Zero;
+            for (int j = 0; j < n; j++)
+                dataError = Reduced(dataError + (exact.A[k, j] - SolverExactNumber.From(scaled.S[k * n + j])).Abs() *
+                    SolverExactNumber.From(proof.V[j]));
+            Assert.True(dataError.CompareTo(SolverExactNumber.From(gs[k])) <= 0, $"{name}: matrix data term of M, row {k}.");
+        }
+        for (int i = 0; i < n; i++)
+        {
+            SolverExactNumber adjointPart = Zero;
+            for (int j = 0; j < n; j++)
+            {
+                SolverExactNumber entry = i == j ? One : Zero;
+                for (int k = 0; k < n; k++)
+                    if (!Binary64.IsZero(scaled.S[k * n + j]) && !Binary64.IsZero(z[i][k]))
+                        entry = Reduced(entry - SolverExactNumber.From(z[i][k]) * SolverExactNumber.From(scaled.S[k * n + j]));
+                adjointPart = Reduced(adjointPart + entry.Abs() * SolverExactNumber.From(proof.V[j]));
+            }
+            Assert.True(adjointPart.CompareTo(SolverExactNumber.From(BendingVerification.UpperDot(sb[i], proof.V))) <= 0,
+                $"{name}: adjoint residual term of M, row {i}.");
+        }
+    }
+
+    [Fact]
+    public void RawBoundBelowTheCandidateWouldInvalidateTheBound()
+    {
+        // B3-F1 negative control: the exact scalar system 1 x = 2 with candidate x = 0 and the approximate inverse R = 1/2
+        // has M = |1 - R| = 1/2 and raw = |R| |2 - 0| = 1; the exact error is 2. A candidate v >= raw gives the valid
+        // bound raw + M v / (1 - mu) = 2. A candidate below raw still satisfies M v <= mu v with mu = 1/2 < 1, but its
+        // bound 1 + 2^-10 misses the exact error: the precondition v >= RawBound carries the proof.
+        var scaled = new EquilibratedSystem(1, [0], [0], [1], [0], [2], [0]);
+        double[][] z = [[0.5]], sb = [[0.5]];
+        double raw = BendingVerification.UpperDot([0.5], [2]);
+        Assert.True(raw >= 1 && raw < 1.001, "the directed raw bound is 1 up to outward rounding");
+        SolverExactNumber exactError = SolverExactNumber.Integer(2);
+        BendingVerification.Contraction proof = BendingVerification.VerifyContraction(scaled, z, sb, [raw], [1]);
+        Assert.True(SolverExactNumber.From(raw).CompareTo(SolverExactNumber.From(proof.V[0])) <= 0);
+        Assert.True(exactError.CompareTo(SolverExactNumber.From(proof.Bound[0])) <= 0, "the verified bound is valid");
+
+        double small = Math.ScaleB(1, -10);
+        double mv = BendingVerification.MV(scaled, z, sb, [small])[0];
+        double mu = Directed.Divide(mv, small, upper: true);
+        Assert.True(mu < 1, "M v <= mu v holds with mu below one");
+        double mutant = Directed.Add(raw, Directed.Divide(mv, Directed.Subtract(1, mu, upper: false), upper: true), upper: true);
+        Assert.True(mutant < 1.01, $"bound {mutant:R}");
+        Assert.True(exactError.CompareTo(SolverExactNumber.From(mutant)) > 0, "without v >= raw the bound is invalid");
     }
 
     [Fact]

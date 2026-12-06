@@ -8,13 +8,16 @@ internal sealed record BendingStation(double Position, BendingField? Left, Bendi
 internal sealed record BendingPiece(double Start, double End, ImmutableArray<double> ThetaCoefficients,
     ImmutableArray<double> ShearCoefficients, double Intensity, PieceQuality Quality, double IntensityChange = 0)
 {
-    internal (double Position, FieldSide Side) CandidatePosition(double t)
+    internal (double Position, FieldSide Side) CandidatePosition(double t) => CandidatePosition(Start, End, t);
+
+    /// <summary>The position Start + t (End - Start) of a root parameter on a piece, with its evaluation side.</summary>
+    internal static (double Position, FieldSide Side) CandidatePosition(double start, double end, double t)
     {
         // Gradual arithmetic and exact order: under DAZ/FTZ a subnormal piece length or offset keeps its gradual value.
-        double x = GradualArithmetic.Add(Start, GradualArithmetic.Multiply(t, GradualArithmetic.Subtract(End, Start)));
+        double x = GradualArithmetic.Add(start, GradualArithmetic.Multiply(t, GradualArithmetic.Subtract(end, start)));
         KernelFailureException.RequireFinite(x);
-        KernelFailureException.Require(ExactOrder.GreaterOrEqual(x, Start) && ExactOrder.LessOrEqual(x, End));
-        return (x, ExactOrder.Equal(x, Start) ? FieldSide.Right : ExactOrder.Equal(x, End) ? FieldSide.Left : FieldSide.Interior);
+        KernelFailureException.Require(ExactOrder.GreaterOrEqual(x, start) && ExactOrder.LessOrEqual(x, end));
+        return (x, ExactOrder.Equal(x, start) ? FieldSide.Right : ExactOrder.Equal(x, end) ? FieldSide.Left : FieldSide.Interior);
     }
 
     internal IReadOnlyList<double> Candidates(BendingComponent component) => component switch
@@ -116,12 +119,17 @@ internal sealed record BendingExtrema(BendingExtremumRange W, BendingExtremumRan
     /// The extrema over the given pieces, offered to each range in the given order. Ties are decided with a tolerance,
     /// which is not transitive, so the order of the candidates is part of the result.
     /// </summary>
-    internal static BendingExtrema Find(IEnumerable<PieceExtremumCandidates> pieces)
+    internal static BendingExtrema Find(IEnumerable<PieceExtremumCandidates> pieces) =>
+        Find(pieces.Select(piece => (piece.W, piece.V, piece.M)));
+
+    /// <summary>The extrema over the candidate lists of the pieces (W, V, M), offered in the given order.</summary>
+    internal static BendingExtrema Find(
+        IEnumerable<(ImmutableArray<BendingExtremum> W, ImmutableArray<BendingExtremum> V, ImmutableArray<BendingExtremum> M)> pieces)
     {
         var w = new Range();
         var v = new Range();
         var m = new Range();
-        foreach (PieceExtremumCandidates piece in pieces)
+        foreach (var piece in pieces)
         {
             foreach (BendingExtremum candidate in piece.W) w.Add(candidate);
             foreach (BendingExtremum candidate in piece.V) v.Add(candidate);

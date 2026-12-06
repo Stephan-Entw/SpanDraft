@@ -70,13 +70,17 @@ internal static class BendingOutputQuality
     /// larger of its two piece-end intensities, including their data and evaluation errors, bounds
     /// |q| on the whole piece.
     /// </summary>
-    internal static double QSum(BendingFields fields, double x0, double x1)
+    internal static double QSum(BendingFields fields, double x0, double x1) =>
+        QSum(fields.Loads.Segments[fields.SegmentOf(x0)], x0, x1, fields.EL);
+
+    /// <summary>The bound of <see cref="QSum(BendingFields, double, double)"/> for the loads of one interval.</summary>
+    internal static double QSum(SegmentBendingLoads segment, double x0, double x1, int lengthExponent)
     {
         double sum = 0;
-        foreach (ScaledLineLoad line in fields.Loads.Segments[fields.SegmentOf(x0)].Lines)
+        foreach (ScaledLineLoad line in segment.Lines)
             if (ExactOrder.LessOrEqual(line.Start, x0) && ExactOrder.GreaterOrEqual(line.End, x1))
                 sum = Add(sum, line.HasRamp
-                    ? Math.Max(Majorant(line.IntensityAt(x0, fields.EL)), Majorant(line.IntensityAt(x1, fields.EL)))
+                    ? Math.Max(Majorant(line.IntensityAt(x0, lengthExponent)), Majorant(line.IntensityAt(x1, lengthExponent)))
                     : Add(Abs(line.StartValue), 0, true), true);
         KernelFailureException.RequireFinite(sum);
         return sum;
