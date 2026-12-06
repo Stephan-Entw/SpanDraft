@@ -25,7 +25,7 @@ internal readonly record struct MechanicalStability(int BendingRank, bool Axiall
             axial |= station.Directions.HasFlag(RestrainedDirections.U);
             for (int body = 0; body < bodies; body++)
             {
-                if (station.Position < cuts[body] || station.Position > cuts[body + 1])
+                if (ExactOrder.Less(station.Position, cuts[body]) || ExactOrder.Greater(station.Position, cuts[body + 1]))
                     continue;
                 if (station.ConstrainsW)
                     rows.Add(Row(columns, (2 * body, Binary64.ExactUnits(1)), (2 * body + 1, Binary64.ExactUnits(station.Position))));
@@ -35,7 +35,7 @@ internal readonly record struct MechanicalStability(int BendingRank, bool Axiall
             if (station.Release)
             {
                 // w is continuous across the release: a + b·h of the left body equals that of the right one.
-                int body = Array.IndexOf(cuts, station.Position, 1) - 1;
+                int body = IndexOfCut(cuts, station.Position) - 1;
                 rows.Add(Row(columns, (2 * body, Binary64.ExactUnits(1)), (2 * body + 1, Binary64.ExactUnits(station.Position)),
                     (2 * body + 2, -Binary64.ExactUnits(1)), (2 * body + 3, -Binary64.ExactUnits(station.Position))));
             }
@@ -44,7 +44,16 @@ internal readonly record struct MechanicalStability(int BendingRank, bool Axiall
         return new(ExactRank(rows, columns), axial, columns);
     }
 
-    private static BigInteger[] Row(int columns, params (int Column, BigInteger Value)[] entries)
+    // Array.IndexOf from index 1 with the identity of stored positions (double.Equals) decided from the bits.
+    private static int IndexOfCut(double[] cuts, double position)
+    {
+        for (int i = 1; i < cuts.Length; i++)
+            if (ExactPositionComparer.Instance.Equals(cuts[i], position))
+                return i;
+        return -1;
+    }
+
+    internal static BigInteger[] Row(int columns, params (int Column, BigInteger Value)[] entries)
     {
         var row = new BigInteger[columns];
         foreach ((int column, BigInteger value) in entries)
@@ -53,7 +62,7 @@ internal readonly record struct MechanicalStability(int BendingRank, bool Axiall
     }
 
     // Fraction-free Bareiss on integer rows; coordinates are never rounded or classified by distance.
-    private static int ExactRank(List<BigInteger[]> rows, int columns)
+    internal static int ExactRank(List<BigInteger[]> rows, int columns)
     {
         int rank = 0;
         BigInteger previous = BigInteger.One;

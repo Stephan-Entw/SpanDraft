@@ -810,7 +810,8 @@ theorem over boundary bounds and exponents.
 
 Classes: (i) protected or mode-independent, (ii) covered by a propagated
 bound, (iii) candidate data only, (iv) an unprotected decision or datum.
-Stage 2 requires class (iv) to be empty.
+Stage 2 requires class (iv) to be empty. Block 2 completes the inventory of
+the shared kernel and the coupled setup; class (iv) is empty.
 
 | Location | Operation | Class |
 | --- | --- | --- |
@@ -818,10 +819,89 @@ Stage 2 requires class (iv) to be empty.
 | `Binary64.StiffnessProduct` | `E * I` | (i): normal operands, exactly checked normal product |
 | `Directed`, `ExactOrder`, `GradualArithmetic`, `CoupledCompliance`, `ExactRange`, `InstalledRange` | bit or exact operations | (i) |
 | `Bounded` operators | stored Value | (ii): `ErrorWithDaz` covers DAZ/FTZ loss |
+| `Bounded.ErrorWithDaz` | `Math.Min(M, lambda)` | (i): stored bounds are 0 or normal |
 | `RoundCounted.BoundedDistance` | exact difference | (i) |
-| `RoundCounted.Distance` | `x - origin` | (iv): to be protected with `GradualArithmetic` in block 2 |
+| `RoundCounted.Distance` | `x - origin` | (i): `GradualArithmetic` (block 2) |
+| `RoundCounted` `*`, `/` | transfer coefficient data | (i): normal operands; a subnormal and a flushed result both set `Underflow`, which `RequireNormal` rejects |
+| `BendingPreparation`, `InstalledRange.Check` | load width `End - Start` | (i): `GradualArithmetic` (block 2); natively, FTZ flushed a subnormal width of normal endpoints and rejected it |
+| `BendingPreparation`, `InstalledRange.Check` | station distance | (i): `GradualArithmetic` and exact order (block 2) |
+| `BendingOutputQuality.Piece` | piece length `x1 - x0` | (i): `GradualArithmetic` (block 2; natively only enlarging) |
+| `BendingPiece.CandidatePosition` | `Start + t (End - Start)` | (i): `GradualArithmetic`, exact order for bracketing and side |
+| `BendingPiece.Create` | q0, change, polynomial coefficients | (iii) |
+| `BendingExtrema.Better` | value ties | (iii): selection among certified outputs |
+| `BendingFields`, `SegmentBendingLoads.Integral`, `BendingLoadTerms`, `ScaledLineLoad.Interpolate`, `BendingReactions.Jump` | `Bounded` chains | (ii) |
+| `BendingFields.ToSi`, `BendingOutputQuality` gate, scales, piece bounds, `BendingReactions` bounds | `Directed` | (i) |
+| `CertifiedResidual` | `a * b`, `acc - p` | (ii): normal operands; `LocalRounding` gives lambda for a subnormal or flushed result |
+| `EquilibratedSystem.Correction` | mantissa comparison | (i): normal values |
+| `DenseLu`, `EquilibratedSystem.CandidateResidual`, primary and adjoint iterations | candidate and stopping | (iii) |
+| `BendingStateSolver.Weights` | `sm / least` | (iii): positive floor of the contraction candidate; the weight precondition of the coupled path is a block 3 check |
+| `BendingExcitation` | `Directed`, exact widths | (i) |
+| `InstalledStability`, `CoupledPreparation`, `CoupledSystemBuilder` | exact ranks and coefficients, `Bounded` RHS | (i), RHS (ii) |
 
 A call of `GradualArithmetic` counts as class (i) only where its operands
-are provably finite.
+are provably finite: every call site above passes validated finite
+coordinates. Every station position has passed the zero-or-normal input
+rule before the station distance and `RoundCounted.Distance` are formed,
+so a subnormal station never reaches them. Their native forms were
+therefore already mode-independent on solver inputs; the replacement keeps
+one rule for every coordinate difference, and the unit witnesses pin the
+gradual results.
 
-The remaining kernel files follow in blocks 2 and 4.
+### 11.6 Exact comparison audit
+
+Every identity, order and presence decision in the shared kernel and the
+coupled setup reads stored bits (`ExactOrder`, `ExactPositionComparer`,
+`Binary64.IsZero`) or compares against a normal threshold, which a
+subnormal operand read as zero cannot cross. In gradual mode each replaced
+comparison is the native one, NaN included (`SolverExactOrderTests`).
+
+| Location | Decision | Class |
+| --- | --- | --- |
+| `MechanicalPrimitives` | primary sort keys of every primitive list | bits |
+| `StationModel` | station keys, occupancy, releases inside the beam, tiling, section assignment, spring presence and validity, load and event grouping | bits |
+| `MechanicalStability`, `InstalledStability` | body membership, release cuts, exact ranks | bits, exact integers |
+| `SegmentBendingLoads`, `ScaledLineLoad`, `PreparedBendingLoads` | load inclusion and side, intensity ends, assignment to stations and intervals, clipping (`ExactOrder.Max/Min`), `IsConstant` | bits |
+| `BendingFields` | query validation, interval search, station identity, event positions | bits |
+| `BendingFields` release moment | `abs(Value) <= Error` | threshold: Error >= lambda |
+| `BendingOutputQuality` | piece load ownership, physical sides | bits |
+| `BendingOutputQuality` | gate, magnitude and scale range, reaction choice | threshold: directed values are 0 or normal |
+| `BendingPiece`, `BendingExtrema`, `SolverKernel` | piece load ownership, change bit, candidate position order, section extrema ownership, station sides | bits |
+| `BendingPreparation`, `InstalledRange.Check` | length, width and station distance rules | threshold after an exact or gradual difference |
+| `RoundCounted`, `EquilibratedSystem`, `DenseLu`, `CertifiedResidual` | underflow flags, entry range, pivot | bits or threshold at lambda |
+| primary and adjoint iterations | stopping | candidate |
+
+### 11.7 Mechanics and reduced system (block 2)
+
+- `MechanicalPrimitives` holds the supports, releases and loads of both
+  solvers. Its primary sort keys are `ExactOrder.Key` of the positions
+  (R1); with `OrderBy` stable, the gradual order is the former one.
+- `StationModel.Create(length, spans, primitives)` serves both solvers.
+  The installed flags follow section 5: a spring station shares its position
+  with no other support, so `RigidWy = RigidW and no spring`,
+  `RigidWz = RigidW`, `RigidPsiY = RigidPsiZ = RigidTheta`; springs act in z.
+- `InstalledStability` checks axial, lateral (exact rank 2 of the global
+  affine wy over radial displacement and rigid slope restraints) and
+  vertical (`MechanicalStability`, rank 2 (h + 1)). An unstable model
+  reports the combined ranks through `MechanicalMechanismException`.
+- `InstalledRange.Check` runs after stability: the section rules of 11.2,
+  then the legacy rules for length, positions, springs and loads with k in
+  place of the exponent of EI, and the normal range of every present scaled
+  spring. `CoupledPreparation` then forms the section compliances and the
+  interval coefficients under the coefficient rule; an unloaded beam is set
+  up completely.
+- `CoupledSystemBuilder` orders the rows by station, then quantity w, psi,
+  m, v, then direction y, z, and the columns by station and component
+  [wy, wz, psiY, psiZ, Mz, My, Vy, Vz]. Each entry is written once. The
+  RHS follows the legacy pattern with `H_jz * P` for the kinematic rows of
+  both directions; the lateral equilibrium rows have an exact zero RHS.
+- The section 4.4 witnesses with a subnormal position or spring stiffness
+  are stable and end in `NumericalFailure`; the triggering rule is the
+  zero-or-normal input rule, which precedes the station distance and spring
+  scaling rules.
+- The exact reduced transfer reference R2
+  (`SolverReference/CoupledReducedTransferReference`) assembles the SI system
+  from exact rationals of the model, independently of the production station
+  model and coefficients. Its exact solve equals the Hermite oracle in all
+  eight station components for every block 2 fixture, and every production
+  entry and RHS encloses its normalized exact value before and after
+  equilibration (C7).

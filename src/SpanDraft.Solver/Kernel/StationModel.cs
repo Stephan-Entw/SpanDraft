@@ -21,19 +21,29 @@ internal sealed class StationModel
     internal ImmutableArray<int> IntervalSections { get; }
     internal ImmutableArray<EventStation> EventStations { get; }
 
-    internal static StationModel Create(MechanicalInput input)
+    internal static StationModel Create(MechanicalInput input) => Create(input.Length,
+        input.Sections.Select(section => new SectionSpan(section.Start, section.End)).ToArray(), input.Primitives);
+
+    /// <summary>
+    /// The stations of a beam from its length, the spans of its stiffness sections and its primitives. Identity, order and
+    /// presence are decided from the stored bits (<see cref="ExactOrder"/>, <see cref="Binary64.IsZero"/>): in gradual mode
+    /// exactly as by the native comparisons, and under DAZ/FTZ distinct subnormal positions and positive subnormal springs
+    /// stay distinct and present.
+    /// </summary>
+    internal static StationModel Create(double length, IReadOnlyList<SectionSpan> sections, MechanicalPrimitives input)
     {
-        var restraints = new SortedDictionary<double, RestrainedDirections>
+        ExactPositionComparer exact = ExactPositionComparer.Instance;
+        var restraints = new SortedDictionary<double, RestrainedDirections>(exact)
         {
             [0d] = RestrainedDirections.None,
-            [input.Length] = RestrainedDirections.None
+            [length] = RestrainedDirections.None
         };
         // A section boundary is a mechanical station without restraints. It never counts as occupied: a support
         // or a spring may sit on it.
-        RequireTiling(input);
-        foreach (StiffnessSection section in input.Sections.Skip(1))
+        RequireTiling(length, sections);
+        foreach (SectionSpan section in sections.Skip(1))
             restraints[StationPosition(section.Start)] = RestrainedDirections.None;
-        var occupied = new HashSet<double>();
+        var occupied = new HashSet<double>(exact);
         foreach (RigidRestraint restraint in input.Restraints)
         {
             double position = StationPosition(restraint.Position);
@@ -42,7 +52,7 @@ internal sealed class StationModel
         }
 
         // A spring shares its position with no other support: the rule for such a combination is undefined.
-        var springs = new Dictionary<double, SpringStiffnesses>();
+        var springs = new Dictionary<double, SpringStiffnesses>(exact);
         foreach (ElasticRestraint elastic in input.ElasticRestraints)
         {
             RequireValid(elastic);
@@ -55,31 +65,32 @@ internal sealed class StationModel
                 (elastic.RigidTranslation ? RestrainedDirections.W : RestrainedDirections.None);
         }
 
-        var forces = input.PointForces.ToLookup(f => StationPosition(f.Position));
-        var moments = input.PointMoments.ToLookup(m => StationPosition(m.Position));
+        var forces = input.PointForces.ToLookup(f => StationPosition(f.Position), exact);
+        var moments = input.PointMoments.ToLookup(m => StationPosition(m.Position), exact);
 
         // A release is a mechanical station of its own unless a support, a spring or a section boundary is there.
         // The rotation is free to jump at a release, so no rotational restraint and no applied moment may act on it:
         // it would be undefined which side carries them.
-        var releases = new HashSet<double>();
+        var releases = new HashSet<double>(exact);
         foreach (InternalMomentRelease release in input.MomentReleases)
         {
             double position = StationPosition(release.Position);
-            if (!(position > 0 && position < input.Length))
+            if (!(ExactOrder.Greater(position, 0) && ExactOrder.Less(position, length)))
                 throw new InvalidMechanicalModelException("A moment release must lie strictly inside the beam.");
             if (!releases.Add(position))
                 throw new InvalidMechanicalModelException("Two moment releases cannot share a position.");
             if (moments.Contains(position))
                 throw new InvalidMechanicalModelException("A moment release cannot share its position with an applied moment.");
             restraints.TryAdd(position, RestrainedDirections.None);
-            if (restraints[position].HasFlag(RestrainedDirections.Theta) || springs.GetValueOrDefault(position).Rotational != 0)
+            if (restraints[position].HasFlag(RestrainedDirections.Theta) ||
+                !Binary64.IsZero(springs.GetValueOrDefault(position).Rotational))
                 throw new InvalidMechanicalModelException(
                     "A moment release cannot share its position with a rotational restraint.");
         }
-        var lineStarts = input.LineLoads.ToLookup(q => StationPosition(q.Start));
-        var lineEnds = input.LineLoads.ToLookup(q => StationPosition(q.End));
+        var lineStarts = input.LineLoads.ToLookup(q => StationPosition(q.Start), exact);
+        var lineEnds = input.LineLoads.ToLookup(q => StationPosition(q.End), exact);
 
-        var eventPositions = new SortedSet<double>(restraints.Keys);
+        var eventPositions = new SortedSet<double>(restraints.Keys, exact);
         eventPositions.UnionWith(forces.Select(group => group.Key));
         eventPositions.UnionWith(moments.Select(group => group.Key));
         eventPositions.UnionWith(lineStarts.Select(group => group.Key));
@@ -97,41 +108,42 @@ internal sealed class StationModel
                     : null,
                 forces[position].ToImmutableArray(), moments[position].ToImmutableArray(),
                 lineStarts[position].ToImmutableArray(), lineEnds[position].ToImmutableArray())).ToImmutableArray(),
-            AssignSections(input, mechanical));
+            AssignSections(sections, mechanical));
     }
 
-    private static void RequireTiling(MechanicalInput input)
+    private static void RequireTiling(double length, IReadOnlyList<SectionSpan> sections)
     {
-        if (input.Sections.IsEmpty)
+        if (sections.Count == 0)
             throw new InvalidMechanicalModelException("The beam needs at least one stiffness section.");
-        if (input.Sections.Length == 1)
+        if (sections.Count == 1)
         {
             // One section covers the beam by definition; its range is judged by the range rules of the kernel,
-            // so NaN and degenerate lengths are compared by identity only.
-            StiffnessSection only = input.Sections[0];
-            if (!StationPosition(only.Start).Equals(0d) || !only.End.Equals(input.Length))
+            // so NaN and degenerate lengths are compared by identity only (Equals: NaN equals NaN).
+            SectionSpan only = sections[0];
+            if (!SameIdentity(StationPosition(only.Start), 0d) || !SameIdentity(only.End, length))
                 throw new InvalidMechanicalModelException("The stiffness section must cover the whole beam.");
             return;
         }
         double expected = 0;
-        foreach (StiffnessSection section in input.Sections)
+        foreach (SectionSpan section in sections)
         {
             // Exact comparison: sections tile the beam or the model is invalid.
-            if (StationPosition(section.Start) != expected || !(section.End > section.Start))
+            if (!ExactOrder.Equal(StationPosition(section.Start), expected) || !ExactOrder.Greater(section.End, section.Start))
                 throw new InvalidMechanicalModelException(
                     "Stiffness sections must follow each other in ascending order without gap or overlap.");
             expected = section.End;
         }
-        if (expected != input.Length)
+        if (!ExactOrder.Equal(expected, length))
             throw new InvalidMechanicalModelException("The stiffness sections must end exactly at the beam end.");
     }
 
     // Exact classification by station identity: a section boundary is itself a station, so the left station of an
     // interval decides its section and the right one is checked to stay inside it. No midpoint is ever tested.
-    private static ImmutableArray<int> AssignSections(MechanicalInput input, ImmutableArray<MechanicalStation> stations)
+    private static ImmutableArray<int> AssignSections(IReadOnlyList<SectionSpan> sections,
+        ImmutableArray<MechanicalStation> stations)
     {
         var result = ImmutableArray.CreateBuilder<int>(stations.Length - 1);
-        if (input.Sections.Length == 1)
+        if (sections.Count == 1)
         {
             result.AddRange(Enumerable.Repeat(0, stations.Length - 1));
             return result.MoveToImmutable();
@@ -139,25 +151,30 @@ internal sealed class StationModel
         int section = 0;
         for (int i = 0; i < stations.Length - 1; i++)
         {
-            while (input.Sections[section].End <= stations[i].Position)
+            while (ExactOrder.LessOrEqual(sections[section].End, stations[i].Position))
                 section++;
-            if (input.Sections[section].Start > stations[i].Position || input.Sections[section].End < stations[i + 1].Position)
+            if (ExactOrder.Greater(sections[section].Start, stations[i].Position) ||
+                ExactOrder.Less(sections[section].End, stations[i + 1].Position))
                 throw new InvalidMechanicalModelException("A mechanical interval straddles a stiffness section boundary.");
             result.Add(section);
         }
         return result.MoveToImmutable();
     }
 
-    private static double StationPosition(double position) => position == 0d ? 0d : position;
+    // Both zeros are the station at the beam start; the decision reads the bits, so a subnormal stays a distinct position.
+    private static double StationPosition(double position) => Binary64.IsZero(position) ? 0d : position;
+
+    // double.Equals: the same value or both NaN.
+    private static bool SameIdentity(double left, double right) => ExactPositionComparer.Instance.Equals(left, right);
 
     private static void RequireValid(ElasticRestraint elastic)
     {
         double w = elastic.TranslationalStiffness, theta = elastic.RotationalStiffness;
-        if (!double.IsFinite(w) || !double.IsFinite(theta) || w < 0 || theta < 0)
+        if (!double.IsFinite(w) || !double.IsFinite(theta) || ExactOrder.Less(w, 0) || ExactOrder.Less(theta, 0))
             throw new InvalidMechanicalModelException("Spring stiffness must be finite and non-negative.");
-        if (w == 0 && theta == 0 && !elastic.RigidTranslation)
+        if (Binary64.IsZero(w) && Binary64.IsZero(theta) && !elastic.RigidTranslation)
             throw new InvalidMechanicalModelException("A spring support needs a translational or a rotational spring.");
-        if (elastic.RigidTranslation && (w != 0 || theta == 0))
+        if (elastic.RigidTranslation && (!Binary64.IsZero(w) || Binary64.IsZero(theta)))
             throw new InvalidMechanicalModelException("A rigid translation needs a rotational spring and no translational one.");
     }
 }
@@ -175,8 +192,19 @@ internal readonly record struct MechanicalStation(double Position, RestrainedDir
 {
     internal bool RigidW => Directions.HasFlag(RestrainedDirections.W);
     internal bool RigidTheta => Directions.HasFlag(RestrainedDirections.Theta);
-    internal bool ElasticW => Springs.Translational != 0;
-    internal bool ElasticTheta => Springs.Rotational != 0;
+
+    // A spring is present when its stored stiffness is nonzero, whatever its magnitude (a positive subnormal included).
+    internal bool ElasticW => !Binary64.IsZero(Springs.Translational);
+    internal bool ElasticTheta => !Binary64.IsZero(Springs.Rotational);
+
+    // Installed bending (docs/COUPLED_SOLVER_DESIGN.md, section 5). A spring station shares its position with no other
+    // support, so a rigid W there is the rigid z translation of a rotational spring: it is not radial.
+    internal bool RigidWy => RigidW && !ElasticW && !ElasticTheta;
+    internal bool RigidWz => RigidW;
+    internal bool RigidPsiY => RigidTheta;
+    internal bool RigidPsiZ => RigidTheta;
+    internal bool ElasticWz => ElasticW;
+    internal bool ElasticPsiZ => ElasticTheta;
 
     /// <summary>True when a transverse restraint, rigid or elastic, acts at the station.</summary>
     internal bool ConstrainsW => RigidW || ElasticW;

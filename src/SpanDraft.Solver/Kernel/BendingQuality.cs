@@ -74,7 +74,7 @@ internal static class BendingOutputQuality
     {
         double sum = 0;
         foreach (ScaledLineLoad line in fields.Loads.Segments[fields.SegmentOf(x0)].Lines)
-            if (line.Start <= x0 && line.End >= x1)
+            if (ExactOrder.LessOrEqual(line.Start, x0) && ExactOrder.GreaterOrEqual(line.End, x1))
                 sum = Add(sum, line.HasRamp
                     ? Math.Max(Majorant(line.IntensityAt(x0, fields.EL)), Majorant(line.IntensityAt(x1, fields.EL)))
                     : Add(Abs(line.StartValue), 0, true), true);
@@ -89,11 +89,11 @@ internal static class BendingOutputQuality
     internal static PieceQuality Piece(BendingFields fields, double x0, double x1,
         NormalizedBendingField start, NormalizedBendingField end, ImmutableArray<double> scales)
     {
-        double h = DirectedScale(Outward(x1 - x0, true), -fields.EL, true);
+        double h = DirectedScale(Outward(GradualArithmetic.Subtract(x1, x0), true), -fields.EL, true);
         double qs = QSum(fields, x0, x1);
         double[] b = Enumerable.Range(0, 4).Select(q => Math.Max(start.Bounds[q], end.Bounds[q])).ToArray();
         double[] d = scales.ToArray();
-        double lv = Subtract(Subtract(Math.Max(Abs(start.Values[3]), Abs(end.Values[3])), Multiply(h, qs, true), false),
+        double lv = Subtract(Subtract(ExactOrder.Max(Abs(start.Values[3]), Abs(end.Values[3])), Multiply(h, qs, true), false),
             Multiply(2, b[3], true), false);
         d[3] = Math.Max(d[3], lv);
         double lm = double.NegativeInfinity;
@@ -215,7 +215,7 @@ internal static class BendingOutputQuality
 
     internal static IEnumerable<FieldSide> PhysicalSides(double x, double length)
     {
-        if (x != 0) yield return FieldSide.Left;
-        if (x != length) yield return FieldSide.Right;
+        if (!ExactOrder.Equal(x, 0)) yield return FieldSide.Left;
+        if (!ExactOrder.Equal(x, length)) yield return FieldSide.Right;
     }
 }

@@ -91,9 +91,9 @@ internal readonly record struct ScaledLineLoad(double Start, double End, double 
     /// <summary>The intensity at x within the clipped load, with its data and evaluation error.</summary>
     internal Bounded IntensityAt(double x, int lengthExponent)
     {
-        if (!HasRamp || x == Start)
+        if (!HasRamp || ExactOrder.Equal(x, Start))
             return StartIntensity;
-        if (x == End)
+        if (ExactOrder.Equal(x, End))
             return EndIntensity;
         return Interpolate(StartIntensity, EndIntensity, Start, End, x, lengthExponent);
     }
@@ -119,17 +119,18 @@ internal sealed record SegmentBendingLoads(ImmutableArray<ScaledPointLoad> Force
     {
         Bounded total = default;
         foreach (ScaledPointLoad force in Forces)
-            if (x > force.Position || p == 1 && x == force.Position && side == FieldSide.Right)
+            if (ExactOrder.Greater(x, force.Position) || p == 1 && ExactOrder.Equal(x, force.Position) && side == FieldSide.Right)
                 total += BendingLoadTerms.PointForce(new(force.Value), Distance(x, force.Position), p);
         if (p >= 2)
             foreach (ScaledPointLoad moment in Moments)
-                if (x > moment.Position || p == 2 && x == moment.Position && side == FieldSide.Right)
+                if (ExactOrder.Greater(x, moment.Position) ||
+                    p == 2 && ExactOrder.Equal(x, moment.Position) && side == FieldSide.Right)
                     total += BendingLoadTerms.PointMoment(new(moment.Value), Distance(x, moment.Position), p);
         foreach (ScaledLineLoad line in Lines)
         {
-            if (!(x > line.Start))
+            if (!ExactOrder.Greater(x, line.Start))
                 continue;
-            bool inside = x <= line.End;
+            bool inside = ExactOrder.LessOrEqual(x, line.End);
             Bounded near = Distance(x, line.Start);
             Bounded far = inside ? default : Distance(x, line.End);
             Bounded width = Distance(line.End, line.Start);
@@ -147,7 +148,17 @@ internal sealed record SegmentBendingLoads(ImmutableArray<ScaledPointLoad> Force
 internal sealed record PreparedBendingLoads(ImmutableArray<SegmentBendingLoads> Segments,
     ImmutableArray<StationBendingLoads> Stations)
 {
-    internal static PreparedBendingLoads Create(MechanicalInput input, StationModel model, BendingPreparation preparation)
+    internal static PreparedBendingLoads Create(MechanicalInput input, StationModel model, BendingPreparation preparation) =>
+        Create(input.Primitives, model, preparation.EL, preparation.ForceExponent, preparation.MomentExponent,
+            preparation.LineLoadExponent);
+
+    /// <summary>
+    /// The normalized loads of every mechanical interval and station: coordinates scaled by 2^-l, forces, moments and
+    /// line loads by their exponents. Shared by the planar and the installed (z load) solver. Positions are assigned by
+    /// their stored bits (<see cref="ExactOrder"/>).
+    /// </summary>
+    internal static PreparedBendingLoads Create(MechanicalPrimitives input, StationModel model, int lengthExponent,
+        int forceExponent, int momentExponent, int lineLoadExponent)
     {
         ImmutableArray<MechanicalStation> stations = model.MechanicalStations;
         int count = stations.Length;
@@ -158,32 +169,32 @@ internal sealed record PreparedBendingLoads(ImmutableArray<SegmentBendingLoads> 
         var stationMoments = new Bounded[count];
 
         AssignPoints(input.PointForces.Select(f => new ScaledPointLoad(f.Position,
-            Binary64.ScaleByPowerOfTwo(f.Newtons, preparation.ForceExponent))), forces, stationForces);
+            Binary64.ScaleByPowerOfTwo(f.Newtons, forceExponent))), forces, stationForces);
         AssignPoints(input.PointMoments.Select(m => new ScaledPointLoad(m.Position,
-            Binary64.ScaleByPowerOfTwo(m.NewtonMeters, preparation.MomentExponent))), moments, stationMoments);
+            Binary64.ScaleByPowerOfTwo(m.NewtonMeters, momentExponent))), moments, stationMoments);
 
         int firstSegment = 0;
         foreach (TransverseLineLoad load in input.LineLoads)
         {
-            while (firstSegment < count - 2 && stations[firstSegment + 1].Position <= load.Start)
+            while (firstSegment < count - 2 && ExactOrder.LessOrEqual(stations[firstSegment + 1].Position, load.Start))
                 firstSegment++;
-            double first = Binary64.ScaleByPowerOfTwo(load.StartNewtonsPerMeter, preparation.LineLoadExponent);
-            double last = Binary64.ScaleByPowerOfTwo(load.EndNewtonsPerMeter, preparation.LineLoadExponent);
-            for (int j = firstSegment; j < count - 1 && stations[j].Position < load.End; j++)
+            double first = Binary64.ScaleByPowerOfTwo(load.StartNewtonsPerMeter, lineLoadExponent);
+            double last = Binary64.ScaleByPowerOfTwo(load.EndNewtonsPerMeter, lineLoadExponent);
+            for (int j = firstSegment; j < count - 1 && ExactOrder.Less(stations[j].Position, load.End); j++)
             {
-                double start = Math.Max(load.Start, stations[j].Position);
-                double end = Math.Min(load.End, stations[j + 1].Position);
-                if (end <= start)
+                double start = ExactOrder.Max(load.Start, stations[j].Position);
+                double end = ExactOrder.Min(load.End, stations[j + 1].Position);
+                if (ExactOrder.LessOrEqual(end, start))
                     continue;
                 lines[j].Add(load.IsConstant
                     ? new(start, end, first)
-                    : Clip(load, start, end, first, last, preparation.EL));
+                    : Clip(load, start, end, first, last, lengthExponent));
             }
         }
 
         return new(Enumerable.Range(0, count - 1).Select(j => new SegmentBendingLoads(
                 forces[j].ToImmutableArray(), moments[j].ToImmutableArray(), lines[j].ToImmutableArray(),
-                preparation.EL)).ToImmutableArray(),
+                lengthExponent)).ToImmutableArray(),
             Enumerable.Range(0, count).Select(i => new StationBendingLoads(stationForces[i], stationMoments[i]))
                 .ToImmutableArray());
 
@@ -192,9 +203,9 @@ internal sealed record PreparedBendingLoads(ImmutableArray<SegmentBendingLoads> 
             int station = 0;
             foreach (ScaledPointLoad point in points)
             {
-                while (station < count - 1 && stations[station + 1].Position <= point.Position)
+                while (station < count - 1 && ExactOrder.LessOrEqual(stations[station + 1].Position, point.Position))
                     station++;
-                if (stations[station].Position == point.Position)
+                if (ExactOrder.Equal(stations[station].Position, point.Position))
                     jumps[station] += new Bounded(point.Value);
                 else
                     segments[station].Add(point);
@@ -219,9 +230,9 @@ internal sealed record PreparedBendingLoads(ImmutableArray<SegmentBendingLoads> 
 
         Bounded ClippedIntensity(double position)
         {
-            if (position == load.Start)
+            if (ExactOrder.Equal(position, load.Start))
                 return new(first);
-            if (position == load.End)
+            if (ExactOrder.Equal(position, load.End))
                 return new(last);
             return ScaledLineLoad.Interpolate(new(first), new(last), load.Start, load.End, position, lengthExponent);
         }

@@ -89,12 +89,14 @@ internal sealed record BendingPreparation(int EL, int EEI, int EF, ImmutableArra
         }
         foreach (TransverseLineLoad load in input.LineLoads)
         {
-            double distance = ScaleByPowerOfTwo(load.End - load.Start, -eL);
+            // Gradual subtraction: a subnormal width must not be flushed to zero by FTZ (DEV-96 plan, R3).
+            double distance = ScaleByPowerOfTwo(GradualArithmetic.Subtract(load.End, load.Start), -eL);
             if (distance < ScaleByPowerOfTwo(1, -969))
                 throw new NumericalRangeException("The normalized distributed load length is too small.");
         }
         for (int i = 1; i < stations.MechanicalStations.Length; i++)
-            if (stations.MechanicalStations[i].Position - stations.MechanicalStations[i - 1].Position <= Lambda)
+            if (ExactOrder.LessOrEqual(GradualArithmetic.Subtract(stations.MechanicalStations[i].Position,
+                    stations.MechanicalStations[i - 1].Position), Lambda))
                 throw new NumericalRangeException("The mechanical station distance is outside its range.");
         return preparation;
     }
@@ -127,13 +129,13 @@ internal sealed record BendingPreparation(int EL, int EEI, int EF, ImmutableArra
         return scaled;
     }
 
-    private static void CheckInput(double value)
+    internal static void CheckInput(double value)
     {
         if (!IsZero(value) && !IsNormal(value))
             throw new NumericalRangeException("Every required nonzero input must be finite and normal.");
     }
 
-    private static void CheckScaled(double value, int exponent)
+    internal static void CheckScaled(double value, int exponent)
     {
         if (IsZero(value))
             return;

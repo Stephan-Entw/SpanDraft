@@ -24,44 +24,86 @@ internal sealed class MechanicalInput
         IEnumerable<TransversePointForce> pointForces, IEnumerable<AppliedPointMoment> pointMoments,
         IEnumerable<TransverseLineLoad> lineLoads, IEnumerable<ElasticRestraint>? elasticRestraints = null,
         IEnumerable<InternalMomentRelease>? momentReleases = null)
+        : this(length, sections, new MechanicalPrimitives(restraints, pointForces, pointMoments, lineLoads,
+            elasticRestraints, momentReleases))
+    {
+    }
+
+    internal MechanicalInput(double length, IEnumerable<StiffnessSection> sections, MechanicalPrimitives primitives)
     {
         Length = length;
         Sections = sections.ToImmutableArray();
-        Restraints = restraints.OrderBy(r => (r.Position, r.Directions, DoubleToInt64Bits(r.Position)))
-            .ToImmutableArray();
-
-        ElasticRestraints = (elasticRestraints ?? []).OrderBy(r => (r.Position, DoubleToInt64Bits(r.Position),
-                DoubleToInt64Bits(r.TranslationalStiffness), DoubleToInt64Bits(r.RotationalStiffness), r.RigidTranslation))
-            .ToImmutableArray();
-
-        MomentReleases = (momentReleases ?? []).OrderBy(r => (r.Position, DoubleToInt64Bits(r.Position)))
-            .ToImmutableArray();
-
-        // Bit keys make the storage order deterministic, including signed zeros.
-        PointForces = pointForces.OrderBy(f => (f.Position, DoubleToInt64Bits(f.Position), DoubleToInt64Bits(f.Newtons)))
-            .ToImmutableArray();
-        PointMoments = pointMoments.OrderBy(m => (m.Position, DoubleToInt64Bits(m.Position), DoubleToInt64Bits(m.NewtonMeters)))
-            .ToImmutableArray();
-        LineLoads = lineLoads.OrderBy(q => (q.Start, q.End, DoubleToInt64Bits(q.Start), DoubleToInt64Bits(q.End),
-                DoubleToInt64Bits(q.StartNewtonsPerMeter), DoubleToInt64Bits(q.EndNewtonsPerMeter)))
-            .ToImmutableArray();
+        Primitives = primitives;
     }
 
     internal double Length { get; }
     internal ImmutableArray<StiffnessSection> Sections { get; }
 
+    /// <summary>The supports, releases and loads, shared with the installed solver.</summary>
+    internal MechanicalPrimitives Primitives { get; }
+
     /// <summary>The bending stiffness of an input with exactly one section.</summary>
     internal double EI => Sections.Length == 1 ? Sections[0].EI :
         throw new InvalidOperationException("The input has several stiffness sections.");
-    internal ImmutableArray<RigidRestraint> Restraints { get; }
-    internal ImmutableArray<ElasticRestraint> ElasticRestraints { get; }
+    internal ImmutableArray<RigidRestraint> Restraints => Primitives.Restraints;
+    internal ImmutableArray<ElasticRestraint> ElasticRestraints => Primitives.ElasticRestraints;
 
     /// <summary>Internal moment releases: positions where M is zero and the rotation may jump.</summary>
+    internal ImmutableArray<InternalMomentRelease> MomentReleases => Primitives.MomentReleases;
+    internal ImmutableArray<TransversePointForce> PointForces => Primitives.PointForces;
+    internal ImmutableArray<AppliedPointMoment> PointMoments => Primitives.PointMoments;
+    internal ImmutableArray<TransverseLineLoad> LineLoads => Primitives.LineLoads;
+}
+
+/// <summary>
+/// The supports, releases and loads of a beam in SI units, independent of its stiffness model. Every list is sorted by
+/// its positions first, decided from the stored bits (<see cref="ExactOrder.Key"/>), then by its remaining fields; bit
+/// keys make the storage order deterministic, including signed zeros. In gradual mode the order equals the native order
+/// of the positions, so it is the same under every DAZ/FTZ state of the thread.
+/// </summary>
+internal sealed class MechanicalPrimitives
+{
+    internal MechanicalPrimitives(IEnumerable<RigidRestraint> restraints, IEnumerable<TransversePointForce> pointForces,
+        IEnumerable<AppliedPointMoment> pointMoments, IEnumerable<TransverseLineLoad> lineLoads,
+        IEnumerable<ElasticRestraint>? elasticRestraints = null, IEnumerable<InternalMomentRelease>? momentReleases = null)
+    {
+        Restraints = restraints.OrderBy(r => (Key(r.Position), r.Directions, DoubleToInt64Bits(r.Position)))
+            .ToImmutableArray();
+
+        ElasticRestraints = (elasticRestraints ?? []).OrderBy(r => (Key(r.Position), DoubleToInt64Bits(r.Position),
+                DoubleToInt64Bits(r.TranslationalStiffness), DoubleToInt64Bits(r.RotationalStiffness), r.RigidTranslation))
+            .ToImmutableArray();
+
+        MomentReleases = (momentReleases ?? []).OrderBy(r => (Key(r.Position), DoubleToInt64Bits(r.Position)))
+            .ToImmutableArray();
+
+        PointForces = pointForces.OrderBy(f => (Key(f.Position), DoubleToInt64Bits(f.Position), DoubleToInt64Bits(f.Newtons)))
+            .ToImmutableArray();
+        PointMoments = pointMoments.OrderBy(m => (Key(m.Position), DoubleToInt64Bits(m.Position), DoubleToInt64Bits(m.NewtonMeters)))
+            .ToImmutableArray();
+        LineLoads = lineLoads.OrderBy(q => (Key(q.Start), Key(q.End), DoubleToInt64Bits(q.Start), DoubleToInt64Bits(q.End),
+                DoubleToInt64Bits(q.StartNewtonsPerMeter), DoubleToInt64Bits(q.EndNewtonsPerMeter)))
+            .ToImmutableArray();
+    }
+
+    internal ImmutableArray<RigidRestraint> Restraints { get; }
+    internal ImmutableArray<ElasticRestraint> ElasticRestraints { get; }
     internal ImmutableArray<InternalMomentRelease> MomentReleases { get; }
     internal ImmutableArray<TransversePointForce> PointForces { get; }
     internal ImmutableArray<AppliedPointMoment> PointMoments { get; }
     internal ImmutableArray<TransverseLineLoad> LineLoads { get; }
+
+    /// <summary>True when every load primitive is exactly zero (stored bits); zero-resultant loads are not unloaded.</summary>
+    internal bool IsUnloaded =>
+        PointForces.All(force => Binary64.IsZero(force.Newtons)) &&
+        PointMoments.All(moment => Binary64.IsZero(moment.NewtonMeters)) &&
+        LineLoads.All(load => Binary64.IsZero(load.StartNewtonsPerMeter) && Binary64.IsZero(load.EndNewtonsPerMeter));
+
+    private static long Key(double position) => ExactOrder.Key(position);
 }
+
+/// <summary>The extent of one stiffness section along the beam (m).</summary>
+internal readonly record struct SectionSpan(double Start, double End);
 
 /// <summary>The bending stiffness EI (N·m²) of the beam between two exact positions (m).</summary>
 internal readonly record struct StiffnessSection(double Start, double End, double EI);
@@ -105,5 +147,5 @@ internal readonly record struct TransverseLineLoad(double Start, double End, dou
     }
 
     /// <summary>True when both end intensities are equal in value.</summary>
-    internal bool IsConstant => StartNewtonsPerMeter == EndNewtonsPerMeter;
+    internal bool IsConstant => ExactOrder.Equal(StartNewtonsPerMeter, EndNewtonsPerMeter);
 }

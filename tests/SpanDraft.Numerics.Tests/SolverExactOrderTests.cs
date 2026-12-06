@@ -17,7 +17,7 @@ public sealed class SolverExactOrderTests
     {
         double[] anchors = [0, Epsilon, 2 * Epsilon, Lambda, 1, 2, 1.5, 0.6, 0.8, double.MaxValue,
             UInt64BitsToDouble(0x000FFFFFFFFFFFFF), Math.BitDecrement(1), 3e-308, 1e300, 1e-300];
-        var values = new List<double> { double.PositiveInfinity, double.NegativeInfinity, double.NaN, -0d };
+        var values = new List<double> { double.PositiveInfinity, double.NegativeInfinity, double.NaN, -double.NaN, -0d };
         foreach (double anchor in anchors)
             foreach (double v in new[] { anchor, Math.BitIncrement(anchor), Math.BitDecrement(anchor) })
                 if (!double.IsNaN(v))
@@ -46,14 +46,27 @@ public sealed class SolverExactOrderTests
             foreach (double b in values)
             {
                 Assert.Equal(Math.Sign(a.CompareTo(b)), Math.Sign(ExactOrder.Compare(a, b)));
-                if (!double.IsNaN(a) && !double.IsNaN(b))
-                {
-                    Assert.Equal(a == b, ExactOrder.Equal(a, b));
-                    Assert.Equal(a < b, ExactOrder.Less(a, b));
-                    Assert.Equal(a <= b, ExactOrder.LessOrEqual(a, b));
-                    Assert.Equal(a > b, ExactOrder.Greater(a, b));
-                    Assert.Equal(a >= b, ExactOrder.GreaterOrEqual(a, b));
-                }
+                Assert.Equal(a == b, ExactOrder.Equal(a, b));
+                Assert.Equal(a < b, ExactOrder.Less(a, b));
+                Assert.Equal(a <= b, ExactOrder.LessOrEqual(a, b));
+                Assert.Equal(a > b, ExactOrder.Greater(a, b));
+                Assert.Equal(a >= b, ExactOrder.GreaterOrEqual(a, b));
+                Assert.Equal(DoubleToUInt64Bits(Math.Max(a, b)), DoubleToUInt64Bits(ExactOrder.Max(a, b)));
+                Assert.Equal(DoubleToUInt64Bits(Math.Min(a, b)), DoubleToUInt64Bits(ExactOrder.Min(a, b)));
+            }
+    }
+
+    [Fact]
+    public void ComparerAgreesWithTheDefaultComparerInGradualMode()
+    {
+        // Sorted and hashed collections of positions keep their order and identity when they switch to the comparer.
+        double[] values = Edges();
+        foreach (double a in values)
+            foreach (double b in values)
+            {
+                Assert.Equal(Math.Sign(Comparer<double>.Default.Compare(a, b)),
+                    Math.Sign(ExactPositionComparer.Instance.Compare(a, b)));
+                Assert.Equal(EqualityComparer<double>.Default.Equals(a, b), ExactPositionComparer.Instance.Equals(a, b));
             }
     }
 

@@ -10,10 +10,11 @@ internal sealed record BendingPiece(double Start, double End, ImmutableArray<dou
 {
     internal (double Position, FieldSide Side) CandidatePosition(double t)
     {
-        double x = Start + t * (End - Start);
+        // Gradual arithmetic and exact order: under DAZ/FTZ a subnormal piece length or offset keeps its gradual value.
+        double x = GradualArithmetic.Add(Start, GradualArithmetic.Multiply(t, GradualArithmetic.Subtract(End, Start)));
         KernelFailureException.RequireFinite(x);
-        KernelFailureException.Require(x >= Start && x <= End);
-        return (x, x == Start ? FieldSide.Right : x == End ? FieldSide.Left : FieldSide.Interior);
+        KernelFailureException.Require(ExactOrder.GreaterOrEqual(x, Start) && ExactOrder.LessOrEqual(x, End));
+        return (x, ExactOrder.Equal(x, Start) ? FieldSide.Right : ExactOrder.Equal(x, End) ? FieldSide.Left : FieldSide.Interior);
     }
 
     internal IReadOnlyList<double> Candidates(BendingComponent component) => component switch
@@ -34,7 +35,7 @@ internal sealed record BendingPiece(double Start, double End, ImmutableArray<dou
         double change = 0;
         foreach (ScaledLineLoad line in fields.Loads.Segments[fields.SegmentOf(a)].Lines)
         {
-            if (!(line.Start <= a && line.End >= b))
+            if (!(ExactOrder.LessOrEqual(line.Start, a) && ExactOrder.GreaterOrEqual(line.End, b)))
                 continue;
             if (!line.HasRamp)
             {
@@ -51,7 +52,7 @@ internal sealed record BendingPiece(double Start, double End, ImmutableArray<dou
         ImmutableArray<double> theta = [start.Values[1], (m * h) / ei, ((v * h) * h / 2) / ei,
             (((q * h) * h) * h / 6) / ei];
         ImmutableArray<double> shear = [v, q * h];
-        if (change != 0)
+        if (!Binary64.IsZero(change))
         {
             theta = theta.Add((((change * h) * h) * h / 24) / ei);
             shear = shear.Add(change * h / 2);
@@ -134,7 +135,8 @@ internal sealed record BendingExtrema(BendingExtremumRange W, BendingExtremumRan
         double a = candidate.Output.Value, b = current.Output.Value;
         double scale = Math.Max(Math.Abs(a), Math.Abs(b));
         bool tied = scale == 0 || Math.Abs(a / scale - b / scale) <= 64 * PolynomialRoots.MachinePrecision;
-        return tied ? candidate.Position < current.Position || candidate.Position == current.Position && candidate.Side < current.Side :
+        return tied ? ExactOrder.Less(candidate.Position, current.Position) ||
+                ExactOrder.Equal(candidate.Position, current.Position) && candidate.Side < current.Side :
             minimize ? a < b : a > b;
     }
 

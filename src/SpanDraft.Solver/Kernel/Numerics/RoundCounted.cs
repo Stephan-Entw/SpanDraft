@@ -51,7 +51,9 @@ internal readonly record struct RoundCounted(double Value, long Count = 0, bool 
 
     internal static RoundCounted Distance(double x, double origin, int lengthExponent)
     {
-        double raw = x - origin;
+        // Gradual subtraction: under DAZ a subnormal origin would be read as zero and the single rounding of the
+        // count would no longer bound the error (DEV-96 plan, R3).
+        double raw = GradualArithmetic.Subtract(x, origin);
         double value = ScaleByPowerOfTwo(raw, checked(-lengthExponent));
         return new(value, 1, !SameValue(x, origin) && (Abs(raw) <= Lambda || Abs(value) <= Lambda));
     }

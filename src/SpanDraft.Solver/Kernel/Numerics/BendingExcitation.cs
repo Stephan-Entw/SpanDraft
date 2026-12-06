@@ -8,12 +8,12 @@ internal readonly record struct ExcitationBounds(int Exponent, double Lower, dou
 
 internal static class BendingExcitation
 {
-    internal static bool IsUnloaded(MechanicalInput input) =>
-        input.PointForces.All(force => IsZero(force.Newtons)) &&
-        input.PointMoments.All(moment => IsZero(moment.NewtonMeters)) &&
-        input.LineLoads.All(load => IsZero(load.StartNewtonsPerMeter) && IsZero(load.EndNewtonsPerMeter));
+    internal static bool IsUnloaded(MechanicalInput input) => input.Primitives.IsUnloaded;
 
-    internal static ExcitationBounds Excitation(MechanicalInput input)
+    internal static ExcitationBounds Excitation(MechanicalInput input) => Excitation(input.Length, input.Primitives);
+
+    /// <summary>The excitation of the loads of a beam of the given length, for both the planar and the installed solver.</summary>
+    internal static ExcitationBounds Excitation(double beamLength, MechanicalPrimitives input)
     {
         var terms = new List<ExcitationBounds>();
         foreach (TransversePointForce force in input.PointForces)
@@ -27,9 +27,9 @@ internal static class BendingExcitation
                 continue;
             if (length.Lower == 0)
             {
-                if (!IsPositive(input.Length))
+                if (!IsPositive(beamLength))
                     throw new NumericalRangeException("Beam length must be positive for moment excitation.");
-                length = Mantissa(input.Length);
+                length = Mantissa(beamLength);
             }
 
             ExcitationBounds term = Mantissa(moment.NewtonMeters);
@@ -82,7 +82,7 @@ internal static class BendingExcitation
 
         int offset = PowerOfTwoExponent(lower);
         if (offset != PowerOfTwoExponent(upper))
-            offset = ExactExcitationExponent(input) - exponent;
+            offset = ExactExcitationExponent(beamLength, input) - exponent;
         return new(exponent + offset,
             DirectedScale(lower, -offset, upper: false), DirectedScale(upper, -offset, upper: true));
     }
@@ -106,7 +106,7 @@ internal static class BendingExcitation
         return width;
     }
 
-    private static int ExactExcitationExponent(MechanicalInput input)
+    private static int ExactExcitationExponent(double beamLength, MechanicalPrimitives input)
     {
         BigInteger forces = BigInteger.Zero;
         foreach (TransversePointForce force in input.PointForces)
@@ -127,7 +127,7 @@ internal static class BendingExcitation
         if (moments.IsZero)
             return (int)sum.GetBitLength() - 1 + 2 * UnitExponent - 1;
 
-        BigInteger length = ExactUnits(input.Length);
+        BigInteger length = ExactUnits(beamLength);
         BigInteger numerator = sum * length + (moments << (1 - 2 * UnitExponent));
         return ExactExponent(numerator, length) + 2 * UnitExponent - 1;
     }

@@ -12,8 +12,8 @@ namespace SpanDraft.Tests;
 public sealed class FloatingPointModeCollection;
 
 /// <summary>
-/// Managed floating-point modes (E8, block 1 part "E8a"): x86-64 runs gradual, DAZ, FTZ and DAZ+FTZ; AArch64 runs gradual
-/// and FPCR.FZ. Every input is created in gradual mode before the scope, every operation is warmed up in gradual mode,
+/// Managed floating-point modes (E8, block 1 part "E8a" and block 2 part "E8b"): x86-64 runs gradual, DAZ, FTZ and DAZ+FTZ;
+/// AArch64 runs gradual and FPCR.FZ. Every input is created in gradual mode before the scope, every operation is warmed up in gradual mode,
 /// and the assertions run after the scope. Stored-bit decisions, exact coefficients and the Error/Magnitude bounds of the
 /// directed arithmetic must not depend on the mode (DEV-96 plan, sections 5.1, 5.4 and L1(e)).
 /// </summary>
@@ -182,6 +182,146 @@ public sealed class SolverCoupledFloatingPointModeTests
         Assert.Equal(sorted.Select(DoubleToUInt64Bits), sortedInMode.Select(DoubleToUInt64Bits));
     }
 
+    // E8b inputs (block 2), formed once in gradual mode. Section 4.4 witnesses: radial supports at 0 and Epsilon (M27) and
+    // a z spring of stiffness Epsilon right of a release (M28); R1 order witnesses (M31); R3 width witness (M30a).
+    private static readonly InstalledTestCase TwoRadialSupports = InstalledTestCase.Uniform(1, 1, 100, 1, 0.6, 0.8)
+        .Pinned(0).Roller(Epsilon).Force(1, -1);
+    private static readonly InstalledTestCase SubnormalSpringLoaded = InstalledTestCase.Uniform(1, 1, 100, 1, 0.6, 0.8)
+        .Fixed(0).Release(0.5).Spring(1, Epsilon).Force(0.75, -1);
+    private static readonly InstalledTestCase SubnormalSpringUnloaded = InstalledTestCase.Uniform(1, 1, 100, 1, 0.6, 0.8)
+        .Fixed(0).Release(0.5).Spring(1, Epsilon);
+    private static readonly InstalledTestCase[] StationWitnesses = [TwoRadialSupports, SubnormalSpringLoaded, SubnormalSpringUnloaded];
+    private static readonly RigidRestraint[] OrderRestraints = [new(Epsilon, RestrainedDirections.W),
+        new(0, RestrainedDirections.U | RestrainedDirections.W)];
+    private static readonly TransverseLineLoad[] OrderLines = [new(Epsilon, 1, -1), new(0, 2, -1)];
+    private static readonly TransversePointForce[] OrderForces = [new(Epsilon, -1), new(0, 2)];
+    private static readonly double WidthLength = Math.ScaleB(1.0, -968), WidthEnd = Math.BitIncrement(Lambda);
+    private static readonly InstalledTestCase WidthWitness = InstalledTestCase.Uniform(WidthLength, 1, 100, 1, 0.6, 0.8)
+        .Fixed(0).Line(Lambda, WidthEnd, -1);
+    private static readonly MechanicalInput PlanarWidthWitness = new(WidthLength, 1,
+        [new(0, RestrainedDirections.U | RestrainedDirections.W | RestrainedDirections.Theta)], [], [], [new(Lambda, WidthEnd, -1)]);
+    private static readonly double DistanceX = Math.BitIncrement(Math.BitIncrement(Lambda));
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void StationModelStabilityAndRangeReadStoredBitsInEveryMode(FloatingPointMode mode)
+    {
+        // E8b, M27 and M28: stations, spring presence, exact ranks and the outcome of the setup are the gradual ones. A
+        // floating comparison would merge 0 and Epsilon (rank 1, UnstableModel) or drop the Epsilon spring (InvalidModel).
+        RequireHelper();
+        InstalledMechanicalInput[] snapshots = [.. StationWitnesses.Select(w => w.Snapshot())];
+        MechanicalInput planar = new(1, 1, OrderRestraints, [new(1, -1)], [], []);
+        string[] expected = StationOutcomes(snapshots, planar);
+        Assert.Equal(["0,Epsilon,1|2,2,True|NumericalRangeException", "0,0.5,1|2,4,True|NumericalRangeException",
+            "0,0.5,1|2,4,True|NumericalRangeException", "planar 2,True|NumericalRangeException"], expected);
+
+        string[] actual;
+        using (var scope = new FloatingPointModeScope(mode))
+        {
+            actual = StationOutcomes(snapshots, planar);
+            scope.VerifyActive("after the station model");
+        }
+        Assert.Equal(expected, actual);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void PrimitiveOrderIsTheGradualOrderInEveryMode(FloatingPointMode mode)
+    {
+        // E8b, R1 and M31: the primitives are sorted inside the scope. The native primary keys would order Epsilon like 0
+        // where the mode flushes inputs, so the directions or the end would decide first.
+        RequireHelper();
+        string expected = PrimitiveOrder(), expectedNative = NativeOrder();
+        Assert.Equal(expected, expectedNative);
+        string actual, native;
+        using (var scope = new FloatingPointModeScope(mode))
+        {
+            actual = PrimitiveOrder();
+            native = NativeOrder();
+            scope.VerifyActive("after sorting");
+        }
+        Assert.Equal(expected, actual);
+        Assert.Equal(FloatingPointControl.Effect(mode).InputsFlushed, native != expected);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void ProtectedDistancesAreTheGradualOnesInEveryMode(FloatingPointMode mode)
+    {
+        // E8b, R3 and M30a/b: the subnormal load width normalizes to 2^-106 and passes in both paths; the distance from a
+        // subnormal origin is the gradual difference. A native width flushes to zero where the mode flushes results.
+        RequireHelper();
+        string expected = DistanceOutcomes();
+        Assert.Equal($"{DoubleToUInt64Bits(Epsilon)}|planar -968|installed -968|" +
+            $"{DoubleToUInt64Bits(Math.BitIncrement(Lambda))},1,False", expected);
+        string actual;
+        ulong nativeWidth;
+        using (var scope = new FloatingPointModeScope(mode))
+        {
+            actual = DistanceOutcomes();
+            nativeWidth = FloatingPointProbe.NativeDifference(WidthEnd, Lambda);
+            scope.VerifyActive("after the distances");
+        }
+        Assert.Equal(expected, actual);
+        Assert.Equal(FloatingPointControl.Effect(mode).ResultsFlushed, nativeWidth == 0);
+    }
+
+    private static string[] StationOutcomes(InstalledMechanicalInput[] snapshots, MechanicalInput planar)
+    {
+        var outcomes = new List<string>();
+        foreach (InstalledMechanicalInput snapshot in snapshots)
+        {
+            StationModel stations = snapshot.Stations();
+            InstalledStability stability = InstalledStability.Check(stations);
+            string positions = string.Join(",", stations.MechanicalStations.Select(s =>
+                DoubleToUInt64Bits(s.Position) == DoubleToUInt64Bits(Epsilon) ? "Epsilon"
+                    : s.Position.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
+            outcomes.Add($"{positions}|{stability.LateralRank},{stability.Vertical.BendingRank},{stability.IsStable}|" +
+                Outcome(() => CoupledSetup.Build(snapshot)));
+        }
+        MechanicalStability legacy = MechanicalStability.Check(StationModel.Create(planar));
+        outcomes.Add($"planar {legacy.BendingRank},{legacy.IsStable}|{Outcome(() => SolverKernel.BuildSystem(planar))}");
+        return [.. outcomes];
+    }
+
+    private static string PrimitiveOrder()
+    {
+        var primitives = new MechanicalPrimitives(OrderRestraints, OrderForces, [], OrderLines);
+        return string.Join(";", primitives.Restraints.Select(r => DoubleToUInt64Bits(r.Position)).Concat(
+            primitives.LineLoads.Select(q => DoubleToUInt64Bits(q.Start))).Concat(
+            primitives.PointForces.Select(f => DoubleToUInt64Bits(f.Position))));
+    }
+
+    // The former native primary keys, as mutant M31 would sort.
+    private static string NativeOrder() => string.Join(";",
+        OrderRestraints.OrderBy(r => (r.Position, r.Directions, DoubleToInt64Bits(r.Position))).Select(r => DoubleToUInt64Bits(r.Position))
+            .Concat(OrderLines.OrderBy(q => (q.Start, q.End, DoubleToInt64Bits(q.Start))).Select(q => DoubleToUInt64Bits(q.Start)))
+            .Concat(OrderForces.OrderBy(f => (f.Position, f.Newtons)).Select(f => DoubleToUInt64Bits(f.Position))));
+
+    private static string DistanceOutcomes()
+    {
+        string width = DoubleToUInt64Bits(GradualArithmetic.Subtract(WidthEnd, Lambda)).ToString();
+        string planar = Outcome(() => $"planar {BendingPreparation.Create(PlanarWidthWitness, StationModel.Create(PlanarWidthWitness)).EL}");
+        InstalledMechanicalInput snapshot = WidthWitness.Snapshot();
+        string installed = Outcome(() => $"installed {InstalledRange.Check(snapshot, snapshot.Stations()).EL}");
+        RoundCounted distance = RoundCounted.Distance(DistanceX, Epsilon, 0);
+        return $"{width}|{planar}|{installed}|{DoubleToUInt64Bits(distance.Value)},{distance.Count},{distance.Underflow}";
+    }
+
+    private static string Outcome(Func<object> action)
+    {
+        try
+        {
+            object result = action();
+            return result as string ?? "built";
+        }
+        catch (Exception exception) when (exception is NumericalRangeException or MechanicalMechanismException or
+            InvalidMechanicalModelException or KernelFailureException)
+        {
+            return exception.GetType().Name;
+        }
+    }
+
     private static InstalledSection Section(double dy, double dz) => new(0, 1, 1, 4, 1, dy, dz);
 
     private static void RequireHelper()
@@ -201,6 +341,11 @@ public sealed class SolverCoupledFloatingPointModeTests
         _ = Coefficients(new(0, 1, 1, 4, 1, 0.6, 0.8), Binary64.ExactUnits(1));
         _ = InstalledClassification.IsDecoupled(Section(1, 0));
         _ = FloatingPointProbe.NativeEqualsZero(1);
+        _ = FloatingPointProbe.NativeDifference(1, 0.5);
+        _ = StationOutcomes([.. StationWitnesses.Select(w => w.Snapshot())], new(1, 1, OrderRestraints, [new(1, -1)], [], []));
+        _ = PrimitiveOrder();
+        _ = NativeOrder();
+        _ = DistanceOutcomes();
     }
 
     private static ulong[] Coefficients(InstalledSection section, BigInteger length)
@@ -250,6 +395,12 @@ public sealed class SolverCoupledFloatingPointModeTests
                 bits.Add(DoubleToUInt64Bits(native ? a - b : GradualArithmetic.Subtract(a, b)));
                 bits.Add(DoubleToUInt64Bits(native ? a * b : GradualArithmetic.Multiply(a, b)));
                 bits.Add((ulong)(long)ExactOrder.Compare(a, b));
+                bits.Add(DoubleToUInt64Bits(native ? Math.Max(a, b) : ExactOrder.Max(a, b)));
+                bits.Add(DoubleToUInt64Bits(native ? Math.Min(a, b) : ExactOrder.Min(a, b)));
+                bool[] relations = native ? [a == b, a < b, a <= b, a > b, a >= b]
+                    : [ExactOrder.Equal(a, b), ExactOrder.Less(a, b), ExactOrder.LessOrEqual(a, b), ExactOrder.Greater(a, b),
+                        ExactOrder.GreaterOrEqual(a, b)];
+                bits.Add((ulong)relations.Select((r, i) => r ? 1 << i : 0).Sum());
             }
         return [.. bits];
     }
