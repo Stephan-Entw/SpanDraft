@@ -1,7 +1,7 @@
-# DEV-96 Stage 2 traceability (blocks 1 to 3)
+# DEV-96 Stage 2 traceability (blocks 1 to 4)
 
 Links each acceptance ID of `docs/COUPLED_SOLVER_VERIFICATION.md` that blocks 1
-to 3 close to its tests, its independent reference and its negative control.
+to 4 close to its tests, its independent reference and its negative control.
 Test classes are in `tests/SpanDraft.Numerics.Tests`; `R` is the Hermite oracle,
 `R2` the exact reduced transfer reference, `exact` an independent exact rational
 or bit computation in the test. The mutation campaign (block 6) runs the listed
@@ -47,6 +47,26 @@ controls; "in-test" marks a control that the test itself executes.
 | C13a/b, K4, K8 (state) | `StateProofEnclosesTheExactReducedSolution` | R2 | proved: mu <= 2.5e-14, relative state bound <= 1.9e-9 | - |
 | C14 (state) | `C14EitherFailsTheContractionOrEnclosesTheExactState` | R2, R (resultants [0, -1/12, 0, 1/2]) | contraction proved (mu 3.0e-7), state enclosed; IllConditionedSystem due in block 4 | - |
 | D8 weights | `WeightsUseTheLeastPrincipalStiffnessPerDirection` | exact | passed | - |
+| C9 (B3-F1) | `AdjointsAndContractionEncloseTheExactValues` (RawBound <= v exactly), `RawBoundBelowTheCandidateWouldInvalidateTheBound` | exact | passed | negative control in-test: mu < 1 with v below raw misses the exact error |
+| C8, C9 terms (B3-F2) | `ProofTermsEncloseTheirExactValuesIndividually`: primary residual rounding, matrix and RHS data terms, d composition, adjoint residual roundings, GS and adjoint parts of M | R2, exact | passed | - |
+| A1, A2, A3, A6 (kernel) | `SolverCoupledMechanicsTests.FrozenLiteralsAreEnclosed` (tip literals, tip moment, two-segment intermediate values) | literals, R | passed | M01, M02, M12 (block 6) |
+| A4-A9, plan 8.3 | `PositiveFixtureIsAcceptedAndEnclosesTheExactOracle` on all block 2 and 3 fixtures, C5-4, F5, F6, moments and constant load: every side, interior samples, reactions | R | accepted; profile in design 11.9 | M11, Mincl |
+| A10 | `SolverCoupledReactionTests.ReactionsSatisfyGlobalEquilibriumInBothDirections` | exact equilibrium | passed | M20 |
+| C12 (gate), C14 | `C14IsRejectedByADirectlyCheckedGateDecision`, `C14InBoxWitnessesSeparateVyByMoreThanTheGate` | R2, exact | rejected as Gate (side Mz at 0); in-box witness 2.3874 tau | - |
+| D1, Mincl | `SolverCoupledFieldTests.OneSidedLimitsKeepTheJumpsOfLoadsAndSupports` and every side of the mechanics tests | R | passed | Mincl (block 6) |
+| D2 | `BeamEndsReturnThePhysicalInwardLimitOnBothSides` | bits | passed | - |
+| D3 | `StationKinematicsAreSharedBitwise` | bits | passed | - |
+| D4 | `ReleaseLetsOnlyPsiZJumpAndTransmitsMz` | R | passed | M09, M10 |
+| D5 | `SolverCoupledReactionTests.SpringReactionComparesTwoIndependentEnclosures`, `InconsistentSpringEnclosuresAreAnInternalInconsistency` | R | passed | M13a, M13b |
+| D6 | `InteriorFieldsUnderLoadsEncloseTheBubbleOracle` | R (bubble) | passed | - |
+| D7 | `BitAdjacentQueriesStayCertifiedAfterThePieceProof` | R, L2 | passed | - |
+| D8, L2, L3, L4 | `EveryTracedNodeIsMajorizedByThePieceEnd`, `EndpointBoundsAloneDoNotMajorizeTheInterior`, `PieceGateRejectsWhereEverySideIsAccepted`, `DiscardedOverflowingOperandIsRejectedByTheMajorant`, audit design 11.9 | trace, exact | passed | M16 (piece B/(tau S) 5.2), M24, Mtrace |
+| M25 | `PhysicalBoundIncludesTheOtherMomentDirection` | R | passed (without the cross term the bound misses psiY) | M25 |
+| M29 | `QueriesAreValidatedFromStoredBits`, `SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode` | bits, R | passed (arm64 gradual, FZ; x86-64 in CI) | M29 |
+| D9, R4 | `SolverCoupledExtremaTests.CandidatesMatchTheExactRootsOfEveryPiece` (with R4 (a)-(c)), `PublishedExtremaAreReproducibleAndEnclosed`, `IntensityChangeIsTheSlopeTimesThePieceLength` | Sturm roots of R | passed | M32 (precondition asserted) |
+| D10, E9 (kernel) | `ReactionsExistExactlyForBoundDirections` | - | passed | M20 |
+| Invariants (section 3) | `SolverCoupledInvariantTests`: reflection, half turn, load and elastic scaling, subdivision, permutation, zero load event, decomposition, reciprocity, energy | certified pairs, exact energy | passed | M01 |
+| E8c | `SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode` (K4, C13a: acceptance, oracle enclosure, majorant bits) | R, gradual bits | passed (arm64 gradual, FZ; x86-64 in CI) | - |
 
 ## Block 6 acceptance criterion: direct legacy before/after comparison (B2-F2)
 

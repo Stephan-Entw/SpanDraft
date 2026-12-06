@@ -232,6 +232,72 @@ public sealed class SolverCoupledFloatingPointModeTests
 
     [Theory]
     [MemberData(nameof(Modes))]
+    public void CoupledKernelIsCertifiedInEveryMode(FloatingPointMode mode)
+    {
+        // E8c: the complete coupled kernel for K4 and C13a inside the scope is accepted, every station side, interior query
+        // and reaction encloses the exact oracle, and the uniform piece majorants (L2) have the gradual bits (L1(e)). M29:
+        // -Epsilon is rejected and the query at Epsilon (left) stays an interior query of the first piece in every mode.
+        RequireHelper();
+        InstalledTestCase[] tests = [SolverCoupledStateProofTests.Fixtures["K4 oblique cantilever, rho 10^4"](),
+            SolverCoupledStateProofTests.Fixtures["C13a fixed-fixed, two oblique sections, rho 10^4"]()];
+        InstalledMechanicalInput[] snapshots = [.. tests.Select(t => t.Snapshot())];
+        CoupledResult[] expected = [.. snapshots.Select(CoupledKernel.Solve)];
+        string[] expectedWitnesses = [.. expected.Select(QueryWitness)];
+        var actual = new CoupledResult[tests.Length];
+        var interior = new List<CoupledOutputField>[tests.Length];
+        var witnesses = new string[tests.Length];
+        var nearFields = new CoupledOutputField[tests.Length];
+        using (var scope = new FloatingPointModeScope(mode))
+        {
+            for (int i = 0; i < tests.Length; i++)
+            {
+                actual[i] = CoupledKernel.Solve(snapshots[i]);
+                interior[i] = [.. CoupledResultChecks.InteriorSamples(actual[i]).Select(x => actual[i].EvaluateAt(x,
+                    FieldSide.Interior))];
+                witnesses[i] = QueryWitness(actual[i]);
+                nearFields[i] = actual[i].EvaluateAt(Epsilon, FieldSide.Left);
+            }
+            scope.VerifyActive("after the coupled kernel");
+        }
+        for (int i = 0; i < tests.Length; i++)
+        {
+            Assert.True(actual[i].Quality.GatePassed);
+            SolverReference.CoupledOracleSolution solution = tests[i].Reference().Oracle().Solve();
+            foreach (CoupledStation station in actual[i].Stations)
+                foreach (CoupledOutputField? side in new[] { station.Left, station.Right })
+                    if (side is not null)
+                        CoupledResultChecks.Field(solution, side, $"{mode} station");
+            foreach (CoupledOutputField field in interior[i])
+                CoupledResultChecks.Field(solution, field, $"{mode} interior");
+            CoupledResultChecks.Field(solution, nearFields[i], $"{mode} at Epsilon");
+            Assert.Equal(expected[i].Quality.Pieces.SelectMany(p => p.Bounds.Concat(p.Magnitudes)).Select(DoubleToUInt64Bits),
+                actual[i].Quality.Pieces.SelectMany(p => p.Bounds.Concat(p.Magnitudes)).Select(DoubleToUInt64Bits));
+            Assert.Equal(expectedWitnesses[i], witnesses[i]);
+        }
+    }
+
+    private static string QueryWitness(CoupledResult result)
+    {
+        string outside;
+        try
+        {
+            result.EvaluateAt(-Epsilon, FieldSide.Left);
+            outside = "accepted";
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            outside = "outside";
+        }
+        // The normalized bounds are the Bounded errors of the interior expression, mode-independent by L1(e); the SI bound
+        // may differ, since ToSi adds lambda depending on whether the value is subnormal or flushed (L4 covers both).
+        CoupledOutputField near = result.EvaluateAt(Epsilon, FieldSide.Left);
+        NormalizedCoupledField normalized = result.Fields.EvaluateNormalized(Epsilon, FieldSide.Left);
+        return $"{outside}|{DoubleToUInt64Bits(near.Position)}|{near.Side}|" +
+            string.Join(",", normalized.Bounds.Select(DoubleToUInt64Bits));
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
     public void PrimitiveOrderIsTheGradualOrderInEveryMode(FloatingPointMode mode)
     {
         // E8b, R1 and M31: the primitives are sorted inside the scope. The native primary keys would order Epsilon like 0

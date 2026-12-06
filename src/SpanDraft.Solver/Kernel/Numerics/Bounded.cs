@@ -15,6 +15,7 @@ internal readonly struct Bounded
         Magnitude = StoreUpperBound(magnitude ?? Abs(value));
         if (MagnitudeBits(Magnitude) < MagnitudeBits(value))
             throw new NumericalRangeException("The magnitude bound must enclose the stored value.");
+        BoundedTrace.Record(this);
     }
 
     internal double Value { get; }
@@ -86,5 +87,36 @@ internal readonly struct Bounded
         if (!IsPositive(bound))
             throw new NumericalRangeException("Error and magnitude bounds must be nonnegative.");
         return IsSubnormal(bound) ? Lambda : bound;
+    }
+}
+
+/// <summary>
+/// Records every <see cref="Bounded"/> constructed on the current thread while the scope is open: each leaf and each
+/// arithmetic result, including operands that a later exact-zero shortcut discards. Read-only: recording changes no
+/// value. The coupled piece majorant (DEV-96 plan, section 5.8, L2) requires every recorded Magnitude and Error to be
+/// finite at the piece end. Exact zeros from a shortcut (<c>default</c>) are not constructed and carry no bound.
+/// </summary>
+internal sealed class BoundedTrace : IDisposable
+{
+    [ThreadStatic]
+    private static BoundedTrace? active;
+
+    private readonly BoundedTrace? outer;
+
+    internal BoundedTrace()
+    {
+        outer = active;
+        active = this;
+    }
+
+    internal List<Bounded> Nodes { get; } = [];
+
+    internal static void Record(Bounded value) => active?.Nodes.Add(value);
+
+    public void Dispose()
+    {
+        if (!ReferenceEquals(active, this))
+            throw new KernelFailureException(KernelFailureCause.InternalInconsistency, "Bounded traces must nest.");
+        active = outer;
     }
 }

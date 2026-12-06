@@ -14,33 +14,65 @@ internal sealed class BendingSolveContext(EquilibratedSystem scaled, DenseLu lu)
     {
         if (!state.IsVerified)
             throw new KernelFailureException(KernelFailureCause.NotVerified, "The state has not been verified.");
-        var rhs = new double[Scaled.Dimension];
+        return Count(BendingFunctional.Evaluate(Scaled, Lu, state.D, state.VerifiedStateBound, state.StateScaleError,
+            state.System.ReducedColumns, coefficients));
+    }
+
+    internal double Functional(VerifiedCoupledState state, IReadOnlyList<(int Index, double Coefficient)> coefficients)
+    {
+        KernelFailureException.Require(!state.IsUnloaded);
+        return Count(BendingFunctional.Evaluate(Scaled, Lu, state.D, state.VerifiedStateBound, state.StateScaleError,
+            state.System.ReducedColumns, coefficients));
+    }
+
+    private double Count((double Bound, int? Iterations) functional)
+    {
+        if (functional.Iterations is int iterations)
+        {
+            FunctionalSolves++;
+            FunctionalIterations += iterations;
+        }
+        return functional.Bound;
+    }
+}
+
+/// <summary>
+/// The verified bound of the error of a linear functional c^T x of a verified state, for any state layout: the
+/// back-scaling loss of the coefficients, one refined adjoint solve R^T c and its residual and data terms against the
+/// already verified state bound. Shared by the scalar and the coupled reactions in the scalar order of operations.
+/// </summary>
+internal static class BendingFunctional
+{
+    /// <summary>The bound and the adjoint iterations, or null iterations when no adjoint was needed.</summary>
+    internal static (double Bound, int? Iterations) Evaluate(EquilibratedSystem scaled, DenseLu lu, ImmutableArray<double> d,
+        ImmutableArray<double> verifiedStateBound, ImmutableArray<double> stateScaleError, ImmutableArray<int> reducedColumns,
+        IReadOnlyList<(int Index, double Coefficient)> coefficients)
+    {
+        var rhs = new double[scaled.Dimension];
         double scaling = 0;
         foreach (var (k, c) in coefficients)
         {
             KernelFailureException.RequireFinite(c);
-            scaling = Directed.Add(scaling, Directed.Multiply(Abs(c), state.StateScaleError[k], true), true);
-            int i = state.System.ReducedColumns[k];
+            scaling = Directed.Add(scaling, Directed.Multiply(Abs(c), stateScaleError[k], true), true);
+            int i = reducedColumns[k];
             if (i < 0) continue;
-            rhs[i] = ScaleByPowerOfTwo(c, Scaled.CS[i]);
+            rhs[i] = ScaleByPowerOfTwo(c, scaled.CS[i]);
             if (!IsZero(c) && MagnitudeBits(rhs[i]) <= MagnitudeBits(Lambda))
-                scaling = Directed.Add(scaling, Directed.Multiply(Lambda, state.VerifiedStateBound[i], true), true);
+                scaling = Directed.Add(scaling, Directed.Multiply(Lambda, verifiedStateBound[i], true), true);
         }
         if (!rhs.All(IsFinite))
             throw new NumericalRangeException("The functional scaling is outside its range.");
-        if (rhs.All(IsZero)) return scaling;
+        if (rhs.All(IsZero)) return (scaling, null);
 
         // The state contraction is already proved; only this adjoint's defect needs enclosing.
-        BendingVerification.AdjointState adjoint = BendingVerification.Adjoint(Scaled, Lu, state.D.ToArray(), rhs);
-        FunctionalSolves++;
-        FunctionalIterations += adjoint.Iterations;
-        double[] bound = state.VerifiedStateBound.ToArray();
-        double result = BendingVerification.UpperDot(adjoint.Z, state.D.ToArray());
+        BendingVerification.AdjointState adjoint = BendingVerification.Adjoint(scaled, lu, d.ToArray(), rhs);
+        double[] bound = verifiedStateBound.ToArray();
+        double result = BendingVerification.UpperDot(adjoint.Z, d.ToArray());
         result = Directed.Add(result, scaling, true);
         result = Directed.Add(result, BendingVerification.UpperDot(adjoint.ResidualBound, bound), true);
-        result = Directed.Add(result, BendingVerification.UpperDot(adjoint.Z, BendingVerification.GS(Scaled, bound)), true);
+        result = Directed.Add(result, BendingVerification.UpperDot(adjoint.Z, BendingVerification.GS(scaled, bound)), true);
         KernelFailureException.RequireFinite(result);
-        return result;
+        return (result, adjoint.Iterations);
     }
 }
 
