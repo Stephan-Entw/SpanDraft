@@ -8,6 +8,8 @@ namespace SpanDraft.Solver.Kernel;
 /// state. When an operand or the result is subnormal, or the result is zero, the operation is repeated exactly and
 /// rounded once to nearest even with gradual underflow, the IEEE 754 result in gradual mode. In gradual mode the native
 /// result already is that value, so every result is bitwise the gradual one, including the sign of zero.
+/// The mode independence holds for finite operands only: a non-finite operand takes the native path, so for example
+/// Infinity * Epsilon is Infinity in gradual mode but NaN under DAZ. Callers pass finite values.
 /// </summary>
 internal static class GradualArithmetic
 {

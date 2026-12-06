@@ -131,6 +131,28 @@ public sealed class SolverCoupledFloatingPointModeTests
 
     [Theory]
     [MemberData(nameof(Modes))]
+    public void CancelledSumStaysEnclosedWhenTheModeFlushesItsSubnormalOperand(FloatingPointMode mode)
+    {
+        // Regression for B1-F1, managed: lambda + (-(lambda - Epsilon)) is Epsilon in gradual mode and lambda where the mode
+        // reads the subnormal operand as zero. Magnitude and Error keep their bits and enclose either value.
+        RequireHelper();
+        Bounded left = new(Lambda), right = new(-CancellingOperand);
+        Bounded expected = left + right;
+        Bounded actual;
+        using (var scope = new FloatingPointModeScope(mode))
+        {
+            actual = left + right;
+            scope.VerifyActive("after the cancelling sum");
+        }
+        Assert.Equal(FloatingPointControl.Effect(mode).InputsFlushed ? Lambda : double.Epsilon, actual.Value);
+        Assert.Equal(DoubleToUInt64Bits(expected.Magnitude), DoubleToUInt64Bits(actual.Magnitude));
+        Assert.Equal(DoubleToUInt64Bits(expected.Error), DoubleToUInt64Bits(actual.Error));
+        Assert.True(actual.Value <= actual.Magnitude);
+        Assert.True(actual.Value - double.Epsilon <= actual.Error);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
     public void GradualArithmeticAndExactOrderReproduceGradualResults(FloatingPointMode mode)
     {
         RequireHelper();
@@ -201,6 +223,8 @@ public sealed class SolverCoupledFloatingPointModeTests
         [(Math.BitIncrement(Lambda), Lambda), (3 * Epsilon, Epsilon), (1.0, Tiny), (0.6, 0.0)];
 
     private static readonly double[] SiBounds = [0, Lambda, 1e-300, 1];
+
+    private static readonly double CancellingOperand = Math.BitDecrement(Lambda);
 
     private static readonly double[] GateDenominators = [Math.ScaleB(1.0, 1022), Math.ScaleB(1.0, 100), 1];
 

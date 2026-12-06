@@ -734,6 +734,11 @@ DAZ/FTZ it keeps distinct subnormal positions distinct.
 exactly and rounds once with gradual underflow whenever an operand or the
 result is subnormal or the result is zero. In gradual mode this is the
 native result bit for bit, including the sign of zero and NaN propagation.
+The mode independence of `GradualArithmetic` holds for finite operands
+only: a non-finite operand takes the native path, so for example
+Infinity * Epsilon is Infinity in gradual mode and NaN under DAZ. Its call
+sites must pass finite values, such as validated coordinates; the native
+arithmetic inventory (11.5) checks this precondition.
 `SolverExactOrderTests` checks both properties.
 
 ### 11.2 Coefficients and range
@@ -765,10 +770,18 @@ and the managed E8 tests:
   to its successor. `StoreUpperBound` maps 0 to 0, subnormals to lambda and
   keeps normal values. `DirectedScale` is not monotone (see 11.4) and does
   not occur in these operations except with a constant argument.
-- (c) |Value| <= Magnitude is preserved: the rounded native sum, product or
-  quotient never exceeds the rounded bound of the operand magnitudes, and
-  DAZ/FTZ only reduce a native result. With a finite Magnitude no Value
-  can overflow.
+- (c) |Value| <= Magnitude is preserved, from the operand magnitudes, not
+  from the gradual result. Each operand the hardware uses is the stored
+  value or, under DAZ, a zero, so its magnitude is at most the stored
+  Magnitude. The exact sum, product or quotient of these effective operands
+  is at most M1 + M2, M1 M2 or M1 / |d| in magnitude (the divisor is normal,
+  so DAZ leaves it unchanged); rounding to nearest is monotone and FTZ only
+  replaces a subnormal result by zero, so |Value| <= up(...) <= Magnitude.
+  The native result itself can exceed the gradual one under cancellation:
+  lambda + (-(lambda - Epsilon)) is Epsilon in gradual mode and lambda
+  under DAZ. The enclosure covers it because a subnormal stored value
+  carries Magnitude >= lambda and `ErrorWithDaz` adds min(M, lambda) per
+  operand. With a finite Magnitude no Value can overflow.
 - (d) An exact-zero shortcut depends only on the bits of Magnitude and
   Error. `Result` adds lambda, so an arithmetic result is never an exact
   zero; exact zeros come only from exact-zero leaves.
@@ -807,5 +820,8 @@ Stage 2 requires class (iv) to be empty.
 | `Bounded` operators | stored Value | (ii): `ErrorWithDaz` covers DAZ/FTZ loss |
 | `RoundCounted.BoundedDistance` | exact difference | (i) |
 | `RoundCounted.Distance` | `x - origin` | (iv): to be protected with `GradualArithmetic` in block 2 |
+
+A call of `GradualArithmetic` counts as class (i) only where its operands
+are provably finite.
 
 The remaining kernel files follow in blocks 2 and 4.

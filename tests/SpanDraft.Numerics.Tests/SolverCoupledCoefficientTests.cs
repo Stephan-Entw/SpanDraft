@@ -17,6 +17,7 @@ public sealed class SolverCoupledCoefficientTests
 {
     private static readonly double Epsilon = double.Epsilon;
     private static readonly double Lambda = BitConverter.UInt64BitsToDouble(1UL << 52);
+    private static readonly double IndefiniteDirectionZ = Math.BitDecrement(Math.ScaleB(1.0, -27));
 
     public static TheoryData<string, double, double, double, double, double> Sections => new()
     {
@@ -27,8 +28,8 @@ public sealed class SolverCoupledCoefficientTests
         { "strong anisotropy", 1, 1e150, 1e-150, 0.6, 0.8 },
         { "extreme exponents", Math.ScaleB(1.0, -500), Math.ScaleB(1.0, 400), Math.ScaleB(1.0, 300), 1, Math.ScaleB(1.0, -30) },
         { "near isotropy", 1, Math.BitIncrement(1), 1, 0.6, 0.8 },
-        // Stage 1 fixture: the rounded projection has determinant -2^-160, the principal tensor is exact.
-        { "indefinite projection", 1, 1e-40, 1, 1, Math.BitDecrement(Math.ScaleB(1.0, -27)) },
+        // Stage 1 fixture (E = 1, I1 = 1, I2 = 1e-40, d = (1, a)): the rounded projection has determinant -2^-160.
+        { "indefinite projection", 1, 1, 1e-40, 1, IndefiniteDirectionZ },
         // C5: subnormal principal moments with a normal exact product and a projected Iyz of zero.
         { "subnormal moments", Math.ScaleB(1.0, 1000), 2 * Epsilon, Epsilon, Math.Cos(0.3), Math.Sin(0.3) },
     };
@@ -144,6 +145,24 @@ public sealed class SolverCoupledCoefficientTests
             new(0, 1, double.PositiveInfinity, 1, 1, 1, 0), new(0, 1, 1, 1, 1, 0, -0d), new(0, 1, 1, 1, 1, double.NaN, 1)
         })
             Assert.Throws<NumericalRangeException>(() => InstalledRange.CheckSections([invalid]));
+    }
+
+    [Fact]
+    public void IndefiniteProjectionFixtureIsTheStageOneReferenceCase()
+    {
+        // C4: the Core projection of I1 = 1, I2 = 1e-40 installed at a = 2^-27 - 2^-80 has the exact determinant -2^-160,
+        // while the coefficients above come from the positive definite principal tensor of the same stored bits.
+        InstalledSectionTensor tensor = InstalledSectionTensor.FromPrincipal(SecondMomentOfArea.FromMetersToTheFourth(1),
+            SecondMomentOfArea.FromMetersToTheFourth(1e-40), 0, SectionInstallation.FromRadians(IndefiniteDirectionZ));
+        Assert.Equal((1.0, 1e-40), (tensor.I1.MetersToTheFourth, tensor.I2.MetersToTheFourth));
+        Assert.Equal((BitConverter.DoubleToUInt64Bits(1.0), BitConverter.DoubleToUInt64Bits(IndefiniteDirectionZ)),
+            (BitConverter.DoubleToUInt64Bits(tensor.Axis1Y), BitConverter.DoubleToUInt64Bits(tensor.Axis1Z)));
+        SolverExactNumber iz = SolverExactNumber.From(tensor.Projection.Iz.MetersToTheFourth);
+        SolverExactNumber iyz = SolverExactNumber.From(tensor.Projection.Iyz.MetersToTheFourth);
+        SolverExactNumber iy = SolverExactNumber.From(tensor.Projection.Iy.MetersToTheFourth);
+        Assert.Equal(0, (iz * iy - iyz * iyz).CompareTo(SolverExactNumber.Integer(0) - SolverExactNumber.PowerOfTwo(-160)));
+        Symmetric2 h = ExactCompliance(1, 1, 1e-40, 1, IndefiniteDirectionZ);
+        Assert.True(h.A11.CompareTo(SolverExactNumber.Integer(0)) > 0 && h.Determinant.CompareTo(SolverExactNumber.Integer(0)) > 0);
     }
 
     [Fact]
