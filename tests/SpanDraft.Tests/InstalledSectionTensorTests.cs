@@ -52,7 +52,8 @@ public sealed class InstalledSectionTensorTests
         Assert.Equal((I(i1), I(i2)), (j.I1, j.I2));
         var (iz, iyz, iy) = Projected(j);
         var represented = Represented(i1, i2, j.Axis1Y, j.Axis1Z);
-        // E3: the projection against the authoritative representation, exactly and without library sine.
+        // E3: the projection against the authoritative representation, exactly and without library sine, in the
+        // documented relative units of u = 2^-53 plus the documented absolute underflow allowance.
         Within(iz, represented.Iz, 8, Underflow, "E3 Iz");
         Within(iy, represented.Iy, 8, Underflow, "E3 Iy");
         Within(iyz, represented.Iyz, 6, Underflow, "E3 Iyz");
@@ -71,7 +72,7 @@ public sealed class InstalledSectionTensorTests
             Assert.True((y * cos + z * sin).Sign > 0, "direction in the wrong half plane");
             Q cross = y * sin - z * cos, bound = Exact(4 * U) * residual.Abs() + Pow2(-1075);
             Assert.True((cross * cross).CompareTo(bound * bound * (y * y + z * z)) <= 0, $"E1 failed for residual {residual.ToDouble()}");
-            // Total: E1 and E3 together stay within 16u of the mathematical tensor.
+            // Total: E1 and E3 together stay within 16u relative of the mathematical tensor, plus the same allowance.
             Within(iz, exact.Iz, 16, Underflow, "total Iz");
             Within(iy, exact.Iy, 16, Underflow, "total Iy");
             Within(iyz, exact.Iyz, 16, Underflow, "total Iyz");
@@ -359,13 +360,27 @@ public sealed class InstalledSectionTensorTests
     [Fact]
     public void TheProjectionCanBeIndefiniteWhileThePrincipalTensorIsExactAndPositiveDefinite()
     {
-        var j = Principal(1, 1e-18, 0, 0.7);
-        AssertContract(1, 1e-18, 0, 0.7, j);
+        // a = 2^-27 - 2^-80 takes the small-angle branch, so d = (1, a) without any library sine and the case is
+        // platform independent. With n = fl(1 + a^2) = 1 and Delta = fl(1 - 1e-40) = 1 the projection is
+        // Iz = fl(a^2) = 2^-54 - 2^-106, Iy = 1 and Iyz = -a: its determinant is fl(a^2) - a^2 = -2^-160.
+        double a = Math.BitDecrement(Math.ScaleB(1.0, -27));
+        Assert.Equal(0, Exact(a).CompareTo(Pow2(-27) - Pow2(-80)));
+        var j = Principal(1, 1e-40, 0, a);
+        AssertContract(1, 1e-40, 0, a, j);
         Assert.False(j.IsDecoupled);
-        Assert.Equal((1.0, 1e-18), (j.I1.MetersToTheFourth, j.I2.MetersToTheFourth));
+        Assert.Equal((1.0, 1e-40), (j.I1.MetersToTheFourth, j.I2.MetersToTheFourth));
+        Assert.Equal((1.0, a), (j.Axis1Y, j.Axis1Z));
+        Assert.Equal((Bits(Math.ScaleB(1.0, -54) - Math.ScaleB(1.0, -106)), Bits(-a), Bits(1.0)), ProjectedBits(j));
+
         var (iz, iyz, iy) = Projected(j);
         Q determinant = Exact(iz) * Exact(iy) - Exact(iyz) * Exact(iyz);
-        Assert.True(determinant.Sign < 0, "the rounded projection of this tensor is indefinite");
+        Assert.Equal(0, determinant.CompareTo(-Pow2(-160)));
+
+        // The authoritative tensor (I1, I2, d) is positive definite: exactly I1 I2 > 0 with a positive trace.
+        var represented = Represented(1, 1e-40, j.Axis1Y, j.Axis1Z);
+        Q authoritative = represented.Iz * represented.Iy - represented.Iyz * represented.Iyz;
+        Assert.Equal(0, authoritative.CompareTo(Exact(1.0) * Exact(1e-40)));
+        Assert.True((represented.Iz + represented.Iy).Sign > 0);
     }
 
     public static TheoryData<double, double, double, double> NumericalCounterexamples => new()
