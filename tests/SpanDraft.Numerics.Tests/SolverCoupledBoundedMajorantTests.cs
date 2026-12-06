@@ -113,6 +113,23 @@ public sealed class SolverCoupledBoundedMajorantTests
     }
 
     [Fact]
+    public void CancellationEnclosureHoldsWhenDazReadsASubnormalOperandAsZero()
+    {
+        // Regression for B1-F1: lambda + (-(lambda - Epsilon)) is Epsilon in gradual mode but lambda under DAZ, so a DAZ
+        // result can exceed the gradual one. The bounds come from the operand magnitudes: the subnormal operand stores
+        // Magnitude lambda, so both the gradual and the DAZ value lie within Magnitude and within Error of the exact sum.
+        double subnormal = Math.BitDecrement(Lambda);
+        Bounded sum = new Bounded(Lambda) + new Bounded(-subnormal);
+        Assert.Equal(double.Epsilon, sum.Value);
+        Assert.Equal(Lambda, new Bounded(-subnormal).Magnitude);
+        foreach (double value in new[] { double.Epsilon, Lambda })
+        {
+            Assert.True(value <= sum.Magnitude, $"{value:R} exceeds the magnitude {sum.Magnitude:R}");
+            Assert.True(value - double.Epsilon <= sum.Error, $"{value:R} is not enclosed by the error {sum.Error:R}");
+        }
+    }
+
+    [Fact]
     public void UniformCoefficientBoundCoversInteriorRoundingWithExactEndpoints()
     {
         // M24 witness: c(t) = (t^2 / 2) * Hzz with Hzz = 1/2 on [0, 1]. Both ends are exact, but at t = BitDecrement(1)
