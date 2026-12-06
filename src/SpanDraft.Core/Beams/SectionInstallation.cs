@@ -27,9 +27,8 @@ public readonly record struct SectionInstallation
     {
         DomainGuard.Finite(radians, nameof(radians));
         double angle = radians > -Math.PI && radians <= Math.PI ? radians : Math.IEEERemainder(radians, Math.Tau);
-        if (angle <= -Math.PI)
-            angle = Math.PI;
-        else if (angle > Math.PI)
+        // The remainder by Tau = 2 Math.PI lies in [-Math.PI, Math.PI]; its lower end is the half turn.
+        if (angle == -Math.PI)
             angle = Math.PI;
         // Remove negative zero from the canonical value.
         if (angle == 0)

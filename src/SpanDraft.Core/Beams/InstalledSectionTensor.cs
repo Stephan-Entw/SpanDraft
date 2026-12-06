@@ -5,9 +5,9 @@ using SpanDraft.Core.Units;
 namespace SpanDraft.Core.Beams;
 
 /// <summary>
-/// The centroidal section tensor J = [[Iz, Iyz], [Iyz, Iy]] in global y/z after installation about x,
-/// J(a) = R(a) J0 R(a)^T. A product moment that is roundoff-indistinguishable from zero relative to the geometric
-/// mean of Iy and Iz is exactly zero; the solver applies no tolerance of its own.
+/// The positive-definite centroidal section tensor J = [[Iz, Iyz], [Iyz, Iy]] in global y/z after installation
+/// about x, J(a) = R(a) J0 R(a)^T. A product moment that is roundoff-indistinguishable from zero relative to the
+/// geometric mean of Iy and Iz is exactly zero; the solver applies no tolerance of its own.
 /// </summary>
 public sealed record InstalledSectionTensor
 {
@@ -27,9 +27,9 @@ public sealed record InstalledSectionTensor
     public SecondMomentOfArea Iy { get; }
 
     /// <summary>
-    /// The installed tensor of a geometric section. A section offering Y and Z as its canonical axes has no product
-    /// moment by classification, so its J0 uses those axes and zero coupling. Other sections use their geometric
-    /// Iy, Iz and Iyz unchanged.
+    /// The installed tensor of a geometric section. A section exposing Y and Z as its canonical axes has classified
+    /// its product moment as zero, so J0 is diagonal with those axes' second moments. Other sections are built from
+    /// their principal moments and principal axis angle, never from rotated coordinate moments.
     /// </summary>
     public static InstalledSectionTensor For(IGeometricSectionDefinition section, SectionInstallation installation)
     {
@@ -37,49 +37,93 @@ public sealed record InstalledSectionTensor
         if (section.Axes.Any(axis => axis.AxisDesignation == SectionAxisDesignation.Y) &&
             section.Axes.Any(axis => axis.AxisDesignation == SectionAxisDesignation.Z))
         {
-            return Install(section.GetAxis(SectionAxisDesignation.Z).SecondMomentOfArea,
-                section.GetAxis(SectionAxisDesignation.Y).SecondMomentOfArea, default, installation);
+            var (z, y, p) = RotateDiagonal(
+                section.GetAxis(SectionAxisDesignation.Z).SecondMomentOfArea.MetersToTheFourth,
+                section.GetAxis(SectionAxisDesignation.Y).SecondMomentOfArea.MetersToTheFourth,
+                installation.Radians);
+            return Create(z, y, p);
         }
 
         SectionGeometryProperties properties = section.GeometryProperties;
-        return Install(properties.Iz, properties.Iy, properties.Iyz, installation);
+        return FromPrincipal(properties.I1, properties.I2, properties.PrincipalAxisAngleRadians, installation);
     }
 
     /// <summary>
-    /// Rotates the unrotated centroidal tensor J0 = [[iz, iyz], [iyz, iy]] by the installation. The canonical angles
-    /// 0, pi and +-pi/2 use exact branches; other angles use Binary64 sine and cosine.
+    /// Installs a tensor given by its principal moments i1 &gt;= i2 &gt; 0 and the angle phi of principal axis 1 from
+    /// +y towards +z in [-pi/2, pi/2): J(a) = R(a + phi) diag(i2, i1) R(a + phi)^T. The diagonal entries are sums of
+    /// positive terms, so the smaller principal moment never cancels. Installation turns of 0, pi and +-pi/2 are
+    /// exact, and so are installations aligning a principal axis with y or z (the planar U/V conversions and their
+    /// half turns).
     /// </summary>
-    public static InstalledSectionTensor Install(SecondMomentOfArea iz, SecondMomentOfArea iy, ProductMomentOfArea iyz,
-        SectionInstallation installation)
+    public static InstalledSectionTensor FromPrincipal(SecondMomentOfArea i1, SecondMomentOfArea i2,
+        double principalAxisAngleRadians, SectionInstallation installation)
     {
-        double z0 = DomainGuard.Positive(iz.MetersToTheFourth, nameof(iz));
-        double y0 = DomainGuard.Positive(iy.MetersToTheFourth, nameof(iy));
-        double p0 = iyz.MetersToTheFourth;
+        double major = DomainGuard.Positive(i1.MetersToTheFourth, nameof(i1));
+        double minor = DomainGuard.Positive(i2.MetersToTheFourth, nameof(i2));
+        if (minor > major)
+            throw new ArgumentOutOfRangeException(nameof(i2), minor, "The second principal moment must not exceed the first.");
+        double phi = DomainGuard.Finite(principalAxisAngleRadians, nameof(principalAxisAngleRadians));
+        if (phi < -Math.PI / 2 || phi >= Math.PI / 2)
+            throw new ArgumentOutOfRangeException(nameof(principalAxisAngleRadians), phi, "The principal axis angle must lie in [-pi/2, pi/2).");
+
         double angle = installation.Radians;
-
-        double z, y, p;
-        if (angle == 0 || angle == Math.PI)
+        if (angle == 0 || angle == Math.PI || angle == Math.PI / 2 || angle == -Math.PI / 2)
         {
-            (z, y, p) = (z0, y0, p0);
-        }
-        else if (angle == Math.PI / 2 || angle == -Math.PI / 2)
-        {
-            (z, y, p) = (y0, z0, -p0);
-        }
-        else
-        {
-            var (s, c) = Math.SinCos(angle);
-            double cs = c * s;
-            z = c * c * z0 - 2 * cs * p0 + s * s * y0;
-            y = s * s * z0 + 2 * cs * p0 + c * c * y0;
-            p = cs * (z0 - y0) + (c * c - s * s) * p0;
+            // The exact installation branches of the contract: J(0) = J(pi) = J0 and J(+-pi/2) mirrors J0.
+            var (z0, y0, p0) = RotateDiagonal(minor, major, PrincipalOffset(0, phi));
+            return angle == 0 || angle == Math.PI ? Create(z0, y0, p0) : Create(y0, z0, -p0);
         }
 
-        DomainGuard.Positive(z, nameof(iz));
-        DomainGuard.Positive(y, nameof(iy));
+        var (z, y, p) = RotateDiagonal(minor, major, PrincipalOffset(angle, phi));
+        return Create(z, y, p);
+    }
+
+    /// <summary>
+    /// A validated tensor from its global components without rotation: positive diagonal entries and a positive
+    /// definite tensor after canonicalizing a roundoff-small product moment.
+    /// </summary>
+    internal static InstalledSectionTensor FromComponents(SecondMomentOfArea iz, SecondMomentOfArea iy,
+        ProductMomentOfArea iyz) => Create(iz.MetersToTheFourth, iy.MetersToTheFourth, iyz.MetersToTheFourth);
+
+    /// <summary>
+    /// The angle beta = a + phi of principal axis 1 after installation. An installation that aligns a principal
+    /// axis with y or z, as the planar U/V conversions and their half turns do, gives the exact quarter turn, so
+    /// the rounded sum cannot create artificial coupling.
+    /// </summary>
+    private static double PrincipalOffset(double installation, double phi)
+    {
+        foreach (double turn in (ReadOnlySpan<double>)[0, Math.PI / 2, Math.PI, -Math.PI / 2])
+        {
+            if (installation == SectionInstallation.FromRadians(turn - phi).Radians)
+                return turn;
+        }
+        return installation + phi;
+    }
+
+    /// <summary>R(angle) diag(dz, dy) R(angle)^T, with exact half and quarter turns.</summary>
+    private static (double Z, double Y, double P) RotateDiagonal(double dz, double dy, double angle)
+    {
+        if (angle == 0 || angle == Math.PI || angle == -Math.PI)
+            return (dz, dy, 0);
+        if (angle == Math.PI / 2 || angle == -Math.PI / 2)
+            return (dy, dz, 0);
+        var (s, c) = Math.SinCos(angle);
+        return (c * c * dz + s * s * dy, s * s * dz + c * c * dy, c * s * (dz - dy));
+    }
+
+    private static InstalledSectionTensor Create(double z, double y, double p)
+    {
+        DomainGuard.Positive(z, "iz");
+        DomainGuard.Positive(y, "iy");
+        DomainGuard.Finite(p, "iyz");
         // Dimensionless coupling |Iyz| / sqrt(Iy Iz); the product of roots cannot overflow or underflow.
-        if (Math.Abs(p) <= GeometryMath.Roundoff * (Math.Sqrt(y) * Math.Sqrt(z)))
+        double mean = Math.Sqrt(y) * Math.Sqrt(z);
+        if (Math.Abs(p) <= GeometryMath.Roundoff * mean)
             p = 0;
+        // Positive definiteness in the same normalized form. A tensor whose global Binary64 components are only
+        // semidefinite is not representable, even if its principal moments are valid.
+        if (Math.Abs(p) >= mean)
+            throw new ArgumentOutOfRangeException("iyz", p, "The section tensor must be positive definite.");
         return new(SecondMomentOfArea.FromMetersToTheFourth(z), ProductMomentOfArea.FromMetersToTheFourth(p),
             SecondMomentOfArea.FromMetersToTheFourth(y));
     }
