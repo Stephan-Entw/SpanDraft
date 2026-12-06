@@ -106,16 +106,26 @@ internal static class BendingStateSolver
         return (residual, rounding, d);
     }
 
-    internal static double[] UnscaleState(BendingSystem system, int[] cs, double[] y)
+    internal static double[] UnscaleState(BendingSystem system, int[] cs, double[] y) =>
+        UnscaleState(system.ReducedColumns.Length, FullIndices(system), cs, y);
+
+    /// <summary>The full index 4 i + q of every reduced component of the scalar system.</summary>
+    internal static int[] FullIndices(BendingSystem system) =>
+        system.FreeComponents.Select(c => 4 * c.StationIndex + (int)c.Component).ToArray();
+
+    /// <summary>
+    /// Unscales the reduced state y by the column exponents into the full normalized state, for any state layout: reduced
+    /// component i goes to the full index fullIndex[i]; prescribed components stay exact zeros.
+    /// </summary>
+    internal static double[] UnscaleState(int fullLength, IReadOnlyList<int> fullIndex, int[] cs, double[] y)
     {
-        var x = new double[system.ReducedColumns.Length];
-        for (int i = 0; i < system.Dimension; i++)
+        var x = new double[fullLength];
+        for (int i = 0; i < fullIndex.Count; i++)
         {
-            FreeBendingComponent c = system.FreeComponents[i];
             double value = ScaleByPowerOfTwo(y[i], cs[i]);
             if (!IsFinite(value))
                 throw new NumericalRangeException("The unscaled normalized state is outside its range.");
-            x[4 * c.StationIndex + (int)c.Component] = value;
+            x[fullIndex[i]] = value;
         }
         return x;
     }
@@ -126,24 +136,42 @@ internal static class BendingStateSolver
         // The final station has no right side; weights() uses only the stored right-side states.
         for (int station = 0; station < system.Stations.Length - 1; station++)
             for (int q = 0; q < 4; q++)
-            {
-                double value = Abs(x[4 * station + q]);
-                if (MagnitudeBits(value) > MagnitudeBits(maxima[q]))
-                    maxima[q] = value;
-            }
-        double f = Math.Max(system.Excitation.Lower, Lambda);
-        double sm = Math.Max(maxima[2], f);
+                maxima[q] = LargerMagnitude(maxima[q], x[4 * station + q]);
+        double[] sq = QuantityScales(maxima[0], maxima[1], maxima[2], system.Excitation.Lower, system.LeastEI.Value);
+        return ScaleWeights(system.FreeComponents.Select(c => sq[(int)c.Component]).ToArray(), cs);
+    }
+
+    /// <summary>The larger of a stored maximum magnitude and the magnitude of a value, compared by bits.</summary>
+    internal static double LargerMagnitude(double maximum, double value)
+    {
+        double magnitude = Abs(value);
+        return MagnitudeBits(magnitude) > MagnitudeBits(maximum) ? magnitude : maximum;
+    }
+
+    /// <summary>
+    /// The positive weight scales [w, theta, m, v] of one bending direction from the largest stored right-side state
+    /// magnitudes, the lower excitation bound and the least normalized stiffness. They are candidate data only: the
+    /// contraction proof uses them as the positive floor 2^-200 w of its weight candidates and checks every candidate.
+    /// </summary>
+    internal static double[] QuantityScales(double w, double theta, double m, double excitationLower, double least)
+    {
+        double f = Math.Max(excitationLower, Lambda);
+        double sm = Math.Max(m, f);
         double sv = Math.Max(sm, f);
         // The least stiffness bounds the rotation scale from above, as it does the largest curvature.
-        double least = system.LeastEI.Value;
-        double st = Math.Max(maxima[1], sm / least);
-        double sw = Math.Max(Math.Max(maxima[0], sm / least), st);
-        double[] sq = [sw, st, sm, sv];
-        var d = new double[system.Dimension];
+        double st = Math.Max(theta, sm / least);
+        double sw = Math.Max(Math.Max(w, sm / least), st);
+        return [sw, st, sm, sv];
+    }
+
+    /// <summary>The weight of every reduced component: its quantity scale in the equilibrated column units.</summary>
+    internal static double[] ScaleWeights(IReadOnlyList<double> scales, int[] cs)
+    {
+        var d = new double[scales.Count];
         try
         {
             for (int i = 0; i < d.Length; i++)
-                d[i] = ScaleByPowerOfTwo(sq[(int)system.FreeComponents[i].Component], checked(-cs[i]));
+                d[i] = ScaleByPowerOfTwo(scales[i], checked(-cs[i]));
         }
         catch (OverflowException)
         {
@@ -153,14 +181,21 @@ internal static class BendingStateSolver
     }
 
     internal static (double[] Bound, double[] ScaleError) UnscaleBounds(BendingSystem system, int[] cs,
+        double[] y, double[] x, double[] stateBound) =>
+        UnscaleBounds(FullIndices(system), cs, y, x, stateBound);
+
+    /// <summary>
+    /// Unscales the verified reduced bounds into full normalized bounds for any state layout, adding lambda where a nonzero
+    /// reduced component lands at or below the normal boundary, and then flushes the stored full state.
+    /// </summary>
+    internal static (double[] Bound, double[] ScaleError) UnscaleBounds(IReadOnlyList<int> fullIndex, int[] cs,
         double[] y, double[] x, double[] stateBound)
     {
         var bound = new double[x.Length];
         var scaleError = new double[x.Length];
-        for (int i = 0; i < system.Dimension; i++)
+        for (int i = 0; i < fullIndex.Count; i++)
         {
-            FreeBendingComponent c = system.FreeComponents[i];
-            int k = 4 * c.StationIndex + (int)c.Component;
+            int k = fullIndex[i];
             double b = Directed.DirectedScale(stateBound[i], cs[i], upper: true);
             double loss = !IsZero(y[i]) && MagnitudeBits(x[k]) <= MagnitudeBits(Lambda) ? Lambda : 0;
             scaleError[k] = loss;
