@@ -72,7 +72,7 @@ assert E*b==F(1,2**74) and E*a==F(1,2**73)
 # Normalized compliance K* H with K*=E*a=2^-73; inverse of EJ.
 cs = [E*a*v/(E*a*b) for v in (iy,-p,iz)]
 assert all(LAM < abs(c) < F(float.fromhex('0x1.fffffffffffffp1023')) for c in cs)
-print('normal d, subnormal I1/I2: projected Iyz=0, coupling=', math.sqrt(float(p*p/(iy*iz))), ', normalized H=', [float(c) for c in cs])
+print('normal d, subnormal I1/I2: projected Iyz=0, normalized coupling correlation=', math.sqrt(float(p*p/(iy*iz))), ', normalized H=', [float(c) for c in cs])
 
 # F2: a representable interior t, not 1/3 (which is not Binary64).
 # H=1/2; endpoints t=0,1 produce exact t^2 H/2, but nextafter(1,0) does not.
@@ -90,3 +90,28 @@ assert TAU < B <= 100*TAU
 nearest=float(TAU)
 assert F(math.nextafter(nearest,0.)) <= TAU < F(nearest)
 print('M21-M23 isolated gate witnesses PASS; D=1 for ThresholdDown')
+
+# N1: emulate the existing full Check at D=1, exponent=0. Each positive
+# normal addition of lambda rounds outward by one ULP here; scaling is exact.
+# This is a separate arithmetic witness, not a C# execution.
+a = nearest
+expected = [(False, False), (False, False), (False, True), (True, True)]
+for i, decisions in enumerate(expected):
+    b = math.nextafter(math.nextafter(a + float(LAM), math.inf) + float(LAM), math.inf)
+    actual = (F(b) <= TAU, b <= nearest)
+    assert actual == decisions
+    print(f'N1: input r-{i} ULP: correct={actual[0]}, RN mutant={actual[1]}')
+    a = math.nextafter(a, 0.)
+
+# N2: both SI principal stiffnesses normal; common normalization cannot
+# represent the weak principal stiffness. Classification remains mandatory
+# even though both correct and mutated solvers may fail the shared range gate.
+a, b = F(2)**1023, F(2)**-1000
+y, z = F(1), F(2)**-1023
+n = y*y + z*z
+assert a >= LAM and b >= LAM
+assert (y*z*(a-b))**2 * (2**92-1) > n*n*a*b
+assert b/a == F(2)**-2023 and float(b/a) == 0.
+hyy = (a*y*y+b*z*z)/(n*b)
+assert hyy > F(float.fromhex('0x1.fffffffffffffp1023'))
+print('N2: coupled, both SI stiffnesses normal, normalized weak stiffness rounds to zero; Hyy outside finite range')

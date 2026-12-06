@@ -1,7 +1,8 @@
 # Coupled bending solver — Stage 2 technical design (DEV-96)
 
-Status: revised proposed implementation contract after independent review
-(F1–F8, 2026-12-06). Focused follow-up review is required. Not a
+Status: design reviewed for implementation planning (F1–F8 and N1–N3,
+2026-12-06). A concrete implementation plan and its approval are still
+required. Not a
 released capability, a completed verification, or permission to start Stage 2
 implementation. Baseline: [813495f](https://github.com/Stephan-Entw/SpanDraft/commit/813495f3f12bfff687531d067abc5394b33994a7)
 on `feat/coupled-bending`, with Stage 1 accepted. Issue:
@@ -88,12 +89,15 @@ the modes. Installed stability precedes numerical range checks.
 Installed branch selection:
 1. Check axial, lateral and vertical stability as in section 5.
 2. Establish the installed input/range contract and exact structural zeros.
+   Check both SI and both normalized principal stiffnesses of every segment
+   using the common installed reference K* before either solve path.
 3. If every segment is mechanically decoupled, the unique lateral solution
    under zero lateral external loading is identically zero. Solve the vertical
    problem using the installed vertical principal moment, preserving its
    orientation and all scalar support/release/load semantics. Use a scalar
    input adapter, not an artificial planar BeamModel or section-axis selection.
-   Check the installed principal stiffness range policy before the fast path.
+   Do not waive the common principal-stiffness range check for this path;
+   the scalar kernel may subsequently use its own vertical normalization.
    If a subnormal principal moment has a normal E*I, use exact-product rounding
    with the existing scalar EI error count; do not pass it to the old normal-
    operand-only StiffnessProduct without an explicit decision.
@@ -147,12 +151,22 @@ Test separately:
   path follows its required setup checks before returning exact zeros.
 - Normal direction components with subnormal principal moments and zero
   rounded projected Iyz: I1=2*Epsilon, I2=Epsilon, beta=0.3. Here the
-  normalized coupling is about 0.196. With E=2^1000 the principal products
+  absolute normalized coupling |Iyz|/sqrt(Iy Iz) is about 0.196 (the same
+  correlation magnitude for H), not the normalized off-diagonal entry.
+  With E=2^1000 the principal products
   are 2^-73 and 2^-74, and normalized compliance is ordinary. This is a
   mandatory positive coupled kernel fixture, not a mandatory rejection.
   The claim that a coupled rounded-zero projection requires a subnormal
   direction is false. Use an internal stored-bit fixture if a public
   geometry/material adapter cannot represent the synthetic section.
+- Additional N2 witness: I1=2^1023, I2=2^-1000, d=(1,2^-1023), E=L=1,
+  fixed at 0, Pz=-2^100 at L. Both SI principal stiffnesses are normal,
+  but K2/K*=2^-2023 rounds to zero. The exact canonicalization criterion
+  retains coupling and normalized H_yy exceeds MaxDouble. Require
+  coupled bit classification, pre-dispatch NumericalFailure and no scalar
+  fast-path entry. Under a floating-compare mutation, the mandatory common
+  normalized principal-stiffness check may still reject the model; do not
+  require the mutant to succeed. Test the classification directly.
 - Exact cardinal directions, including both signed-zero encodings.
 
 Platform mode testing is specified in verification E8. On x86-64 exercise
@@ -335,9 +349,13 @@ restriction or universal solvability guarantee.
   Read bits before native arithmetic. Check both exact principal products
   K1 and K2 against [lambda, MaxDouble], lambda=2^-1022. A subnormal
   individual input need not be rejected if its exact product is in range.
-- Require each required normalized principal stiffness and nonzero
-  normalized compliance and mechanical transfer coefficient to satisfy
-  the existing normal-intermediate/range conditions. For the matrix use
+- For both installed paths, check both exact normalized principal
+  stiffnesses K1/K* and K2/K* of every section before dispatch. Require
+  magnitudes strictly greater than lambda and finite, including after
+  rounding. Do not waive the weak direction check on the scalar fast path.
+  For the general path, require every nonzero normalized compliance and
+  mechanical transfer coefficient to satisfy the existing normal-
+  intermediate/range conditions. For the matrix use
   strictly greater than lambda in magnitude, both before and after Ruiz
   equilibration, and finite. Test the exact coefficient range before rounding
   where necessary, not just the rounded value. No nonzero exact coefficient
@@ -562,8 +580,14 @@ construction is the recommended starting point for the detailed proof:
   The simpler t=1/3 example also illustrates the principle, but the
   bit-adjacent example is an actual Binary64 query position.
 
-For the uniform Bounded recurrence, use upper bounds m>=sup|Value| and
-e>=sup Error, not bounds on signed exact endpoints. Except for proved
+For the uniform Bounded recurrence, use upper bounds m>=sup Magnitude
+and e>=sup Error over the actual stored Bounded operands on the piece.
+Magnitude can exceed |Value| after cancellation, and the operations use
+Magnitude, not just |Value|. A bound on |Value| alone is insufficient to
+majorize the actual query's reported error. For example, a stored Value=0
+with Magnitude=2 from cancellation, multiplied by a nonzero operand of
+Magnitude=3, has a pre-rounding magnitude majorant of 6, not zero.
+Do not infer exact-zero shortcuts from Value alone. Except for proved
 exact-zero shortcuts, set a=e+min(m,lambda) for input DAZ loss, with all
 upper arithmetic directed. For two inputs (m1,e1),(m2,e2), bound the
 pre-rounding magnitude p and error b as follows:
@@ -688,7 +712,8 @@ Independent concept evidence confirms the exact transfer mechanics, rank
 criterion, point-event convolution and compliance formula for the tested
 cases. It does not establish a C# implementation, its rounding bounds,
 managed DAZ behavior, global proof success rate or continuous output gate.
-The independent reviewer must challenge these assumptions, find
-counterexamples, and report any required changes before the file-level
-implementation plan is approved. No product implementation is authorized
+The independent concept and focused follow-up reviews are complete with
+N1–N3 incorporated. The file-level implementation plan must instantiate
+and justify the remaining proof obligations and be separately reviewed
+before approval. No product implementation is authorized
 by publication of this design alone.
