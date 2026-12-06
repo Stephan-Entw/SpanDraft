@@ -1,6 +1,7 @@
 # Coupled bending solver — Stage 2 technical design (DEV-96)
 
-Status: proposed implementation contract for independent design review. Not a
+Status: revised proposed implementation contract after independent review
+(F1–F8, 2026-12-06). Focused follow-up review is required. Not a
 released capability, a completed verification, or permission to start Stage 2
 implementation. Baseline: [813495f](https://github.com/Stephan-Entw/SpanDraft/commit/813495f3f12bfff687531d067abc5394b33994a7)
 on `feat/coupled-bending`, with Stage 1 accepted. Issue:
@@ -124,15 +125,45 @@ an observed managed-code failure.
 
 Use stored-bit zero tests (mask sign, compare magnitude bits to zero) for
 installed dispatch, principal direction ingestion and any structural
-coefficient classification. Prefer making IsDecoupled itself bit-exact and
-using that property; no second tolerance. ExactUnits reads direction bits.
-Do not multiply/subtract subnormal inputs in native arithmetic before reading
-them. Test both signed zeros and a genuinely coupled subnormal direction
-whose projection has rounded to zero. Test the managed boundary in the
-supported modes, or report the unsupported execution environment as blocked.
-The guarantee here starts at an already constructed mechanical snapshot:
-construction of all upstream geometry under altered floating-point modes is
-not established by this design.
+coefficient classification. Make IsDecoupled itself bit-exact; this is a
+small, explicit Stage 1 boundary correction, not a new tolerance. Document
+and test the change. ExactUnits reads direction bits. Do not apply native
+arithmetic to subnormal inputs before ingestion. The guarantee begins with
+an already constructed mechanical snapshot; upstream geometry construction
+under altered modes is outside this guarantee.
+
+Test separately:
+
+- A nonzero subnormal direction component in a noncanonicalized tensor.
+  Let s be the smaller absolute direction component, g the larger (g>=1/2
+  for the supplied near-unit direction), n=g^2+s^2 and rho=I1/I2. Failure
+  of the frozen canonicalization implies
+  rho > n^2/(g^2 s^2 (2^92-1)) >= g^2/(s^2 (2^92-1)).
+  If 0<s<2^-1022 this gives rho>2^1950. Since K*>K1/2 and the larger
+  diagonal of normalized H is at least K*/(2 K2), it exceeds 2^1948.
+  A stable loaded snapshot of this kind must be classified coupled and
+  rejected as NumericalFailure under section 6.2. Do not conflate this
+  with a mechanism or silently take the scalar fast path. The unloaded
+  path follows its required setup checks before returning exact zeros.
+- Normal direction components with subnormal principal moments and zero
+  rounded projected Iyz: I1=2*Epsilon, I2=Epsilon, beta=0.3. Here the
+  normalized coupling is about 0.196. With E=2^1000 the principal products
+  are 2^-73 and 2^-74, and normalized compliance is ordinary. This is a
+  mandatory positive coupled kernel fixture, not a mandatory rejection.
+  The claim that a coupled rounded-zero projection requires a subnormal
+  direction is false. Use an internal stored-bit fixture if a public
+  geometry/material adapter cannot represent the synthetic section.
+- Exact cardinal directions, including both signed-zero encodings.
+
+Platform mode testing is specified in verification E8. On x86-64 exercise
+all four MXCSR DAZ/FTZ combinations; on AArch64 exercise gradual and
+FPCR.FZ, where input and output flushing are not independent in the target
+mode. Verify actual control bits and behavior. Use a minimal isolated native
+helper if needed, save and restore the calling thread's original mode, and
+avoid parallel or asynchronous execution across the affected scope. No
+production native dependency is needed. A native comparison experiment is
+not evidence of managed-code execution. Local unavailability may defer a
+specific platform check but does not waive final platform verification.
 
 ## 4. Mechanics and analytic transfer
 
@@ -323,11 +354,49 @@ restriction or universal solvability guarantee.
   as distinct causes; preserve valid project data.
 
 This range restriction permits reuse of the relative matrix-error contract
-without adding general uncertain-zero matrix entries. It may reject a stable
-model with physically representable outputs. Stage 2 tests must establish
-useful successful cases (verification section C), not just rejection. A wider
-range or an alternative scaling strategy requires a separately reviewed
-numerical contract, not relaxed tolerances.
+without adding general uncertain-zero matrix entries. Correctness of the
+proof is distinct from its ability to certify a useful range of models.
+
+### 6.3 Certification limitation (review F1)
+
+Independent one-round matrix data intervals discard correlations between
+compliance entries and repeated transfer coefficients. Their worst-case
+componentwise sensitivity can grow on the order of rho*u for oblique,
+statically indeterminate systems, with topology-, scaling- and output-
+dependent factors. There is no universal anisotropy limit at a fixed rho.
+Some determinate systems remain easy to certify at much higher rho.
+
+A concrete witness: fixed-fixed, one section, L=E=I2=1, I1=10^8,
+d=(stored 0.6, stored 0.8), uniform qz=-1. Exact initial resultants in
+order [Mz,My,Vy,Vz] are [0,-1/12,0,1/2]. The exact reduced kinematic
+system is A=[H,H/2;H/2,H/6], b=[H[:,z]/6;H[:,z]/24], using normalized
+H. Round A entries once. Around their actual stored centers, construct
+opposite perturbations of radius u*abs(Aij) for inexact entries, zero
+for exact entries. These radii are contained in the prescribed computed-
+value one-round error bounds. Hold b exact. Independent exact solves give
+half the separation in Vy greater than 2.387*tau*S_V,y (S_V,y=1).
+Positive power-of-two equilibration preserves the witness. The same
+physical model is perfectly well posed. This is a limitation of certifying
+the entire independent coefficient box, not an impossibility of solving
+or certifying the exact mechanical model by a stronger method.
+See the [reproducible review follow-up](../validation/investigations/coupled-solver-design/spandraft_dev96_review.py).
+
+Stage 2 retains the independent-box proof, including its conservative
+rounding counts. The witness is a required numerical proof/output-gate
+rejection for that contract, not a general must-reject model for all future
+algorithms. Do not introduce a blanket rho cutoff, loosen tau, omit matrix
+data errors or enlarge the lower reference to make it pass. Pin the useful
+positive cases in verification section C, with moderate indeterminate
+anisotropy and the stronger determinate targets. Measure proof success by
+topology and stiffness ratio. The concept evidence is not a guarantee of
+acceptance of those positive targets; verify the actual implementation.
+
+If useful real models cannot be certified, investigate a structured/exact-
+coefficient residual and proof that preserves known correlations before
+expanding candidate precision. Neither exact residual alone nor a more
+accurate candidate alone is established as a general remedy; double-length
+arithmetic is not a Stage 2 requirement. Any stronger proof or range
+extension requires independent review and a revised numerical contract.
 
 ## 7. Reduced system and verified solution
 
@@ -371,10 +440,12 @@ RawBound + Mv/(1-mu) bounds the candidate error componentwise. Include
 back-scaling loss. All eight components are covered; prescribed zeros are
 exact. The candidate generation can use ordinary arithmetic under the
 current solver contract; the proof cannot skip range or rounding checks.
-Use positive weight heuristics derived from the two-direction state scales
-and smallest normalized principal stiffness; these affect certifiability,
-not the acceptance tolerance. No unverified success path. Keep the existing
-exception mappings.
+Use positive component weights consistent with the two-direction state
+scales. The existing VerifyContraction uses them only as a positive floor
+(Delta=2^-200 times weights) in the weight candidates; they are not the
+acceptance scale. Check representability and any effect on the proof; do
+not assume that a rho-dependent weight directly multiplies output errors.
+No unverified success path. Keep the existing exception mappings.
 
 ## 8. Fields, reactions and continuous output gate
 
@@ -415,10 +486,28 @@ and smallest principal stiffness across all sections. Define:
     S_psi,j = max(A_psi,j, S_M,j L / Kmax)
     S_w,j   = max(A_w,j, S_M,j L^2 / Kmax, S_psi,j L)
 
-A directed lower enclosure is used for acceptance. Use outward station
-value+error bounds, upper excitation and lower Kmin in the analogous
-upper reference for range checks. Keep directions separate; an enormous
+A directed lower enclosure of each S is used for acceptance. Use outward
+station value+error bounds, upper excitation and a directed lower bound of
+Kmax to form an upper enclosure of the *same* S for reference range checks.
+If a looser Kmin-based reference upper bound is used, it remains only an
+upper reference enclosure, not a bound on the physical field. Never use
+Kmin for the lower acceptance scale. Keep lower scales separate; an enormous
 z displacement must not directly loosen the y displacement error budget.
+
+Physical magnitude and intermediate range bounds are distinct from reference
+scale bounds. On a piece of length h, use directed upper bounds of the
+start-side magnitudes including state error and Q_j >= sup|q_j|:
+
+    Vbar_j   = V0bar_j + h Q_j
+    Mbar_j   = M0bar_j + h Vbar_j
+    Cbar_j   = sum_k Hbar_jk Mbar_k
+    Psibar_j = Psi0bar_j + h Cbar_j
+    Wbar_j   = W0bar_j + h Psibar_j
+
+Here Hbar_jk >= |H_jk|; include both moment components even when qy=0.
+Use these physical bounds together with the actual evaluation expression's
+intermediate bounds and SI conversion checks. The independent lower
+reference scales are not upper bounds on these physical fields.
 These are mechanical scale-relative bounds, not pointwise relative error
 claims. For moment, shear and their reactions retain the existing optional
 local magnitude improvement only with a proved lower bound throughout
@@ -465,14 +554,42 @@ construction is the recommended starting point for the detailed proof:
 - Include the actual query's normalization/back-conversion loss in the
   continuous bound. Check each event side separately and the uniform
   bound for every open piece against the lower scale.
-  Taking the maximum of endpoint error estimates is permitted only with
-  a proof that these enclose all intermediate errors, not by analogy
-  with the scalar code.
+  Use a uniform positive majorant, not the maximum of pointwise actual
+  rounding discrepancies at the endpoints. Even when a coefficient is
+  exactly represented at both ends its interior rounding can be nonzero.
+  Example: Hzz=1/2, t in [0,1], c=t^2/4. Both endpoints round exactly,
+  whereas t=BitDecrement(1) has exact nonzero rounding discrepancy 2^-108.
+  The simpler t=1/3 example also illustrates the principle, but the
+  bit-adjacent example is an actual Binary64 query position.
 
-The implementation plan must supply explicit majorant recurrences and
-range/divisor conditions for the chosen evaluation order before claiming
-the continuous gate. The present design has not executed a coupled
-Binary64 proof path; this is a remaining proof obligation.
+For the uniform Bounded recurrence, use upper bounds m>=sup|Value| and
+e>=sup Error, not bounds on signed exact endpoints. Except for proved
+exact-zero shortcuts, set a=e+min(m,lambda) for input DAZ loss, with all
+upper arithmetic directed. For two inputs (m1,e1),(m2,e2), bound the
+pre-rounding magnitude p and error b as follows:
+
+    add/subtract: p=m1+m2, b=a1+a2
+    multiply: p=m1*m2, b=a1*(m2+a2)+m1*a2
+    divide: p=m1/d, b=(a1+p*e2)/l
+
+For division require d>0 a uniform lower bound on the normal stored
+absolute divisor and l>0 a directed lower bound on d-e2. Set
+r=up(u*p+lambda), m_out=up(p+r), e_out=up(b+r), and account for
+StoreUpperBound's subnormal inflation. These are majorants of the
+existing Bounded operations, not a substitute for checking each actual
+intermediate including bound arithmetic. Prove any exact-zero shortcut
+on the entire piece or use the conservative nonzero branch. For exact
+rational local coefficients use uniform absolute magnitude bounds C and
+uniform rounding/loss allowance (at least u*C+lambda, outward rounded),
+not exact endpoint discrepancies. Query-specific exact discrepancy may
+still tighten the returned point bound. Use the same or a demonstrably
+smaller evaluation bound at every query. All normalization, clipping,
+range and divisor requirements apply to the actual query expression.
+
+The implementation plan must instantiate these recurrences for the
+chosen load/transfer evaluation order and prove its range/divisor
+conditions before claiming the continuous gate. This is an open proof
+obligation; no coupled Binary64 proof path has been executed.
 
 ### 8.3 Extrema and analytic result data
 
@@ -506,14 +623,30 @@ exposed. Decide precise public types in the implementation plan.
 
 BeamAnalysis.Analyze presently calls BeamEngineeringAnalysis immediately
 after Solve; the latter reads BendingAxisProperties, invalid for Installed.
-Do not merely remove the solver guard. Move the unsupported-installed
-application gate to BeamAnalysis (after Core validation), preserving a
-typed expected failure until Stage 4; explicitly reject direct installed
-engineering assessment rather than throwing from scalar properties or
-producing scalar M/W. Preserve existing error codes and consumers where
-possible. Do not activate desktop/reporting. Tests must cover solver
-success with application refusal, unchanged planar analysis and preserved
-validation precedence. Do not alter V6 or historical project meanings.
+Move the unsupported-installed application gate to BeamAnalysis. For an
+Installed model, run Core validation first, preserving the original
+structured validation errors and message when invalid. For a Core-valid
+Installed model return the existing BeamAnalysisFailureCode.InvalidModel,
+with empty ValidationErrors and a distinct technical message identifying
+that installed engineering assessment is not yet available. Do this
+before invoking Solve, regardless of installed stability or numerical
+range. Add a small internal BeamAnalysisFailure factory/constructor for
+this application-level outcome; do not make a solver exception constructor
+public or manufacture a kernel exception. PlanarAxis retains its current
+Solve-and-assess path and exception mapping. Direct EulerBernoulliBeamSolver
+calls still perform their full validation/stability/numerics sequence.
+Direct BeamEngineeringAnalysis.Analyze on an installed solution explicitly
+throws NotSupportedException before accessing scalar section properties.
+
+No new public error code: AnalysisPresentationState currently has an
+exhaustive switch with an exception fallback. The temporary desktop
+presentation of this InvalidModel as IncompleteModel is a known limitation
+until application activation; no desktop changes in Stage 2. The technical
+diagnostic must distinguish the gate. Tests cover Core-invalid Installed,
+Core-valid stable and unstable/out-of-range Installed application refusal,
+direct solver success or its genuine typed failure, direct engineering
+refusal and unchanged planar analysis. No desktop/report activation, V6
+change or historical project reinterpretation.
 
 | Cause | Public failure |
 | --- | --- |
@@ -522,8 +655,10 @@ validation precedence. Do not alter V6 or historical project meanings.
 | Stable model, zero pivot, no contraction or failed output gate | IllConditionedSystem |
 | Range, nonfinite value, internal bound/consistency failure | NumericalFailure |
 
-Order: validation -> exact stability -> numerical setup -> proof -> output
-gate. An unloaded fast path is after setup, not before stability. No
+Direct solver order: validation -> exact stability -> numerical setup ->
+proof -> output gate. Application Installed order: Core validation ->
+temporary application refusal, without Solve. An unloaded solver fast path
+is after setup, not before stability. No
 unverified, approximate-planar or partial solution. Numerical failures are
 analysis failures, not project read failures.
 
@@ -540,7 +675,14 @@ Dense matrices imply approximately 4x storage and 8x cubic work for twice
 the unknown count, not measured latency. Measure dimensions, preparation,
 factorization, adjoints, field evaluation and memory on representative
 models. Do not introduce sparse LU or further abstraction without evidence.
-Exact rational setup and query costs are also to be measured.
+Exact rational setup and query costs are also to be measured. Prefer
+caching exact segment data and mechanical-interval coefficients. A cheaper
+local coefficient evaluation using existing rounding-count chains is
+permissible only with an equivalent certified enclosure and explicit
+uniform majorants; do not optimize based on an unmeasured speed or error
+factor. Use a test-only forced-general path for decoupled installed cases
+and compare it with both the scalar fast path and the independent oracle;
+no public dispatch override.
 
 Independent concept evidence confirms the exact transfer mechanics, rank
 criterion, point-event convolution and compliance formula for the tested
