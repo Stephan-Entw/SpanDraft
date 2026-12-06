@@ -27,7 +27,10 @@ pins the expected solver source hash and checks a fresh report against it.
 The hash is computed by `Acceptance.SolverHash()` from the Core and Solver
 sources and project files, using deterministic file order and versioned LF
 checkout rules. A change to those inputs requires fresh acceptance and an
-explicit baseline update. Routine runs write local output and leave reviewed
+explicit baseline update. During the DEV-96 solver rework, a hash mismatch
+on a plain push to `feat/coupled-bending` only warns. Pull requests, `main`
+and manual runs stay strict, and the acceptance run itself stays blocking.
+The exception ends when the baseline is re-pinned after the rework. Routine runs write local output and leave reviewed
 reports untouched.
 
 [The latest accepted source report](../validation/results/acceptance-numerics-split.json)

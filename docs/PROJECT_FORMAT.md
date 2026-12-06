@@ -4,7 +4,7 @@
 
 A `.spandraft` file is indented UTF-8 JSON with `format` set to
 `SpanDraft.Project`, a `formatVersion`, `document`, `presentation` and
-optional `info`. V5 is the only write version. The reader accepts V1–V5.
+optional `info`. V6 is the only write version. The reader accepts V1–V6.
 The desktop save operation adds the extension if absent, ignoring case.
 Writes use LF on every platform and are deterministic for the same content.
 The reader accepts CRLF and other JSON whitespace. Physical quantities are
@@ -23,7 +23,7 @@ each existing entity. Incomplete support layouts and unstable models
 remain persistable.
 
 Opening a file leaves it untouched and migration alone leaves the session
-clean. Saving writes V5. An older reader may reject any V5 file. The
+clean. Saving writes V6. An older reader may reject any V6 file. The
 document stores unrounded inputs, entity identity and order, naming state,
 project metadata and presentation. Analysis results, savepoint and revision
 history, file path and transient UI state are rebuilt or omitted. Opening
@@ -49,8 +49,8 @@ absence of a note. Nothing is completed from the current catalog.
 Parametric sections store only their type and original dimensions, including
 independent radii. The reader recomputes properties with the geometry
 kernel. Manual sections store A and the entered axes with I and W, in
-canonical axis order. The selected bending axis is stored separately as
-`y`, `z`, `u` or `v` and must exist in the definition. An optional trimmed
+canonical axis order. Each segment stores its
+[bending representation](#bending-representation) separately. An optional trimmed
 section display name stays with the confirmed snapshot. A missing name
 uses the localized automatic name.
 
@@ -64,8 +64,8 @@ Core section uses the same canonical definitions.
 ## Segments, supports and loads
 
 The first segment is stored in the document's `length`, `material`,
-`section`, `bendingAxis` and optional `segmentId` and `sectionDisplayName`.
-Further segments use `furtherSegments` with the same content and optional
+`section`, bending representation and optional `segmentId` and
+`sectionDisplayName`. Further segments use `furtherSegments` with the same content and optional
 `id`. Segment lengths are positive and add to the total beam length.
 Absent IDs are allocated on read. Explicit IDs must be nonempty and unique.
 Early V5 files may use strictly increasing interior `start` values for all
@@ -81,9 +81,9 @@ ambiguous position forms are invalid. Referenced positions are resolved
 from segment lengths. Their resolved coordinates are derived.
 
 V1–V4 have one distributed-load `intensity`. The reader uses that value
-at both ends. V5 writes both `startIntensity` and `endIntensity`. V5 also
-supports spring entries, moment releases, further segments and position
-references. Omitting `momentReleases` means there are none. An omitted
+at both ends. V5 and later write both `startIntensity` and `endIntensity`.
+V5 also supports spring entries, moment releases, further segments and
+position references. Omitting `momentReleases` means there are none. An omitted
 `namingState.nextMomentReleaseNumber` starts at 1.
 
 Spring entries use `translationalStiffness` or `rotationalStiffness`.
@@ -105,7 +105,29 @@ readable with self-weight off and must be renamed before enabling it.
 `presentation.selfWeightVisible` defaults to true and affects only
 presentation. Annotation offsets are relative device-independent units
 keyed by the entity ID, including disabled self-weight. These optional
-fields remain readable in V2–V5.
+fields remain readable in V2–V6.
+
+## Bending representation
+
+Each segment states exactly one non-null bending representation. An absent
+field and an explicit null are the same.
+
+- `bendingAxis` is `y`, `z`, `u` or `v`. It selects planar bending about
+  that axis, which must exist in the definition. It is valid for every
+  section, including geometric ones, where it is the planar compatibility
+  state.
+- `installationAngleRadians` installs the complete geometric section about
+  x ([installed geometry](COUPLED_BENDING.md#planar-compatibility-and-axis-conversion)).
+  The value is finite and canonical in (−π, π], without negative zero. It
+  requires a geometric section, currently a parametric one. The reader
+  rejects other values instead of normalizing them.
+
+Both fields, neither field, an angle with a manual section and a beam that
+mixes the two representations are invalid. V6 introduced the installation
+angle. V5 readers ignore unknown fields and would calculate other mechanics,
+so the angle requires the new version. V1–V5 segments always read as planar
+axes, including geometric sections. Reading never converts an axis into an
+installation angle.
 
 ## Project information
 
@@ -115,7 +137,7 @@ normalized to null. V3 also requires a nonblank
 `author` when `info` exists. Starting with V4 the author is optional,
 with blanks read as null. V1 and V2 start with no `info`. Newly created
 projects have a calculation title. A legacy project with no information
-may retain null, including on a V5 save, until information is supplied.
+may retain null, including on a current save, until information is supplied.
 
 ## Recovery
 
@@ -139,7 +161,7 @@ available. A discarded slot does not reappear in discovery.
 
 A project slot uses envelope `recoveryVersion: 1`, UTC `writtenAtUtc`
 and optional original path. Its embedded project uses the project codec,
-with V5 writes and V1–V5 reads. The restored project is dirty. A matching
+with V6 writes and V1–V6 reads. The restored project is dirty. A matching
 user file makes a slot redundant only after a successful full-content
 comparison. Attempts are time-bounded. An unreadable or unreachable
 original keeps its candidate.

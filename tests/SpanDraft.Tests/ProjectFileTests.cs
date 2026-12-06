@@ -55,7 +55,7 @@ public sealed class ProjectFileTests
             var bytes = ProjectFileCodec.Serialize(state);
             var loaded = ProjectFileCodec.Deserialize(bytes);
             Assert.True(state.ContentEquals(loaded));
-            Assert.Equal(5, JsonNode.Parse(bytes)!["formatVersion"]!.GetValue<int>());
+            Assert.Equal(ProjectFileCodec.Version, JsonNode.Parse(bytes)!["formatVersion"]!.GetValue<int>());
             Assert.Equal(BitConverter.DoubleToInt64Bits(state.Document.Length.Meters), BitConverter.DoubleToInt64Bits(loaded.Document.Length.Meters));
             Assert.Equal(state.Document.NamedEntities, loaded.Document.NamedEntities);
             Assert.Equal(state.Document.NamingState, loaded.Document.NamingState);
@@ -314,7 +314,7 @@ public sealed class ProjectFileTests
         Assert.Equal(string.IsNullOrWhiteSpace(project) ? null : project.Trim(), loaded.Info.ProjectTitle);
         Assert.Equal(string.IsNullOrWhiteSpace(reference) ? null : reference.Trim(), loaded.Info.Reference);
         var json = JsonNode.Parse(bytes)!;
-        Assert.Equal(5, json["formatVersion"]!.GetValue<int>());
+        Assert.Equal(ProjectFileCodec.Version, json["formatVersion"]!.GetValue<int>());
         Assert.Equal("Beam 1", json["info"]!["calculationTitle"]!.GetValue<string>());
     }
 
@@ -395,7 +395,7 @@ public sealed class ProjectFileTests
             Assert.True(state.ContentEquals(loaded));
             Assert.Equal(expected, loaded.Info!.Author);
             var root = JsonNode.Parse(bytes)!;
-            Assert.Equal(5, root["formatVersion"]!.GetValue<int>());
+            Assert.Equal(ProjectFileCodec.Version, root["formatVersion"]!.GetValue<int>());
             Assert.Equal(expected is not null, root["info"]!.AsObject().ContainsKey("author"));
         }
     }
@@ -445,7 +445,7 @@ public sealed class ProjectFileTests
         var loaded = Read(historical);
         Assert.True(state.ContentEquals(loaded));
         var current = JsonNode.Parse(ProjectFileCodec.Serialize(loaded))!;
-        Assert.Equal(5, current["formatVersion"]!.GetValue<int>());
+        Assert.Equal(ProjectFileCodec.Version, current["formatVersion"]!.GetValue<int>());
         // The distributed loads keep their values; only their wire shape differs between the versions.
         var downgraded = AsHistorical(JsonNode.Parse(current.ToJsonString())!, 3);
         foreach (string field in new[] { "info", "document", "presentation" })

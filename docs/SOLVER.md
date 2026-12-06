@@ -9,7 +9,9 @@ returns an immutable `BeamSolution` referencing the original model.
 The solver uses planar, linear-elastic Euler–Bernoulli bending with small
 displacements and rotations. Plane sections remain normal to the deflected
 axis. Each segment uses constant EI from its material's Young's modulus and
-the second moment of area of its selected axis. Geometry follows the
+the second moment of area of its selected planar axis. A beam with installed
+geometry ([segment bending](DOMAIN.md#segment-bending)) is rejected as an
+invalid model and is never projected onto a planar axis. Geometry follows the
 [domain coordinate convention](DOMAIN.md#coordinates-and-units).
 
 With displacement w, rotation θ, bending moment M, shear V and distributed

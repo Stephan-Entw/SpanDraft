@@ -130,18 +130,50 @@ immutable and use that canonical order. A manual definition has only the
 supplied properties. `GetAxis` raises `ArgumentOutOfRangeException` for an
 undefined designation and `KeyNotFoundException` for a defined but absent axis.
 
-Each beam segment selects an axis explicitly and resolves its I, W⁺ and W⁻ at
-construction. The old single-segment constructor accepting a legacy `Section`
-selects Y. An undefined designation raises `ArgumentOutOfRangeException` and
-an unavailable axis raises `ArgumentException`, both for `bendingAxis`.
-The chosen axis defines bending in the common plane. The sketch's upward
-direction does not imply that every section is installed along its geometric
-+z direction.
+Parametric sections implement `IGeometricSectionDefinition`, which exposes
+their complete geometry and geometric properties. Manual and legacy
+sections do not.
+
+## Segment bending
+
+Each beam segment has exactly one bending definition:
+
+- `PlanarAxis` selects an axis explicitly and resolves its I, W⁺ and W⁻ at
+  construction. It is valid for every section definition. The chosen axis
+  defines bending in the common plane. The sketch's upward direction does not
+  imply that every section is installed along its geometric +z direction.
+- `InstalledGeometry` installs a geometric section about global x with a
+  `SectionInstallation`. That is a finite angle, normalized to (−π, π]
+  without negative zero. The segment resolves the installed centroidal
+  tensor once. The stored geometry is never rotated. See the
+  [coupled bending contract](COUPLED_BENDING.md#installation-rotation).
+
+Constructors that take an axis create `PlanarAxis`. The old single-segment
+constructor accepting a legacy `Section` selects Y. An undefined designation
+raises `ArgumentOutOfRangeException`. An unavailable axis raises
+`ArgumentException` for `bendingAxis`, or for `bending` with the general
+constructor. So does `InstalledGeometry` with a non-geometric section.
+
+Installed geometry exposes no planar axis. Its `BendingAxis` and
+`BendingAxisProperties` raise `InvalidOperationException`. A planar segment
+has no installed tensor.
+
+The installed tensor is defined as follows:
+
+- If a section offers Y and Z, these are its principal axes and the product
+  moment is zero.
+- Other sections use their geometric Iy, Iz and Iyz.
+- After installation, a product moment with
+  `|Iyz| ≤ 64 × 2⁻⁵² × √(Iy Iz)` is exactly zero.
+
+A beam has one `BendingMode`. Mixing planar and installed segments is
+rejected at construction. The current solver supports planar bending only
+and reports an installed beam as an invalid model.
 
 ## Segments and position references
 
 `BeamModel.Segments` is an ordered list of intervals with absolute start and
-end coordinates, material, section and selected axis. A valid list covers
+end coordinates, material, section and bending definition. A valid list covers
 [0, L] exactly. The first start is zero, each following start equals the
 previous end, and the last end equals L. Gaps and overlaps produce
 `SegmentsNotContiguous` on the offending start or last end. The single-segment

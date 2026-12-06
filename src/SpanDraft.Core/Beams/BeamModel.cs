@@ -9,7 +9,7 @@ namespace SpanDraft.Core.Beams;
 
 /// <summary>
 /// A single straight beam of one or more segments; each segment has constant material, section and bending
-/// axis. Local x runs rightwards from zero at the left end; transverse positive is upwards in the selected
+/// definition, and all segments share one bending mode. Local x runs rightwards from zero at the left end; transverse positive is upwards in the selected
 /// planar bending plane; positive rotation and moment are counterclockwise. Bending axes are resolved at
 /// construction. Further consistency, including the exact tiling of the beam by its segments, is checked by
 /// BeamModelValidator.
@@ -67,12 +67,18 @@ public sealed class BeamModel
             throw new ArgumentException("Loads must not contain null entries.", nameof(loads));
         if (releaseArray.Any(release => release is null))
             throw new ArgumentException("Moment releases must not contain null entries.", nameof(momentReleases));
+        BendingMode mode = segmentArray[0].Mode;
+        if (segmentArray.Any(segment => segment.Mode != mode))
+            throw new ArgumentException(
+                "All segments of a beam must use the same bending mode; planar and installed segments cannot be mixed.",
+                nameof(segments));
 
         Length = length;
         Segments = Array.AsReadOnly(segmentArray);
         Supports = Array.AsReadOnly(supportArray);
         Loads = Array.AsReadOnly(loadArray);
         MomentReleases = Array.AsReadOnly(releaseArray);
+        BendingMode = mode;
     }
 
     public Length Length { get; }
@@ -83,13 +89,19 @@ public sealed class BeamModel
     /// <summary>Internal moment releases (hinges); empty for a beam without any.</summary>
     public IReadOnlyList<MomentRelease> MomentReleases { get; }
 
+    /// <summary>The bending mode shared by every segment; a beam never mixes planar and installed segments.</summary>
+    public BendingMode BendingMode { get; }
+
     /// <summary>The material of a beam with exactly one segment; use <see cref="Segments"/> otherwise.</summary>
     public Material Material => OnlySegment.Material;
 
     /// <summary>The section of a beam with exactly one segment; use <see cref="Segments"/> otherwise.</summary>
     public ISectionDefinition Section => OnlySegment.Section;
 
-    /// <summary>The bending axis of a beam with exactly one segment; use <see cref="Segments"/> otherwise.</summary>
+    /// <summary>
+    /// The planar bending axis of a beam with exactly one segment; use <see cref="Segments"/> otherwise. Undefined
+    /// for installed geometry.
+    /// </summary>
     public SectionAxisDesignation BendingAxis => OnlySegment.BendingAxis;
 
     /// <summary>The axis properties of a beam with exactly one segment; use <see cref="Segments"/> otherwise.</summary>

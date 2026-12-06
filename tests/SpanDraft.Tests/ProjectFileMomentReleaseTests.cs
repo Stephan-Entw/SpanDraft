@@ -54,7 +54,7 @@ public sealed class ProjectFileMomentReleaseTests
         var state = ProjectFileCodec.Deserialize(Fixture("V5", "moment-releases"));
         byte[] bytes = ProjectFileCodec.Serialize(state);
         var root = JsonNode.Parse(bytes)!;
-        Assert.Equal(5, root["formatVersion"]!.GetValue<int>());
+        Assert.Equal(ProjectFileCodec.Version, root["formatVersion"]!.GetValue<int>());
         Assert.Equal(new[] { "id", "name", "position" }, Releases(root)[0]!.AsObject().Select(p => p.Key));
         Assert.Equal(3, root["document"]!["namingState"]!["nextMomentReleaseNumber"]!.GetValue<long>());
         Assert.True(state.ContentEquals(ProjectFileCodec.Deserialize(bytes)));

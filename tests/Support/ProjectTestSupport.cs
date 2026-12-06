@@ -86,7 +86,12 @@ internal static class ProjectTestSupport
     public static System.Text.Json.Nodes.JsonNode AsHistorical(System.Text.Json.Nodes.JsonNode root, int version)
     {
         root["formatVersion"] = version;
-        if (version >= ProjectFileCodec.Version) return root;
+        // Installed geometry exists only from V6 on; a historical file can only hold planar axes.
+        if (version < 6 && (root["document"]!["installationAngleRadians"] is not null
+            || (root["document"]!["furtherSegments"]?.AsArray() ?? []).Any(s => s!["installationAngleRadians"] is not null)))
+            throw new InvalidOperationException("A historical format cannot hold installed geometry.");
+        // Linear loads (start and end intensity) exist from V5 on.
+        if (version >= 5) return root;
         foreach (var load in root["document"]!["distributedLoads"]!.AsArray())
         {
             var entry = load!.AsObject();

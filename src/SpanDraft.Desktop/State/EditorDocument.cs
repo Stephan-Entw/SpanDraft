@@ -120,6 +120,9 @@ public sealed record EditorDocument
             if (array.Length > 1 && !(array[i].Length.Meters > 0))
                 throw new ArgumentException("Segment lengths must be positive.", nameof(segments));
         }
+        // One beam has one mechanical state: planar and installed segments cannot share a beam.
+        if (array.Any(segment => segment.Mode != array[0].Mode))
+            throw new ArgumentException("All segments of a beam must use the same bending mode.", nameof(segments));
         var used = array.Where(segment => segment.Id != Guid.Empty).Select(segment => segment.Id).ToList();
         if (used.Distinct().Count() != used.Count)
             throw new ArgumentException("Segment identities must be unique.", nameof(segments));
@@ -277,11 +280,14 @@ public sealed record EditorDocument
     public ISectionDefinition Section => Only.Section;
     public SectionAxisDesignation BendingAxis => Only.BendingAxis;
 
+    /// <summary>The bending mode shared by every segment.</summary>
+    public BendingMode BendingMode => _segments[0].Mode;
+
     /// <summary>Null selects a generated name; explicit names are desktop metadata.</summary>
     public string? SectionDisplayName
     {
         get => Only.SectionDisplayName;
-        init => _segments = [Only.WithSection(Only.Section, Only.BendingAxis, value)];
+        init => _segments = [Only.WithSection(Only.Section, Only.Bending, value)];
     }
     private IReadOnlyList<EditorSupport> _supports = [];
     private IReadOnlyList<EditorPointLoad> _loads = [];
@@ -505,7 +511,7 @@ public sealed record EditorDocument
     private BeamModel ToBeamModel(bool includeSelfWeight, IReadOnlyList<SupportStations.CoreSupport>? core = null) => new(Length, _segments.Select((segment, index) =>
         {
             var (start, end) = SegmentRange(index);
-            return new BeamSegment(start, end, segment.Material, segment.Section, segment.BendingAxis);
+            return new BeamSegment(start, end, segment.Material, segment.Section, segment.Bending);
         }),
         (core ?? SupportStations.ToCore(Supports)).Select(c => c.Support),
         Loads.Select(l => l.ToCore()).Concat(DistributedLoads.Select(l => l.ToCore()))

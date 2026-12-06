@@ -1,3 +1,4 @@
+using SpanDraft.Core.Beams;
 using System.Globalization;
 using SpanDraft.Analysis;
 using SpanDraft.Desktop.Examples;
@@ -69,6 +70,8 @@ public sealed class ExampleProjectTests
         Assert.Equal(language == "de" ? "SpanDraft-Beispiele" : "SpanDraft examples", state.Info.ProjectTitle);
         Assert.StartsWith(language == "de" ? "Hilfe: " : "Help: ", state.Info.Reference);
         Assert.Null(state.Info.Author);
+        // The examples are planar axis projects, written in the current format.
+        Assert.All(state.Document.Segments, segment => Assert.IsType<SegmentBending.PlanarAxis>(segment.Bending));
         Analyze(state);
     }
 

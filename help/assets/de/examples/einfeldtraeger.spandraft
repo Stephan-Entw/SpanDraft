@@ -1,6 +1,6 @@
 {
   "format": "SpanDraft.Project",
-  "formatVersion": 5,
+  "formatVersion": 6,
   "info": {
     "calculationTitle": "Balken mit mittiger Einzelkraft",
     "projectTitle": "SpanDraft-Beispiele",

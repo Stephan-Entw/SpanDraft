@@ -1,3 +1,4 @@
+using SpanDraft.Core.Beams;
 using System.Globalization;
 using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
@@ -51,7 +52,9 @@ public sealed class ProjectOverviewState
             var (start, end) = document.SegmentRange(index);
             return new ProjectOverviewSegment(index + 1, Position(start) + "…" + Position(end),
                 SegmentLabels.SectionName(segment, analysis.Options),
-                MaterialDisplay.Format(segment.Material), segment.BendingAxis.ToString().ToLowerInvariant());
+                MaterialDisplay.Format(segment.Material),
+                // Installed geometry has no planar axis; no substitute axis is shown.
+                segment.Bending is SegmentBending.PlanarAxis planar ? planar.Axis.ToString().ToLowerInvariant() : "—");
         }).ToArray());
         // The single-segment summary; a beam of several segments is described by Segments only.
         Section = Segments.Count == 1 ? Segments[0].Section : "";

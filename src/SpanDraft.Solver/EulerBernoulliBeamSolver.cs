@@ -18,6 +18,10 @@ public sealed class EulerBernoulliBeamSolver
         if (errors.Count != 0)
             throw new BeamSolverException(SolverErrorCode.InvalidModel,
                 "Beam model validation failed. Inspect ValidationErrors for all model errors.", errors);
+        // Installed geometry needs the coupled y/z solver; it is never projected onto a planar axis.
+        if (beam.BendingMode != BendingMode.PlanarAxis)
+            throw new BeamSolverException(SolverErrorCode.InvalidModel,
+                "Installed-geometry bending is not supported by the planar solver.", []);
 
         try
         {
