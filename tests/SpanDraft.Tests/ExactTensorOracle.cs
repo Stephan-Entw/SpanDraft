@@ -86,11 +86,14 @@ internal static class ExactTensorOracle
     public static bool IsRoundoffCoupling((Q Iz, Q Iy, Q Iyz) tensor) =>
         (tensor.Iyz * tensor.Iyz).CompareTo(Pow2(-92) * tensor.Iz * tensor.Iy) <= 0;
 
-    /// <summary>Asserts |actual - expected| &lt;= ulps * ulp(expected) + absolute.</summary>
-    public static void Within(double actual, Q expected, double ulps, Q absolute, string what)
+    /// <summary>
+    /// Asserts the documented relative bound |actual - expected| &lt;= units * u * |expected| + absolute with
+    /// u = 2^-53, the unit roundoff of Binary64.
+    /// </summary>
+    public static void Within(double actual, Q expected, int units, Q absolute, string what)
     {
         Q error = (Exact(actual) - expected).Abs();
-        Q bound = Exact(ulps) * Ulp(expected) + absolute;
+        Q bound = new Q(units, 1) * Pow2(-53) * expected.Abs() + absolute;
         Assert.True(error.CompareTo(bound) <= 0,
             $"{what}: actual {actual:R}, expected {Nearest(expected):R}, error {error.ToDouble():R}, bound {bound.ToDouble():R}");
     }
