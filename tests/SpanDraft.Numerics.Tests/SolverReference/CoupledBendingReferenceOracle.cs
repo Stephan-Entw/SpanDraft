@@ -23,7 +23,11 @@ internal sealed class CoupledBendingReferenceOracle
     private readonly CoupledElement[] elements;
     private readonly HashSet<int> restrained = [];
     private readonly Dictionary<int, SolverExactNumber> springs = [];
-    private readonly SolverExactNumber[] loads;
+    private readonly Dictionary<int, SolverExactNumber> loads = [];
+    // A release frees psi_z only: the right side of node i gets its own degree of freedom after the 4 N nodal ones.
+    private readonly SortedDictionary<int, int> releasedPsiZ = [];
+    // Distributed load per element as q(s) = q0 + q1 s in local coordinates, for the exact interior field.
+    private readonly Dictionary<int, (CoupledVector Start, CoupledVector Slope)> elementLoads = [];
     private bool hasDistributedLoad;
 
     internal CoupledBendingReferenceOracle(IReadOnlyList<SolverExactNumber> nodePositions,
@@ -41,7 +45,6 @@ internal sealed class CoupledBendingReferenceOracle
                 throw new ArgumentException("E must be positive and J positive definite.", nameof(elementProperties));
         nodes = nodePositions.Select(ExactRational.Reduced).ToArray();
         elements = [.. elementProperties];
-        loads = Enumerable.Repeat(ExactRational.Zero, DofCount).ToArray();
     }
 
     /// <summary>Uniform mesh of one segment per entry in <paramref name="segments"/>, each split equally.</summary>
@@ -66,14 +69,43 @@ internal sealed class CoupledBendingReferenceOracle
     }
 
     internal int NodeCount => nodes.Length;
-    internal int DofCount => nodes.Length * DofsPerNode;
+    internal int DofCount => nodes.Length * DofsPerNode + releasedPsiZ.Count;
+    internal int ElementCount => elements.Length;
+    internal CoupledElement Element(int element) => elements[element];
     internal SolverExactNumber Position(int node) => nodes[node];
     internal int NodeAt(SolverExactNumber x) => Array.FindIndex(nodes, n => ExactRational.Same(n, x)) is var i and >= 0
         ? i : throw new ArgumentException($"No node at x = {ExactRational.Format(x)}.", nameof(x));
 
     internal static int Index(int node, CoupledDof dof) => node * DofsPerNode + (int)dof;
 
-    internal void Restrain(int node, CoupledDof dof) => restrained.Add(Index(node, dof));
+    internal void Restrain(int node, CoupledDof dof)
+    {
+        if (dof == CoupledDof.PsiZ && releasedPsiZ.ContainsKey(node))
+            throw new InvalidOperationException("A release cannot carry a rotational restraint.");
+        restrained.Add(Index(node, dof));
+    }
+
+    /// <summary>
+    /// Moment release about y at an interior node: psi_z gets separate left and right degrees of freedom, so My is zero on
+    /// both sides; both displacements and psi_y stay shared. Declare releases before supports, springs and loads.
+    /// </summary>
+    internal void AddRelease(int node)
+    {
+        if (node <= 0 || node >= nodes.Length - 1)
+            throw new ArgumentOutOfRangeException(nameof(node), "A release must lie strictly inside the beam.");
+        if (restrained.Contains(Index(node, CoupledDof.PsiZ)) || springs.ContainsKey(Index(node, CoupledDof.PsiZ)) ||
+            loads.ContainsKey(Index(node, CoupledDof.PsiZ)) || hasDistributedLoad)
+            throw new InvalidOperationException("Declare a release before loads and without a psi_z restraint or spring.");
+        if (!releasedPsiZ.ContainsKey(node))
+            releasedPsiZ[node] = nodes.Length * DofsPerNode + releasedPsiZ.Count;
+    }
+
+    internal bool IsReleased(int node) => releasedPsiZ.ContainsKey(node);
+
+    /// <summary>The right-side psi_z degree of freedom of a released node.</summary>
+    internal int RightPsiZ(int node) => releasedPsiZ[node];
+
+    internal bool IsRestrained(int dof) => restrained.Contains(dof);
 
     internal void AddSupport(int node, CoupledSupport support)
     {
@@ -95,6 +127,9 @@ internal sealed class CoupledBendingReferenceOracle
 
     private void AddSpring(int dof, SolverExactNumber stiffness)
     {
+        if (dof < nodes.Length * DofsPerNode && dof % DofsPerNode == (int)CoupledDof.PsiZ &&
+            releasedPsiZ.ContainsKey(dof / DofsPerNode))
+            throw new InvalidOperationException("A release cannot carry a rotational spring.");
         if (stiffness.CompareTo(ExactRational.Zero) <= 0)
             throw new ArgumentOutOfRangeException(nameof(stiffness));
         springs[dof] = ExactRational.Reduced(springs.GetValueOrDefault(dof, ExactRational.Zero) + stiffness);
@@ -110,35 +145,51 @@ internal sealed class CoupledBendingReferenceOracle
     /// <summary>Nodal moment c = [Cz, Cy], work-conjugate to [psi_y, psi_z].</summary>
     internal void AddMoment(int node, CoupledVector moment)
     {
+        if (releasedPsiZ.ContainsKey(node) && !ExactRational.IsZero(moment.Z))
+            throw new InvalidOperationException("No moment acts on the undefined side of a release.");
         AddLoad(Index(node, CoupledDof.PsiY), moment.Y);
         AddLoad(Index(node, CoupledDof.PsiZ), moment.Z);
     }
 
     /// <summary>Uniform load q = [qy, qz] on one element as consistent Hermite nodal loads.</summary>
-    internal void AddUniformLoad(int element, CoupledVector intensity)
+    internal void AddUniformLoad(int element, CoupledVector intensity) => AddLinearLoad(element, intensity, intensity);
+
+    /// <summary>
+    /// Linear load from qa at the left to qb at the right node of one element. The consistent Hermite nodal loads are the
+    /// exact integrals of the shape functions times q: F1 = h(7qa + 3qb)/20, M1 = h^2(3qa + 2qb)/60,
+    /// F2 = h(3qa + 7qb)/20, M2 = -h^2(2qa + 3qb)/60. Loads on one element superpose.
+    /// </summary>
+    internal void AddLinearLoad(int element, CoupledVector start, CoupledVector end)
     {
         SolverExactNumber h = Length(element);
         hasDistributedLoad = true;
+        CoupledVector slope = (ExactRational.One / h) * (end - start);
+        elementLoads[element] = elementLoads.TryGetValue(element, out var existing)
+            ? (existing.Start + start, existing.Slope + slope) : (start, slope);
         for (int component = 0; component < 2; component++)
         {
-            SolverExactNumber q = component == 0 ? intensity.Y : intensity.Z;
-            SolverExactNumber force = q * h / ExactRational.R(2), moment = q * h * h / ExactRational.R(12);
+            SolverExactNumber qa = component == 0 ? start.Y : start.Z, qb = component == 0 ? end.Y : end.Z;
             int[] dofs = ComponentDofs(element, component);
-            AddLoad(dofs[0], force);
-            AddLoad(dofs[1], moment);
-            AddLoad(dofs[2], force);
-            AddLoad(dofs[3], ExactRational.Zero - moment);
+            AddLoad(dofs[0], h * (ExactRational.R(7) * qa + ExactRational.R(3) * qb) / ExactRational.R(20));
+            AddLoad(dofs[1], h * h * (ExactRational.R(3) * qa + ExactRational.R(2) * qb) / ExactRational.R(60));
+            AddLoad(dofs[2], h * (ExactRational.R(3) * qa + ExactRational.R(7) * qb) / ExactRational.R(20));
+            AddLoad(dofs[3], ExactRational.Zero - h * h * (ExactRational.R(2) * qa + ExactRational.R(3) * qb) / ExactRational.R(60));
         }
     }
 
-    private void AddLoad(int dof, SolverExactNumber value) => loads[dof] = ExactRational.Reduced(loads[dof] + value);
+    private void AddLoad(int dof, SolverExactNumber value) =>
+        loads[dof] = ExactRational.Reduced(loads.GetValueOrDefault(dof, ExactRational.Zero) + value);
 
-    private SolverExactNumber Length(int element) => ExactRational.Reduced(nodes[element + 1] - nodes[element]);
+    internal SolverExactNumber Load(int dof) => loads.GetValueOrDefault(dof, ExactRational.Zero);
 
-    // Local Hermite order [w1, θ1, w2, θ2] of component 0 (y) or 1 (z).
-    private static int[] ComponentDofs(int element, int component) =>
+    internal SolverExactNumber Length(int element) => ExactRational.Reduced(nodes[element + 1] - nodes[element]);
+
+    // Local Hermite order [w1, θ1, w2, θ2] of component 0 (y) or 1 (z). The element right of a release uses the
+    // right-side psi_z of its left node.
+    internal int[] ComponentDofs(int element, int component) =>
     [
-        element * DofsPerNode + 2 * component, element * DofsPerNode + 2 * component + 1,
+        element * DofsPerNode + 2 * component,
+        component == 1 && releasedPsiZ.TryGetValue(element, out int right) ? right : element * DofsPerNode + 2 * component + 1,
         (element + 1) * DofsPerNode + 2 * component, (element + 1) * DofsPerNode + 2 * component + 1
     ];
 
@@ -217,7 +268,7 @@ internal sealed class CoupledBendingReferenceOracle
         var rhs = new SolverExactNumber[active.Count];
         for (int i = 0; i < active.Count; i++)
         {
-            rhs[i] = loads[active[i]];
+            rhs[i] = Load(active[i]);
             for (int j = 0; j < active.Count; j++)
                 matrix[i, j] = k[active[i], active[j]];
         }
@@ -251,6 +302,67 @@ internal sealed class CoupledBendingReferenceOracle
         CoupledElement properties = elements[element];
         return properties.YoungsModulus * (properties.J * CoupledVector.Of(curvature[0], curvature[1]));
     }
+
+    /// <summary>
+    /// The exact interior field (w, psi, m, v) at local coordinate s of an element (docs/COUPLED_SOLVER_VERIFICATION.md 1.1):
+    /// the cubic Hermite interpolant of the exact nodal solution plus the load bubble. For q(s) = q0 + q1 s the particular
+    /// solution wp = H (q0 s^4/24 + q1 s^5/120) minus its own Hermite interpolant has zero end values and slopes, so the sum
+    /// solves E J w'''' = q on the element. Then psi = w', m = E J w'' and v = m'.
+    /// </summary>
+    internal CoupledField FieldAt(SolverExactNumber[] displacements, int element, SolverExactNumber s)
+    {
+        SolverExactNumber h = Length(element);
+        if (s.CompareTo(ExactRational.Zero) < 0 || s.CompareTo(h) > 0)
+            throw new ArgumentOutOfRangeException(nameof(s));
+        CoupledElement properties = elements[element];
+        Symmetric2 compliance = properties.J.Inverse().Scale(ExactRational.One / properties.YoungsModulus);
+        var (q0, q1) = elementLoads.GetValueOrDefault(element, (CoupledVector.Zero, CoupledVector.Zero));
+        // Particular solution per component: H (q0 s^4/24 + q1 s^5/120).
+        CoupledVector a4 = compliance * ((ExactRational.One / ExactRational.R(24)) * q0);
+        CoupledVector a5 = compliance * ((ExactRational.One / ExactRational.R(120)) * q1);
+        var w = new ExactPolynomial[2];
+        for (int component = 0; component < 2; component++)
+        {
+            int[] dofs = ComponentDofs(element, component);
+            ExactPolynomial nodal = ExactPolynomial.Hermite(h, displacements[dofs[0]], displacements[dofs[1]],
+                displacements[dofs[2]], displacements[dofs[3]]);
+            SolverExactNumber c4 = component == 0 ? a4.Y : a4.Z, c5 = component == 0 ? a5.Y : a5.Z;
+            ExactPolynomial particular = new([ExactRational.Zero, ExactRational.Zero, ExactRational.Zero, ExactRational.Zero, c4, c5]);
+            ExactPolynomial slope = particular.Derivative();
+            ExactPolynomial bubble = particular - ExactPolynomial.Hermite(h, particular.At(ExactRational.Zero),
+                slope.At(ExactRational.Zero), particular.At(h), slope.At(h));
+            w[component] = nodal + bubble;
+        }
+        ExactPolynomial[] psi = [w[0].Derivative(), w[1].Derivative()];
+        ExactPolynomial[] curvature = [psi[0].Derivative(), psi[1].Derivative()];
+        ExactPolynomial[] curvatureSlope = [curvature[0].Derivative(), curvature[1].Derivative()];
+        Symmetric2 stiffness = properties.J.Scale(properties.YoungsModulus);
+        return new(CoupledVector.Of(w[0].At(s), w[1].At(s)), CoupledVector.Of(psi[0].At(s), psi[1].At(s)),
+            stiffness * CoupledVector.Of(curvature[0].At(s), curvature[1].At(s)),
+            stiffness * CoupledVector.Of(curvatureSlope[0].At(s), curvatureSlope[1].At(s)));
+    }
+
+    /// <summary>
+    /// The generalized force K u - f at every degree of freedom: at a rigid support it is the exact support reaction
+    /// (force conjugate to w, moment conjugate to psi), elsewhere zero for an exact solution. Springs are part of K, so a
+    /// spring degree of freedom balances to zero; its reaction is -k u.
+    /// </summary>
+    internal SolverExactNumber[] Residual(SolverExactNumber[] displacements)
+    {
+        SolverExactNumber[,] k = GlobalStiffness();
+        var residual = new SolverExactNumber[DofCount];
+        for (int i = 0; i < DofCount; i++)
+        {
+            SolverExactNumber sum = ExactRational.Zero - Load(i);
+            for (int j = 0; j < DofCount; j++)
+                if (!ExactRational.IsZero(k[i, j]))
+                    sum = sum + k[i, j] * displacements[j];
+            residual[i] = ExactRational.Reduced(sum);
+        }
+        return residual;
+    }
+
+    internal SolverExactNumber SpringStiffness(int dof) => springs.GetValueOrDefault(dof, ExactRational.Zero);
 }
 
 internal sealed class CoupledOracleSolution(CoupledBendingReferenceOracle oracle, SolverExactNumber[] displacements)
@@ -262,4 +374,78 @@ internal sealed class CoupledOracleSolution(CoupledBendingReferenceOracle oracle
     internal CoupledVector Psi(SolverExactNumber x) => Psi(oracle.NodeAt(x));
     internal CoupledVector ElementEndMoment(int element, bool rightEnd) =>
         oracle.ElementEndMoment(displacements, element, rightEnd);
+
+    internal SolverExactNumber[] Displacements => displacements;
+    internal SolverExactNumber RightPsiZ(int node) => displacements[oracle.RightPsiZ(node)];
+
+    /// <summary>Exact field at local coordinate s of an element.</summary>
+    internal CoupledField FieldAt(int element, SolverExactNumber s) => oracle.FieldAt(displacements, element, s);
+
+    /// <summary>
+    /// Exact field at a global position: the right limit (element starting at or containing x) or, with
+    /// <paramref name="leftLimit"/>, the left limit (element ending at or containing x). The beam ends use their element.
+    /// </summary>
+    internal CoupledField FieldAt(SolverExactNumber x, bool leftLimit = false)
+    {
+        int count = oracle.ElementCount;
+        for (int e = 0; e < count; e++)
+        {
+            SolverExactNumber start = oracle.Position(e), end = oracle.Position(e + 1);
+            bool inside = leftLimit
+                ? x.CompareTo(start) > 0 && x.CompareTo(end) <= 0 || e == 0 && ExactRational.Same(x, start)
+                : x.CompareTo(start) >= 0 && x.CompareTo(end) < 0 || e == count - 1 && ExactRational.Same(x, end);
+            if (inside)
+                return oracle.FieldAt(displacements, e, ExactRational.Reduced(x - start));
+        }
+        throw new ArgumentOutOfRangeException(nameof(x));
+    }
+
+    /// <summary>Generalized support reaction at a degree of freedom: K u - f for a rigid one, -k u for a spring.</summary>
+    internal SolverExactNumber Reaction(int dof) =>
+        oracle.IsRestrained(dof) ? oracle.Residual(displacements)[dof]
+            : ExactRational.Reduced(ExactRational.Zero - oracle.SpringStiffness(dof) * displacements[dof]);
+}
+
+/// <summary>Exact y/z field values w, psi, m = [Mz, My] and v = [Vy, Vz] at one point.</summary>
+internal sealed record CoupledField(CoupledVector W, CoupledVector Psi, CoupledVector M, CoupledVector V);
+
+/// <summary>A test-only polynomial with exact rational coefficients, lowest power first.</summary>
+internal sealed class ExactPolynomial(IReadOnlyList<SolverExactNumber> coefficients)
+{
+    internal IReadOnlyList<SolverExactNumber> Coefficients { get; } = coefficients.Select(ExactRational.Reduced).ToArray();
+
+    internal SolverExactNumber At(SolverExactNumber x)
+    {
+        SolverExactNumber sum = ExactRational.Zero;
+        for (int i = Coefficients.Count - 1; i >= 0; i--)
+            sum = ExactRational.Reduced(sum * x + Coefficients[i]);
+        return sum;
+    }
+
+    internal ExactPolynomial Derivative() =>
+        new(Coefficients.Count <= 1 ? [ExactRational.Zero]
+            : Coefficients.Skip(1).Select((c, i) => c * ExactRational.R(i + 1)).ToArray());
+
+    internal ExactPolynomial Integral() =>
+        new(new[] { ExactRational.Zero }.Concat(Coefficients.Select((c, i) => c / ExactRational.R(i + 1))).ToArray());
+
+    public static ExactPolynomial operator +(ExactPolynomial a, ExactPolynomial b) => Combine(a, b, ExactRational.One);
+    public static ExactPolynomial operator -(ExactPolynomial a, ExactPolynomial b) => Combine(a, b, ExactRational.R(-1));
+
+    private static ExactPolynomial Combine(ExactPolynomial a, ExactPolynomial b, SolverExactNumber sign)
+    {
+        int n = Math.Max(a.Coefficients.Count, b.Coefficients.Count);
+        return new(Enumerable.Range(0, n).Select(i =>
+            (i < a.Coefficients.Count ? a.Coefficients[i] : ExactRational.Zero) +
+            sign * (i < b.Coefficients.Count ? b.Coefficients[i] : ExactRational.Zero)).ToArray());
+    }
+
+    /// <summary>The cubic with values w0, w1 and slopes t0, t1 at 0 and h.</summary>
+    internal static ExactPolynomial Hermite(SolverExactNumber h, SolverExactNumber w0, SolverExactNumber t0,
+        SolverExactNumber w1, SolverExactNumber t1)
+    {
+        SolverExactNumber a2 = (ExactRational.R(3) * (w1 - w0) - h * (ExactRational.R(2) * t0 + t1)) / (h * h);
+        SolverExactNumber a3 = (ExactRational.R(2) * (w0 - w1) + h * (t0 + t1)) / (h * h * h);
+        return new([w0, t0, a2, a3]);
+    }
 }

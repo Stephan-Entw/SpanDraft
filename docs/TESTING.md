@@ -128,6 +128,21 @@ and trace its coverage to the retained or replacement check. Follow
 controls and completion reporting. Introduce new infrastructure only for a
 concrete quality need. Use test counts and line coverage diagnostically.
 
+### Managed floating-point modes
+
+The coupled-solver E8 tests run managed code under altered
+floating-point modes on the calling thread: gradual, DAZ, FTZ and DAZ+FTZ
+on x86-64, gradual and FPCR.FZ on AArch64. The shared infrastructure in
+`tests/SpanDraft.Numerics.Tests/Infrastructure` sets the mode through the
+test-only native helper `Native/fpmode.c`, which reads and writes MXCSR or
+FPCR. The test project builds it with `clang` on Windows and macOS. A scope
+verifies the control bits (not the sticky status bits) by reading the
+register back and by two run-time probes, and restores the complete
+original register. The tests are synchronous, run in a collection without
+parallelization and form their inputs in gradual mode before the scope.
+On Windows x86-64 and macOS AArch64 a missing helper is a test failure,
+never a skip; other platforms skip with a reason.
+
 ## CI and platform acceptance
 
 [CI](../.github/workflows/ci.yml) runs on branch pushes, pull requests into

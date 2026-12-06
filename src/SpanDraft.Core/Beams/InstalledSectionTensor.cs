@@ -45,9 +45,12 @@ public sealed record InstalledSectionTensor
 
     /// <summary>
     /// True when principal axis 1 lies exactly along y or z, so that the tensor is mechanically decoupled. This is the
-    /// decoupling state for analysis; a projected Iyz of zero alone does not imply it.
+    /// decoupling state for analysis; a projected Iyz of zero alone does not imply it. The decision reads the stored
+    /// bits (+0 or -0), so a subnormal component counts as nonzero even where DAZ makes a native comparison read zero.
     /// </summary>
-    public bool IsDecoupled => Axis1Y == 0 || Axis1Z == 0;
+    public bool IsDecoupled => IsZeroBits(Axis1Y) || IsZeroBits(Axis1Z);
+
+    private static bool IsZeroBits(double value) => (BitConverter.DoubleToUInt64Bits(value) << 1) == 0;
 
     /// <summary>The global Binary64 components, each accurate to a few ulps, but not a valid tensor as a whole.</summary>
     public InstalledSectionProjection Projection { get; }
