@@ -2,7 +2,9 @@ using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Units;
+using SpanDraft.Core.Sections.Geometry;
 using Xunit;
+using static SpanDraft.Tests.ExactTensorOracle;
 
 namespace SpanDraft.Tests;
 
@@ -115,8 +117,9 @@ public sealed class SectionInstallationTests
     {
         var section = new ISectionGeometry(M(0.3), M(0.15), M(0.0071), M(0.0107), M(0.015));
         var tensor = InstalledSectionTensor.For(section, SectionInstallation.FromPlanarAxis(section, axis));
-        Assert.Equal(section.GetAxis(axis).SecondMomentOfArea, tensor.Iy);
-        Assert.Equal(0.0, tensor.Iyz.MetersToTheFourth);
+        Assert.True(tensor.IsDecoupled);
+        Assert.Equal(section.GetAxis(axis).SecondMomentOfArea, tensor.Projection.Iy);
+        Assert.Equal(0.0, tensor.Projection.Iyz.MetersToTheFourth);
     }
 
     [Theory]
@@ -126,9 +129,60 @@ public sealed class SectionInstallationTests
     {
         var section = new AngleSectionGeometry(M(0.1), M(0.06), M(0.008), M(0.01));
         var tensor = InstalledSectionTensor.For(section, SectionInstallation.FromPlanarAxis(section, axis));
-        // The conversion aligns a principal axis with z, so the tensor is exactly diagonal.
-        Assert.Equal(section.GetAxis(axis).SecondMomentOfArea, tensor.Iy);
-        Assert.Equal(BitConverter.DoubleToInt64Bits(0.0), Bits(tensor.Iyz.MetersToTheFourth));
+        // U aligns principal axis 2 with z exactly. V is exact only for a cardinal phi; for this moderate anisotropy
+        // its residual coupling is removed by the frozen roundoff criterion, so the selected moment is kept here.
+        // This is not a general guarantee for V (see docs/COUPLED_BENDING.md).
+        Assert.True(tensor.IsDecoupled);
+        Assert.Equal(section.GetAxis(axis).SecondMomentOfArea, tensor.Projection.Iy);
+        Assert.Equal(BitConverter.DoubleToInt64Bits(0.0), Bits(tensor.Projection.Iyz.MetersToTheFourth));
+    }
+
+    [Theory]
+    [InlineData(-1.3)]
+    [InlineData(0.9)]
+    [InlineData(1e-17)]
+    [InlineData(-1.5707963267948963)]
+    [InlineData(0.0)]
+    [InlineData(-Math.PI / 2)]
+    public void PrincipalConversionsUseTheExactMeaningOfPhi(double phi)
+    {
+        var section = new PrincipalAngleOverride(new AngleSectionGeometry(M(0.1), M(0.06), M(0.008), M(0.01)), phi);
+        // U is -phi exactly; -(-Math.PI/2) is the exact quarter turn.
+        double u = SectionInstallation.FromPlanarAxis(section, SectionAxisDesignation.U).Radians;
+        Assert.Equal(Bits(phi == -Math.PI / 2 ? Math.PI / 2 : -phi + 0.0), Bits(u));
+
+        // V is the canonical installation nearest to pi/2 - phi, measured by the oracle against six neighbours;
+        // exactly aligned only for a cardinal phi.
+        double v = SectionInstallation.FromPlanarAxis(section, SectionAxisDesignation.V).Radians;
+        Q Distance(double candidate)
+        {
+            var (kc, dc) = Symbolic(candidate);
+            var (kp, dp) = Symbolic(phi);
+            return (new Q(kc + kp - 1, 1) * OraclePiOver2 + dc + dp).Abs();
+        }
+        Q best = Distance(v);
+        double probe = Math.BitDecrement(Math.BitDecrement(Math.BitDecrement(v)));
+        for (int i = 0; i < 7; i++, probe = Math.BitIncrement(probe))
+        {
+            if (probe > -Math.PI && probe <= Math.PI)
+                Assert.True(best.CompareTo(Distance(probe)) <= 0, $"{probe:R} is nearer than {v:R}");
+        }
+        Assert.Equal(phi == 0 || phi == -Math.PI / 2, best.IsZero);
+    }
+
+    // A real angle section whose principal axis angle is replaced, to reach phi values no parametric geometry hits.
+    private sealed class PrincipalAngleOverride(AngleSectionGeometry inner, double phi) : IGeometricSectionDefinition
+    {
+        private readonly SectionGeometryProperties properties = Override(inner.GeometryProperties, phi);
+        public Area Area => inner.Area;
+        public IReadOnlyList<SectionAxisProperties> Axes => inner.Axes;
+        public SectionAxisProperties GetAxis(SectionAxisDesignation axisDesignation) => inner.GetAxis(axisDesignation);
+        public SectionGeometry Geometry => inner.Geometry;
+        public SectionGeometryProperties GeometryProperties => properties;
+
+        private static SectionGeometryProperties Override(SectionGeometryProperties p, double angle) => new(p.Area,
+            p.Centroid, p.Iy, p.Iz, p.Iyz, p.I1, p.I2, angle, p.Axis1PositiveDistance, p.Axis1NegativeDistance,
+            p.Axis2PositiveDistance, p.Axis2NegativeDistance, p.W1Positive, p.W1Negative, p.W2Positive, p.W2Negative);
     }
 
     [Fact]

@@ -228,6 +228,44 @@ public sealed class ProjectFileV6Tests
     }
 
     [Fact]
+    public async Task AnExtremelyThinInstalledRectangleSavesReopensRecoversAndAnalyzesWithoutChange()
+    {
+        // Real product geometry with I1 / I2 = 1e18 at a general installation. Its rounded global components are not
+        // positive definite, which made a saved, editor-valid project unreadable before the principal representation.
+        var root = JsonNode.Parse(Fixture("V6", "installed-geometry"))!;
+        root["document"]!["section"] = JsonNode.Parse("""{"type":"rectangle","width":1,"height":1e-9}""");
+        root["document"]!["installationAngleRadians"] = 0.1;
+        var loaded = ProjectFileCodec.Deserialize(Bytes(root));
+        var segment = loaded.Document.Segments[0];
+        var section = Assert.IsAssignableFrom<IGeometricSectionDefinition>(segment.Section);
+        Assert.Equal(new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(0.1)), segment.Bending);
+
+        var tensor = loaded.Document.ToBeamModel().Segments[0].InstalledTensor;
+        Assert.False(tensor.IsDecoupled);
+        // Iz = h b^3 / 12 about the width along y is the larger moment; both are taken over exactly.
+        Assert.Equal(section.GetAxis(SectionAxisDesignation.Z).SecondMomentOfArea, tensor.I1);
+        Assert.Equal(section.GetAxis(SectionAxisDesignation.Y).SecondMomentOfArea, tensor.I2);
+
+        byte[] saved = ProjectFileCodec.Serialize(loaded);
+        var reopened = ProjectFileCodec.Deserialize(saved);
+        Assert.True(loaded.ContentEquals(reopened));
+        Assert.Equal(segment.Bending, reopened.Document.Segments[0].Bending);
+        Assert.Equal(BendingMode.InstalledGeometry, reopened.Document.BendingMode);
+        Assert.Equal(tensor, reopened.Document.ToBeamModel().Segments[0].InstalledTensor);
+        Assert.Equal(Bits(0.1), Bits(JsonNode.Parse(saved)!["document"]!["installationAngleRadians"]!.GetValue<double>()));
+
+        var recovery = new ProjectRecovery(new TestRecoveryStorage(), RecoverySlot.Project(RecoveryId.New()));
+        await recovery.FlushAsync(reopened, null);
+        var restored = (await recovery.ReadAsync())!.State;
+        Assert.True(reopened.ContentEquals(restored));
+        Assert.Equal(tensor, restored.Document.ToBeamModel().Segments[0].InstalledTensor);
+
+        // The analysis reports the installed-mode limitation instead of failing.
+        var outcome = BeamAnalysis.Analyze(restored.Document.ToBeamModel());
+        Assert.Equal(BeamAnalysisFailureCode.InvalidModel, outcome.Failure!.Code);
+    }
+
+    [Fact]
     public async Task ProjectRecoveryKeepsTheEnvelopeVersionAndPreservesEveryBendingDefinition()
     {
         foreach (string name in new[] { "installed-geometry", "planar-geometric" })
