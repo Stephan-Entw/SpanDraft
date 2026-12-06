@@ -1,0 +1,552 @@
+# Coupled bending solver — Stage 2 technical design (DEV-96)
+
+Status: proposed implementation contract for independent design review. Not a
+released capability, a completed verification, or permission to start Stage 2
+implementation. Baseline: [813495f](https://github.com/Stephan-Entw/SpanDraft/commit/813495f3f12bfff687531d067abc5394b33994a7)
+on `feat/coupled-bending`, with Stage 1 accepted. Issue:
+[DEV-96](https://linear.app/stephan-projects/issue/DEV-96/reale-querschnittseinbaulage-mit-gekoppelter-biegung).
+
+## 1. Authority, scope and decisions
+
+[COUPLED_BENDING.md](COUPLED_BENDING.md) owns the frozen mechanics, signs,
+installation semantics, authoritative tensor and analytical fixtures. This
+document specifies the proposed Stage 2 solver design; it does not change
+those contracts. [SOLVER.md](SOLVER.md) and the existing
+[floating-point contract](../validation/investigations/solver-rework/FLOATING_POINT_CONTRACT.md)
+continue to govern the legacy path. The companion
+[verification specification](COUPLED_SOLVER_VERIFICATION.md) defines the
+required evidence and gates. Consolidate these development specifications into
+the permanent references after their purpose is fulfilled.
+
+Stage 2 implements verified linear-elastic Euler–Bernoulli bending in the two
+global transverse directions, with piecewise constant material and installed
+section properties. Only Fz, qz (constant or linear), My and the existing
+vertical self-weight load primitives are accepted externally. No arbitrary y
+loads, torsion, eccentric load application, warping, shear deformation, axial
+loading, buckling, continuously varying stiffness or general spatial frames.
+Do not start combined stress or resultant-displacement extrema (Stage 4),
+desktop activation (Stage 5), report changes, or a new format version.
+
+Decisions for review:
+
+- Keep the existing planar solver as a regression reference and production
+  legacy path. Add a separate coupled analytical state-transfer path, not a
+  meshed FE production solver.
+- Use the principal representation, not the rounded global projection, as
+  the exact mechanical reference. Form small normalized compliance and
+  transfer coefficients by exact rational arithmetic and round once.
+- Retain the existing verified Binary64 linear solve under its proven input
+  conditions. No arbitrary regularization, relaxed gates, or fallback to a
+  physically different planar problem.
+- Installed models require full axial and two-direction kinematic stability
+  even if every segment is decoupled. Use the existing planar kernel as an
+  exact vertical fast path only after the installed stability check.
+- Keep installed solutions behind an explicit application/engineering gate
+  until later stages. Core model and V6 persistence remain valid independently
+  of numerical analysis limits.
+
+## 2. Existing implementation and reuse boundary
+
+The current flow in SpanDraft.Solver is BeamModelAdapter -> StationModel ->
+BendingPreparation and PreparedBendingLoads -> BendingSystem ->
+BendingStateSolver -> BendingFields, BendingReactions and BendingOutputQuality
+-> BendingResult -> BeamSolution. EulerBernoulliBeamSolver validates Core
+first and currently rejects InstalledGeometry. The state system stores four
+right-sided components per mechanical station and eliminates prescribed
+zeros. Extra load events do not increase the matrix dimension.
+
+| Existing component | Stage 2 disposition |
+| --- | --- |
+| BeamModelAdapter / MechanicalInput | Explicit installed adapter and snapshot; share primitive mapping, ordering and load data where appropriate |
+| StationModel | Reuse exact station identity, tiling, event assignment and section ownership; distinguish radial restraints from z-only spring translation |
+| MechanicalStability | Reuse exact vertical rank; add independent lateral and axial decision |
+| BendingPreparation / BendingSystem | Coupled normalization and eight-component assembly; do not overwrite planar formulas |
+| BendingLoads / BendingExcitation | Reuse scalar external z-load integrals, clipping, sorting and excitation; no new public load directions |
+| Binary64, Directed, Bounded, RoundCounted | Reuse under their documented assumptions |
+| EquilibratedSystem, DenseLu, CertifiedResidual, BendingVerification | Reuse dimension-independent proof machinery under the coefficient contract in section 7 |
+| BendingStateSolver / BendingSolveContext | Extract only small dimension-independent helpers where justified; keep legacy arithmetic/order stable |
+| BendingFields / BendingReactions / BendingQuality | Coupled versions with derived error propagation and continuous gate |
+| PolynomialRoots | Existing degree <= 4 component-extremum machinery; no Stage 4 higher-degree search |
+| BeamSolution, BeamAnalysis, BeamEngineeringAnalysis | Explicit mode/result mapping and application boundary |
+
+Keep the coupled internals in a dedicated area (e.g. Kernel/Coupled).
+Suggested responsibilities: mechanical snapshot, stability, compliance,
+preparation, system assembly, state solution, fields, reactions, output
+quality, orchestration. These are responsibilities, not a mandated class count.
+Do not introduce a general n-DOF framework or duplicate load integration.
+Before sharing existing helpers, demonstrate unchanged legacy behavior.
+
+## 3. Dispatch and exact reference
+
+Validate Core before dispatch. PlanarAxis must continue to use its original
+scalar mechanics, stability, range and output behavior. InstalledGeometry
+takes an immutable snapshot of the installed principal moments, direction
+bits, E, positions, supports, releases and external loads. A beam cannot mix
+the modes. Installed stability precedes numerical range checks.
+
+Installed branch selection:
+1. Check axial, lateral and vertical stability as in section 5.
+2. Establish the installed input/range contract and exact structural zeros.
+3. If every segment is mechanically decoupled, the unique lateral solution
+   under zero lateral external loading is identically zero. Solve the vertical
+   problem using the installed vertical principal moment, preserving its
+   orientation and all scalar support/release/load semantics. Use a scalar
+   input adapter, not an artificial planar BeamModel or section-axis selection.
+   Check the installed principal stiffness range policy before the fast path.
+   If a subnormal principal moment has a normal E*I, use exact-product rounding
+   with the existing scalar EI error count; do not pass it to the old normal-
+   operand-only StiffnessProduct without an explicit decision.
+4. Otherwise solve the entire beam in global y/z, including any decoupled
+   neighbor sections. No local principal-axis solve, segmentwise planar fallback
+   or threshold on a projected product moment.
+
+In the decoupled case, lateral displacements, slopes, internal moments and
+shears are exact +0; lateral reactions exist (and are +0) only at restraints
+that actually bind that direction. PlanarAxis has no modeled lateral fields.
+For a stable unloaded installed model, exact-zero optimization is allowed
+only after validation, stability and required numerical setup. A nonzero
+stored load list whose resultant or assembled RHS cancels is not unloaded.
+
+The solver reference is the exact mechanics of the stored authoritative
+principal representation and stored mechanical primitives, including exact
+E times I. Upstream geometry and angle calculation errors and intentional
+canonicalization are outside the solver error budget. Do not recover the
+original angle or change the canonicalized stiffness in the solver.
+
+### 3.1 Structural zeros and floating-point modes
+
+The current solver contract covers gradual underflow and loss from FTZ/DAZ.
+The current InstalledSectionTensor.IsDecoupled uses floating equality to
+zero. An x86-64 SSE experiment (see verification evidence) demonstrates that
+a stored nonzero subnormal can compare equal to zero under DAZ. It is not a
+.NET/JIT reproduction. Treat this as a concrete boundary risk, not proof of
+an observed managed-code failure.
+
+Use stored-bit zero tests (mask sign, compare magnitude bits to zero) for
+installed dispatch, principal direction ingestion and any structural
+coefficient classification. Prefer making IsDecoupled itself bit-exact and
+using that property; no second tolerance. ExactUnits reads direction bits.
+Do not multiply/subtract subnormal inputs in native arithmetic before reading
+them. Test both signed zeros and a genuinely coupled subnormal direction
+whose projection has rounded to zero. Test the managed boundary in the
+supported modes, or report the unsupported execution environment as blocked.
+The guarantee here starts at an already constructed mechanical snapshot:
+construction of all upstream geometry under altered floating-point modes is
+not established by this design.
+
+## 4. Mechanics and analytic transfer
+
+Use the order s = [wy, wz, psiY, psiZ, Mz, My, Vy, Vz], with
+w = [wy,wz], psi = w', m = [Mz,My], v = [Vy,Vz]. These are generalized
+resultants and directional slopes, not a physical 3D rotation vector.
+The exact centroidal J is defined in COUPLED_BENDING.md. For H = (E J)^-1:
+
+    w' = psi; psi' = H m; m' = v; v' = q
+    p = [0,Pz]; c = [0,Cy]; q = [0,qz]
+    v+ - v- = p + R
+    m+ - m- = -(c + C_R)
+
+Axial u and N remain exact +0; no EA is formed. Axial restraint produces a
+present exact-zero reaction. An axially free beam is unstable.
+
+For distance t from the mechanical interval origin and constant H, let P_j
+be the j-th scalar z load integral embedded in [0,P_j]. Then:
+
+    v(t)   = v0 + P_1(t)
+    m(t)   = m0 + t v0 + P_2(t)
+    psi(t) = psi0 + H (t m0 + t^2 v0/2 + P_3(t))
+    w(t)   = w0 + t psi0 + H (t^2 m0/2 + t^3 v0/6 + P_4(t))
+
+The homogeneous transfer is a 4-by-4 matrix of 2-by-2 blocks:
+
+    [ I   tI    t^2 H/2   t^3 H/6 ]
+    [ 0   I     tH       t^2 H/2 ]
+    [ 0   0     I        tI      ]
+    [ 0   0     0        I       ]
+
+An included point force at a contributes p (t-a)^(j-1)/(j-1)!;
+an included point moment contributes -c (t-a)^(j-2)/(j-2)! for j >= 2.
+Distributed loads contribute the convolution of q(a) with the first kernel.
+A force at the evaluation position belongs to the right shear limit; a
+moment there belongs to the right moment limit; kinematics are continuous
+unless a directional release applies. Include station loads once through
+station jumps, not also in the interval convolution.
+
+Mechanical stations are beam ends, section boundaries (even identical
+neighbors), supports and releases. Additional events are point forces,
+point moments and distributed-load endpoints, including zero loads. Exact
+stored coordinate equality (including signed zeros) defines identity.
+Distinct positions are never snapped or merged. Determine interval section
+from its left endpoint, not its midpoint. Evaluate each piece directly from
+its mechanical interval origin, not by propagation through event stations.
+
+At a pure section boundary all eight fields are continuous; curvature can
+jump because H changes. There is no rotation of the global state into the
+next local axes.
+
+## 5. Supports, releases and exact stability
+
+| Support | Axial U | Wy | Wz | PsiY | PsiZ |
+| --- | --- | --- | --- | --- | --- |
+| Fixed | rigid | rigid | rigid | rigid | rigid |
+| Pinned | rigid | rigid | rigid | free | free |
+| Roller | free | rigid | rigid | free | free |
+| Translational spring | rigid | free | elastic | free | free |
+| Rotational spring | rigid | free | free | free | elastic |
+| Both springs | rigid | free | elastic | free | elastic |
+| Rigid translation + rotational spring | rigid | free | rigid | free | elastic |
+
+Spring terms: Rz = -kw wz, C_R,y = -kpsi psiZ. Insert +kw wz in the
+left side of the Vz jump and -kpsi psiZ in the left side of the My jump.
+No spring term in y. Preserve the union of coincident rigid restraints and
+all existing Core coincidence restrictions.
+
+An internal release frees only psiZ. Enforce My = 0 on both sides; keep
+wy, wz, psiY and Mz continuous, with shear jumps as usual. Mz can be nonzero
+and psiZ' can be nonzero because H_zy Mz survives when My = 0. No second
+hinge in y. The existing bans on fixed supports, rotational springs and
+point moments at the release remain.
+
+Stability proof: the strain energy is the integral of
+kappa^T E J kappa / 2 plus the nonnegative spring energies. Positive principal
+moments and E imply zero energy iff both curvatures vanish and spring
+deformations vanish. Thus coupling cannot remove a rigid-body mode.
+Axial stability requires at least one axial restraint (including springs).
+The lateral affine field wy = a + bx is global across all releases. Its
+two modes are removed by one fixed support or radial displacement restraints
+at two distinct exact coordinates. A z-only restraint is not radial.
+The vertical affine field has h+1 parts for h releases. Reuse the scalar
+exact rank test: two unknowns per part; equal wz at each release, zero wz
+at transverse restraints on touching parts, zero slope at rotational
+restraints. Positive springs count as constraints for nullspace purposes
+regardless of magnitude. Section boundaries add no constraint.
+
+Stable iff axial restraint exists, lateral rank is 2 and vertical rank
+is 2(h+1) including release-continuity rows. The rank test uses exact stored
+coordinates, not an SVD tolerance or a distance cutoff. A model may be
+stable and then fail numerical range or proof checks. Stability takes
+precedence over every such range failure, including E*I, and applies to
+unloaded models.
+
+## 6. Authoritative compliance and scaling
+
+Let I1 >= I2 > 0 and d = (dy,dz) be the stored direction of principal axis 1,
+n = dy^2+dz^2 > 0, and K1 = E I1, K2 = E I2, all interpreted exactly.
+The authoritative J is I2 ee^T + I1 e_perp e_perp^T, e=d/sqrt(n).
+Consequently:
+
+    H = 1/(n K1 K2) *
+        [ K1 dy^2 + K2 dz^2,  (K1-K2) dy dz ]
+        [ (K1-K2) dy dz,      K1 dz^2 + K2 dy^2 ]
+
+The off-diagonal compliance has the opposite sign to the inertia product
+for this convention. The formula includes exact normalization of d; do not
+assume its rounded squared norm is 1. Both principal moments remain present.
+Derivation follows from the two orthogonal projectors or from exact inversion
+of the unrounded tensor. The rounded InstalledSectionProjection is not used
+to construct H, determine definiteness or select a numerical fast path.
+Even the rounded H may be singular/indefinite at extreme anisotropy; its
+rounded determinant is not a validity test.
+
+Use integer exponents l = floor(log2 L), k = floor(log2 max K1), and
+f = floor(log2 F_exc) (loaded case) from exact products and excitation. Let
+L* = 2^l, K* = 2^k, F* = 2^f; do not materialize these reference powers
+when they would be out of range. State scale exponents for both components:
+
+| State/primitive | SI scale exponent |
+| --- | --- |
+| position | l |
+| v or point force | f |
+| m or point moment | f+l |
+| psi | f+2l-k |
+| w | f+3l-k |
+| line load | f-l |
+| normalized H = K* H | multiply by 2^k |
+| normalized kw | multiply by 2^(3l-k) |
+| normalized kpsi | multiply by 2^(l-k) |
+
+Use the unchanged excitation norm F_exc = sum |P| + sum |C|/L +
+sum (|qa|+|qb|) length/2 and the existing exponent-only scaling conventions.
+The unloaded path can use a documented fixed excitation exponent without
+dividing by zero. The same units apply in both directions; Ruiz handles
+additional row/column scaling.
+
+### 6.1 Exact coefficient formation
+
+Use existing Binary64.ExactUnits, ExactExponent and RoundExact to form
+small rational expressions, with a positive integer denominator and separate
+binary exponent. E, I, d and coordinate differences are exact stored-bit
+values. Avoid pre-rounding E*I, d^2, n, K1*K2 or distance powers. Round the
+needed normalized H_ij and the matrix coefficients t, t H_ij,
+t^2 H_ij/2 and t^3 H_ij/6 directly once from their respective exact values.
+The exact t is the difference of stored SI positions scaled by 2^-l.
+Cache segment data and mechanical-interval coefficients. Do not use a
+general exact matrix solver in production. For the scalar installed fast
+path, the existing scalar kernel may receive a once-rounded exact vertical
+EI with its existing one-round data error.
+
+Exact rational coefficient zero is detected before rounding. Otherwise
+enforce the normal coefficient range below. Correct nearest rounding of a
+normal result is bounded relative to the exact coefficient by u=2^-53;
+use the existing one-round count and its conservative computed-value bound.
+Identity entries and genuine structural zeros have count zero. Exact
+power-of-two scaling adds no rounding while remaining normal. The RHS
+uses absolute Bounded error propagation, including z-load integrals
+multiplied by both H_yz and H_zz; no assumption that a stored zero RHS or
+field implies exact zero.
+
+### 6.2 Initial range policy (deliberately conservative)
+
+This is a proposed Stage 2 analysis range, not a new domain/persistence
+restriction or universal solvability guarantee.
+
+- E, I1, I2 are positive finite stored values; d is finite and nonzero.
+  Read bits before native arithmetic. Check both exact principal products
+  K1 and K2 against [lambda, MaxDouble], lambda=2^-1022. A subnormal
+  individual input need not be rejected if its exact product is in range.
+- Require each required normalized principal stiffness and nonzero
+  normalized compliance and mechanical transfer coefficient to satisfy
+  the existing normal-intermediate/range conditions. For the matrix use
+  strictly greater than lambda in magnitude, both before and after Ruiz
+  equilibration, and finite. Test the exact coefficient range before rounding
+  where necessary, not just the rounded value. No nonzero exact coefficient
+  becomes a structural zero. A conservative rejection is acceptable for
+  genuinely out-of-range coefficients.
+- Keep the existing length, position, spring, normalized load, clipped
+  width, finite bound and SI range checks. No anisotropy ratio cutoff,
+  arbitrary absolute SI tolerance or snapping. All exponent arithmetic and
+  allocation dimensions must be checked; map expected range failures.
+- A zero or subnormal local evaluation coefficient at an arbitrary interior
+  position is a different matter: permit it with an outward absolute loss
+  bound. Do not require the matrix's normal-coefficient rule at every query.
+- Treat invalid models, mechanisms, range limitations and failed verification
+  as distinct causes; preserve valid project data.
+
+This range restriction permits reuse of the relative matrix-error contract
+without adding general uncertain-zero matrix entries. It may reject a stable
+model with physically representable outputs. Stage 2 tests must establish
+useful successful cases (verification section C), not just rejection. A wider
+range or an alternative scaling strategy requires a separately reviewed
+numerical contract, not relaxed tolerances.
+
+## 7. Reduced system and verified solution
+
+Right-sided states are the unknowns at each mechanical station. As in the
+scalar system, impose fictitious exterior m=v=0 at the ends for equilibrium
+only, never as physical field values. Eliminate the four right exterior
+force/moment columns at the last station. At a rigid displacement remove
+that w column and its corresponding shear jump row; at a rigid slope remove
+that psi column and the corresponding moment jump row. For a release
+eliminate the right My column and omit psiZ continuity; retain the My jump
+to enforce left My=0. Elastic restraints keep the unknown and enter the
+appropriate jump equation. Keep all other continuity and jump equations.
+
+For N mechanical stations, r rigid transverse kinematic components and h
+releases, n = 8N - 4 - r - h. Independently count the rows:
+4(N-1)-h continuity rows + 4N-r equilibrium rows. Assert exact row/column
+count and a bijective reduced/full map. Coefficient writes must be unique
+or explicitly accumulated with an appropriate error bound. No accidental
+overwriting. Stable continuum energy implies nonsingularity of the exact
+equivalent reduced system; a numerical zero pivot is not a mechanism.
+
+Reuse Ruiz exponent equilibration, GEPP LU, primary and adjoint refinement,
+directed residuals, and contraction proof. EquilibratedSystem currently
+constructs Rows/Columns from stored nonzero entries and derives matrix
+data errors from relative rounding counts. This is safe only when a stored
+zero is exact and all necessary nonzero entries stay normal through scaling.
+Section 6 enforces that condition. Do not attach a positive error to a zero
+entry and then omit it from the proof. If future support for uncertain zeros
+is needed, update all residual, adjoint, scaling and contraction sparsity
+paths and prove their enclosure first.
+
+For exact equilibrated A*, b* and stored A,b require |A*-A|<=DeltaA and
+|b*-b|<=Deltab componentwise. Enclose
+
+    d >= |b-A xhat| + DeltaA |xhat| + Deltab + delta_round
+      >= |b* - A* xhat|.
+
+Adjoints supply R with |I-R A*| <= M. Prove M v <= mu v with finite
+positive v >= RawBound >= |R|d and mu < 1. The existing directed formula
+RawBound + Mv/(1-mu) bounds the candidate error componentwise. Include
+back-scaling loss. All eight components are covered; prescribed zeros are
+exact. The candidate generation can use ordinary arithmetic under the
+current solver contract; the proof cannot skip range or rounding checks.
+Use positive weight heuristics derived from the two-direction state scales
+and smallest normalized principal stiffness; these affect certifiability,
+not the acceptance tolerance. No unverified success path. Keep the existing
+exception mappings.
+
+## 8. Fields, reactions and continuous output gate
+
+Direct evaluation from the interval origin uses the analytic formulas
+in section 4. For point queries use bounded transfer coefficients computed
+from exact local distances, including absolute loss when a nonzero
+coefficient rounds to zero or is subnormal. A conservative local bound
+can use the exact rational rounding discrepancy or the directed normal
+rounding bound plus lambda for underflow/DAZ. Do not treat rounded zeros
+as Bounded exact zeros unless the exact expression is zero. Include
+state error, coefficient error, clipped-load data/evaluation error, sums
+and SI conversion. Products such as H_yy Mz + H_yz My can cancel, so
+propagate absolute, not solely relative, errors.
+
+At a mechanical station share the verified continuous kinematic values
+bitwise; psiZ at a release has distinct one-sided limits. For a propagated
+left My at a release, check the enclosure contains exact zero before
+reporting zero. Keep distinct M,V limits. At x=0 and L both public
+evaluation sides return the physical inward limit. Use exact stored
+coordinate comparisons and validate side and position.
+
+For each restrained component, reaction force = V+ - V- - P and reaction
+moment = M- - M+ - C. Use the existing adjoint functional proof or an
+equivalent verified bound; include all coefficient, constant, evaluation
+and scaling errors. For elastic z directions compare independently
+enclosed jump and spring-law reactions. Their difference must fit the
+sum of the bounds; select the smaller bound, jump on tie. Absence of a
+restraint is not a zero reaction. No partial result on failure.
+
+### 8.1 Exact reference scale
+
+For j in {y,z}, let A_M,j, A_psi,j, A_w,j be exact maximum absolute
+values over all physical event sides. Let Kmax and Kmin be exact largest
+and smallest principal stiffness across all sections. Define:
+
+    S_M,j   = max(A_M,j, F_exc L)
+    S_V,j   = max(S_M,j / L, F_exc)
+    S_psi,j = max(A_psi,j, S_M,j L / Kmax)
+    S_w,j   = max(A_w,j, S_M,j L^2 / Kmax, S_psi,j L)
+
+A directed lower enclosure is used for acceptance. Use outward station
+value+error bounds, upper excitation and lower Kmin in the analogous
+upper reference for range checks. Keep directions separate; an enormous
+z displacement must not directly loosen the y displacement error budget.
+These are mechanical scale-relative bounds, not pointwise relative error
+claims. For moment, shear and their reactions retain the existing optional
+local magnitude improvement only with a proved lower bound throughout
+the evaluated domain. A simpler conservative implementation may omit
+that improvement in the new path, but must demonstrate useful acceptance;
+do not change the legacy gate.
+
+Keep tau = exact 1/100000000. For each delivered component and reaction
+require |fhat-f_exact| <= B_f <= tau S_f. Use outward upper B_f,
+directed lower reference D and ThresholdDown(D), not a diagnostic ratio.
+Keep the existing SI reference limits [2^-969,2^1000], magnitude majorant
+limit 2^1000, and budget for normalized flush and SI underflow. Unloaded
+exact zero and structurally zero lateral fields of the proven fast path
+need no invented nonzero error or reference-scale test of their own.
+
+### 8.2 Continuous enclosure: obligation, not an endpoint assumption
+
+For each open event piece certify all positions, not a grid. The following
+construction is the recommended starting point for the detailed proof:
+
+- Fix its active point-event inclusion and clipped line-load pieces; use
+  maximum distances from the mechanical origin and from each contributing
+  load on the closure, including the correct inner endpoint sides.
+- Bound absolute values of exact transfer coefficients (constant H and
+  nonnegative distance powers), their rounded magnitudes and their
+  rounding/loss errors uniformly. Carry explicit zero-exactness.
+- For each load-integral formula, bound the magnitude and all Bounded
+  input and arithmetic errors with positive majorants. Include clipped
+  intensity/rise errors, interpolation and positive divisor lower bounds.
+  Sum absolute contributions before bounding signed sums; never infer a
+  uniform error bound from cancellation of endpoint values.
+- Propagate coefficient and state error through the same product/sum
+  expressions as actual field evaluation. Bound every intermediate
+  magnitude and denominator needed by Bounded arithmetic, including
+  conversion and outward arithmetic, so a valid subsequent query cannot
+  discover a new range error. Exact rational coefficient evaluation uses
+  finite integer operations; any resulting nonfinite rounded coefficient
+  must already be excluded by this piece proof.
+- For each component a physical magnitude bound follows from
+  |v_j'| <= qbar_j, |m_j'| <= vbar_j, and
+  |psi_j'| <= sum_k |H_jk| mbar_k, then |w_j'| <= psibar_j.
+  Here qbar_y=0; use the sum of absolute clipped z-load intensities
+  including data errors for qbar_z. Use directed arithmetic throughout.
+- Include the actual query's normalization/back-conversion loss in the
+  continuous bound. Check each event side separately and the uniform
+  bound for every open piece against the lower scale.
+  Taking the maximum of endpoint error estimates is permitted only with
+  a proof that these enclose all intermediate errors, not by analogy
+  with the scalar code.
+
+The implementation plan must supply explicit majorant recurrences and
+range/divisor conditions for the chosen evaluation order before claiming
+the continuous gate. The present design has not executed a coupled
+Binary64 proof path; this is a remaining proof obligation.
+
+### 8.3 Extrema and analytic result data
+
+Supply immutable local fields and event-side data usable by Stage 4.
+Component extrema can use the existing degree <= 4 root machinery:
+wy' = psiY and wz' = psiZ (degree <=4 for linear q), Mz'=Vy and My'=Vz,
+Vy'=0 on open pieces, Vz'=qz. Use physical inner endpoint limits and
+separate component roots; segment boundaries use their own inner side.
+Retain deterministic ordering/ties and reproducibility via EvaluateAt.
+A verified field at a returned root is not a proof of root completeness
+or exact location. Use independent root/candidate checks; no new claim of
+exact extrema beyond the existing contract. Combined resultant extrema
+and contour stress belong to Stage 4. Keep analytic access to the
+authoritative tensor and both moments; later stress evaluation must use
+the actual installed section geometry, not replace its orientation with
+the canonicalized stiffness direction.
+
+## 9. Public integration and failure semantics
+
+EulerBernoulliBeamSolver.Solve is the solver entry for both modes after
+Stage 2. Preserve all scalar API meanings for PlanarAxis. For Installed
+provide explicit directional fields and reactions with mode/presence
+information. The old TransverseDisplacement, RotationRadians, ShearForce,
+BendingMoment refer to wz, psiZ, Vz, My. Historical ReactionY means the
+vertical reaction: do not repurpose it as physical global y. Use explicit
+new reaction names and retain the historical vertical alias. A planar
+unmodeled lateral component is not a zero installed field. A released
+left slope is available only in the released direction. Keep original
+BeamModel identity and one component-extrema set per segment where
+exposed. Decide precise public types in the implementation plan.
+
+BeamAnalysis.Analyze presently calls BeamEngineeringAnalysis immediately
+after Solve; the latter reads BendingAxisProperties, invalid for Installed.
+Do not merely remove the solver guard. Move the unsupported-installed
+application gate to BeamAnalysis (after Core validation), preserving a
+typed expected failure until Stage 4; explicitly reject direct installed
+engineering assessment rather than throwing from scalar properties or
+producing scalar M/W. Preserve existing error codes and consumers where
+possible. Do not activate desktop/reporting. Tests must cover solver
+success with application refusal, unchanged planar analysis and preserved
+validation precedence. Do not alter V6 or historical project meanings.
+
+| Cause | Public failure |
+| --- | --- |
+| Core/kernel model invalidity | InvalidModel |
+| Axial/lateral/vertical mechanism | UnstableModel |
+| Stable model, zero pivot, no contraction or failed output gate | IllConditionedSystem |
+| Range, nonfinite value, internal bound/consistency failure | NumericalFailure |
+
+Order: validation -> exact stability -> numerical setup -> proof -> output
+gate. An unloaded fast path is after setup, not before stability. No
+unverified, approximate-planar or partial solution. Numerical failures are
+analysis failures, not project read failures.
+
+## 10. Implementation boundaries and review
+
+Use the six ordered blocks and acceptance matrix in the companion document.
+The intended change is a coupled solver path with small shared infrastructure
+extensions and an application gate. No V6 format change, unrelated worktree
+change, arbitrary new numerical tolerance, or acceptance baseline re-pin.
+The existing branch-specific solver source-hash exception remains until the
+independent Stage 3 gate. Existing planar acceptance must pass freshly.
+
+Dense matrices imply approximately 4x storage and 8x cubic work for twice
+the unknown count, not measured latency. Measure dimensions, preparation,
+factorization, adjoints, field evaluation and memory on representative
+models. Do not introduce sparse LU or further abstraction without evidence.
+Exact rational setup and query costs are also to be measured.
+
+Independent concept evidence confirms the exact transfer mechanics, rank
+criterion, point-event convolution and compliance formula for the tested
+cases. It does not establish a C# implementation, its rounding bounds,
+managed DAZ behavior, global proof success rate or continuous output gate.
+The independent reviewer must challenge these assumptions, find
+counterexamples, and report any required changes before the file-level
+implementation plan is approved. No product implementation is authorized
+by publication of this design alone.

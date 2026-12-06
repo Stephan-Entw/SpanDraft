@@ -65,6 +65,7 @@ On macOS agent environments, follow [AGENTS.md](AGENTS.md). See
 | --- | --- |
 | [Domain](docs/DOMAIN.md) | Mechanical model and conventions |
 | [Solver](docs/SOLVER.md) | Formulation, numerical guarantees and result fields |
+| [Coupled bending](docs/COUPLED_BENDING.md) | DEV-96 frozen development contract, Stage 2 [design](docs/COUPLED_SOLVER_DESIGN.md) and [verification](docs/COUPLED_SOLVER_VERIFICATION.md) |
 | [Engineering](docs/ENGINEERING.md) | Assessment and number presentation |
 | [Analysis](docs/ANALYSIS.md) | Application-facing analysis API |
 | [Desktop](docs/DESKTOP.md) | Workspace ownership, activation and interaction |

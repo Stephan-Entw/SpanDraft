@@ -7,6 +7,10 @@
 > exists. A change to a frozen equation, sign or fixture value is a contract
 > change and needs explicit approval.
 
+The proposed Stage 2 [solver design](COUPLED_SOLVER_DESIGN.md) and
+[verification specification](COUPLED_SOLVER_VERIFICATION.md) build on this
+frozen contract. They are subject to independent review before implementation.
+
 ## Scope
 
 The model is linear-elastic Euler–Bernoulli bending of a straight beam in
