@@ -201,6 +201,12 @@ public sealed class SolverCoupledFloatingPointModeTests
     private static readonly MechanicalInput PlanarWidthWitness = new(WidthLength, 1,
         [new(0, RestrainedDirections.U | RestrainedDirections.W | RestrainedDirections.Theta)], [], [], [new(Lambda, WidthEnd, -1)]);
     private static readonly double DistanceX = Math.BitIncrement(Math.BitIncrement(Lambda));
+    // Normal stations lambda and its successor: their difference Epsilon is subnormal, so FTZ flushes the native one.
+    private static readonly MechanicalInput PlanarStationWitness = new(1, 1, [new(0, RestrainedDirections.U |
+        RestrainedDirections.W), new(Lambda, RestrainedDirections.W), new(WidthEnd, RestrainedDirections.W),
+        new(1, RestrainedDirections.W)], [new(0.5, -1)], [], []);
+    private static readonly InstalledTestCase StationWitness = InstalledTestCase.Uniform(1, 1, 100, 1, 0.6, 0.8).Pinned(0)
+        .Roller(Lambda).Roller(WidthEnd).Roller(1).Force(0.5, -1);
 
     [Theory]
     [MemberData(nameof(Modes))]
@@ -248,12 +254,15 @@ public sealed class SolverCoupledFloatingPointModeTests
     [MemberData(nameof(Modes))]
     public void ProtectedDistancesAreTheGradualOnesInEveryMode(FloatingPointMode mode)
     {
-        // E8b, R3 and M30a/b: the subnormal load width normalizes to 2^-106 and passes in both paths; the distance from a
-        // subnormal origin is the gradual difference. A native width flushes to zero where the mode flushes results.
+        // E8b, R3 and M30a/b/c: the subnormal load width normalizes to 2^-106 and passes in both paths; the distance from a
+        // subnormal origin is the gradual difference. A native width flushes to zero where the mode flushes results. The
+        // station distance rule rejects normal stations lambda and nextUp(lambda) in every mode: their native difference
+        // flushes to zero under FTZ, but 0 and Epsilon lie on the same side of the threshold lambda (design 11.5).
         RequireHelper();
         string expected = DistanceOutcomes();
+        const string stationRejection = "The mechanical station distance is outside its range.";
         Assert.Equal($"{DoubleToUInt64Bits(Epsilon)}|planar -968|installed -968|" +
-            $"{DoubleToUInt64Bits(Math.BitIncrement(Lambda))},1,False", expected);
+            $"{DoubleToUInt64Bits(Math.BitIncrement(Lambda))},1,False|{stationRejection}|{stationRejection}", expected);
         string actual;
         ulong nativeWidth;
         using (var scope = new FloatingPointModeScope(mode))
@@ -305,7 +314,25 @@ public sealed class SolverCoupledFloatingPointModeTests
         InstalledMechanicalInput snapshot = WidthWitness.Snapshot();
         string installed = Outcome(() => $"installed {InstalledRange.Check(snapshot, snapshot.Stations()).EL}");
         RoundCounted distance = RoundCounted.Distance(DistanceX, Epsilon, 0);
-        return $"{width}|{planar}|{installed}|{DoubleToUInt64Bits(distance.Value)},{distance.Count},{distance.Underflow}";
+        InstalledMechanicalInput stations = StationWitness.Snapshot();
+        string planarStations = RangeMessage(() =>
+            BendingPreparation.Create(PlanarStationWitness, StationModel.Create(PlanarStationWitness)));
+        string installedStations = RangeMessage(() => InstalledRange.Check(stations, stations.Stations()));
+        return $"{width}|{planar}|{installed}|{DoubleToUInt64Bits(distance.Value)},{distance.Count},{distance.Underflow}|" +
+            $"{planarStations}|{installedStations}";
+    }
+
+    private static string RangeMessage(Func<object> action)
+    {
+        try
+        {
+            action();
+            return "accepted";
+        }
+        catch (NumericalRangeException exception)
+        {
+            return exception.Message;
+        }
     }
 
     private static string Outcome(Func<object> action)

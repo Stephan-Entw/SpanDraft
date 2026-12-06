@@ -840,12 +840,30 @@ the shared kernel and the coupled setup; class (iv) is empty.
 
 A call of `GradualArithmetic` counts as class (i) only where its operands
 are provably finite: every call site above passes validated finite
-coordinates. Every station position has passed the zero-or-normal input
-rule before the station distance and `RoundCounted.Distance` are formed,
-so a subnormal station never reaches them. Their native forms were
-therefore already mode-independent on solver inputs; the replacement keeps
-one rule for every coordinate difference, and the unit witnesses pin the
-gradual results.
+coordinates.
+
+Mode independence of the station differences, stated per mode and per
+use. Every station position has passed the zero-or-normal input rule
+before a station difference is formed, so DAZ never changes an operand.
+FTZ can still change the native result: two normal stations closer than
+lambda (lambda and nextUp(lambda)) have a subnormal difference, which FTZ
+flushes to zero. For the station distance rule this changes the value, not
+the decision: 0 and the subnormal difference both lie at or below the
+normal threshold lambda, so the native rule rejected in every mode as well
+(threshold-safe). `RoundCounted.Distance` forms only differences of
+consecutive stations (transfer coefficients, reaction jumps) and runs after
+the station distance rule has accepted each of them as greater than
+lambda; such a difference is normal, so its native result is the gradual
+one in every mode. The native forms were therefore already
+mode-independent in their decisions and data on solver inputs, although
+the native station difference itself was not. The gradual replacement makes
+that value mode-independent and keeps one rule for every coordinate
+difference. Consequently the negative controls M30b (native `Distance`)
+and M30c (native station distance) cannot be killed through a solver
+input; they are killed only at unit level, by the gradual witnesses of
+`SolverInstalledStationModelTests`. The managed-mode test
+`ProtectedDistancesAreTheGradualOnesInEveryMode` pins the station distance
+rejection of lambda and nextUp(lambda) in every mode.
 
 ### 11.6 Exact comparison audit
 
@@ -905,3 +923,50 @@ comparison is the native one, NaN included (`SolverExactOrderTests`).
   eight station components for every block 2 fixture, and every production
   entry and RHS encloses its normalized exact value before and after
   equilibration (C7).
+
+### 11.8 Verified state (block 3)
+
+- `CoupledStateSolver` reuses the scalar proof without change: Ruiz
+  equilibration, GEPP, primary refinement, the certified residual with the
+  data terms Delta A |y| and Delta b, adjoint refinement and the directed
+  contraction. The audit of `DenseLu`, `EquilibratedSystem`,
+  `CertifiedResidual`, `BendingStateSolver.Primary`, `ResidualAndD`,
+  `FlushStored` and `BendingVerification` finds no dependence on the scalar
+  state layout: their only constants are iteration limits (5 refinement
+  steps, 4 weight candidates, 8 Ruiz passes). The layout-dependent scalar
+  parts, `UnscaleState`, `UnscaleBounds` and the weights, take the full
+  index of every reduced component (4 i + q scalar, 8 i + c coupled); the
+  scalar overloads delegate with their former order of operations, so the
+  scalar results are bit-identical (legacy suites).
+- Weights (decision D8): the scalar quantity scales per direction from the
+  largest stored right-side magnitudes of that direction, the lower
+  excitation bound and the least normalized principal stiffness
+  min_i min(K1_i, K2_i) / K* in place of the least EI. They are candidate
+  data only. `VerifyContraction` uses them as the positive floor
+  2^-200 w of its candidates and accepts a candidate only when v is
+  positive and normal, M v is finite and mu < 1; any weight, also zero or
+  infinite, can therefore cost acceptance but never soundness. On all
+  block 3 fixtures every weight is positive and normal.
+- An unloaded beam (all load primitives exact zeros) returns the exact zero
+  state after the complete setup; a failure keeps its cause: zero pivot and
+  missing contraction (`KernelFailureCause.ZeroPivot`, `NotVerified`) and
+  range (`NumericalRangeException`) end without a result and without a
+  scalar fallback.
+- `SolverCoupledStateProofTests` checks every stated inequality against the
+  exact equilibrated system of R2: d >= |b* - A* y| (C8); raw_i >=
+  sum_k |z_ik| d_k, |I - R A*| v <= M v <= mu v with v positive normal,
+  mu < 1 and the bound >= raw + M v / (1 - mu) (C9); the exact reduced and
+  full solution inside the reported bounds, prescribed components exact
+  zeros (C10). All block 2 fixtures, C13a/b and the oblique cantilevers
+  K4/K8 are proved (mu <= 7.4e-14; largest relative state bound 1.9e-9, for
+  C13b).
+- C14 proves the contraction (mu = 3.0e-7) and encloses the exact state;
+  its contractual IllConditionedSystem must therefore come from the output
+  gate (block 4).
+- M14c: on the oblique fixed-fixed beam with rho = 10^6 the per-product
+  rounding bound of the certified residual already covers the count-1 data
+  errors, so omitting Delta A |y| misses no exact residual there. A
+  synthetic 2 x 2 witness (2^20 roundings on one entry) pins the decision:
+  without the data term d misses the exact residual 2^-34. M15: a forced
+  R = 0 fails the contraction (NotVerified), while its zero raw bound would
+  miss the exact error.
