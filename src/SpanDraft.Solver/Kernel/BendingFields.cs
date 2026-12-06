@@ -23,7 +23,7 @@ internal sealed record BendingFields(ImmutableArray<MechanicalStation> Stations,
         state.System.Loads, state.FullState, state.FullStateBound, state.System.EL,
         state.System.StateExponents, state.System.IntervalEI, state.IsUnloaded);
 
-    internal bool IsEventPosition(double x) => EventPositions.BinarySearch(x) >= 0;
+    internal bool IsEventPosition(double x) => EventPositions.BinarySearch(x, ExactPositionComparer.Instance) >= 0;
 
     internal int SegmentOf(double x)
     {
@@ -31,7 +31,7 @@ internal sealed record BendingFields(ImmutableArray<MechanicalStation> Stations,
         while (high - low > 1)
         {
             int middle = low + (high - low) / 2;
-            if (Stations[middle].Position <= x) low = middle;
+            if (ExactOrder.LessOrEqual(Stations[middle].Position, x)) low = middle;
             else high = middle;
         }
         return low;
@@ -42,13 +42,14 @@ internal sealed record BendingFields(ImmutableArray<MechanicalStation> Stations,
         Validate(x, side);
         if (IsUnloaded)
             return new([0, 0, 0, 0], [0, 0, 0, 0]);
-        if (x == 0) side = FieldSide.Right;
-        if (x == Stations[^1].Position) side = FieldSide.Left;
+        if (ExactOrder.Equal(x, 0)) side = FieldSide.Right;
+        if (ExactOrder.Equal(x, Stations[^1].Position)) side = FieldSide.Left;
         int j = SegmentOf(x);
-        int station = x == Stations[^1].Position ? Stations.Length - 1 : x == Stations[j].Position ? j : -1;
+        int station = ExactOrder.Equal(x, Stations[^1].Position) ? Stations.Length - 1 :
+            ExactOrder.Equal(x, Stations[j].Position) ? j : -1;
         // The left side of a release: w is shared, the rotation is the one of the left piece and M is exactly zero.
         bool release = station >= 0 && Stations[station].Release;
-        if (x == Stations[j].Position)
+        if (ExactOrder.Equal(x, Stations[j].Position))
         {
             if (side == FieldSide.Right)
                 return new(State.Slice(4 * j, 4), StateBound.Slice(4 * j, 4));
@@ -95,7 +96,8 @@ internal sealed record BendingFields(ImmutableArray<MechanicalStation> Stations,
     internal BendingField EvaluateAt(double x, FieldSide side)
     {
         NormalizedBendingField field = EvaluateNormalized(x, side);
-        FieldSide physical = x == 0 ? FieldSide.Right : x == Stations[^1].Position ? FieldSide.Left : side;
+        FieldSide physical = ExactOrder.Equal(x, 0) ? FieldSide.Right :
+            ExactOrder.Equal(x, Stations[^1].Position) ? FieldSide.Left : side;
         return new(x, physical, Enumerable.Range(0, 4).Select(q =>
             ToSi(field.Values[q], field.Bounds[q], Exponents[q], IsUnloaded)).ToImmutableArray());
     }
@@ -122,7 +124,7 @@ internal sealed record BendingFields(ImmutableArray<MechanicalStation> Stations,
 
     private void Validate(double x, FieldSide side)
     {
-        if (!IsFinite(x) || x < 0 || x > Stations[^1].Position)
+        if (!IsFinite(x) || ExactOrder.Less(x, 0) || ExactOrder.Greater(x, Stations[^1].Position))
             throw new ArgumentOutOfRangeException(nameof(x));
         if (!Enum.IsDefined(side))
             throw new ArgumentOutOfRangeException(nameof(side));

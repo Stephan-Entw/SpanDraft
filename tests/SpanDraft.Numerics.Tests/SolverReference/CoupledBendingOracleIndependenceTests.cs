@@ -17,7 +17,9 @@ public sealed class CoupledBendingOracleIndependenceTests
         typeof(ExactRational), typeof(CoupledVector), typeof(Symmetric2), typeof(InstallationRotation),
         typeof(LegacyAxis), typeof(CoupledBendingContract), typeof(CantileverSegment),
         typeof(CoupledCantileverClosedForm), typeof(CoupledDof), typeof(CoupledSupport), typeof(CoupledElement),
-        typeof(CoupledBendingReferenceOracle), typeof(CoupledOracleSolution)
+        typeof(CoupledBendingReferenceOracle), typeof(CoupledOracleSolution), typeof(ReferenceSection),
+        typeof(ReferenceSpring), typeof(ReferenceLineLoad), typeof(CoupledReferenceModel),
+        typeof(CoupledReducedTransferReference)
     ];
 
     [Fact]

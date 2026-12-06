@@ -104,6 +104,10 @@ internal static class FloatingPointProbe
     /// <summary>A native floating comparison of a stored value with zero, as a float-equality mutant would make it.</summary>
     [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
     internal static bool NativeEqualsZero(double value) => value == 0.0;
+
+    /// <summary>A native subtraction, as a mutant without gradual arithmetic would compute it.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+    internal static ulong NativeDifference(double left, double right) => DoubleToUInt64Bits(left - right);
 }
 
 /// <summary>

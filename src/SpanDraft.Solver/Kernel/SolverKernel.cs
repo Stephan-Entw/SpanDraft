@@ -18,7 +18,8 @@ internal static class SolverKernel
         BendingExtrema extrema = BendingExtrema.Find(candidates);
         // Boundaries are event stations, so every piece lies inside exactly one section; the comparison is exact.
         ImmutableArray<BendingExtrema> sectionExtrema = input.Sections.Select(section => BendingExtrema.Find(
-            candidates.Where(c => c.Piece.Start >= section.Start && c.Piece.End <= section.End))).ToImmutableArray();
+            candidates.Where(c => ExactOrder.GreaterOrEqual(c.Piece.Start, section.Start) &&
+                ExactOrder.LessOrEqual(c.Piece.End, section.End)))).ToImmutableArray();
         ImmutableArray<BendingStation> stations = system.EventStations.Select(e =>
         {
             BendingJump jumps = BendingJump.None;
@@ -27,8 +28,9 @@ internal static class SolverKernel
             if (e.MechanicalStation?.ConstrainsW == true) jumps |= BendingJump.ReactionY;
             if (e.MechanicalStation?.ConstrainsTheta == true) jumps |= BendingJump.ReactionMoment;
             if (e.MechanicalStation?.Release == true) jumps |= BendingJump.Release;
-            return new BendingStation(e.Position, e.Position == 0 ? null : fields.EvaluateAt(e.Position, FieldSide.Left),
-                e.Position == input.Length ? null : fields.EvaluateAt(e.Position, FieldSide.Right), jumps);
+            return new BendingStation(e.Position,
+                ExactOrder.Equal(e.Position, 0) ? null : fields.EvaluateAt(e.Position, FieldSide.Left),
+                ExactOrder.Equal(e.Position, input.Length) ? null : fields.EvaluateAt(e.Position, FieldSide.Right), jumps);
         }).ToImmutableArray();
         ImmutableArray<BendingReaction> reactions = normalized.Select(r => new BendingReaction(r.Position, r.Direction,
             r.Direction == RestrainedDirections.U ? default : BendingFields.ToSi(r.Value, r.Bound,

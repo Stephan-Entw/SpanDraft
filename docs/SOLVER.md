@@ -29,7 +29,11 @@ endpoints add event stations for output, even for zero loads. They add no
 unknowns and do not change the mechanical matrix. Equal stored global
 coordinates share a station, including signed zeros. Distinct coordinates
 remain distinct. Each interval belongs to the segment at its left endpoint,
-using exact boundary comparisons.
+using exact boundary comparisons. Identity, order and presence decisions on
+coordinates and spring stiffnesses read the stored bits, and coordinate
+differences that decide a range rule or form a coefficient round with
+gradual underflow. They agree with the native operations in gradual mode and
+do not depend on the DAZ/FTZ state of the calling thread.
 
 For distance s from the beginning of a mechanical interval, with right-sided
 initial state (w₀, θ₀, M₀, V₀), transfer has the form:

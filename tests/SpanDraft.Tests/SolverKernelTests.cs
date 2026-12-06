@@ -44,8 +44,12 @@ public sealed class SolverKernelTests
         Assert.True(typeof(BeamModelAdapter).IsNotPublic);
         Assert.All(typeof(BeamModelAdapter).GetMethods(Declared).Where(m => !m.IsPrivate), entry =>
             Assert.Equal(typeof(BeamModel), Assert.Single(entry.GetParameters()).ParameterType));
-        Assert.Equal(new[] { "EI", "ElasticRestraints", "Length", "LineLoads", "MomentReleases", "PointForces", "PointMoments", "Restraints", "Sections" },
+        Assert.Equal(new[] { "EI", "ElasticRestraints", "Length", "LineLoads", "MomentReleases", "PointForces", "PointMoments", "Primitives", "Restraints", "Sections" },
             typeof(MechanicalInput).GetProperties(BindingFlags.Instance | BindingFlags.NonPublic)
+                .Select(p => p.Name).Order(StringComparer.Ordinal));
+        // The primitives shared with the installed solver (DEV-96) are the same closed set of supports, releases and loads.
+        Assert.Equal(new[] { "ElasticRestraints", "IsUnloaded", "LineLoads", "MomentReleases", "PointForces", "PointMoments", "Restraints" },
+            typeof(MechanicalPrimitives).GetProperties(BindingFlags.Instance | BindingFlags.NonPublic)
                 .Select(p => p.Name).Order(StringComparer.Ordinal));
     }
 
