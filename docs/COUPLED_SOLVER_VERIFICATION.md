@@ -1,7 +1,8 @@
 # Coupled bending solver — Stage 2 verification specification (DEV-96)
 
-Status: revised proposed Stage 2 acceptance contract after independent
-review (F1–F8, 2026-12-06); focused follow-up review required.
+Status: acceptance specification after independent concept and follow-up
+reviews (F1–F8, N1–N3, 2026-12-06); ready for implementation planning.
+The implementation plan and its approval remain required.
 Read [the technical design](COUPLED_SOLVER_DESIGN.md) and the frozen
 [mechanics](COUPLED_BENDING.md) first. Baseline: commit
 [813495f](https://github.com/Stephan-Entw/SpanDraft/commit/813495f3f12bfff687531d067abc5394b33994a7).
@@ -160,7 +161,7 @@ coupling and nonzero coupling with a rounded-zero projection. Include
 the deterministic indefinite-projection fixture of Stage 1 and
 I1=MaxDouble, I2=Epsilon, d=(1,Epsilon) at the stored-bit boundary.
 Separate tests of local algebra/dispatch from the full model. C5 has
-three distinct fixtures (see design section 3.1):
+four distinct fixtures (see design section 3.1):
 
 - Both signed zeros and exact cardinal directions: mechanically decoupled.
 - I1=MaxDouble, I2=Epsilon, d=(1,Epsilon), E=L=1, fixed at 0, nonzero
@@ -169,6 +170,13 @@ three distinct fixtures (see design section 3.1):
   Test classification separately: the full model could reject before the
   wrong branch is observable. This cannot be a test of upstream geometry
   construction in altered modes.
+- I1=2^1023, I2=2^-1000, d=(1,2^-1023), E=L=1, fixed at 0,
+  Pz=-2^100 at L: both SI principal stiffnesses normal, mechanically
+  coupled, but exact normalized K2/K*=2^-2023 rounds to zero. Require
+  NumericalFailure before either installed solve path and assert the
+  scalar fast path was not entered. Check bit classification independently
+  in each managed mode. A floating-comparison mutant can also fail the
+  mandatory shared range check, so a failed solve alone cannot kill M18.
 - I1=2*Epsilon, I2=Epsilon, beta=0.3, E=2^1000, L=1, fixed at 0,
   Pz=-1 at L: normal direction components, mechanically coupled despite
   projected Iyz=0. Both exact principal products are normal and normalized
@@ -249,6 +257,12 @@ Binary64 point t=BitDecrement(1) the error is 2^-108. A maximum of actual
 endpoint rounding discrepancies cannot be the uniform coefficient bound.
 Test the uniform Bounded recurrence for addition, multiplication, division,
 exact-zero shortcut and underflow loss against exact independent inputs;
+include cancellation where stored Magnitude exceeds |Value| (e.g. Value=0,
+Magnitude=2 multiplied by a nonzero operand with Magnitude=3). Require
+uniform bounds to enclose the actual pointwise Bounded Magnitude and
+Error, not only the mathematical exact field error. In particular test
+that cancellation does not trigger an exact-zero shortcut and that
+using only |Value| in the recurrence fails this focused check;
 instantiate all divisor and range requirements. Verify that upper physical
 field bounds include the other moment direction even when qy=0.
 Independent rational checks at interior points are additional evidence,
@@ -290,7 +304,8 @@ For E8 test managed-code dispatch and representative coefficient/range,
 state proof and field evaluation cases using mechanical snapshots created
 before altering the floating-point environment. Record architecture, OS,
 runtime, actual control register values and effective mode. A minimal native
-helper may set/read/restore MXCSR or FPCR on the calling thread; isolate
+helper may set/read/restore MXCSR or FPCR on the calling thread; report
+this new shared test infrastructure explicitly as required by AGENTS.md; isolate
 the test from other suites, do not cross async/thread boundaries, restore
 original bits in finally/cleanup, and independently verify the mode is
 active during the relevant managed operations. Catch the floating-compare
@@ -376,11 +391,21 @@ M21 use L=F_exc=S_M=1, Kmax=100, Kmin=1, A_psi=0 and error 5e-9:
 correct S_psi=0.01 rejects, incorrect Kmin scale accepts. For M22 use
 S_y=1, S_z=100 and B_y=5e-8: correct y gate rejects, shared max accepts.
 These are isolated gate-input fixtures, not claimed beam solutions.
-For M23 use D=1: the nearest Binary64 value of 1/100000000 rounds
-upward, as proved by the review script. Use that rounded value as the
-bound and assert ThresholdDown rejects it. Check the immediately lower
-representable bound is accepted. For
-M24 test the uniform coefficient bound itself with the exact interior
+For M23 require both layers, with D=1 and r=RN(1/100000000):
+
+- Isolated threshold comparison: b=r must reject and b=BitDecrement(r)
+  must accept under b<=ThresholdDown(D). The nearest-division mutant
+  accepts b=r. These b values are the already inflated SI bounds.
+- Actual output gate: use denominator=1 and exponent=0. With the existing
+  two outward additions of lambda, input bound=BitDecrement(BitDecrement(r))
+  produces BoundSI=r, which must reject but is accepted by the nearest-
+  division mutant. The input three decrements below r produces BoundSI
+  one decrement below r and must accept. Assert the actual BoundSI,
+  DenominatorSI and decision; if a separately proved gate changes the
+  inflation sequence, derive a new end-to-end witness for that sequence.
+  The review script emulates these operations but does not execute C#.
+
+For M24 test the uniform coefficient bound itself with the exact interior
 rounding discrepancy; an unrelated rejection is not detection. For M25
 choose m_j=0, m_other nonzero, H_j,other nonzero, zero q_j; the required
 upper curvature bound is nonzero. Add actual model fixtures that exercise
@@ -516,8 +541,20 @@ separate subnormal direction/moment cases and corrected false implication
 8.1), F7 focused gate mutations (M21-M26), F8 three-way fast-path checks
 and bounded optimization/weight policy (design 7,10, E2). The mechanics
 and frozen reference values remain unchanged. No general anisotropy limit
-or new precision algorithm is introduced. Focused independent review of
-these changes remains required before plan approval.
+or new precision algorithm is introduced.
+
+The focused follow-up review of 89c8018 gave Go for implementation planning,
+with small findings N1–N3. It reproduced the review script, confirmed the
+coefficient-box argument, and reported first-order station proof estimates
+of 6.4e-5 and 6.4e-4 of tau*S for C13a/b. These are reviewer estimates, not
+actual proof runs or evidence of the continuous gate. N1 is addressed by
+separate threshold and full-gate witnesses; N2 by the extra normal-SI-
+stiffness fixture, mandatory common range check and direct classification
+assertion; N3 by bounding stored Magnitude instead of just |Value|. The
+reviewer's scratchpad scripts were not inspected here. A native test
+helper must be reported under repository instructions. No further full
+concept review is required; the concrete implementation plan must still
+be reviewed, including instantiated continuous majorants and all gates.
 
 ## 7. Independent review before implementation
 
@@ -537,6 +574,6 @@ previous investigation as proof of all requirements. In particular:
 - Distinguish demonstrated errors, evidence-backed risks and unproven
   hypotheses. Report reproducible examples and residual uncertainties.
 
-Review findings are resolved or explicitly accepted before a file-level
-implementation plan is approved. Publication of this document is not a
+Concept review findings F1–F8 and N1–N3 are addressed in this revision.
+Review the concrete file-level implementation plan before approval. Publication of this document is not a
 Stage 2 implementation request or an implementation acceptance.
