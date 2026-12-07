@@ -1043,9 +1043,9 @@ comparison is the native one, NaN included (`SolverExactOrderTests`).
   ElasticWz, MomentZ (psiY) if RigidPsiY, MomentY (psiZ) if RigidPsiZ or
   ElasticPsiZ, axial exact +0 where U is bound (spring supports included).
 - Extrema (`CoupledPiece`, `CoupledExtrema`): the candidate polynomials of
-  plan section 5.13 with q0 and dq formed as in the scalar
-  `BendingPiece.Create`; the scalar root machinery, candidate position and
-  tie rule are shared.
+  plan section 5.13 with exact candidate data (section 11.10, correcting the
+  original formation of q0 and dq as in the scalar `BendingPiece.Create`);
+  the scalar root machinery, candidate position and tie rule are shared.
 - Shared-code changes, all bit-identical in the scalar path (legacy
   suites): `BendingFunctional`, `BendingOutputQuality.QSum` per interval,
   `BendingPiece.CandidatePosition` per piece bounds,
@@ -1069,6 +1069,82 @@ comparison is the native one, NaN included (`SolverExactOrderTests`).
 | `CoupledOutputQuality` | scales, physical bounds, gate, magnitude and range checks | (i): `Directed`; `Math.Max` of 0 or normal directed values |
 | `CoupledOutputQuality` | piece length | (i): `GradualArithmetic` |
 | `CoupledReactions` | coefficient error, spring law, choice | (i) and (ii), as the scalar reactions |
+| `CoupledReactions.Jump`, `LoadTerm` | signs of the jump coefficients and of the load term | bits: `Negate` (B4-F2) |
 | `CoupledPreparation.LeastStiffness`, `CoupledStateSolver.Weights` | `Math.Min`, `Math.Max`, `sm / least` | (iii): contraction weights |
-| `CoupledPiece.Create` | q0, change, polynomial coefficients | (iii) |
+| `CoupledPiece.Create` | q0, change, polynomial coefficients | (i): exact `BigInteger` values, one rounding (B4-F1) |
+| `PolynomialRoots` (shared) | root search on the coefficients | (iii) |
 | `CoupledExtrema` | candidate order and ties | (iii), scalar rule |
+
+### 11.10 Extremum candidates and corrections of the block 4 review
+
+- B4-F1, reproduction: on a cantilever (L = 1, fixed at 0) with the line
+  loads -2^55, +2^55 and 2x - 1, the exact intensity 2x - 1 has the root
+  0.5, where the exact shear force has its minimum -1/4. The original data
+  summed the segment intensities in a running `Bounded` sum in storage
+  order (-1, -2^55, +2^55): the small start intensity -1 was absorbed and
+  q0 became exactly 0, so the only Vz candidate was tau = 0. The same
+  formation with slopes times rounded shares h / width and interpolated
+  clip intensities also loses dq.
+- Correction: `CoupledPiece.ExactIntensity` accumulates q0 and dq exactly
+  (`CandidateFraction`, `BigInteger`) from the authoritative line load
+  primitives kept in `CoupledPreparation.LineLoads`: per primitive that
+  covers the piece, q0 += (F (E - A) + G (A - S)) / (E - S) and
+  dq += (G - F) (B - A) / (E - S) in units of the stored values, times
+  2^(e_q - 1074). Clipped and interpolated segment intensities do not
+  enter; a load end inside a piece is an internal inconsistency. Every
+  other candidate coefficient (plan section 5.13) is the exact value of its
+  expression in the exact piece length, the stored compliance values and
+  the stored right values at x0, rounded once; dq enters only when it is
+  exactly nonzero (R4). The data no longer depend on the floating-point
+  mode. The field values, the output gate and the certified evaluation are
+  unchanged; the gate is not tightened.
+- Distinction from the certified evaluation: the extremum search only
+  proposes positions. Every published value is a certified `EvaluateAt`
+  output, so value and bound enclose the exact field at the published
+  position. Not certified are the completeness of the candidates, their
+  exact location and that the published minimum or maximum is the exact
+  extremum of the field (section 8.3). In the B4-F1 reproduction the
+  candidate 0.5 is now offered and its certified Vz encloses -1/4; with the
+  bounds of the 2^55 loads (about 36 N) the certified values do not
+  separate it from the endpoints, and the scalar tie rule keeps x = 0.
+- Accuracy of the candidate data: q0 and dq are the load data up to one
+  rounding, so the Vz candidates match the exact roots. The state-dependent
+  components (w_a, My) use the right values at x0 of the verified state.
+  Where those values are smaller than their certified bounds (clipped
+  cancelling ramps, x0 = 0: Vz = 7e-17 with bound 1.2e-14, normalized), the
+  roots of the field are not determined by the candidate data; the tests
+  then compare the candidates with the exact roots of the candidate
+  polynomial itself.
+- `PolynomialRoots` (unchanged, shared with the scalar path) works in
+  native binary64 on the coefficients divided by their largest magnitude.
+  It accepts a root at a sign change (bisection to a width of 32 u) or where
+  |p(t)| <= 64 u sum |c_k| |t|^k at a derivative root or an end; a
+  quadratic with |discriminant| <= 64 u (b^2 + |4ac|) has one double root at
+  -b / 2a; a cubic whose two stationary values are both near zero reports
+  one root at its inflection; roots closer than 32 u merge, and roots within
+  32 u of 0 or 1 become the endpoint. Limits: a pair of distinct roots
+  closer than these tolerances is reported once; a near-double root whose
+  perturbed polynomial has no real root outside the tolerance is not
+  reported (the component then has only a nearly stationary inflection
+  there); in subnormal coefficient ranges the native arithmetic depends on
+  the floating-point mode (class (iii)).
+- B4-F2: `CoupledReactions.Jump` applied its signs by multiplication
+  (`-sign * load.Value`). Under DAZ or FZ the product with -1 reads a
+  subnormal integral as zero, under FTZ it flushes the subnormal result;
+  the bound stayed that of the integral. Load leaves are zero or normal, so
+  a subnormal integral comes from a `Bounded` operation, whose Error is at
+  least lambda (`Result`); the lost value was therefore still enclosed, but
+  the enclosure no longer rests on that argument:
+  `LoadTerm` and the jump coefficients flip the sign bit (`Negate`), bit
+  identical to the product in gradual mode. No other sign or native product
+  on stored data remains in the coupled path (table of section 11.9). The
+  scalar `BendingReactions` (shared, also the decoupled fast path of block
+  5) has the same multiplication and is unchanged here.
+- B4-F3: E8c checks every reaction of K4, C13a and the spring model B6
+  against the exact oracle reactions, and forms both spring reactions of B6
+  inside the mode scope from the jump and from the spring law, each
+  enclosing the exact reaction, the delivered value being their choice.
+- The scalar `BendingPiece.Create` keeps the original running sum (bit
+  compatibility). The B4-F1 reproduction on the planar kernel gives q0 = 0
+  and no interior V candidate as well; this pre-existing behavior is
+  reported, not changed.

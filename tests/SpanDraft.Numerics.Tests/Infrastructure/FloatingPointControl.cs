@@ -108,6 +108,10 @@ internal static class FloatingPointProbe
     /// <summary>A native subtraction, as a mutant without gradual arithmetic would compute it.</summary>
     [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
     internal static ulong NativeDifference(double left, double right) => DoubleToUInt64Bits(left - right);
+
+    /// <summary>A native product, as a mutant applying a sign by multiplication would compute it (B4-F2).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+    internal static ulong NativeProduct(double left, double right) => DoubleToUInt64Bits(left * right);
 }
 
 /// <summary>

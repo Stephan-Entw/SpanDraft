@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Numerics;
 
 namespace SpanDraft.Solver.Kernel;
 
@@ -9,9 +10,12 @@ namespace SpanDraft.Solver.Kernel;
 /// <item>w_a: psi_a = [psi0_a, h sum_k H_ak m0_k, h^2/2 sum_k H_ak v0_k, h^3/6 H_az q0, h^3/24 H_az dq];</item>
 /// <item>My: Vz = [v0_z, h q0, h/2 dq]; Mz: Vy = [v0_y]; Vz: q = [q0, dq]; Vy: none (constant).</item>
 /// </list>
-/// q0 and dq are formed exactly as in the scalar <see cref="BendingPiece.Create"/>: dq is the sum of slope times piece
-/// length of the active ramps, not a difference of rounded end intensities, and enters only when its bits are nonzero.
-/// Candidate data only: every published value comes from the certified <see cref="CoupledFields.EvaluateAt"/>.
+/// Every coefficient is the exact value of its expression in the candidate data, rounded once (B4-F1): the exact piece
+/// length h, the stored compliance values H, the stored right-side values psi0, m0, v0 at x0 and the exact load data q0
+/// and dq of <see cref="ExactIntensity"/>, accumulated from the authoritative line load primitives, never from clipped or
+/// interpolated intensities. dq is the slope times the piece length (R4), and its coefficients enter only when it is not
+/// exactly zero. The search is not certified: it proposes positions; every published value comes from the certified
+/// <see cref="CoupledFields.EvaluateAt"/> (docs/COUPLED_SOLVER_DESIGN.md, section 11.10).
 /// </summary>
 internal sealed record CoupledPiece(double Start, double End, int Interval, ImmutableArray<double> PsiY,
     ImmutableArray<double> PsiZ, ImmutableArray<double> ShearY, ImmutableArray<double> ShearZ, double Intensity,
@@ -43,42 +47,66 @@ internal sealed record CoupledPiece(double Start, double End, int Interval, Immu
         if (fields.IsUnloaded)
             return new(a, b, interval, [0], [0], [0], [0], 0, 0, quality);
         NormalizedCoupledField start = fields.EvaluateNormalized(a, FieldSide.Right);
-        double h = RoundCounted.BoundedDistance(b, a, fields.EL).Value;
-        Bounded intensity = default;
-        double change = 0;
-        foreach (ScaledLineLoad line in fields.Loads.Segments[interval].Lines)
+        CoupledPreparation preparation = fields.Preparation;
+        // The exact normalized piece length (B - A) 2^(-1074 - l) of the stored end positions.
+        CandidateFraction h = CandidateFraction.Units(Binary64.ExactUnits(b) - Binary64.ExactUnits(a),
+            Binary64.UnitExponent - fields.EL);
+        var (q, change) = ExactIntensity(preparation.LineLoads, a, b, preparation.Scaling.LineLoadExponent);
+        CandidateFraction hh = h * h, hhh = hh * h;
+        CandidateFraction H(int j, int k) => CandidateFraction.From(preparation.Compliance(interval, j, k).Value);
+        CandidateFraction Value(CoupledComponent component) => CandidateFraction.From(start.Values[(int)component]);
+        double Rounded(CandidateFraction value)
         {
-            if (!(ExactOrder.LessOrEqual(line.Start, a) && ExactOrder.GreaterOrEqual(line.End, b)))
-                continue;
-            if (!line.HasRamp)
-            {
-                intensity += new Bounded(line.StartValue);
-                continue;
-            }
-            intensity += new Bounded(line.IntensityAt(a, fields.EL).Value);
-            double width = RoundCounted.BoundedDistance(line.End, line.Start, fields.EL).Value;
-            change += line.Rise.Value * (h / width);
+            double rounded = value.Round();
+            KernelFailureException.RequireFinite(rounded);
+            return rounded;
         }
-        double q = intensity.Value;
-        double H(int j, int k) => fields.Preparation.Compliance(interval, j, k).Value;
-        double M(int j) => start.Values[4 + j];
-        double V(int j) => start.Values[6 + j];
         ImmutableArray<double> Psi(int direction)
         {
-            double curvature = H(direction, 0) * M(0) + H(direction, 1) * M(1);
-            double gradient = H(direction, 0) * V(0) + H(direction, 1) * V(1);
-            ImmutableArray<double> psi = [start.Values[2 + direction], curvature * h, ((gradient * h) * h) / 2,
-                (((H(direction, 1) * q) * h) * h) * h / 6];
-            return Binary64.IsZero(change) ? psi : psi.Add((((H(direction, 1) * change) * h) * h) * h / 24);
+            CandidateFraction curvature = H(direction, 0) * Value(CoupledComponent.Mz) + H(direction, 1) * Value(CoupledComponent.My);
+            CandidateFraction gradient = H(direction, 0) * Value(CoupledComponent.Vy) + H(direction, 1) * Value(CoupledComponent.Vz);
+            ImmutableArray<double> psi = [start.Values[(int)CoupledComponent.PsiY + direction], Rounded(h * curvature),
+                Rounded(hh * gradient / 2), Rounded(hhh * H(direction, 1) * q / 6)];
+            return change.IsZero ? psi : psi.Add(Rounded(hhh * H(direction, 1) * change / 24));
         }
-        ImmutableArray<double> shearZ = [V(1), q * h];
-        if (!Binary64.IsZero(change))
-            shearZ = shearZ.Add(change * h / 2);
-        var piece = new CoupledPiece(a, b, interval, Psi(0), Psi(1), [V(0)], shearZ, q, change, quality);
-        foreach (double value in piece.PsiY.Concat(piece.PsiZ).Concat(piece.ShearY).Concat(piece.ShearZ))
-            KernelFailureException.RequireFinite(value);
-        KernelFailureException.RequireFinite(change);
-        return piece;
+        ImmutableArray<double> shearZ = [start.Values[(int)CoupledComponent.Vz], Rounded(h * q)];
+        if (!change.IsZero)
+            shearZ = shearZ.Add(Rounded(h * change / 2));
+        return new CoupledPiece(a, b, interval, Psi(0), Psi(1), [start.Values[(int)CoupledComponent.Vy]], shearZ,
+            Rounded(q), Rounded(change), quality);
+    }
+
+    /// <summary>
+    /// The exact normalized z intensity q(x) = q0 + dq tau on the open piece (a, b) (B4-F1): the sum over the line load
+    /// primitives that cover the piece (Start &lt;= a and End &gt;= b in exact order; every load end is an event, so a load
+    /// covers a piece or misses it) of
+    /// <code>
+    /// q0 += (F (E - A) + G (A - S)) / (E - S),   dq += (G - F) (B - A) / (E - S)
+    /// </code>
+    /// in units of the stored values (S, E, A, B positions; F, G the SI end intensities), times 2^(e_q - 1074) for the line
+    /// load exponent e_q. Clipping and interpolation do not enter, since the primitive's own line is evaluated.
+    /// </summary>
+    internal static (CandidateFraction Intensity, CandidateFraction Change) ExactIntensity(
+        IEnumerable<TransverseLineLoad> lines, double a, double b, int lineLoadExponent)
+    {
+        BigInteger pieceStart = Binary64.ExactUnits(a), pieceLength = Binary64.ExactUnits(b) - pieceStart;
+        CandidateFraction intensity = CandidateFraction.Zero, change = CandidateFraction.Zero;
+        long exponent = Binary64.UnitExponent + (long)lineLoadExponent;
+        foreach (TransverseLineLoad line in lines)
+        {
+            if (!(ExactOrder.LessOrEqual(line.Start, a) && ExactOrder.GreaterOrEqual(line.End, b)))
+            {
+                // A load end inside the piece would contradict the event construction.
+                KernelFailureException.Require(ExactOrder.LessOrEqual(line.End, a) || ExactOrder.GreaterOrEqual(line.Start, b));
+                continue;
+            }
+            BigInteger s = Binary64.ExactUnits(line.Start), e = Binary64.ExactUnits(line.End);
+            BigInteger f = Binary64.ExactUnits(line.StartNewtonsPerMeter), g = Binary64.ExactUnits(line.EndNewtonsPerMeter);
+            BigInteger width = e - s;
+            intensity += CandidateFraction.Quotient(f * (e - pieceStart) + g * (pieceStart - s), width, exponent);
+            change += CandidateFraction.Quotient((g - f) * pieceLength, width, exponent);
+        }
+        return (intensity, change);
     }
 }
 

@@ -80,7 +80,15 @@ internal static class CoupledResultChecks
             Field(solution, result.EvaluateAt(x, FieldSide.Interior), $"{name} interior");
             checks += 8;
         }
-        foreach (CoupledReaction reaction in result.Reactions)
+        return checks + Reactions(oracle, solution, result.Reactions, name);
+    }
+
+    /// <summary>Every axial reaction is the exact +0; every other reaction encloses the exact oracle reaction.</summary>
+    internal static int Reactions(CoupledBendingReferenceOracle oracle, CoupledOracleSolution solution,
+        IEnumerable<CoupledReaction> reactions, string name)
+    {
+        int checks = 0;
+        foreach (CoupledReaction reaction in reactions)
         {
             if (reaction.Kind == CoupledReactionKind.Axial)
             {
