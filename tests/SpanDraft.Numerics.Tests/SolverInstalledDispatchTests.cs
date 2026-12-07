@@ -41,7 +41,10 @@ public sealed class SolverInstalledDispatchTests
                 Section(0, 0.5, 2, 3, 1, 1, 0), Section(0.5, 1.5, 1, 5, 2, 0, -1))
             .Fixed(0).Release(0.75).Roller(1).Spring(1.5, 7).Force(0.3, 0).Line(0, 1.5, -0.0),
         ["P2 subnormal principal moments, normal E I"] = () => InstalledTestCase.Uniform(1, Math.ScaleB(1, 1000),
-            2 * double.Epsilon, double.Epsilon, 1, 0).Fixed(0).Force(1, -1)
+            2 * double.Epsilon, double.Epsilon, 1, 0).Fixed(0).Force(1, -1),
+        ["sections starting at -0 and at a release"] = () => new InstalledTestCase(1.5,
+                Section(-0.0, 0.5, 2, 3, 1, 1, 0), Section(0.5, 1.5, 1, 5, 2, 0, 1))
+            .Fixed(-0.0).Release(0.5).Roller(1).Line(0, 1.5, -1, 2)
     };
 
     public static TheoryData<string> DecoupledCases => new(Decoupled.Keys);
@@ -60,6 +63,8 @@ public sealed class SolverInstalledDispatchTests
         InstalledPlan generalPlan = InstalledSolver.Prepare(test.Snapshot(), new InstalledSolveOptions(ForceGeneral: true));
         Assert.Equal(InstalledPath.ScalarFastPath, fastPlan.Path);
         Assert.Equal(InstalledPath.Coupled, generalPlan.Path);
+        if (name.StartsWith("sections starting at -0"))
+            Assert.Equal(0x8000000000000000UL, DoubleToUInt64Bits(test.Sections[0].Start));
         var before = Entries;
         InstalledResult fast = InstalledSolver.Solve(fastPlan);
         Assert.Equal((before.Scalar + 1, before.Coupled), Entries);
@@ -82,6 +87,17 @@ public sealed class SolverInstalledDispatchTests
                      or CoupledReactionKind.MomentZ or CoupledReactionKind.Axial))
             Assert.Equal((0UL, 0UL), (DoubleToUInt64Bits(reaction.Output.Value),
                 DoubleToUInt64Bits(reaction.Output.VerifiedOutputBound)));
+        // Block 6 review R2: every lateral extremum of the fast path is the exact +0 at the right side of the first station
+        // of its range, with the station's bits: a stored section start of -0 is the station +0, as on the coupled path.
+        Assert.Equal(general.SectionExtrema.Length, fast.SectionExtrema.Length);
+        var starts = new[] { 0d }.Concat(test.Sections.Select(section => section.Start)).ToArray();
+        var ranges = new[] { fast.Extrema }.Concat(fast.SectionExtrema).ToArray();
+        for (int r = 0; r < ranges.Length; r++)
+        {
+            double station = fast.Stations.First(s => ExactOrder.GreaterOrEqual(s.Position, starts[r])).Position;
+            Assert.All(LateralExtremaBits(ranges[r].Lateral), e => Assert.Equal(
+                (DoubleToUInt64Bits(station), FieldSide.Right, 0UL, 0UL), e));
+        }
         // The certified vertical values of both algorithms agree within the sum of their bounds (no bit identity).
         foreach (var (a, b) in fast.Reactions.Zip(general.Reactions))
             Assert.True(Math.Abs(a.Output.Value - b.Output.Value) <=
@@ -95,6 +111,31 @@ public sealed class SolverInstalledDispatchTests
         else
             Assert.Contains(CoupledResultChecks.InteriorSamples(fast),
                 x => fast.EvaluateAt(x, FieldSide.Left)[CoupledComponent.Wz].Value != 0);
+    }
+
+    private static (ulong Position, FieldSide Side, ulong Value, ulong Bound)[] LateralExtremaBits(BendingExtrema extrema) =>
+        [.. new[] { extrema.W, extrema.V, extrema.M }.SelectMany(r => new[] { r.Minimum, r.Maximum }).Select(e =>
+            (DoubleToUInt64Bits(e.Position), e.Side, DoubleToUInt64Bits(e.Output.Value),
+                DoubleToUInt64Bits(e.Output.VerifiedOutputBound)))];
+
+    [Fact]
+    public void FastPathMayRejectWithItsOwnVerticalSpringNormalization()
+    {
+        // Block 6 review R1 (design section 3, item 3: the scalar kernel may use its own vertical normalization): the shared
+        // range check scales springs with K* = 2^500 of the stiff principal direction and passes; the fast path scales the
+        // z spring 2^1000 with the vertical E I = 2^-500 to 2^1500, which overflows, so it rejects with a range failure
+        // after entering the path. The coupled kernel rejects the same model too (spring to beam stiffness ratio 2^1500),
+        // only in another class: no model accepted by the coupled path is rejected by the fast path's normalization here.
+        InstalledTestCase test = InstalledTestCase.Uniform(1, 1, Math.ScaleB(1, 500), Math.ScaleB(1, -500), 0, 1)
+            .Pinned(0).Pinned(1).Spring(0.5, Math.ScaleB(1, 1000)).Force(0.25, -1);
+        InstalledPlan plan = InstalledSolver.Prepare(test.Snapshot());
+        Assert.Equal(InstalledPath.ScalarFastPath, plan.Path);
+        var before = Entries;
+        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Solve(plan));
+        Assert.Equal((before.Scalar + 1, before.Coupled), Entries);
+        KernelFailureException general = Assert.Throws<KernelFailureException>(() =>
+            InstalledSolver.Solve(test.Snapshot(), new InstalledSolveOptions(ForceGeneral: true)));
+        Assert.Equal(KernelFailureCause.NotVerified, general.Cause);
     }
 
     private static void LateralIsExactZero(CoupledOutputField field, string name)
@@ -165,6 +206,48 @@ public sealed class SolverInstalledDispatchTests
     internal static InstalledTestCase N2(double load) => InstalledTestCase.Uniform(1, 1, Math.ScaleB(1, 1023),
         Math.ScaleB(1, -1000), 1, Math.ScaleB(1, -1023)).Fixed(0).Force(1, load);
 
+    /// <summary>
+    /// B5-F1, the decoupled N2 witness: L = E = 1, I1 = 2^1023, I2 = 2^-1000, d = (0, 1), tip force -2^-900. The vertical
+    /// principal moment is I2, so the scalar E I = 2^-1000 is normal and the isolated scalar problem is well posed; the
+    /// normalized K2 / K* = 2^-2023 is below lambda, so the shared range check rejects the beam before either path.
+    /// </summary>
+    internal static InstalledTestCase DecoupledN2() => InstalledTestCase.Uniform(1, 1, Math.ScaleB(1, 1023),
+        Math.ScaleB(1, -1000), 0, 1).Fixed(0).Force(1, -Math.ScaleB(1, -900));
+
+    [Fact]
+    public void DecoupledN2IsRejectedByTheSharedRangeCheckBeforeTheFastPath()
+    {
+        // B5-F1: the isolated scalar path accepts the vertical problem and encloses the exact oracle; the installed dispatch
+        // rejects in the shared range check (InstalledRange.Check), before classification and without entering a path. A
+        // dispatch that classifies first or checks the range only in the coupled setup would take the fast path.
+        InstalledTestCase test = DecoupledN2();
+        InstalledMechanicalInput input = test.Snapshot();
+        Assert.True(InstalledClassification.IsDecoupled(test.Sections[0]));
+        Assert.Equal(Math.ScaleB(1, -1000), InstalledSolver.VerticalStiffness(test.Sections[0]));
+
+        BendingResult scalar = SolverKernel.Solve(InstalledSolver.VerticalInput(input));
+        CoupledOracleSolution exact = test.Reference().Oracle().Solve();
+        var fields = scalar.Stations.SelectMany(s => new[] { s.Left, s.Right }).OfType<BendingField>()
+            .Concat(new[] { 0.25, 0.5, 0.9 }.Select(x => scalar.EvaluateAt(x, FieldSide.Left))).ToArray();
+        Assert.Contains(fields, f => f.Bending[0].Value != 0);
+        foreach (BendingField field in fields)
+        {
+            CoupledField reference = exact.FieldAt(SolverExactNumber.From(field.Position), leftLimit: field.Side == FieldSide.Left);
+            Assert.True(ExactRational.IsZero(reference.W.Y) && ExactRational.IsZero(reference.M.Y));
+            CoupledComponent[] vertical = [CoupledComponent.Wz, CoupledComponent.PsiZ, CoupledComponent.My, CoupledComponent.Vz];
+            for (int q = 0; q < 4; q++)
+                CoupledResultChecks.Encloses(CoupledResultChecks.Exact(reference, vertical[q]), field.Bending[q],
+                    $"B5-F1 scalar {vertical[q]} at {field.Position:R} {field.Side}");
+        }
+
+        var before = Entries;
+        Assert.Throws<NumericalRangeException>(() => InstalledRange.Check(input, input.Stations()));
+        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Prepare(input));
+        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Solve(input));
+        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Solve(input, new InstalledSolveOptions(ForceGeneral: true)));
+        Assert.Equal(before, Entries);
+    }
+
     public static TheoryData<string> RejectionCases => new(Rejections.Keys);
 
     /// <summary>
@@ -176,6 +259,7 @@ public sealed class SolverInstalledDispatchTests
     {
         ["N2 loaded"] = (() => N2(-Math.ScaleB(1, 100)), typeof(NumericalRangeException), 0),
         ["M19b N2 unloaded"] = (() => N2(0), typeof(NumericalRangeException), 0),
+        ["B5-F1 decoupled N2"] = (() => DecoupledN2(), typeof(NumericalRangeException), 0),
         ["M19a B10 unloaded mechanism"] = (() => InstalledTestCase.Uniform(1, 1, 100, 1, 0.6, 0.8).Pinned(0),
             typeof(MechanicalMechanismException), 0),
         ["M19a decoupled unloaded lateral mechanism"] = (() => InstalledTestCase.Uniform(1, 1, 4, 1, 1, 0).Pinned(0)

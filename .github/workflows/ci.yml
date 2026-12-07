@@ -124,7 +124,7 @@ jobs:
           dotnet test --project tests/SpanDraft.Numerics.Tests/SpanDraft.Numerics.Tests.csproj
           --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
           -- --filter-method 'SpanDraft.Tests.SolverCoupledFloatingPointModeTests.*'
-          --minimum-expected-tests 54
+          --minimum-expected-tests 58
       - name: Run Product, Numerics, Desktop, Platform, Rendering and Tooling tests
         id: full-tests
         if: steps.numerics.outputs.reuse != 'true'
@@ -300,7 +300,7 @@ jobs:
           dotnet test --project tests/SpanDraft.Numerics.Tests/SpanDraft.Numerics.Tests.csproj
           --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
           -- --filter-method 'SpanDraft.Tests.SolverCoupledFloatingPointModeTests.*'
-          --minimum-expected-tests 28
+          --minimum-expected-tests 30
       - name: Run macOS shortcut Desktop tests
         run: >-
           dotnet test --project tests/SpanDraft.Desktop.Tests/SpanDraft.Desktop.Tests.csproj

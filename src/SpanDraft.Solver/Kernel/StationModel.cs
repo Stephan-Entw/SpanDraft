@@ -22,7 +22,7 @@ internal sealed class StationModel
     internal ImmutableArray<EventStation> EventStations { get; }
 
     internal static StationModel Create(MechanicalInput input) => Create(input.Length,
-        input.Sections.Select(section => new SectionSpan(section.Start, section.End)).ToArray(), input.Primitives);
+        input.Sections.Select(section => new SectionSpan(section.Start, section.End)).ToImmutableArray(), input.Primitives);
 
     /// <summary>
     /// The stations of a beam from its length, the spans of its stiffness sections and its primitives. Identity, order and
@@ -30,7 +30,7 @@ internal sealed class StationModel
     /// exactly as by the native comparisons, and under DAZ/FTZ distinct subnormal positions and positive subnormal springs
     /// stay distinct and present.
     /// </summary>
-    internal static StationModel Create(double length, IReadOnlyList<SectionSpan> sections, MechanicalPrimitives input)
+    internal static StationModel Create(double length, ImmutableArray<SectionSpan> sections, MechanicalPrimitives input)
     {
         ExactPositionComparer exact = ExactPositionComparer.Instance;
         var restraints = new SortedDictionary<double, RestrainedDirections>(exact)
@@ -111,11 +111,11 @@ internal sealed class StationModel
             AssignSections(sections, mechanical));
     }
 
-    private static void RequireTiling(double length, IReadOnlyList<SectionSpan> sections)
+    private static void RequireTiling(double length, ImmutableArray<SectionSpan> sections)
     {
-        if (sections.Count == 0)
+        if (sections.Length == 0)
             throw new InvalidMechanicalModelException("The beam needs at least one stiffness section.");
-        if (sections.Count == 1)
+        if (sections.Length == 1)
         {
             // One section covers the beam by definition; its range is judged by the range rules of the kernel,
             // so NaN and degenerate lengths are compared by identity only (Equals: NaN equals NaN).
@@ -139,11 +139,11 @@ internal sealed class StationModel
 
     // Exact classification by station identity: a section boundary is itself a station, so the left station of an
     // interval decides its section and the right one is checked to stay inside it. No midpoint is ever tested.
-    private static ImmutableArray<int> AssignSections(IReadOnlyList<SectionSpan> sections,
+    private static ImmutableArray<int> AssignSections(ImmutableArray<SectionSpan> sections,
         ImmutableArray<MechanicalStation> stations)
     {
         var result = ImmutableArray.CreateBuilder<int>(stations.Length - 1);
-        if (sections.Count == 1)
+        if (sections.Length == 1)
         {
             result.AddRange(Enumerable.Repeat(0, stations.Length - 1));
             return result.MoveToImmutable();

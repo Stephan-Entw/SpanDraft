@@ -237,6 +237,50 @@ public sealed class SolverCoupledFieldTests
     }
 
     [Fact]
+    public void MajorantRejectsAnOverflowThatOnlyADiscardedSubtreeHolds()
+    {
+        // L2 focus test at the production site (block 6, mutant "trace recorded but not checked"): at a release origin My
+        // is the exact zero, so c1_a1 = s Hb_a1 enters only products that the exact-zero shortcut discards. With Hb_a1
+        // just below MaxDouble / s the node keeps a finite value while its directed magnitude overflows; every field
+        // component stays finite, so only the check of the whole trace in Majorant rejects the piece.
+        InstalledTestCase test = InstalledTestCase.Uniform(1.5, 1, 100, 1, 0.6, 0.8).Fixed(0).Force(1.5, -1);
+        CoupledFields fields = CoupledKernel.Solve(test.Snapshot()).Fields;
+        Bounded s = RoundCounted.BoundedDistance(1.5, 0, fields.EL);
+        double candidate = double.MaxValue / s.Value, huge = 0;
+        Bounded node = default;
+        for (int k = 0; k < 4096 && huge == 0; k++, candidate = Math.BitDecrement(candidate))
+        {
+            try
+            {
+                node = s * new Bounded(candidate, new RoundCounted(candidate, 1).Bound());
+                if (!double.IsFinite(node.Magnitude))
+                    huge = candidate;
+            }
+            catch (NumericalRangeException)
+            {
+            }
+        }
+        Assert.True(double.IsFinite(node.Value) && !double.IsFinite(node.Magnitude), "precondition: finite value, overflowing magnitude");
+        RoundCounted[,] compliance = (RoundCounted[,])fields.Preparation.Compliances[0].Clone();
+        compliance[0, 1] = compliance[1, 1] = new RoundCounted(huge, 1);
+        double[] state = [.. fields.State], bound = [.. fields.StateBound];
+        (state[5], bound[5]) = (0, 0);
+        foreach (int c in new[] { 6, 7 })
+            (state[c], bound[c]) = (1e-300, 1e-300);
+        CoupledFields modified = fields with
+        {
+            Preparation = fields.Preparation with { Compliances = [compliance] },
+            State = [.. state],
+            StateBound = [.. bound]
+        };
+        Bounded[] field = modified.EvaluateInterior(0, 1.5, FieldSide.Left);
+        Assert.All(field, f => Assert.True(double.IsFinite(f.Magnitude) && double.IsFinite(f.Error)));
+        Assert.Throws<NumericalRangeException>(() => modified.Majorant(0, 1.5));
+        // The unmodified piece passes the same check.
+        Assert.True(fields.Majorant(0, 1.5).Nodes > 0);
+    }
+
+    [Fact]
     public void PhysicalBoundIncludesTheOtherMomentDirection()
     {
         // M25: on the oblique cantilever Mz = 0, My != 0 and H_yz != 0 with q_y = 0. The psiY bound of the piece must

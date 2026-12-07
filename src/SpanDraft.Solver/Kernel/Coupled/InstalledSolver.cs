@@ -138,7 +138,7 @@ internal sealed class InstalledResult
         CoupledExtrema extrema = new(Zero(0), result.Extrema);
         KernelFailureException.Require(result.SectionExtrema.Length == plan.Input.Sections.Length);
         ImmutableArray<CoupledExtrema> sectionExtrema = [.. plan.Input.Sections.Select((section, i) =>
-            new CoupledExtrema(Zero(section.Start), result.SectionExtrema[i]))];
+            new CoupledExtrema(Zero(Binary64.IsZero(section.Start) ? 0d : section.Start), result.SectionExtrema[i]))];
         return new(InstalledPath.ScalarFastPath, stations, ScalarReactions(result, plan.Stations), extrema, sectionExtrema,
             (x, side) => Lift(result.EvaluateAt(x, side))!, null, result);
     }
@@ -149,7 +149,7 @@ internal sealed class InstalledResult
 
     /// <summary>
     /// The extrema of an exact zero field: every candidate ties, so the tie rule takes the first, the right side of the
-    /// start of the range.
+    /// start of the range. A stored section start of -0 is the station +0, as on the coupled path (block 6 review R2).
     /// </summary>
     private static BendingExtrema Zero(double start)
     {
