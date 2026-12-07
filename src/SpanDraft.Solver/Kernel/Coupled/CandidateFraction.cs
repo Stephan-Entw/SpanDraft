@@ -60,6 +60,26 @@ internal readonly record struct CandidateFraction(BigInteger Numerator, BigInteg
         divisor > 0 ? value.IsZero ? Zero : Reduced(value.Numerator, value.Denominator * divisor, value.Exponent)
             : throw new ArgumentOutOfRangeException(nameof(divisor));
 
+    internal int Sign => Numerator.Sign;
+
+    internal CandidateFraction Abs() => Sign < 0 ? -this : this;
+
+    /// <summary>The exact order of two values; no rounding. A shift beyond the integer range is refused.</summary>
+    internal static int Compare(CandidateFraction left, CandidateFraction right)
+    {
+        if (left.Sign != right.Sign || left.IsZero)
+            return left.Sign.CompareTo(right.Sign);
+        long exponent = Math.Min(left.Exponent, right.Exponent);
+        BigInteger a = (left.Numerator * right.Denominator) << checked((int)(left.Exponent - exponent));
+        BigInteger b = (right.Numerator * left.Denominator) << checked((int)(right.Exponent - exponent));
+        return a.CompareTo(b);
+    }
+
+    /// <summary>The exact quotient of two values, divisor nonzero.</summary>
+    public static CandidateFraction operator /(CandidateFraction left, CandidateFraction right) =>
+        Quotient(left.Numerator * right.Denominator, left.Denominator * right.Numerator,
+            checked(left.Exponent - right.Exponent));
+
     /// <summary>The value rounded once to nearest, ties to even; infinite on overflow.</summary>
     internal double Round() => RoundExact(Numerator, Denominator, Exponent);
 

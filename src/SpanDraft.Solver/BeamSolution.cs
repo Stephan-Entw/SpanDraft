@@ -110,6 +110,29 @@ public sealed class BeamSolution
     public IReadOnlyList<BeamExtrema> SegmentExtrema { get; }
 
     /// <summary>
+    /// The certified maximum of the resultant displacement (wy, wz) of an installed beam, computed on request from the
+    /// accepted solution (docs/COUPLED_SOLVER_DESIGN.md, section 12); null for a planar beam, whose lateral direction is
+    /// not modeled. A certificate that cannot be established is a <see cref="BeamSolverException"/>.
+    /// </summary>
+    internal ResultantMaximum? FindInstalledResultantMaximum()
+    {
+        if (installed is null)
+            return null;
+        try
+        {
+            return ResultantDisplacement.Find(installed);
+        }
+        catch (NumericalRangeException range)
+        {
+            throw BeamSolverException.Rejected(range.Cause, range);
+        }
+        catch (KernelFailureException failure)
+        {
+            throw BeamSolverException.Rejected(failure.Cause, failure);
+        }
+    }
+
+    /// <summary>
     /// Evaluates the physical fields at x. At exact nodes w and rotation share the nodal state, except at a
     /// moment release, where the rotation jumps and Left/Right select the one-sided rotation;
     /// Left/Right selects the force and moment limits without averaging. At either beam end both sides select the

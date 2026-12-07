@@ -115,12 +115,12 @@ public sealed class SolverCoupledAcceptanceTests(SolverCoupledAcceptanceTests.Re
         return new(Kinematic(w), Kinematic(slope), Resultant(moment), Resultant(shear));
     }
 
-    private sealed record PrincipalCase(Func<BeamModel> Beam, Func<ExactPolynomial> Deflection, bool Fixed);
+    internal sealed record PrincipalCase(Func<BeamModel> Beam, Func<ExactPolynomial> Deflection, bool Fixed);
 
     private static readonly Support[] Clamped = [new Support(default, SupportType.Fixed)];
     private static readonly RectangleSectionGeometry Rectangle = new(M(0.04), M(0.08));
 
-    private static readonly Dictionary<string, PrincipalCase> Principal = new()
+    internal static readonly Dictionary<string, PrincipalCase> Principal = new()
     {
         ["PA1 rotated rectangle, cantilever with tip force"] = new(
             () => Installed(Rectangle, 0.6, Clamped, new PointForce(M(L), Force.FromNewtons(-1000))),
@@ -228,7 +228,7 @@ public sealed class SolverCoupledAcceptanceTests(SolverCoupledAcceptanceTests.Re
     private static InstalledSection S(double start, double end, double e, double i1, double i2, double dy, double dz) =>
         new(start, end, e, i1, i2, dy, dz);
 
-    private static readonly Dictionary<string, Func<InstalledTestCase>> MultiSegment = new()
+    internal static readonly Dictionary<string, Func<InstalledTestCase>> MultiSegment = new()
     {
         ["MS-D1 determinate cantilever, coupled and decoupled neighbours"] = () => new InstalledTestCase(2,
                 S(0, 0.7, 1, 10, 1, 0.6, 0.8), S(0.7, 1.3, 2, 4, 1, 1, 0), S(1.3, 2, 1, 50, 2, -3, 4))

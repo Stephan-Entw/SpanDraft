@@ -1,0 +1,1382 @@
+{
+  "seed": 960401,
+  "tests": 137,
+  "accepted": 135,
+  "expectedRejections": 2,
+  "maxAcceptedSplits": 21,
+  "maxRandomSplits": 10,
+  "sqrtBracketChecks": 20,
+  "independentReference": "exact rational Sturm isolation + interval Horner, SymPy 1.14.0",
+  "results": [
+    {
+      "name": "different component maxima",
+      "accepted": true,
+      "splits": 21,
+      "samples": 23,
+      "witness": 0.5,
+      "lowerOverScale": 0.1767766952966369,
+      "upperOverScale": 0.17677670466260295,
+      "referenceOverScale": 0.1767766952966369
+    },
+    {
+      "name": "degree five with oblique load",
+      "accepted": true,
+      "splits": 13,
+      "samples": 15,
+      "witness": 0.33203125,
+      "lowerOverScale": 0.1172984545867919,
+      "upperOverScale": 0.11729846276345392,
+      "referenceOverScale": 0.11729845701628722
+    },
+    {
+      "name": "constant",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 1.0,
+      "upperOverScale": 1.0,
+      "referenceOverScale": 1.0
+    },
+    {
+      "name": "exact zero",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.0,
+      "upperOverScale": 0.0,
+      "referenceOverScale": 0.0
+    },
+    {
+      "name": "flat maximum",
+      "accepted": true,
+      "splits": 1,
+      "samples": 3,
+      "witness": 0.5,
+      "lowerOverScale": 1.0,
+      "upperOverScale": 1.0,
+      "referenceOverScale": 1.0
+    },
+    {
+      "name": "near endpoint",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 1.0,
+      "upperOverScale": 1.0,
+      "referenceOverScale": 1.0
+    },
+    {
+      "name": "near interior endpoint maximum",
+      "accepted": true,
+      "splits": 12,
+      "samples": 14,
+      "witness": 0.000244140625,
+      "lowerOverScale": 1.0,
+      "upperOverScale": 1.0,
+      "referenceOverScale": 1.0
+    },
+    {
+      "name": "close equal interior maxima",
+      "accepted": true,
+      "splits": 3,
+      "samples": 5,
+      "witness": 0.5,
+      "lowerOverScale": 0.9999999999999964,
+      "upperOverScale": 1.0000000037252867,
+      "referenceOverScale": 1.0
+    },
+    {
+      "name": "two tied maxima",
+      "accepted": true,
+      "splits": 0,
+      "samples": 6,
+      "witness": 0.0,
+      "lowerOverScale": 1.0,
+      "upperOverScale": 1.0,
+      "referenceOverScale": 1.0
+    },
+    {
+      "name": "power of two scaling -900",
+      "accepted": true,
+      "splits": 21,
+      "samples": 23,
+      "witness": 0.5,
+      "lowerOverScale": 0.1767766952966369,
+      "upperOverScale": 0.17677670466260295,
+      "referenceOverScale": 0.1767766952966369
+    },
+    {
+      "name": "power of two scaling 900",
+      "accepted": true,
+      "splits": 21,
+      "samples": 23,
+      "witness": 0.5,
+      "lowerOverScale": 0.1767766952966369,
+      "upperOverScale": 0.17677670466260295,
+      "referenceOverScale": 0.1767766952966369
+    },
+    {
+      "name": "no representable interior witness",
+      "accepted": false,
+      "splits": 63,
+      "samples": 2,
+      "witness": 1.0,
+      "lowerOverScale": 0.0,
+      "upperOverScale": 0.25,
+      "referenceOverScale": 0.25
+    },
+    {
+      "name": "uncertainty wider than contract",
+      "accepted": false,
+      "splits": 32,
+      "samples": 34,
+      "witness": 0.0,
+      "lowerOverScale": 0.999,
+      "upperOverScale": 1.001,
+      "referenceOverScale": 1.0
+    },
+    {
+      "name": "tiny maximum relative to solver scale",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.5,
+      "lowerOverScale": 2.2737367544323206e-13,
+      "upperOverScale": 4.547473508864641e-13,
+      "referenceOverScale": 2.2737367544323206e-13
+    },
+    {
+      "name": "oblique cantilever, closed form",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 1.0,
+      "lowerOverScale": 0.21081851067789195,
+      "upperOverScale": 0.21081851067789195,
+      "referenceOverScale": 0.21081851067789195
+    },
+    {
+      "name": "cancelling line intensities",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 1.0,
+      "lowerOverScale": 0.03689323936863109,
+      "upperOverScale": 0.03689323936863109,
+      "referenceOverScale": 0.03689323936863109
+    },
+    {
+      "name": "random physical piece 00",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.875,
+      "lowerOverScale": 0.32491839770114384,
+      "upperOverScale": 0.32491839770115727,
+      "referenceOverScale": 0.32491839770114533
+    },
+    {
+      "name": "random physical piece 01",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.20009763241976486,
+      "upperOverScale": 0.20009763241978817,
+      "referenceOverScale": 0.20009763241978318
+    },
+    {
+      "name": "random physical piece 02",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.375,
+      "lowerOverScale": 0.1691647869109743,
+      "upperOverScale": 0.16916478691101694,
+      "referenceOverScale": 0.1691647869109865
+    },
+    {
+      "name": "random physical piece 03",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.125,
+      "lowerOverScale": 0.16506041170186334,
+      "upperOverScale": 0.16506041170188382,
+      "referenceOverScale": 0.16506041170186872
+    },
+    {
+      "name": "random physical piece 04",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.0625,
+      "upperOverScale": 0.0625,
+      "referenceOverScale": 0.0625
+    },
+    {
+      "name": "random physical piece 05",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.25,
+      "lowerOverScale": 0.32229870409128525,
+      "upperOverScale": 0.3222987040913122,
+      "referenceOverScale": 0.3222987040912993
+    },
+    {
+      "name": "random physical piece 06",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.625,
+      "lowerOverScale": 0.17322644359179967,
+      "upperOverScale": 0.17322644359181633,
+      "referenceOverScale": 0.1732264435918088
+    },
+    {
+      "name": "random physical piece 07",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.75,
+      "lowerOverScale": 0.25027908879313515,
+      "upperOverScale": 0.2502790887931751,
+      "referenceOverScale": 0.2502790887931524
+    },
+    {
+      "name": "random physical piece 08",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.75,
+      "lowerOverScale": 0.3149378807102166,
+      "upperOverScale": 0.3149378807102707,
+      "referenceOverScale": 0.3149378807102507
+    },
+    {
+      "name": "random physical piece 09",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.25,
+      "lowerOverScale": 0.2554047105260049,
+      "upperOverScale": 0.2554047105260196,
+      "referenceOverScale": 0.2554047105260139
+    },
+    {
+      "name": "random physical piece 10",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.3124999999999922,
+      "upperOverScale": 0.3125000000000078,
+      "referenceOverScale": 0.3125000000000012
+    },
+    {
+      "name": "random physical piece 11",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.875,
+      "lowerOverScale": 0.4004015303746767,
+      "upperOverScale": 0.4004015303746922,
+      "referenceOverScale": 0.4004015303746851
+    },
+    {
+      "name": "random physical piece 12",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.19008632907181236,
+      "upperOverScale": 0.19008632907182638,
+      "referenceOverScale": 0.19008632907182288
+    },
+    {
+      "name": "random physical piece 13",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 1.0,
+      "lowerOverScale": 0.3180777717535592,
+      "upperOverScale": 0.31807777175359003,
+      "referenceOverScale": 0.31807777175357826
+    },
+    {
+      "name": "random physical piece 14",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.2379929095582378,
+      "upperOverScale": 0.23799290955825647,
+      "referenceOverScale": 0.23799290955825483
+    },
+    {
+      "name": "random physical piece 15",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.25769410160110034,
+      "upperOverScale": 0.25769410160110723,
+      "referenceOverScale": 0.2576941016011046
+    },
+    {
+      "name": "random physical piece 16",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.125,
+      "lowerOverScale": 0.09901559207472851,
+      "upperOverScale": 0.09901559207473784,
+      "referenceOverScale": 0.09901559207473203
+    },
+    {
+      "name": "random physical piece 17",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.875,
+      "lowerOverScale": 0.29357185399236413,
+      "upperOverScale": 0.2935718539923806,
+      "referenceOverScale": 0.29357185399237223
+    },
+    {
+      "name": "random physical piece 18",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.375,
+      "lowerOverScale": 0.08152076282011435,
+      "upperOverScale": 0.08152076282012337,
+      "referenceOverScale": 0.08152076282011576
+    },
+    {
+      "name": "random physical piece 19",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.25,
+      "lowerOverScale": 0.06366961264561223,
+      "upperOverScale": 0.06366961264564854,
+      "referenceOverScale": 0.06366961264561646
+    },
+    {
+      "name": "random physical piece 20",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 1.0,
+      "lowerOverScale": 0.19829379149701315,
+      "upperOverScale": 0.19829379149704962,
+      "referenceOverScale": 0.19829379149702772
+    },
+    {
+      "name": "random physical piece 21",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.25,
+      "lowerOverScale": 0.2257567696525735,
+      "upperOverScale": 0.22575676965258082,
+      "referenceOverScale": 0.22575676965257355
+    },
+    {
+      "name": "random physical piece 22",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.375,
+      "lowerOverScale": 0.1897208709454758,
+      "upperOverScale": 0.1897208709455026,
+      "referenceOverScale": 0.189720870945488
+    },
+    {
+      "name": "random physical piece 23",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.22750343404000253,
+      "upperOverScale": 0.22750343404002987,
+      "referenceOverScale": 0.22750343404002987
+    },
+    {
+      "name": "random physical piece 24",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.26700011704115956,
+      "upperOverScale": 0.26700011704118615,
+      "referenceOverScale": 0.26700011704116955
+    },
+    {
+      "name": "random physical piece 25",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.2499999999999929,
+      "upperOverScale": 0.2500000000000071,
+      "referenceOverScale": 0.25
+    },
+    {
+      "name": "random physical piece 26",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.375,
+      "lowerOverScale": 0.30510469438133003,
+      "upperOverScale": 0.3051046943813513,
+      "referenceOverScale": 0.3051046943813357
+    },
+    {
+      "name": "random physical piece 27",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.2948119103767553,
+      "upperOverScale": 0.29481191037678245,
+      "referenceOverScale": 0.2948119103767704
+    },
+    {
+      "name": "random physical piece 28",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.875,
+      "lowerOverScale": 0.2545740641107636,
+      "upperOverScale": 0.2545740641107744,
+      "referenceOverScale": 0.25457406411077055
+    },
+    {
+      "name": "random physical piece 29",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.75,
+      "lowerOverScale": 0.2767287107765597,
+      "upperOverScale": 0.2767287107765768,
+      "referenceOverScale": 0.2767287107765739
+    },
+    {
+      "name": "random physical piece 30",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.13258252147247013,
+      "upperOverScale": 0.1325825214724852,
+      "referenceOverScale": 0.13258252147247765
+    },
+    {
+      "name": "random physical piece 31",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.125,
+      "lowerOverScale": 0.15846994909687853,
+      "upperOverScale": 0.1584699490968987,
+      "referenceOverScale": 0.15846994909688716
+    },
+    {
+      "name": "random physical piece 32",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.5,
+      "lowerOverScale": 0.28382737985243006,
+      "upperOverScale": 0.28382737985244044,
+      "referenceOverScale": 0.28382737985243356
+    },
+    {
+      "name": "random physical piece 33",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.75,
+      "lowerOverScale": 0.37091564560207935,
+      "upperOverScale": 0.37091564560211737,
+      "referenceOverScale": 0.37091564560210244
+    },
+    {
+      "name": "random physical piece 34",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.625,
+      "lowerOverScale": 0.3246541106076903,
+      "upperOverScale": 0.3246541106077017,
+      "referenceOverScale": 0.324654110607697
+    },
+    {
+      "name": "random physical piece 35",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.2519455546343151,
+      "upperOverScale": 0.2519455546343442,
+      "referenceOverScale": 0.25194555463432977
+    },
+    {
+      "name": "random physical piece 36",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.0625,
+      "upperOverScale": 0.0625,
+      "referenceOverScale": 0.0625
+    },
+    {
+      "name": "random physical piece 37",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.20009763241976541,
+      "upperOverScale": 0.20009763241978762,
+      "referenceOverScale": 0.20009763241978484
+    },
+    {
+      "name": "random physical piece 38",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.375,
+      "lowerOverScale": 0.314236260680469,
+      "upperOverScale": 0.3142362606805043,
+      "referenceOverScale": 0.3142362606804816
+    },
+    {
+      "name": "random physical piece 39",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.5,
+      "lowerOverScale": 0.2703765203062389,
+      "upperOverScale": 0.2703765203062552,
+      "referenceOverScale": 0.2703765203062507
+    },
+    {
+      "name": "random physical piece 40",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.625,
+      "lowerOverScale": 0.2612702892323123,
+      "upperOverScale": 0.2612702892323522,
+      "referenceOverScale": 0.2612702892323364
+    },
+    {
+      "name": "random physical piece 41",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.3093592167691095,
+      "upperOverScale": 0.3093592167691196,
+      "referenceOverScale": 0.3093592167691095
+    },
+    {
+      "name": "random physical piece 42",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.25194555463432616,
+      "upperOverScale": 0.2519455546343332,
+      "referenceOverScale": 0.25194555463433144
+    },
+    {
+      "name": "random physical piece 43",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.75,
+      "lowerOverScale": 0.26879623481137627,
+      "upperOverScale": 0.26879623481140225,
+      "referenceOverScale": 0.26879623481139503
+    },
+    {
+      "name": "random physical piece 44",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 1.0,
+      "lowerOverScale": 0.21692234661123164,
+      "upperOverScale": 0.2169223466112766,
+      "referenceOverScale": 0.2169223466112641
+    },
+    {
+      "name": "random physical piece 45",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.15624999999998934,
+      "upperOverScale": 0.15625000000001066,
+      "referenceOverScale": 0.156250000000008
+    },
+    {
+      "name": "random physical piece 46",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.125,
+      "lowerOverScale": 0.3254480208236472,
+      "upperOverScale": 0.325448020823658,
+      "referenceOverScale": 0.3254480208236549
+    },
+    {
+      "name": "random physical piece 47",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.125,
+      "lowerOverScale": 0.3155531234885501,
+      "upperOverScale": 0.31555312348856834,
+      "referenceOverScale": 0.31555312348856085
+    },
+    {
+      "name": "random physical piece 48",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.08838834764831342,
+      "upperOverScale": 0.08838834764832347,
+      "referenceOverScale": 0.08838834764831342
+    },
+    {
+      "name": "random physical piece 49",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.25,
+      "lowerOverScale": 0.33662851950535344,
+      "upperOverScale": 0.3366285195053877,
+      "referenceOverScale": 0.33662851950537587
+    },
+    {
+      "name": "random physical piece 50",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.75,
+      "lowerOverScale": 0.37631521506082016,
+      "upperOverScale": 0.3763152150608547,
+      "referenceOverScale": 0.37631521506084425
+    },
+    {
+      "name": "random physical piece 51",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 1.0,
+      "lowerOverScale": 0.31916029264632234,
+      "upperOverScale": 0.3191602926463741,
+      "referenceOverScale": 0.3191602926463408
+    },
+    {
+      "name": "random physical piece 52",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.125,
+      "lowerOverScale": 0.27254991555104735,
+      "upperOverScale": 0.2725499155510787,
+      "referenceOverScale": 0.2725499155510632
+    },
+    {
+      "name": "random physical piece 53",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.309359216769102,
+      "upperOverScale": 0.3093592167691271,
+      "referenceOverScale": 0.30935921676911265
+    },
+    {
+      "name": "random physical piece 54",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.15934435979976477,
+      "upperOverScale": 0.15934435979978429,
+      "referenceOverScale": 0.1593443597997794
+    },
+    {
+      "name": "random physical piece 55",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.5,
+      "lowerOverScale": 0.222135646040207,
+      "upperOverScale": 0.22213564604025327,
+      "referenceOverScale": 0.22213564604021926
+    },
+    {
+      "name": "random physical piece 56",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.22097086912078454,
+      "upperOverScale": 0.22097086912080766,
+      "referenceOverScale": 0.22097086912079347
+    },
+    {
+      "name": "random physical piece 57",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.25194555463431734,
+      "upperOverScale": 0.25194555463434204,
+      "referenceOverScale": 0.25194555463434204
+    },
+    {
+      "name": "random physical piece 58",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.125,
+      "lowerOverScale": 0.2021788397296887,
+      "upperOverScale": 0.20217883972972314,
+      "referenceOverScale": 0.20217883972970094
+    },
+    {
+      "name": "random physical piece 59",
+      "accepted": true,
+      "splits": 0,
+      "samples": 3,
+      "witness": 0.0,
+      "lowerOverScale": 0.08838834764830336,
+      "upperOverScale": 0.08838834764833352,
+      "referenceOverScale": 0.08838834764833163
+    },
+    {
+      "name": "random physical piece 60",
+      "accepted": true,
+      "splits": 10,
+      "samples": 12,
+      "witness": 0.3338623046875,
+      "lowerOverScale": 0.002586589065213548,
+      "upperOverScale": 0.002586589250986344,
+      "referenceOverScale": 0.0025865890864930625
+    },
+    {
+      "name": "random physical piece 61",
+      "accepted": true,
+      "splits": 7,
+      "samples": 9,
+      "witness": 0.126953125,
+      "lowerOverScale": 0.00037276541920823984,
+      "upperOverScale": 0.00037277041410244523,
+      "referenceOverScale": 0.00037276713216131507
+    },
+    {
+      "name": "random physical piece 62",
+      "accepted": true,
+      "splits": 10,
+      "samples": 12,
+      "witness": 0.4501953125,
+      "lowerOverScale": 0.007387363548625939,
+      "upperOverScale": 0.007387364587362804,
+      "referenceOverScale": 0.007387363778207561
+    },
+    {
+      "name": "random physical piece 63",
+      "accepted": true,
+      "splits": 5,
+      "samples": 7,
+      "witness": 0.3984375,
+      "lowerOverScale": 0.001239757084550571,
+      "upperOverScale": 0.0012397612783485727,
+      "referenceOverScale": 0.001239757106677107
+    },
+    {
+      "name": "random physical piece 64",
+      "accepted": true,
+      "splits": 10,
+      "samples": 12,
+      "witness": 0.4349365234375,
+      "lowerOverScale": 0.009387309277237394,
+      "upperOverScale": 0.009387310382883823,
+      "referenceOverScale": 0.009387309491583645
+    },
+    {
+      "name": "random physical piece 65",
+      "accepted": true,
+      "splits": 10,
+      "samples": 12,
+      "witness": 0.1893310546875,
+      "lowerOverScale": 0.0038702866855857563,
+      "upperOverScale": 0.0038702878681706296,
+      "referenceOverScale": 0.00387028727668237
+    },
+    {
+      "name": "random physical piece 66",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.263671875,
+      "lowerOverScale": 0.0022612530513716387,
+      "upperOverScale": 0.002261255762643176,
+      "referenceOverScale": 0.0022612533781138987
+    },
+    {
+      "name": "random physical piece 67",
+      "accepted": true,
+      "splits": 9,
+      "samples": 11,
+      "witness": 0.505859375,
+      "lowerOverScale": 0.021362811668497038,
+      "upperOverScale": 0.02136281823204611,
+      "referenceOverScale": 0.02136281250030976
+    },
+    {
+      "name": "random physical piece 68",
+      "accepted": true,
+      "splits": 9,
+      "samples": 11,
+      "witness": 0.2470703125,
+      "lowerOverScale": 0.0019720772291792637,
+      "upperOverScale": 0.001972086258106433,
+      "referenceOverScale": 0.001972084743449192
+    },
+    {
+      "name": "random physical piece 69",
+      "accepted": true,
+      "splits": 5,
+      "samples": 7,
+      "witness": 0.06640625,
+      "lowerOverScale": 8.33433503982029e-05,
+      "upperOverScale": 8.335209525259132e-05,
+      "referenceOverScale": 8.334478942078911e-05
+    },
+    {
+      "name": "random physical piece 70",
+      "accepted": true,
+      "splits": 10,
+      "samples": 12,
+      "witness": 0.6728515625,
+      "lowerOverScale": 0.002563716870807468,
+      "upperOverScale": 0.00256371719686296,
+      "referenceOverScale": 0.0025637169103611248
+    },
+    {
+      "name": "random physical piece 71",
+      "accepted": true,
+      "splits": 9,
+      "samples": 11,
+      "witness": 0.25390625,
+      "lowerOverScale": 0.004257665057413119,
+      "upperOverScale": 0.004257671349623326,
+      "referenceOverScale": 0.004257668856521437
+    },
+    {
+      "name": "random physical piece 72",
+      "accepted": true,
+      "splits": 10,
+      "samples": 12,
+      "witness": 0.334716796875,
+      "lowerOverScale": 0.003066500606328733,
+      "upperOverScale": 0.0030665016261695833,
+      "referenceOverScale": 0.00306650113693536
+    },
+    {
+      "name": "random physical piece 73",
+      "accepted": true,
+      "splits": 9,
+      "samples": 11,
+      "witness": 0.2568359375,
+      "lowerOverScale": 0.0014148423911205799,
+      "upperOverScale": 0.0014148441627039273,
+      "referenceOverScale": 0.001414843298724934
+    },
+    {
+      "name": "random physical piece 74",
+      "accepted": true,
+      "splits": 7,
+      "samples": 9,
+      "witness": 0.333984375,
+      "lowerOverScale": 0.0026767641908507973,
+      "upperOverScale": 0.0026767694847357167,
+      "referenceOverScale": 0.0026767644478808634
+    },
+    {
+      "name": "random physical piece 75",
+      "accepted": true,
+      "splits": 9,
+      "samples": 11,
+      "witness": 0.34716796875,
+      "lowerOverScale": 0.005509161864386715,
+      "upperOverScale": 0.005509165951155552,
+      "referenceOverScale": 0.005509163058544031
+    },
+    {
+      "name": "random physical piece 76",
+      "accepted": true,
+      "splits": 9,
+      "samples": 11,
+      "witness": 0.517578125,
+      "lowerOverScale": 0.01094768764623853,
+      "upperOverScale": 0.010947695292983397,
+      "referenceOverScale": 0.010947689866980104
+    },
+    {
+      "name": "random physical piece 77",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.40234375,
+      "lowerOverScale": 0.0016967435617052135,
+      "upperOverScale": 0.0016967441424548635,
+      "referenceOverScale": 0.0016967435784881932
+    },
+    {
+      "name": "random physical piece 78",
+      "accepted": true,
+      "splits": 10,
+      "samples": 12,
+      "witness": 0.5185546875,
+      "lowerOverScale": 0.00958307445960738,
+      "upperOverScale": 0.009583080788350247,
+      "referenceOverScale": 0.009583078715584947
+    },
+    {
+      "name": "random physical piece 79",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.1240234375,
+      "lowerOverScale": 0.0007798523026740574,
+      "upperOverScale": 0.0007798589533295159,
+      "referenceOverScale": 0.0007798565766845386
+    },
+    {
+      "name": "random physical piece 80",
+      "accepted": true,
+      "splits": 9,
+      "samples": 11,
+      "witness": 0.369140625,
+      "lowerOverScale": 0.007659111989914734,
+      "upperOverScale": 0.007659120839942318,
+      "referenceOverScale": 0.007659116168841939
+    },
+    {
+      "name": "random physical piece 81",
+      "accepted": true,
+      "splits": 5,
+      "samples": 7,
+      "witness": 0.0625,
+      "lowerOverScale": 9.134658815929093e-05,
+      "upperOverScale": 9.135613669755968e-05,
+      "referenceOverScale": 9.1348185135464e-05
+    },
+    {
+      "name": "random physical piece 82",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.06201171875,
+      "lowerOverScale": 0.0005857965347761669,
+      "upperOverScale": 0.0005858026755070959,
+      "referenceOverScale": 0.0005858006602971464
+    },
+    {
+      "name": "random physical piece 83",
+      "accepted": true,
+      "splits": 6,
+      "samples": 8,
+      "witness": 0.296875,
+      "lowerOverScale": 0.00037947607769479516,
+      "upperOverScale": 0.0003794813949682319,
+      "referenceOverScale": 0.0003794764780664199
+    },
+    {
+      "name": "random physical piece 84",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.4375,
+      "lowerOverScale": 0.0015389863283318535,
+      "upperOverScale": 0.0015389930232263252,
+      "referenceOverScale": 0.001538989379641158
+    },
+    {
+      "name": "random physical piece 85",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.255859375,
+      "lowerOverScale": 0.0019471336357207625,
+      "upperOverScale": 0.0019471341344462077,
+      "referenceOverScale": 0.0019471336488152168
+    },
+    {
+      "name": "random physical piece 86",
+      "accepted": true,
+      "splits": 7,
+      "samples": 9,
+      "witness": 0.2724609375,
+      "lowerOverScale": 5.064187037762876e-05,
+      "upperOverScale": 5.064404415581941e-05,
+      "referenceOverScale": 5.064280295115791e-05
+    },
+    {
+      "name": "random physical piece 87",
+      "accepted": true,
+      "splits": 10,
+      "samples": 12,
+      "witness": 0.4554443359375,
+      "lowerOverScale": 0.005470844416446159,
+      "upperOverScale": 0.005470847806394328,
+      "referenceOverScale": 0.005470846660471599
+    },
+    {
+      "name": "random physical piece 88",
+      "accepted": true,
+      "splits": 7,
+      "samples": 9,
+      "witness": 0.0595703125,
+      "lowerOverScale": 0.00012314752877150091,
+      "upperOverScale": 0.00012315054909053008,
+      "referenceOverScale": 0.00012314940339799407
+    },
+    {
+      "name": "random physical piece 89",
+      "accepted": true,
+      "splits": 10,
+      "samples": 12,
+      "witness": 0.6474609375,
+      "lowerOverScale": 0.00358627740991885,
+      "upperOverScale": 0.0035862803488611815,
+      "referenceOverScale": 0.003586279295012996
+    },
+    {
+      "name": "random physical piece 90",
+      "accepted": true,
+      "splits": 10,
+      "samples": 12,
+      "witness": 0.385986328125,
+      "lowerOverScale": 0.010061471843142083,
+      "upperOverScale": 0.010061477040204794,
+      "referenceOverScale": 0.010061475166494907
+    },
+    {
+      "name": "random physical piece 91",
+      "accepted": true,
+      "splits": 10,
+      "samples": 12,
+      "witness": 0.4736328125,
+      "lowerOverScale": 0.013470563363865148,
+      "upperOverScale": 0.01347056687944387,
+      "referenceOverScale": 0.013470564872779723
+    },
+    {
+      "name": "random physical piece 92",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.1279296875,
+      "lowerOverScale": 0.00033491186592827073,
+      "upperOverScale": 0.0003349132365735085,
+      "referenceOverScale": 0.000334912439611492
+    },
+    {
+      "name": "random physical piece 93",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.244140625,
+      "lowerOverScale": 0.002374040084446913,
+      "upperOverScale": 0.002374041850576907,
+      "referenceOverScale": 0.0023740402182545867
+    },
+    {
+      "name": "random physical piece 94",
+      "accepted": true,
+      "splits": 10,
+      "samples": 12,
+      "witness": 0.25341796875,
+      "lowerOverScale": 0.006190817442790395,
+      "upperOverScale": 0.006190817815812157,
+      "referenceOverScale": 0.006190817479391579
+    },
+    {
+      "name": "random physical piece 95",
+      "accepted": true,
+      "splits": 7,
+      "samples": 9,
+      "witness": 0.119140625,
+      "lowerOverScale": 0.00013906150045467507,
+      "upperOverScale": 0.00013906315455372546,
+      "referenceOverScale": 0.00013906199576753963
+    },
+    {
+      "name": "random physical piece 96",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.1201171875,
+      "lowerOverScale": 0.0003553690413768493,
+      "upperOverScale": 0.0003553707464333216,
+      "referenceOverScale": 0.000355369871447608
+    },
+    {
+      "name": "random physical piece 97",
+      "accepted": true,
+      "splits": 7,
+      "samples": 9,
+      "witness": 0.126953125,
+      "lowerOverScale": 0.00042266340321343474,
+      "upperOverScale": 0.00042266877837002963,
+      "referenceOverScale": 0.00042266515181581065
+    },
+    {
+      "name": "random physical piece 98",
+      "accepted": true,
+      "splits": 10,
+      "samples": 12,
+      "witness": 0.4315185546875,
+      "lowerOverScale": 0.008500469543479132,
+      "upperOverScale": 0.008500474647487908,
+      "referenceOverScale": 0.008500472886203399
+    },
+    {
+      "name": "random physical piece 99",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.29052734375,
+      "lowerOverScale": 0.001262479437234626,
+      "upperOverScale": 0.001262484939506442,
+      "referenceOverScale": 0.0012624818664306553
+    },
+    {
+      "name": "random physical piece 100",
+      "accepted": true,
+      "splits": 9,
+      "samples": 11,
+      "witness": 0.186767578125,
+      "lowerOverScale": 0.0013890042501876953,
+      "upperOverScale": 0.0013890070539170818,
+      "referenceOverScale": 0.0013890060368767932
+    },
+    {
+      "name": "random physical piece 101",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.1240234375,
+      "lowerOverScale": 0.0004092549666121793,
+      "upperOverScale": 0.0004092569116216793,
+      "referenceOverScale": 0.0004092559125529577
+    },
+    {
+      "name": "random physical piece 102",
+      "accepted": true,
+      "splits": 7,
+      "samples": 9,
+      "witness": 0.125,
+      "lowerOverScale": 0.0006546529633674112,
+      "upperOverScale": 0.0006546619022304814,
+      "referenceOverScale": 0.0006546560891372696
+    },
+    {
+      "name": "random physical piece 103",
+      "accepted": true,
+      "splits": 10,
+      "samples": 12,
+      "witness": 0.4775390625,
+      "lowerOverScale": 0.007861584223142105,
+      "upperOverScale": 0.00786158507517676,
+      "referenceOverScale": 0.007861584371503772
+    },
+    {
+      "name": "random physical piece 104",
+      "accepted": true,
+      "splits": 7,
+      "samples": 9,
+      "witness": 0.3173828125,
+      "lowerOverScale": 0.0034090752438592845,
+      "upperOverScale": 0.003409076336657705,
+      "referenceOverScale": 0.003409075252746889
+    },
+    {
+      "name": "random physical piece 105",
+      "accepted": true,
+      "splits": 6,
+      "samples": 8,
+      "witness": 0.064453125,
+      "lowerOverScale": 3.717420614159381e-05,
+      "upperOverScale": 3.717745125269756e-05,
+      "referenceOverScale": 3.71760099507096e-05
+    },
+    {
+      "name": "random physical piece 106",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.232421875,
+      "lowerOverScale": 0.0036643590612092875,
+      "upperOverScale": 0.003664367406226804,
+      "referenceOverScale": 0.0036643609647569386
+    },
+    {
+      "name": "random physical piece 107",
+      "accepted": true,
+      "splits": 7,
+      "samples": 9,
+      "witness": 0.234375,
+      "lowerOverScale": 0.0015136601050368232,
+      "upperOverScale": 0.0015136653221866723,
+      "referenceOverScale": 0.001513660556507895
+    },
+    {
+      "name": "random physical piece 108",
+      "accepted": true,
+      "splits": 7,
+      "samples": 9,
+      "witness": 0.1904296875,
+      "lowerOverScale": 0.0004645643829398083,
+      "upperOverScale": 0.000464572337942049,
+      "referenceOverScale": 0.00046456788838858523
+    },
+    {
+      "name": "random physical piece 109",
+      "accepted": true,
+      "splits": 7,
+      "samples": 9,
+      "witness": 0.130859375,
+      "lowerOverScale": 0.00024524393634396436,
+      "upperOverScale": 0.00024524625489774144,
+      "referenceOverScale": 0.00024524449086686965
+    },
+    {
+      "name": "random physical piece 110",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.37841796875,
+      "lowerOverScale": 0.0008561015982777085,
+      "upperOverScale": 0.0008561072784284006,
+      "referenceOverScale": 0.000856104750332002
+    },
+    {
+      "name": "random physical piece 111",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.19921875,
+      "lowerOverScale": 0.001656814376594327,
+      "upperOverScale": 0.0016568236981449398,
+      "referenceOverScale": 0.001656819638412159
+    },
+    {
+      "name": "random physical piece 112",
+      "accepted": true,
+      "splits": 9,
+      "samples": 11,
+      "witness": 0.480224609375,
+      "lowerOverScale": 0.001103950504629034,
+      "upperOverScale": 0.0011039506461924132,
+      "referenceOverScale": 0.0011039505118535622
+    },
+    {
+      "name": "random physical piece 113",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.3427734375,
+      "lowerOverScale": 0.0007518084665583012,
+      "upperOverScale": 0.0007518124082257422,
+      "referenceOverScale": 0.0007518106741872787
+    },
+    {
+      "name": "random physical piece 114",
+      "accepted": true,
+      "splits": 10,
+      "samples": 12,
+      "witness": 0.400634765625,
+      "lowerOverScale": 0.004845814237601347,
+      "upperOverScale": 0.004845817173706943,
+      "referenceOverScale": 0.004845816158865021
+    },
+    {
+      "name": "random physical piece 115",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.24609375,
+      "lowerOverScale": 0.0017627515968747856,
+      "upperOverScale": 0.0017627585384616487,
+      "referenceOverScale": 0.0017627544009006292
+    },
+    {
+      "name": "random physical piece 116",
+      "accepted": true,
+      "splits": 5,
+      "samples": 7,
+      "witness": 0.265625,
+      "lowerOverScale": 0.00026627391701503344,
+      "upperOverScale": 0.0002662754068231631,
+      "referenceOverScale": 0.00026627393023076875
+    },
+    {
+      "name": "random physical piece 117",
+      "accepted": true,
+      "splits": 9,
+      "samples": 11,
+      "witness": 0.162353515625,
+      "lowerOverScale": 0.00042390586506520705,
+      "upperOverScale": 0.00042390825276787046,
+      "referenceOverScale": 0.0004239073798986762
+    },
+    {
+      "name": "random physical piece 118",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.19189453125,
+      "lowerOverScale": 0.0013599757247946295,
+      "upperOverScale": 0.0013599770925698663,
+      "referenceOverScale": 0.001359975864915453
+    },
+    {
+      "name": "random physical piece 119",
+      "accepted": true,
+      "splits": 8,
+      "samples": 10,
+      "witness": 0.23046875,
+      "lowerOverScale": 0.0005699356355715922,
+      "upperOverScale": 0.0005699423842890197,
+      "referenceOverScale": 0.0005699402755511284
+    },
+    {
+      "name": "global two-piece search",
+      "accepted": true,
+      "splits": 21,
+      "samples": 26,
+      "witness": 1.5,
+      "lowerOverScale": 0.1767766952966369,
+      "upperOverScale": 0.17677670466260295,
+      "referenceOverScale": 0.1767766952966369
+    }
+  ]
+}

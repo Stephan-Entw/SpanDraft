@@ -66,7 +66,7 @@ internal static class InstalledSolver
     {
         InstalledSolverDiagnostics.Enter(plan.Path);
         return plan.Path == InstalledPath.Coupled
-            ? InstalledResult.FromCoupled(CoupledKernel.Solve(plan.Input))
+            ? InstalledResult.FromCoupled(CoupledKernel.Solve(plan.Input), plan)
             : InstalledResult.FromScalar(SolverKernel.Solve(VerticalInput(plan.Input)), plan);
     }
 
@@ -104,11 +104,12 @@ internal sealed class InstalledResult
     private static readonly VerifiedOutput ExactZero = default;
     private readonly Func<double, FieldSide, CoupledOutputField> evaluate;
 
-    private InstalledResult(InstalledPath path, ImmutableArray<CoupledStation> stations,
+    private InstalledResult(InstalledPath path, InstalledMechanicalInput input, ImmutableArray<CoupledStation> stations,
         ImmutableArray<CoupledReaction> reactions, CoupledExtrema extrema, ImmutableArray<CoupledExtrema> sectionExtrema,
         Func<double, FieldSide, CoupledOutputField> evaluate, CoupledResult? coupled, BendingResult? scalar)
     {
         Path = path;
+        Input = input;
         Stations = stations;
         Reactions = reactions;
         Extrema = extrema;
@@ -119,6 +120,9 @@ internal sealed class InstalledResult
     }
 
     internal InstalledPath Path { get; }
+    /// <summary>The immutable mechanical snapshot this result was solved from, for postprocessing.</summary>
+    internal InstalledMechanicalInput Input { get; }
+    internal bool IsUnloaded => Coupled?.Quality.IsUnloaded ?? Scalar!.Fields.IsUnloaded;
     internal ImmutableArray<CoupledStation> Stations { get; }
     internal ImmutableArray<CoupledReaction> Reactions { get; }
     internal CoupledExtrema Extrema { get; }
@@ -128,8 +132,8 @@ internal sealed class InstalledResult
 
     internal CoupledOutputField EvaluateAt(double x, FieldSide side) => evaluate(x, side);
 
-    internal static InstalledResult FromCoupled(CoupledResult result) => new(InstalledPath.Coupled, result.Stations,
-        result.Reactions, result.Extrema, result.SectionExtrema, result.EvaluateAt, result, null);
+    internal static InstalledResult FromCoupled(CoupledResult result, InstalledPlan plan) => new(InstalledPath.Coupled,
+        plan.Input, result.Stations, result.Reactions, result.Extrema, result.SectionExtrema, result.EvaluateAt, result, null);
 
     internal static InstalledResult FromScalar(BendingResult result, InstalledPlan plan)
     {
@@ -139,8 +143,8 @@ internal sealed class InstalledResult
         KernelFailureException.Require(result.SectionExtrema.Length == plan.Input.Sections.Length);
         ImmutableArray<CoupledExtrema> sectionExtrema = [.. plan.Input.Sections.Select((section, i) =>
             new CoupledExtrema(Zero(Binary64.IsZero(section.Start) ? 0d : section.Start), result.SectionExtrema[i]))];
-        return new(InstalledPath.ScalarFastPath, stations, ScalarReactions(result, plan.Stations), extrema, sectionExtrema,
-            (x, side) => Lift(result.EvaluateAt(x, side))!, null, result);
+        return new(InstalledPath.ScalarFastPath, plan.Input, stations, ScalarReactions(result, plan.Stations), extrema,
+            sectionExtrema, (x, side) => Lift(result.EvaluateAt(x, side))!, null, result);
     }
 
     /// <summary>The scalar field as a coupled field with exact +0 lateral components.</summary>

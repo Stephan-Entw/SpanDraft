@@ -217,6 +217,10 @@ directions: `DisplacementY/Z`, `SlopeY/Z`, `ShearForceY/Z`,
 a bound direction; the axial reaction and every lateral reaction of a
 decoupled beam are +0. `Extrema` and `SegmentExtrema` are vertical (wz, Vz,
 My); `LateralExtrema` and `LateralSegmentExtrema` describe wy, Vy and Mz.
+The maximum of the resultant displacement (wy, wz) is not a public member;
+its certified internal postprocessing is
+[section 12](COUPLED_SOLVER_DESIGN.md#12-certified-maximum-of-the-resultant-displacement)
+of the coupled solver design.
 For a planar beam every directional member is null: its other direction is
 not modeled, which differs from the exact +0 of a decoupled installed beam.
 
