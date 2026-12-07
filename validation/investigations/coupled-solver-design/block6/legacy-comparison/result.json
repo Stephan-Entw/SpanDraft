@@ -1,0 +1,94 @@
+{
+ "captures": [
+  {
+   "capture_sha256": "d5031d8831290e8c8bbf132720c90b9855d01af46192550a6def4753f18af752",
+   "directory": "cap2-base",
+   "distinct_inputs": 14827,
+   "records": 17131,
+   "role": "main",
+   "side": "baseline"
+  },
+  {
+   "capture_sha256": "903846247262fbbc3c6c67f844280a9a8cf33500a7d99468679499d14f2e9182",
+   "directory": "cap3-head",
+   "distinct_inputs": 14844,
+   "records": 17159,
+   "role": "main",
+   "side": "final"
+  },
+  {
+   "capture_sha256": "91395d002424910de42afa8f3e28206a490e963da801f7f6eb69bf4bf6e470c5",
+   "directory": "replay3-base",
+   "distinct_inputs": 16,
+   "records": 16,
+   "role": "replay",
+   "side": "baseline"
+  },
+  {
+   "capture_sha256": "acd82094194a90765b75aa27b3878bb4d8a779280595d778eb5f506beeff7523",
+   "directory": "replay-public-base",
+   "distinct_inputs": 2,
+   "records": 2,
+   "role": "replay",
+   "side": "baseline"
+  },
+  {
+   "capture_sha256": "d3d4e54d4e6f2439cd25d72ab399cd3e6bcb09433b5b4a74db1ccbcf4810bac3",
+   "directory": "replay3-head",
+   "distinct_inputs": 16,
+   "records": 16,
+   "role": "replay",
+   "side": "final"
+  },
+  {
+   "capture_sha256": "11b72211235e554728af278fda9d4631faff99b590e0149c08193470fbec09af",
+   "directory": "replay-public-head",
+   "distinct_inputs": 2,
+   "records": 2,
+   "role": "replay",
+   "side": "final"
+  }
+ ],
+ "errors": {},
+ "inputs": {
+  "baseline_only_in_main_capture": 0,
+  "by_kind": {
+   "kernel": 9050,
+   "public": 5794
+  },
+  "common": 14827,
+  "common_by_kind": {
+   "kernel": 9034,
+   "public": 5793
+  },
+  "final_only_in_main_capture": 17,
+  "resolved_by_replay": {
+   "kernel": 16,
+   "public": 1
+  },
+  "total": 14844
+ },
+ "inputs_with_several_outputs": [
+  {
+   "baseline_outputs": 2,
+   "final_outputs": 2,
+   "key": "b4f3227593170e4f7b42747ef636d2266a93b6a007e9e20f545b68a157dd7b84",
+   "kind": "kernel"
+  },
+  {
+   "baseline_outputs": 2,
+   "final_outputs": 2,
+   "key": "536a4433466774761f1c52da84c9823329074e96b2a237faacadd4c2e217121f",
+   "kind": "public"
+  }
+ ],
+ "normalized_final_only_flags": [
+  "ElasticPsiZ",
+  "ElasticWz",
+  "RigidPsiY",
+  "RigidPsiZ",
+  "RigidWy",
+  "RigidWz"
+ ],
+ "passed": true
+}

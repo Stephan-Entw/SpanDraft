@@ -23,15 +23,31 @@ corpus driver and the comparison script.
    kernel inputs), `./scripts/agent test numerics` and
    `./scripts/agent test product`. The capture skips any call outside gradual
    mode (run-time probes) and every installed model.
-4. `compare.py <baseline-output> <final-output> ElasticPsiZ,ElasticWz,RigidPsiY,RigidPsiZ,RigidWy,RigidWz`
+4. Inputs that only one revision's tests produce are replayed in both
+   copies, each into its own empty capture directory: kernel inputs with
+   `LegacyDriver.dll replay <file listing their input dumps>`, public planar
+   models with `LegacyDriver.dll replay-public` (the models rebuilt with the
+   constructor calls of the final tests; a rebuild resolves a key only if
+   its dump agrees in every bit).
+5. `compare.py <baseline-output> <final-output> --final-only-flags ElasticPsiZ,ElasticWz,RigidPsiY,RigidPsiZ,RigidWy,RigidWz --replay-baseline <dir> --replay-final <dir> ... --json result.json`
    compares the outputs per input key; the six additive station flags exist
-   only in the final revision. Kernel inputs that only the final tests
-   produce are replayed against the baseline with
-   `LegacyDriver.dll replay <file listing their input dumps>`.
+   only in the final revision. It exits with 0 only if both revisions cover
+   the same inputs (main captures plus replays), no record carries a
+   contract violation, every replay reproduces its revision's capture and
+   every normalized output set is equal; otherwise it lists every finding and
+   exits with 1 (2 for a malformed capture). `python3 -I test_compare.py`
+   runs its 18 synthetic negative controls.
 
-Result (Apple M5, macOS arm64): 14,827 common inputs (9,034 kernel, 5,793
-public), 0 differences; the 16 kernel inputs of new tests replayed, 0
-differences; no new public member is non-null for a planar solution. In both
+Result (Apple M5, macOS arm64; `legacy-comparison/result.json`): 14,844
+inputs (9,050 kernel, 5,794 public), 14,827 of them common (9,034 kernel,
+5,793 public) and 17 resolved by replay (16 kernel, 1 public), 0
+differences, 0 violations; no new public member is non-null for a planar
+solution. Negative controls on the real captures (B6-F1): without the
+public replay, without the flag normalization, with one recorded violation
+and with one baseline input removed, the comparison fails (exit code 1).
+The first block 6 report counted 14,843 inputs; the earlier script checked
+neither the key sets nor the violations and had left the one final-only
+public input unresolved. In both
 instrumented copies `SolverKernelTests.KernelSignaturesUseNoCoreTypes` fails
 because the capture class itself uses Core types in the kernel namespace.
 The first run found the `AssignSections` exception type difference recorded
@@ -46,8 +62,13 @@ records SHA-256 manifests, applies each mutant of `mutations.py` in the copy,
 runs its modules, restores the file bytewise, re-checks the whole copy and
 compares the worktree manifest before and after. Runs: run 1 all mutants,
 run 2 the survivors after the new tests and the added mutants, run 3 the
-trace mutants after the Majorant test. Every restore and both manifests
-matched. Killing tests are listed by class and method (counts are failed test
+trace mutants after the Majorant test, run 5 the B6-F2 mutants (run 4 was
+discarded unevaluated because the worktree was edited while it ran). Every
+restore and both manifests matched. `mutation/aggregate.py <result.json>
+<run directories in order>` writes the machine-readable final result
+(`mutation/result.json`): per mutant the final run, outcome, killing tests,
+test totals and history; it exits with 1 unless every restore and manifest
+check passed and every survivor is a listed equivalent mutant. Killing tests are listed by class and method (counts are failed test
 cases); local floating-point modes are gradual and FZ (arm64).
 
 | Mutant | Mutation | File | Outcome | Failed cases | Killing tests |
@@ -98,9 +119,12 @@ cases); local floating-point modes are gradual and FZ (arm64).
 | MB4F2 | native sign product in the reaction load term | `BendingReactions.cs` | killed | 2 | `SolverCoupledFloatingPointModeTests.ReactionLoadTermKeepsAnIntegratedSubnormalLoad`, `SolverCoupledFloatingPointModeTests.ReactionLoadTermKeepsTheStoredBitsInEveryMode` |
 | MB5F1 | shared range check only on the coupled path | `InstalledSolver.cs` | killed | 11 | `SolverCoupledFloatingPointModeTests.InstalledDispatchIsCertifiedInEveryMode`, `SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle`, `SolverInstalledDispatchTests.DecoupledN2IsRejectedByTheSharedRangeCheckBeforeTheFastPath` and 1 more |
 | MB5F2 | dispatch ignores the classification | `InstalledSolver.cs` | killed | 20 | `SolverCoupledFloatingPointModeTests.InstalledDispatchIsCertifiedInEveryMode`, `SolverCoupledFloatingPointModeTests.InstalledDispatchSolvesCoupledBeamsInEveryMode`, `SolverInstalledApiTests.AxialFieldsAreExactZerosAndAxialReactionsFollowTheRestraints` and 7 more |
+| MB6F2a | unloaded decoupled beams routed to the coupled kernel (B6-F2) | `InstalledSolver.cs` | killed | 2 | `SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle`, `SolverInstalledDispatchTests.FastPathAndCoupledPathHaveDifferentNumericalRanges` |
+| MB6F2b | unloaded plans solved by the scalar kernel on either path (B6-F2) | `InstalledSolver.cs` | killed | 2 | `SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle`, `SolverInstalledDispatchTests.FastPathAndCoupledPathHaveDifferentNumericalRanges` |
 
-M30c is equivalent on solver inputs (design section 11.5): the station
-distance decision against lambda is threshold-safe and stations are zero or
-normal when the rule runs. Plan section 8.4 names M14c, M15, M21-M24 and
+M30c is an equivalent mutant (proof in design section 11.5): for every input
+of `BendingPreparation.Create` with a built station model and in every
+floating-point mode, the native and the gradual station difference give the
+same decision at the same station pair, so no test can kill it. Plan section 8.4 names M14c, M15, M21-M24 and
 Mtrace with isolated or in-test witnesses; the campaign above mutates the
 production sites.

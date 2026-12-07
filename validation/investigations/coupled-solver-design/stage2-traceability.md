@@ -39,7 +39,7 @@ with the killing tests of every mutant, are in `block6/README.md`.
 | RHS (plan 5.5) | `LateralKinematicRowsCarryTheCrossComplianceAndLateralEquilibriumRowsAreExactZeros`, `DecoupledSectionsKeepStructuralZerosExact` | R2 | passed | M02 |
 | R1 | `SolverInstalledStationModelTests.PrimitiveOrderIsTheLegacyPermutationInGradualMode`, `SolverCoupledFloatingPointModeTests.PrimitiveOrderIsTheGradualOrderInEveryMode` | former keys | passed (arm64; x86-64 in CI) | M31 (in-test native keys) |
 | Section 4.4 | `SolverInstalledStationModelTests.RadialSupportsAtZeroAndEpsilonAreTwoStablyRestrainedStations`, `PositiveSubnormalSpringIsPresentAndStable`, `ExactOrderedLoadsAssignSubnormalPositionsToTheirOwnStations`, `SolverCoupledFloatingPointModeTests.StationModelStabilityAndRangeReadStoredBitsInEveryMode` | bits | passed (arm64; x86-64 in CI) | M27, M28 |
-| R3 | `SolverInstalledStationModelTests.SubnormalLoadWidthIsNormalizedFromItsExactDifference`, `StationDistanceIsDecidedFromTheGradualDifference`, `TransferDistanceFromASubnormalOriginIsTheGradualDifference`, `SolverCoupledFloatingPointModeTests.ProtectedDistancesAreTheGradualOnesInEveryMode` (including the station distance rejection of lambda and nextUp(lambda) in every mode) | exact | passed (arm64; x86-64 in CI) | M30a (in-test native width); M30b, M30c killable at unit level only: equivalent on solver inputs (design 11.5) |
+| R3 | `SolverInstalledStationModelTests.SubnormalLoadWidthIsNormalizedFromItsExactDifference`, `StationDistanceIsDecidedFromTheGradualDifference`, `TransferDistanceFromASubnormalOriginIsTheGradualDifference`, `SolverCoupledFloatingPointModeTests.ProtectedDistancesAreTheGradualOnesInEveryMode` (including the station distance rejection of lambda and nextUp(lambda) in every mode) | exact | passed (arm64; x86-64 in CI) | M30a (in-test native width); M30b killed at unit level only (subnormal origin of `Distance`); M30c equivalent mutant, proof in design 11.5 |
 | E8a, E8b | `SolverCoupledFloatingPointModeTests` | gradual bits | passed on arm64 gradual and FZ; x86-64 pending in CI | - |
 | C8 | `SolverCoupledStateProofTests.StateProofEnclosesTheExactReducedSolution` (all block 2 fixtures, C13a/b, K4, K8) | R2, exact equilibrated | passed | M14c (synthetic witness in `ResidualDataTermCoversWhatTheRoundingTermsMiss`; the rho = 10^6 fixture does not kill it, design 11.8) |
 | C9 | `SolverCoupledStateProofTests.AdjointsAndContractionEncloseTheExactValues` | R2, exact | passed | M15 (`ForcedBadInverseIsNotVerifiedAndItsRawBoundWouldMissTheExactError`) |
@@ -86,6 +86,8 @@ with the killing tests of every mutant, are in `block6/README.md`.
 | E8d | `SolverCoupledFloatingPointModeTests.InstalledDispatchIsCertifiedInEveryMode` (N2 and decoupled N2 (B5-F1) without path entry, subnormal direction coupled, P2 fast path accepted and enclosed with exact +0 lateral fields, all formed in the scope), `InstalledDispatchSolvesCoupledBeamsInEveryMode` (B5-F2: K4 and C13a through the complete dispatch, one coupled entry, gate passed, every side, interior query, reaction and extremum enclose the oracle, majorant bits gradual); CI steps with minimum 58 (x86-64) and 30 (AArch64) cases | R, bits | passed (arm64 gradual, FZ; x86-64 in CI) | M17, M18, MB5F1, MB5F2 |
 | B5-F1 | `SolverInstalledDispatchTests.DecoupledN2IsRejectedByTheSharedRangeCheckBeforeTheFastPath` (decoupled, EI_vertical = 2^-1000; isolated scalar path accepted and enclosing the oracle; `InstalledRange.Check`, `Prepare`, `Solve` and the forced coupled path reject with `NumericalRangeException`, no path entry), rejection theory case "B5-F1 decoupled N2" | R, bits | passed | MB5F1 (range check only on the coupled path) |
 | Review R1 | `SolverInstalledDispatchTests.FastPathMayRejectWithItsOwnVerticalSpringNormalization` (accepted rule, design 11.12) | - | passed | - |
+| B6-F2 | `SolverInstalledDispatchTests.FastPathAndCoupledPathHaveDifferentNumericalRanges` (R1 witness without load: fast path rejects after entry in its spring normalization; forced coupled path completes the setup and returns the exact zero solution, enclosing the oracle; different acceptance ranges documented in design 11.12) | R, bits | passed | MB6F2a (unloaded decoupled beams routed to the coupled kernel), MB6F2b (unloaded plans solved by the scalar kernel) |
+| B6-F1 | `block6/legacy-comparison/compare.py` (key sets of both revisions, replays, violations, every output difference; exit code 1 or 2), `test_compare.py` (18 synthetic negative controls) and negative controls on modified copies of the real captures | bits | passed | removed baseline input, final-only input without replay, recorded violation, missing normalization: each fails |
 | Review R2 | E2 test: every fast-path lateral extremum is +0 at the right side of its first station, bitwise; fixture "sections starting at -0 and at a release" | bits | passed | MR2 |
 | M21, M22 (production site) | `SolverCoupledOutputGateTests.ProductionLowerScalesUseTheStiffestSectionAndTheirOwnDirection` (K4, C13a: lower scales recomputed from plan 5.10, Kmin and merged-direction preconditions asserted) | plan formula | passed | M21, M22 |
 | L2 trace check (production site) | `SolverCoupledFieldTests.MajorantRejectsAnOverflowThatOnlyADiscardedSubtreeHolds` | - | passed | MtraceCheck |
@@ -106,11 +108,14 @@ the sorted primitive lists of `MechanicalInput`. Acceptance requires identical o
 a finding, not a tolerance. The harness, corpus and result are reported in
 the block 6 report.
 
-Result (block 6): the corpus of 14,843 inputs (validation cases, both
-revisions' Numerics and Product suites, 4000 adversarial and 4000
-valid-biased seeded random models and kernel inputs, and the 16 kernel inputs
-of new tests replayed against the baseline) is bit-identical after one
+Result (block 6): the corpus of 14,844 inputs (9,050 kernel, 5,794 public:
+validation cases, both revisions' Numerics and Product suites, 4000
+adversarial and 4000 valid-biased seeded random models and kernel inputs; the
+16 kernel inputs and the one public planar model that only final tests
+produce are replayed against both revisions) is bit-identical after one
 correction: the exception type of `StationModel.AssignSections` for a station
 beyond the last section end (design section 11.12). Harness and procedure:
-`block6/README.md`. Fresh validation (E10): 469 validation tests passed,
+`block6/README.md`; machine-readable results: `block6/legacy-comparison/result.json`
+and `block6/mutation/result.json`. The first report counted 14,843 inputs
+because the earlier comparison script did not check the key sets (B6-F1). Fresh validation (E10): 469 validation tests passed,
 `compare` without `--actual` PASS for all 40 cases; the pin is unchanged.
