@@ -60,8 +60,14 @@ internal static class SolverExactRootOracle
         Rational middle = (low + high) / new Rational(2);
         if (chain[0].Evaluate(middle).IsZero)
         {
-            // The root sits exactly on the bisection point; bracket it by a tiny interval around it.
-            Rational epsilon = Rational.PowerOfTwo(-bits - 2);
+            // The root sits exactly on the bisection point. Bracket it inside (low, high) and shrink the bracket until it
+            // holds this root alone and ends on no root, so that no neighbouring root is cut out with it.
+            Rational epsilon = Rational.PowerOfTwo(-bits - 2), quarter = (high - low) / new Rational(4);
+            if (quarter.CompareTo(epsilon) < 0)
+                epsilon = quarter;
+            while (chain[0].Evaluate(middle - epsilon).IsZero || chain[0].Evaluate(middle + epsilon).IsZero ||
+                   Variations(chain, middle - epsilon) - Variations(chain, middle + epsilon) != 1)
+                epsilon /= new Rational(2);
             Isolate(chain, low, middle - epsilon, bits, roots);
             roots.Add((middle - epsilon, middle + epsilon));
             Isolate(chain, middle + epsilon, high, bits, roots);
