@@ -5,9 +5,9 @@
   "solverSourceChangedSinceReference": false,
   "solverSourceSha256": "6ea0559d961a663f92e479e549205d51954348d66cb1e0195a6627d84596a9e6",
   "pinnedBaselineSha256": "4e95f6cc3c2567bd04574b39639e3353e2e99190231c72fb2789190219e7451e",
-  "pinStatus": "unchanged; re-pin after independent acceptance",
+  "pinStatus": "re-pinned to solverSourceSha256 after independent acceptance; DEV-96 CI exception removed; pinnedBaselineSha256 is the pin at the time of the acceptance run",
   "verdict": "PASS",
-  "ciStatus": "pending for the Stage 3 commit",
+  "ciStatus": "passed, all jobs, for commit 3e017cb: https://github.com/Stephan-Entw/SpanDraft/actions/runs/47826693454",
   "platform": {
     "operatingSystem": "macOS 27.2.1",
     "architecture": "Arm64",

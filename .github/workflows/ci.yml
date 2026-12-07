@@ -197,11 +197,8 @@ jobs:
             --report "${RUNNER_TEMP}/spandraft-validation-report.json"
       - name: Verify solver source hash
         shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          GIT_REF: ${{ github.ref }}
         run: |
-          expected_hash='4e95f6cc3c2567bd04574b39639e3353e2e99190231c72fb2789190219e7451e'
+          expected_hash='6ea0559d961a663f92e479e549205d51954348d66cb1e0195a6627d84596a9e6'
           actual_hash=$(jq -er '.solverSourceSha256' \
             "${RUNNER_TEMP}/spandraft-validation-report.json")
 
@@ -209,13 +206,6 @@ jobs:
 
           if [ "$actual_hash" != "$expected_hash" ]; then
             printf 'Expected SolverSourceSha256: %s\n' "$expected_hash" >&2
-            # Temporary DEV-96 exception: during the coupled solver rework only a hash mismatch on a plain push to
-            # feat/coupled-bending is reported without failing. The acceptance run above stays blocking. Remove this
-            # exception when the baseline is re-pinned after the rework (expected at the end of Etappe 3).
-            if [ "$EVENT_NAME" = 'push' ] && [ "$GIT_REF" = 'refs/heads/feat/coupled-bending' ]; then
-              printf '::warning::Solver source hash differs from the pinned baseline (DEV-96 rework; re-pin pending).\n'
-              exit 0
-            fi
             exit 1
           fi
 

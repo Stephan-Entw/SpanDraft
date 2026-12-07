@@ -27,13 +27,10 @@ pins the expected solver source hash and checks a fresh report against it.
 The hash is computed by `Acceptance.SolverHash()` from the Core and Solver
 sources and project files, using deterministic file order and versioned LF
 checkout rules. A change to those inputs requires fresh acceptance and an
-explicit baseline update. During the DEV-96 solver rework, a hash mismatch
-on a plain push to `feat/coupled-bending` only warns. Pull requests, `main`
-and manual runs stay strict, and the acceptance run itself stays blocking.
-The exception ends when the baseline is re-pinned after the rework. Routine runs write local output and leave reviewed
+explicit baseline update. Routine runs write local output and leave reviewed
 reports untouched.
 
-[The latest accepted source report](../validation/results/acceptance-numerics-split.json)
+[The latest accepted source report](../validation/results/acceptance-coupled-bending.json)
 records the baseline used by the current CI configuration. Consult each dated
 report for its exact inputs, version, run environment and comparison outcomes.
 The [solver contract](SOLVER.md) defines what the current product computes.
@@ -1162,5 +1159,27 @@ validation (469 tests) suites passed. Windows acceptance is pending in CI.
 4e95f6cc3c2567bd04574b39639e3353e2e99190231c72fb2789190219e7451e
 ```
 
-This hash is the new CI baseline in [ci.yml](../.github/workflows/ci.yml). The earlier acceptance
+This hash was the CI baseline after the Numerics test split. The earlier acceptance
 reports remain unchanged as historical evidence.
+
+**Acceptance of the coupled bending solver (DEV-96).** The
+[Stage 3 acceptance matrix](../validation/investigations/coupled-solver-design/stage3/README.md)
+passed 21 of 21 cases and was independently reviewed and approved at
+`3e017cb`. [CI run 47826693454](https://github.com/Stephan-Entw/SpanDraft/actions/runs/47826693454) of that
+commit passed all jobs. A fresh `compare` without `--actual` produced
+[`acceptance-coupled-bending.json`](../validation/results/acceptance-coupled-bending.json)
+(2026-12-07T13:26:07Z, macOS ARM64, `entryPoint` `EulerBernoulliBeamSolver`): 40 cases,
+5088 external and 3137 analytical scalar comparisons, 228 metamorphic checks, `validated = true`.
+Apart from `generatedAt` and `solverSourceSha256` the report is identical to
+`acceptance-numerics-split.json`. These comparison cases are planar; the coupled
+mechanics are covered by the Stage 3 matrix and the Numerics tests. The application
+gate for installed beams stays closed.
+
+**SolverSourceSha256:**
+
+```text
+6ea0559d961a663f92e479e549205d51954348d66cb1e0195a6627d84596a9e6
+```
+
+This hash is the new CI baseline in [ci.yml](../.github/workflows/ci.yml). The temporary
+DEV-96 branch exception for a hash mismatch is removed.
