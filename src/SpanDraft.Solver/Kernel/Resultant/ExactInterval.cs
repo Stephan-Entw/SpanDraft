@@ -1,0 +1,70 @@
+namespace SpanDraft.Solver.Kernel;
+
+/// <summary>
+/// A closed interval of exact rationals with the few operations of the resultant displacement certificate: sums and
+/// signed scalar multiples. Both are exact, so an interval encloses every value of its operands.
+/// </summary>
+internal readonly record struct ExactInterval(CandidateFraction Low, CandidateFraction High)
+{
+    internal static readonly ExactInterval Zero = new(CandidateFraction.Zero, CandidateFraction.Zero);
+
+    internal static ExactInterval Point(CandidateFraction value) => new(value, value);
+
+    /// <summary>The enclosure [value - bound, value + bound] of a certified output, formed without rounding.</summary>
+    internal static ExactInterval Around(VerifiedOutput output)
+    {
+        KernelFailureException.RequireFinite(output.Value);
+        KernelFailureException.RequireFinite(output.VerifiedOutputBound);
+        KernelFailureException.Require(!Binary64.IsNegative(output.VerifiedOutputBound) ||
+            Binary64.IsZero(output.VerifiedOutputBound));
+        CandidateFraction value = CandidateFraction.From(output.Value);
+        CandidateFraction bound = CandidateFraction.From(output.VerifiedOutputBound);
+        return new(value - bound, value + bound);
+    }
+
+    public static ExactInterval operator +(ExactInterval left, ExactInterval right) =>
+        new(left.Low + right.Low, left.High + right.High);
+
+    internal ExactInterval Scale(CandidateFraction factor) => factor.Sign < 0
+        ? new(High * factor, Low * factor)
+        : new(Low * factor, High * factor);
+
+    /// <summary>The largest magnitude of a member.</summary>
+    internal CandidateFraction Largest() => CandidateFraction.Compare(Low.Abs(), High.Abs()) >= 0 ? Low.Abs() : High.Abs();
+
+    /// <summary>The smallest magnitude of a member; zero when the interval contains zero.</summary>
+    internal CandidateFraction Smallest() => Low.Sign > 0 ? Low : High.Sign < 0 ? -High : CandidateFraction.Zero;
+}
+
+/// <summary>A box of two intervals: the global y and z component of a vector quantity.</summary>
+internal readonly record struct ExactVector(ExactInterval Y, ExactInterval Z)
+{
+    internal static readonly ExactVector Zero = new(ExactInterval.Zero, ExactInterval.Zero);
+
+    public static ExactVector operator +(ExactVector left, ExactVector right) => new(left.Y + right.Y, left.Z + right.Z);
+
+    internal ExactVector Scale(CandidateFraction factor) => new(Y.Scale(factor), Z.Scale(factor));
+
+    /// <summary>An upper bound of the squared Euclidean norm of every member.</summary>
+    internal CandidateFraction UpperNormSquared()
+    {
+        CandidateFraction y = Y.Largest(), z = Z.Largest();
+        return y * y + z * z;
+    }
+
+    /// <summary>A lower bound of the squared Euclidean norm of every member.</summary>
+    internal CandidateFraction LowerNormSquared()
+    {
+        CandidateFraction y = Y.Smallest(), z = Z.Smallest();
+        return y * y + z * z;
+    }
+
+    /// <summary>The enclosure of the polynomial with the ascending coefficient boxes at an exact parameter.</summary>
+    internal static ExactVector Polynomial(IReadOnlyList<ExactVector> coefficients, CandidateFraction t)
+    {
+        ExactVector value = Zero;
+        for (int i = coefficients.Count - 1; i >= 0; i--)
+            value = value.Scale(t) + coefficients[i];
+        return value;
+    }
+}

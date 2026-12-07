@@ -626,7 +626,8 @@ Retain deterministic ordering/ties and reproducibility via EvaluateAt.
 A verified field at a returned root is not a proof of root completeness
 or exact location. Use independent root/candidate checks; no new claim of
 exact extrema beyond the existing contract. Combined resultant extrema
-and contour stress belong to Stage 4. Keep analytic access to the
+and contour stress belong to Stage 4 (the resultant displacement:
+section 12). Keep analytic access to the
 authoritative tensor and both moments; later stress evaluation must use
 the actual installed section geometry, not replace its orientation with
 the canonicalized stiffness direction.
@@ -1326,3 +1327,87 @@ comparison is the native one, NaN included (`SolverExactOrderTests`).
   K4 n = 8, 0.50 ms; C13a n = 12, 1.10 ms; F5 n = 20, 1.13 ms; one adjoint
   solve per unknown; 312, 848 and 1341 KiB allocated; a field query takes
   4 to 8 microseconds.
+
+## 12. Certified maximum of the resultant displacement
+
+Stage 4, block 1. This section is the contract of
+`ResultantDisplacement` and its analytic pieces. It is postprocessing of an
+accepted installed solve: no second solve, adaptation or change of the solver
+arithmetic, of the component extrema or of the solve outcomes. It is evaluated
+only on request, through the internal `BeamSolution` bridge; a planar solution
+has no resultant (null, not a fabricated lateral zero). The application and
+engineering gate for installed beams stays closed.
+
+### 12.1 Result
+
+For the exact solution of the stored mechanical snapshot let
+M = max over 0 <= x <= L of |w(x)|, w = (wy, wz). The result is a stored
+position x\* with its side (Right at the start of an event piece, Left at its
+end, none inside), a Value, an interval [LowerBound, UpperBound] and an
+AbsoluteErrorBound.
+
+- Value is the nearest-even norm of the stored SI displacements that
+  `EvaluateAt` returns at x\*. It need not lie inside the interval.
+- The outward rounded interval contains M. AbsoluteErrorBound, rounded
+  upwards, bounds |Value - M| and the distance of Value from the exact norm at
+  x\*.
+- Before publication 0 <= M - |w(x\*)| <= T is proved, with
+  T = (S_wy + S_wz) / 10^8 from the lower SI displacement scales of the solve,
+  summed exactly (S_wy = 0 on the scalar fast path). T refers to the reference
+  scale, not to the actual maximum, so the value is not 1e-8 accurate relative
+  to a much smaller maximum. The scale gate of the solve keeps S > 0 for a
+  loaded beam.
+- x\* is a reproducible near-maximizing witness, not a claim about the exact or
+  the earliest argmax.
+- An unloaded beam returns x = +0, Right and exact zeros; that is never
+  inferred from rounded zero fields or from cancelling loads.
+
+A certificate that cannot be established within the search bounds is a
+`Gate` refusal (`IllConditionedSystem`); a nonfinite norm is
+`NumericalFailure`. There is no approximate result, tolerance increase,
+sampling or fallback.
+
+### 12.2 Pieces
+
+Every pair of consecutive event stations [a, b] is one piece of one section.
+With h = b - a exactly, t = (x - a) / h and the line load q0 + dq t of the
+original SI primitives (`CoupledPiece.ExactIntensity`, on both paths):
+
+```text
+w(t) = c0 + c1 t + ... + c5 t^5
+c0 = w(a)          c1 = h psi(a)
+c2 = h^2/2 H m(a)  c3 = h^3/6 H v(a)
+c4 = h^4/24 H e_z q0   c5 = h^4/120 H e_z dq
+m(t) = m(a) + h v(a) t + h^2/2 e_z q0 t^2 + h^2/6 e_z dq t^3
+```
+
+w(a), psi(a), m(a) = (Mz, My) and v(a) = (Vy, Vz) are the intervals
+value ± bound of the certified right-side field at a. H is the exact
+compliance N / D of section 6.1 from the stored principal values. All
+operations are exact rational interval sums and signed scalar multiples;
+correlations are dropped, which can only widen the enclosure.
+
+### 12.3 Search
+
+The Bernstein control boxes b_k = sum over j <= k of C(k,j)/C(5,j) c_j bound a
+piece by their convex hull, so the largest control box norm is an upper bound
+everywhere on it; exact de Casteljau halving tightens it. One global queue
+refines the leaf with the largest upper bound U2 (then piece and insertion
+order) and discards only leaves not above the lower bound L2.
+
+A witness is the exact a + h t rounded once to x; its lower bound is evaluated
+at (x - a) / h of the stored x. Both ends and the midpoint of every piece and
+the midpoint of every split are offered. Exact ties take the earlier x, then
+Left before Right.
+
+The search stops exactly when sqrt(U2) - sqrt(L2) <= T, decided with
+d = U2 - L2 - T^2 as d <= 0 or d^2 <= 4 T^2 L2. It refuses beyond
+4096 + 64 pieces splits or depth 128; a narrow leaf is never taken as
+certified.
+
+The roots of L2 and U2 are bracketed on the nonnegative Binary64 bit lattice by
+exact comparisons, including zero and subnormals, and Value is decided against
+the exact midpoint square with ties to even. No rounded square or floating-point
+mode enters a decision.
+
+Evidence: [stage4-block1](../validation/investigations/coupled-solver-design/stage4-block1/README.md).

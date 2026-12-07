@@ -232,6 +232,34 @@ public sealed class SolverCoupledFloatingPointModeTests
 
     [Theory]
     [MemberData(nameof(Modes))]
+    public void ResultantDisplacementIsCertifiedInEveryMode(FloatingPointMode mode)
+    {
+        // DEV-96 stage 4: one coupled and one scalar fast path beam, solved and certified inside the scope from a fixed
+        // snapshot, still satisfies the exact oracle. The witness need not equal the gradual one.
+        RequireHelper();
+        InstalledTestCase[] tests = [SolverCoupledStateProofTests.Fixtures["K4 oblique cantilever, rho 10^4"](),
+            InstalledTestCase.Uniform(2, 1, 5, 2, 0, 1).Fixed(0).Roller(2).Force(0.7, -1).Line(0.2, 1.8, -2, 1)];
+        InstalledMechanicalInput[] snapshots = [.. tests.Select(t => t.Snapshot())];
+        foreach (InstalledMechanicalInput snapshot in snapshots)
+            ResultantDisplacement.Find(InstalledSolver.Solve(snapshot));
+        var results = new InstalledResult[tests.Length];
+        var maxima = new ResultantMaximum[tests.Length];
+        using (var scope = new FloatingPointModeScope(mode))
+        {
+            for (int i = 0; i < tests.Length; i++)
+            {
+                results[i] = InstalledSolver.Solve(snapshots[i]);
+                maxima[i] = ResultantDisplacement.Find(results[i]);
+            }
+            scope.VerifyActive("after the resultant displacement");
+        }
+        Assert.Equal([InstalledPath.Coupled, InstalledPath.ScalarFastPath], results.Select(r => r.Path));
+        for (int i = 0; i < tests.Length; i++)
+            SolverResultantBeamTests.Check(tests[i], results[i], maxima[i], $"{mode} {i}");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
     public void CoupledKernelIsCertifiedInEveryMode(FloatingPointMode mode)
     {
         // E8c: the complete coupled kernel for K4, C13a and the spring model B6 (fixed end, release, z translational and
