@@ -830,6 +830,7 @@ the shared kernel and the coupled setup; class (iv) is empty.
 | `BendingPiece.Create` | q0, change, polynomial coefficients | (iii) |
 | `BendingExtrema.Better` | value ties | (iii): selection among certified outputs |
 | `BendingFields`, `SegmentBendingLoads.Integral`, `BendingLoadTerms`, `ScaledLineLoad.Interpolate`, `BendingReactions.Jump` | `Bounded` chains | (ii) |
+| `BendingReactions.Jump`, `BendingReactions.LoadTerm` (shared with the coupled jump) | sign of the load term | bits: `Negate` (B4-F2 follow-up); the coefficient signs are constants ±1 |
 | `BendingFields.ToSi`, `BendingOutputQuality` gate, scales, piece bounds, `BendingReactions` bounds | `Directed` | (i) |
 | `CertifiedResidual` | `a * b`, `acc - p` | (ii): normal operands; `LocalRounding` gives lambda for a subnormal or flushed result |
 | `EquilibratedSystem.Correction` | mantissa comparison | (i): normal values |
@@ -1069,7 +1070,7 @@ comparison is the native one, NaN included (`SolverExactOrderTests`).
 | `CoupledOutputQuality` | scales, physical bounds, gate, magnitude and range checks | (i): `Directed`; `Math.Max` of 0 or normal directed values |
 | `CoupledOutputQuality` | piece length | (i): `GradualArithmetic` |
 | `CoupledReactions` | coefficient error, spring law, choice | (i) and (ii), as the scalar reactions |
-| `CoupledReactions.Jump`, `LoadTerm` | signs of the jump coefficients and of the load term | bits: `Negate` (B4-F2) |
+| `CoupledReactions.Jump`, shared `BendingReactions.LoadTerm` | signs of the jump coefficients and of the load term | bits: `Negate` (B4-F2) |
 | `CoupledPreparation.LeastStiffness`, `CoupledStateSolver.Weights` | `Math.Min`, `Math.Max`, `sm / least` | (iii): contraction weights |
 | `CoupledPiece.Create` | q0, change, polynomial coefficients | (i): exact `BigInteger` values, one rounding (B4-F1) |
 | `PolynomialRoots` (shared) | root search on the coefficients | (iii) |
@@ -1137,9 +1138,20 @@ comparison is the native one, NaN included (`SolverExactOrderTests`).
   the enclosure no longer rests on that argument:
   `LoadTerm` and the jump coefficients flip the sign bit (`Negate`), bit
   identical to the product in gradual mode. No other sign or native product
-  on stored data remains in the coupled path (table of section 11.9). The
-  scalar `BendingReactions` (shared, also the decoupled fast path of block
-  5) has the same multiplication and is unchanged here.
+  on stored data remains in the coupled path (table of section 11.9).
+- B4-F2 follow-up: the scalar `BendingReactions.Jump` (also the decoupled
+  fast path of block 5) had the same product. Both jumps now use the one
+  shared `BendingReactions.LoadTerm`. It keeps the former construction
+  `new Bounded(value, load.Error)`, so the magnitude is that of the signed
+  value (a subnormal value stores lambda), and it is bit identical to the
+  former product in gradual mode for every finite integral: the product
+  with -1 or +1 is exact and keeps the sign of a zero. Inside a flushing
+  mode the integral itself may already lose a subnormal value (for the
+  intensity 2^-600 over the normalized width 2^-474, P1 is Epsilon in
+  gradual mode and +0 under DAZ, FTZ and FZ) with the same Error and
+  Magnitude bits; that loss is covered by `ErrorWithDaz`, and the load term
+  keeps the stored bits it receives. The rest of the scalar jump (constant
+  coefficient signs, `Bounded` chain, directed bounds) is unchanged.
 - B4-F3: E8c checks every reaction of K4, C13a and the spring model B6
   against the exact oracle reactions, and forms both spring reactions of B6
   inside the mode scope from the jump and from the spring law, each

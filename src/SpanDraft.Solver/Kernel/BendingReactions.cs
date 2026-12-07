@@ -131,8 +131,7 @@ internal static class BendingReactions
                     system.Stations[i - 1].Position, system.EL);
                 coefficients.Add((previous + 3, sign == 1 ? -a : a));
             }
-            Bounded load = system.Loads.Segments[i - 1].Integral(system.Stations[i].Position, 4 - q);
-            constant = new(-sign * load.Value, load.Error);
+            constant = LoadTerm(system.Loads.Segments[i - 1].Integral(system.Stations[i].Position, 4 - q), q);
         }
         Bounded estimate = default;
         double coefficientError = 0;
@@ -150,6 +149,15 @@ internal static class BendingReactions
         KernelFailureException.RequireFinite(bound);
         return (estimate.Value, bound);
     }
+
+    /// <summary>
+    /// The load term of a jump: -P1 for a force (quantity 3) and +P2 for a moment (quantity 2), shared by the scalar and
+    /// the coupled path. The sign is applied to the stored bits (B4-F2): the former product -sign * P read a subnormal
+    /// integral as zero under DAZ or flushed it under FTZ. The construction new Bounded(value, Error) is kept, so the
+    /// magnitude is that of the signed value; in gradual mode the result is bit identical to the former product.
+    /// </summary>
+    internal static Bounded LoadTerm(Bounded load, int quantity) =>
+        new(quantity == 3 ? Negate(load.Value) : load.Value, load.Error);
 
     /// <summary>
     /// The transverse spring law R = -k·w+ of a spring station. The stiffness is an exact power-of-two scaling and the
