@@ -141,7 +141,9 @@ register back and by two run-time probes, and restores the complete
 original register. The tests are synchronous, run in a collection without
 parallelization and form their inputs in gradual mode before the scope.
 On Windows x86-64 and macOS AArch64 a missing helper is a test failure,
-never a skip; other platforms skip with a reason.
+never a skip; other platforms skip with a reason. Both CI jobs run the class
+`SolverCoupledFloatingPointModeTests` in a separate step with a minimum of
+executed cases, the Windows job also on a Numerics marker hit.
 
 ## CI and platform acceptance
 
@@ -171,7 +173,8 @@ never a skip; other platforms skip with a reason.
   builds Release, runs the complete Platform module and runs only the
   selected Product, Numerics, Desktop, Rendering and Tooling cases whose
   contract needs macOS, Unix or ARM64 semantics. A test runs on macOS only
-  for such a contract. Add new cases of this kind to the filter list of this job;
+  for such a contract, including the AArch64 floating-point mode tests. Add
+  new cases of this kind to the filter list of this job;
   [ci.yml](../.github/workflows/ci.yml) is the only source of that selection.
   Each step sets a minimum of executed cases, so a renamed, removed or
   skipped case fails the job.

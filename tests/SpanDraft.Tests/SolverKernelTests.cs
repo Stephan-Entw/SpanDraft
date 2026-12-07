@@ -33,17 +33,22 @@ public sealed class SolverKernelTests
         Assert.All(Solver.GetExportedTypes().Where(t => t != type), exported =>
             Assert.DoesNotContain(exported.GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)
                 .OfType<MethodBase>(), member => member.GetParameters().Any(p => p.ParameterType == typeof(BeamModel))));
-        ConstructorInfo solution = Assert.Single(typeof(BeamSolution).GetConstructors(Declared));
-        Assert.True(solution.IsAssembly);
-        Assert.Equal(new[] { typeof(BeamModel), typeof(BendingResult) }, solution.GetParameters().Select(p => p.ParameterType));
+        // DEV-96 block 5: one internal constructor per bending mode, the planar kernel result and the installed result.
+        ConstructorInfo[] solutions = typeof(BeamSolution).GetConstructors(Declared);
+        Assert.All(solutions, c => Assert.True(c.IsAssembly));
+        Assert.Equal(new[] { $"{nameof(BeamModel)},{nameof(BendingResult)}", $"{nameof(BeamModel)},{nameof(InstalledResult)}" },
+            solutions.Select(c => string.Join(",", c.GetParameters().Select(p => p.ParameterType.Name))).Order(StringComparer.Ordinal));
     }
 
     [Fact]
     public void ProductPathCannotAcceptFutureFeaturePrimitives()
     {
-        Assert.True(typeof(BeamModelAdapter).IsNotPublic);
-        Assert.All(typeof(BeamModelAdapter).GetMethods(Declared).Where(m => !m.IsPrivate), entry =>
-            Assert.Equal(typeof(BeamModel), Assert.Single(entry.GetParameters()).ParameterType));
+        foreach (Type adapter in new[] { typeof(BeamModelAdapter), typeof(InstalledBeamModelAdapter) })
+        {
+            Assert.True(adapter.IsNotPublic);
+            Assert.All(adapter.GetMethods(Declared).Where(m => !m.IsPrivate), entry =>
+                Assert.Equal(typeof(BeamModel), Assert.Single(entry.GetParameters()).ParameterType));
+        }
         Assert.Equal(new[] { "EI", "ElasticRestraints", "Length", "LineLoads", "MomentReleases", "PointForces", "PointMoments", "Primitives", "Restraints", "Sections" },
             typeof(MechanicalInput).GetProperties(BindingFlags.Instance | BindingFlags.NonPublic)
                 .Select(p => p.Name).Order(StringComparer.Ordinal));
@@ -57,12 +62,13 @@ public sealed class SolverKernelTests
     public void SolverAssemblyContainsOnlyTheFacadeAndTheKernel()
     {
         // Every solver type outside the kernel namespace is listed here. A second calculation path
-        // would need a new type and therefore a deliberate change of this list.
+        // would need a new type and therefore a deliberate change of this list. DEV-96 block 5 added the
+        // installed adapter of the installed dispatch behind the same single Solve entry.
         string[] facade =
         [
             "BeamExtrema", "BeamExtremum`1", "BeamModelAdapter", "BeamNodeResult", "BeamSectionResult", "BeamSolution",
-            "BeamSolverException", "Displacement", "EulerBernoulliBeamSolver", "EvaluationSide", "NumericalGuard",
-            "PolynomialRoots", "SolverErrorCode"
+            "BeamSolverException", "Displacement", "EulerBernoulliBeamSolver", "EvaluationSide", "InstalledBeamModelAdapter",
+            "NumericalGuard", "PolynomialRoots", "SolverErrorCode"
         ];
         Type[] types = Solver.GetTypes().Where(t => !t.IsNested &&
             t.GetCustomAttribute<CompilerGeneratedAttribute>() is null).ToArray();

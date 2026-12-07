@@ -22,6 +22,32 @@ public sealed class BeamAnalysisFailure
         TechnicalMessage = exception.Message;
     }
 
+    private BeamAnalysisFailure(BeamAnalysisFailureCode code, IReadOnlyList<ValidationError> errors, string message)
+    {
+        Code = code;
+        ValidationErrors = errors;
+        TechnicalMessage = message;
+    }
+
+    /// <summary>The technical message of a Core-invalid model, the same as the solver's.</summary>
+    internal const string ValidationFailedMessage = "Beam model validation failed. Inspect ValidationErrors for all model errors.";
+
+    /// <summary>The technical message of the temporary application gate for installed beams.</summary>
+    internal const string InstalledNotAvailableMessage = "Installed bending engineering assessment is not available yet.";
+
+    /// <summary>A Core-invalid model refused before the solver, with its structured validation errors.</summary>
+    internal static BeamAnalysisFailure InvalidModel(IReadOnlyList<ValidationError> errors) =>
+        new(BeamAnalysisFailureCode.InvalidModel, Array.AsReadOnly(errors.ToArray()), ValidationFailedMessage);
+
+    /// <summary>
+    /// The temporary application refusal of a Core-valid installed beam (DEV-96 stage 2): no solve and no engineering
+    /// assessment yet. It reuses <see cref="BeamAnalysisFailureCode.InvalidModel"/> with empty validation errors; the
+    /// technical message distinguishes it.
+    /// </summary>
+    internal static BeamAnalysisFailure InstalledNotAvailable() =>
+        new(BeamAnalysisFailureCode.InvalidModel, Array.AsReadOnly(Array.Empty<ValidationError>()),
+            InstalledNotAvailableMessage);
+
     internal static BeamAnalysisFailureCode MapSolverErrorCode(SolverErrorCode code) => code switch
     {
         SolverErrorCode.InvalidModel => BeamAnalysisFailureCode.InvalidModel,

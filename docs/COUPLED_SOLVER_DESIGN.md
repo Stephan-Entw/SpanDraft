@@ -1160,3 +1160,51 @@ comparison is the native one, NaN included (`SolverExactOrderTests`).
   compatibility). The B4-F1 reproduction on the planar kernel gives q0 = 0
   and no interior V candidate as well; this pre-existing behavior is
   reported, not changed.
+
+### 11.11 Result, dispatch and application boundary (block 5)
+
+- Dispatch: `InstalledSolver.Prepare` forms the station model, runs
+  `InstalledStability.Require` and `InstalledRange.Check` and classifies every
+  section by its direction bits; `Solve` enters the scalar fast path or the
+  coupled kernel. `InstalledSolveOptions.ForceGeneral` is the internal test
+  seam of E2. Per-thread path counters (`InstalledSolverDiagnostics`) show
+  that a rejection entered no path. An unloaded beam is no separate path
+  (deviation from plan section 6.2): both kernels return their exact zeros
+  only after their complete setup, which M19 requires.
+- A subnormal direction component is classified coupled. It passes the shared
+  range check (both principal stiffnesses are normal) and is rejected by the
+  coefficient range rule of the coupled setup (section 6.2), so it enters
+  the coupled path and never the fast path.
+- Fast path: `InstalledSolver.VerticalInput` keeps the stored primitives and
+  sets EI = RN(E I_vertical) from the exact product (P2). `InstalledResult`
+  presents both paths in the coupled component order. The fast path's lateral
+  components are the exact +0 with bound +0, its lateral reactions +0 where
+  `CoupledReactions.IsPresent` binds them, its vertical force and moment
+  reactions the scalar W and Theta reactions matched by exact position. The
+  extrema of an exact zero field take the right side of the range start (tie
+  rule).
+- Adapters: `BeamModelAdapter.AdaptPrimitives` is shared;
+  `InstalledBeamModelAdapter` copies E, I1, I2 and the direction of the
+  authoritative tensor without arithmetic. The planar adapter keeps its order
+  (loads, stiffness sections, supports and releases).
+- Public API as in plan section 6.1: `BeamSolution.BendingMode`,
+  `LateralExtrema`, `LateralSegmentExtrema` and the nullable directional
+  members of `BeamSectionResult` and `BeamNodeResult`; the historical members
+  are the vertical aliases. No new error code. The installed station at L is
+  found by exact order.
+- Application: `BeamAnalysis.Analyze` validates Core, then refuses every
+  Core-valid installed beam with `InvalidModel`, empty errors and its own
+  message (`BeamAnalysisFailure.InstalledNotAvailable`); a Core-invalid one
+  keeps the solver's errors and message. `BeamEngineeringAnalysis.Analyze`
+  throws `NotSupportedException` for an installed solution first.
+- Native arithmetic of block 5: the vertical EI is exact and rounded once
+  (i); dispatch and presence read bits (`IsDecoupled`, `IsPresent`); the
+  public position check `x > L` against the normal L is threshold-safe.
+  Class (iv) stays empty.
+- Tests of the public solver API that need the exact oracle
+  (`SolverInstalledApiTests`) are in the Numerics module, where the oracle
+  lives; the application gate tests (`AnalysisInstalledGateTests`) are in the
+  Product module.
+- Quality gate change: separate E8 steps in the Windows job (x86-64, also on a
+  Numerics marker hit, at least 54 cases) and the macOS job (AArch64, at
+  least 28 cases).

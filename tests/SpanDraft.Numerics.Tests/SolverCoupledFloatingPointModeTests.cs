@@ -465,6 +465,64 @@ public sealed class SolverCoupledFloatingPointModeTests
         }
     }
 
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void InstalledDispatchIsCertifiedInEveryMode(FloatingPointMode mode)
+    {
+        // E8d: inside the scope the installed dispatch rejects the N2 witness in the shared range check without entering a
+        // path, classifies the subnormal direction component as coupled (bits) and rejects it in the coupled setup, never on
+        // the fast path, and takes the scalar fast path for the P2 fixture (subnormal principal moments, exact E I = 2^-73):
+        // accepted, every station side, interior query and reaction formed in the mode encloses the exact oracle, and every
+        // lateral component is the exact +0.
+        RequireHelper();
+        InstalledTestCase p2 = SolverInstalledDispatchTests.Decoupled["P2 subnormal principal moments, normal E I"]();
+        InstalledMechanicalInput fast = p2.Snapshot();
+        InstalledMechanicalInput n2 = SolverInstalledDispatchTests.N2(-Math.ScaleB(1, 100)).Snapshot();
+        InstalledMechanicalInput subnormal = SolverInstalledDispatchTests.Rejections["M18 subnormal direction component, loaded"]
+            .Test().Snapshot();
+        Assert.Equal(InstalledPath.ScalarFastPath, InstalledSolver.Solve(fast).Path);
+        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Prepare(n2));
+        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Solve(subnormal));
+        InstalledResult result;
+        CoupledOutputField[] interior;
+        Exception? n2Failure = null, subnormalFailure = null;
+        bool subnormalDecoupled;
+        (int Scalar, int Coupled) beforeN2, afterN2, beforeSubnormal, afterSubnormal;
+        using (var scope = new FloatingPointModeScope(mode))
+        {
+            InstalledPlan plan = InstalledSolver.Prepare(fast);
+            result = InstalledSolver.Solve(plan);
+            interior = [.. CoupledResultChecks.InteriorSamples(result).Select(x => result.EvaluateAt(x, FieldSide.Left))];
+            beforeN2 = InstalledSolverDiagnostics.PathEntries;
+            try { InstalledSolver.Solve(n2); } catch (Exception e) { n2Failure = e; }
+            afterN2 = InstalledSolverDiagnostics.PathEntries;
+            subnormalDecoupled = subnormal.Sections.All(InstalledClassification.IsDecoupled);
+            beforeSubnormal = InstalledSolverDiagnostics.PathEntries;
+            try { InstalledSolver.Solve(subnormal); } catch (Exception e) { subnormalFailure = e; }
+            afterSubnormal = InstalledSolverDiagnostics.PathEntries;
+            scope.VerifyActive("after the installed dispatch");
+        }
+        Assert.Equal(InstalledPath.ScalarFastPath, result.Path);
+        Assert.IsType<NumericalRangeException>(n2Failure);
+        Assert.Equal(beforeN2, afterN2);
+        Assert.False(subnormalDecoupled);
+        Assert.IsType<NumericalRangeException>(subnormalFailure);
+        Assert.Equal((beforeSubnormal.Scalar, beforeSubnormal.Coupled + 1), afterSubnormal);
+        SolverReference.CoupledBendingReferenceOracle oracle = p2.Reference().Oracle();
+        SolverReference.CoupledOracleSolution solution = oracle.Solve();
+        Assert.Equal(result.Reactions.Count(r => r.Kind != CoupledReactionKind.Axial),
+            CoupledResultChecks.Reactions(oracle, solution, result.Reactions, $"{mode} P2"));
+        CoupledOutputField[] sides = [.. result.Stations.SelectMany(s => new[] { s.Left, s.Right }).OfType<CoupledOutputField>()];
+        Assert.NotEmpty(interior);
+        foreach (CoupledOutputField field in sides.Concat(interior))
+        {
+            CoupledResultChecks.Field(solution, field, $"{mode} P2");
+            foreach (CoupledComponent c in new[] { CoupledComponent.Wy, CoupledComponent.PsiY, CoupledComponent.Mz, CoupledComponent.Vy })
+                Assert.Equal((0UL, 0UL), (DoubleToUInt64Bits(field[c].Value), DoubleToUInt64Bits(field[c].VerifiedOutputBound)));
+        }
+        Assert.Contains(sides, f => f[CoupledComponent.Wz].Value != 0);
+    }
+
     private static string QueryWitness(CoupledResult result)
     {
         string outside;

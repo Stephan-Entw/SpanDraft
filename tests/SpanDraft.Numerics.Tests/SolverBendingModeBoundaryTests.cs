@@ -11,8 +11,8 @@ using Xunit;
 namespace SpanDraft.Tests;
 
 /// <summary>
-/// DEV-96 Etappe 1: planar axis beams keep the scalar solver and its 2D stability semantics; installed geometry is a
-/// typed invalid model until the coupled solver exists and is never projected onto a planar axis.
+/// DEV-96: planar axis beams keep the scalar solver and its 2D stability semantics; installed geometry takes the installed
+/// dispatch with the coupled stability and is never projected onto a planar axis.
 /// </summary>
 public sealed class SolverBendingModeBoundaryTests
 {
@@ -44,14 +44,18 @@ public sealed class SolverBendingModeBoundaryTests
     [InlineData(0.0)]
     [InlineData(Math.PI / 2)]
     [InlineData(0.3)]
-    public void TheSameModelWithInstalledGeometryIsNotSolvedAsPlanarBeforeTheCoupledSolver(double radians)
+    public void TheSameModelWithInstalledGeometryIsALateralMechanism(double radians)
     {
-        // This proves only that the installed mode is never solved by the planar kernel; the coupled y rigid-body
-        // mode itself is proved by the Etappe-0 reference oracle.
+        // DEV-96 block 5 (replaces the stage 1 contract "installed is a typed invalid model, never planar"): the installed
+        // beam takes the installed dispatch, never the planar kernel. Its z-only spring leaves the lateral rigid rotation
+        // wy = b x (lateral rank 1), so every installation angle, decoupled or coupled, is the typed mechanism of the
+        // coupled model, while the planar model above is stable. The planar kernel would have solved it.
         var beam = PinnedAndZSpring(new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(radians)));
         var exception = Assert.Throws<BeamSolverException>(() => new EulerBernoulliBeamSolver().Solve(beam));
-        Assert.Equal(SolverErrorCode.InvalidModel, exception.Code);
+        Assert.Equal(SolverErrorCode.UnstableModel, exception.Code);
         Assert.Empty(exception.ValidationErrors);
-        Assert.Null(exception.InnerException);
+        Assert.IsType<SpanDraft.Solver.Kernel.MechanicalMechanismException>(exception.InnerException);
+        var stability = SpanDraft.Solver.Kernel.InstalledStability.Check(InstalledBeamModelAdapter.Adapt(beam).Stations());
+        Assert.Equal((true, 1, true), (stability.AxiallyRestrained, stability.LateralRank, stability.Vertical.IsStable));
     }
 }

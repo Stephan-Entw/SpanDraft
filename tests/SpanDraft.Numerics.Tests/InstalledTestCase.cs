@@ -78,6 +78,32 @@ internal sealed class InstalledTestCase(double length, params InstalledSection[]
 
     internal InstalledMechanicalInput Snapshot() => new(Length, Sections, Primitives());
 
+    /// <summary>The test case of an adapted snapshot, from the same stored bits (for the public API tests).</summary>
+    internal static InstalledTestCase From(InstalledMechanicalInput snapshot)
+    {
+        var test = new InstalledTestCase(snapshot.Length, [.. snapshot.Sections]);
+        MechanicalPrimitives p = snapshot.Primitives;
+        foreach (RigidRestraint restraint in p.Restraints)
+            test.Support(restraint.Position, restraint.Directions switch
+            {
+                U | W | Theta => CoupledSupport.Fixed,
+                U | W => CoupledSupport.Pinned,
+                W => CoupledSupport.Roller,
+                _ => throw new ArgumentOutOfRangeException(nameof(snapshot), restraint.Directions, "Unknown restraint.")
+            });
+        foreach (ElasticRestraint spring in p.ElasticRestraints)
+            test.Spring(spring.Position, spring.TranslationalStiffness, spring.RotationalStiffness, spring.RigidTranslation);
+        foreach (InternalMomentRelease release in p.MomentReleases)
+            test.Release(release.Position);
+        foreach (TransversePointForce force in p.PointForces)
+            test.Force(force.Position, force.Newtons);
+        foreach (AppliedPointMoment moment in p.PointMoments)
+            test.Moment(moment.Position, moment.NewtonMeters);
+        foreach (TransverseLineLoad load in p.LineLoads)
+            test.Line(load.Start, load.End, load.StartNewtonsPerMeter, load.EndNewtonsPerMeter);
+        return test;
+    }
+
     internal CoupledReferenceModel Reference()
     {
         static SolverExactNumber X(double value) => SolverExactNumber.From(value);

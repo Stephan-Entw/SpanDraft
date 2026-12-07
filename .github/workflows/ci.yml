@@ -117,6 +117,14 @@ jobs:
         run: dotnet run --file scripts/update-icons.cs -- --check
       - name: Build product solution
         run: dotnet build SpanDraft.sln --configuration Release --no-restore
+      # DEV-96 E8 on x86-64: the managed floating-point mode tests run in every Windows build, including a Numerics
+      # marker hit, with a minimum of executed cases (2 facts and 13 theories over gradual, DAZ, FTZ and DAZ+FTZ).
+      - name: Run x86-64 floating-point mode (E8) Numerics tests
+        run: >-
+          dotnet test --project tests/SpanDraft.Numerics.Tests/SpanDraft.Numerics.Tests.csproj
+          --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
+          -- --filter-method 'SpanDraft.Tests.SolverCoupledFloatingPointModeTests.*'
+          --minimum-expected-tests 54
       - name: Run Product, Numerics, Desktop, Platform, Rendering and Tooling tests
         id: full-tests
         if: steps.numerics.outputs.reuse != 'true'
@@ -287,6 +295,12 @@ jobs:
           --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
           -- --filter-method 'SpanDraft.Tests.SolverBinary64Tests.*'
           --minimum-expected-tests 51
+      - name: Run ARM64 floating-point mode (E8) Numerics tests
+        run: >-
+          dotnet test --project tests/SpanDraft.Numerics.Tests/SpanDraft.Numerics.Tests.csproj
+          --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
+          -- --filter-method 'SpanDraft.Tests.SolverCoupledFloatingPointModeTests.*'
+          --minimum-expected-tests 28
       - name: Run macOS shortcut Desktop tests
         run: >-
           dotnet test --project tests/SpanDraft.Desktop.Tests/SpanDraft.Desktop.Tests.csproj

@@ -4,8 +4,10 @@
 
 `BeamEngineeringAnalysis.Analyze(BeamSolution)` uses the model embedded in
 the solution and returns an immutable assessment. A null solution raises
-`ArgumentNullException`. The calculation uses the solver's signed analytic
-extrema. It performs no second solve or sampling.
+`ArgumentNullException`. The solution of an installed beam raises
+`NotSupportedException` before any scalar section property is read; its
+assessment is not available yet. The calculation uses the solver's signed
+analytic extrema. It performs no second solve or sampling.
 
 For displacement and moment, select the signed minimum or maximum with
 the greater absolute value. Retain the original value, position and side
