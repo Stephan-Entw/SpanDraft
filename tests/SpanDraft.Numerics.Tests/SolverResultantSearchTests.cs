@@ -85,6 +85,29 @@ public sealed class SolverResultantSearchTests
     }
 
     [Fact]
+    public void StationaryPointsBesideAnExactBisectionRootAreNotLost()
+    {
+        // w = 1 - ((t - 1/2)^2 - d^2)^2 with d = 2^-52: stationary at 1/2, which bisection hits exactly, and the two
+        // maxima of value 1 at 1/2 -+ d, closer to it than the isolation width 2^-48 of the reference.
+        CandidateFraction c = Q(1, 4) - Q(1, 1, -104);
+        CandidateFraction[] w = [Q(1) - c * c, Q(2) * c, -(Q(1) + Q(2) * c), Q(2), Q(-1)];
+        Rational d = R(Math.ScaleB(1, -52)), half = R(1, 2);
+
+        var roots = SolverExactRootOracle.InteriorRoots(SquaredNorm([.. w.Select(R)], [Rational.Zero]).Derivative());
+        Assert.Equal(3, roots.Count);
+        foreach (var (root, (low, high)) in new[] { half - d, half, half + d }.Zip(roots))
+            Assert.True(AtMost(low, root) && AtMost(root, high), "A bracket misses its stationary point.");
+        Assert.True(AtMost(roots[0].High, roots[1].Low) && AtMost(roots[1].High, roots[2].Low), "The brackets overlap.");
+
+        var (_, maximum) = MaximumSquared([.. w.Select(R)], [Rational.Zero]);
+        Assert.True(AtMost(Rational.One, maximum), "The reference misses the outer maxima.");
+        // The search certificate against the exact maximum 1: here the reference bracket is wider than its upper bound.
+        ResultantCertificate certificate = ResultantSearch.Find([Piece(w, P(0))], Q(1, 100_000_000), 4096);
+        Assert.True(CandidateFraction.Compare(certificate.LowerSquared, Q(1)) <= 0);
+        Assert.True(CandidateFraction.Compare(certificate.UpperSquared, Q(1)) >= 0);
+    }
+
+    [Fact]
     public void ExactTiesTakeTheEarliestPositionAndTheLeftSide()
     {
         ResultantCertificate result = Check(Q(1), Piece(P(1, -4, 4), P(0)), Piece(P(1, -4, 4), P(0), 1, 2));
