@@ -32,7 +32,7 @@ public sealed class SolverCoupledStateProofTests
 
     public static TheoryData<string> Cases => new(Fixtures.Keys);
 
-    private static InstalledTestCase C14() => InstalledTestCase.Uniform(1, 1, 1e8, 1, 0.6, 0.8).Fixed(0).Fixed(1).Line(0, 1, -1);
+    internal static InstalledTestCase C14() => InstalledTestCase.Uniform(1, 1, 1e8, 1, 0.6, 0.8).Fixed(0).Fixed(1).Line(0, 1, -1);
 
     [Theory]
     [MemberData(nameof(Cases))]
