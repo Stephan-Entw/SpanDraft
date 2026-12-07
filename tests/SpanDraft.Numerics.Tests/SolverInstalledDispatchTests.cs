@@ -137,7 +137,7 @@ public sealed class SolverInstalledDispatchTests
         Assert.Equal(KernelFailureCause.NotVerified, general.Cause);
     }
 
-    private static InstalledTestCase R1Witness() =>
+    internal static InstalledTestCase R1Witness() =>
         InstalledTestCase.Uniform(1, 1, Math.ScaleB(1, 500), Math.ScaleB(1, -500), 0, 1)
             .Pinned(0).Pinned(1).Spring(0.5, Math.ScaleB(1, 1000));
 

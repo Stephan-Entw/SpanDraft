@@ -88,65 +88,9 @@ public sealed class SolverCoupledReactionTests
     [MemberData(nameof(Cases))]
     public void ReactionsSatisfyGlobalEquilibriumInBothDirections(string name)
     {
-        // A10: with all loads in z and every reaction R_F, R_M at x_i, exactly
-        // z: sum R_Fz + sum P + int q = 0,  sum (R_Fz + P)(L - x) + int q (L - s) ds - sum (R_My + C) = 0,
-        // y: sum R_Fy = 0,                  sum R_Fy (L - x) - sum R_Mz = 0,
-        // so each residual of the reported values is at most the correspondingly weighted sum of the reported bounds.
+        // A10: the global equilibrium check of CoupledResultChecks.Equilibrium.
         InstalledTestCase test = SolverCoupledMechanicsTests.Positive[name]();
         CoupledResult result = CoupledKernel.Solve(test.Snapshot());
-        CoupledReferenceModel model = test.Reference();
-        SolverExactNumber length = model.Length;
-        SolverExactNumber forceY = Zero, momentY = Zero, forceZ = Zero, momentZ = Zero;
-        SolverExactNumber slackForceY = Zero, slackMomentY = Zero, slackForceZ = Zero, slackMomentZ = Zero;
-        foreach (CoupledReaction reaction in result.Reactions)
-        {
-            SolverExactNumber x = SolverExactNumber.From(reaction.Position);
-            SolverExactNumber value = SolverExactNumber.From(reaction.Output.Value);
-            SolverExactNumber bound = SolverExactNumber.From(reaction.Output.VerifiedOutputBound);
-            SolverExactNumber lever = length - x;
-            switch (reaction.Kind)
-            {
-                case CoupledReactionKind.ForceY:
-                    forceY = Reduced(forceY + value);
-                    slackForceY = Reduced(slackForceY + bound);
-                    momentY = Reduced(momentY + value * lever);
-                    slackMomentY = Reduced(slackMomentY + bound * lever);
-                    break;
-                case CoupledReactionKind.MomentZ:
-                    momentY = Reduced(momentY - value);
-                    slackMomentY = Reduced(slackMomentY + bound);
-                    break;
-                case CoupledReactionKind.ForceZ:
-                    forceZ = Reduced(forceZ + value);
-                    slackForceZ = Reduced(slackForceZ + bound);
-                    momentZ = Reduced(momentZ + value * lever);
-                    slackMomentZ = Reduced(slackMomentZ + bound * lever);
-                    break;
-                case CoupledReactionKind.MomentY:
-                    momentZ = Reduced(momentZ - value);
-                    slackMomentZ = Reduced(slackMomentZ + bound);
-                    break;
-            }
-        }
-        foreach (var (x, pz) in model.Forces)
-        {
-            forceZ = Reduced(forceZ + pz);
-            momentZ = Reduced(momentZ + pz * (length - x));
-        }
-        foreach (var (_, cy) in model.Moments)
-            momentZ = Reduced(momentZ - cy);
-        foreach (ReferenceLineLoad load in model.LineLoads)
-        {
-            // Exact integrals of the linear intensity q(s) and of q(s) (L - s) over [a, b].
-            SolverExactNumber a = load.Start, b = load.End, qa = load.StartIntensity, qb = load.EndIntensity;
-            SolverExactNumber width = b - a;
-            forceZ = Reduced(forceZ + (qa + qb) * width / R(2));
-            // int (L - s) q ds = width/6 [(L - a)(2 qa + qb) + (L - b)(qa + 2 qb)] for linear q.
-            momentZ = Reduced(momentZ + width / R(6) * ((length - a) * (R(2) * qa + qb) + (length - b) * (qa + R(2) * qb)));
-        }
-        Assert.True(forceY.Abs().CompareTo(slackForceY) <= 0, $"{name}: y force equilibrium");
-        Assert.True(momentY.Abs().CompareTo(slackMomentY) <= 0, $"{name}: y moment equilibrium");
-        Assert.True(forceZ.Abs().CompareTo(slackForceZ) <= 0, $"{name}: z force equilibrium");
-        Assert.True(momentZ.Abs().CompareTo(slackMomentZ) <= 0, $"{name}: z moment equilibrium");
+        CoupledResultChecks.Equilibrium(test, result.Reactions, name);
     }
 }
