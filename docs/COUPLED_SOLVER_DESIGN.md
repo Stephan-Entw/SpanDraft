@@ -1208,3 +1208,68 @@ comparison is the native one, NaN included (`SolverExactOrderTests`).
 - Quality gate change: separate E8 steps in the Windows job (x86-64, also on a
   Numerics marker hit, at least 54 cases) and the macOS job (AArch64, at
   least 28 cases).
+
+### 11.12 Verification campaign (block 6)
+
+- B5-F1: the decoupled N2 witness (L = E = 1, I1 = 2^1023, I2 = 2^-1000,
+  d = (0, 1), tip force -2^-900) has the normal vertical EI = 2^-1000; the
+  isolated scalar path accepts it and encloses the oracle, the installed
+  dispatch rejects it in `InstalledRange.Check` (K2 / K* = 2^-2023) without
+  entering a path, also with `ForceGeneral` and in every floating-point mode.
+- B5-F2: E8d runs the complete dispatch for K4 and C13a in every mode: one
+  coupled path entry, gate passed, every side, interior query, reaction and
+  extremum formed in the mode encloses the oracle, majorant bits gradual. The
+  E8 CI minimums are 58 cases (x86-64) and 30 (AArch64).
+- Direct legacy comparison (B2-F2): the planar solver of a4e9d7f and of the
+  final state, each with scratch-only capture hooks at
+  `EulerBernoulliBeamSolver.Solve` and `SolverKernel.Solve`, ran in gradual
+  mode over the validation cases, the Numerics and Product suites of each
+  revision, 4000 adversarial and 4000 valid-biased seeded random models and
+  kernel inputs. Every input is keyed by a dump of its bits; the outputs (the
+  complete `BeamSolution` and kernel `BendingResult` with all values and bounds
+  as bits, sampled field queries, adapter primitive lists, exception types,
+  messages and properties) are compared per key. The first run found one
+  difference: since block 2 `StationModel.AssignSections` indexed the section
+  spans of an array through `IReadOnlyList`, so a kernel input with a station
+  beyond the last section end (unreachable through Core validation) failed
+  with `ArgumentOutOfRangeException` instead of the baseline's
+  `IndexOutOfRangeException`. The spans are now an `ImmutableArray`, as the
+  baseline's sections were. The final comparison is identical for all 14,843
+  inputs (14,827 common keys and the 16 kernel inputs of new tests replayed
+  against the baseline); the six new derived station flags (`RigidWy`,
+  `RigidWz`, `RigidPsiY`, `RigidPsiZ`, `ElasticWz`, `ElasticPsiZ`) are
+  additive internal members and excluded from the dumps. The new public
+  members are null for every planar solution. The harness is in
+  `validation/investigations/coupled-solver-design/block6/`.
+- Review R1, accepted fast-path rule (section 3, item 3): the shared range
+  check normalizes springs with K* of the stiffest principal direction, the
+  scalar fast path with its vertical EI. A z spring 2^1000 on I1 = 2^500,
+  I2 = 2^-500, d = (0, 1) passes the shared check but overflows the scalar
+  spring normalization after the fast path is entered (`NumericalFailure`).
+  Such a spring is at least about 2^1000 times stiffer than the beam, so the
+  coupled kernel rejects the same model as well (`NotVerified`); only the
+  failure class differs. Pinned by
+  `SolverInstalledDispatchTests.FastPathMayRejectWithItsOwnVerticalSpringNormalization`.
+- Review R2, corrected: the fast path placed the exact-zero lateral extrema of
+  a section at its stored start, -0 for a section stored from -0; they now
+  take the station +0, as the coupled path does.
+- Review R3, deviation from plan section 5.3: `InstalledRange.Check` runs the
+  legacy length and section-span checks before the principal stiffness
+  checks, as the scalar preparation does. A model failing both reports the
+  length message; the failure class is the same.
+- Mutation campaign (plan section 10, isolated copy with SHA-256 manifests,
+  worktree unchanged): 46 mutants, 45 killed. The survivor M30c (native
+  station distance) is equivalent on solver inputs (section 11.5). At the
+  production site of `CoupledQuality.Scales` the merged-direction mutant
+  survived the isolated M22 witness and the Kmin mutant was killed only
+  indirectly; both are now killed by
+  `SolverCoupledOutputGateTests.ProductionLowerScalesUseTheStiffestSectionAndTheirOwnDirection`.
+  A mutant that records the trace but omits its check in `Majorant` survived
+  the isolated Mtrace witness and is now killed
+  by `SolverCoupledFieldTests.MajorantRejectsAnOverflowThatOnlyADiscardedSubtreeHolds`
+  (release origin, My exact zero, c1 = s Hb with finite value and overflowing
+  magnitude).
+- Performance (Apple M5, Release, median of 31 runs, complete coupled kernel):
+  K4 n = 8, 0.50 ms; C13a n = 12, 1.10 ms; F5 n = 20, 1.13 ms; one adjoint
+  solve per unknown; 312, 848 and 1341 KiB allocated; a field query takes
+  4 to 8 microseconds.

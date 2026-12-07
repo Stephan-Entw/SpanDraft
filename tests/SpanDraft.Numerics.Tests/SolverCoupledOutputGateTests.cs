@@ -136,6 +136,53 @@ public sealed class SolverCoupledOutputGateTests
         Assert.True(BendingOutputQuality.Check(5e-9, kmin[1], 0).Passed, "the Kmin mutant accepts");
     }
 
+    [Theory]
+    [InlineData("K4 oblique cantilever, rho 10^4", true)]
+    [InlineData("C13a fixed-fixed, two oblique sections, rho 10^4", false)]
+    public void ProductionLowerScalesUseTheStiffestSectionAndTheirOwnDirection(string name, bool directionsDiffer)
+    {
+        // M21, M22 at the production site (block 6: the isolated witnesses above do not reach CoupledQuality.Scales). The
+        // lower scales of the solved beam are recomputed from plan section 5.10: per direction j the largest certified
+        // lower magnitudes A of its own components over all event sides, and an upper bound of the largest normalized
+        // principal stiffness. Preconditions assert that a Kmin-based scale differs and, on K4, a direction-merged one (the
+        // C13a sides give both directions the same scales), so the comparison distinguishes both mutants.
+        CoupledResult result = CoupledKernel.Solve(SolverCoupledStateProofTests.Fixtures[name]().Snapshot());
+        CoupledFields fields = result.Fields;
+        CoupledPreparation preparation = fields.Preparation;
+        double[] lowA = new double[8];
+        foreach (double x in fields.EventPositions)
+            foreach (FieldSide side in BendingOutputQuality.PhysicalSides(x, fields.Length))
+            {
+                NormalizedCoupledField field = fields.EvaluateNormalized(x, side);
+                for (int c = 0; c < 8; c++)
+                    lowA[c] = Math.Max(lowA[c], Directed.Subtract(Math.Abs(field.Values[c]), field.Bounds[c], false));
+            }
+        double[] upper = [.. preparation.Stiffnesses.SelectMany(k => new[] { k.K1, k.K2 })
+            .Select(k => Directed.Add(k, RoundCounted.ComputedBound(1, k), true))];
+        double kmax = upper.Max(), kmin = upper.Min();
+        double ln = Binary64.ScaleByPowerOfTwo(fields.Length, -fields.EL);
+        double ld = Directed.Outward(ln, false), lu = Directed.Outward(ln, true);
+        double excitation = preparation.Scaling.Excitation.Lower;
+        double[] Expected(Func<int, int, double> a, double stiffness)
+        {
+            var low = new double[8];
+            for (int j = 0; j < 2; j++)
+            {
+                double[] lower = CoupledScales.Lower(a(0, j), a(1, j), a(2, j), excitation, ld, lu, stiffness);
+                for (int q = 0; q < 4; q++)
+                    low[CoupledSystem.Component(q, j)] = lower[q];
+            }
+            return low;
+        }
+        double[] expected = Expected((q, j) => lowA[2 * q + j], kmax);
+        Assert.Equal(expected.Select(DoubleToUInt64Bits), result.Quality.ScalesLow.Select(DoubleToUInt64Bits));
+        Assert.True(kmin < kmax, $"{name}: the Kmin precondition");
+        Assert.NotEqual(expected.Select(DoubleToUInt64Bits), Expected((q, j) => lowA[2 * q + j], kmin).Select(DoubleToUInt64Bits));
+        if (directionsDiffer)
+            Assert.NotEqual(expected.Select(DoubleToUInt64Bits),
+                Expected((q, _) => Math.Max(lowA[2 * q], lowA[2 * q + 1]), kmax).Select(DoubleToUInt64Bits));
+    }
+
     [Fact]
     public void EachDirectionIsGatedAgainstItsOwnScale()
     {

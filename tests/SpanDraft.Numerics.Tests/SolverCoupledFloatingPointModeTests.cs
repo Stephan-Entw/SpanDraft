@@ -469,8 +469,8 @@ public sealed class SolverCoupledFloatingPointModeTests
     [MemberData(nameof(Modes))]
     public void InstalledDispatchIsCertifiedInEveryMode(FloatingPointMode mode)
     {
-        // E8d: inside the scope the installed dispatch rejects the N2 witness in the shared range check without entering a
-        // path, classifies the subnormal direction component as coupled (bits) and rejects it in the coupled setup, never on
+        // E8d: inside the scope the installed dispatch rejects the N2 witness and its decoupled variant (B5-F1) in the shared
+        // range check without entering a path, classifies the subnormal direction component as coupled (bits) and rejects it in the coupled setup, never on
         // the fast path, and takes the scalar fast path for the P2 fixture (subnormal principal moments, exact E I = 2^-73):
         // accepted, every station side, interior query and reaction formed in the mode encloses the exact oracle, and every
         // lateral component is the exact +0.
@@ -478,16 +478,18 @@ public sealed class SolverCoupledFloatingPointModeTests
         InstalledTestCase p2 = SolverInstalledDispatchTests.Decoupled["P2 subnormal principal moments, normal E I"]();
         InstalledMechanicalInput fast = p2.Snapshot();
         InstalledMechanicalInput n2 = SolverInstalledDispatchTests.N2(-Math.ScaleB(1, 100)).Snapshot();
+        InstalledMechanicalInput decoupledN2 = SolverInstalledDispatchTests.DecoupledN2().Snapshot();
         InstalledMechanicalInput subnormal = SolverInstalledDispatchTests.Rejections["M18 subnormal direction component, loaded"]
             .Test().Snapshot();
         Assert.Equal(InstalledPath.ScalarFastPath, InstalledSolver.Solve(fast).Path);
         Assert.Throws<NumericalRangeException>(() => InstalledSolver.Prepare(n2));
+        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Prepare(decoupledN2));
         Assert.Throws<NumericalRangeException>(() => InstalledSolver.Solve(subnormal));
         InstalledResult result;
         CoupledOutputField[] interior;
-        Exception? n2Failure = null, subnormalFailure = null;
-        bool subnormalDecoupled;
-        (int Scalar, int Coupled) beforeN2, afterN2, beforeSubnormal, afterSubnormal;
+        Exception? n2Failure = null, subnormalFailure = null, decoupledN2Failure = null;
+        bool subnormalDecoupled, decoupledN2Decoupled;
+        (int Scalar, int Coupled) beforeN2, afterN2, beforeSubnormal, afterSubnormal, beforeDecoupledN2, afterDecoupledN2;
         using (var scope = new FloatingPointModeScope(mode))
         {
             InstalledPlan plan = InstalledSolver.Prepare(fast);
@@ -496,6 +498,10 @@ public sealed class SolverCoupledFloatingPointModeTests
             beforeN2 = InstalledSolverDiagnostics.PathEntries;
             try { InstalledSolver.Solve(n2); } catch (Exception e) { n2Failure = e; }
             afterN2 = InstalledSolverDiagnostics.PathEntries;
+            decoupledN2Decoupled = decoupledN2.Sections.All(InstalledClassification.IsDecoupled);
+            beforeDecoupledN2 = InstalledSolverDiagnostics.PathEntries;
+            try { InstalledSolver.Solve(decoupledN2); } catch (Exception e) { decoupledN2Failure = e; }
+            afterDecoupledN2 = InstalledSolverDiagnostics.PathEntries;
             subnormalDecoupled = subnormal.Sections.All(InstalledClassification.IsDecoupled);
             beforeSubnormal = InstalledSolverDiagnostics.PathEntries;
             try { InstalledSolver.Solve(subnormal); } catch (Exception e) { subnormalFailure = e; }
@@ -505,6 +511,9 @@ public sealed class SolverCoupledFloatingPointModeTests
         Assert.Equal(InstalledPath.ScalarFastPath, result.Path);
         Assert.IsType<NumericalRangeException>(n2Failure);
         Assert.Equal(beforeN2, afterN2);
+        Assert.True(decoupledN2Decoupled);
+        Assert.IsType<NumericalRangeException>(decoupledN2Failure);
+        Assert.Equal(beforeDecoupledN2, afterDecoupledN2);
         Assert.False(subnormalDecoupled);
         Assert.IsType<NumericalRangeException>(subnormalFailure);
         Assert.Equal((beforeSubnormal.Scalar, beforeSubnormal.Coupled + 1), afterSubnormal);
@@ -521,6 +530,70 @@ public sealed class SolverCoupledFloatingPointModeTests
                 Assert.Equal((0UL, 0UL), (DoubleToUInt64Bits(field[c].Value), DoubleToUInt64Bits(field[c].VerifiedOutputBound)));
         }
         Assert.Contains(sides, f => f[CoupledComponent.Wz].Value != 0);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void InstalledDispatchSolvesCoupledBeamsInEveryMode(FloatingPointMode mode)
+    {
+        // E8d, B5-F2: the complete installed dispatch (station model, stability, shared range check, classification, coupled
+        // kernel) for K4 and C13a inside the scope takes the coupled path once, passes the gate, and every station side,
+        // interior query, reaction and extremum formed in the mode encloses the exact oracle; the uniform piece majorants
+        // have the gradual bits (L1(e)).
+        RequireHelper();
+        InstalledTestCase[] tests = [SolverCoupledStateProofTests.Fixtures["K4 oblique cantilever, rho 10^4"](),
+            SolverCoupledStateProofTests.Fixtures["C13a fixed-fixed, two oblique sections, rho 10^4"]()];
+        InstalledMechanicalInput[] snapshots = [.. tests.Select(t => t.Snapshot())];
+        InstalledResult[] expected = [.. snapshots.Select(s => InstalledSolver.Solve(s))];
+        var actual = new InstalledResult[tests.Length];
+        var interior = new CoupledOutputField[tests.Length][];
+        var entries = new (int Scalar, int Coupled)[tests.Length + 1];
+        using (var scope = new FloatingPointModeScope(mode))
+        {
+            entries[0] = InstalledSolverDiagnostics.PathEntries;
+            for (int i = 0; i < tests.Length; i++)
+            {
+                actual[i] = InstalledSolver.Solve(snapshots[i]);
+                entries[i + 1] = InstalledSolverDiagnostics.PathEntries;
+                interior[i] = [.. CoupledResultChecks.InteriorSamples(actual[i]).Select(x => actual[i].EvaluateAt(x,
+                    FieldSide.Left))];
+            }
+            scope.VerifyActive("after the installed dispatch of coupled beams");
+        }
+        for (int i = 0; i < tests.Length; i++)
+        {
+            string name = $"{mode} {(i == 0 ? "K4" : "C13a")}";
+            Assert.Equal(InstalledPath.Coupled, actual[i].Path);
+            Assert.Equal((entries[i].Scalar, entries[i].Coupled + 1), entries[i + 1]);
+            CoupledResult coupled = Assert.IsType<CoupledResult>(actual[i].Coupled);
+            Assert.True(coupled.Quality.GatePassed);
+            SolverReference.CoupledBendingReferenceOracle oracle = tests[i].Reference().Oracle();
+            SolverReference.CoupledOracleSolution solution = oracle.Solve();
+            Assert.Equal(actual[i].Reactions.Count(r => r.Kind != CoupledReactionKind.Axial),
+                CoupledResultChecks.Reactions(oracle, solution, actual[i].Reactions, name));
+            CoupledOutputField[] sides = [.. actual[i].Stations.SelectMany(s => new[] { s.Left, s.Right })
+                .OfType<CoupledOutputField>()];
+            Assert.NotEmpty(interior[i]);
+            foreach (CoupledOutputField field in sides.Concat(interior[i]))
+                CoupledResultChecks.Field(solution, field, name);
+            Assert.Contains(interior[i], f => f[CoupledComponent.Wy].Value != 0);
+            foreach (var (extrema, components) in new[]
+                     {
+                         (actual[i].Extrema.Lateral, new[] { CoupledComponent.Wy, CoupledComponent.Vy, CoupledComponent.Mz }),
+                         (actual[i].Extrema.Vertical, new[] { CoupledComponent.Wz, CoupledComponent.Vz, CoupledComponent.My })
+                     })
+                foreach (var (range, component) in new[] { extrema.W, extrema.V, extrema.M }.Zip(components))
+                    foreach (BendingExtremum extremum in new[] { range.Minimum, range.Maximum })
+                    {
+                        SolverReference.CoupledField exact = solution.FieldAt(SolverExactNumber.From(extremum.Position),
+                            leftLimit: extremum.Side == FieldSide.Left);
+                        CoupledResultChecks.Encloses(CoupledResultChecks.Exact(exact, component), extremum.Output,
+                            $"{name} extremum {component} at {extremum.Position:R} {extremum.Side}");
+                    }
+            Assert.Equal(expected[i].Coupled!.Quality.Pieces.SelectMany(p => p.Bounds.Concat(p.Magnitudes))
+                    .Select(DoubleToUInt64Bits),
+                coupled.Quality.Pieces.SelectMany(p => p.Bounds.Concat(p.Magnitudes)).Select(DoubleToUInt64Bits));
+        }
     }
 
     private static string QueryWitness(CoupledResult result)

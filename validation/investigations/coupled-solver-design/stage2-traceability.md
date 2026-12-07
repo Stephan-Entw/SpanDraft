@@ -1,11 +1,12 @@
-# DEV-96 Stage 2 traceability (blocks 1 to 4)
+# DEV-96 Stage 2 traceability (blocks 1 to 6)
 
 Links each acceptance ID of `docs/COUPLED_SOLVER_VERIFICATION.md` that blocks 1
-to 4 close to its tests, its independent reference and its negative control.
+to 6 close to its tests, its independent reference and its negative control.
 Test classes are in `tests/SpanDraft.Numerics.Tests`; `R` is the Hermite oracle,
 `R2` the exact reduced transfer reference, `exact` an independent exact rational
 or bit computation in the test. The mutation campaign (block 6) runs the listed
-controls; "in-test" marks a control that the test itself executes.
+controls; "in-test" marks a control that the test itself executes. Its results,
+with the killing tests of every mutant, are in `block6/README.md`.
 
 | ID | Tests | Reference | Status | Negative control |
 | --- | --- | --- | --- | --- |
@@ -69,7 +70,7 @@ controls; "in-test" marks a control that the test itself executes.
 | E8c (B4-F3) | `SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode` (K4, C13a, spring model B6: acceptance, oracle enclosure of every side, interior query and reaction, jump and spring law of both B6 springs formed in the scope, majorant bits) | R, gradual bits | passed (arm64 gradual, FZ; x86-64 in CI) | - |
 | B4-F1 | `SolverCoupledExtremaTests.CancellationCandidatesMatchTheExactRoots` (cancelling constants, clipped cancelling ramps, cancelling slopes of different widths), `CandidateCoefficientsAreTheRoundedExactValuesOfTheCandidateData` (all extremum fixtures), `CancellingLoadsOfferTheExactShearMinimumPosition`, `PublishedExtremaAreReproducibleAndEnclosed` | Sturm roots of R, exact intensities of the reference loads | passed | in-test: `FormerRunningSumMissesTheExactShearRoot` (former data, former q0 only, former dq only) |
 | B4-F2 (scalar and coupled jump, shared `BendingReactions.LoadTerm`) | `SolverCoupledFloatingPointModeTests.ReactionLoadTermIsBitIdenticalToTheFormerProductInGradualMode`, `ReactionLoadTermKeepsTheStoredBitsInEveryMode` (force and moment; both signs, signed zeros, subnormals, normal boundary; replaces and extends the former `ReactionLoadTermKeepsTheBitsOfASubnormalLoadIntegral`), `ReactionLoadTermKeepsAnIntegratedSubnormalLoad` (intensity 2^-600, width 2^-474, P1 = Epsilon in gradual mode) | gradual bits, exact Epsilon | passed (arm64 gradual, FZ; x86-64 in CI) | in-test: the former product -sign * P is a signed zero for every subnormal integral in every flushing mode |
-| E1 | Numerics and Product suites unchanged except the replaced stage 1 contract below; planar adapter order kept (loads, stiffness, supports) | existing | passed | direct before/after comparison in block 6 |
+| E1 | Numerics and Product suites unchanged except the replaced stage 1 contract below; planar adapter order kept (loads, stiffness, supports) | existing | passed | direct before/after comparison (block 6): bit-identical, see below |
 | E2 | `SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle` (both cardinal axes with -0, differing segments, release, roller, z spring, rigid translation with rotational spring, unloaded, P2) | R | passed | three-way: fast path, forced coupled path, oracle |
 | E3 | E2 test (lateral fields exact +0 at every side and interior query), `LateralReactionsOfTheFastPathExistExactlyForBoundDirections`, `SolverInstalledApiTests.DecoupledLateralFieldsAreExactZerosAndPlanarOnesAreNotModeled` | bits | passed | - |
 | E4 | `SolverInstalledDispatchTests.MixedBeamsAreOneGlobalCoupledSolve`, public mixed steel beam | R | passed | - |
@@ -82,7 +83,12 @@ controls; "in-test" marks a control that the test itself executes.
 | M18, M19, N2 | `SolverInstalledDispatchTests.RejectedModelsEnterNoSolvePath` (N2 loaded and unloaded, B10 unloaded, decoupled lateral mechanism, two radial supports at 0 and Epsilon unloaded: no path; subnormal direction: coupled path, never the fast path, rejected in the coupled setup) | bits | passed | path counters |
 | Stage 1 contract replaced | `SolverBendingModeBoundaryTests.TheSameModelWithInstalledGeometryIsALateralMechanism` replaces `...IsNotSolvedAsPlanarBeforeTheCoupledSolver`: still never planar, now the typed coupled mechanism with lateral rank 1 | exact rank | passed | the planar kernel would solve it |
 | Architecture contracts | `SolverKernelTests`: second internal `BeamSolution` constructor, `InstalledBeamModelAdapter` in the facade list and under the adapter rule | - | passed | - |
-| E8d | `SolverCoupledFloatingPointModeTests.InstalledDispatchIsCertifiedInEveryMode` (N2 no path entry, subnormal direction coupled, P2 fast path accepted and enclosed with exact +0 lateral fields, all formed in the scope); CI steps with minimum 54 (x86-64) and 28 (AArch64) cases | R, bits | passed (arm64 gradual, FZ; x86-64 in CI) | - |
+| E8d | `SolverCoupledFloatingPointModeTests.InstalledDispatchIsCertifiedInEveryMode` (N2 and decoupled N2 (B5-F1) without path entry, subnormal direction coupled, P2 fast path accepted and enclosed with exact +0 lateral fields, all formed in the scope), `InstalledDispatchSolvesCoupledBeamsInEveryMode` (B5-F2: K4 and C13a through the complete dispatch, one coupled entry, gate passed, every side, interior query, reaction and extremum enclose the oracle, majorant bits gradual); CI steps with minimum 58 (x86-64) and 30 (AArch64) cases | R, bits | passed (arm64 gradual, FZ; x86-64 in CI) | M17, M18, MB5F1, MB5F2 |
+| B5-F1 | `SolverInstalledDispatchTests.DecoupledN2IsRejectedByTheSharedRangeCheckBeforeTheFastPath` (decoupled, EI_vertical = 2^-1000; isolated scalar path accepted and enclosing the oracle; `InstalledRange.Check`, `Prepare`, `Solve` and the forced coupled path reject with `NumericalRangeException`, no path entry), rejection theory case "B5-F1 decoupled N2" | R, bits | passed | MB5F1 (range check only on the coupled path) |
+| Review R1 | `SolverInstalledDispatchTests.FastPathMayRejectWithItsOwnVerticalSpringNormalization` (accepted rule, design 11.12) | - | passed | - |
+| Review R2 | E2 test: every fast-path lateral extremum is +0 at the right side of its first station, bitwise; fixture "sections starting at -0 and at a release" | bits | passed | MR2 |
+| M21, M22 (production site) | `SolverCoupledOutputGateTests.ProductionLowerScalesUseTheStiffestSectionAndTheirOwnDirection` (K4, C13a: lower scales recomputed from plan 5.10, Kmin and merged-direction preconditions asserted) | plan formula | passed | M21, M22 |
+| L2 trace check (production site) | `SolverCoupledFieldTests.MajorantRejectsAnOverflowThatOnlyADiscardedSubtreeHolds` | - | passed | MtraceCheck |
 
 ## Block 6 acceptance criterion: direct legacy before/after comparison (B2-F2)
 
@@ -99,3 +105,12 @@ bound, as bits), the failure kind and message of every rejected model and
 the sorted primitive lists of `MechanicalInput`. Acceptance requires identical output; a difference is
 a finding, not a tolerance. The harness, corpus and result are reported in
 the block 6 report.
+
+Result (block 6): the corpus of 14,843 inputs (validation cases, both
+revisions' Numerics and Product suites, 4000 adversarial and 4000
+valid-biased seeded random models and kernel inputs, and the 16 kernel inputs
+of new tests replayed against the baseline) is bit-identical after one
+correction: the exception type of `StationModel.AssignSections` for a station
+beyond the last section end (design section 11.12). Harness and procedure:
+`block6/README.md`. Fresh validation (E10): 469 validation tests passed,
+`compare` without `--actual` PASS for all 40 cases; the pin is unchanged.
