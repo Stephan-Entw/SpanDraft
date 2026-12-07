@@ -83,7 +83,7 @@ internal static class CoupledReactions
         var probe = new NormalizedCoupledReaction(0, kind, 0, 0);
         int j = probe.Direction, q = probe.Quantity;
         // The signs are applied by flipping the sign bit (B4-F2): a native product with -1 reads a subnormal operand as
-        // zero under DAZ or flushes a subnormal result under FTZ, and the bound would not cover the lost value.
+        // zero under DAZ or flushes a subnormal result under FTZ. The load term is the shared BendingReactions.LoadTerm.
         double sign = q == 3 ? 1 : -1;
         var coefficients = new List<(int Index, RoundCounted Coefficient)>();
         if (i < system.Stations.Length - 1)
@@ -100,7 +100,7 @@ internal static class CoupledReactions
             }
             if (j == 1)
             {
-                constant = LoadTerm(system.Preparation.Loads.Segments[i - 1].Integral(system.Stations[i].Position, 4 - q), q);
+                constant = BendingReactions.LoadTerm(system.Preparation.Loads.Segments[i - 1].Integral(system.Stations[i].Position, 4 - q), q);
             }
         }
         Bounded estimate = default;
@@ -123,13 +123,6 @@ internal static class CoupledReactions
         KernelFailureException.RequireFinite(bound);
         return (estimate.Value, bound);
     }
-
-    /// <summary>
-    /// The load term of a jump: -P1 for a force (quantity 3) and +P2 for a moment (quantity 2), the sign applied to the
-    /// stored bits, so value and bound are those of the load integral in every floating-point mode.
-    /// </summary>
-    internal static Bounded LoadTerm(Bounded load, int quantity) =>
-        new(quantity == 3 ? Negate(load.Value) : load.Value, load.Error);
 
     /// <summary>The z spring law R = -k w_z+ of a spring station; the scaled stiffness is an exact power of two times k.</summary>
     internal static (double Value, double Bound) TranslationalSpringLaw(VerifiedCoupledState state, int station) =>

@@ -329,38 +329,140 @@ public sealed class SolverCoupledFloatingPointModeTests
         }
     }
 
+    /// <summary>
+    /// Load integrals for the reaction load term: both signs, signed zeros, subnormals (Epsilon, the largest subnormal),
+    /// the normal boundary (Lambda and its upper neighbor) and ordinary and extreme normal values.
+    /// </summary>
+    private static readonly double[] LoadIntegrals =
+    [
+        0.0, -0.0, Epsilon, -Epsilon, 3 * Epsilon, -3 * Epsilon, Math.BitDecrement(Lambda), -Math.BitDecrement(Lambda),
+        Lambda, -Lambda, Math.BitIncrement(Lambda), -Math.BitIncrement(Lambda), 1.5, -1.5, double.MaxValue, -double.MaxValue
+    ];
+
+    private static readonly double[] LoadErrors = [0, Lambda, 0.25];
+
+    private static IEnumerable<(double Value, double Error, int Quantity)> LoadTermCases() =>
+        from value in LoadIntegrals from error in LoadErrors from quantity in new[] { 3, 2 } select (value, error, quantity);
+
+    /// <summary>The former jump load term new Bounded(-sign * P, Error), its product computed natively.</summary>
+    private static Bounded FormerLoadTerm(Bounded load, int quantity) =>
+        new(UInt64BitsToDouble(FloatingPointProbe.NativeProduct(quantity == 3 ? -1 : 1, load.Value)), load.Error);
+
+    private static (ulong Value, ulong Error, ulong Magnitude) Bits(Bounded value) =>
+        (DoubleToUInt64Bits(value.Value), DoubleToUInt64Bits(value.Error), DoubleToUInt64Bits(value.Magnitude));
+
+    /// <summary>The stored bits of the signed load integral: the sign bit flipped for a force, unchanged for a moment.</summary>
+    private static ulong SignedBits(double load, int quantity) =>
+        DoubleToUInt64Bits(load) ^ (quantity == 3 ? 1UL << 63 : 0);
+
+    [Fact]
+    public void ReactionLoadTermIsBitIdenticalToTheFormerProductInGradualMode()
+    {
+        // B4-F2 follow-up: the shared load term of the scalar and the coupled jump keeps the former construction
+        // new Bounded(-sign * P, Error), magnitude semantics included, bit for bit in gradual mode.
+        foreach (var (value, error, quantity) in LoadTermCases())
+        {
+            Bounded load = new(value, error);
+            Bounded term = BendingReactions.LoadTerm(load, quantity);
+            Assert.Equal(Bits(FormerLoadTerm(load, quantity)), Bits(term));
+            Assert.Equal(SignedBits(value, quantity), DoubleToUInt64Bits(term.Value));
+            Assert.Equal(DoubleToUInt64Bits(load.Error), DoubleToUInt64Bits(term.Error));
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Modes))]
-    public void ReactionLoadTermKeepsTheBitsOfASubnormalLoadIntegral(FloatingPointMode mode)
+    public void ReactionLoadTermKeepsTheStoredBitsInEveryMode(FloatingPointMode mode)
     {
-        // B4-F2: the load term of a reaction jump applies its sign to the stored bits. For the subnormal load integral
-        // Epsilon it is -Epsilon (force) and +Epsilon (moment) with the unchanged error in every mode. Negative control:
-        // the former native product -1 * Epsilon is -0 whenever the mode flushes a subnormal operand (DAZ, FZ) or result
-        // (FTZ), while the bound stayed that of the integral.
+        // B4-F2: the load term of a force (-P1) and of a moment (+P2) reaction applies its sign to the stored bits, so value,
+        // error and magnitude are those of gradual mode for both signs, signed zeros, subnormals and the normal boundary.
+        // Negative control: the former native product -sign * P is a signed zero for every subnormal integral whenever the
+        // mode flushes a subnormal operand (DAZ, FZ) or result (FTZ), while the bound stayed that of the integral.
         RequireHelper();
-        Bounded load = new(Epsilon, Lambda);
-        Bounded expectedForce = CoupledReactions.LoadTerm(load, 3), expectedMoment = CoupledReactions.LoadTerm(load, 2);
-        ulong gradualProduct = FloatingPointProbe.NativeProduct(-1, Epsilon);
-        Bounded force, moment;
-        ulong product;
+        var cases = LoadTermCases().Select(c => (Load: new Bounded(c.Value, c.Error), c.Quantity)).ToArray();
+        var gradual = cases.Select(c => Bits(BendingReactions.LoadTerm(c.Load, c.Quantity))).ToArray();
+        _ = cases.Select(c => FormerLoadTerm(c.Load, c.Quantity)).ToArray();
+        var terms = new (ulong Value, ulong Error, ulong Magnitude)[cases.Length];
+        var products = new ulong[cases.Length];
         using (var scope = new FloatingPointModeScope(mode))
         {
-            force = CoupledReactions.LoadTerm(load, 3);
-            moment = CoupledReactions.LoadTerm(load, 2);
-            product = FloatingPointProbe.NativeProduct(-1, Epsilon);
-            scope.VerifyActive("after the reaction load term");
+            for (int k = 0; k < cases.Length; k++)
+            {
+                terms[k] = Bits(BendingReactions.LoadTerm(cases[k].Load, cases[k].Quantity));
+                products[k] = FloatingPointProbe.NativeProduct(cases[k].Quantity == 3 ? -1 : 1, cases[k].Load.Value);
+            }
+            scope.VerifyActive("after the reaction load terms");
         }
-        Assert.Equal(DoubleToUInt64Bits(-Epsilon), DoubleToUInt64Bits(expectedForce.Value));
-        Assert.Equal(DoubleToUInt64Bits(Epsilon), DoubleToUInt64Bits(expectedMoment.Value));
-        foreach (var (expected, actual) in new[] { (expectedForce, force), (expectedMoment, moment) })
-        {
-            Assert.Equal(DoubleToUInt64Bits(expected.Value), DoubleToUInt64Bits(actual.Value));
-            Assert.Equal(DoubleToUInt64Bits(load.Error), DoubleToUInt64Bits(actual.Error));
-            Assert.Equal(DoubleToUInt64Bits(expected.Magnitude), DoubleToUInt64Bits(actual.Magnitude));
-        }
-        Assert.Equal(DoubleToUInt64Bits(-Epsilon), gradualProduct);
         var (inputsFlushed, resultsFlushed) = FloatingPointControl.Effect(mode);
-        Assert.Equal(inputsFlushed || resultsFlushed ? DoubleToUInt64Bits(-0.0) : DoubleToUInt64Bits(-Epsilon), product);
+        bool flushes = inputsFlushed || resultsFlushed;
+        int lost = 0;
+        for (int k = 0; k < cases.Length; k++)
+        {
+            var (load, quantity) = cases[k];
+            string what = $"{mode} quantity {quantity}, P = {load.Value:R}, error {load.Error:R}";
+            Assert.True(gradual[k] == terms[k], what);
+            Assert.Equal(SignedBits(load.Value, quantity), terms[k].Value);
+            ulong expected = SignedBits(load.Value, quantity);
+            bool flushed = flushes && Binary64.IsSubnormal(load.Value);
+            Assert.True((flushed ? expected & (1UL << 63) : expected) == products[k], $"native control: {what}");
+            if (flushed && products[k] != terms[k].Value)
+                lost++;
+        }
+        Assert.Equal(flushes ? cases.Count(c => Binary64.IsSubnormal(c.Load.Value)) : 0, lost);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void ReactionLoadTermKeepsAnIntegratedSubnormalLoad(FloatingPointMode mode)
+    {
+        // A load integral that is Epsilon in gradual mode: the normal intensity 2^-600 over the normalized width 2^-474,
+        // P1 at the load end. Its load term is -Epsilon (force) and +Epsilon (moment) with the bound of the integral in every
+        // mode. The integral formed inside a flushing mode loses its value (DAZ reads the product as zero in the division,
+        // FTZ and FZ flush the product), its bound is the gradual bound and still encloses Epsilon; the load term applies
+        // the sign to those stored bits. Negative control: the former product -sign * P1 of the gradual integral is a signed
+        // zero in every flushing mode.
+        RequireHelper();
+        double intensity = Math.ScaleB(1.0, -600), width = Math.ScaleB(1.0, -474);
+        var segment = new SegmentBendingLoads([], [], [new ScaledLineLoad(0, width, intensity)], 0);
+        Bounded witness = segment.Integral(width, 1);
+        Assert.Equal(DoubleToUInt64Bits(Epsilon), DoubleToUInt64Bits(witness.Value));
+        Assert.True(Binary64.IsNormal(witness.Error) && Binary64.IsNormal(witness.Magnitude));
+        var gradual = new[] { 3, 2 }.Select(q => Bits(BendingReactions.LoadTerm(witness, q))).ToArray();
+        _ = FormerLoadTerm(witness, 3);
+        Bounded integral;
+        var terms = new (ulong Value, ulong Error, ulong Magnitude)[2];
+        var integrated = new (ulong Value, ulong Error, ulong Magnitude)[2];
+        var products = new ulong[2];
+        using (var scope = new FloatingPointModeScope(mode))
+        {
+            integral = segment.Integral(width, 1);
+            for (int k = 0; k < 2; k++)
+            {
+                int quantity = 3 - k;
+                terms[k] = Bits(BendingReactions.LoadTerm(witness, quantity));
+                integrated[k] = Bits(BendingReactions.LoadTerm(integral, quantity));
+                products[k] = FloatingPointProbe.NativeProduct(quantity == 3 ? -1 : 1, witness.Value);
+            }
+            scope.VerifyActive("after the integrated load term");
+        }
+        var (inputsFlushed, resultsFlushed) = FloatingPointControl.Effect(mode);
+        bool flushes = inputsFlushed || resultsFlushed;
+        Assert.Equal(DoubleToUInt64Bits(flushes ? 0.0 : Epsilon), DoubleToUInt64Bits(integral.Value));
+        Assert.Equal((DoubleToUInt64Bits(witness.Error), DoubleToUInt64Bits(witness.Magnitude)),
+            (DoubleToUInt64Bits(integral.Error), DoubleToUInt64Bits(integral.Magnitude)));
+        for (int k = 0; k < 2; k++)
+        {
+            int quantity = 3 - k;
+            double exact = quantity == 3 ? -Epsilon : Epsilon;
+            Assert.Equal(gradual[k], terms[k]);
+            Assert.Equal(DoubleToUInt64Bits(exact), terms[k].Value);
+            Assert.Equal(DoubleToUInt64Bits(witness.Error), terms[k].Error);
+            Assert.Equal(SignedBits(integral.Value, quantity), integrated[k].Value);
+            Assert.Equal(DoubleToUInt64Bits(integral.Error), integrated[k].Error);
+            // The exact load term is enclosed by the term of the integral formed in the mode (the difference is exact).
+            Assert.True(Math.Abs(UInt64BitsToDouble(integrated[k].Value) - exact) <= UInt64BitsToDouble(integrated[k].Error));
+            Assert.Equal(flushes ? DoubleToUInt64Bits(exact) & (1UL << 63) : DoubleToUInt64Bits(exact), products[k]);
+        }
     }
 
     private static string QueryWitness(CoupledResult result)
