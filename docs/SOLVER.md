@@ -1,8 +1,10 @@
 # Beam solver
 
-`EulerBernoulliBeamSolver.Solve(BeamModel)` is the product solver entry point.
-It validates the [Core model](DOMAIN.md), adapts it to the state solver and
-returns an immutable `BeamSolution` referencing the original model.
+`EulerBernoulliBeamSolver.Solve(BeamModel)` is the product solver entry point
+for both bending modes. It validates the [Core model](DOMAIN.md), adapts it to
+the state solver and returns an immutable `BeamSolution` referencing the
+original model. Planar beams use the scalar solver described here. Installed
+beams take the [installed dispatch](#installed-geometry).
 
 ## Mechanical formulation
 
@@ -10,8 +12,8 @@ The solver uses planar, linear-elastic Euler–Bernoulli bending with small
 displacements and rotations. Plane sections remain normal to the deflected
 axis. Each segment uses constant EI from its material's Young's modulus and
 the second moment of area of its selected planar axis. A beam with installed
-geometry ([segment bending](DOMAIN.md#segment-bending)) is rejected as an
-invalid model and is never projected onto a planar axis. Geometry follows the
+geometry ([segment bending](DOMAIN.md#segment-bending)) is never projected
+onto a planar axis. Geometry follows the
 [domain coordinate convention](DOMAIN.md#coordinates-and-units).
 
 With displacement w, rotation θ, bending moment M, shear V and distributed
@@ -181,6 +183,42 @@ separate independent checks.
 `SegmentExtrema` restricts the same calculation to each segment's pieces.
 At a shared boundary, each segment uses its own interior side. The
 [engineering assessment](ENGINEERING.md) uses these segment extrema.
+
+## Installed geometry
+
+An installed beam bends in global y and z with the authoritative principal
+representation of each segment: E, the principal moments I1 ≥ I2 and the
+stored direction of principal axis 1, never the rounded projection.
+[COUPLED_BENDING.md](COUPLED_BENDING.md) defines the mechanics and signs and
+[COUPLED_SOLVER_DESIGN.md](COUPLED_SOLVER_DESIGN.md) the numerical contract.
+The dispatch order is: Core validation, an immutable snapshot of stored
+values, the exact stability check (axial, lateral, vertical), the shared
+range check of both principal stiffnesses, the bit classification of every
+segment, then the solve. If every segment is decoupled (a direction
+component is ±0 by its bits), the scalar solver solves the vertical problem
+with E times the vertical principal moment, rounded once from the exact
+product, and every lateral field is exactly +0. Otherwise one coupled y/z
+solve covers the whole beam, including decoupled neighbors. There is no
+local principal-axis solve, segmentwise fallback or threshold on a projected
+product moment. The public error codes are those of the planar solver: a
+lateral rigid-body mode is `UnstableModel`; a failed coefficient range,
+proof or output gate maps as above.
+
+`BeamSolution.BendingMode` names the mode. For an installed beam the
+historical scalar members are the vertical aliases: `TransverseDisplacement`
+is wz, `RotationRadians` and `RotationLeftRadians` are ψZ, `ShearForce` is
+Vz, `BendingMoment` is My, `ReactionY` is the vertical force reaction and
+`ReactionMoment` the moment reaction about y. Directional members hold both
+directions: `DisplacementY/Z`, `SlopeY/Z`, `ShearForceY/Z`,
+`BendingMomentZ` (Mz) and `BendingMomentY` (My) per section;
+`DisplacementY/Z`, `SlopeY/Z`, `SlopeLeftZ` (only at a release, which frees
+ψZ only), `ReactionForceY/Z`, `ReactionMomentY` (conjugate to ψZ) and
+`ReactionMomentZ` (conjugate to ψY) per node. A reaction exists exactly for
+a bound direction; the axial reaction and every lateral reaction of a
+decoupled beam are +0. `Extrema` and `SegmentExtrema` are vertical (wz, Vz,
+My); `LateralExtrema` and `LateralSegmentExtrema` describe wy, Vy and Mz.
+For a planar beam every directional member is null: its other direction is
+not modeled, which differs from the exact +0 of a decoupled installed beam.
 
 ## Limits and evidence
 

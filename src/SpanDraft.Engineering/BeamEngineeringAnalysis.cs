@@ -13,9 +13,13 @@ public static class BeamEngineeringAnalysis
     /// not larger. Stress and safety factor of the result are those of that segment. Notch effects and local stresses
     /// at a change of section are not assessed.
     /// </summary>
+    /// <exception cref="NotSupportedException">The solution is of an installed beam, whose assessment is not available
+    /// yet; it is refused before any scalar section property is read.</exception>
     public static BeamEngineeringResult Analyze(BeamSolution solution)
     {
         ArgumentNullException.ThrowIfNull(solution);
+        if (solution.BendingMode == BendingMode.InstalledGeometry)
+            throw new NotSupportedException("The engineering assessment of installed bending is not available yet.");
 
         BeamExtrema extrema = solution.Extrema;
         var displacement = SelectMaximumAbsolute(extrema.MinimumTransverseDisplacement,

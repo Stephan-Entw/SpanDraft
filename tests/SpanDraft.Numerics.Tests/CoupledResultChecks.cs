@@ -83,6 +83,45 @@ internal static class CoupledResultChecks
         return checks + Reactions(oracle, solution, result.Reactions, name);
     }
 
+    /// <summary>
+    /// The same checks for an installed result of either path: both sides of every event station, three interior positions
+    /// between consecutive event stations and every reaction.
+    /// </summary>
+    internal static int Check(InstalledTestCase test, InstalledResult result, string name)
+    {
+        CoupledBendingReferenceOracle oracle = test.Reference().Oracle();
+        CoupledOracleSolution solution = oracle.Solve();
+        int checks = 0;
+        foreach (CoupledStation station in result.Stations)
+            foreach (CoupledOutputField? side in new[] { station.Left, station.Right })
+                if (side is not null)
+                {
+                    Field(solution, side, $"{name} station");
+                    checks += 8;
+                }
+        foreach (double x in InteriorSamples(result))
+        {
+            Field(solution, result.EvaluateAt(x, FieldSide.Left), $"{name} interior");
+            checks += 8;
+        }
+        return checks + Reactions(oracle, solution, result.Reactions, name);
+    }
+
+    /// <summary>One third, the midpoint and nine tenths of every open piece between consecutive event stations.</summary>
+    internal static IEnumerable<double> InteriorSamples(InstalledResult result)
+    {
+        for (int i = 1; i < result.Stations.Length; i++)
+        {
+            double start = result.Stations[i - 1].Position, end = result.Stations[i].Position;
+            foreach (double share in new[] { 1.0 / 3, 0.5, 0.9 })
+            {
+                double x = start + (end - start) * share;
+                if (ExactOrder.Greater(x, start) && ExactOrder.Less(x, end))
+                    yield return x;
+            }
+        }
+    }
+
     /// <summary>Every axial reaction is the exact +0; every other reaction encloses the exact oracle reaction.</summary>
     internal static int Reactions(CoupledBendingReferenceOracle oracle, CoupledOracleSolution solution,
         IEnumerable<CoupledReaction> reactions, string name)

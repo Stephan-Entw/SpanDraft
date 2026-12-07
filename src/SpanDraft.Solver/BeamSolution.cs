@@ -4,14 +4,21 @@ using SpanDraft.Solver.Kernel;
 
 namespace SpanDraft.Solver;
 
-/// <summary>Immutable nodal and analytical, piecewise continuous results for the original beam.</summary>
+/// <summary>
+/// Immutable nodal and analytical, piecewise continuous results for the original beam. For
+/// <see cref="BendingMode.PlanarAxis"/> the scalar members describe the single bending plane and every directional
+/// member is null (not modeled). For <see cref="BendingMode.InstalledGeometry"/> the directional members hold both
+/// bending directions in global y/z, and the historical scalar members are the vertical aliases: w and Vz, psiZ, My.
+/// </summary>
 public sealed class BeamSolution
 {
-    private readonly BendingResult result;
+    private readonly BendingResult? result;
+    private readonly InstalledResult? installed;
 
     internal BeamSolution(BeamModel beam, BendingResult result)
     {
         Beam = beam;
+        BendingMode = BendingMode.PlanarAxis;
         this.result = result;
         var reactions = new Dictionary<(double Position, RestrainedDirections Direction), double>();
         foreach (BendingReaction reaction in result.Reactions)
@@ -38,9 +45,62 @@ public sealed class BeamSolution
         SegmentExtrema = Array.AsReadOnly(result.SectionExtrema.Select(extrema => new BeamExtrema(extrema)).ToArray());
     }
 
+    internal BeamSolution(BeamModel beam, InstalledResult result)
+    {
+        Beam = beam;
+        BendingMode = BendingMode.InstalledGeometry;
+        installed = result;
+        // Station positions are +0 or normal (the station distance exceeds lambda), so native key equality is exact.
+        var reactions = new Dictionary<(double Position, CoupledReactionKind Kind), double>();
+        foreach (CoupledReaction reaction in result.Reactions)
+            if (!reactions.TryAdd((reaction.Position, reaction.Kind), reaction.Output.Value))
+                throw new InvalidOperationException("Duplicate kernel reaction at the same position and direction.");
+
+        Nodes = Array.AsReadOnly(result.Stations.Select((station, index) =>
+        {
+            CoupledOutputField field = (ExactOrder.Equal(station.Position, beam.Length.Meters) ? station.Left : station.Right)
+                ?? throw new InvalidOperationException("Kernel station is missing its required inward or right field.");
+            // A release frees psiZ only; its left limit exists nowhere else.
+            double? slopeLeftZ = station.Jumps.HasFlag(BendingJump.Release)
+                ? station.Left?[CoupledComponent.PsiZ].Value : null;
+            Force? ForceAt(CoupledReactionKind kind) => reactions.TryGetValue((station.Position, kind), out double value)
+                ? Force.FromNewtons(value) : null;
+            Moment? MomentAt(CoupledReactionKind kind) => reactions.TryGetValue((station.Position, kind), out double value)
+                ? Moment.FromNewtonMeters(value) : null;
+            return new BeamNodeResult(index, Length.FromMeters(station.Position), field, slopeLeftZ,
+                ForceAt(CoupledReactionKind.Axial), ForceAt(CoupledReactionKind.ForceY), ForceAt(CoupledReactionKind.ForceZ),
+                MomentAt(CoupledReactionKind.MomentY), MomentAt(CoupledReactionKind.MomentZ));
+        }).ToArray());
+        if (result.SectionExtrema.Length != beam.Segments.Count)
+            throw new InvalidOperationException("The kernel must report one extrema set per beam segment.");
+        Extrema = new BeamExtrema(result.Extrema.Vertical);
+        SegmentExtrema = Array.AsReadOnly(result.SectionExtrema.Select(e => new BeamExtrema(e.Vertical)).ToArray());
+        LateralExtrema = new BeamExtrema(result.Extrema.Lateral);
+        LateralSegmentExtrema = Array.AsReadOnly(result.SectionExtrema.Select(e => new BeamExtrema(e.Lateral)).ToArray());
+    }
+
+    /// <summary>The original beam model, by identity.</summary>
     public BeamModel Beam { get; }
+
+    /// <summary>The bending mode of <see cref="Beam"/>, which decides which members are modeled.</summary>
+    public BendingMode BendingMode { get; }
+
     public IReadOnlyList<BeamNodeResult> Nodes { get; }
+
+    /// <summary>
+    /// The extrema of the transverse displacement, shear force and bending moment; for an installed beam the vertical
+    /// ones: wz, Vz and My.
+    /// </summary>
     public BeamExtrema Extrema { get; }
+
+    /// <summary>
+    /// The lateral extrema of an installed beam: its members describe wy, Vy and Mz. Null for a planar beam, whose
+    /// lateral fields are not modeled.
+    /// </summary>
+    public BeamExtrema? LateralExtrema { get; }
+
+    /// <summary>The lateral extrema per segment of an installed beam, paired with <see cref="BeamModel.Segments"/> by index; null for a planar beam.</summary>
+    public IReadOnlyList<BeamExtrema>? LateralSegmentExtrema { get; }
 
     /// <summary>
     /// The extrema within each beam segment, in segment order; exactly one entry per <see cref="BeamModel.Segments"/> item. They are found on the polynomial pieces of the
@@ -62,8 +122,10 @@ public sealed class BeamSolution
         if (position.Meters > Beam.Length.Meters)
             throw new ArgumentOutOfRangeException(nameof(position), position, "Position is outside the beam.");
 
-        BendingField field = result.EvaluateAt(position.Meters,
-            side == EvaluationSide.Left ? FieldSide.Left : FieldSide.Right);
+        FieldSide kernelSide = side == EvaluationSide.Left ? FieldSide.Left : FieldSide.Right;
+        if (installed is not null)
+            return new BeamSectionResult(position, installed.EvaluateAt(position.Meters, kernelSide));
+        BendingField field = result!.EvaluateAt(position.Meters, kernelSide);
         return new BeamSectionResult(position, 0, field.Bending[0].Value, field.Bending[1].Value,
             0, field.Bending[3].Value, field.Bending[2].Value);
     }
@@ -71,10 +133,30 @@ public sealed class BeamSolution
 
 /// <summary>
 /// x and u are positive rightwards, w upwards, rotation and moments counterclockwise.
-/// A null reaction denotes a free DOF; a constrained DOF can have a zero reaction.
+/// A null reaction denotes a free DOF; a constrained DOF can have a zero reaction. For an installed beam the directional
+/// members hold the displacements, slopes and reactions in global y and z, and the historical members are the vertical
+/// aliases: <see cref="TransverseDisplacement"/> is wz, <see cref="RotationRadians"/> psiZ, <see cref="ReactionY"/> the
+/// vertical (z) force reaction and <see cref="ReactionMoment"/> the moment reaction about y. Every directional member is
+/// null for a planar beam, where the other direction is not modeled.
 /// </summary>
 public sealed class BeamNodeResult
 {
+    internal BeamNodeResult(int nodeIndex, Length position, CoupledOutputField field, double? slopeLeftZ, Force? reactionX,
+        Force? reactionForceY, Force? reactionForceZ, Moment? reactionMomentY, Moment? reactionMomentZ)
+        : this(nodeIndex, position, default, Displacement.FromMeters(field[CoupledComponent.Wz].Value),
+            field[CoupledComponent.PsiZ].Value, reactionX, reactionForceZ, reactionMomentY, slopeLeftZ)
+    {
+        DisplacementY = Displacement.FromMeters(field[CoupledComponent.Wy].Value);
+        DisplacementZ = TransverseDisplacement;
+        SlopeY = field[CoupledComponent.PsiY].Value;
+        SlopeZ = RotationRadians;
+        SlopeLeftZ = slopeLeftZ;
+        ReactionForceY = reactionForceY;
+        ReactionForceZ = reactionForceZ;
+        ReactionMomentY = reactionMomentY;
+        ReactionMomentZ = reactionMomentZ;
+    }
+
     internal BeamNodeResult(int nodeIndex, Length position, Displacement axialDisplacement,
         Displacement transverseDisplacement, double rotationRadians,
         Force? reactionX, Force? reactionY, Moment? reactionMoment, double? rotationLeftRadians = null)
@@ -106,4 +188,31 @@ public sealed class BeamNodeResult
     public Force? ReactionX { get; }
     public Force? ReactionY { get; }
     public Moment? ReactionMoment { get; }
+
+    /// <summary>The lateral displacement wy of an installed beam; null for a planar beam.</summary>
+    public Displacement? DisplacementY { get; }
+
+    /// <summary>The vertical displacement wz of an installed beam; null for a planar beam.</summary>
+    public Displacement? DisplacementZ { get; }
+
+    /// <summary>The slope psiY = dwy/dx in radians of an installed beam; it never jumps. Null for a planar beam.</summary>
+    public double? SlopeY { get; }
+
+    /// <summary>The slope psiZ = dwz/dx in radians of an installed beam, the right-hand limit at a release; null for a planar beam.</summary>
+    public double? SlopeZ { get; }
+
+    /// <summary>The left-hand limit of psiZ at a moment release of an installed beam; null at every other node and for a planar beam.</summary>
+    public double? SlopeLeftZ { get; }
+
+    /// <summary>The lateral force reaction of an installed beam where y is bound; otherwise null.</summary>
+    public Force? ReactionForceY { get; }
+
+    /// <summary>The vertical force reaction of an installed beam where z is bound; otherwise null.</summary>
+    public Force? ReactionForceZ { get; }
+
+    /// <summary>The moment reaction about y (conjugate to psiZ) of an installed beam where psiZ is bound; otherwise null.</summary>
+    public Moment? ReactionMomentY { get; }
+
+    /// <summary>The moment reaction about z (conjugate to psiY) of an installed beam where psiY is bound; otherwise null.</summary>
+    public Moment? ReactionMomentZ { get; }
 }
