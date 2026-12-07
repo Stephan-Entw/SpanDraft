@@ -14,6 +14,7 @@ public sealed class SectionArc : SectionSegment
         if (!Enum.IsDefined(direction))
             throw new ArgumentOutOfRangeException(nameof(direction));
         Center = center;
+        RadiusAnchor = start;
         Direction = direction;
         var dy = DomainGuard.Finite(start.Y.Meters - center.Y.Meters, nameof(start));
         var dz = DomainGuard.Finite(start.Z.Meters - center.Z.Meters, nameof(start));
@@ -52,6 +53,7 @@ public sealed class SectionArc : SectionSegment
     private SectionArc(SectionArc source) : base(source.End, source.Start)
     {
         Center = source.Center;
+        RadiusAnchor = source.RadiusAnchor;
         Direction = source.Direction == ArcDirection.Counterclockwise ? ArcDirection.Clockwise : ArcDirection.Counterclockwise;
         Radius = source.Radius;
         SweepRadians = -source.SweepRadians;
@@ -67,6 +69,10 @@ public sealed class SectionArc : SectionSegment
     public Length Radius { get; }
     public ArcDirection Direction { get; }
     public double SweepRadians { get; }
+
+    // The start point the arc was defined with, kept unchanged by reversal. Its exact distance from the centre is the
+    // radius of the represented circle for support calculations; Radius is its rounded value.
+    internal SectionPoint RadiusAnchor { get; }
 
     internal double StartYDirection { get; }
     internal double StartZDirection { get; }

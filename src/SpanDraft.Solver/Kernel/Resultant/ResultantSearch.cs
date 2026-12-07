@@ -156,7 +156,7 @@ internal static class ResultantSearch
     }
 
     /// <summary>Exact de Casteljau halving of the control boxes.</summary>
-    private static (ExactVector[] Left, ExactVector[] Right) Split(ExactVector[] control)
+    internal static (ExactVector[] Left, ExactVector[] Right) Split(ExactVector[] control)
     {
         int count = control.Length;
         var left = new ExactVector[count];

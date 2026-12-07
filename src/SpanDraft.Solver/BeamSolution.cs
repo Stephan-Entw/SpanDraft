@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Units;
 using SpanDraft.Solver.Kernel;
@@ -121,6 +122,28 @@ public sealed class BeamSolution
         try
         {
             return ResultantDisplacement.Find(installed);
+        }
+        catch (NumericalRangeException range)
+        {
+            throw BeamSolverException.Rejected(range.Cause, range);
+        }
+        catch (KernelFailureException failure)
+        {
+            throw BeamSolverException.Rejected(failure.Cause, failure);
+        }
+    }
+
+    /// <summary>
+    /// The certified signed bending stress extremes of every segment of an installed beam, computed on request; null for
+    /// planar bending (docs/COUPLED_SOLVER_DESIGN.md, section 13). A refusal gives no partial result.
+    /// </summary>
+    internal ImmutableArray<SegmentBendingStress>? FindInstalledBendingStress()
+    {
+        if (installed is null)
+            return null;
+        try
+        {
+            return InstalledBendingStress.Find(installed, InstalledBeamModelAdapter.AdaptStressGeometry(Beam));
         }
         catch (NumericalRangeException range)
         {

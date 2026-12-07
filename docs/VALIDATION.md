@@ -30,7 +30,7 @@ checkout rules. A change to those inputs requires fresh acceptance and an
 explicit baseline update. Routine runs write local output and leave reviewed
 reports untouched.
 
-[The latest source report](../validation/results/acceptance-resultant-displacement.json)
+[The latest source report](../validation/results/acceptance-combined-bending-stress.json)
 records the baseline used by the current CI configuration. Consult each dated
 report for its exact inputs, version, run environment and comparison outcomes.
 The [solver contract](SOLVER.md) defines what the current product computes.
@@ -1201,6 +1201,29 @@ The application gate for installed beams stays closed.
 
 ```text
 2c050992520063844b6c30a87690c1fc86602ed88383d44327243f6ad01cd0d6
+```
+
+This hash was the CI baseline after block 1.
+
+**Combined bending stress postprocessing (DEV-96, Stage 4, block 2).** An additive Solver
+change ([section 13](COUPLED_SOLVER_DESIGN.md#13-certified-combined-bending-stress)) and
+retained geometry metadata in Core (arc radius anchor, centroid relative to the integration
+origin) change the source hash; the solve arithmetic, the section integration results and the
+paths are unchanged. A fresh `compare` without `--actual` produced
+[`acceptance-combined-bending-stress.json`](../validation/results/acceptance-combined-bending-stress.json)
+(2026-12-07T18:51:49Z, macOS ARM64, `entryPoint` `EulerBernoulliBeamSolver`): 40 cases, 5088 external and 3137
+analytical scalar comparisons, 228 metamorphic checks, `validated = true`. Apart from
+`generatedAt` and `solverSourceSha256` the report is identical to
+`acceptance-resultant-displacement.json`. The new postprocessing is covered by the Numerics and
+Product tests and its
+[evidence](../validation/investigations/coupled-solver-design/stage4-block2/README.md), not by
+these planar comparison cases. The candidate was verified locally; CI and review are pending.
+The application gate for installed beams stays closed.
+
+**SolverSourceSha256:**
+
+```text
+89b834e9db9fb9aabc245951a812506a06a8ed55bc01a01496f416f209211e4b
 ```
 
 This hash is the new CI baseline in [ci.yml](../.github/workflows/ci.yml).

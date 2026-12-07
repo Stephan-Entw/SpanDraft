@@ -220,7 +220,9 @@ My); `LateralExtrema` and `LateralSegmentExtrema` describe wy, Vy and Mz.
 The maximum of the resultant displacement (wy, wz) is not a public member;
 its certified internal postprocessing is
 [section 12](COUPLED_SOLVER_DESIGN.md#12-certified-maximum-of-the-resultant-displacement)
-of the coupled solver design.
+of the coupled solver design. The combined bending stress of both directions
+is likewise an internal postprocessing only
+([section 13](COUPLED_SOLVER_DESIGN.md#13-certified-combined-bending-stress)).
 For a planar beam every directional member is null: its other direction is
 not modeled, which differs from the exact +0 of a decoupled installed beam.
 

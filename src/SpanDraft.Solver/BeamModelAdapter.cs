@@ -1,5 +1,8 @@
+using System.Collections.Immutable;
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Loads;
+using SpanDraft.Core.Sections;
+using SpanDraft.Core.Sections.Geometry;
 using SpanDraft.Core.Supports;
 using SpanDraft.Solver.Kernel;
 
@@ -94,6 +97,27 @@ internal static class BeamModelAdapter
 /// </summary>
 internal static class InstalledBeamModelAdapter
 {
+    /// <summary>
+    /// The represented geometry of every segment for the requested bending stress postprocessing, as plain stored values:
+    /// outer contour with the original arc radius anchors, retained computed centroid and installation angle.
+    /// </summary>
+    internal static ImmutableArray<StressSectionGeometry> AdaptStressGeometry(BeamModel beam) =>
+        [.. beam.Segments.Select(segment =>
+        {
+            var section = (IGeometricSectionDefinition)segment.Section;
+            var installation = ((SegmentBending.InstalledGeometry)segment.Bending).Installation;
+            SectionCentroidFrame centroid = section.GeometryProperties.CentroidFrame;
+            return new StressSectionGeometry(
+                [.. section.Geometry.OuterContour.Segments.Select(element => element is SectionArc arc
+                    ? (StressElement)new StressArc(Point(arc.Start), Point(arc.End), Point(arc.Center),
+                        Point(arc.RadiusAnchor), arc.Direction == ArcDirection.Counterclockwise)
+                    : new StressLine(Point(element.Start), Point(element.End)))],
+                new(Point(centroid.Origin), centroid.Exponent, centroid.YHigh, centroid.YLow, centroid.ZHigh, centroid.ZLow),
+                installation.Radians);
+        })];
+
+    private static StressPoint Point(SectionPoint point) => new(point.Y.Meters, point.Z.Meters);
+
     internal static InstalledMechanicalInput Adapt(BeamModel beam)
     {
         MechanicalPrimitives primitives = BeamModelAdapter.AdaptPrimitives(beam);

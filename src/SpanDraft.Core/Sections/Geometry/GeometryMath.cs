@@ -61,6 +61,8 @@ internal readonly struct Extended
     }
 
     public double Value => high + low;
+    internal double High => high;
+    internal double Low => low;
     public static implicit operator Extended(double value) => new(value, 0);
 
     internal static Extended Product(double a, double b)
