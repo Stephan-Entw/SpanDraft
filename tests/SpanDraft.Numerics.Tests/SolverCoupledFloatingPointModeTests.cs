@@ -234,12 +234,16 @@ public sealed class SolverCoupledFloatingPointModeTests
     [MemberData(nameof(Modes))]
     public void CoupledKernelIsCertifiedInEveryMode(FloatingPointMode mode)
     {
-        // E8c: the complete coupled kernel for K4 and C13a inside the scope is accepted, every station side, interior query
-        // and reaction encloses the exact oracle, and the uniform piece majorants (L2) have the gradual bits (L1(e)). M29:
-        // -Epsilon is rejected and the query at Epsilon (left) stays an interior query of the first piece in every mode.
+        // E8c: the complete coupled kernel for K4, C13a and the spring model B6 (fixed end, release, z translational and
+        // rotational spring) inside the scope is accepted, every station side, interior query and reaction encloses the
+        // exact oracle (B4-F3), and the uniform piece majorants (L2) have the gradual bits (L1(e)). Each spring reaction is
+        // also formed inside the scope from the jump and from the spring law: both enclose the exact reaction
+        // independently, and the delivered value is their choice. M29: -Epsilon is rejected and the query at Epsilon (left)
+        // stays an interior query of the first piece in every mode.
         RequireHelper();
         InstalledTestCase[] tests = [SolverCoupledStateProofTests.Fixtures["K4 oblique cantilever, rho 10^4"](),
-            SolverCoupledStateProofTests.Fixtures["C13a fixed-fixed, two oblique sections, rho 10^4"]()];
+            SolverCoupledStateProofTests.Fixtures["C13a fixed-fixed, two oblique sections, rho 10^4"](),
+            SolverCoupledMechanicsTests.Positive["B6 fixed, release and both z springs"]()];
         InstalledMechanicalInput[] snapshots = [.. tests.Select(t => t.Snapshot())];
         CoupledResult[] expected = [.. snapshots.Select(CoupledKernel.Solve)];
         string[] expectedWitnesses = [.. expected.Select(QueryWitness)];
@@ -247,8 +251,14 @@ public sealed class SolverCoupledFloatingPointModeTests
         var interior = new List<CoupledOutputField>[tests.Length];
         var witnesses = new string[tests.Length];
         var nearFields = new CoupledOutputField[tests.Length];
+        var springs = new List<(int Test, int Station, CoupledReactionKind Kind, (double Value, double Bound) Jump,
+            (double Value, double Bound) Law)>();
+        SpringReactions(snapshots, springs);
+        int expectedSprings = springs.Count;
+        springs.Clear();
         using (var scope = new FloatingPointModeScope(mode))
         {
+            SpringReactions(snapshots, springs);
             for (int i = 0; i < tests.Length; i++)
             {
                 actual[i] = CoupledKernel.Solve(snapshots[i]);
@@ -262,7 +272,10 @@ public sealed class SolverCoupledFloatingPointModeTests
         for (int i = 0; i < tests.Length; i++)
         {
             Assert.True(actual[i].Quality.GatePassed);
-            SolverReference.CoupledOracleSolution solution = tests[i].Reference().Oracle().Solve();
+            SolverReference.CoupledBendingReferenceOracle oracle = tests[i].Reference().Oracle();
+            SolverReference.CoupledOracleSolution solution = oracle.Solve();
+            Assert.Equal(actual[i].Reactions.Count(r => r.Kind != CoupledReactionKind.Axial),
+                CoupledResultChecks.Reactions(oracle, solution, actual[i].Reactions, $"{mode}"));
             foreach (CoupledStation station in actual[i].Stations)
                 foreach (CoupledOutputField? side in new[] { station.Left, station.Right })
                     if (side is not null)
@@ -274,6 +287,80 @@ public sealed class SolverCoupledFloatingPointModeTests
                 actual[i].Quality.Pieces.SelectMany(p => p.Bounds.Concat(p.Magnitudes)).Select(DoubleToUInt64Bits));
             Assert.Equal(expectedWitnesses[i], witnesses[i]);
         }
+        // The spring model has a translational and a rotational spring; each enclosure is checked on its own.
+        Assert.Equal(2, expectedSprings);
+        Assert.Equal(expectedSprings, springs.Count);
+        foreach (var (test, station, kind, jump, law) in springs)
+        {
+            CoupledSystem system = CoupledSetup.Build(snapshots[test]);
+            SolverReference.CoupledBendingReferenceOracle oracle = tests[test].Reference().Oracle();
+            int node = oracle.NodeAt(SolverExactNumber.From(system.Stations[station].Position));
+            SolverExactNumber exact = oracle.Solve().Reaction(SolverReference.CoupledBendingReferenceOracle.Index(node,
+                CoupledResultChecks.Dof(kind)));
+            int exponent = system.Preparation.Scaling.StateExponents[kind == CoupledReactionKind.ForceZ ? 3 : 2];
+            CoupledResultChecks.Encloses(exact, BendingFields.ToSi(jump.Value, jump.Bound, exponent), $"{mode} {kind} jump");
+            CoupledResultChecks.Encloses(exact, BendingFields.ToSi(law.Value, law.Bound, exponent), $"{mode} {kind} law");
+            NormalizedCoupledReaction delivered = actual[test].NormalizedReactions.Single(r => r.Kind == kind &&
+                ExactOrder.Equal(r.Position, system.Stations[station].Position));
+            Assert.Equal(BendingReactions.Choose(jump, law), (delivered.Value, delivered.Bound));
+        }
+    }
+
+    /// <summary>The jump and the spring law of every z spring reaction of the snapshots, each formed on its own.</summary>
+    private static void SpringReactions(InstalledMechanicalInput[] snapshots,
+        List<(int Test, int Station, CoupledReactionKind Kind, (double Value, double Bound) Jump,
+            (double Value, double Bound) Law)> springs)
+    {
+        for (int test = 0; test < snapshots.Length; test++)
+        {
+            CoupledSystem system = CoupledSetup.Build(snapshots[test]);
+            VerifiedCoupledState state = CoupledStateSolver.Solve(system, out BendingSolveContext? context);
+            for (int station = 0; station < system.Stations.Length; station++)
+            {
+                if (system.Stations[station].ElasticWz)
+                    springs.Add((test, station, CoupledReactionKind.ForceZ,
+                        CoupledReactions.Jump(state, context!, station, CoupledReactionKind.ForceZ),
+                        CoupledReactions.TranslationalSpringLaw(state, station)));
+                if (system.Stations[station].ElasticPsiZ)
+                    springs.Add((test, station, CoupledReactionKind.MomentY,
+                        CoupledReactions.Jump(state, context!, station, CoupledReactionKind.MomentY),
+                        CoupledReactions.RotationalSpringLaw(state, station)));
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void ReactionLoadTermKeepsTheBitsOfASubnormalLoadIntegral(FloatingPointMode mode)
+    {
+        // B4-F2: the load term of a reaction jump applies its sign to the stored bits. For the subnormal load integral
+        // Epsilon it is -Epsilon (force) and +Epsilon (moment) with the unchanged error in every mode. Negative control:
+        // the former native product -1 * Epsilon is -0 whenever the mode flushes a subnormal operand (DAZ, FZ) or result
+        // (FTZ), while the bound stayed that of the integral.
+        RequireHelper();
+        Bounded load = new(Epsilon, Lambda);
+        Bounded expectedForce = CoupledReactions.LoadTerm(load, 3), expectedMoment = CoupledReactions.LoadTerm(load, 2);
+        ulong gradualProduct = FloatingPointProbe.NativeProduct(-1, Epsilon);
+        Bounded force, moment;
+        ulong product;
+        using (var scope = new FloatingPointModeScope(mode))
+        {
+            force = CoupledReactions.LoadTerm(load, 3);
+            moment = CoupledReactions.LoadTerm(load, 2);
+            product = FloatingPointProbe.NativeProduct(-1, Epsilon);
+            scope.VerifyActive("after the reaction load term");
+        }
+        Assert.Equal(DoubleToUInt64Bits(-Epsilon), DoubleToUInt64Bits(expectedForce.Value));
+        Assert.Equal(DoubleToUInt64Bits(Epsilon), DoubleToUInt64Bits(expectedMoment.Value));
+        foreach (var (expected, actual) in new[] { (expectedForce, force), (expectedMoment, moment) })
+        {
+            Assert.Equal(DoubleToUInt64Bits(expected.Value), DoubleToUInt64Bits(actual.Value));
+            Assert.Equal(DoubleToUInt64Bits(load.Error), DoubleToUInt64Bits(actual.Error));
+            Assert.Equal(DoubleToUInt64Bits(expected.Magnitude), DoubleToUInt64Bits(actual.Magnitude));
+        }
+        Assert.Equal(DoubleToUInt64Bits(-Epsilon), gradualProduct);
+        var (inputsFlushed, resultsFlushed) = FloatingPointControl.Effect(mode);
+        Assert.Equal(inputsFlushed || resultsFlushed ? DoubleToUInt64Bits(-0.0) : DoubleToUInt64Bits(-Epsilon), product);
     }
 
     private static string QueryWitness(CoupledResult result)

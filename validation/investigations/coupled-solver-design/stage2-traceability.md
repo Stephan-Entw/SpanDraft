@@ -66,7 +66,9 @@ controls; "in-test" marks a control that the test itself executes.
 | D9, R4 | `SolverCoupledExtremaTests.CandidatesMatchTheExactRootsOfEveryPiece` (with R4 (a)-(c)), `PublishedExtremaAreReproducibleAndEnclosed`, `IntensityChangeIsTheSlopeTimesThePieceLength` | Sturm roots of R | passed | M32 (precondition asserted) |
 | D10, E9 (kernel) | `ReactionsExistExactlyForBoundDirections` | - | passed | M20 |
 | Invariants (section 3) | `SolverCoupledInvariantTests`: reflection, half turn, load and elastic scaling, subdivision, permutation, zero load event, decomposition, reciprocity, energy | certified pairs, exact energy | passed | M01 |
-| E8c | `SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode` (K4, C13a: acceptance, oracle enclosure, majorant bits) | R, gradual bits | passed (arm64 gradual, FZ; x86-64 in CI) | - |
+| E8c (B4-F3) | `SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode` (K4, C13a, spring model B6: acceptance, oracle enclosure of every side, interior query and reaction, jump and spring law of both B6 springs formed in the scope, majorant bits) | R, gradual bits | passed (arm64 gradual, FZ; x86-64 in CI) | - |
+| B4-F1 | `SolverCoupledExtremaTests.CancellationCandidatesMatchTheExactRoots` (cancelling constants, clipped cancelling ramps, cancelling slopes of different widths), `CandidateCoefficientsAreTheRoundedExactValuesOfTheCandidateData` (all extremum fixtures), `CancellingLoadsOfferTheExactShearMinimumPosition`, `PublishedExtremaAreReproducibleAndEnclosed` | Sturm roots of R, exact intensities of the reference loads | passed | in-test: `FormerRunningSumMissesTheExactShearRoot` (former data, former q0 only, former dq only) |
+| B4-F2 | `SolverCoupledFloatingPointModeTests.ReactionLoadTermKeepsTheBitsOfASubnormalLoadIntegral` | gradual bits | passed (arm64 gradual, FZ; x86-64 in CI) | in-test: the native product -1 * Epsilon is -0 in every flushing mode |
 
 ## Block 6 acceptance criterion: direct legacy before/after comparison (B2-F2)
 
