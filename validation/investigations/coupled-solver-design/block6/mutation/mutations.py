@@ -129,4 +129,10 @@ MUTANTS = [
     ('MB5F2', C + 'InstalledSolver.cs', [('decoupled && !options.ForceGeneral ? InstalledPath.ScalarFastPath : InstalledPath.Coupled',
                                           '!options.ForceGeneral ? InstalledPath.ScalarFastPath : InstalledPath.Coupled')], N,
      'dispatch ignores the classification'),
+    ('MB6F2a', C + 'InstalledSolver.cs', [('decoupled && !options.ForceGeneral ? InstalledPath.ScalarFastPath : InstalledPath.Coupled',
+                                           'decoupled && !options.ForceGeneral && !scaling.IsUnloaded ? InstalledPath.ScalarFastPath : InstalledPath.Coupled')],
+     N, 'unloaded decoupled beams routed to the coupled kernel (B6-F2)'),
+    ('MB6F2b', C + 'InstalledSolver.cs', [('        return plan.Path == InstalledPath.Coupled\n',
+                                           '        return plan.Path == InstalledPath.Coupled && !plan.IsUnloaded\n')],
+     N, 'unloaded plans solved by the scalar kernel on either path (B6-F2)'),
 ]

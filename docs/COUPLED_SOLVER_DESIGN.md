@@ -859,12 +859,39 @@ one in every mode. The native forms were therefore already
 mode-independent in their decisions and data on solver inputs, although
 the native station difference itself was not. The gradual replacement makes
 that value mode-independent and keeps one rule for every coordinate
-difference. Consequently the negative controls M30b (native `Distance`)
-and M30c (native station distance) cannot be killed through a solver
-input; they are killed only at unit level, by the gradual witnesses of
-`SolverInstalledStationModelTests`. The managed-mode test
-`ProtectedDistancesAreTheGradualOnesInEveryMode` pins the station distance
-rejection of lambda and nextUp(lambda) in every mode.
+difference. Consequently the negative control M30b (native `Distance`)
+cannot be killed through a solver input; it is killed at unit level, where
+`Distance` is called with a subnormal origin
+(`SolverInstalledStationModelTests.TransferDistanceFromASubnormalOriginIsTheGradualDifference`
+in gradual mode, `ProtectedDistancesAreTheGradualOnesInEveryMode` under
+DAZ).
+
+M30c (the native station difference in the station distance rule of
+`BendingPreparation.Create`) is an equivalent mutant: it does not change the
+decision, the exception or any datum for any input of
+`BendingPreparation.Create` with a built station model, in any mode, so no
+test can kill it. Proof. The difference is used only in the rule
+`difference <= lambda` (bitwise `ExactOrder`), evaluated for consecutive
+stations in increasing order; the first failing pair throws the same
+exception in both forms. The stations are finite, nonnegative, strictly
+increasing, and the first one is +0 (the first section starts at zero).
+(a) Both stations zero or normal: DAZ changes no operand, so DAZ alone
+gives the correctly rounded difference; FTZ changes the result only if it
+is below lambda, and then the gradual result (subnormal or lambda) and the
+flushed 0 both satisfy `<= lambda`. The decision is equal, also in gradual
+mode, where both forms are the same operation. (b) A subnormal station:
+let b be the smallest one; every positive normal value exceeds b, so b is
+the smallest positive station and (+0, b) is the first pair. Its gradual
+difference is b, its native difference is b or 0 (DAZ, FTZ); all satisfy
+`<= lambda`, so both forms throw at this first pair. Subnormal positions of supports, releases and loads are additionally
+rejected by the zero-or-normal input rule before the loop; section
+boundaries are covered by (b). The gradual form is kept for the uniform
+rule of section 11.1, not because the native form decided differently.
+`StationDistanceIsDecidedFromTheGradualDifference` pins the gradual
+difference of the case (Epsilon, nextUp(lambda)), and
+`ProtectedDistancesAreTheGradualOnesInEveryMode` pins the rejection of
+lambda and nextUp(lambda) in every mode; both pass with the mutant, as the
+proof requires.
 
 ### 11.6 Exact comparison audit
 
@@ -1234,22 +1261,46 @@ comparison is the native one, NaN included (`SolverExactOrderTests`).
   beyond the last section end (unreachable through Core validation) failed
   with `ArgumentOutOfRangeException` instead of the baseline's
   `IndexOutOfRangeException`. The spans are now an `ImmutableArray`, as the
-  baseline's sections were. The final comparison is identical for all 14,843
-  inputs (14,827 common keys and the 16 kernel inputs of new tests replayed
-  against the baseline); the six new derived station flags (`RigidWy`,
-  `RigidWz`, `RigidPsiY`, `RigidPsiZ`, `ElasticWz`, `ElasticPsiZ`) are
-  additive internal members and excluded from the dumps. The new public
-  members are null for every planar solution. The harness is in
+  baseline's sections were. The final comparison is identical for all 14,844
+  inputs (9,050 kernel, 5,794 public): 14,827 common keys, and the 16 kernel
+  inputs and one public planar model that only tests of the final revision
+  produce, replayed against both revisions. The six new derived station
+  flags (`RigidWy`, `RigidWz`, `RigidPsiY`, `RigidPsiZ`, `ElasticWz`,
+  `ElasticPsiZ`) are additive internal members, removed from the final dumps
+  only and checked to be absent from the baseline. The new public members are
+  null for every planar solution. B6-F1: `compare.py` fails (exit code 1) on
+  any unresolved missing or additional input, any recorded contract
+  violation, any inconsistent replay and any output difference, and on
+  malformed captures (exit code 2); its negative controls are
+  `test_compare.py` and runs on modified copies of the real captures. The
+  first report counted 14,843 inputs: the earlier script had not checked the
+  key sets and left the one final-only public input unresolved. The harness
+  and the machine-readable result (`legacy-comparison/result.json`) are in
   `validation/investigations/coupled-solver-design/block6/`.
 - Review R1, accepted fast-path rule (section 3, item 3): the shared range
   check normalizes springs with K* of the stiffest principal direction, the
   scalar fast path with its vertical EI. A z spring 2^1000 on I1 = 2^500,
   I2 = 2^-500, d = (0, 1) passes the shared check but overflows the scalar
   spring normalization after the fast path is entered (`NumericalFailure`).
-  Such a spring is at least about 2^1000 times stiffer than the beam, so the
-  coupled kernel rejects the same model as well (`NotVerified`); only the
+  Loaded, the coupled kernel rejects the same model as well
+  (`NotVerified`, spring to beam stiffness ratio about 2^1500); only the
   failure class differs. Pinned by
   `SolverInstalledDispatchTests.FastPathMayRejectWithItsOwnVerticalSpringNormalization`.
+- B6-F2, the R1 witness without external load: the fast path still rejects
+  it in its spring normalization after entering the path; the forced coupled
+  path completes the whole setup and returns the exact zero solution (every
+  station side, interior query and reaction +0 with bound +0, enclosing the
+  oracle). The numerical acceptance ranges of the two kernels therefore
+  differ for the same decoupled model: the fast path normalizes springs with
+  its vertical EI, the coupled kernel with K* of the stiffest principal
+  direction, and each kernel checks its own normalized data (section 3,
+  item 3). Neither the contract nor the arithmetic changes; the dispatch
+  keeps the fast path for every decoupled beam, so such a model is a
+  `NumericalFailure` of the installed solver. Pinned by
+  `SolverInstalledDispatchTests.FastPathAndCoupledPathHaveDifferentNumericalRanges`;
+  the mutants that route unloaded decoupled beams to the coupled kernel
+  (MB6F2a) or solve unloaded plans with the scalar kernel (MB6F2b) are
+  killed.
 - Review R2, corrected: the fast path placed the exact-zero lateral extrema of
   a section at its stored start, -0 for a section stored from -0; they now
   take the station +0, as the coupled path does.
@@ -1258,8 +1309,10 @@ comparison is the native one, NaN included (`SolverExactOrderTests`).
   checks, as the scalar preparation does. A model failing both reports the
   length message; the failure class is the same.
 - Mutation campaign (plan section 10, isolated copy with SHA-256 manifests,
-  worktree unchanged): 46 mutants, 45 killed. The survivor M30c (native
-  station distance) is equivalent on solver inputs (section 11.5). At the
+  worktree unchanged): 48 mutants, 47 killed. The survivor M30c (native
+  station distance) is an equivalent mutant (proof in section 11.5). The
+  machine-readable result is `mutation/result.json` of the evidence
+  directory. At the
   production site of `CoupledQuality.Scales` the merged-direction mutant
   survived the isolated M22 witness and the Kmin mutant was killed only
   indirectly; both are now killed by

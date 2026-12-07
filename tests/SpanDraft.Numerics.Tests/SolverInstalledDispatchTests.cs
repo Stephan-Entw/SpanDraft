@@ -124,10 +124,9 @@ public sealed class SolverInstalledDispatchTests
         // Block 6 review R1 (design section 3, item 3: the scalar kernel may use its own vertical normalization): the shared
         // range check scales springs with K* = 2^500 of the stiff principal direction and passes; the fast path scales the
         // z spring 2^1000 with the vertical E I = 2^-500 to 2^1500, which overflows, so it rejects with a range failure
-        // after entering the path. The coupled kernel rejects the same model too (spring to beam stiffness ratio 2^1500),
-        // only in another class: no model accepted by the coupled path is rejected by the fast path's normalization here.
-        InstalledTestCase test = InstalledTestCase.Uniform(1, 1, Math.ScaleB(1, 500), Math.ScaleB(1, -500), 0, 1)
-            .Pinned(0).Pinned(1).Spring(0.5, Math.ScaleB(1, 1000)).Force(0.25, -1);
+        // after entering the path. Loaded, the coupled kernel rejects the same model too (spring to beam stiffness ratio
+        // 2^1500), only in another class; unloaded, it accepts it (FastPathAndCoupledPathHaveDifferentNumericalRanges).
+        InstalledTestCase test = R1Witness().Force(0.25, -1);
         InstalledPlan plan = InstalledSolver.Prepare(test.Snapshot());
         Assert.Equal(InstalledPath.ScalarFastPath, plan.Path);
         var before = Entries;
@@ -136,6 +135,43 @@ public sealed class SolverInstalledDispatchTests
         KernelFailureException general = Assert.Throws<KernelFailureException>(() =>
             InstalledSolver.Solve(test.Snapshot(), new InstalledSolveOptions(ForceGeneral: true)));
         Assert.Equal(KernelFailureCause.NotVerified, general.Cause);
+    }
+
+    private static InstalledTestCase R1Witness() =>
+        InstalledTestCase.Uniform(1, 1, Math.ScaleB(1, 500), Math.ScaleB(1, -500), 0, 1)
+            .Pinned(0).Pinned(1).Spring(0.5, Math.ScaleB(1, 1000));
+
+    [Fact]
+    public void FastPathAndCoupledPathHaveDifferentNumericalRanges()
+    {
+        // Block 6 B6-F2: the R1 witness without an external load. The fast path still normalizes the spring 2^1000 with
+        // the vertical E I = 2^-500 and rejects it with a range failure after entering the path, before its unloaded
+        // result. The forced coupled path normalizes with K* = 2^500 of the stiff principal direction, completes the
+        // whole setup (stability, range, coefficients, system) and only then returns the exact zero solution of the
+        // unloaded beam. So the numerical acceptance ranges of the two kernels differ for the same decoupled model; the
+        // contract (design section 3, item 3) allows it, and the dispatch keeps the fast path for decoupled beams.
+        InstalledTestCase test = R1Witness();
+        InstalledPlan plan = InstalledSolver.Prepare(test.Snapshot());
+        Assert.Equal(InstalledPath.ScalarFastPath, plan.Path);
+        Assert.True(plan.IsUnloaded);
+        var before = Entries;
+        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Solve(plan));
+        Assert.Equal((before.Scalar + 1, before.Coupled), Entries);
+
+        InstalledPlan generalPlan = InstalledSolver.Prepare(test.Snapshot(), new InstalledSolveOptions(ForceGeneral: true));
+        Assert.Equal(InstalledPath.Coupled, generalPlan.Path);
+        InstalledResult general = InstalledSolver.Solve(generalPlan);
+        Assert.Equal((before.Scalar + 1, before.Coupled + 1), Entries);
+        Assert.NotNull(general.Coupled);
+        Assert.True(CoupledResultChecks.Check(test, general, "R1 witness unloaded, forced coupled") > 0);
+        CoupledOutputField[] fields = [.. general.Stations.SelectMany(s => new[] { s.Left, s.Right }).OfType<CoupledOutputField>()
+            .Concat(CoupledResultChecks.InteriorSamples(general).Select(x => general.EvaluateAt(x, FieldSide.Left)))];
+        Assert.NotEmpty(fields);
+        Assert.All(fields.SelectMany(f => f.Components), c =>
+            Assert.Equal((0UL, 0UL), (DoubleToUInt64Bits(c.Value), DoubleToUInt64Bits(c.VerifiedOutputBound))));
+        Assert.NotEmpty(general.Reactions);
+        Assert.All(general.Reactions, r => Assert.Equal((0UL, 0UL),
+            (DoubleToUInt64Bits(r.Output.Value), DoubleToUInt64Bits(r.Output.VerifiedOutputBound))));
     }
 
     private static void LateralIsExactZero(CoupledOutputField field, string name)

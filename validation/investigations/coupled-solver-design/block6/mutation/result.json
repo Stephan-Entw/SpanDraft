@@ -1,0 +1,1759 @@
+{
+ "mutants": [
+  {
+   "equivalence": null,
+   "failed_cases": 174,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledCompliance.cs",
+   "history": [
+    {
+     "failed_cases": 174,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "sign of N_yz"
+    }
+   ],
+   "id": "M01",
+   "killing_tests": [
+    "SolverCoupledCoefficientTests.NormalizedComplianceIsTheNearestRoundingOfTheExactInverse",
+    "SolverCoupledCoefficientTests.TransferCoefficientsAreTheNearestRoundingsOfTheExactPowers",
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledFieldTests.BitAdjacentQueriesStayCertifiedAfterThePieceProof",
+    "SolverCoupledFieldTests.InteriorFieldsUnderLoadsEncloseTheBubbleOracle",
+    "SolverCoupledFieldTests.OneSidedLimitsKeepTheJumpsOfLoadsAndSupports",
+    "SolverCoupledFieldTests.ReleaseLetsOnlyPsiZJumpAndTransmitsMz",
+    "SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode",
+    "SolverCoupledFloatingPointModeTests.InstalledDispatchSolvesCoupledBeamsInEveryMode",
+    "SolverCoupledMechanicsTests.FrozenLiteralsAreEnclosed",
+    "SolverCoupledMechanicsTests.PositiveFixtureIsAcceptedAndEnclosesTheExactOracle",
+    "SolverCoupledReactionTests.ReactionsExistExactlyForBoundDirections",
+    "SolverCoupledStateProofTests.AdjointsAndContractionEncloseTheExactValues",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledStateProofTests.ResidualDataTermCoversWhatTheRoundingTermsMiss",
+    "SolverCoupledStateProofTests.StateProofEnclosesTheExactReducedSolution",
+    "SolverCoupledSystemTests.EquilibratedSystemEnclosesTheExactReducedReference",
+    "SolverCoupledSystemTests.MatrixAndRhsEncloseTheExactReducedReference",
+    "SolverInstalledApiTests.FrozenTipValuesKeepTheirSignsAndDirectionsThroughThePublicApi",
+    "SolverInstalledApiTests.PublicOutputsAreTheInstalledKernelOutputsAndEncloseTheOracle",
+    "SolverInstalledDispatchTests.M17ZeroRoundedProjectionWithNormalDirectionIsCoupled",
+    "SolverInstalledDispatchTests.MixedBeamsAreOneGlobalCoupledSolve"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "sign of N_yz",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 174, Skipped: 0, Not Run: 0, Time: 73,212s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 185,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledCompliance.cs",
+   "history": [
+    {
+     "failed_cases": 185,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "N_yz := 0"
+    }
+   ],
+   "id": "M02",
+   "killing_tests": [
+    "SolverCoupledCoefficientTests.CouplingWithAProjectedZeroProductMomentIsStillCoupled",
+    "SolverCoupledCoefficientTests.NormalizedComplianceIsTheNearestRoundingOfTheExactInverse",
+    "SolverCoupledCoefficientTests.TransferCoefficientsAreTheNearestRoundingsOfTheExactPowers",
+    "SolverCoupledExtremaTests.CandidatesMatchTheExactRootsOfEveryPiece",
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledFieldTests.BitAdjacentQueriesStayCertifiedAfterThePieceProof",
+    "SolverCoupledFieldTests.InteriorFieldsUnderLoadsEncloseTheBubbleOracle",
+    "SolverCoupledFieldTests.OneSidedLimitsKeepTheJumpsOfLoadsAndSupports",
+    "SolverCoupledFieldTests.PhysicalBoundIncludesTheOtherMomentDirection",
+    "SolverCoupledFieldTests.ReleaseLetsOnlyPsiZJumpAndTransmitsMz",
+    "SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode",
+    "SolverCoupledFloatingPointModeTests.InstalledDispatchIsCertifiedInEveryMode",
+    "SolverCoupledFloatingPointModeTests.InstalledDispatchSolvesCoupledBeamsInEveryMode",
+    "SolverCoupledInvariantTests.ExternalWorkEnclosesTwiceTheExactElasticEnergy",
+    "SolverCoupledInvariantTests.GlobalYReflectionFlipsTheLateralComponents",
+    "SolverCoupledMechanicsTests.C14InBoxWitnessesSeparateVyByMoreThanTheGate",
+    "SolverCoupledMechanicsTests.FrozenLiteralsAreEnclosed",
+    "SolverCoupledMechanicsTests.PieceGateRejectsWhereEverySideIsAccepted",
+    "SolverCoupledMechanicsTests.PositiveFixtureIsAcceptedAndEnclosesTheExactOracle",
+    "SolverCoupledReactionTests.ReactionsExistExactlyForBoundDirections",
+    "SolverCoupledStateProofTests.AdjointsAndContractionEncloseTheExactValues",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledStateProofTests.ResidualDataTermCoversWhatTheRoundingTermsMiss",
+    "SolverCoupledStateProofTests.StateProofEnclosesTheExactReducedSolution",
+    "SolverCoupledSystemTests.EquilibratedSystemEnclosesTheExactReducedReference",
+    "SolverCoupledSystemTests.LateralKinematicRowsCarryTheCrossComplianceAndLateralEquilibriumRowsAreExactZeros",
+    "SolverCoupledSystemTests.MatrixAndRhsEncloseTheExactReducedReference",
+    "SolverCoupledSystemTests.ZeroDataBoundsWouldMissTheExactSystem",
+    "SolverInstalledApiTests.FrozenTipValuesKeepTheirSignsAndDirectionsThroughThePublicApi",
+    "SolverInstalledApiTests.PublicOutputsAreTheInstalledKernelOutputsAndEncloseTheOracle",
+    "SolverInstalledDispatchTests.M17ZeroRoundedProjectionWithNormalDirectionIsCoupled",
+    "SolverInstalledDispatchTests.MixedBeamsAreOneGlobalCoupledSolve",
+    "SolverInstalledDispatchTests.RejectedModelsEnterNoSolvePath",
+    "SolverInstalledStabilityTests.B9MechanismTakesPrecedenceOverOutOfRangeStiffnessAndLoads"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "N_yz := 0",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 185, Skipped: 0, Not Run: 0, Time: 75,070s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 195,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledCompliance.cs",
+   "history": [
+    {
+     "failed_cases": 195,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "I1 <-> I2"
+    }
+   ],
+   "id": "M03",
+   "killing_tests": [
+    "SolverCoupledCoefficientTests.NormalizedComplianceIsTheNearestRoundingOfTheExactInverse",
+    "SolverCoupledCoefficientTests.TransferCoefficientsAreTheNearestRoundingsOfTheExactPowers",
+    "SolverCoupledExtremaTests.CandidatesMatchTheExactRootsOfEveryPiece",
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledFieldTests.BitAdjacentQueriesStayCertifiedAfterThePieceProof",
+    "SolverCoupledFieldTests.InteriorFieldsUnderLoadsEncloseTheBubbleOracle",
+    "SolverCoupledFieldTests.OneSidedLimitsKeepTheJumpsOfLoadsAndSupports",
+    "SolverCoupledFieldTests.ReleaseLetsOnlyPsiZJumpAndTransmitsMz",
+    "SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode",
+    "SolverCoupledFloatingPointModeTests.InstalledDispatchSolvesCoupledBeamsInEveryMode",
+    "SolverCoupledInvariantTests.ExternalWorkEnclosesTwiceTheExactElasticEnergy",
+    "SolverCoupledMechanicsTests.FrozenLiteralsAreEnclosed",
+    "SolverCoupledMechanicsTests.PositiveFixtureIsAcceptedAndEnclosesTheExactOracle",
+    "SolverCoupledReactionTests.ReactionsExistExactlyForBoundDirections",
+    "SolverCoupledReactionTests.SpringReactionComparesTwoIndependentEnclosures",
+    "SolverCoupledStateProofTests.AdjointsAndContractionEncloseTheExactValues",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledStateProofTests.ResidualDataTermCoversWhatTheRoundingTermsMiss",
+    "SolverCoupledStateProofTests.StateProofEnclosesTheExactReducedSolution",
+    "SolverCoupledSystemTests.EquilibratedSystemEnclosesTheExactReducedReference",
+    "SolverCoupledSystemTests.MatrixAndRhsEncloseTheExactReducedReference",
+    "SolverInstalledApiTests.FrozenTipValuesKeepTheirSignsAndDirectionsThroughThePublicApi",
+    "SolverInstalledApiTests.PublicOutputsAreTheInstalledKernelOutputsAndEncloseTheOracle",
+    "SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle",
+    "SolverInstalledDispatchTests.M17ZeroRoundedProjectionWithNormalDirectionIsCoupled",
+    "SolverInstalledDispatchTests.MixedBeamsAreOneGlobalCoupledSolve"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "I1 <-> I2",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 195, Skipped: 0, Not Run: 0, Time: 72,171s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 92,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledCompliance.cs",
+   "history": [
+    {
+     "failed_cases": 92,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "compliance from the inverted rounded projection"
+    }
+   ],
+   "id": "M04",
+   "killing_tests": [
+    "SolverCoupledCoefficientTests.CouplingWithAProjectedZeroProductMomentIsStillCoupled",
+    "SolverCoupledCoefficientTests.NormalizedComplianceIsTheNearestRoundingOfTheExactInverse",
+    "SolverCoupledCoefficientTests.TransferCoefficientsAreTheNearestRoundingsOfTheExactPowers",
+    "SolverCoupledExtremaTests.CandidateCoefficientsAreTheRoundedExactValuesOfTheCandidateData",
+    "SolverCoupledExtremaTests.CandidatesMatchTheExactRootsOfEveryPiece",
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledFieldTests.BeamEndsReturnThePhysicalInwardLimitOnBothSides",
+    "SolverCoupledFieldTests.BitAdjacentQueriesStayCertifiedAfterThePieceProof",
+    "SolverCoupledFieldTests.InteriorFieldsUnderLoadsEncloseTheBubbleOracle",
+    "SolverCoupledFieldTests.StationKinematicsAreSharedBitwise",
+    "SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode",
+    "SolverCoupledFloatingPointModeTests.InstalledDispatchIsCertifiedInEveryMode",
+    "SolverCoupledFloatingPointModeTests.InstalledDispatchSolvesCoupledBeamsInEveryMode",
+    "SolverCoupledFloatingPointModeTests.RangeDecisionsAndExactCoefficientsAreModeIndependent",
+    "SolverCoupledInvariantTests.ExternalWorkEnclosesTwiceTheExactElasticEnergy",
+    "SolverCoupledMechanicsTests.PositiveFixtureIsAcceptedAndEnclosesTheExactOracle",
+    "SolverCoupledReactionTests.ReactionsSatisfyGlobalEquilibriumInBothDirections",
+    "SolverCoupledReactionTests.SpringReactionComparesTwoIndependentEnclosures",
+    "SolverCoupledStateProofTests.AdjointsAndContractionEncloseTheExactValues",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledStateProofTests.StateProofEnclosesTheExactReducedSolution",
+    "SolverCoupledSystemTests.EquilibratedSystemEnclosesTheExactReducedReference",
+    "SolverCoupledSystemTests.MatrixAndRhsEncloseTheExactReducedReference",
+    "SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle",
+    "SolverInstalledDispatchTests.M17ZeroRoundedProjectionWithNormalDirectionIsCoupled"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "compliance from the inverted rounded projection",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 92, Skipped: 0, Not Run: 0, Time: 71,634s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 66,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledCompliance.cs",
+   "history": [
+    {
+     "failed_cases": 66,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "n := 1"
+    }
+   ],
+   "id": "M05",
+   "killing_tests": [
+    "SolverCoupledCoefficientTests.NormalizedComplianceIsTheNearestRoundingOfTheExactInverse",
+    "SolverCoupledCoefficientTests.TransferCoefficientsAreTheNearestRoundingsOfTheExactPowers",
+    "SolverCoupledExtremaTests.CandidatesMatchTheExactRootsOfEveryPiece",
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledFieldTests.BitAdjacentQueriesStayCertifiedAfterThePieceProof",
+    "SolverCoupledFieldTests.InteriorFieldsUnderLoadsEncloseTheBubbleOracle",
+    "SolverCoupledFieldTests.OneSidedLimitsKeepTheJumpsOfLoadsAndSupports",
+    "SolverCoupledFieldTests.ReleaseLetsOnlyPsiZJumpAndTransmitsMz",
+    "SolverCoupledInvariantTests.ExternalWorkEnclosesTwiceTheExactElasticEnergy",
+    "SolverCoupledMechanicsTests.FrozenLiteralsAreEnclosed",
+    "SolverCoupledMechanicsTests.PositiveFixtureIsAcceptedAndEnclosesTheExactOracle",
+    "SolverCoupledStateProofTests.AdjointsAndContractionEncloseTheExactValues",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledStateProofTests.StateProofEnclosesTheExactReducedSolution",
+    "SolverCoupledSystemTests.EquilibratedSystemEnclosesTheExactReducedReference",
+    "SolverCoupledSystemTests.MatrixAndRhsEncloseTheExactReducedReference"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "n := 1",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 66, Skipped: 0, Not Run: 0, Time: 71,490s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 7,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/InstalledStability.cs",
+   "history": [
+    {
+     "failed_cases": 7,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "no lateral rank"
+    }
+   ],
+   "id": "M06",
+   "killing_tests": [
+    "SolverBendingModeBoundaryTests.TheSameModelWithInstalledGeometryIsALateralMechanism",
+    "SolverInstalledDispatchTests.RejectedModelsEnterNoSolvePath",
+    "SolverInstalledStabilityTests.B11RigidTranslationWithRotationalSpringIsNotRadial",
+    "SolverInstalledStabilityTests.B1PinnedWithZSpringIsPlanarStableButInstalledUnstable",
+    "SolverInstalledStabilityTests.B2PinnedWithPsiZSpringIsALateralMechanismAlsoWithoutLoads"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "no lateral rank",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 7, Skipped: 0, Not Run: 0, Time: 71,387s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 11,
+   "file": "src/SpanDraft.Solver/Kernel/StationModel.cs",
+   "history": [
+    {
+     "failed_cases": 11,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "RigidWy := RigidW"
+    }
+   ],
+   "id": "M07",
+   "killing_tests": [
+    "SolverCoupledReactionTests.ReactionsExistExactlyForBoundDirections",
+    "SolverCoupledStateProofTests.AdjointsAndContractionEncloseTheExactValues",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledStateProofTests.StateProofEnclosesTheExactReducedSolution",
+    "SolverCoupledSystemTests.EquilibratedSystemEnclosesTheExactReducedReference",
+    "SolverCoupledSystemTests.MatrixAndRhsEncloseTheExactReducedReference",
+    "SolverCoupledSystemTests.RigidTranslationSpringKeepsTheLateralDisplacementFree",
+    "SolverCoupledSystemTests.StructureAndNormalizationMatchTheExactReference",
+    "SolverInstalledDispatchTests.LateralReactionsOfTheFastPathExistExactlyForBoundDirections",
+    "SolverInstalledStabilityTests.B11RigidTranslationWithRotationalSpringIsNotRadial",
+    "SolverInstalledStabilityTests.B7ExactRankEqualsTheEnergyNullityOfTheOracle"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "RigidWy := RigidW",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 11, Skipped: 0, Not Run: 0, Time: 71,651s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 73,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledSystem.cs",
+   "history": [
+    {
+     "failed_cases": 73,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "release also frees psiY (Mz released)"
+    }
+   ],
+   "id": "M08",
+   "killing_tests": [
+    "SolverCoupledExtremaTests.CandidateCoefficientsAreTheRoundedExactValuesOfTheCandidateData",
+    "SolverCoupledExtremaTests.CandidatesMatchTheExactRootsOfEveryPiece",
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledFieldTests.BeamEndsReturnThePhysicalInwardLimitOnBothSides",
+    "SolverCoupledFieldTests.EveryTracedNodeIsMajorizedByThePieceEnd",
+    "SolverCoupledFieldTests.InteriorFieldsUnderLoadsEncloseTheBubbleOracle",
+    "SolverCoupledFieldTests.ReleaseLetsOnlyPsiZJumpAndTransmitsMz",
+    "SolverCoupledFieldTests.StationKinematicsAreSharedBitwise",
+    "SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode",
+    "SolverCoupledInvariantTests.ElasticScalingScalesOnlyTheKinematics",
+    "SolverCoupledMechanicsTests.PositiveFixtureIsAcceptedAndEnclosesTheExactOracle",
+    "SolverCoupledReactionTests.ReactionsSatisfyGlobalEquilibriumInBothDirections",
+    "SolverCoupledReactionTests.SpringReactionComparesTwoIndependentEnclosures",
+    "SolverCoupledStateProofTests.AdjointsAndContractionEncloseTheExactValues",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledStateProofTests.StateProofEnclosesTheExactReducedSolution",
+    "SolverCoupledSystemTests.DimensionAndMappingFollowTheTopology",
+    "SolverCoupledSystemTests.DimensionIsIndependentOfTheLoadEvents",
+    "SolverCoupledSystemTests.EquilibratedSystemEnclosesTheExactReducedReference",
+    "SolverCoupledSystemTests.MatrixAndRhsEncloseTheExactReducedReference",
+    "SolverCoupledSystemTests.ReleaseFreesOnlyPsiZ",
+    "SolverCoupledSystemTests.StructureAndNormalizationMatchTheExactReference",
+    "SolverInstalledApiTests.AxialFieldsAreExactZerosAndAxialReactionsFollowTheRestraints",
+    "SolverInstalledApiTests.HistoricalMembersAreTheVerticalAliases",
+    "SolverInstalledApiTests.InvalidSideAndPositionAreRejected",
+    "SolverInstalledApiTests.PublicOutputsAreTheInstalledKernelOutputsAndEncloseTheOracle",
+    "SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle",
+    "SolverInstalledStabilityTests.B6ZSpringBeyondTheReleaseBindsTheRemainingVerticalMode"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "release also frees psiY (Mz released)",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 73, Skipped: 0, Not Run: 0, Time: 72,664s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 73,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledSystem.cs",
+   "history": [
+    {
+     "failed_cases": 73,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "psiZ continuity at a release"
+    }
+   ],
+   "id": "M09",
+   "killing_tests": [
+    "SolverCoupledExtremaTests.CandidateCoefficientsAreTheRoundedExactValuesOfTheCandidateData",
+    "SolverCoupledExtremaTests.CandidatesMatchTheExactRootsOfEveryPiece",
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledFieldTests.BeamEndsReturnThePhysicalInwardLimitOnBothSides",
+    "SolverCoupledFieldTests.EveryTracedNodeIsMajorizedByThePieceEnd",
+    "SolverCoupledFieldTests.InteriorFieldsUnderLoadsEncloseTheBubbleOracle",
+    "SolverCoupledFieldTests.ReleaseLetsOnlyPsiZJumpAndTransmitsMz",
+    "SolverCoupledFieldTests.StationKinematicsAreSharedBitwise",
+    "SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode",
+    "SolverCoupledInvariantTests.ElasticScalingScalesOnlyTheKinematics",
+    "SolverCoupledMechanicsTests.PositiveFixtureIsAcceptedAndEnclosesTheExactOracle",
+    "SolverCoupledReactionTests.ReactionsSatisfyGlobalEquilibriumInBothDirections",
+    "SolverCoupledReactionTests.SpringReactionComparesTwoIndependentEnclosures",
+    "SolverCoupledStateProofTests.AdjointsAndContractionEncloseTheExactValues",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledStateProofTests.StateProofEnclosesTheExactReducedSolution",
+    "SolverCoupledSystemTests.DimensionAndMappingFollowTheTopology",
+    "SolverCoupledSystemTests.DimensionIsIndependentOfTheLoadEvents",
+    "SolverCoupledSystemTests.EquilibratedSystemEnclosesTheExactReducedReference",
+    "SolverCoupledSystemTests.MatrixAndRhsEncloseTheExactReducedReference",
+    "SolverCoupledSystemTests.ReleaseFreesOnlyPsiZ",
+    "SolverCoupledSystemTests.StructureAndNormalizationMatchTheExactReference",
+    "SolverInstalledApiTests.AxialFieldsAreExactZerosAndAxialReactionsFollowTheRestraints",
+    "SolverInstalledApiTests.HistoricalMembersAreTheVerticalAliases",
+    "SolverInstalledApiTests.InvalidSideAndPositionAreRejected",
+    "SolverInstalledApiTests.PublicOutputsAreTheInstalledKernelOutputsAndEncloseTheOracle",
+    "SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle",
+    "SolverInstalledStabilityTests.B6ZSpringBeyondTheReleaseBindsTheRemainingVerticalMode"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "psiZ continuity at a release",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 73, Skipped: 0, Not Run: 0, Time: 72,836s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 73,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledSystem.cs",
+   "history": [
+    {
+     "failed_cases": 73,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "Mz = 0 at a release"
+    }
+   ],
+   "id": "M10",
+   "killing_tests": [
+    "SolverCoupledExtremaTests.CandidateCoefficientsAreTheRoundedExactValuesOfTheCandidateData",
+    "SolverCoupledExtremaTests.CandidatesMatchTheExactRootsOfEveryPiece",
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledFieldTests.BeamEndsReturnThePhysicalInwardLimitOnBothSides",
+    "SolverCoupledFieldTests.EveryTracedNodeIsMajorizedByThePieceEnd",
+    "SolverCoupledFieldTests.InteriorFieldsUnderLoadsEncloseTheBubbleOracle",
+    "SolverCoupledFieldTests.ReleaseLetsOnlyPsiZJumpAndTransmitsMz",
+    "SolverCoupledFieldTests.StationKinematicsAreSharedBitwise",
+    "SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode",
+    "SolverCoupledInvariantTests.ElasticScalingScalesOnlyTheKinematics",
+    "SolverCoupledMechanicsTests.PositiveFixtureIsAcceptedAndEnclosesTheExactOracle",
+    "SolverCoupledReactionTests.ReactionsSatisfyGlobalEquilibriumInBothDirections",
+    "SolverCoupledReactionTests.SpringReactionComparesTwoIndependentEnclosures",
+    "SolverCoupledStateProofTests.AdjointsAndContractionEncloseTheExactValues",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledStateProofTests.StateProofEnclosesTheExactReducedSolution",
+    "SolverCoupledSystemTests.DimensionAndMappingFollowTheTopology",
+    "SolverCoupledSystemTests.DimensionIsIndependentOfTheLoadEvents",
+    "SolverCoupledSystemTests.EquilibratedSystemEnclosesTheExactReducedReference",
+    "SolverCoupledSystemTests.MatrixAndRhsEncloseTheExactReducedReference",
+    "SolverCoupledSystemTests.ReleaseFreesOnlyPsiZ",
+    "SolverCoupledSystemTests.StructureAndNormalizationMatchTheExactReference",
+    "SolverInstalledApiTests.AxialFieldsAreExactZerosAndAxialReactionsFollowTheRestraints",
+    "SolverInstalledApiTests.HistoricalMembersAreTheVerticalAliases",
+    "SolverInstalledApiTests.InvalidSideAndPositionAreRejected",
+    "SolverInstalledApiTests.PublicOutputsAreTheInstalledKernelOutputsAndEncloseTheOracle",
+    "SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle",
+    "SolverInstalledStabilityTests.B6ZSpringBeyondTheReleaseBindsTheRemainingVerticalMode"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "Mz = 0 at a release",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 73, Skipped: 0, Not Run: 0, Time: 72,885s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 83,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledPreparation.cs",
+   "history": [
+    {
+     "failed_cases": 83,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "wrong section assignment of the transfer coefficients"
+    }
+   ],
+   "id": "M11",
+   "killing_tests": [
+    "SolverCoupledExtremaTests.CandidateCoefficientsAreTheRoundedExactValuesOfTheCandidateData",
+    "SolverCoupledExtremaTests.CandidatesMatchTheExactRootsOfEveryPiece",
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledFieldTests.BeamEndsReturnThePhysicalInwardLimitOnBothSides",
+    "SolverCoupledFieldTests.BitAdjacentQueriesStayCertifiedAfterThePieceProof",
+    "SolverCoupledFieldTests.EndpointBoundsAloneDoNotMajorizeTheInterior",
+    "SolverCoupledFieldTests.EveryTracedNodeIsMajorizedByThePieceEnd",
+    "SolverCoupledFieldTests.InteriorFieldsUnderLoadsEncloseTheBubbleOracle",
+    "SolverCoupledFieldTests.OneSidedLimitsKeepTheJumpsOfLoadsAndSupports",
+    "SolverCoupledFieldTests.ReleaseLetsOnlyPsiZJumpAndTransmitsMz",
+    "SolverCoupledFieldTests.StationKinematicsAreSharedBitwise",
+    "SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode",
+    "SolverCoupledFloatingPointModeTests.InstalledDispatchSolvesCoupledBeamsInEveryMode",
+    "SolverCoupledInvariantTests.ExternalWorkEnclosesTwiceTheExactElasticEnergy",
+    "SolverCoupledMechanicsTests.FrozenLiteralsAreEnclosed",
+    "SolverCoupledMechanicsTests.PositiveFixtureIsAcceptedAndEnclosesTheExactOracle",
+    "SolverCoupledReactionTests.ReactionsSatisfyGlobalEquilibriumInBothDirections",
+    "SolverCoupledStateProofTests.AdjointsAndContractionEncloseTheExactValues",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledStateProofTests.StateProofEnclosesTheExactReducedSolution",
+    "SolverCoupledSystemTests.EquilibratedSystemEnclosesTheExactReducedReference",
+    "SolverCoupledSystemTests.MatrixAndRhsEncloseTheExactReducedReference",
+    "SolverInstalledApiTests.PublicOutputsAreTheInstalledKernelOutputsAndEncloseTheOracle",
+    "SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle",
+    "SolverInstalledDispatchTests.MixedBeamsAreOneGlobalCoupledSolve"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "wrong section assignment of the transfer coefficients",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 83, Skipped: 0, Not Run: 0, Time: 72,832s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 18,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledSystem.cs",
+   "history": [
+    {
+     "failed_cases": 18,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "moment jump m+ - m- = +c"
+    }
+   ],
+   "id": "M12",
+   "killing_tests": [
+    "SolverCoupledExtremaTests.CandidatesMatchTheExactRootsOfEveryPiece",
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledFieldTests.BitAdjacentQueriesStayCertifiedAfterThePieceProof",
+    "SolverCoupledFieldTests.OneSidedLimitsKeepTheJumpsOfLoadsAndSupports",
+    "SolverCoupledInvariantTests.ExternalWorkEnclosesTwiceTheExactElasticEnergy",
+    "SolverCoupledInvariantTests.SubdivisionAtAnExactPositionKeepsTheFields",
+    "SolverCoupledMechanicsTests.FrozenLiteralsAreEnclosed",
+    "SolverCoupledMechanicsTests.PositiveFixtureIsAcceptedAndEnclosesTheExactOracle",
+    "SolverCoupledReactionTests.ReactionsSatisfyGlobalEquilibriumInBothDirections",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledStateProofTests.StateProofEnclosesTheExactReducedSolution",
+    "SolverCoupledSystemTests.EquilibratedSystemEnclosesTheExactReducedReference",
+    "SolverCoupledSystemTests.MatrixAndRhsEncloseTheExactReducedReference",
+    "SolverInstalledApiTests.FrozenTipValuesKeepTheirSignsAndDirectionsThroughThePublicApi",
+    "SolverInstalledApiTests.PublicOutputsAreTheInstalledKernelOutputsAndEncloseTheOracle"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "moment jump m+ - m- = +c",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 18, Skipped: 0, Not Run: 0, Time: 74,739s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 38,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledSystem.cs",
+   "history": [
+    {
+     "failed_cases": 38,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "sign of the translational spring"
+    }
+   ],
+   "id": "M13a",
+   "killing_tests": [
+    "SolverCoupledExtremaTests.CandidateCoefficientsAreTheRoundedExactValuesOfTheCandidateData",
+    "SolverCoupledExtremaTests.CandidatesMatchTheExactRootsOfEveryPiece",
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledFieldTests.BeamEndsReturnThePhysicalInwardLimitOnBothSides",
+    "SolverCoupledFieldTests.StationKinematicsAreSharedBitwise",
+    "SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode",
+    "SolverCoupledInvariantTests.ElasticScalingScalesOnlyTheKinematics",
+    "SolverCoupledMechanicsTests.PositiveFixtureIsAcceptedAndEnclosesTheExactOracle",
+    "SolverCoupledReactionTests.ReactionsExistExactlyForBoundDirections",
+    "SolverCoupledReactionTests.ReactionsSatisfyGlobalEquilibriumInBothDirections",
+    "SolverCoupledReactionTests.SpringReactionComparesTwoIndependentEnclosures",
+    "SolverCoupledStateProofTests.AdjointsAndContractionEncloseTheExactValues",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledStateProofTests.StateProofEnclosesTheExactReducedSolution",
+    "SolverCoupledSystemTests.EquilibratedSystemEnclosesTheExactReducedReference",
+    "SolverCoupledSystemTests.MatrixAndRhsEncloseTheExactReducedReference",
+    "SolverInstalledApiTests.AxialFieldsAreExactZerosAndAxialReactionsFollowTheRestraints",
+    "SolverInstalledApiTests.HistoricalMembersAreTheVerticalAliases",
+    "SolverInstalledApiTests.InvalidSideAndPositionAreRejected",
+    "SolverInstalledApiTests.PublicOutputsAreTheInstalledKernelOutputsAndEncloseTheOracle",
+    "SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle",
+    "SolverInstalledDispatchTests.LateralReactionsOfTheFastPathExistExactlyForBoundDirections"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "sign of the translational spring",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 38, Skipped: 0, Not Run: 0, Time: 72,017s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 38,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledSystem.cs",
+   "history": [
+    {
+     "failed_cases": 38,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "sign of the rotational spring"
+    }
+   ],
+   "id": "M13b",
+   "killing_tests": [
+    "SolverCoupledExtremaTests.CandidateCoefficientsAreTheRoundedExactValuesOfTheCandidateData",
+    "SolverCoupledExtremaTests.CandidatesMatchTheExactRootsOfEveryPiece",
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledFieldTests.BeamEndsReturnThePhysicalInwardLimitOnBothSides",
+    "SolverCoupledFieldTests.StationKinematicsAreSharedBitwise",
+    "SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode",
+    "SolverCoupledInvariantTests.ElasticScalingScalesOnlyTheKinematics",
+    "SolverCoupledMechanicsTests.PositiveFixtureIsAcceptedAndEnclosesTheExactOracle",
+    "SolverCoupledReactionTests.ReactionsExistExactlyForBoundDirections",
+    "SolverCoupledReactionTests.ReactionsSatisfyGlobalEquilibriumInBothDirections",
+    "SolverCoupledReactionTests.SpringReactionComparesTwoIndependentEnclosures",
+    "SolverCoupledStateProofTests.AdjointsAndContractionEncloseTheExactValues",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledStateProofTests.StateProofEnclosesTheExactReducedSolution",
+    "SolverCoupledSystemTests.EquilibratedSystemEnclosesTheExactReducedReference",
+    "SolverCoupledSystemTests.MatrixAndRhsEncloseTheExactReducedReference",
+    "SolverCoupledSystemTests.RigidTranslationSpringKeepsTheLateralDisplacementFree",
+    "SolverInstalledApiTests.AxialFieldsAreExactZerosAndAxialReactionsFollowTheRestraints",
+    "SolverInstalledApiTests.HistoricalMembersAreTheVerticalAliases",
+    "SolverInstalledApiTests.InvalidSideAndPositionAreRejected",
+    "SolverInstalledApiTests.PublicOutputsAreTheInstalledKernelOutputsAndEncloseTheOracle",
+    "SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle",
+    "SolverInstalledDispatchTests.LateralReactionsOfTheFastPathExistExactlyForBoundDirections"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "sign of the rotational spring",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 38, Skipped: 0, Not Run: 0, Time: 71,595s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 46,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledSystem.cs",
+   "history": [
+    {
+     "failed_cases": 46,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "Delta A := 0"
+    }
+   ],
+   "id": "M14a",
+   "killing_tests": [
+    "SolverCoupledMechanicsTests.C14InBoxWitnessesSeparateVyByMoreThanTheGate",
+    "SolverCoupledStateProofTests.LargeDataBoundsFailTheContractionWithoutAResult",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledSystemTests.EquilibratedSystemEnclosesTheExactReducedReference",
+    "SolverCoupledSystemTests.MatrixAndRhsEncloseTheExactReducedReference",
+    "SolverCoupledSystemTests.ZeroDataBoundsWouldMissTheExactSystem"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "Delta A := 0",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 46, Skipped: 0, Not Run: 0, Time: 72,639s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 35,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledSystem.cs",
+   "history": [
+    {
+     "failed_cases": 35,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "Delta b := 0"
+    }
+   ],
+   "id": "M14b",
+   "killing_tests": [
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledSystemTests.EquilibratedSystemEnclosesTheExactReducedReference",
+    "SolverCoupledSystemTests.MatrixAndRhsEncloseTheExactReducedReference",
+    "SolverCoupledSystemTests.ZeroDataBoundsWouldMissTheExactSystem"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "Delta b := 0",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 35, Skipped: 0, Not Run: 0, Time: 71,259s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 36,
+   "file": "src/SpanDraft.Solver/Kernel/BendingStateSolver.cs",
+   "history": [
+    {
+     "failed_cases": 36,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "omit Delta A |x| + Delta b in d"
+    }
+   ],
+   "id": "M14c",
+   "killing_tests": [
+    "SolverBendingOutputQualityTests.FixedVerifiedLowLevelSystemFailsOnlyTheOutputGate",
+    "SolverCertifiedResidualTests.ExactZeroStoredResidualStillRequiresBothMatrixAndRhsDataTerms",
+    "SolverCertifiedResidualTests.StageBIncludesMatrixDataRhsDataAndScaledSubnormalRhsLoss",
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledStateProofTests.ResidualDataTermCoversWhatTheRoundingTermsMiss",
+    "SolverLinearLoadTests.LinearLoadsEncloseTheExactMechanicsThroughoutEveryPiece",
+    "SolverM2AcceptanceTests.CompleteRigidSupportCasesEncloseExactErrorsAndRespectMathematicalTau",
+    "SolverM2AcceptanceTests.CompleteRigidSupportCasesWithLinearLoadsEncloseExactErrorsAndRespectMathematicalTau",
+    "SolverM2AcceptanceTests.HistoricalCadSixNanometerCasesMeetExactOutputContract"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "omit Delta A |x| + Delta b in d",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 36, Skipped: 0, Not Run: 0, Time: 71,803s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 4,
+   "file": "src/SpanDraft.Solver/Kernel/Numerics/BendingVerification.cs",
+   "history": [
+    {
+     "failed_cases": 4,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "bypass the contraction test"
+    }
+   ],
+   "id": "M15",
+   "killing_tests": [
+    "SolverBendingVerificationTests.FixedMatrixRhsAndBoundsProduceNotVerifiedWithoutDisturbingLu",
+    "SolverBendingVerificationTests.InvalidMvStopsWithoutRecordingTheCandidate",
+    "SolverCoupledStateProofTests.ForcedBadInverseIsNotVerifiedAndItsRawBoundWouldMissTheExactError",
+    "SolverCoupledStateProofTests.LargeDataBoundsFailTheContractionWithoutAResult"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "bypass the contraction test",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 4, Skipped: 0, Not Run: 0, Time: 71,472s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 1,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledQuality.cs",
+   "history": [
+    {
+     "failed_cases": 1,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "skip the piece gate"
+    }
+   ],
+   "id": "M16",
+   "killing_tests": [
+    "SolverCoupledMechanicsTests.PieceGateRejectsWhereEverySideIsAccepted"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "skip the piece gate",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 1, Skipped: 0, Not Run: 0, Time: 71,515s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 2,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/InstalledSolver.cs",
+   "history": [
+    {
+     "failed_cases": 2,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "dispatch on the rounded projected product moment"
+    }
+   ],
+   "id": "M17",
+   "killing_tests": [
+    "SolverCoupledFloatingPointModeTests.InstalledDispatchIsCertifiedInEveryMode",
+    "SolverInstalledDispatchTests.M17ZeroRoundedProjectionWithNormalDirectionIsCoupled"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "dispatch on the rounded projected product moment",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 2, Skipped: 0, Not Run: 0, Time: 71,577s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 2,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/InstalledSection.cs",
+   "history": [
+    {
+     "failed_cases": 2,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "floating-point instead of bit classification"
+    }
+   ],
+   "id": "M18",
+   "killing_tests": [
+    "SolverCoupledFloatingPointModeTests.DirectionClassificationReadsStoredBitsInEveryMode",
+    "SolverCoupledFloatingPointModeTests.InstalledDispatchIsCertifiedInEveryMode"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "floating-point instead of bit classification",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 2, Skipped: 0, Not Run: 0, Time: 71,409s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 5,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/InstalledSolver.cs",
+   "history": [
+    {
+     "failed_cases": 5,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "unloaded shortcut before stability and range"
+    }
+   ],
+   "id": "M19",
+   "killing_tests": [
+    "SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle",
+    "SolverInstalledDispatchTests.RejectedModelsEnterNoSolvePath"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "unloaded shortcut before stability and range",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 5, Skipped: 0, Not Run: 0, Time: 71,463s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 95,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledReactions.cs",
+   "history": [
+    {
+     "failed_cases": 95,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "y/z reactions swapped"
+    }
+   ],
+   "id": "M20",
+   "killing_tests": [
+    "SolverCoupledExtremaTests.CandidateCoefficientsAreTheRoundedExactValuesOfTheCandidateData",
+    "SolverCoupledExtremaTests.CandidatesMatchTheExactRootsOfEveryPiece",
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledFieldTests.BeamEndsReturnThePhysicalInwardLimitOnBothSides",
+    "SolverCoupledFieldTests.StationKinematicsAreSharedBitwise",
+    "SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode",
+    "SolverCoupledFloatingPointModeTests.InstalledDispatchSolvesCoupledBeamsInEveryMode",
+    "SolverCoupledInvariantTests.ElasticScalingScalesOnlyTheKinematics",
+    "SolverCoupledInvariantTests.GlobalYReflectionFlipsTheLateralComponents",
+    "SolverCoupledMechanicsTests.FrozenLiteralsAreEnclosed",
+    "SolverCoupledMechanicsTests.PositiveFixtureIsAcceptedAndEnclosesTheExactOracle",
+    "SolverCoupledReactionTests.ReactionsExistExactlyForBoundDirections",
+    "SolverCoupledReactionTests.ReactionsSatisfyGlobalEquilibriumInBothDirections",
+    "SolverCoupledReactionTests.SpringReactionComparesTwoIndependentEnclosures",
+    "SolverInstalledApiTests.AxialFieldsAreExactZerosAndAxialReactionsFollowTheRestraints",
+    "SolverInstalledApiTests.HistoricalMembersAreTheVerticalAliases",
+    "SolverInstalledApiTests.InvalidSideAndPositionAreRejected",
+    "SolverInstalledApiTests.PublicOutputsAreTheInstalledKernelOutputsAndEncloseTheOracle",
+    "SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle",
+    "SolverInstalledDispatchTests.LateralReactionsOfTheFastPathExistExactlyForBoundDirections",
+    "SolverInstalledDispatchTests.M17ZeroRoundedProjectionWithNormalDirectionIsCoupled",
+    "SolverInstalledDispatchTests.MixedBeamsAreOneGlobalCoupledSolve"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "y/z reactions swapped",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 95, Skipped: 0, Not Run: 0, Time: 71,581s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 3,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledQuality.cs",
+   "history": [
+    {
+     "failed_cases": 1,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "Kmin in the lower scales (production site)"
+    },
+    {
+     "failed_cases": 3,
+     "outcome": "killed",
+     "run": "run2",
+     "what": "Kmin in the lower scales (production site)"
+    }
+   ],
+   "id": "M21",
+   "killing_tests": [
+    "SolverCoupledMechanicsTests.PieceGateRejectsWhereEverySideIsAccepted",
+    "SolverCoupledOutputGateTests.ProductionLowerScalesUseTheStiffestSectionAndTheirOwnDirection"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "Kmin in the lower scales (production site)",
+   "outcome": "killed",
+   "run": "run2",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1558, Errors: 0, Failed: 3, Skipped: 0, Not Run: 0, Time: 72,254s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 1,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledQuality.cs",
+   "history": [
+    {
+     "failed_cases": 0,
+     "outcome": "survived",
+     "run": "run1",
+     "what": "y/z lower scales merged (production site)"
+    },
+    {
+     "failed_cases": 1,
+     "outcome": "killed",
+     "run": "run2",
+     "what": "y/z lower scales merged (production site)"
+    }
+   ],
+   "id": "M22",
+   "killing_tests": [
+    "SolverCoupledOutputGateTests.ProductionLowerScalesUseTheStiffestSectionAndTheirOwnDirection"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "y/z lower scales merged (production site)",
+   "outcome": "killed",
+   "run": "run2",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1558, Errors: 0, Failed: 1, Skipped: 0, Not Run: 0, Time: 72,238s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 2,
+   "file": "src/SpanDraft.Solver/Kernel/BendingQuality.cs",
+   "history": [
+    {
+     "failed_cases": 2,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "round-to-nearest threshold division"
+    }
+   ],
+   "id": "M23",
+   "killing_tests": [
+    "SolverBendingOutputQualityTests.GateUsesDirectedSiBudgetAndExactThresholdInsteadOfRoundedTauProduct",
+    "SolverCoupledOutputGateTests.OutputGateRejectsTheBoundaryWitnessAfterItsLambdaInflation"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "round-to-nearest threshold division",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 2, Skipped: 0, Not Run: 0, Time: 71,595s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 12,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledFields.cs",
+   "history": [
+    {
+     "failed_cases": 12,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "maximum of the endpoint discrepancies as piece bound"
+    }
+   ],
+   "id": "M24",
+   "killing_tests": [
+    "SolverCoupledFieldTests.BitAdjacentQueriesStayCertifiedAfterThePieceProof",
+    "SolverCoupledFieldTests.EndpointBoundsAloneDoNotMajorizeTheInterior",
+    "SolverCoupledFieldTests.EveryTracedNodeIsMajorizedByThePieceEnd",
+    "SolverCoupledMechanicsTests.PieceGateRejectsWhereEverySideIsAccepted"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "maximum of the endpoint discrepancies as piece bound",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 12, Skipped: 0, Not Run: 0, Time: 71,507s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 1,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledQuality.cs",
+   "history": [
+    {
+     "failed_cases": 1,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "physical bound without the cross term"
+    }
+   ],
+   "id": "M25",
+   "killing_tests": [
+    "SolverCoupledFieldTests.PhysicalBoundIncludesTheOtherMomentDirection"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "physical bound without the cross term",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 1, Skipped: 0, Not Run: 0, Time: 71,435s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 3,
+   "file": "src/SpanDraft.Analysis/BeamAnalysis.cs",
+   "history": [
+    {
+     "failed_cases": 3,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "gate after Solve"
+    }
+   ],
+   "id": "M26a",
+   "killing_tests": [
+    "AnalysisInstalledGateTests.CoreValidInstalledBeamsAreRefusedBeforeTheSolver"
+   ],
+   "modules": [
+    "product"
+   ],
+   "mutation": "gate after Solve",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Tests  Total: 4790, Errors: 0, Failed: 3, Skipped: 0, Not Run: 0, Time: 2,702s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 1,
+   "file": "src/SpanDraft.Analysis/BeamAnalysis.cs",
+   "history": [
+    {
+     "failed_cases": 1,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "gate without Core validation"
+    }
+   ],
+   "id": "M26b",
+   "killing_tests": [
+    "AnalysisInstalledGateTests.CoreInvalidInstalledBeamsKeepTheirStructuredDiagnostics"
+   ],
+   "modules": [
+    "product"
+   ],
+   "mutation": "gate without Core validation",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Tests  Total: 4790, Errors: 0, Failed: 1, Skipped: 0, Not Run: 0, Time: 2,566s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 4,
+   "file": "src/SpanDraft.Solver/Kernel/Numerics/ExactOrder.cs",
+   "history": [
+    {
+     "failed_cases": 4,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "floating-point station keys"
+    }
+   ],
+   "id": "M27",
+   "killing_tests": [
+    "SolverBendingRangeTests.RequiredNonzeroInputsMustBeNormalAndFinite",
+    "SolverCoupledFloatingPointModeTests.GradualArithmeticAndExactOrderReproduceGradualResults",
+    "SolverCoupledFloatingPointModeTests.StationModelStabilityAndRangeReadStoredBitsInEveryMode",
+    "SolverExactOrderTests.ComparerAgreesWithTheDefaultComparerInGradualMode"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "floating-point station keys",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 4, Skipped: 0, Not Run: 0, Time: 71,909s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 1,
+   "file": "src/SpanDraft.Solver/Kernel/StationModel.cs",
+   "history": [
+    {
+     "failed_cases": 1,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "spring presence by floating-point comparison"
+    }
+   ],
+   "id": "M28",
+   "killing_tests": [
+    "SolverCoupledFloatingPointModeTests.StationModelStabilityAndRangeReadStoredBitsInEveryMode"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "spring presence by floating-point comparison",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 1, Skipped: 0, Not Run: 0, Time: 71,489s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 1,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledFields.cs",
+   "history": [
+    {
+     "failed_cases": 1,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "floating-point field query validation"
+    }
+   ],
+   "id": "M29",
+   "killing_tests": [
+    "SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "floating-point field query validation",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 1, Skipped: 0, Not Run: 0, Time: 71,674s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 1,
+   "file": "src/SpanDraft.Solver/Kernel/BendingPreparation.cs",
+   "history": [
+    {
+     "failed_cases": 1,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "native load width"
+    }
+   ],
+   "id": "M30a",
+   "killing_tests": [
+    "SolverCoupledFloatingPointModeTests.ProtectedDistancesAreTheGradualOnesInEveryMode"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "native load width",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 1, Skipped: 0, Not Run: 0, Time: 71,598s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 1,
+   "file": "src/SpanDraft.Solver/Kernel/Numerics/RoundCounted.cs",
+   "history": [
+    {
+     "failed_cases": 1,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "native transfer distance"
+    }
+   ],
+   "id": "M30b",
+   "killing_tests": [
+    "SolverCoupledFloatingPointModeTests.ProtectedDistancesAreTheGradualOnesInEveryMode"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "native transfer distance",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 1, Skipped: 0, Not Run: 0, Time: 71,315s"
+   ]
+  },
+  {
+   "equivalence": "Equivalent on solver inputs (docs/COUPLED_SOLVER_DESIGN.md, section 11.5): every station is zero or normal when the station distance rule runs, so the native difference of two stations differs from the gradual one only below lambda (FTZ flush of a subnormal difference to 0), and the rule rejects 0 and every subnormal difference alike (distance <= lambda); DAZ changes no operand. The decision is threshold-safe in every mode.",
+   "failed_cases": 0,
+   "file": "src/SpanDraft.Solver/Kernel/BendingPreparation.cs",
+   "history": [
+    {
+     "failed_cases": 0,
+     "outcome": "survived",
+     "run": "run1",
+     "what": "native station distance"
+    },
+    {
+     "failed_cases": 0,
+     "outcome": "survived",
+     "run": "run2",
+     "what": "native station distance"
+    }
+   ],
+   "id": "M30c",
+   "killing_tests": [],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "native station distance",
+   "outcome": "survived",
+   "run": "run2",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1558, Errors: 0, Failed: 0, Skipped: 0, Not Run: 0, Time: 72,073s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 1,
+   "file": "src/SpanDraft.Solver/Kernel/MechanicalInput.cs",
+   "history": [
+    {
+     "failed_cases": 1,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "native primary sort keys"
+    }
+   ],
+   "id": "M31",
+   "killing_tests": [
+    "SolverCoupledFloatingPointModeTests.PrimitiveOrderIsTheGradualOrderInEveryMode"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "native primary sort keys",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 1, Skipped: 0, Not Run: 0, Time: 73,069s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 3,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledResult.cs",
+   "history": [
+    {
+     "failed_cases": 3,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "intensity change from rounded end intensities"
+    }
+   ],
+   "id": "M32",
+   "killing_tests": [
+    "SolverCoupledExtremaTests.CandidateCoefficientsAreTheRoundedExactValuesOfTheCandidateData"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "intensity change from rounded end intensities",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 3, Skipped: 0, Not Run: 0, Time: 73,899s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 350,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledSystem.cs",
+   "history": [
+    {
+     "failed_cases": 350,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "column mapping"
+    }
+   ],
+   "id": "Mmap",
+   "killing_tests": [
+    "SolverCoupledExtremaTests.CancellationCandidatesMatchTheExactRoots",
+    "SolverCoupledExtremaTests.CancellingLoadsOfferTheExactShearMinimumPosition",
+    "SolverCoupledExtremaTests.CandidateCoefficientsAreTheRoundedExactValuesOfTheCandidateData",
+    "SolverCoupledExtremaTests.CandidatesMatchTheExactRootsOfEveryPiece",
+    "SolverCoupledExtremaTests.FormerRunningSumMissesTheExactShearRoot",
+    "SolverCoupledExtremaTests.IntensityChangeIsTheSlopeTimesThePieceLength",
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledFieldTests.BeamEndsReturnThePhysicalInwardLimitOnBothSides",
+    "SolverCoupledFieldTests.BitAdjacentQueriesStayCertifiedAfterThePieceProof",
+    "SolverCoupledFieldTests.EndpointBoundsAloneDoNotMajorizeTheInterior",
+    "SolverCoupledFieldTests.EveryTracedNodeIsMajorizedByThePieceEnd",
+    "SolverCoupledFieldTests.InteriorFieldsUnderLoadsEncloseTheBubbleOracle",
+    "SolverCoupledFieldTests.OneSidedLimitsKeepTheJumpsOfLoadsAndSupports",
+    "SolverCoupledFieldTests.PhysicalBoundIncludesTheOtherMomentDirection",
+    "SolverCoupledFieldTests.QueriesAreValidatedFromStoredBits",
+    "SolverCoupledFieldTests.ReleaseLetsOnlyPsiZJumpAndTransmitsMz",
+    "SolverCoupledFieldTests.StationKinematicsAreSharedBitwise",
+    "SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode",
+    "SolverCoupledFloatingPointModeTests.InstalledDispatchSolvesCoupledBeamsInEveryMode",
+    "SolverCoupledInvariantTests.ElasticScalingScalesOnlyTheKinematics",
+    "SolverCoupledInvariantTests.EquivalentLoadDecompositionKeepsTheFields",
+    "SolverCoupledInvariantTests.ExactHalfTurnOfTheDirectionIsTheSameMechanics",
+    "SolverCoupledInvariantTests.ExternalWorkEnclosesTwiceTheExactElasticEnergy",
+    "SolverCoupledInvariantTests.FieldsAndReactionsAreLinearInTheLoads",
+    "SolverCoupledInvariantTests.GlobalYReflectionFlipsTheLateralComponents",
+    "SolverCoupledInvariantTests.MaxwellBettiReciprocityHolds",
+    "SolverCoupledInvariantTests.PermutedInputsGiveBitIdenticalOutputs",
+    "SolverCoupledInvariantTests.SubdivisionAtAnExactPositionKeepsTheFields",
+    "SolverCoupledInvariantTests.ZeroLoadEventChangesNeitherTheSystemNorTheFields",
+    "SolverCoupledMechanicsTests.C14InBoxWitnessesSeparateVyByMoreThanTheGate",
+    "SolverCoupledMechanicsTests.C14IsRejectedByADirectlyCheckedGateDecision",
+    "SolverCoupledMechanicsTests.FrozenLiteralsAreEnclosed",
+    "SolverCoupledMechanicsTests.PieceGateRejectsWhereEverySideIsAccepted",
+    "SolverCoupledMechanicsTests.PositiveFixtureIsAcceptedAndEnclosesTheExactOracle",
+    "SolverCoupledReactionTests.ReactionsExistExactlyForBoundDirections",
+    "SolverCoupledReactionTests.ReactionsSatisfyGlobalEquilibriumInBothDirections",
+    "SolverCoupledReactionTests.SpringReactionComparesTwoIndependentEnclosures",
+    "SolverCoupledStateProofTests.AdjointsAndContractionEncloseTheExactValues",
+    "SolverCoupledStateProofTests.C14EitherFailsTheContractionOrEnclosesTheExactState",
+    "SolverCoupledStateProofTests.ForcedBadInverseIsNotVerifiedAndItsRawBoundWouldMissTheExactError",
+    "SolverCoupledStateProofTests.LargeDataBoundsFailTheContractionWithoutAResult",
+    "SolverCoupledStateProofTests.ProofTermsEncloseTheirExactValuesIndividually",
+    "SolverCoupledStateProofTests.ResidualDataTermCoversWhatTheRoundingTermsMiss",
+    "SolverCoupledStateProofTests.StateProofEnclosesTheExactReducedSolution",
+    "SolverCoupledStateProofTests.UnloadedBeamHasTheExactZeroState",
+    "SolverCoupledStateProofTests.WeightsUseTheLeastPrincipalStiffnessPerDirection",
+    "SolverCoupledStateProofTests.ZeroPivotKeepsItsCauseWithoutAResult",
+    "SolverCoupledSystemTests.DecoupledSectionsKeepStructuralZerosExact",
+    "SolverCoupledSystemTests.DimensionAndMappingFollowTheTopology",
+    "SolverCoupledSystemTests.EquilibratedSystemEnclosesTheExactReducedReference",
+    "SolverCoupledSystemTests.MatrixAndRhsEncloseTheExactReducedReference",
+    "SolverCoupledSystemTests.ReleaseFreesOnlyPsiZ",
+    "SolverCoupledSystemTests.RigidTranslationSpringKeepsTheLateralDisplacementFree",
+    "SolverInstalledApiTests.AxialFieldsAreExactZerosAndAxialReactionsFollowTheRestraints",
+    "SolverInstalledApiTests.FrozenTipValuesKeepTheirSignsAndDirectionsThroughThePublicApi",
+    "SolverInstalledApiTests.HistoricalMembersAreTheVerticalAliases",
+    "SolverInstalledApiTests.InvalidSideAndPositionAreRejected",
+    "SolverInstalledApiTests.PublicOutputsAreTheInstalledKernelOutputsAndEncloseTheOracle",
+    "SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle",
+    "SolverInstalledDispatchTests.LateralReactionsOfTheFastPathExistExactlyForBoundDirections",
+    "SolverInstalledDispatchTests.M17ZeroRoundedProjectionWithNormalDirectionIsCoupled",
+    "SolverInstalledDispatchTests.MixedBeamsAreOneGlobalCoupledSolve"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "column mapping",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 350, Skipped: 0, Not Run: 0, Time: 73,802s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 22,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledFields.cs",
+   "history": [
+    {
+     "failed_cases": 22,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "load inclusion side"
+    }
+   ],
+   "id": "Mincl",
+   "killing_tests": [
+    "SolverCoupledExtremaTests.CandidatesMatchTheExactRootsOfEveryPiece",
+    "SolverCoupledExtremaTests.PublishedExtremaAreReproducibleAndEnclosed",
+    "SolverCoupledFieldTests.EveryTracedNodeIsMajorizedByThePieceEnd",
+    "SolverCoupledFieldTests.OneSidedLimitsKeepTheJumpsOfLoadsAndSupports",
+    "SolverCoupledFloatingPointModeTests.CoupledKernelIsCertifiedInEveryMode",
+    "SolverCoupledInvariantTests.SubdivisionAtAnExactPositionKeepsTheFields",
+    "SolverCoupledMechanicsTests.PositiveFixtureIsAcceptedAndEnclosesTheExactOracle",
+    "SolverInstalledApiTests.PublicOutputsAreTheInstalledKernelOutputsAndEncloseTheOracle",
+    "SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "load inclusion side",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 22, Skipped: 0, Not Run: 0, Time: 73,408s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 2,
+   "file": "src/SpanDraft.Solver/Kernel/Numerics/Bounded.cs",
+   "history": [
+    {
+     "failed_cases": 0,
+     "outcome": "survived",
+     "run": "run1",
+     "what": "trace of discarded subtrees not checked"
+    },
+    {
+     "failed_cases": 1,
+     "outcome": "killed",
+     "run": "run2",
+     "what": "discarded subtrees not recorded in the trace (plan definition)"
+    },
+    {
+     "failed_cases": 2,
+     "outcome": "killed",
+     "run": "run3",
+     "what": "discarded subtrees not recorded in the trace (plan definition)"
+    }
+   ],
+   "id": "Mtrace",
+   "killing_tests": [
+    "SolverCoupledFieldTests.DiscardedOverflowingOperandIsRejectedByTheMajorant",
+    "SolverCoupledFieldTests.MajorantRejectsAnOverflowThatOnlyADiscardedSubtreeHolds"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "discarded subtrees not recorded in the trace (plan definition)",
+   "outcome": "killed",
+   "run": "run3",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1559, Errors: 0, Failed: 2, Skipped: 0, Not Run: 0, Time: 72,530s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 1,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/CoupledFields.cs",
+   "history": [
+    {
+     "failed_cases": 0,
+     "outcome": "survived",
+     "run": "run2",
+     "what": "trace recorded but not checked in Majorant"
+    },
+    {
+     "failed_cases": 1,
+     "outcome": "killed",
+     "run": "run3",
+     "what": "trace recorded but not checked in Majorant"
+    }
+   ],
+   "id": "MtraceCheck",
+   "killing_tests": [
+    "SolverCoupledFieldTests.MajorantRejectsAnOverflowThatOnlyADiscardedSubtreeHolds"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "trace recorded but not checked in Majorant",
+   "outcome": "killed",
+   "run": "run3",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1559, Errors: 0, Failed: 1, Skipped: 0, Not Run: 0, Time: 74,129s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 1,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/InstalledSolver.cs",
+   "history": [
+    {
+     "failed_cases": 1,
+     "outcome": "killed",
+     "run": "run2",
+     "what": "fast-path lateral section extremum at the stored -0 start (review R2)"
+    }
+   ],
+   "id": "MR2",
+   "killing_tests": [
+    "SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "fast-path lateral section extremum at the stored -0 start (review R2)",
+   "outcome": "killed",
+   "run": "run2",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1558, Errors: 0, Failed: 1, Skipped: 0, Not Run: 0, Time: 76,558s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 2,
+   "file": "src/SpanDraft.Solver/Kernel/BendingReactions.cs",
+   "history": [
+    {
+     "failed_cases": 2,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "native sign product in the reaction load term"
+    }
+   ],
+   "id": "MB4F2",
+   "killing_tests": [
+    "SolverCoupledFloatingPointModeTests.ReactionLoadTermKeepsAnIntegratedSubnormalLoad",
+    "SolverCoupledFloatingPointModeTests.ReactionLoadTermKeepsTheStoredBitsInEveryMode"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "native sign product in the reaction load term",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 2, Skipped: 0, Not Run: 0, Time: 73,565s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 11,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/InstalledSolver.cs",
+   "history": [
+    {
+     "failed_cases": 11,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "shared range check only on the coupled path"
+    }
+   ],
+   "id": "MB5F1",
+   "killing_tests": [
+    "SolverCoupledFloatingPointModeTests.InstalledDispatchIsCertifiedInEveryMode",
+    "SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle",
+    "SolverInstalledDispatchTests.DecoupledN2IsRejectedByTheSharedRangeCheckBeforeTheFastPath",
+    "SolverInstalledDispatchTests.RejectedModelsEnterNoSolvePath"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "shared range check only on the coupled path",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 11, Skipped: 0, Not Run: 0, Time: 73,377s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 20,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/InstalledSolver.cs",
+   "history": [
+    {
+     "failed_cases": 20,
+     "outcome": "killed",
+     "run": "run1",
+     "what": "dispatch ignores the classification"
+    }
+   ],
+   "id": "MB5F2",
+   "killing_tests": [
+    "SolverCoupledFloatingPointModeTests.InstalledDispatchIsCertifiedInEveryMode",
+    "SolverCoupledFloatingPointModeTests.InstalledDispatchSolvesCoupledBeamsInEveryMode",
+    "SolverInstalledApiTests.AxialFieldsAreExactZerosAndAxialReactionsFollowTheRestraints",
+    "SolverInstalledApiTests.FrozenTipValuesKeepTheirSignsAndDirectionsThroughThePublicApi",
+    "SolverInstalledApiTests.HistoricalMembersAreTheVerticalAliases",
+    "SolverInstalledApiTests.InvalidSideAndPositionAreRejected",
+    "SolverInstalledApiTests.PublicOutputsAreTheInstalledKernelOutputsAndEncloseTheOracle",
+    "SolverInstalledDispatchTests.M17ZeroRoundedProjectionWithNormalDirectionIsCoupled",
+    "SolverInstalledDispatchTests.MixedBeamsAreOneGlobalCoupledSolve",
+    "SolverInstalledDispatchTests.RejectedModelsEnterNoSolvePath"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "dispatch ignores the classification",
+   "outcome": "killed",
+   "run": "run1",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1554, Errors: 0, Failed: 20, Skipped: 0, Not Run: 0, Time: 73,543s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 2,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/InstalledSolver.cs",
+   "history": [
+    {
+     "failed_cases": 2,
+     "outcome": "killed",
+     "run": "run5",
+     "what": "unloaded decoupled beams routed to the coupled kernel (B6-F2)"
+    }
+   ],
+   "id": "MB6F2a",
+   "killing_tests": [
+    "SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle",
+    "SolverInstalledDispatchTests.FastPathAndCoupledPathHaveDifferentNumericalRanges"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "unloaded decoupled beams routed to the coupled kernel (B6-F2)",
+   "outcome": "killed",
+   "run": "run5",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1560, Errors: 0, Failed: 2, Skipped: 0, Not Run: 0, Time: 71,135s"
+   ]
+  },
+  {
+   "equivalence": null,
+   "failed_cases": 2,
+   "file": "src/SpanDraft.Solver/Kernel/Coupled/InstalledSolver.cs",
+   "history": [
+    {
+     "failed_cases": 2,
+     "outcome": "killed",
+     "run": "run5",
+     "what": "unloaded plans solved by the scalar kernel on either path (B6-F2)"
+    }
+   ],
+   "id": "MB6F2b",
+   "killing_tests": [
+    "SolverInstalledDispatchTests.DecoupledBeamsCompareTheFastPathTheForcedCoupledPathAndTheOracle",
+    "SolverInstalledDispatchTests.FastPathAndCoupledPathHaveDifferentNumericalRanges"
+   ],
+   "modules": [
+    "numerics"
+   ],
+   "mutation": "unloaded plans solved by the scalar kernel on either path (B6-F2)",
+   "outcome": "killed",
+   "run": "run5",
+   "test_totals": [
+    "SpanDraft.Numerics.Tests  Total: 1560, Errors: 0, Failed: 2, Skipped: 0, Not Run: 0, Time: 70,842s"
+   ]
+  }
+ ],
+ "passed": true,
+ "platform": "macOS arm64 (Apple M5); floating-point modes gradual and FZ",
+ "problems": [],
+ "runs": [
+  {
+   "copy_manifest_unchanged": true,
+   "every_restore_verified": true,
+   "mutants": 44,
+   "run": "run1",
+   "worktree_manifest_unchanged": true
+  },
+  {
+   "copy_manifest_unchanged": true,
+   "every_restore_verified": true,
+   "mutants": 6,
+   "run": "run2",
+   "worktree_manifest_unchanged": true
+  },
+  {
+   "copy_manifest_unchanged": true,
+   "every_restore_verified": true,
+   "mutants": 2,
+   "run": "run3",
+   "worktree_manifest_unchanged": true
+  },
+  {
+   "copy_manifest_unchanged": true,
+   "every_restore_verified": true,
+   "mutants": 2,
+   "run": "run5",
+   "worktree_manifest_unchanged": true
+  }
+ ],
+ "summary": {
+  "equivalent": [
+   "M30c"
+  ],
+  "killed": 47,
+  "mutants": 48,
+  "unexplained_survivors": []
+ }
+}
