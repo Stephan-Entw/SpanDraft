@@ -1,13 +1,17 @@
 # DEV-96 Stage 3: independent solver acceptance
 
-Verdict: **PASS** (21 of 21 cases), locally verified on macOS ARM64; CI of the
-Stage 3 commit is pending. Machine-readable result: [result.json](result.json).
+Verdict: **PASS** (21 of 21 cases), fully accepted: locally verified on macOS
+ARM64, independently reviewed and approved, and
+[CI run 47826693454](https://github.com/Stephan-Entw/SpanDraft/actions/runs/47826693454) of `3e017cb`
+passed all jobs. Machine-readable result: [result.json](result.json).
 
 - Reference revision: `f175853`. The solver and Core sources are unchanged
   since then; Stage 3 changes tests and adds this evidence only.
 - Solver source SHA-256:
   `6ea0559d961a663f92e479e549205d51954348d66cb1e0195a6627d84596a9e6`.
-  The CI pin (`4e95f6cc...`) and its temporary DEV-96 exception are unchanged.
+  After the approval it became the CI pin, replacing `4e95f6cc...`, and the
+  temporary DEV-96 exception was removed. The accepted comparison report is
+  [acceptance-coupled-bending.json](../../../results/acceptance-coupled-bending.json).
 - Tests: `tests/SpanDraft.Numerics.Tests/SolverCoupledAcceptanceTests.cs`.
 
 ## Reference methods
