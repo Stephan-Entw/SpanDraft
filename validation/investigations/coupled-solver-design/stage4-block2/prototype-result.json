@@ -1,0 +1,1009 @@
+{
+  "description": "Independent exact polynomial concept fixtures, not product C# beam cases",
+  "cases": 101,
+  "certified": 99,
+  "expectedRefusals": 2,
+  "maxSplits": 18,
+  "radicalChecks": 7,
+  "rotationChecks": 12,
+  "records": [
+    {
+      "name": "polygon-interior-1",
+      "status": "certified",
+      "splits": 12,
+      "position": "2247/4096",
+      "side": "Interior",
+      "lower": 0.6311303094407776,
+      "upper": 0.6311303095329398,
+      "gapOverTolerance": 0.009216212977965673
+    },
+    {
+      "name": "polygon-interior--1",
+      "status": "certified",
+      "splits": 12,
+      "position": "2247/4096",
+      "side": "Interior",
+      "lower": 0.6311303094407776,
+      "upper": 0.6311303095329398,
+      "gapOverTolerance": 0.009216212977965673
+    },
+    {
+      "name": "L-tension",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.542857142857143,
+      "upper": 1.542857142857143,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "L-compression",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.4285714285714286,
+      "upper": 1.4285714285714286,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "L-180-tension",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.4285714285714286,
+      "upper": 1.4285714285714286,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "L-180-compression",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.542857142857143,
+      "upper": 1.542857142857143,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "quarter-interior",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 5.0,
+      "upper": 5.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "quarter-outside",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 4.0,
+      "upper": 4.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "quarter-reversed",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 4.0,
+      "upper": 4.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "major-includes-west",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.0,
+      "upper": 1.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "semicircle-outside",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 0.0,
+      "upper": 0.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "quarter-boundary",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.0,
+      "upper": 1.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "rounded-endpoint",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.0000000000000009,
+      "upper": 1.0000000000000009,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "large-radius-cancellation",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.0,
+      "upper": 1.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "irrational-radius",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.4142135623730951,
+      "upper": 1.4142135623730951,
+      "gapOverTolerance": 1.2621774483536189e-21
+    },
+    {
+      "name": "irrational-radius-reversed",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.4142135623730951,
+      "upper": 1.4142135623730951,
+      "gapOverTolerance": 1.2621774483536189e-21
+    },
+    {
+      "name": "arc-interior-x-maximum",
+      "status": "certified",
+      "splits": 1,
+      "position": "1/2",
+      "side": "Interior",
+      "lower": 1.4142135623730951,
+      "upper": 1.4142135623730951,
+      "gapOverTolerance": 1.2621774483536189e-21
+    },
+    {
+      "name": "offset-circle",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 15.0,
+      "upper": 15.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "translated-rectangle-local-centroid",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.0,
+      "upper": 1.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "shallow-arc-anchored-radius",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.776356839400252e-15,
+      "upper": 1.776356839400252e-15,
+      "gapOverTolerance": 6.310887241768089e-22
+    },
+    {
+      "name": "shallow-rounded-radius-erases-sagitta",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 2.7755575615628914e-17,
+      "upper": 2.7755575615628914e-17,
+      "gapOverTolerance": 6.310887241768094e-22
+    },
+    {
+      "name": "small-coefficient-uncertainty-1",
+      "status": "certified",
+      "splits": 1,
+      "position": "1/2",
+      "side": "Interior",
+      "lower": 0.7499999999999969,
+      "upper": 0.750000000000004,
+      "gapOverTolerance": 7.105427357601002e-07
+    },
+    {
+      "name": "small-coefficient-uncertainty--1",
+      "status": "certified",
+      "splits": 1,
+      "position": "1/2",
+      "side": "Interior",
+      "lower": 0.7499999999999969,
+      "upper": 0.750000000000004,
+      "gapOverTolerance": 7.105427357601002e-07
+    },
+    {
+      "name": "unrepresentable-x",
+      "status": "expected refusal"
+    },
+    {
+      "name": "wide-input-uncertainty",
+      "status": "expected refusal"
+    },
+    {
+      "name": "two-piece-larger-right",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Right",
+      "lower": 7.0,
+      "upper": 7.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "negative-signed-support",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": -2.0,
+      "upper": -2.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-00-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.5,
+      "upper": 2.5,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-00--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.5,
+      "upper": 2.5,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-00",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.976423537605237,
+      "upper": 1.976423537605237,
+      "gapOverTolerance": 1.2621774483536189e-21
+    },
+    {
+      "name": "polygon-01-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 4.125,
+      "upper": 4.125,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-01--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 4.125,
+      "upper": 4.125,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-01",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.918154382482188,
+      "upper": 2.918154382482188,
+      "gapOverTolerance": 2.5243548967072378e-21
+    },
+    {
+      "name": "polygon-02-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.75,
+      "upper": 1.75,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-02--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.75,
+      "upper": 1.75,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-02",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.6298006013006623,
+      "upper": 1.6298006013006623,
+      "gapOverTolerance": 1.2621774483536189e-21
+    },
+    {
+      "name": "polygon-03-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.5,
+      "upper": 1.5,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-03--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.5,
+      "upper": 1.5,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-03",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.118033988749895,
+      "upper": 1.118033988749895,
+      "gapOverTolerance": 1.2621774483536189e-21
+    },
+    {
+      "name": "polygon-04-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 2.0,
+      "upper": 2.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-04--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 2.0,
+      "upper": 2.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-04",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.4142135623730951,
+      "upper": 1.4142135623730951,
+      "gapOverTolerance": 1.2621774483536189e-21
+    },
+    {
+      "name": "polygon-05-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.75,
+      "upper": 2.75,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-05--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.75,
+      "upper": 2.75,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-05",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.2150056433336687,
+      "upper": 2.2150056433336687,
+      "gapOverTolerance": 2.5243548967072378e-21
+    },
+    {
+      "name": "polygon-06-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.625,
+      "upper": 1.625,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-06--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.625,
+      "upper": 1.625,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-06",
+      "status": "certified",
+      "splits": 11,
+      "position": "913/2048",
+      "side": "Interior",
+      "lower": 1.196550467783544,
+      "upper": 1.1965504713015815,
+      "gapOverTolerance": 0.3518037579432129
+    },
+    {
+      "name": "polygon-07-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.125,
+      "upper": 2.125,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-07--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.125,
+      "upper": 2.125,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-07",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.505199322349037,
+      "upper": 1.505199322349037,
+      "gapOverTolerance": 1.2621774483536189e-21
+    },
+    {
+      "name": "polygon-08-1",
+      "status": "certified",
+      "splits": 13,
+      "position": "1851/8192",
+      "side": "Interior",
+      "lower": 1.07924374803315,
+      "upper": 1.079243754581815,
+      "gapOverTolerance": 0.6548665017665675
+    },
+    {
+      "name": "polygon-08--1",
+      "status": "certified",
+      "splits": 13,
+      "position": "1851/8192",
+      "side": "Interior",
+      "lower": 1.07924374803315,
+      "upper": 1.079243754581815,
+      "gapOverTolerance": 0.6548665017665675
+    },
+    {
+      "name": "circle-08",
+      "status": "certified",
+      "splits": 13,
+      "position": "1769/8192",
+      "side": "Interior",
+      "lower": 0.8504009967932823,
+      "upper": 0.8504009991287552,
+      "gapOverTolerance": 0.2335472949119825
+    },
+    {
+      "name": "polygon-09-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.625,
+      "upper": 1.625,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-09--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.625,
+      "upper": 1.625,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-09",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.231107225224513,
+      "upper": 1.231107225224513,
+      "gapOverTolerance": 1.2621774483536189e-21
+    },
+    {
+      "name": "polygon-10-1",
+      "status": "certified",
+      "splits": 12,
+      "position": "107/256",
+      "side": "Interior",
+      "lower": 1.5533148273825645,
+      "upper": 1.553314834057043,
+      "gapOverTolerance": 0.6674478451410929
+    },
+    {
+      "name": "polygon-10--1",
+      "status": "certified",
+      "splits": 12,
+      "position": "107/256",
+      "side": "Interior",
+      "lower": 1.5533148273825645,
+      "upper": 1.553314834057043,
+      "gapOverTolerance": 0.6674478451410929
+    },
+    {
+      "name": "circle-10",
+      "status": "certified",
+      "splits": 18,
+      "position": "3071/4096",
+      "side": "Interior",
+      "lower": 1.2808048509422076,
+      "upper": 1.2808048554996636,
+      "gapOverTolerance": 0.45574558438856766
+    },
+    {
+      "name": "polygon-11-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.125,
+      "upper": 1.125,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-11--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.125,
+      "upper": 1.125,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-11",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.0077822185373186,
+      "upper": 1.0077822185373186,
+      "gapOverTolerance": 1.2621774483536189e-21
+    },
+    {
+      "name": "polygon-12-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.875,
+      "upper": 2.875,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-12--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.875,
+      "upper": 2.875,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-12",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.125,
+      "upper": 2.125,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-13-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.5,
+      "upper": 2.5,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-13--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.5,
+      "upper": 2.5,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-13",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.8027756377319946,
+      "upper": 1.8027756377319946,
+      "gapOverTolerance": 1.2621774483536189e-21
+    },
+    {
+      "name": "polygon-14-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.75,
+      "upper": 2.75,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-14--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.75,
+      "upper": 2.75,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-14",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.62797450520358,
+      "upper": 2.62797450520358,
+      "gapOverTolerance": 2.5243548967072378e-21
+    },
+    {
+      "name": "polygon-15-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 3.0,
+      "upper": 3.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-15--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 3.0,
+      "upper": 3.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-15",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.1866069605669876,
+      "upper": 2.1866069605669876,
+      "gapOverTolerance": 2.5243548967072378e-21
+    },
+    {
+      "name": "polygon-16-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.5,
+      "upper": 1.5,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-16--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.5,
+      "upper": 1.5,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-16",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.2747548783981961,
+      "upper": 1.2747548783981961,
+      "gapOverTolerance": 1.2621774483536189e-21
+    },
+    {
+      "name": "polygon-17-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.5,
+      "upper": 1.5,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-17--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.5,
+      "upper": 1.5,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-17",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.2562344526401112,
+      "upper": 1.2562344526401112,
+      "gapOverTolerance": 1.2621774483536189e-21
+    },
+    {
+      "name": "polygon-18-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.125,
+      "upper": 1.125,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-18--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 1.125,
+      "upper": 1.125,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-18",
+      "status": "certified",
+      "splits": 13,
+      "position": "143/512",
+      "side": "Interior",
+      "lower": 0.8298442402645745,
+      "upper": 0.8298442470462858,
+      "gapOverTolerance": 0.678171134382297
+    },
+    {
+      "name": "polygon-19-1",
+      "status": "certified",
+      "splits": 11,
+      "position": "1365/2048",
+      "side": "Interior",
+      "lower": 1.2685185152076883,
+      "upper": 1.2685185218288098,
+      "gapOverTolerance": 0.6621121428906918
+    },
+    {
+      "name": "polygon-19--1",
+      "status": "certified",
+      "splits": 11,
+      "position": "1365/2048",
+      "side": "Interior",
+      "lower": 1.2685185152076883,
+      "upper": 1.2685185218288098,
+      "gapOverTolerance": 0.6621121428906918
+    },
+    {
+      "name": "circle-19",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 0.9519716382329886,
+      "upper": 0.9519716382329886,
+      "gapOverTolerance": 6.310887241768094e-22
+    },
+    {
+      "name": "polygon-20-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.25,
+      "upper": 1.25,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-20--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.25,
+      "upper": 1.25,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-20",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.0307764064044151,
+      "upper": 1.0307764064044151,
+      "gapOverTolerance": 1.2621774483536189e-21
+    },
+    {
+      "name": "polygon-21-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.0,
+      "upper": 1.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-21--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.0,
+      "upper": 1.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-21",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 1.0,
+      "upper": 1.0,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-22-1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 3.25,
+      "upper": 3.25,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "polygon-22--1",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 3.25,
+      "upper": 3.25,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "circle-22",
+      "status": "certified",
+      "splits": 0,
+      "position": "1",
+      "side": "Left",
+      "lower": 2.404423007708918,
+      "upper": 2.404423007708918,
+      "gapOverTolerance": 2.5243548967072378e-21
+    },
+    {
+      "name": "polygon-23-1",
+      "status": "certified",
+      "splits": 12,
+      "position": "541/4096",
+      "side": "Interior",
+      "lower": 1.3845565470746806,
+      "upper": 1.3845565537958464,
+      "gapOverTolerance": 0.672116584610194
+    },
+    {
+      "name": "polygon-23--1",
+      "status": "certified",
+      "splits": 12,
+      "position": "541/4096",
+      "side": "Interior",
+      "lower": 1.3845565470746806,
+      "upper": 1.3845565537958464,
+      "gapOverTolerance": 0.672116584610194
+    },
+    {
+      "name": "circle-23",
+      "status": "certified",
+      "splits": 13,
+      "position": "1495/8192",
+      "side": "Interior",
+      "lower": 1.0947748005501763,
+      "upper": 1.09477480288715,
+      "gapOverTolerance": 0.23369736083467443
+    },
+    {
+      "name": "rect-scale--900",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 3.9040722143503563e-271,
+      "upper": 3.9040722143503563e-271,
+      "gapOverTolerance": 0.0
+    },
+    {
+      "name": "rect-scale-900",
+      "status": "certified",
+      "splits": 0,
+      "position": "0",
+      "side": "Right",
+      "lower": 2.7893951243963124e+271,
+      "upper": 2.7893951243963124e+271,
+      "gapOverTolerance": 0.0
+    }
+  ]
+}

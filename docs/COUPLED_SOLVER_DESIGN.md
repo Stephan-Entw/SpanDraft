@@ -1411,3 +1411,126 @@ the exact midpoint square with ties to even. No rounded square or floating-point
 mode enters a decision.
 
 Evidence: [stage4-block1](../validation/investigations/coupled-solver-design/stage4-block1/README.md).
+
+## 13. Certified combined bending stress
+
+Stage 4, block 2. This section is the contract of `InstalledBendingStress`. It
+is postprocessing of an accepted installed solve: no second solve and no change
+of the solver arithmetic, of the section integration or of the solve outcomes.
+Geometry is read and stress quantities are formed only on request, through the
+internal `BeamSolution` bridge; a planar solution has none (null). The
+application and engineering gate for installed beams stays closed. There is no
+axial, shear, torsion, warping, notch, buckling or material assessment.
+
+### 13.1 Result and meaning
+
+Every beam segment has its own maximum and minimum of the signed elastic
+longitudinal bending stress (tension positive) over its closed longitudinal
+range, with its own inward sides, and its outer cross-section boundary. The
+governing magnitude is the larger of the maximum and the negated minimum, not a
+sum of separately attained moment maxima.
+
+Each extreme holds a stored position with its side, an exact fibre, a Value,
+an interval [LowerBound, UpperBound] and an AbsoluteErrorBound:
+
+- The outward rounded interval contains the exact extreme. AbsoluteErrorBound,
+  rounded upwards, bounds the distance of Value from it and from the exact
+  stress at the witness.
+- Value is the stress of the stored SI Mz and My at the witness position and
+  fibre with the midpoint of the rotation enclosure, rounded once to nearest.
+  It is not claimed to be the correctly rounded transcendental stress and need
+  not lie inside the interval.
+- The witness is a reproducible near-extreme state, not a claim about the exact
+  or the earliest argmax.
+- An unloaded beam returns exact zeros at the segment start, Right, with the
+  first stored outer endpoint as fibre. No rotation, support or range check
+  runs for it. A loaded response that happens to vanish is still certified.
+
+The certified reference is the exact solution of the **stored mechanical
+snapshot** combined with the **represented contour** and the **retained computed
+centroid**. It is not a proof of the accuracy of the section integration, of the
+material, of the input drawing or of an actual part. The canonical mechanical
+tensor of the snapshot is used; no tensor is integrated again.
+
+A certificate that cannot be established is a `Gate` refusal
+(`IllConditionedSystem`) naming segment, sign and piece; a nonfinite value or an
+unusable representation is `NumericalFailure`. There are no partial results,
+approximations or tolerance increases.
+
+### 13.2 Stress gradient and installation
+
+With the local, centroid-relative fibre p = (y, z), the installation angle
+alpha, R = [[cos, -sin], [sin, cos]] and m = (Mz, My) from the pieces of 12.2:
+
+```text
+sigma(x, p) = p . g(x)         g = -R^T J^-1 m
+J^-1 = E H = 1/(I1 I2 n) [[I1 dy^2 + I2 dz^2, (I1 - I2) dy dz],
+                          [(I1 - I2) dy dz,   I1 dz^2 + I2 dy^2]],  n = dy^2 + dz^2
+```
+
+The stored principal direction d is authoritative for J, not for the rotation
+of the contour: d and -d give the same tensor, while a half turn of the contour
+changes tension into compression. J^-1 comes exactly from the compliance of
+section 6.1 times E.
+
+The installation angle keeps its Core meaning: 0, ±`Math.PI`/2 and `Math.PI` are
+exact cardinal turns. Every other stored value is an exact radian value with
+|alpha| <= 4, enclosed without library trigonometry. For |alpha| <= 2^-64,
+sin |alpha| is in [u - u^3/6, u] and cos in [1 - u^2/2, 1] (alternating series).
+Otherwise the Taylor polynomials with 40 terms (degrees 78 and 79) carry the
+Lagrange remainders |alpha|^79/79! and |alpha|^80/80!; for |alpha| <= 4 these
+dominate the first omitted terms. The endpoints are rounded outwards on the grid
+2^(floor(log2(largest magnitude)) - 128).
+
+### 13.3 Represented geometry and support
+
+Only the outer contour matters: strictly interior holes cannot change an
+extremum of a linear function (they still act through the tensor and centroid).
+
+- The centroid is origin + (high + low) 2^exponent of the integration frame,
+  retained by `SectionGeometryProperties` in addition to the rounded absolute
+  centroid. Stored points are centred by exact subtraction.
+- A line contributes its stored endpoints.
+- An arc is the closed directed circular sector about its stored centre between
+  the rays to its stored endpoints, with the exact squared radius of the
+  original start point (`SectionArc` keeps it through reversals). Equal stored
+  endpoints are a full circle; distinct endpoints on one ray are refused. The
+  stored endpoints and both radial limits belong to the contour. Sector
+  membership is decided by exact cross and dot products, never by the rounded
+  sweep, which can disagree only for sweeps within rounding of 0 or a full turn.
+
+The support h(g) = max p . g is attained at a stored endpoint, a radial limit or,
+if g lies in a sector, at the radial point in direction g. A radial fibre is kept
+as centre, squared radius and direction; no rounded arc point is formed. A value
+a ± sqrt(q) is bracketed with an integer square root so that the width is at most
+2^-96 of its magnitude, also when the terms nearly cancel.
+
+For a box of gradients, the largest support of its four corners bounds every
+member, because h is convex. A lower witness takes one fixed fibre and the
+smallest of its lower brackets over the four corners; candidates are those
+aligned with the midpoint gradient.
+
+### 13.4 Search and tolerance
+
+Per segment, sigma and -sigma are maximized separately over its event pieces.
+The cubic gradient boxes give Bernstein controls
+b0 = c0, b1 = c0 + c1/3, b2 = c0 + 2 c1/3 + c2/3, b3 = c0 + c1 + c2 + c3, whose
+largest support bounds a leaf; leaves are halved by exact de Casteljau, and
+witnesses, sides and ties follow 12.3.
+
+With D_Mz and D_My, deterministic lower bounds of the largest stress magnitude
+of a unit moment component of the section, and S_Mz, S_My, the lower SI moment
+scales of the solve (S_Mz = 0 on the scalar fast path):
+
+```text
+T = (S_Mz D_Mz + S_My D_My) / 10^8
+```
+
+The search stops exactly when U - L <= T. It refuses beyond 4096 + 64 pieces of
+the segment splits or depth 128. T refers to the reference scale of the solve,
+not to the actual stress: with cancelling loads it can be far larger than the
+stress, and the certificate, though correct, then says little. A consumer of
+these results, such as a later safety factor, must use the bounds, not Value
+alone, and distinguish an uncertain zero from the exact unloaded zero.
+
+Evidence: [stage4-block2](../validation/investigations/coupled-solver-design/stage4-block2/README.md).

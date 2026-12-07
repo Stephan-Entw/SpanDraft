@@ -2,6 +2,14 @@ using SpanDraft.Core.Units;
 
 namespace SpanDraft.Core.Sections.Geometry;
 
+/// <summary>
+/// The computed centroid as retained by the integration: Origin + (High + Low) * 2^Exponent per coordinate, with the raw
+/// stored origin of the integration frame. <see cref="SectionGeometryProperties.Centroid"/> is this value rounded to
+/// absolute coordinates, which can lose the lever arms of a contour far from the coordinate origin.
+/// </summary>
+internal readonly record struct SectionCentroidFrame(SectionPoint Origin, int Exponent, double YHigh, double YLow,
+    double ZHigh, double ZLow);
+
 /// <summary>Area and centroidal section properties, independent of the beam's existing Section API.</summary>
 public sealed class SectionGeometryProperties
 {
@@ -31,6 +39,7 @@ public sealed class SectionGeometryProperties
 
     public Area Area { get; }
     public SectionPoint Centroid { get; }
+    internal SectionCentroidFrame CentroidFrame { get; init; }
     public SecondMomentOfArea Iy { get; }
     public SecondMomentOfArea Iz { get; }
     public ProductMomentOfArea Iyz { get; }

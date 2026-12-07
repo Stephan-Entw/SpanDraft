@@ -2,7 +2,8 @@ namespace SpanDraft.Solver.Kernel;
 
 /// <summary>
 /// A closed interval of exact rationals with the few operations of the resultant displacement certificate: sums and
-/// signed scalar multiples. Both are exact, so an interval encloses every value of its operands.
+/// signed scalar multiples. Both are exact, so an interval encloses every value of its operands. The bending stress adds
+/// the exact interval product and the midpoint.
 /// </summary>
 internal readonly record struct ExactInterval(CandidateFraction Low, CandidateFraction High)
 {
@@ -24,6 +25,19 @@ internal readonly record struct ExactInterval(CandidateFraction Low, CandidateFr
 
     public static ExactInterval operator +(ExactInterval left, ExactInterval right) =>
         new(left.Low + right.Low, left.High + right.High);
+
+    public static ExactInterval operator *(ExactInterval left, ExactInterval right)
+    {
+        CandidateFraction low = left.Low * right.Low, high = low;
+        foreach (CandidateFraction product in new[] { left.Low * right.High, left.High * right.Low, left.High * right.High })
+        {
+            if (CandidateFraction.Compare(product, low) < 0) low = product;
+            if (CandidateFraction.Compare(product, high) > 0) high = product;
+        }
+        return new(low, high);
+    }
+
+    internal CandidateFraction Midpoint => (Low + High) / 2;
 
     internal ExactInterval Scale(CandidateFraction factor) => factor.Sign < 0
         ? new(High * factor, Low * factor)

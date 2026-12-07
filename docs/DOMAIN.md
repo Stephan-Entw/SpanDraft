@@ -70,7 +70,13 @@ An arc is defined by its center, endpoints and direction. Equal endpoints
 denote a full circle. Otherwise the sweep must be representable and nonzero.
 The endpoint radii may differ by at most `64 × 2⁻⁵²` relative. The start
 radius defines the arc, endpoints stay fixed, and reversal preserves the
-radius and sweep magnitude.
+radius and sweep magnitude. The original start point is kept through
+reversals: its exact distance from the center is the radius of the represented
+circle where an exact boundary is needed
+([bending stress](COUPLED_SOLVER_DESIGN.md#133-represented-geometry-and-support)).
+The computed properties likewise keep the centroid relative to the
+integration origin, since the absolute centroid in meters can round away the
+lever arms of a far translated contour.
 
 Section coordinates are signed lengths in meters with y horizontal and z
 vertical. For the centroid (yₛ, zₛ) and Y = y − yₛ, Z = z − zₛ, the conventions

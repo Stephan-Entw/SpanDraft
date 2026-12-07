@@ -79,7 +79,10 @@ internal static class GeometryIntegration
             SectionModulus.FromCubicMeters(Rescale(i1 / distances1.Positive, 3)),
             SectionModulus.FromCubicMeters(Rescale(i1 / distances1.Negative, 3)),
             SectionModulus.FromCubicMeters(Rescale(i2 / distances2.Positive, 3)),
-            SectionModulus.FromCubicMeters(Rescale(i2 / distances2.Negative, 3)));
+            SectionModulus.FromCubicMeters(Rescale(i2 / distances2.Negative, 3)))
+        {
+            CentroidFrame = new(frame.Origin, frame.Exponent, cy.High, cy.Low, cz.High, cz.Low)
+        };
 
         double Rescale(double value, int power) =>
             DomainGuard.Positive(Math.ScaleB(value, power * frame.Exponent), nameof(geometry));

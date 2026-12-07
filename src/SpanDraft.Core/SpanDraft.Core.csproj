@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <InternalsVisibleTo Include="SpanDraft.Desktop" />
+    <InternalsVisibleTo Include="SpanDraft.Solver" />
     <InternalsVisibleTo Include="SpanDraft.Tests" />
   </ItemGroup>
 </Project>

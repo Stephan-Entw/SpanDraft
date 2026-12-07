@@ -260,6 +260,28 @@ public sealed class SolverCoupledFloatingPointModeTests
 
     [Theory]
     [MemberData(nameof(Modes))]
+    public void CombinedBendingStressIsCertifiedInEveryMode(FloatingPointMode mode)
+    {
+        // DEV-96 stage 4, block 2: one coupled and one scalar fast path beam with actual section geometry, solved and
+        // certified inside the scope from snapshots taken before it, satisfies the exact reference afterwards.
+        RequireHelper();
+        SolverStressBeamTests.ModeCase[] cases = SolverStressBeamTests.ModeCases();
+        foreach (var test in cases)
+            test.Run();
+        var solved = new SolverStressBeamTests.Solved[cases.Length];
+        using (var scope = new FloatingPointModeScope(mode))
+        {
+            for (int i = 0; i < cases.Length; i++)
+                solved[i] = cases[i].Run();
+            scope.VerifyActive("after the combined bending stress");
+        }
+        Assert.Equal([InstalledPath.Coupled, InstalledPath.ScalarFastPath], solved.Select(s => s.Result.Path));
+        for (int i = 0; i < cases.Length; i++)
+            SolverStressBeamTests.CheckStraight($"{mode} {i}", cases[i].Beam, solved[i]);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
     public void CoupledKernelIsCertifiedInEveryMode(FloatingPointMode mode)
     {
         // E8c: the complete coupled kernel for K4, C13a and the spring model B6 (fixed end, release, z translational and

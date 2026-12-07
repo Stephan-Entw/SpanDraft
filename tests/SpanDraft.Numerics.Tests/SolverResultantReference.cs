@@ -44,9 +44,11 @@ internal static class SolverResultantReference
     }
 
     /// <summary>A bracket of the maximum of y(t)^2 + z(t)^2 over [0, 1]; its lower end is attained.</summary>
-    internal static (Rational Low, Rational High) MaximumSquared(Rational[] y, Rational[] z)
+    internal static (Rational Low, Rational High) MaximumSquared(Rational[] y, Rational[] z) => Maximum(SquaredNorm(y, z));
+
+    /// <summary>A bracket of the maximum of p over [0, 1]; its lower end is attained.</summary>
+    internal static (Rational Low, Rational High) Maximum(Polynomial p)
     {
-        Polynomial p = SquaredNorm(y, z);
         Rational low = Max(p.Evaluate(Rational.Zero), p.Evaluate(Rational.One)), high = low;
         foreach (var (from, to) in SolverExactRootOracle.InteriorRoots(p.Derivative()))
         {
