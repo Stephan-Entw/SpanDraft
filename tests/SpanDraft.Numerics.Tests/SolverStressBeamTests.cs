@@ -83,11 +83,18 @@ public sealed class SolverStressBeamTests
     /// <summary>g = -R^T J^-1 m, with J^-1 from the stored principal values and the own trigonometry.</summary>
     private sealed record Section(Rational Jyy, Rational Jyz, Rational Jzz, Rational Cos, Rational Sin, Rational Error)
     {
-        internal static Section Of(InstalledSection s, double angle)
+        internal static Section Of(InstalledSection s, int quarterTurns, double offsetRadians)
         {
             Rational y = R(s.DirectionY), z = R(s.DirectionZ), a = R(s.I1), b = R(s.I2);
             Rational scale = a * b * (y * y + z * z);
-            var (cos, sin, error) = Trig(angle);
+            var (c, d, error) = TrigDyadic(offsetRadians);
+            var (cos, sin) = quarterTurns switch
+            {
+                0 => (c, d),
+                1 => (-d, c),
+                2 => (-c, -d),
+                _ => (d, -c)
+            };
             return new((a * y * y + b * z * z) / scale, (a - b) * y * z / scale, (a * z * z + b * y * y) / scale,
                 cos, sin, error);
         }
@@ -140,6 +147,22 @@ public sealed class SolverStressBeamTests
                     $"{(segment.Tolerance.IsZero ? 0 : (e.UpperBound - e.LowerBound) / segment.Tolerance.Round()):G3}");
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void AsymmetricPrincipalVStressEnclosesIndependentFibres(int turns)
+    {
+        var section = new AngleSectionGeometry(M(0.06), M(0.1), M(0.008), M(0));
+        var orientation = SectionInstallation.FromPlanarAxis(section, SectionAxisDesignation.V).AddQuarterTurns(turns);
+        var beam = new BeamModel(M(2),
+            [new BeamSegment(default, M(2), Steel, section, new SegmentBending.InstalledGeometry(orientation))],
+            [new Support(default, SupportType.Fixed)], [TipForce]);
+        Solved solved = Solve(beam);
+        Assert.Equal(orientation.QuarterTurns, solved.Geometry[0]!.InstallationQuarterTurns);
+        Assert.Equal(orientation.OffsetRadians, solved.Geometry[0]!.InstallationOffsetRadians);
+        CheckStraight("exact principal V", beam, solved);
+    }
+
     /// <summary>Straight-sided contours: one stress polynomial per element and vertex.</summary>
     internal static void CheckStraight(string name, BeamModel beam, Solved solved)
     {
@@ -151,7 +174,7 @@ public sealed class SolverStressBeamTests
         {
             InstalledSection stored = input.Sections[i];
             StressSectionGeometry geometry = solved.Geometry[i]!;
-            Section section = Section.Of(stored, geometry.InstallationRadians);
+            Section section = Section.Of(stored, geometry.InstallationQuarterTurns, geometry.InstallationOffsetRadians);
             var (cy, cz) = Centroid(geometry.Centroid);
             var vertices = geometry.Outer.Select(e => Assert.IsType<StressLine>(e))
                 .SelectMany(l => new[] { l.Start, l.End }).Distinct().Select(p => (Y: R(p.Y) - cy, Z: R(p.Z) - cz)).ToArray();
@@ -406,7 +429,7 @@ public sealed class SolverStressBeamTests
         var ambiguous = solved.Geometry.SetItem(0, solved.Geometry[0]! with
         {
             Outer = [new StressArc(new(1, 0), new(Math.BitIncrement(1d), 0), new(0, 0), new(1, 0), true)],
-            InstallationRadians = 100
+            InstallationOffsetRadians = 100
         });
         Assert.Equal(solved.Stress.Length, InstalledBendingStress.Find(solved.Result, ambiguous).Length);
     }
@@ -492,7 +515,8 @@ public sealed class SolverStressBeamTests
         Solved solved = Solve(beam);
         InstalledResult result = solved.Result;
         InstalledSection stored = result.Input.Sections[0];
-        Section section = Section.Of(stored, solved.Geometry[0]!.InstallationRadians);
+        var geometry = solved.Geometry[0]!;
+        Section section = Section.Of(stored, geometry.InstallationQuarterTurns, geometry.InstallationOffsetRadians);
         var (cy, cz) = Centroid(solved.Geometry[0]!.Centroid);
         var corners = hull.Corners.Select(p => (Y: R(p.Y) - cy, Z: R(p.Z) - cz)).ToArray();
         Rational radius = R(hull.Radius);
@@ -592,7 +616,7 @@ public sealed class SolverStressBeamTests
         var root = Root(R(1) + Rational.PowerOfTwo(-12));
         double lever = (root.Low - R(1) - cy).ToDouble();
         InstalledSection stored = solved.Result.Input.Sections[0];
-        Section reference = Section.Of(stored, Math.PI / 2);
+        Section reference = Section.Of(stored, 1, 0);
         var field = solved.Result.EvaluateAt(0, FieldSide.Right);
         var g = reference.Gradient(R(field[CoupledComponent.Mz].Value), R(field[CoupledComponent.My].Value));
         double expected = lever * g.Y.ToDouble();

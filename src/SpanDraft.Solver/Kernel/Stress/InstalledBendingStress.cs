@@ -1,3 +1,4 @@
+using SpanDraft.Core.Beams;
 using System.Collections.Immutable;
 using static SpanDraft.Solver.Kernel.Binary64;
 
@@ -99,7 +100,7 @@ internal static class InstalledBendingStress
         KernelFailureException.Require(geometry is not null);
         InstalledSection section = compatible is DecoupledGeometrySection decoupled
             ? decoupled.Geometry : ((InstalledMechanicalInput)input).Sections[index];
-        return new GeometricSegment(Frame(section, geometry!.InstallationRadians), new ContourSupport(geometry));
+        return new GeometricSegment(Frame(section, geometry!.InstallationQuarterTurns, geometry.InstallationOffsetRadians), new ContourSupport(geometry));
     }
 
     private static StressPiece Piece(ResultantPiece piece, Segment segment)
@@ -136,11 +137,17 @@ internal static class InstalledBendingStress
     /// <summary>J^-1 = E H from the exact compliance of the stored principal values, and the installation rotation.</summary>
     internal static SectionFrame Frame(InstalledSection section, double installationRadians)
     {
+        var installation = SectionInstallation.FromRadians(installationRadians);
+        return Frame(section, installation.QuarterTurns, installation.OffsetRadians);
+    }
+
+    internal static SectionFrame Frame(InstalledSection section, int quarterTurns, double offsetRadians)
+    {
         SectionCompliance compliance = CoupledCompliance.Exact(section);
         CandidateFraction modulus = CandidateFraction.From(section.E);
         CandidateFraction J(int j, int k) =>
             CandidateFraction.Quotient(compliance.N(j, k), compliance.D, -2L * UnitExponent) * modulus;
-        var (cos, sin) = InstallationRotationEnclosure.Enclose(installationRadians);
+        var (cos, sin) = InstallationRotationEnclosure.Enclose(quarterTurns, offsetRadians);
         return new(J(0, 0), J(0, 1), J(1, 1), cos, sin);
     }
 

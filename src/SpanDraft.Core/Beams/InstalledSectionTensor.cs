@@ -108,7 +108,7 @@ public sealed record InstalledSectionTensor
     private static InstalledSectionTensor Install(double major, double minor, InstallationAngle axis,
         SectionInstallation installation)
     {
-        InstallationAngle beta = InstallationAngle.FromRadians(installation.Radians) + axis;
+        InstallationAngle beta = installation.ExactAngle + axis;
         var (cos, sin) = beta.Direction();
         if (IsRoundoffCoupling(major, minor, cos, sin))
             (cos, sin) = InstallationAngle.CardinalDirection(beta.Reduce().Quadrant);

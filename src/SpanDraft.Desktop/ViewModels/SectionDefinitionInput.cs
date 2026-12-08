@@ -9,6 +9,7 @@ public sealed class SectionDefinitionInput : ObservableObject
 {
     internal sealed record Snapshot(double? ConfirmedValue, bool HasInteracted);
     internal event Action? BeforeCommittedValueChange;
+    internal event Action<double>? CommittingValidEdit;
     private readonly Action<SectionDefinitionInput, bool> _changed;
     private readonly bool _nonnegative;
     private readonly Func<bool>? _isBusy;
@@ -69,7 +70,11 @@ public sealed class SectionDefinitionInput : ObservableObject
         var previousValue = ConfirmedValue;
         bool invalid = !TryParsePendingValue(out var value);
         if (!invalid && Normalize is { } normalize) value = normalize(value);
-        if (!invalid && ConfirmedValue != value) BeforeCommittedValueChange?.Invoke();
+        if (!invalid)
+        {
+            if (ConfirmedValue != value) BeforeCommittedValueChange?.Invoke();
+            if (IsPending) CommittingValidEdit?.Invoke(value);
+        }
         HasInteracted = true;
         _committedText = PendingText;
         _parseError = invalid;

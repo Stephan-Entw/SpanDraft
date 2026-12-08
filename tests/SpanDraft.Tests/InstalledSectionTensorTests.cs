@@ -167,7 +167,7 @@ public sealed class InstalledSectionTensorTests
     }
 
     [Fact]
-    public void PrincipalAxisConversionsOfARealAngleAreDiagonalForUExactlyAndForVByCanonicalization()
+    public void PrincipalAxisConversionsOfARealAngleAreExactlyDiagonal()
     {
         // An unequal-leg angle with a nontrivial principal axis angle.
         var section = new AngleSectionGeometry(M(0.1), M(0.06), M(0.008), M(0.01));
@@ -180,13 +180,24 @@ public sealed class InstalledSectionTensorTests
         Assert.Equal((1.0, 0.0), (ju.Axis1Y, ju.Axis1Z));
         Assert.Equal((properties.I2, Bits(0.0), properties.I1), (ju.Projection.Iz, Bits(ju.Projection.Iyz.MetersToTheFourth), ju.Projection.Iy));
 
-        // V is not exactly representable; its residual coupling is far below the frozen criterion for this moderate
-        // anisotropy, so canonicalization makes it diagonal.
+        // The dyadic parts cancel before the exact quarter turn is evaluated.
         var v = SectionInstallation.FromPlanarAxis(section, SectionAxisDesignation.V);
         var jv = InstalledSectionTensor.For(section, v);
-        AssertContract(properties.I1.MetersToTheFourth, properties.I2.MetersToTheFourth, phi, v.Radians, jv);
+        Assert.Equal((0.0, 1.0), (jv.Axis1Y, jv.Axis1Z));
         Assert.True(jv.IsDecoupled);
         Assert.Equal((properties.I1, Bits(0.0), properties.I2), (jv.Projection.Iz, Bits(jv.Projection.Iyz.MetersToTheFourth), jv.Projection.Iy));
+    }
+
+    [Fact]
+    public void ExactVTurnKeepsTheSmallPrincipalMomentWhereItsDisplayAngleCouples()
+    {
+        const double phi = 0.3;
+        var installation = SectionInstallation.FromParts(1, -phi);
+        var tensor = InstalledSectionTensor.FromPrincipal(I(100000000), I(1), phi, installation);
+        Assert.Equal((0.0, 1.0), (tensor.Axis1Y, tensor.Axis1Z));
+        Assert.True(tensor.IsDecoupled);
+        Assert.Equal(Bits(1), Bits(tensor.VerticalSecondMoment.MetersToTheFourth));
+        Assert.False(Principal(100000000, 1, phi, 1.2707963267948967).IsDecoupled);
     }
 
     [Theory]

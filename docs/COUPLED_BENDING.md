@@ -194,14 +194,13 @@ from +y toward +z, as in [DOMAIN.md](DOMAIN.md#cross-section-geometry).
 | U (e₁) | e₂ | −φ |
 | V (e₂) | e₁ | 90° − φ |
 
-Angles normalize to (−180°, 180°]. Y, Z and U are exact: their rotation
-aligns the selected axis with +z. A V rotation 90° − φ is in general not a
-Binary64 value. The conversion takes the canonical installation nearest to
-the exact π/2 − φ, with cardinal values at their exact meaning. An exact tie
-is only possible between a cardinal and a non-cardinal value and resolves to
-the cardinal value. The conversion is exact only for a cardinal φ. Otherwise a residual of at most about one ulp of the
-angle remains, and full mechanical equivalence to the planar V state is not
-promised.
+An installation stores q · π/2 + d modulo 2π, where q is in 0–3 and
+d is an exact Binary64 offset in (−π, π) with canonical positive zero.
+Numeric input keeps the existing exact cardinal meanings. A raw offset,
+including a value with the bits of `Math.PI / 2`, is always dyadic.
+U and V cancel φ exactly using the offset and differ by one exact quarter
+turn. The scalar angle in (−π, π] is used for display. A committed numeric
+edit sets a new installation.
 
 ## Supports and directional features
 

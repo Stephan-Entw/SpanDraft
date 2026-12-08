@@ -53,6 +53,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     private IReadOnlyList<SectionDefinitionAxisValue> _axisValues = [];
     private IReadOnlyList<SectionDefinitionPreset> _libraryEntries = [];
     public SectionDefinitionInput? InstallationInput { get; }
+    private SectionInstallation? _confirmedInstallation;
     // Global bending: the confirmed sections of the other segments. Null for the single representation of a legacy
     // project or of a session without a project.
     private readonly IReadOnlyList<SectionDescription>? _otherSections;
@@ -104,7 +105,12 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             InstallationInput = new("installation", UnitCatalog.Degree, InstallationChanged,
                 displayLabel: Strings.InstallationAngle, isBusy: () => IsBusy)
             { Normalize = radians => SectionInstallation.FromRadians(radians).Radians };
-            InstallationInput.BeforeCommittedValueChange += () => _beforeInputChange = CaptureHistory();
+            _confirmedInstallation = installed;
+            InstallationInput.CommittingValidEdit += radians =>
+            {
+                _beforeInputChange = CaptureHistory();
+                _confirmedInstallation = SectionInstallation.FromRadians(radians);
+            };
             InstallationInput.Load(installed.Radians);
         }
         if (initialState is not null) Initialize(initialState);
@@ -250,8 +256,9 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     // The angle input while it describes the current form.
     private SectionDefinitionInput? ActiveInstallation => IsInstalled ? InstallationInput : null;
     public SectionInstallation? PreviewInstallation => ActiveInstallation is { } input
-        ? SectionInstallation.FromRadians(input.IsPending && input.TryParsePendingValue(out var pending)
-            ? pending : input.ConfirmedValue!.Value) : null;
+        ? input.IsPending && input.TryParsePendingValue(out var pending)
+            ? SectionInstallation.FromRadians(pending) : _confirmedInstallation
+        : null;
 
     // Whether the section and its description may join the other segments; the single rule is Core's.
     private bool Fits(ISectionDefinition section, SegmentBending bending) => _otherSections is null
@@ -275,11 +282,10 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         string? message = null;
         if (HasDefinition && _othersManual && IsInstalled && _draftSection is IGeometricSectionDefinition geometric)
         {
-            var bases = geometric.Axes.Select(a => SectionInstallation.FromPlanarAxis(geometric, a.AxisDesignation).Radians)
-                .Prepend(0);
-            choices = bases.SelectMany(angle => new[] { angle, angle + Math.PI / 2, angle + Math.PI, angle - Math.PI / 2 })
-                .Select(SectionInstallation.FromRadians)
-                .DistinctBy(installation => BitConverter.DoubleToInt64Bits(installation.Radians))
+            var bases = geometric.Axes.Select(a => SectionInstallation.FromPlanarAxis(geometric, a.AxisDesignation))
+                .Prepend(SectionInstallation.Zero);
+            choices = bases.SelectMany(angle => Enumerable.Range(0, 4).Select(angle.AddQuarterTurns))
+                .Distinct()
                 .Where(installation => Fits(geometric, new SegmentBending.InstalledGeometry(installation)))
                 .OrderBy(installation => installation.Radians)
                 .Select(installation => new InstallationChoice(installation,
@@ -298,7 +304,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     {
         if (IsBusy || !IsInstalled || !OrientationChoices.Contains(choice)) return;
         var before = CaptureHistory();
-        // The exact canonical radians are taken over, without a detour through the displayed degrees.
+        _confirmedInstallation = choice.Installation;
         InstallationInput!.Load(choice.Installation.Radians);
         Refresh(refreshLibraryEntries: false);
         RecordHistory(before);
@@ -597,8 +603,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     {
         if (!CanApply() || !CommitPendingInput() || ActiveInstallation?.Commit() == false) return Task.FromResult(false);
         if (!CanConfirm || _section is not { } section) return Task.FromResult(false);
-        SegmentBending bending = ActiveInstallation?.ConfirmedValue is { } radians
-            ? new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(radians))
+        SegmentBending bending = ActiveInstallation is not null && _confirmedInstallation is { } angle
+            ? new SegmentBending.InstalledGeometry(angle)
             : new SegmentBending.PlanarAxis(ResultAxis);
         if (!Fits(section, bending)) return Task.FromResult(false);
         CloseRequested?.Invoke(new SectionDefinitionResult(section, bending, DisplayName, !HasCustomName));

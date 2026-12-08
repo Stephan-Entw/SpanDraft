@@ -22,12 +22,37 @@ namespace SpanDraft.Tests;
 public sealed class SectionDefinitionControlTests : SectionDefinitionPrototypeTestSupport
 {
     [Fact]
+    public async Task ARealEditWithTheSameDisplayedAngleReplacesTheExactOrientation()
+    {
+        using var culture = new UiCultureScope("de-DE");
+        var section = new RectangleSectionGeometry(M(.2), M(.1));
+        var exact = SectionInstallation.FromParts(1, -double.Epsilon);
+        var model = new SectionDefinitionViewModel(initialState: new(section, new SegmentBending.InstalledGeometry(exact)));
+        SectionInstallation? accepted = null;
+        model.CloseRequested += result => accepted = Assert.IsType<SegmentBending.InstalledGeometry>(result!.Bending).Installation;
+
+        Assert.Equal(SectionInstallation.QuarterTurn.Radians, exact.Radians);
+        Assert.True(await model.ConfirmAsync());
+        Assert.Equal(exact, accepted);
+        Assert.False(model.CanUndo);
+
+        model.InstallationInput!.PendingText = "90,0";
+        Assert.True(model.InstallationInput.IsPending);
+        Assert.True(await model.ConfirmAsync());
+        Assert.Equal(SectionInstallation.QuarterTurn, accepted);
+        Assert.True(model.Undo());
+        Assert.Equal(exact, model.PreviewInstallation);
+        Assert.True(model.Redo());
+        Assert.Equal(SectionInstallation.QuarterTurn, model.PreviewInstallation);
+    }
+
+    [Fact]
     public async Task InstalledAngleEditorUsesDegreesRotatesThePreviewAndKeepsConfirmedRadians()
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
         var section = new RectangleSectionGeometry(M(.2), M(.1));
-        var original = SectionInstallation.FromRadians(Math.BitIncrement(.37));
+        var original = SectionInstallation.FromParts(1, -Math.BitIncrement(.37));
         var model = new SectionDefinitionViewModel(initialState: new(section, new SegmentBending.InstalledGeometry(original)));
         var view = new SectionDefinitionView { DataContext = model };
         var window = new Window { Content = view };
