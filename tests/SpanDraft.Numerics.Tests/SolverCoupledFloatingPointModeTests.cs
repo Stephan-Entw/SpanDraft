@@ -684,11 +684,11 @@ public sealed class SolverCoupledFloatingPointModeTests
         {
             string name = $"{mode} manual-compatible {i}";
             SolverReference.CoupledOracleSolution solution =
-                SolverManualCompatibleTests.Reference(results[i]).Reference().Oracle().Solve();
+                SolverManualCompatibleTests.Reference(beams[i]).Reference().Oracle().Solve();
             foreach (CoupledOutputField field in results[i].Stations.SelectMany(s => new[] { s.Left, s.Right })
                          .OfType<CoupledOutputField>().Concat(interior[i]))
                 CoupledResultChecks.Field(solution, field, name);
-            SolverManualCompatibleTests.CheckCertificates(results[i], maxima[i], stresses[i], name);
+            SolverManualCompatibleTests.CheckCertificates(beams[i], maxima[i], stresses[i], name);
         }
     }
 
@@ -730,7 +730,7 @@ public sealed class SolverCoupledFloatingPointModeTests
         Assert.IsType<MechanicalMechanismException>(mechanismFailure);
         Assert.Equal(before, after);
         SolverReference.CoupledOracleSolution solution =
-            SolverManualCompatibleTests.Reference(accepted).Reference().Oracle().Solve();
+            SolverManualCompatibleTests.SyntheticReference(accepted).Reference().Oracle().Solve();
         foreach (CoupledOutputField field in accepted.Stations.SelectMany(s => new[] { s.Left, s.Right })
                      .OfType<CoupledOutputField>())
             CoupledResultChecks.Field(solution, field, $"{mode} subnormal I");

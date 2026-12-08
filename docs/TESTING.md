@@ -144,6 +144,10 @@ On Windows x86-64 and macOS AArch64 a missing helper is a test failure,
 never a skip; other platforms skip with a reason. Both CI jobs run the class
 `SolverCoupledFloatingPointModeTests` in a separate step with a minimum of
 executed cases, the Windows job also on a Numerics marker hit.
+`InstalledAssessmentFloatingPointModeTests` covers the safety factor of the
+complete analysis. Product links the same infrastructure and builds the helper
+from the same source, which leaves the Numerics inputs unchanged. Both CI jobs
+run this class with its own minimum of executed cases.
 
 ## CI and platform acceptance
 

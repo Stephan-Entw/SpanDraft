@@ -19,8 +19,8 @@ namespace SpanDraft.Tests;
 /// <summary>
 /// Global bending with manual sections (docs/AUTOMATIC_BENDING_COMPATIBILITY.md, sections 4, 5 and 7). The reference
 /// beams and their abstract SI values come from validation/investigations/automatic-bending-compatibility. Solver values
-/// are checked against their certified intervals; the reference of a geometric section is the exact Hermite oracle of
-/// its actually stored E and I.
+/// are checked against their certified intervals; the reference is the exact Hermite oracle of the values stored in the
+/// domain model, built without the product adapter.
 /// </summary>
 public sealed class SolverManualCompatibleTests
 {
@@ -67,10 +67,54 @@ public sealed class SolverManualCompatibleTests
     }
 
     /// <summary>
-    /// The stored operands as an installed test case: a manual section becomes an isotropic section with its selected I,
-    /// whose lateral stiffness cannot enter an unloaded lateral direction.
+    /// The domain model as an installed test case, independent of the product adapter: stored E, the selected I or the
+    /// installed tensor, segment bounds, supports, springs, releases and loads. A manual section is represented by an
+    /// isotropic section with its selected I, whose lateral stiffness cannot enter an unloaded lateral direction; this
+    /// substitute exists only inside the oracle.
     /// </summary>
-    internal static InstalledTestCase Reference(InstalledResult result)
+    internal static InstalledTestCase Reference(BeamModel beam)
+    {
+        var test = new InstalledTestCase(beam.Length.Meters, [.. beam.Segments.Select(segment =>
+        {
+            double start = segment.Start.Meters, end = segment.End.Meters, e = segment.Material.YoungsModulus.Pascals;
+            if (segment.Bending is SegmentBending.InstalledGeometry)
+            {
+                InstalledSectionTensor tensor = segment.InstalledTensor;
+                return new InstalledSection(start, end, e, tensor.I1.MetersToTheFourth, tensor.I2.MetersToTheFourth,
+                    tensor.Axis1Y, tensor.Axis1Z);
+            }
+            double i = segment.Section.GetAxis(segment.BendingAxis).SecondMomentOfArea.MetersToTheFourth;
+            return new InstalledSection(start, end, e, i, i, 1, 0);
+        })]);
+        foreach (Support support in beam.Supports)
+        {
+            double x = support.Position.Meters;
+            _ = support.Type switch
+            {
+                SupportType.Fixed => test.Fixed(x),
+                SupportType.Pinned => test.Pinned(x),
+                SupportType.Roller => test.Roller(x),
+                SupportType.Spring => test.Spring(x, support.TranslationalSpring?.NewtonsPerMeter ?? 0,
+                    support.RotationalSpring?.NewtonMetersPerRadian ?? 0, support.RigidTranslation),
+                _ => throw new ArgumentOutOfRangeException(nameof(beam), support.Type, "Unknown support type.")
+            };
+        }
+        foreach (MomentRelease release in beam.MomentReleases)
+            test.Release(release.Position.Meters);
+        foreach (BeamLoad load in beam.Loads)
+            _ = load switch
+            {
+                PointForce force => test.Force(force.Position.Meters, force.Force.Newtons),
+                PointMoment moment => test.Moment(moment.Position.Meters, moment.Moment.NewtonMeters),
+                DistributedLoad line => test.Line(line.StartPosition.Meters, line.EndPosition.Meters,
+                    line.StartIntensity.NewtonsPerMeter, line.EndIntensity.NewtonsPerMeter),
+                _ => throw new ArgumentOutOfRangeException(nameof(beam), load.GetType().Name, "Unknown load.")
+            };
+        return test;
+    }
+
+    /// <summary>The same substitute for a synthetic kernel snapshot that has no domain model.</summary>
+    internal static InstalledTestCase SyntheticReference(InstalledResult result)
     {
         var input = (ManualCompatibleInput)result.Snapshot;
         return InstalledTestCase.From(new InstalledMechanicalInput(input.Length, input.Sections.Select(s =>
@@ -159,7 +203,7 @@ public sealed class SolverManualCompatibleTests
             InstalledResult result = Solve(beam);
             Assert.Equal((before.Scalar + 1, before.Coupled), InstalledSolverDiagnostics.PathEntries);
             string name = $"case {index} {(mixed ? "mixed" : "manual")}";
-            Assert.True(CoupledResultChecks.Check(Reference(result), result, name) > 0);
+            Assert.True(CoupledResultChecks.Check(Reference(beam), result, name) > 0);
             AssertLateralExactZero(result, name);
         }
     }
@@ -303,8 +347,13 @@ public sealed class SolverManualCompatibleTests
         var input = InstalledBeamModelAdapter.AdaptManualCompatible(beam);
         MechanicalInput vertical = InstalledSolver.VerticalInput(input);
         // IEEE multiplication with a normal result is the exact product of the stored values, rounded once.
+        InstalledTestCase stored = Reference(beam);
         for (int i = 0; i < beam.Segments.Count; i++)
-            Assert.Equal(input.Sections[i].E * input.Sections[i].VerticalSecondMoment, vertical.Sections[i].EI);
+        {
+            InstalledSection section = stored.Sections[i];
+            // Principal axis 1 along y makes I1 the vertical second moment, otherwise I2.
+            Assert.Equal(section.E * (section.DirectionZ == 0 ? section.I1 : section.I2), vertical.Sections[i].EI);
+        }
     }
 
     // -----------------------------------------------------------------------------------------------------------------
@@ -323,18 +372,19 @@ public sealed class SolverManualCompatibleTests
     /// The exact maxima of every stress side of each manual segment and of |wz| over the beam, from the oracle polynomials.
     /// </summary>
     private static void CheckCertificates(BeamModel beam, InstalledResult result, string name) =>
-        CheckCertificates(result, ResultantDisplacement.Find(result), Stress(beam, result), name);
+        CheckCertificates(beam, ResultantDisplacement.Find(result), Stress(beam, result), name);
 
-    /// <summary>Checks certificates that were formed elsewhere, for example under another floating-point mode.</summary>
-    internal static void CheckCertificates(InstalledResult result, ResultantMaximum maximum,
+    /// <summary>
+    /// Checks certificates that were formed elsewhere, for example under another floating-point mode. The reference
+    /// polynomials and the moduli come from the domain model.
+    /// </summary>
+    internal static void CheckCertificates(BeamModel beam, ResultantMaximum maximum,
         ImmutableArray<SegmentBendingStress> stresses, string name)
     {
-        CoupledOracleSolutionView view = CoupledOracleSolutionView.Of(Reference(result));
-        int segments = stresses.Length;
-        var input = (ManualCompatibleInput)result.Snapshot;
-        var tension = new Rational?[segments];
-        var compression = new Rational?[segments];
-        var deflection = (Low: Rational.Zero, High: Rational.Zero);
+        CoupledOracleSolutionView view = CoupledOracleSolutionView.Of(Reference(beam));
+        Assert.Equal(beam.Segments.Count, stresses.Length);
+        var deflection = new List<Polynomial>();
+        var sigmas = beam.Segments.Select(_ => new List<Polynomial>()).ToArray();
         for (int e = 0; e < view.Oracle.ElementCount; e++)
         {
             double from = Rational.From(view.Oracle.Position(e)).ToDouble();
@@ -343,51 +393,90 @@ public sealed class SolverManualCompatibleTests
             var fields = Enumerable.Range(0, 6).Select(k => view.Solution.FieldAt(e, SolverReference.ExactRational.Reduced(
                 view.Oracle.Length(e) * SolverReference.ExactRational.R(k, 5)))).ToArray();
             Polynomial w = Polynomial.Interpolate(us, [.. fields.Select(f => Rational.From(f.W.Z))]);
-            foreach (Polynomial signed in new[] { w, -w })
-            {
-                var (low, high) = SolverResultantReference.Maximum(signed);
-                deflection = (Max(deflection.Low, low), Max(deflection.High, high));
-            }
-            int segment = Enumerable.Range(0, input.Sections.Length).Single(i =>
-                input.Sections[i].Start <= from && from + length / 2 < input.Sections[i].End);
-            if (input.Sections[segment] is not ManualSection manual)
+            deflection.AddRange([w, -w]);
+            int segment = Enumerable.Range(0, beam.Segments.Count).Single(i =>
+                beam.Segments[i].Start.Meters <= from && from + length / 2 < beam.Segments[i].End.Meters);
+            if (beam.Segments[segment].Bending is not SegmentBending.PlanarAxis planar)
                 continue;
+            SectionAxisProperties axis = beam.Segments[segment].Section.GetAxis(planar.Axis);
             Polynomial my = Polynomial.Interpolate(us, [.. fields.Select(f => Rational.From(f.M.Z))]);
-            foreach (Polynomial sigma in new[]
-            {
-                new Polynomial([.. my.Coefficients.Select(c => -c / Exact(manual.PositiveSectionModulus))]),
-                new Polynomial([.. my.Coefficients.Select(c => c / Exact(manual.NegativeSectionModulus))])
-            })
-            {
-                Rational top = SolverResultantReference.Maximum(sigma).High;
-                Rational bottom = SolverResultantReference.Maximum(-sigma).High;
-                tension[segment] = tension[segment] is { } t ? Max(t, top) : top;
-                compression[segment] = compression[segment] is { } c ? Max(c, bottom) : bottom;
-            }
+            sigmas[segment].AddRange(
+            [
+                new Polynomial([.. my.Coefficients.Select(c => -c / Exact(axis.PositiveSectionModulus.CubicMeters))]),
+                new Polynomial([.. my.Coefficients.Select(c => c / Exact(axis.NegativeSectionModulus.CubicMeters))])
+            ]);
         }
 
-        Assert.True(AtMost(Exact(maximum.LowerBound), deflection.High) && AtMost(deflection.Low, Exact(maximum.UpperBound)),
-            $"{name}: resultant [{maximum.LowerBound:R}, {maximum.UpperBound:R}] misses {deflection.High.ToDouble():R}");
+        AssertEncloses(Exact(maximum.LowerBound), Exact(maximum.UpperBound), bits => Largest(deflection, bits),
+            $"{name}: resultant");
 
-        // The oracle brackets are far below the certificate widths; a relative 1e-30 absorbs them.
-        Rational slack = Rational.PowerOfTwo(-100);
         foreach (SegmentBendingStress stress in stresses)
         {
-            if (tension[stress.Segment] is not { } expected)
+            List<Polynomial> sides = sigmas[stress.Segment];
+            if (sides.Count == 0)
                 continue;
             BendingStressExtremum high = stress.MaximumTensileStress, low = stress.MinimumCompressiveStress;
             Assert.IsType<StressWitness.Manual>(high.Witness);
             Assert.IsType<StressWitness.Manual>(low.Witness);
-            Assert.True(Contains(high, expected), $"{name} segment {stress.Segment}: tension {high} misses {expected.ToDouble():R}");
-            Assert.True(Contains(low, -compression[stress.Segment]!.Value),
-                $"{name} segment {stress.Segment}: compression {low} misses {-compression[stress.Segment]!.Value.ToDouble():R}");
+            AssertEncloses(Exact(high.LowerBound), Exact(high.UpperBound), bits => Largest(sides, bits),
+                $"{name} segment {stress.Segment}: tension");
+            // The compressive minimum is -max(-sigma); negation swaps the ends of the bracket.
+            AssertEncloses(Exact(low.LowerBound), Exact(low.UpperBound), bits =>
+            {
+                var (least, most) = Largest([.. sides.Select(p => -p)], bits);
+                return (-most, -least);
+            }, $"{name} segment {stress.Segment}: compression");
         }
+    }
 
-        bool Contains(BendingStressExtremum certificate, Rational exact)
+    /// <summary>A bracket of the largest maximum of the polynomials over [0, 1].</summary>
+    private static (Rational Low, Rational High) Largest(IReadOnlyList<Polynomial> polynomials, int bits) =>
+        polynomials.Select(p => SolverResultantReference.Maximum(p, bits))
+            .Aggregate((a, b) => (Max(a.Low, b.Low), Max(a.High, b.High)));
+
+    /// <summary>
+    /// Requires the certificate [low, high] to contain the whole reference bracket, so that it provably contains the exact
+    /// extremum. While the bracket overlaps a certificate end, the root isolation is refined; an undecided comparison fails.
+    /// </summary>
+    private static void AssertEncloses(Rational low, Rational high, Func<int, (Rational Low, Rational High)> reference,
+        string what)
+    {
+        (Rational Low, Rational High) bracket = default;
+        foreach (int bits in new[] { 48, 96, 192, 384 })
         {
-            Rational width = slack * Max(Max(exact, -exact), Rational.One);
-            return AtMost(Exact(certificate.LowerBound), exact + width) && AtMost(exact - width, Exact(certificate.UpperBound));
+            bracket = reference(bits);
+            if (AtMost(low, bracket.Low) && AtMost(bracket.High, high))
+                return;
+            if (!AtMost(low, bracket.High) || !AtMost(bracket.Low, high))
+                Assert.Fail($"{what}: [{low.ToDouble():R}, {high.ToDouble():R}] misses the extremum " +
+                    $"[{bracket.Low.ToDouble():R}, {bracket.High.ToDouble():R}] ({bits} bits).");
         }
+        Assert.Fail($"{what}: containment is undecided at 384 bits; certificate [{low.ToDouble():R}, {high.ToDouble():R}], " +
+            $"reference [{bracket.Low.ToDouble():R}, {bracket.High.ToDouble():R}], distances " +
+            $"{(bracket.Low - low).ToDouble():R} and {(high - bracket.High).ToDouble():R}.");
+    }
+
+    /// <summary>p = t - t^3 has the irrational maximum sqrt(4/27); certificate ends are placed around it.</summary>
+    [Fact]
+    public void ContainmentIsRefinedUntilDecidedAndNeverAssumed()
+    {
+        var p = new Polynomial([Rational.Zero, Rational.One, Rational.Zero, -Rational.One]);
+        var used = new List<int>();
+        (Rational Low, Rational High) Bracket(int bits)
+        {
+            used.Add(bits);
+            return SolverResultantReference.Maximum(p, bits);
+        }
+        var near = SolverStressReference.Root(new Rational(4, 27), 70);
+        // An end 2^-70 above the maximum is not decided by 48 bits.
+        AssertEncloses(Rational.Zero, near.High, Bracket, "above");
+        Assert.Equal([48, 96], used);
+        // An end 2^-70 below it is no enclosure, whatever the bracket width suggested.
+        Assert.Contains("misses", Assert.ThrowsAny<Exception>(() =>
+            AssertEncloses(Rational.Zero, near.Low, Bracket, "below")).Message);
+        // An end closer than the finest isolation stays unproven.
+        Assert.Contains("undecided", Assert.ThrowsAny<Exception>(() => AssertEncloses(Rational.Zero,
+            SolverStressReference.Root(new Rational(4, 27), 600).High, Bracket, "closest")).Message);
     }
 
     [Theory]
@@ -468,6 +557,10 @@ public sealed class SolverManualCompatibleTests
         Assert.Equal(3000 * 6 * Math.Sqrt(2) / (a * a * a), stress[0].MaximumTensileStress.UpperBound, 1e-1);
         Assert.Equal(2000 * 32 / (Math.PI * d * d * d), stress[1].MaximumTensileStress.UpperBound, 1e-1);
         Assert.Equal(1000 / 2e-4, stress[2].MaximumTensileStress.UpperBound, 1e-1);
+        // The manual extremum is known exactly: |M| = 1000 Nm over the stored W.
+        Rational manual = new Rational(1000) / Exact(2e-4);
+        Assert.True(AtMost(Exact(stress[2].MaximumTensileStress.LowerBound), manual) &&
+            AtMost(manual, Exact(stress[2].MaximumTensileStress.UpperBound)));
         Assert.IsType<StressWitness.Contour>(stress[0].MaximumTensileStress.Witness);
         Assert.True(stress[1].MaximumTensileStress.Fiber.IsRadial);
         Assert.IsType<StressWitness.Manual>(stress[2].MaximumTensileStress.Witness);

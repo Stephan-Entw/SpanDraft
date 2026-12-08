@@ -125,6 +125,13 @@ jobs:
           --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
           -- --filter-method 'SpanDraft.Tests.SolverCoupledFloatingPointModeTests.*'
           --minimum-expected-tests 74
+      # The safety factor of the complete analysis under the same modes (3 cases over 4 modes).
+      - name: Run x86-64 floating-point mode (E8) Product tests
+        run: >-
+          dotnet test --project tests/SpanDraft.Tests/SpanDraft.Tests.csproj
+          --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
+          -- --filter-method 'SpanDraft.Tests.InstalledAssessmentFloatingPointModeTests.*'
+          --minimum-expected-tests 12
       - name: Run Product, Numerics, Desktop, Platform, Rendering and Tooling tests
         id: full-tests
         if: steps.numerics.outputs.reuse != 'true'
@@ -278,7 +285,8 @@ jobs:
           -- --filter-method SpanDraft.Tests.RecentProjectsTests.PathCasingFollowsTheOperatingSystem
           --filter-method SpanDraft.Tests.RecentProjectsTests.RemovePathCasingFollowsTheOperatingSystem
           --filter-method 'SpanDraft.Tests.SolverProductChainTests.*'
-          --minimum-expected-tests 19
+          --filter-method 'SpanDraft.Tests.InstalledAssessmentFloatingPointModeTests.*'
+          --minimum-expected-tests 25
       - name: Run ARM64 binary64 Numerics tests
         run: >-
           dotnet test --project tests/SpanDraft.Numerics.Tests/SpanDraft.Numerics.Tests.csproj

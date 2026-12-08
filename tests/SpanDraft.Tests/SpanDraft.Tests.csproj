@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
     <IsTestProject>true</IsTestProject>
     <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/SpanDraft.Desktop/SpanDraft.Desktop.csproj" />
@@ -40,8 +41,27 @@
     <Compile Include="../Support/SectionDefinitionRedesignTestSupport.cs" Link="Support/SectionDefinitionRedesignTestSupport.cs" />
     <Compile Include="../Support/SelfWeightTestProjects.cs" Link="Support/SelfWeightTestProjects.cs" />
     <Compile Include="../Support/UiCultureScope.cs" Link="Support/UiCultureScope.cs" />
+    <Compile Include="../SpanDraft.Numerics.Tests/Infrastructure/FloatingPointControl.cs" Link="Infrastructure/FloatingPointControl.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Update="Fixtures/**/*.spandraft" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- The native helper of the floating-point mode tests from the source of the Numerics project (docs/TESTING.md). It is
+       built here separately so that the Numerics inputs stay closed. -->
+  <PropertyGroup>
+    <FloatingPointHelperName Condition="$([MSBuild]::IsOSPlatform('Windows'))">spandraft_fpmode.dll</FloatingPointHelperName>
+    <FloatingPointHelperName Condition="$([MSBuild]::IsOSPlatform('OSX'))">libspandraft_fpmode.dylib</FloatingPointHelperName>
+    <FloatingPointHelperOptions Condition="$([MSBuild]::IsOSPlatform('Windows'))">-shared -nostdlib -fuse-ld=lld -Wl,/NOENTRY</FloatingPointHelperOptions>
+    <FloatingPointHelperOptions Condition="$([MSBuild]::IsOSPlatform('OSX'))">-dynamiclib</FloatingPointHelperOptions>
+    <FloatingPointHelperSource>../SpanDraft.Numerics.Tests/Native/fpmode.c</FloatingPointHelperSource>
+  </PropertyGroup>
+  <Target Name="BuildFloatingPointHelper" AfterTargets="Build" Condition="'$(FloatingPointHelperName)' != ''"
+          Inputs="$(FloatingPointHelperSource)" Outputs="$(OutDir)$(FloatingPointHelperName)">
+    <Exec Command="clang -O1 $(FloatingPointHelperOptions) -o &quot;$(OutDir)$(FloatingPointHelperName)&quot; &quot;$(FloatingPointHelperSource)&quot;"
+          IgnoreExitCode="true" StandardOutputImportance="low">
+      <Output TaskParameter="ExitCode" PropertyName="FloatingPointHelperExitCode" />
+    </Exec>
+    <Message Importance="high" Condition="'$(FloatingPointHelperExitCode)' != '0'"
+             Text="The floating-point mode helper was not built (clang exit code $(FloatingPointHelperExitCode)); the E8 tests will fail on the required platforms." />
+  </Target>
 </Project>
