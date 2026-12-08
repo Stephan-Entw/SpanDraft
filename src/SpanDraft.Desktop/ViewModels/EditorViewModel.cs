@@ -515,11 +515,11 @@ public sealed partial class EditorViewModel : ObservableObject
     /// Applies the project setup of a beam of one or several segments in one commit. The chain is checked against the
     /// elements of the project; nothing is applied when one of them would become invalid.
     /// </summary>
-    public bool ApplySetup(IReadOnlyList<EditorSegment> segments, ProjectInfo? info)
+    public bool ApplySetup(IReadOnlyList<EditorSegment> segments, ProjectInfo? info, BeamMechanics? mechanics = null)
     {
         using var measurement = InteractionPerformance.Measure(_performance, InteractionAction.ProjectSetup);
         if (IsBusy || !segments.All(segment => CanApplyMaterial(segment.Material))) return false;
-        var change = Document.WithSegmentChain(segments);
+        var change = Document.WithSegmentChain(segments, mechanics);
         if (change.Document is not { } document) return false;
         Commit(Session.CurrentRevision.State with
         {

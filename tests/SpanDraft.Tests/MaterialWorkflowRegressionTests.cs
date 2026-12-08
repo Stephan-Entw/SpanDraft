@@ -93,7 +93,7 @@ public sealed class MaterialWorkflowRegressionTests
         f.Main.Setup.SelectedMaterial = material; CompleteSetup(f.Main); Assert.True(await f.Main.Setup.ConfirmAsync());
         var analysis = f.Main.Editor!.Presentation; int count = f.Analyses;
         var updated = MaterialNoteTestSupport.WithNote(material, new MaterialNote("Default", [new("fr", "Second")]));
-        f.Main.Editor.ApplySetup(f.Main.Editor.Document.Section, f.Main.Editor.Document.BendingAxis, updated);
+        Assert.True(f.Main.Editor.ApplySetup([f.Main.Editor.Document.Segments[0].WithMaterial(updated)], f.Main.Session!.CurrentRevision.State.Info));
         Assert.Same(analysis, f.Main.Editor.Presentation); Assert.Equal(count, f.Analyses);
         Assert.True(f.Main.Undo()); Assert.Equal(material.Note, f.Main.Editor.Document.Material.Note);
         Assert.True(f.Main.Redo()); Assert.Equal(updated.Note, f.Main.Editor.Document.Material.Note);

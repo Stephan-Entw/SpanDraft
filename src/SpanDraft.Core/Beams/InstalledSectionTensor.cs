@@ -50,6 +50,14 @@ public sealed record InstalledSectionTensor
     /// </summary>
     public bool IsDecoupled => IsZeroBits(Axis1Y) || IsZeroBits(Axis1Z);
 
+    /// <summary>
+    /// The principal moment of the vertical (z) bending of a decoupled section: I1 when principal axis 1 lies along y,
+    /// otherwise I2. Never a projected component; undefined for a coupled section.
+    /// </summary>
+    public SecondMomentOfArea VerticalSecondMoment => !IsDecoupled
+        ? throw new InvalidOperationException("A coupled section has no separate vertical second moment.")
+        : IsZeroBits(Axis1Z) ? I1 : I2;
+
     private static bool IsZeroBits(double value) => (BitConverter.DoubleToUInt64Bits(value) << 1) == 0;
 
     /// <summary>The global Binary64 components, each accurate to a few ulps, but not a valid tensor as a whole.</summary>

@@ -20,7 +20,7 @@ public sealed class ProjectFormatException(string message, Exception? inner = nu
 public static class ProjectFileCodec
 {
     public const string Format = "SpanDraft.Project";
-    public const int Version = 6;
+    public const int Version = 7;
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -47,6 +47,7 @@ public static class ProjectFileCodec
                 4 => FromDto(root.Deserialize<ProjectFileV4>(JsonOptions)!),
                 5 => FromDto(root.Deserialize<ProjectFileV5>(JsonOptions)!),
                 6 => FromDto(root.Deserialize<ProjectFileV6>(JsonOptions)!),
+                7 => FromDto(root.Deserialize<ProjectFileV7>(JsonOptions)!),
                 _ => throw new ProjectFormatException("Unsupported project format version.", isNewerVersion: number > Version)
             };
         }
@@ -81,7 +82,7 @@ public static class ProjectFileCodec
 
     public static ProjectState FromDto(ProjectFileV1 file) => FromDto(ProjectFileV1Reader.Migrate(file));
 
-    public static ProjectFileV6 ToDto(ProjectState state)
+    public static ProjectFileV7 ToDto(ProjectState state)
     {
         if (state.Document.Supports.Any(s => s.Spring is { Translational: not null, Rotational: not null }))
             throw new ProjectFormatException("Translational and rotational springs must be separate support entities.");
@@ -95,7 +96,7 @@ public static class ProjectFileCodec
     internal static JsonElement RecoveryElement(ProjectState state) =>
         JsonSerializer.SerializeToElement(ToDto(state, allowLegacy: true), JsonOptions);
 
-    private static ProjectFileV6 ToDto(ProjectState state, bool allowLegacy)
+    private static ProjectFileV7 ToDto(ProjectState state, bool allowLegacy)
     {
         var d = state.Document;
         if (!allowLegacy && d.Segments.Any(segment => segment.Material.StrengthType is null))
@@ -110,6 +111,7 @@ public static class ProjectFileCodec
                 ProjectTitle = info.ProjectTitle, Reference = info.Reference, Author = info.Author } : null,
             Document = new()
             {
+                Mechanics = MechanicsToWire(d.Mechanics),
                 Length = d.Segments[0].Length.Meters, SegmentId = d.Segments[0].Id,
                 BendingAxis = AxisToWire(d.Segments[0].Bending),
                 InstallationAngleRadians = AngleToWire(d.Segments[0].Bending),
@@ -155,6 +157,20 @@ public static class ProjectFileCodec
                 new OffsetV2 { EntityId = o.Key, Dx = o.Value.Dx, Dy = o.Value.Dy }).ToArray() }
         };
     }
+
+    internal static string MechanicsToWire(BeamMechanics mechanics) => mechanics switch
+    {
+        BeamMechanics.LegacyPlanar => "legacyPlanar",
+        BeamMechanics.GlobalBending => "globalBending",
+        _ => throw new ProjectFormatException("Unknown beam mechanics.")
+    };
+
+    internal static BeamMechanics MechanicsFromWire(string? value) => value switch
+    {
+        "legacyPlanar" => BeamMechanics.LegacyPlanar,
+        "globalBending" => BeamMechanics.GlobalBending,
+        _ => throw new ProjectFormatException("Missing or unknown beam mechanics.")
+    };
 
     // A segment's bending is written in exactly one form: the planar axis or the installation angle.
     internal static string? AxisToWire(SegmentBending bending) =>
@@ -280,7 +296,7 @@ public static class ProjectFileCodec
             Required(file, "project");
             if (file.Format != Format || file.FormatVersion != 2)
                 throw new ProjectFormatException("Invalid V2 project format or version.");
-            return MapValidated(ToV6(ToV5(Required(file.Document, "document"))), file.Presentation);
+            return MapValidated(ToV6(ToV5(Required(file.Document, "document"))), file.Presentation, BeamMechanics.LegacyPlanar);
         }
         catch (Exception e) when (e is ArgumentException or OverflowException)
         { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
@@ -310,7 +326,7 @@ public static class ProjectFileCodec
             if (file.Format != Format || file.FormatVersion != 4)
                 throw new ProjectFormatException("Invalid V4 project format or version.");
             var info = file.Info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
-            return MapValidated(ToV6(ToV5(Required(file.Document, "document"))), file.Presentation) with { Info = info };
+            return MapValidated(ToV6(ToV5(Required(file.Document, "document"))), file.Presentation, BeamMechanics.LegacyPlanar) with { Info = info };
         }
         catch (Exception e) when (e is ArgumentException or OverflowException)
         { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
@@ -325,7 +341,7 @@ public static class ProjectFileCodec
             if (file.Format != Format || file.FormatVersion != 5)
                 throw new ProjectFormatException("Invalid V5 project format or version.");
             var info = file.Info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
-            return MapValidated(ToV6(Required(file.Document, "document")), file.Presentation) with { Info = info };
+            return MapValidated(ToV6(Required(file.Document, "document")), file.Presentation, BeamMechanics.LegacyPlanar) with { Info = info };
         }
         catch (Exception e) when (e is ArgumentException or OverflowException)
         { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
@@ -339,7 +355,23 @@ public static class ProjectFileCodec
             if (file.Format != Format || file.FormatVersion != 6)
                 throw new ProjectFormatException("Invalid V6 project format or version.");
             var info = file.Info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
-            return MapValidated(Required(file.Document, "document"), file.Presentation) with { Info = info };
+            // V6 has no contract field: a homogeneous chain names it, a mixed chain stays invalid.
+            return MapValidated(Required(file.Document, "document"), file.Presentation, mechanics: null) with { Info = info };
+        }
+        catch (Exception e) when (e is ArgumentException or OverflowException)
+        { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
+    }
+
+    public static ProjectState FromDto(ProjectFileV7 file)
+    {
+        try
+        {
+            Required(file, "project");
+            if (file.Format != Format || file.FormatVersion != 7)
+                throw new ProjectFormatException("Invalid V7 project format or version.");
+            var info = file.Info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
+            var document = Required(file.Document, "document");
+            return MapValidated(document, file.Presentation, MechanicsFromWire(document.Mechanics)) with { Info = info };
         }
         catch (Exception e) when (e is ArgumentException or OverflowException)
         { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
@@ -424,7 +456,7 @@ public static class ProjectFileCodec
         SelfWeight = d.SelfWeight
     };
 
-    private static ProjectState MapValidated(DocumentV6 documentDto, PresentationV2 presentationDto)
+    private static ProjectState MapValidated(DocumentV6 documentDto, PresentationV2 presentationDto, BeamMechanics? mechanics)
     {
         var d = Required(documentDto, "document");
         var m = Required(d.Material, "material");
@@ -474,7 +506,7 @@ public static class ProjectFileCodec
                 var x = Required(entry, "momentRelease");
                 var (position, reference) = PositionFromWire(x.Position, x.PositionRef, "position");
                 return new EditorMomentRelease(EntityId(x.Id), position, Name(x.Name)) { Reference = reference };
-            }));
+            }), mechanics);
         var errors = BeamModelValidator.Validate(document.ToBeamModel()).Where(e => e.Code != ValidationErrorCode.MissingSupports).ToArray();
         if (errors.Length > 0) throw new ProjectFormatException(errors[0].Message);
         if (SupportStations.Violations(document.Supports).Any())

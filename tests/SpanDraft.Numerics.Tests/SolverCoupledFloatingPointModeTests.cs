@@ -2,6 +2,7 @@ using System.Numerics;
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Units;
+using SpanDraft.Solver;
 using SpanDraft.Solver.Kernel;
 using Xunit;
 using static System.BitConverter;
@@ -644,6 +645,97 @@ public sealed class SolverCoupledFloatingPointModeTests
                     .Select(DoubleToUInt64Bits),
                 coupled.Quality.Pieces.SelectMany(p => p.Bounds.Concat(p.Magnitudes)).Select(DoubleToUInt64Bits));
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void ManualAndMixedBeamsAreCertifiedInEveryMode(FloatingPointMode mode)
+    {
+        // A manual and a mixed investigation case with springs and a release: the same typed path, field and certificate
+        // enclosures against the exact oracle of the stored operands, formed completely inside the mode.
+        RequireHelper();
+        BeamModel[] beams = [SolverManualCompatibleTests.Build(3, mixed: false),
+            SolverManualCompatibleTests.Build(4, mixed: true)];
+        ManualCompatibleInput[] snapshots = [.. beams.Select(InstalledBeamModelAdapter.AdaptManualCompatible)];
+        var geometry = beams.Select(InstalledBeamModelAdapter.AdaptStressGeometry).ToArray();
+        foreach (var (snapshot, shapes) in snapshots.Zip(geometry))
+        {
+            InstalledResult warm = InstalledSolver.Solve(snapshot);
+            ResultantDisplacement.Find(warm);
+            InstalledBendingStress.Find(warm, shapes);
+        }
+        var results = new InstalledResult[beams.Length];
+        var interior = new CoupledOutputField[beams.Length][];
+        var maxima = new ResultantMaximum[beams.Length];
+        var stresses = new System.Collections.Immutable.ImmutableArray<SegmentBendingStress>[beams.Length];
+        using (var scope = new FloatingPointModeScope(mode))
+        {
+            for (int i = 0; i < beams.Length; i++)
+            {
+                results[i] = InstalledSolver.Solve(snapshots[i]);
+                interior[i] = [.. CoupledResultChecks.InteriorSamples(results[i]).Select(x =>
+                    results[i].EvaluateAt(x, FieldSide.Left))];
+                maxima[i] = ResultantDisplacement.Find(results[i]);
+                stresses[i] = InstalledBendingStress.Find(results[i], geometry[i]);
+            }
+            scope.VerifyActive("after the manual-compatible solves");
+        }
+        for (int i = 0; i < beams.Length; i++)
+        {
+            string name = $"{mode} manual-compatible {i}";
+            SolverReference.CoupledOracleSolution solution =
+                SolverManualCompatibleTests.Reference(results[i]).Reference().Oracle().Solve();
+            foreach (CoupledOutputField field in results[i].Stations.SelectMany(s => new[] { s.Left, s.Right })
+                         .OfType<CoupledOutputField>().Concat(interior[i]))
+                CoupledResultChecks.Field(solution, field, name);
+            SolverManualCompatibleTests.CheckCertificates(results[i], maxima[i], stresses[i], name);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void ManualProductRangeAndFailurePriorityAreModeIndependent(FloatingPointMode mode)
+    {
+        // Exact product ties and subnormal operands are decided from stored bits: an exact E I just below lambda is
+        // refused although it rounds to lambda, a subnormal I with a normal product is accepted, a mechanism precedes
+        // the range, a rejection enters no path, and an underflowing stress stays nonzero.
+        RequireHelper();
+        static ManualCompatibleInput Cantilever(double e, double i, double w, double load, bool stable = true) => new(1,
+            [new ManualSection(0, 1, e, i, w, w)], new MechanicalPrimitives(
+                [new(0, stable ? RestrainedDirections.U | RestrainedDirections.W | RestrainedDirections.Theta
+                    : RestrainedDirections.U | RestrainedDirections.W)],
+                [new(1, load)], [], []));
+        ManualCompatibleInput below = Cantilever(Math.ScaleB(Math.BitDecrement(1.0), -511), Math.ScaleB(1, -511), 1, -1);
+        ManualCompatibleInput mechanism = Cantilever(1e200, 1e200, 1, -1, stable: false);
+        ManualCompatibleInput subnormal = Cantilever(Math.ScaleB(1, 1000), Math.ScaleB(1, -1060), 1, -Math.ScaleB(1, -60));
+        ManualCompatibleInput underflow = Cantilever(1, 1, double.MaxValue, -1e-30);
+        InstalledResult warm = InstalledSolver.Solve(subnormal);
+        InstalledBendingStress.Find(warm, [null]);
+
+        Exception? belowFailure = null, mechanismFailure = null;
+        (int Scalar, int Coupled) before, after;
+        InstalledResult accepted;
+        SegmentBendingStress tiny;
+        using (var scope = new FloatingPointModeScope(mode))
+        {
+            before = InstalledSolverDiagnostics.PathEntries;
+            try { InstalledSolver.Solve(below); } catch (Exception e) { belowFailure = e; }
+            try { InstalledSolver.Solve(mechanism); } catch (Exception e) { mechanismFailure = e; }
+            after = InstalledSolverDiagnostics.PathEntries;
+            accepted = InstalledSolver.Solve(subnormal);
+            tiny = InstalledBendingStress.Find(InstalledSolver.Solve(underflow), [null])[0];
+            scope.VerifyActive("after the manual product range");
+        }
+        Assert.IsType<NumericalRangeException>(belowFailure);
+        Assert.IsType<MechanicalMechanismException>(mechanismFailure);
+        Assert.Equal(before, after);
+        SolverReference.CoupledOracleSolution solution =
+            SolverManualCompatibleTests.Reference(accepted).Reference().Oracle().Solve();
+        foreach (CoupledOutputField field in accepted.Stations.SelectMany(s => new[] { s.Left, s.Right })
+                     .OfType<CoupledOutputField>())
+            CoupledResultChecks.Field(solution, field, $"{mode} subnormal I");
+        Assert.NotEqual(0UL, DoubleToUInt64Bits(tiny.MaximumTensileStress.UpperBound));
+        Assert.NotEqual(0UL, DoubleToUInt64Bits(tiny.MinimumCompressiveStress.LowerBound));
     }
 
     private static string QueryWitness(CoupledResult result)

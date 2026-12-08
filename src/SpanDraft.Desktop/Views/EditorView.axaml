@@ -192,6 +192,9 @@
                         ItemsSource="{Binding ResultPlanes}" SelectedIndex="{Binding ResultPlaneIndex, Mode=TwoWay}"
                         HorizontalAlignment="Center" Margin="0,8,0,0"
                         AutomationProperties.Name="{x:Static resources:Strings.ResultPlane}" />
+              <TextBlock x:Name="GlobalAxesNote" IsVisible="{Binding CanSwitchPlane}" Text="{x:Static resources:Strings.GlobalAxesNote}"
+                         Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource SecondarySize}"
+                         TextAlignment="Center" TextWrapping="Wrap" Margin="16,-8,16,0" />
               <controls:ResultDiagram Kind="TransverseDisplacement" Presentation="{Binding Presentation}"
                                       Plane="{Binding ResultPlane}"
                                       StationLayout="{Binding #BeamSurface.StationLayout}" />

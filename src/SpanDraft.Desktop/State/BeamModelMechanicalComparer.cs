@@ -14,7 +14,8 @@ namespace SpanDraft.Desktop.State;
 public static class BeamModelMechanicalComparer
 {
     public static bool AreEquivalent(BeamModel left, BeamModel right) =>
-        left.Length == right.Length
+        left.Mechanics == right.Mechanics
+        && left.Length == right.Length
         && left.Segments.Count == right.Segments.Count
         && left.Segments.Zip(right.Segments).All(pair => SegmentsEquivalent(pair.First, pair.Second))
         && left.Supports.Count == right.Supports.Count

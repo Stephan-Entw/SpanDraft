@@ -49,7 +49,7 @@ public enum GeometryConflictKind
 public sealed record GeometryConflict(Guid EntityId, string EntityName, GeometryConflictKind Kind,
     DistributedLoadEndpoint? Role = null);
 
-public enum GeometryRejection { None, LastSegment, UnknownSegment, Conflicts, SelfWeightDensity }
+public enum GeometryRejection { None, LastSegment, UnknownSegment, Conflicts, SelfWeightDensity, IncompatibleSections }
 
 /// <summary>
 /// The outcome of a change of the segment chain. It is either the changed document or a rejection; a rejection
@@ -68,4 +68,6 @@ public sealed record GeometryChange(EditorDocument? Document, GeometryRejection 
     /// <summary>The self-weight is on and a segment of the changed chain has a material without density.</summary>
     public static GeometryChange SelfWeightBlocked(string message) =>
         new(null, GeometryRejection.SelfWeightDensity, [], message);
+    public static GeometryChange IncompatibleBlocked(string message) =>
+        new(null, GeometryRejection.IncompatibleSections, [], message);
 }

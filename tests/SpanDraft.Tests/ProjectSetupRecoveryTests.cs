@@ -585,7 +585,11 @@ public sealed class ProjectSetupRecoveryTests
             Author: (fields & 2) != 0 ? "Original author" : null,
             ProjectTitle: (fields & 4) != 0 ? "Project" : null, Reference: (fields & 8) != 0 ? "Drawing" : null);
         var f = new Fixture(); var slot = f.Seed(draft); f.Start(UserSettings.Default with { LastAuthor = "Current default" });
-        var bytes = f.Storage.Data[slot]; Assert.Equal(2, JsonNode.Parse(bytes)!["recoveryVersion"]!.GetValue<int>());
+        // The seed is written as version 4; this contract is about the version-2 shape, which names no contract.
+        var two = JsonNode.Parse(f.Storage.Data[slot])!; Assert.Equal(4, two["recoveryVersion"]!.GetValue<int>());
+        two["recoveryVersion"] = 2; two["draft"]!.AsObject().Remove("mechanics"); two["draft"]!["bendingAxis"] = "y";
+        f.Storage.Put(slot, Encoding.UTF8.GetBytes(two.ToJsonString()));
+        var bytes = f.Storage.Data[slot];
         f.RestoreDraft(); Assert.True(draft.ContentEquals(f.Main.Setup.Draft));
         Assert.Equal(draft.Author ?? "", f.Main.Setup.AuthorInput.Text); Assert.Empty(f.Delay.Waiters);
         Assert.Equal(bytes, f.Storage.Data[slot]); Assert.Null(f.Main.Session);
@@ -644,7 +648,8 @@ public sealed class ProjectSetupRecoveryTests
         Assert.Equal("Author", f.Snapshot()!.Draft.Author);
         setup.AuthorInput.Text = " \t "; Assert.True(setup.AuthorInput.Confirm()); await f.Publish();
         Assert.Null(f.Snapshot()!.Draft.Author);
-        Assert.Equal(2, JsonNode.Parse(f.SetupBytes)!["recoveryVersion"]!.GetValue<int>());
+        Assert.Equal(4, JsonNode.Parse(f.SetupBytes)!["recoveryVersion"]!.GetValue<int>());
+        Assert.Equal("globalBending", JsonNode.Parse(f.SetupBytes)!["draft"]!["mechanics"]!.GetValue<string>());
         var bytes = f.SetupBytes; f.Start(UserSettings.Default with { LastAuthor = "Other author" }, () => "windows.user");
         f.RestoreDraft();
         Assert.Empty(f.Main.Setup.AuthorInput.Text); Assert.Equal("Beam", f.Main.Setup.CalculationTitleInput.Text);

@@ -19,8 +19,9 @@ after that release.
 ## Capabilities in this checkout
 
 - Model one straight beam with one or more segments, each with its own
-  material and cross-section. Select a planar bending axis, or use installed
-  geometry with a per-segment angle for [coupled bending](docs/DESKTOP.md#installed-geometry).
+  material and cross-section. Turn geometric sections by a per-segment angle
+  for [coupled bending](docs/DESKTOP.md#installed-geometry), and combine
+  decoupled ones with manual section values.
 - Combine fixed, pinned, roller and spring supports with internal hinges.
   Apply transverse point forces, point moments, constant or linearly varying
   distributed loads and optional self-weight.
@@ -32,7 +33,7 @@ after that release.
   after a crash, including unfinished project setup.
 - Open prepared examples from the offline help. Use the bundled example file
   when no application handler is registered.
-- For planar projects, preview a calculation report, export it to PDF or print on Windows.
+- For historical planar projects, preview a calculation report, export it to PDF or print on Windows.
   Use the German or English interface with separately configured regional
   formatting, units and precision.
 
@@ -65,7 +66,7 @@ On macOS agent environments, follow [AGENTS.md](AGENTS.md). See
 | --- | --- |
 | [Domain](docs/DOMAIN.md) | Mechanical model and conventions |
 | [Solver](docs/SOLVER.md) | Formulation, numerical guarantees and result fields |
-| [Coupled bending](docs/COUPLED_BENDING.md) | DEV-96 frozen development contract, Stage 2 [design](docs/COUPLED_SOLVER_DESIGN.md) and [verification](docs/COUPLED_SOLVER_VERIFICATION.md) |
+| [Coupled bending](docs/COUPLED_BENDING.md) | DEV-96 frozen development contract, Stage 2 [design](docs/COUPLED_SOLVER_DESIGN.md) and [verification](docs/COUPLED_SOLVER_VERIFICATION.md), [automatic compatibility](docs/AUTOMATIC_BENDING_COMPATIBILITY.md) |
 | [Engineering](docs/ENGINEERING.md) | Assessment and number presentation |
 | [Analysis](docs/ANALYSIS.md) | Application-facing analysis API |
 | [Desktop](docs/DESKTOP.md) | Workspace ownership, activation and interaction |

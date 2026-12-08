@@ -24,6 +24,12 @@ internal sealed record InstalledPlan(InstalledMechanicalInput Input, StationMode
     internal bool IsUnloaded => Scaling.IsUnloaded;
 }
 
+/// <summary>
+/// A prepared beam with manual sections: its station model after the exact stability check and its scaling after the
+/// known-data range check. It has one path, the scalar vertical solve.
+/// </summary>
+internal sealed record ManualPlan(ManualCompatibleInput Input, StationModel Stations, InstalledScaling Scaling);
+
 /// <summary>Per-thread counters of entered solve paths, so tests can show that a rejection entered none.</summary>
 internal static class InstalledSolverDiagnostics
 {
@@ -71,6 +77,31 @@ internal static class InstalledSolver
     }
 
     /// <summary>
+    /// A beam with manual sections (docs/AUTOMATIC_BENDING_COMPATIBILITY.md, section 4): station model, exact stability,
+    /// known-data range check, then one scalar solve. A coupled section is an internal inconsistency here.
+    /// </summary>
+    internal static ManualPlan Prepare(ManualCompatibleInput input)
+    {
+        StationModel stations = input.Stations();
+        InstalledStability.Require(stations);
+        return new(input, stations, InstalledRange.Check(input, stations));
+    }
+
+    internal static InstalledResult Solve(ManualCompatibleInput input) => Solve(Prepare(input));
+
+    internal static InstalledResult Solve(ManualPlan plan)
+    {
+        MechanicalInput vertical = VerticalInput(plan.Input);
+        InstalledSolverDiagnostics.Enter(InstalledPath.ScalarFastPath);
+        return InstalledResult.FromScalar(SolverKernel.Solve(vertical), plan);
+    }
+
+    /// <summary>The scalar input of the vertical problem of a beam with manual sections.</summary>
+    internal static MechanicalInput VerticalInput(ManualCompatibleInput input) => new(input.Length,
+        input.Sections.Select(s => new StiffnessSection(s.Start, s.End, VerticalStiffness(s.E, s.VerticalSecondMoment))),
+        input.Primitives);
+
+    /// <summary>
     /// The scalar input of the vertical problem of a decoupled beam: the stored primitives and, per section, the vertical
     /// stiffness <see cref="VerticalStiffness"/>. No artificial planar beam model or section-axis selection.
     /// </summary>
@@ -82,17 +113,21 @@ internal static class InstalledSolver
     /// normal-operand product, since a principal moment may be subnormal. The shared range check has bounded the exact
     /// product to [lambda, MaxDouble], so the rounded value is normal and finite; the scalar data error is one rounding.
     /// </summary>
-    internal static double VerticalStiffness(InstalledSection section)
+    internal static double VerticalStiffness(InstalledSection section) =>
+        VerticalStiffness(section.E, InstalledClassification.VerticalSecondMoment(section));
+
+    /// <summary>The exact product of stored E and I, rounded once.</summary>
+    private static double VerticalStiffness(double e, double i)
     {
-        double ei = RoundExact(ExactUnits(section.E) * ExactUnits(InstalledClassification.VerticalSecondMoment(section)),
-            BigInteger.One, 2L * UnitExponent);
+        double ei = RoundExact(ExactUnits(e) * ExactUnits(i), BigInteger.One, 2L * UnitExponent);
         KernelFailureException.Require(IsNormal(ei) && IsPositive(ei));
         return ei;
     }
 }
 
 /// <summary>
-/// The result of an installed solve in the coupled component order [Wy, Wz, PsiY, PsiZ, Mz, My, Vy, Vz], from either path.
+/// The result of a global bending solve in the coupled component order [Wy, Wz, PsiY, PsiZ, Mz, My, Vy, Vz], from either
+/// path and either form of the input.
 /// For the scalar fast path the vertical components are the scalar ones (w, theta, M, V as Wz, PsiZ, My, Vz) and every
 /// lateral component is the exact +0 with bound +0: with every section decoupled, H_yz vanishes exactly, there is no
 /// lateral load, spring or moment, and the lateral problem is stable, so its unique solution is zero. Reactions exist
@@ -104,12 +139,12 @@ internal sealed class InstalledResult
     private static readonly VerifiedOutput ExactZero = default;
     private readonly Func<double, FieldSide, CoupledOutputField> evaluate;
 
-    private InstalledResult(InstalledPath path, InstalledMechanicalInput input, ImmutableArray<CoupledStation> stations,
+    private InstalledResult(InstalledPath path, RegularInput input, ImmutableArray<CoupledStation> stations,
         ImmutableArray<CoupledReaction> reactions, CoupledExtrema extrema, ImmutableArray<CoupledExtrema> sectionExtrema,
         Func<double, FieldSide, CoupledOutputField> evaluate, CoupledResult? coupled, BendingResult? scalar)
     {
         Path = path;
-        Input = input;
+        Snapshot = input;
         Stations = stations;
         Reactions = reactions;
         Extrema = extrema;
@@ -121,7 +156,10 @@ internal sealed class InstalledResult
 
     internal InstalledPath Path { get; }
     /// <summary>The immutable mechanical snapshot this result was solved from, for postprocessing.</summary>
-    internal InstalledMechanicalInput Input { get; }
+    internal RegularInput Snapshot { get; }
+    /// <summary>The snapshot of a beam of geometric sections only; a beam with manual sections has no such input.</summary>
+    internal InstalledMechanicalInput Input => Snapshot as InstalledMechanicalInput ?? throw new KernelFailureException(
+        KernelFailureCause.InternalInconsistency, "A beam with manual sections has no installed input.");
     internal bool IsUnloaded => Coupled?.Quality.IsUnloaded ?? Scalar!.Fields.IsUnloaded;
     internal ImmutableArray<CoupledStation> Stations { get; }
     internal ImmutableArray<CoupledReaction> Reactions { get; }
@@ -135,15 +173,22 @@ internal sealed class InstalledResult
     internal static InstalledResult FromCoupled(CoupledResult result, InstalledPlan plan) => new(InstalledPath.Coupled,
         plan.Input, result.Stations, result.Reactions, result.Extrema, result.SectionExtrema, result.EvaluateAt, result, null);
 
-    internal static InstalledResult FromScalar(BendingResult result, InstalledPlan plan)
+    internal static InstalledResult FromScalar(BendingResult result, InstalledPlan plan) =>
+        FromScalar(result, plan.Input, plan.Stations);
+
+    internal static InstalledResult FromScalar(BendingResult result, ManualPlan plan) =>
+        FromScalar(result, plan.Input, plan.Stations);
+
+    private static InstalledResult FromScalar(BendingResult result, RegularInput input, StationModel model)
     {
         ImmutableArray<CoupledStation> stations = [.. result.Stations.Select(s =>
             new CoupledStation(s.Position, Lift(s.Left), Lift(s.Right), s.Jumps))];
         CoupledExtrema extrema = new(Zero(0), result.Extrema);
-        KernelFailureException.Require(result.SectionExtrema.Length == plan.Input.Sections.Length);
-        ImmutableArray<CoupledExtrema> sectionExtrema = [.. plan.Input.Sections.Select((section, i) =>
+        ImmutableArray<SectionSpan> spans = input.Spans;
+        KernelFailureException.Require(result.SectionExtrema.Length == spans.Length);
+        ImmutableArray<CoupledExtrema> sectionExtrema = [.. spans.Select((section, i) =>
             new CoupledExtrema(Zero(Binary64.IsZero(section.Start) ? 0d : section.Start), result.SectionExtrema[i]))];
-        return new(InstalledPath.ScalarFastPath, plan.Input, stations, ScalarReactions(result, plan.Stations), extrema,
+        return new(InstalledPath.ScalarFastPath, input, stations, ScalarReactions(result, model), extrema,
             sectionExtrema, (x, side) => Lift(result.EvaluateAt(x, side))!, null, result);
     }
 

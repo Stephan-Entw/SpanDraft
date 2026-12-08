@@ -54,13 +54,63 @@ internal sealed record StressFiber(int Element, ExactPoint Point, CandidateFract
     }
 }
 
+/// <summary>The side of a manual section that carries a stress: the positive or negative transverse side.</summary>
+internal enum ManualStressSide { Positive, Negative }
+
+/// <summary>The fibre of a stress witness: a point of a geometric contour or a side of a manual section.</summary>
+internal abstract record StressWitness
+{
+    private StressWitness()
+    {
+    }
+
+    internal sealed record Contour(StressFiber Fiber) : StressWitness;
+
+    internal sealed record Manual(ManualStressSide Side) : StressWitness;
+
+    public static implicit operator StressWitness(StressFiber fibre) => new Contour(fibre);
+
+    /// <summary>The contour fibre; only a geometric witness has one.</summary>
+    internal StressFiber ContourFiber => this is Contour contour ? contour.Fiber
+        : throw new KernelFailureException(KernelFailureCause.InternalInconsistency, "A manual side has no contour fibre.");
+}
+
+/// <summary>
+/// The two support operations of the stress search over one section: an upper bound for every gradient of a box, and a
+/// fixed fibre with its proven lower bound for every gradient of the box.
+/// </summary>
+internal interface IStressSupport
+{
+    CandidateFraction Upper(ExactVector box);
+
+    (CandidateFraction Lower, StressWitness Witness) LowerWitness(ExactVector box);
+}
+
+/// <summary>
+/// The support of a manual section. The two components of a box are not gradient coordinates but the two stresses
+/// sigma+ = -My / W+ and sigma- = My / W-; the support max(sigma+, sigma-) is convex.
+/// </summary>
+internal sealed class ManualSupport : IStressSupport
+{
+    internal static readonly ManualSupport Instance = new();
+
+    public CandidateFraction Upper(ExactVector box) =>
+        CandidateFraction.Compare(box.Y.High, box.Z.High) >= 0 ? box.Y.High : box.Z.High;
+
+    /// <summary>The side with the greater lower endpoint, the positive one on an exact tie.</summary>
+    public (CandidateFraction Lower, StressWitness Witness) LowerWitness(ExactVector box) =>
+        CandidateFraction.Compare(box.Y.Low, box.Z.Low) >= 0
+            ? (box.Y.Low, new StressWitness.Manual(ManualStressSide.Positive))
+            : (box.Z.Low, new StressWitness.Manual(ManualStressSide.Negative));
+}
+
 /// <summary>
 /// The support function of the represented outer contour (docs/COUPLED_SOLVER_DESIGN.md, section 13.3): every point of
 /// a line element is a convex combination of its stored endpoints; an arc is the closed directed circular sector between
 /// the rays to its stored endpoints with the exact radius of its anchor. Holes cannot change an extremum of a linear
 /// function and are not represented.
 /// </summary>
-internal sealed class ContourSupport
+internal sealed class ContourSupport : IStressSupport
 {
     private sealed record Sector(int Element, ExactPoint Center, CandidateFraction RadiusSquared, ExactPoint From,
         ExactPoint To, bool Full)
@@ -192,6 +242,14 @@ internal sealed class ContourSupport
         }
         return (best!.Value, chosen!);
     }
+
+    (CandidateFraction Lower, StressWitness Witness) IStressSupport.LowerWitness(ExactVector box)
+    {
+        var (lower, fibre) = Witness(box);
+        return (lower, fibre);
+    }
+
+    CandidateFraction IStressSupport.Upper(ExactVector box) => Upper(box);
 
     private static ExactPoint[] Corners(ExactVector box)
     {

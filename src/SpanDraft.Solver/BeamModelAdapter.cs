@@ -91,7 +91,7 @@ internal static class BeamModelAdapter
 }
 
 /// <summary>
-/// The installed snapshot of a Core-valid installed beam (DEV-96 plan, section 4): per segment the stored E, the principal
+/// The snapshots of a Core-valid global bending beam. The installed one (DEV-96 plan, section 4): per segment the stored E, the principal
 /// moments I1 &gt;= I2 and the unnormalized direction of principal axis 1 of the authoritative installed tensor, never its
 /// rounded projection, and the shared primitives. Only stored values are copied; no arithmetic precedes the stability check.
 /// </summary>
@@ -101,9 +101,12 @@ internal static class InstalledBeamModelAdapter
     /// The represented geometry of every segment for the requested bending stress postprocessing, as plain stored values:
     /// outer contour with the original arc radius anchors, retained computed centroid and installation angle.
     /// </summary>
-    internal static ImmutableArray<StressSectionGeometry> AdaptStressGeometry(BeamModel beam) =>
+    internal static ImmutableArray<StressSectionGeometry?> AdaptStressGeometry(BeamModel beam) =>
         [.. beam.Segments.Select(segment =>
         {
+            // A manual section has no geometry; its stress comes from its directed moduli.
+            if (segment.Bending is SegmentBending.PlanarAxis)
+                return null;
             var section = (IGeometricSectionDefinition)segment.Section;
             var installation = ((SegmentBending.InstalledGeometry)segment.Bending).Installation;
             SectionCentroidFrame centroid = section.GeometryProperties.CentroidFrame;
@@ -116,16 +119,36 @@ internal static class InstalledBeamModelAdapter
                 installation.Radians);
         })];
 
+    /// <summary>
+    /// The snapshot of a beam with at least one manual section: per segment either its decoupled installed section or its
+    /// selected tabulated values. No planar beam model and no placeholder for lateral data.
+    /// </summary>
+    internal static ManualCompatibleInput AdaptManualCompatible(BeamModel beam)
+    {
+        MechanicalPrimitives primitives = BeamModelAdapter.AdaptPrimitives(beam);
+        return new ManualCompatibleInput(beam.Length.Meters, beam.Segments.Select(segment =>
+        {
+            if (segment.Bending is SegmentBending.InstalledGeometry)
+                return (CompatibleSection)new DecoupledGeometrySection(Installed(segment));
+            SectionAxisProperties axis = segment.BendingAxisProperties;
+            return new ManualSection(segment.Start.Meters, segment.End.Meters, segment.Material.YoungsModulus.Pascals,
+                axis.SecondMomentOfArea.MetersToTheFourth, axis.PositiveSectionModulus.CubicMeters,
+                axis.NegativeSectionModulus.CubicMeters);
+        }).ToArray(), primitives);
+    }
+
+    private static InstalledSection Installed(BeamSegment segment)
+    {
+        InstalledSectionTensor tensor = segment.InstalledTensor;
+        return new InstalledSection(segment.Start.Meters, segment.End.Meters, segment.Material.YoungsModulus.Pascals,
+            tensor.I1.MetersToTheFourth, tensor.I2.MetersToTheFourth, tensor.Axis1Y, tensor.Axis1Z);
+    }
+
     private static StressPoint Point(SectionPoint point) => new(point.Y.Meters, point.Z.Meters);
 
     internal static InstalledMechanicalInput Adapt(BeamModel beam)
     {
         MechanicalPrimitives primitives = BeamModelAdapter.AdaptPrimitives(beam);
-        return new InstalledMechanicalInput(beam.Length.Meters, beam.Segments.Select(segment =>
-        {
-            InstalledSectionTensor tensor = segment.InstalledTensor;
-            return new InstalledSection(segment.Start.Meters, segment.End.Meters, segment.Material.YoungsModulus.Pascals,
-                tensor.I1.MetersToTheFourth, tensor.I2.MetersToTheFourth, tensor.Axis1Y, tensor.Axis1Z);
-        }).ToArray(), primitives);
+        return new InstalledMechanicalInput(beam.Length.Meters, beam.Segments.Select(Installed).ToArray(), primitives);
     }
 }

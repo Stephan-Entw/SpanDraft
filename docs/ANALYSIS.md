@@ -19,8 +19,9 @@ errors retain their codes, paths, messages and order. `TechnicalMessage`
 preserves the exception message for diagnosis. Desktop localizes failures
 using structured codes and paths.
 
-By default an installed beam ([segment bending](DOMAIN.md#segment-bending))
-is refused before the solver unless the caller opts in. Analysis validates Core first: a Core-invalid
+By default an installed beam, that is every `GlobalBending` beam
+([segment bending](DOMAIN.md#segment-bending)), is refused before the solver
+unless the caller opts in. Analysis validates Core first: a Core-invalid
 installed beam returns `InvalidModel` with its original validation errors and
 the solver's message. Every Core-valid installed beam, whether stable or in
 range or not, returns `InvalidModel` with empty validation errors and the

@@ -10,7 +10,7 @@ public sealed record ProjectState(EditorDocument Document, EditorPresentationSta
     public bool ContentEquals(ProjectState other) => DocumentContentEquals(Document, other.Document)
         && Presentation.ContentEquals(other.Presentation) && Info == other.Info;
 
-    public static bool DocumentContentEquals(EditorDocument a, EditorDocument b) => a.Length == b.Length
+    public static bool DocumentContentEquals(EditorDocument a, EditorDocument b) => a.Mechanics == b.Mechanics && a.Length == b.Length
         && a.SegmentBoundaries.SequenceEqual(b.SegmentBoundaries) && a.Segments.Count == b.Segments.Count
         && a.Segments.Zip(b.Segments).All(pair => pair.First.Id == pair.Second.Id && pair.First.Bending == pair.Second.Bending
             && pair.First.SectionDisplayName == pair.Second.SectionDisplayName

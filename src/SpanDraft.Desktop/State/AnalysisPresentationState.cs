@@ -84,10 +84,10 @@ public sealed record AnalysisPresentationState
             : Format(r.Engineering.TransverseDisplacementMagnitude.Meters, QuantityKind.TransverseDisplacement) : "";
     public string Moment => Result is { } r
         ? Format(r.Engineering.BendingMomentMagnitude.NewtonMeters, QuantityKind.Moment) : "";
+    // Stress and safety factor describe the same, governing segment: a larger stress elsewhere may carry a larger reserve.
     public string Stress => Result is { } r
-        ? IsInstalled ? Interval(
-            r.Engineering.SegmentAssessments.Max(s => s.InstalledStress!.MagnitudeLowerBound.Pascals),
-            r.Engineering.SegmentAssessments.Max(s => s.InstalledStress!.MagnitudeUpperBound.Pascals), QuantityKind.Stress)
+        ? IsInstalled && r.Engineering.SegmentAssessments[r.Engineering.GoverningSegmentIndex].InstalledStress is { } governing
+            ? Interval(governing.MagnitudeLowerBound.Pascals, governing.MagnitudeUpperBound.Pascals, QuantityKind.Stress)
             : Format(r.Engineering.MaximumBendingStress.Pascals, QuantityKind.Stress) : "";
     /// <summary>The one-based number of the governing segment; stress and safety factor refer to it.</summary>
     public string GoverningSegment => Result is { } r ? (r.Engineering.GoverningSegmentIndex + 1).ToString(CultureInfo.CurrentUICulture) : "";

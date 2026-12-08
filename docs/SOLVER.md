@@ -198,7 +198,14 @@ segment, then the solve. If every segment is decoupled (a direction
 component is ±0 by its bits), the scalar solver solves the vertical problem
 with E times the vertical principal moment, rounded once from the exact
 product, and every lateral field is exactly +0. Otherwise one coupled y/z
-solve covers the whole beam, including decoupled neighbors. There is no
+solve covers the whole beam, including decoupled neighbors.
+
+A global beam with a manual section takes the same order and the same scalar
+path. Its stiffness checks cover both principal stiffnesses of every geometric
+section and the selected one of every manual section; no lateral stiffness is
+invented for the latter
+([contract](AUTOMATIC_BENDING_COMPATIBILITY.md#4-scalar-with-manual-adapter-and-existing-kernels)).
+There is no
 local principal-axis solve, segmentwise fallback or threshold on a projected
 product moment. The public error codes are those of the planar solver: a
 lateral rigid-body mode is `UnstableModel`; a failed coefficient range,

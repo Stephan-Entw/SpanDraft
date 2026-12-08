@@ -110,6 +110,8 @@
               <PathIcon Grid.Column="1" Classes="fluentIcon" Data="{StaticResource FluentIcon.ChevronRight}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
             </Grid>
           </Button>
+          <TextBlock x:Name="ManualBlockedHint" Text="{x:Static resources:Strings.ManualBlockedByCoupled}" IsVisible="{Binding IsManualBlocked}"
+              Classes="caption" TextWrapping="Wrap" />
         </StackPanel>
         </Grid>
       </ScrollViewer>
@@ -139,7 +141,23 @@
                  <ContentControl x:Name="InstallationAngleInput" IsVisible="{Binding IsInstalled}"
                      Content="{Binding InstallationInput}" ContentTemplate="{StaticResource DefinitionInput}"
                      ToolTip.Tip="{x:Static resources:Strings.InstallationAngleHint}" />
+                 <StackPanel x:Name="OrientationOptions" Spacing="8" IsVisible="{Binding ShowOrientationChoices}">
+                   <TextBlock Text="{x:Static resources:Strings.CompatibleOrientations}" Classes="caption" TextWrapping="Wrap" />
+                   <ItemsControl x:Name="OrientationChoiceList" ItemsSource="{Binding OrientationChoices}">
+                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                     <ItemsControl.ItemTemplate>
+                       <DataTemplate x:DataType="vm:InstallationChoice">
+                         <Button Content="{Binding Label}" Click="ChooseOrientation" Classes="secondary" Margin="0,0,8,8"
+                             Height="{DynamicResource StandardControl}" AutomationProperties.Name="{Binding Label}" />
+                       </DataTemplate>
+                     </ItemsControl.ItemTemplate>
+                   </ItemsControl>
+                 </StackPanel>
               </StackPanel>
+              <TextBlock x:Name="ManualIdealizationHint" Text="{x:Static resources:Strings.ManualIdealization}" IsVisible="{Binding ShowManualIdealization}"
+                  Classes="caption" TextWrapping="Wrap" />
+              <TextBlock x:Name="CompatibilityHint" Text="{Binding CompatibilityMessage}" IsVisible="{Binding HasCompatibilityMessage}"
+                  Classes="caption validationMessage" TextWrapping="Wrap" />
               <StackPanel IsVisible="{Binding IsManual}" Spacing="12">
                 <TextBlock Text="{x:Static resources:Strings.SectionDefinitionAxisConfiguration}" Classes="definitionLabel" TextWrapping="Wrap" />
                 <StackPanel x:Name="ConfigurationOptions" Spacing="8" />

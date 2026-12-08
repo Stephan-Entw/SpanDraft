@@ -83,11 +83,12 @@ public sealed class DesktopProjectSetupControlTests
         Arrange(window, width, height); Capture("create-complete");
         Assert.Single(window.Cards());
         var setupView = Assert.Single(window.GetVisualDescendants().OfType<ProjectSetupView>());
-        Assert.Equal(Strings.BendingAxis + " y-y · " + Strings.SectionDefinitionEquivalent, main.Setup.AxisSummary);
-        Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Y), main.Setup.Bending);
-        main.Setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.Z); Capture("create-z");
-        Assert.Equal(Strings.BendingAxis + " z-z · " + Strings.SectionDefinitionEquivalent, main.Setup.AxisSummary);
-        Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), main.Setup.Bending);
+        Assert.Equal(Strings.InstallationAngle + " 0 °", main.Setup.AxisSummary);
+        Assert.Equal(new SegmentBending.InstalledGeometry(SectionInstallation.Zero), main.Setup.Bending);
+        var quarter = new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(Math.PI / 2));
+        main.Setup.Bending = quarter; Capture("create-z");
+        Assert.Equal(Strings.InstallationAngle + " ≈ 90 °", main.Setup.AxisSummary);
+        Assert.Equal(quarter, main.Setup.Bending);
         main.Setup.ShowMaterials(); Capture("material-selection-builtins");
         ScrollBottom(); Capture("material-selection-user");
         var materials = Assert.IsType<MaterialSelectionViewModel>(main.Setup.CurrentStep);
@@ -292,7 +293,7 @@ public sealed class DesktopProjectSetupControlTests
         using var environment = new DesktopControlEnvironment();
         using var scope = new UiCultureScope(culture);
         var main = new MainWindowViewModel(); main.NewCommand.Execute(null); CompleteSetup(main); var setup = main.Setup;
-        setup.SelectedSection = new CircleSectionGeometry(M(.1)); setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.Z);
+        setup.SelectedSection = new CircleSectionGeometry(M(.1)); setup.Bending = new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(Math.PI / 2));
         setup.ShowSections(); var definition = setup.Definition!;
         definition.BeginNameEdit(); definition.PendingName = new string('W', 250); definition.CommitName();
         Assert.True(await definition.ConfirmAsync());
@@ -345,9 +346,8 @@ public sealed class DesktopProjectSetupControlTests
             Assert.InRange(position.X + text.Bounds.Width, 0, button.Bounds.Width - button.Padding.Right);
             Assert.True(text.Bounds.Height >= text.TextLayout.Height);
         }
-        Assert.Equal(Strings.BendingAxis + " z-z · " + Strings.SectionDefinitionEquivalent,
-            card.Part<TextBlock>("SectionAxisDescription")!.Text);
-        Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), setup.Bending);
+        Assert.Equal(Strings.InstallationAngle + " ≈ 90 °", card.Part<TextBlock>("SectionAxisDescription")!.Text);
+        Assert.Equal(new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(Math.PI / 2)), setup.Bending);
         length.Focus(); length.Text = "0";
         Assert.True(DesktopControlEnvironment.MoveFocus(window, length, NavigationDirection.Next));
         Arrange(window, width, height);

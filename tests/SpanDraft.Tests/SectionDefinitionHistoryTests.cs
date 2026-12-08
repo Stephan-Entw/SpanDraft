@@ -287,10 +287,11 @@ public sealed class SectionDefinitionHistoryTests
         var main = new MainWindowViewModel(); main.NewCommand.Execute(null); ProjectTestSupport.CompleteSetup(main); Assert.True(await main.Setup.ConfirmAsync());
         var session = main.Session!; var original = session.CurrentRevision;
         main.EditProject(); main.Setup.ShowSections(); var vm = main.Setup.Definition!;
-        Commit(vm, "h", "150"); Commit(vm, "h", "175"); Name(vm, "Changed"); vm.SelectedAxis = SectionAxisDesignation.Y;
+        Commit(vm, "h", "150"); Commit(vm, "h", "175"); Name(vm, "Changed");
+        vm.InstallationInput!.PendingText = "90"; Assert.True(vm.InstallationInput.Commit());
         Assert.Same(original, session.CurrentRevision); Assert.True(main.UndoCommand.CanExecute(null));
-        main.UndoCommand.Execute(null); Assert.Equal("Changed", vm.DisplayName); Assert.Null(vm.SelectedAxis);
-        main.RedoCommand.Execute(null); Assert.Equal(SectionAxisDesignation.Y, vm.SelectedAxis);
+        main.UndoCommand.Execute(null); Assert.Equal("Changed", vm.DisplayName); Assert.Equal(0, vm.InstallationInput.ConfirmedValue);
+        main.RedoCommand.Execute(null); Assert.Equal(SectionInstallation.FromRadians(Math.PI / 2).Radians, vm.InstallationInput.ConfirmedValue);
         Assert.True(await vm.ConfirmAsync()); Assert.Empty(session.UndoHistory);
         Assert.True(await main.Setup.ConfirmAsync()); Assert.Single(session.UndoHistory);
         Assert.True(main.Undo()); Assert.Same(original, session.CurrentRevision);

@@ -119,6 +119,8 @@ public partial class SectionDefinitionView : UserControl
         Dispatcher.UIThread.Post(() => _preserveLibraryInputs = false);
     }
     private void SelectManual(object? sender,RoutedEventArgs e) => _model?.SelectForm(SectionEditorType.Manual);
+    private void ChooseOrientation(object? sender,RoutedEventArgs e)
+    { if ((sender as Control)?.DataContext is InstallationChoice choice) _model?.ChooseOrientation(choice); }
     private void InputKeyDown(object? sender,KeyEventArgs e)
     {
         if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && sender is TextBox { DataContext: SectionDefinitionInput input })

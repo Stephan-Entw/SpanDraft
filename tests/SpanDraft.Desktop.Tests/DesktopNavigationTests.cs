@@ -797,7 +797,7 @@ public sealed class DesktopNavigationTests
         Length Mm(double mm) => Length.FromMeters(mm / 1000);
         var rotation = SpanDraft.Core.Units.RotationalStiffness.FromNewtonMetersPerRadian(2.35e7);
         var translation = SpanDraft.Core.Units.TranslationalStiffness.FromNewtonsPerMeter(2.5e6);
-        return new EditorDocument(Mm(12000), segment.Material, segment.Section, segment.BendingAxis,
+        return new EditorDocument(Mm(12000), segment.Material, segment.Section, SpanDraft.Core.Sections.SectionAxisDesignation.Y,
             [new(Guid.NewGuid(), Mm(0), SupportType.Fixed, "A"),
                 new(Guid.NewGuid(), Mm(6000), SupportType.Pinned, "B"),
                 new(Guid.NewGuid(), Mm(9000), SupportType.Spring, "C", new(null, rotation, true)),

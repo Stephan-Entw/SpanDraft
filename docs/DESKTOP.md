@@ -18,21 +18,28 @@ to their workspace.
 
 ## Installed geometry
 
-Project setup offers an explicit beam-wide switch to installed geometry when
-all segments have geometric sections. It initializes each segment using the
-[planar conversion rule](COUPLED_BENDING.md#planar-compatibility-and-axis-conversion).
-Applying setup commits the whole change as one project revision. Opening a
-planar project never converts it. Installed sections are edited in the same
-section selection, with a segment-specific angle in degrees and global y/z
-properties. Section presets contain the original geometry.
+New projects use global bending. The type of each section decides its
+representation: geometric sections have a segment-specific angle in degrees
+with global y/z properties, manual sections a tabulated axis. The section
+selection allows only choices that are
+[compatible](AUTOMATIC_BENDING_COMPATIBILITY.md) with the other segments and
+never rotates a section on its own. Section presets contain the original
+geometry.
+
+Opening a planar project never converts it. Its setup offers an explicit
+beam-wide upgrade, which converts geometric sections by the
+[planar conversion rule](COUPLED_BENDING.md#planar-compatibility-and-axis-conversion)
+and keeps manual sections. Applying setup commits it as one project revision.
+There is no way back except undo.
 
 The editor opts into [installed analysis](ANALYSIS.md). The diagram selector
 changes the projection of the current solve and probe only. It defaults to
 x–z, also offers x–y, and shows only displacement for the resultant. The
 overview keeps the certified maximum resultant displacement and maximum
 combined stress magnitude intervals and conservative safety factor independent
-of selection. A witness is not shown as a certified extremum. Report
-generation is unavailable for installed projects.
+of selection. The stress magnitude belongs to the governing segment. A witness
+is not shown as a certified extremum. Report generation is unavailable for
+global bending, manual-only projects included.
 
 ## Local data area
 

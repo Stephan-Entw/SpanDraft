@@ -304,8 +304,17 @@
   <data name="InstallationAngle" xml:space="preserve"><value>Installation angle</value></data>
   <data name="InstallationAngleHint" xml:space="preserve"><value>Installation rotation about the beam axis x, from +y towards +z, in degrees. 0 keeps the stored section orientation; only for geometric sections.</value></data>
   <data name="InvalidInstallationAngle" xml:space="preserve"><value>Enter a finite angle in degrees.</value></data>
-  <data name="InstallGeometry" xml:space="preserve"><value>Use installed geometry for all segments</value></data>
-  <data name="InstallGeometryHint" xml:space="preserve"><value>Switch to coupled bending. Stability is then checked in both directions. The change takes effect when the project setup is applied.</value></data>
+  <data name="UpgradeBending" xml:space="preserve"><value>Upgrade to global bending</value></data>
+  <data name="UpgradeBendingHint" xml:space="preserve"><value>This project calculates planar bending about the selected axes. The upgrade checks stability in both directions and can change results.</value></data>
+  <data name="UpgradeBendingPending" xml:space="preserve"><value>Upgraded to global bending: stability and numerical results can differ from the planar calculation. Apply confirms the change; Cancel keeps the planar project.</value></data>
+  <data name="UpgradeBendingIncompatible" xml:space="preserve"><value>The upgrade is not possible: a section would couple the vertical and lateral directions, which cannot be combined with manual values. The project stays planar.</value></data>
+  <data name="CoupledWithManualBlocked" xml:space="preserve"><value>This change is not possible: manual values cannot be combined with a section that couples the vertical and lateral directions.</value></data>
+  <data name="ManualBlockedByCoupled" xml:space="preserve"><value>Manual values are not available while another segment has a section that couples the vertical and lateral directions.</value></data>
+  <data name="ManualIdealization" xml:space="preserve"><value>Manual values are idealized as decoupled: the selected axis resists vertical bending, and lateral deflection stays zero.</value></data>
+  <data name="CompatibleOrientations" xml:space="preserve"><value>Orientations compatible with the manual segments:</value></data>
+  <data name="OrientationCoupled" xml:space="preserve"><value>This orientation couples the vertical and lateral directions. The manual segments require a decoupled orientation.</value></data>
+  <data name="NoCompatibleOrientation" xml:space="preserve"><value>No compatible orientation is available. Choose another section or remove the manual segment.</value></data>
+  <data name="GlobalAxesNote" xml:space="preserve"><value>Global axes: x along the beam, z vertical, y lateral. Pinned and roller supports act in y and z.</value></data>
   <data name="CertifiedDeflection" xml:space="preserve"><value>Maximum resultant deflection (certified)</value></data>
   <data name="CertifiedStress" xml:space="preserve"><value>Maximum combined bending stress magnitude (certified)</value></data>
   <data name="ConservativeSafetyFactor" xml:space="preserve"><value>Conservative safety factor</value></data>

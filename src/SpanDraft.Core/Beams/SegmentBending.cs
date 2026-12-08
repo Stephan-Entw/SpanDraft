@@ -15,8 +15,8 @@ public abstract record SegmentBending
     public abstract BendingMode Mode { get; }
 
     /// <summary>
-    /// Scalar planar bending about an explicitly selected section axis. Valid for every section definition; the
-    /// permanent state of manual sections and the compatibility state of historical geometric sections.
+    /// Bending about an explicitly selected section axis. In the historical planar contract it is valid for every
+    /// section definition; in global bending it is the tabulated principal axis of a manual section only.
     /// </summary>
     public sealed record PlanarAxis : SegmentBending
     {

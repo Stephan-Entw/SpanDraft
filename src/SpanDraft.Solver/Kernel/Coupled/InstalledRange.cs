@@ -14,22 +14,49 @@ internal static class InstalledRange
 {
     private const long ProductExponent = 2L * UnitExponent;
 
-    /// <summary>Returns k.</summary>
-    internal static int CheckSections(IReadOnlyList<InstalledSection> sections)
+    /// <summary>The stored operands of the required stiffnesses of one section: E and its known second moments.</summary>
+    private readonly record struct KnownStiffness(double E, double[] Moments, InstalledSection? Installed)
     {
-        if (sections.Count == 0)
+        internal static KnownStiffness Of(InstalledSection section) => new(section.E, [section.I1, section.I2], section);
+
+        // A manual section has one required stiffness; neither a lateral one nor the unselected axis is checked.
+        internal static KnownStiffness Of(CompatibleSection section) => section is DecoupledGeometrySection geometry
+            ? Of(geometry.Geometry) : new(section.E, [section.VerticalSecondMoment], null);
+
+        internal BigInteger[] Products()
+        {
+            double e = E;
+            return [.. Moments.Select(i => ExactUnits(e) * ExactUnits(i))];
+        }
+    }
+
+    /// <summary>Returns k.</summary>
+    internal static int CheckSections(IReadOnlyList<InstalledSection> sections) =>
+        CheckStiffnesses([.. sections.Select(KnownStiffness.Of)]);
+
+    /// <summary>
+    /// The known-data preflight of a beam with manual sections (docs/AUTOMATIC_BENDING_COMPATIBILITY.md, section 4):
+    /// both principal stiffnesses of every geometric section and the selected one of every manual section, with one
+    /// common k. Returns k.
+    /// </summary>
+    internal static int CheckKnownSections(IReadOnlyList<CompatibleSection> sections) =>
+        CheckStiffnesses([.. sections.Select(KnownStiffness.Of)]);
+
+    private static int CheckStiffnesses(KnownStiffness[] sections)
+    {
+        if (sections.Length == 0)
             throw new KernelFailureException(KernelFailureCause.InternalInconsistency, "An installed beam needs sections.");
         BigInteger lower = ExactUnits(Lambda) << -UnitExponent, upper = ExactUnits(double.MaxValue) << -UnitExponent;
         BigInteger largest = BigInteger.Zero;
-        foreach (InstalledSection section in sections)
+        foreach (KnownStiffness section in sections)
         {
-            foreach (double value in new[] { section.E, section.I1, section.I2 })
+            foreach (double value in (double[])[section.E, .. section.Moments])
                 if (!IsPositive(value) || !IsFinite(value))
                     throw new NumericalRangeException("E and the principal moments must be positive finite values.");
-            if (!IsFinite(section.DirectionY) || !IsFinite(section.DirectionZ) ||
-                IsZero(section.DirectionY) && IsZero(section.DirectionZ))
+            if (section.Installed is { } installed && (!IsFinite(installed.DirectionY) || !IsFinite(installed.DirectionZ) ||
+                IsZero(installed.DirectionY) && IsZero(installed.DirectionZ)))
                 throw new NumericalRangeException("The principal direction must be finite and nonzero.");
-            foreach (BigInteger stiffness in Stiffnesses(section))
+            foreach (BigInteger stiffness in section.Products())
             {
                 if (stiffness < lower || stiffness > upper)
                     throw new NumericalRangeException("An exact principal stiffness is outside the normal range.");
@@ -38,28 +65,36 @@ internal static class InstalledRange
             }
         }
         int k = checked(ExactExponent(largest, BigInteger.One) + (int)ProductExponent);
-        foreach (InstalledSection section in sections)
-            foreach (BigInteger stiffness in Stiffnesses(section))
+        foreach (KnownStiffness section in sections)
+            foreach (BigInteger stiffness in section.Products())
                 ExactRange.RoundInRange(stiffness, BigInteger.One, ProductExponent - k, "normalized principal stiffness");
         return k;
     }
 
     /// <summary>
     /// The complete shared range check of an installed beam (DEV-96 plan, section 5.3), after the stability check: the
-    /// sections (<see cref="CheckSections"/>), then the legacy rules for length, positions, springs and loads with the
-    /// stiffness exponent k in place of the exponent of EI. Returns the normalization of the coupled solver.
+    /// sections (<see cref="CheckSections"/>), then the legacy rules for length,
+    /// positions, springs and loads with the stiffness exponent k in place of the exponent of EI. Returns the
+    /// normalization of the coupled solver.
     /// </summary>
-    internal static InstalledScaling Check(InstalledMechanicalInput input, StationModel stations)
+    internal static InstalledScaling Check(InstalledMechanicalInput input, StationModel stations) =>
+        Check(input, stations, () => CheckSections(input.Sections));
+
+    /// <summary>The same checks for a beam with manual sections, with the known-data stiffness preflight.</summary>
+    internal static InstalledScaling Check(ManualCompatibleInput input, StationModel stations) =>
+        Check(input, stations, () => CheckKnownSections(input.Sections));
+
+    private static InstalledScaling Check(RegularInput input, StationModel stations, Func<int> stiffnessExponent)
     {
         BendingPreparation.CheckInput(input.Length);
-        foreach (InstalledSection section in input.Sections)
+        foreach (SectionSpan section in input.Spans)
         {
             BendingPreparation.CheckInput(section.Start);
             BendingPreparation.CheckInput(section.End);
         }
         if (!IsPositive(input.Length) || !IsNormal(input.Length))
             throw new NumericalRangeException("The length must be a positive normal reference scale.");
-        int k = CheckSections(input.Sections);
+        int k = stiffnessExponent();
         MechanicalPrimitives primitives = input.Primitives;
         foreach (RigidRestraint restraint in primitives.Restraints)
             BendingPreparation.CheckInput(restraint.Position);
@@ -141,9 +176,6 @@ internal static class InstalledRange
     internal static double Normalized(double e, double i, int stiffnessExponent) =>
         ExactRange.RoundInRange(ExactUnits(e) * ExactUnits(i), BigInteger.One, ProductExponent - stiffnessExponent,
             "normalized principal stiffness");
-
-    private static BigInteger[] Stiffnesses(InstalledSection section) =>
-        [ExactUnits(section.E) * ExactUnits(section.I1), ExactUnits(section.E) * ExactUnits(section.I2)];
 }
 
 /// <summary>
