@@ -50,11 +50,12 @@ internal static class CoupledStateSolver
             KernelFailureException.Require(c.StationIndex >= 0 && c.StationIndex < system.Stations.Length &&
                 (uint)c.Component < CoupledSystem.Components && system.ReducedColumns[fullIndex[i]] == i);
         }
-        if (system.Preparation.IsUnloaded)
+        // A proved zero bending state needs no solve either; unlike an unloaded beam it still has reactions.
+        if (system.Preparation.IsUnloaded || system.Preparation.Scaling.Loads.IsZeroBending)
         {
             ImmutableArray<double> reducedZero = new double[n].ToImmutableArray();
             ImmutableArray<double> fullZero = new double[full].ToImmutableArray();
-            return new(system, true, [], [], reducedZero, fullZero, 0, [], [], [], [], reducedZero, reducedZero,
+            return new(system, system.Preparation.IsUnloaded, [], [], reducedZero, fullZero, 0, [], [], [], [], reducedZero, reducedZero,
                 fullZero, fullZero, [], null, 0, 0, 0);
         }
 

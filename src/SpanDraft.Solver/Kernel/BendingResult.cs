@@ -31,12 +31,18 @@ internal sealed record BendingPiece(double Start, double End, ImmutableArray<dou
     internal static BendingPiece Create(BendingFields fields, PieceQuality quality)
     {
         double a = quality.Start, b = quality.End;
-        if (fields.IsUnloaded) return new(a, b, [0], [0], 0, quality);
+        if (fields.IsZeroField) return new(a, b, [0], [0], 0, quality);
         NormalizedBendingField start = fields.EvaluateNormalized(a, FieldSide.Right);
         double h = RoundCounted.BoundedDistance(b, a, fields.EL).Value;
         Bounded intensity = default;
         double change = 0;
-        foreach (ScaledLineLoad line in fields.Loads.Segments[fields.SegmentOf(a)].Lines)
+        SegmentBendingLoads loads = fields.Loads.Segments[fields.SegmentOf(a)];
+        if (loads.Net?.Intensity(a, b) is { } exact)
+        {
+            intensity = new Bounded(exact.Start.Round());
+            change = exact.Change.Round();
+        }
+        foreach (ScaledLineLoad line in loads.Lines)
         {
             if (!(ExactOrder.LessOrEqual(line.Start, a) && ExactOrder.GreaterOrEqual(line.End, b)))
                 continue;
@@ -87,7 +93,7 @@ internal sealed record BendingExtrema(BendingExtremumRange W, BendingExtremumRan
         var m = ImmutableArray.CreateBuilder<BendingExtremum>();
         AddEndpoint(piece.Start, FieldSide.Right);
         AddEndpoint(piece.End, FieldSide.Left);
-        if (!fields.IsUnloaded)
+        if (!fields.IsZeroField)
         {
             AddRoots(w, BendingComponent.W);
             AddRoots(v, BendingComponent.V);

@@ -16,12 +16,27 @@ internal sealed record BendingField(double Position, FieldSide Side, ImmutableAr
 internal sealed record BendingFields(ImmutableArray<MechanicalStation> Stations, ImmutableArray<double> EventPositions,
     PreparedBendingLoads Loads,
     ImmutableArray<double> State, ImmutableArray<double> StateBound, int EL,
-    ImmutableArray<int> Exponents, ImmutableArray<RoundCounted> IntervalEI, bool IsUnloaded)
+    ImmutableArray<int> Exponents, ImmutableArray<RoundCounted> IntervalEI, bool IsZeroField)
 {
-    internal static BendingFields From(VerifiedBendingState state) => new(state.System.Stations,
-        state.System.EventStations.Select(s => s.Position).ToImmutableArray(),
-        state.System.Loads, state.FullState, state.FullStateBound, state.System.EL,
-        state.System.StateExponents, state.System.IntervalEI, state.IsUnloaded);
+    /// <summary>The shear is proved zero everywhere: it is published as the exact zero without a bound.</summary>
+    internal bool IsZeroShear { get; init; }
+
+    /// <summary>
+    /// The fields of a verified state. An unloaded beam and a proved zero bending state are exact zero fields. A proved
+    /// zero shear replaces the shear components of the state by their exact value, which no other component depends on
+    /// through its bound.
+    /// </summary>
+    internal static BendingFields From(VerifiedBendingState state)
+    {
+        NetLoads? net = state.System.Net;
+        bool zeroShear = net?.IsZeroShear == true;
+        ImmutableArray<double> Shear(ImmutableArray<double> full) =>
+            zeroShear ? [.. full.Select((value, i) => i % 4 == 3 ? 0 : value)] : full;
+        return new(state.System.Stations, state.System.EventStations.Select(s => s.Position).ToImmutableArray(),
+            state.System.Loads, Shear(state.FullState), Shear(state.FullStateBound), state.System.EL,
+            state.System.StateExponents, state.System.IntervalEI, state.IsUnloaded || net?.IsZeroBending == true)
+        { IsZeroShear = zeroShear };
+    }
 
     internal bool IsEventPosition(double x) => EventPositions.BinarySearch(x, ExactPositionComparer.Instance) >= 0;
 
@@ -40,7 +55,7 @@ internal sealed record BendingFields(ImmutableArray<MechanicalStation> Stations,
     internal NormalizedBendingField EvaluateNormalized(double x, FieldSide side)
     {
         Validate(x, side);
-        if (IsUnloaded)
+        if (IsZeroField)
             return new([0, 0, 0, 0], [0, 0, 0, 0]);
         if (ExactOrder.Equal(x, 0)) side = FieldSide.Right;
         if (ExactOrder.Equal(x, Stations[^1].Position)) side = FieldSide.Left;
@@ -99,7 +114,8 @@ internal sealed record BendingFields(ImmutableArray<MechanicalStation> Stations,
         FieldSide physical = ExactOrder.Equal(x, 0) ? FieldSide.Right :
             ExactOrder.Equal(x, Stations[^1].Position) ? FieldSide.Left : side;
         return new(x, physical, Enumerable.Range(0, 4).Select(q =>
-            ToSi(field.Values[q], field.Bounds[q], Exponents[q], IsUnloaded)).ToImmutableArray());
+            ToSi(field.Values[q], field.Bounds[q], Exponents[q], IsZeroField || IsZeroShear && q == 3))
+            .ToImmutableArray());
     }
 
     internal static VerifiedOutput ToSi(double value, double bound, int exponent, bool unloaded = false)

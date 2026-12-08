@@ -117,8 +117,9 @@ internal static class InstalledRange
         int l = PowerOfTwoExponent(input.Length);
         if (input.Length < ScaleByPowerOfTwo(1, -968))
             throw new NumericalRangeException("Beam length is below the contract range.");
-        bool unloaded = primitives.IsUnloaded;
-        ExcitationBounds excitation = unloaded ? default : BendingExcitation.Excitation(input.Length, primitives);
+        NetLoads net = NetLoads.Create(stations, primitives);
+        bool unloaded = net.IsZero;
+        ExcitationBounds excitation = net.Excitation(input.Length);
         InstalledScaling scaling;
         try
         {
@@ -126,7 +127,7 @@ internal static class InstalledRange
             {
                 int f = unloaded ? 0 : excitation.Exponent + 2 * l - k;
                 scaling = new(l, k, f, [l + f, f, k - l + f, k - 2 * l + f], 2 * l - k - f, l - k - f, 3 * l - k - f,
-                    unloaded, excitation);
+                    unloaded, excitation, net);
             }
         }
         catch (OverflowException)
@@ -134,14 +135,15 @@ internal static class InstalledRange
             throw new NumericalRangeException("The normalization exponents exceed the integer range.");
         }
 
-        foreach (TransversePointForce force in primitives.PointForces)
-            BendingPreparation.CheckScaled(force.Newtons, scaling.ForceExponent);
-        foreach (AppliedPointMoment moment in primitives.PointMoments)
-            BendingPreparation.CheckScaled(moment.NewtonMeters, scaling.MomentExponent);
-        foreach (TransverseLineLoad load in primitives.LineLoads)
+        // The range rules apply to the net data that the solve consumes.
+        foreach (CandidateFraction force in net.Forces)
+            ExactBounds.Load(force, scaling.ForceExponent);
+        foreach (CandidateFraction moment in net.Moments)
+            ExactBounds.Load(moment, scaling.MomentExponent);
+        foreach (var (start, _) in net.LinePieces)
         {
-            BendingPreparation.CheckScaled(load.StartNewtonsPerMeter, scaling.LineLoadExponent);
-            BendingPreparation.CheckScaled(load.EndNewtonsPerMeter, scaling.LineLoadExponent);
+            ExactBounds.Load(net.Line(start).Start, scaling.LineLoadExponent);
+            ExactBounds.Load(net.Line(start).End, scaling.LineLoadExponent);
         }
         // The legacy width and station-distance rules with gradual subtraction (DEV-96 plan, R3).
         foreach (TransverseLineLoad load in primitives.LineLoads)
@@ -174,4 +176,4 @@ internal static class InstalledRange
 /// are in the order [w, psi, m, v] and apply to both directions.
 /// </summary>
 internal sealed record InstalledScaling(int EL, int EK, int EF, System.Collections.Immutable.ImmutableArray<int> StateExponents,
-    int ForceExponent, int MomentExponent, int LineLoadExponent, bool IsUnloaded, ExcitationBounds Excitation);
+    int ForceExponent, int MomentExponent, int LineLoadExponent, bool IsUnloaded, ExcitationBounds Excitation, NetLoads Loads);

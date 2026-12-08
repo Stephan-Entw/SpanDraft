@@ -185,13 +185,14 @@ public sealed class SolverCoupledExtremaTests
         InstalledTestCase test = CancellingRamps();
         CoupledResult result = CoupledKernel.Solve(test.Snapshot());
         CoupledFields fields = result.Fields;
+        PreparedBendingLoads raw = RawLoads(test, fields);
         bool differs = false;
         foreach (CoupledPiece piece in result.Pieces)
         {
             Assert.Equal(0UL, BitConverter.DoubleToUInt64Bits(Math.Abs(piece.IntensityChange)));
             Assert.Equal(2, piece.ShearZ.Length);
             double endDifference = 0;
-            foreach (ScaledLineLoad line in fields.Loads.Segments[piece.Interval].Lines)
+            foreach (ScaledLineLoad line in raw.Segments[piece.Interval].Lines)
                 endDifference += line.IntensityAt(piece.End, fields.EL).Value - line.IntensityAt(piece.Start, fields.EL).Value;
             differs |= endDifference != 0;
         }
@@ -241,7 +242,7 @@ public sealed class SolverCoupledExtremaTests
         bool intensityOff = false, changeOff = false, former = false, formerIntensity = false, formerChange = false;
         foreach (CoupledPiece piece in result.Pieces)
         {
-            var (q, change) = FormerIntensity(result.Fields, piece);
+            var (q, change) = FormerIntensity(test, result.Fields, piece);
             Expected expected = ExpectedCoefficients(model, result.Fields, piece);
             intensityOff |= !IsNearest(expected.Q, q);
             changeOff |= !IsNearest(expected.Change, change);
@@ -327,7 +328,7 @@ public sealed class SolverCoupledExtremaTests
         Assert.Equal(R(-1, 4), Reduced(CoupledResultChecks.Exact(solution.FieldAt(SolverExactNumber.From(0.5), false),
             CoupledComponent.Vz)));
         // The former data lose q0 = -1 entirely: the running sum of the three intensities is exactly zero.
-        Assert.Equal((0.0, piece.IntensityChange), FormerIntensity(result.Fields, piece));
+        Assert.Equal((0.0, piece.IntensityChange), FormerIntensity(test, result.Fields, piece));
         Assert.NotEqual(0, piece.Intensity);
     }
 
@@ -383,14 +384,25 @@ public sealed class SolverCoupledExtremaTests
             .All(neighbor => distance.CompareTo((SolverExactNumber.From(neighbor) - exact).Abs()) <= 0);
     }
 
+    /// <summary>
+    /// The individual clipped loads in the normalization of the solve: the data of the former preparation, which the
+    /// global path replaced by the exact net loads.
+    /// </summary>
+    private static PreparedBendingLoads RawLoads(InstalledTestCase test, CoupledFields fields)
+    {
+        InstalledScaling scaling = fields.Preparation.Scaling;
+        return PreparedBendingLoads.Create(test.Primitives(), test.Snapshot().Stations(), scaling.EL,
+            scaling.ForceExponent, scaling.MomentExponent, scaling.LineLoadExponent);
+    }
+
     /// <summary>The intensity data of the implementation reviewed in B4-F1, kept as the negative control.</summary>
-    private static (double Q, double Change) FormerIntensity(CoupledFields fields, CoupledPiece piece)
+    private static (double Q, double Change) FormerIntensity(InstalledTestCase test, CoupledFields fields, CoupledPiece piece)
     {
         double a = piece.Start, b = piece.End;
         double h = RoundCounted.BoundedDistance(b, a, fields.EL).Value;
         Bounded intensity = default;
         double change = 0;
-        foreach (ScaledLineLoad line in fields.Loads.Segments[piece.Interval].Lines)
+        foreach (ScaledLineLoad line in RawLoads(test, fields).Segments[piece.Interval].Lines)
         {
             if (!(ExactOrder.LessOrEqual(line.Start, a) && ExactOrder.GreaterOrEqual(line.End, b)))
                 continue;

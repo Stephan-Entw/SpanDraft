@@ -115,8 +115,16 @@ internal readonly record struct StationBendingLoads(Bounded Force, Bounded Momen
 internal sealed record SegmentBendingLoads(ImmutableArray<ScaledPointLoad> Forces,
     ImmutableArray<ScaledPointLoad> Moments, ImmutableArray<ScaledLineLoad> Lines, int LengthExponent)
 {
+    /// <summary>
+    /// The exact integrals of the net loads of a global bending beam; the lists of raw loads are then empty. Null on the
+    /// planar reference path, which sums the individual loads.
+    /// </summary>
+    internal ExactSegmentLoads? Net { get; init; }
+
     internal Bounded Integral(double x, int p, FieldSide side = FieldSide.Left)
     {
+        if (Net is not null)
+            return Net.Integral(x, p, side);
         Bounded total = default;
         foreach (ScaledPointLoad force in Forces)
             if (ExactOrder.Greater(x, force.Position) || p == 1 && ExactOrder.Equal(x, force.Position) && side == FieldSide.Right)
@@ -151,6 +159,52 @@ internal sealed record PreparedBendingLoads(ImmutableArray<SegmentBendingLoads> 
     internal static PreparedBendingLoads Create(MechanicalInput input, StationModel model, BendingPreparation preparation) =>
         Create(input.Primitives, model, preparation.EL, preparation.ForceExponent, preparation.MomentExponent,
             preparation.LineLoadExponent);
+
+    /// <summary>
+    /// The normalized net loads of a global bending beam: per mechanical station the exact summed force and couple,
+    /// rounded once, and per interval the exact integrals. The range rule of the clipped ramp widths of the original loads
+    /// stays in force.
+    /// </summary>
+    internal static PreparedBendingLoads Create(NetLoads net, StationModel model, int lengthExponent,
+        int forceExponent, int momentExponent, int lineLoadExponent)
+    {
+        ImmutableArray<MechanicalStation> stations = model.MechanicalStations;
+        foreach (TransverseLineLoad load in net.Primitives.LineLoads.Where(load => !load.IsConstant))
+            for (int j = 0; j < stations.Length - 1; j++)
+            {
+                double start = ExactOrder.Max(load.Start, stations[j].Position);
+                double end = ExactOrder.Min(load.End, stations[j + 1].Position);
+                if (ExactOrder.Greater(end, start))
+                    RequireClippedWidth(start, end, lengthExponent);
+            }
+        // Every nonzero net intensity must stay in range, like every normalized load that enters the solve.
+        foreach (var (start, _) in net.LinePieces)
+        {
+            NetLinePiece q = net.Line(start);
+            ExactBounds.Load(q.Start, lineLoadExponent);
+            ExactBounds.Load(q.End, lineLoadExponent);
+        }
+
+        var segments = ImmutableArray.CreateBuilder<SegmentBendingLoads>(stations.Length - 1);
+        var events = new List<double>();
+        foreach (EventStation station in model.EventStations)
+        {
+            if (segments.Count == stations.Length - 1)
+                break;
+            events.Add(station.Position);
+            if (events.Count > 1 && ExactOrder.Equal(station.Position, stations[segments.Count + 1].Position))
+            {
+                segments.Add(new([], [], [], lengthExponent)
+                {
+                    Net = ExactSegmentLoads.Create(net, events, lengthExponent, forceExponent, lineLoadExponent)
+                });
+                events = [station.Position];
+            }
+        }
+        return new(segments.MoveToImmutable(), stations.Select(s => new StationBendingLoads(
+            ExactBounds.Load(net.Force(s.Position), forceExponent),
+            ExactBounds.Load(net.Moment(s.Position), momentExponent))).ToImmutableArray());
+    }
 
     /// <summary>
     /// The normalized loads of every mechanical interval and station: coordinates scaled by 2^-l, forces, moments and
@@ -213,6 +267,13 @@ internal sealed record PreparedBendingLoads(ImmutableArray<SegmentBendingLoads> 
         }
     }
 
+    // A clipped width that cannot be normalized would make the ramp divisor unusable.
+    private static void RequireClippedWidth(double start, double end, int lengthExponent)
+    {
+        if (RoundCounted.BoundedDistance(end, start, lengthExponent).Value < Binary64.ScaleByPowerOfTwo(1, -969))
+            throw new NumericalRangeException("The normalized clipped distributed load length is too small.");
+    }
+
     /// <summary>
     /// Clips a linear load to one mechanical section. The end intensities are interpolated from global
     /// distances; the interpolation error enters their bounds. A clip end that coincides with a load end
@@ -221,9 +282,7 @@ internal sealed record PreparedBendingLoads(ImmutableArray<SegmentBendingLoads> 
     private static ScaledLineLoad Clip(TransverseLineLoad load, double start, double end, double first,
         double last, int lengthExponent)
     {
-        // A clipped width that cannot be normalized would make the ramp divisor unusable.
-        if (RoundCounted.BoundedDistance(end, start, lengthExponent).Value < Binary64.ScaleByPowerOfTwo(1, -969))
-            throw new NumericalRangeException("The normalized clipped distributed load length is too small.");
+        RequireClippedWidth(start, end, lengthExponent);
         Bounded a = ClippedIntensity(start);
         Bounded b = ClippedIntensity(end);
         return new(start, end, a.Value, a.Error, b.Value, b.Error, true);

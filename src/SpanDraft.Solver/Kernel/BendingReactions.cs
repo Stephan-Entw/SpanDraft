@@ -99,6 +99,14 @@ internal static class BendingReactions
                     result.Add(new(station.Position, direction, 0, 0));
                     continue;
                 }
+                // Proved by statics from the net loads: the reaction opposes the station load exactly.
+                if (system.Net is { } net && (net.IsZeroBending || net.IsZeroShear && direction == RestrainedDirections.W))
+                {
+                    StationBendingLoads load = system.Loads.Stations[i];
+                    (double opposed, double error) = Opposed(direction == RestrainedDirections.W ? load.Force : load.Moment);
+                    result.Add(new(station.Position, direction, opposed, error));
+                    continue;
+                }
                 KernelFailureException.Require(context is not null);
                 (double value, double bound) = Jump(state, context!, i, direction);
                 if (direction == RestrainedDirections.W && station.ElasticW)
@@ -109,6 +117,10 @@ internal static class BendingReactions
             }
         return result.ToImmutable();
     }
+
+    /// <summary>The exact opposite of a station load, with an unsigned exact zero.</summary>
+    internal static (double Value, double Bound) Opposed(Bounded load) =>
+        (Binary64.IsZero(load.Value) ? 0 : Negate(load.Value), load.Error);
 
     /// <summary>The reaction as a jump of the shear force (W) or the bending moment (Theta), with its verified bound.</summary>
     internal static (double Value, double Bound) Jump(VerifiedBendingState state, BendingSolveContext context, int i,

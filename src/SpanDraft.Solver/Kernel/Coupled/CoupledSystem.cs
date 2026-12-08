@@ -212,7 +212,12 @@ internal static class CoupledSetup
     {
         StationModel stations = input.Stations();
         InstalledStability.Require(stations);
-        InstalledScaling scaling = InstalledRange.Check(input, stations);
+        return Build(input, stations, InstalledRange.Check(input, stations));
+    }
+
+    /// <summary>The system of an already checked beam, with the net loads of its scaling.</summary>
+    internal static CoupledSystem Build(InstalledMechanicalInput input, StationModel stations, InstalledScaling scaling)
+    {
         CoupledPreparation preparation = CoupledPreparation.Create(input, stations, scaling);
         return CoupledSystemBuilder.Build(stations, preparation);
     }

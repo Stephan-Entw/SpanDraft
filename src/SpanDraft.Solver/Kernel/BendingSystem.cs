@@ -12,6 +12,9 @@ internal sealed record BendingSystem(int Dimension, ImmutableArray<double> A, Im
     int LineLoadExponent, bool IsUnloaded, ExcitationBounds Excitation, ImmutableArray<RoundCounted> IntervalEI,
     ImmutableArray<EventStation> EventStations, PreparedBendingLoads Loads)
 {
+    /// <summary>The net loads of a global bending beam, with their zero proofs; null on the planar reference path.</summary>
+    internal NetLoads? Net { get; init; }
+
     /// <summary>The smallest normalized stiffness of any interval: the conservative scale for rotations.</summary>
     internal RoundCounted LeastEI => IntervalEI.MinBy(e => e.Value);
 }
@@ -131,6 +134,7 @@ internal static class BendingSystemBuilder
             stations, free.ToImmutable(), columns.ToImmutableArray(), preparation.EL, preparation.EEI, preparation.EF,
             preparation.StateExponents, preparation.ForceExponent, preparation.MomentExponent,
             preparation.LineLoadExponent, preparation.IsUnloaded, preparation.Excitation, preparation.IntervalEI,
-            model.EventStations, loads);
+            model.EventStations, loads)
+        { Net = preparation.Net };
     }
 }
