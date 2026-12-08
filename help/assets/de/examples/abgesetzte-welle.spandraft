@@ -1,16 +1,18 @@
 {
   "format": "SpanDraft.Project",
-  "formatVersion": 7,
+  "formatVersion": 8,
   "info": {
     "calculationTitle": "Abgesetzte Welle auf zwei Lagern",
     "projectTitle": "SpanDraft-Beispiele",
     "reference": "Hilfe: Balken, Werkstoff und Querschnitt"
   },
   "document": {
-    "mechanics": "legacyPlanar",
     "length": 0.1,
     "segmentId": "5d0a0003-0000-4000-8000-000000000001",
-    "bendingAxis": "y",
+    "installation": {
+      "quarterTurns": 0,
+      "offsetRadians": 0
+    },
     "material": {
       "note": {
         "default": "Reference value for \u002BQT round bar, \u00D8 40\u2013100 mm.",
@@ -85,7 +87,10 @@
           "type": "circle",
           "diameter": 0.04
         },
-        "bendingAxis": "y"
+        "installation": {
+          "quarterTurns": 0,
+          "offsetRadians": 0
+        }
       },
       {
         "id": "5d0a0003-0000-4000-8000-000000000003",
@@ -110,7 +115,10 @@
           "type": "circle",
           "diameter": 0.03
         },
-        "bendingAxis": "y"
+        "installation": {
+          "quarterTurns": 0,
+          "offsetRadians": 0
+        }
       }
     ]
   },

@@ -1,3 +1,4 @@
+using SpanDraft.Core.Beams;
 using System.Text;
 using System.Text.Json.Nodes;
 using SpanDraft.Core.Materials;
@@ -51,7 +52,10 @@ public sealed class ProjectFileV2Tests
         var bytes = ProjectFileCodec.Serialize(state);
         var root = JsonNode.Parse(bytes)!;
         Assert.Equal(ProjectFileCodec.Version, root["formatVersion"]!.GetValue<int>());
-        Assert.Equal(axis.ToString().ToLowerInvariant(), root["document"]!["bendingAxis"]!.GetValue<string>());
+        var expectedInstallation = SectionInstallation.FromPlanarAxis(section, axis);
+        var wireInstallation = root["document"]!["installation"]!;
+        Assert.Equal(expectedInstallation.QuarterTurns, wireInstallation["quarterTurns"]!.GetValue<int>());
+        Assert.Equal(expectedInstallation.OffsetRadians, wireInstallation["offsetRadians"]!.GetValue<double>());
         var wireSection = root["document"]!["section"]!.AsObject();
         Assert.Equal(WireTypes[kind], wireSection["type"]!.GetValue<string>());
         var parameters = Parameters(kind, radius);
@@ -63,8 +67,8 @@ public sealed class ProjectFileV2Tests
         Assert.Equal(section.ShapeKind, actual.ShapeKind);
         Assert.Equivalent(section.GeometryProperties, actual.GeometryProperties, strict: true);
         Assert.Equal(section.Axes, actual.Axes);
-        Assert.Equal(axis, loaded.Document.BendingAxis);
-        Assert.True(state.ContentEquals(loaded));
+        Assert.Equal(new SegmentBending.InstalledGeometry(expectedInstallation), loaded.Document.Segments[0].Bending);
+        Assert.True(Regular(state).ContentEquals(loaded));
         Assert.True(loaded.ContentEquals(ProjectFileCodec.Deserialize(ProjectFileCodec.Serialize(loaded))));
         Assert.Equal(state.Document.NamedEntities, loaded.Document.NamedEntities);
         Assert.Equal(state.Document.NamingState, loaded.Document.NamingState);
@@ -133,6 +137,8 @@ public sealed class ProjectFileV2Tests
         var section = SectionTestShapes.Shape(kind);
         var root = JsonNode.Parse(ProjectFileCodec.Serialize(State() with
             { Document = State().Document.WithSection(section, section.Axes[0].AxisDesignation) }))!;
+        root["document"]!.AsObject().Remove("installation");
+        AsHistorical(root, 2);
         root["document"]!["bendingAxis"] = axis;
         Assert.Throws<ProjectFormatException>(() => Read(root));
     }
@@ -141,6 +147,7 @@ public sealed class ProjectFileV2Tests
     public void MissingNullAndNumericBendingAxisAreRejected()
     {
         var root = JsonNode.Parse(ProjectFileCodec.Serialize(State()))!;
+        AsHistorical(root, 2);
         root["document"]!["bendingAxis"] = null;
         Assert.Throws<ProjectFormatException>(() => Read(root));
         root["document"]!["bendingAxis"] = 0;
@@ -172,7 +179,7 @@ public sealed class ProjectFileV2Tests
         Assert.Equal(section.Area, actual.Area);
         Assert.Equal(section.Axes, actual.Axes);
         Assert.Equal(axis, loaded.Document.BendingAxis);
-        Assert.True(state.ContentEquals(loaded));
+        Assert.True(Regular(state).ContentEquals(loaded));
         var wire = JsonNode.Parse(bytes)!["document"]!["section"]!;
         Assert.Equal("manual", wire["type"]!.GetValue<string>());
         Assert.Equal(new[] { "area", "axes", "type" }, wire.AsObject().Select(x => x.Key).Order());
@@ -257,11 +264,11 @@ public sealed class ProjectFileV2Tests
         var loaded = ProjectFileCodec.Deserialize(bytes);
         Assert.Equal(material.Density, loaded.Document.Material.Density);
         Assert.Equal(material.PoissonRatio, loaded.Document.Material.PoissonRatio);
-        Assert.True(state.ContentEquals(loaded));
+        Assert.True(Regular(state).ContentEquals(loaded));
         var root = JsonNode.Parse(bytes)!;
         if (!density) root["document"]!["material"]!["density"] = null;
         if (!poisson) root["document"]!["material"]!["poissonRatio"] = null;
-        Assert.True(state.ContentEquals(Read(root)));
+        Assert.True(Regular(state).ContentEquals(Read(root)));
     }
 
     [Theory]
@@ -297,7 +304,7 @@ public sealed class ProjectFileV2Tests
         var root = JsonNode.Parse(ProjectFileCodec.Serialize(State()))!;
         var section = root["document"]!["section"]!.AsObject();
         var type = section["type"]!.DeepClone(); section.Remove("type"); section.Add("type", type);
-        Assert.True(State().ContentEquals(Read(root)));
+        Assert.True(Regular(State()).ContentEquals(Read(root)));
         foreach (var token in new[] { "\"type\":\"rectangle\",\"type\":\"rectangle\"", "\"width\":0.1,\"width\":0.1" })
         {
             var text = root.ToJsonString();

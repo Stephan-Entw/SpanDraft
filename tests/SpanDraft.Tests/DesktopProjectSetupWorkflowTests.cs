@@ -24,7 +24,7 @@ public sealed class DesktopProjectSetupWorkflowTests
         public int Analyses { get; private set; }
         public Fixture(bool brokenCatalog = false)
         {
-            Main = new(b => { Analyses++; return BeamAnalysis.Analyze(b); }, Files, Dialogs, projectIdentities: Identities, services: TestServices.Create(materialStore: new(Files, "materials"), sectionStore: new(Files, "sections"), catalogLoader: brokenCatalog ? () => throw new LibraryFormatException("Injected") : null, load: false));
+            Main = new(b => { Analyses++; return BeamAnalysis.Analyze(b, allowInstalledGeometry: true); }, Files, Dialogs, projectIdentities: Identities, services: TestServices.Create(materialStore: new(Files, "materials"), sectionStore: new(Files, "sections"), catalogLoader: brokenCatalog ? () => throw new LibraryFormatException("Injected") : null, load: false));
             Main.NewCommand.Execute(null);
         }
         public async Task Load() => await Main.Services.InitializeAsync();
@@ -85,7 +85,7 @@ public sealed class DesktopProjectSetupWorkflowTests
         f.Files.Data["materials"] = MaterialLibraryCodec.Serialize(new([builtIn]));
         f.Files.Data["sections"] = SectionLibraryCodec.Serialize(new([new("Same geometry", Rectangle())]));
         await f.Load();
-        var state = State() with { Document = State().Document.WithSection(Rectangle(), SectionAxisDesignation.Z) with { Material = builtIn } };
+        var state = Regular(State()) with { Document = State().Document.WithSection(Rectangle(), SectionAxisDesignation.Z) with { Material = builtIn } };
         var path = TestPath("matching.spandraft"); f.Files.Data[path] = ProjectFileCodec.Serialize(state); f.Dialogs.OpenPath = path;
         Assert.True(await f.Main.OpenAsync()); var snapshot = f.Main.Editor!.Document;
         f.Main.EditProject(); var selection = Materials(f);
@@ -404,7 +404,7 @@ public sealed class DesktopProjectSetupWorkflowTests
         Assert.Null(f.Main.Setup.SelectedMaterial); Assert.True(f.Main.Setup.HasStartupError);
         Assert.False(f.Main.Setup.CanApply); f.Create(); Assert.Null(f.Main.Editor);
         Assert.True(await NewMaterial(f).ConfirmAsync()); Materials(f).UseSelected(); CompleteSetup(f.Main); f.Create(); Assert.NotNull(f.Main.Editor);
-        var path = TestPath("independent.spandraft"); f.Files.Data[path] = ProjectFileCodec.Serialize(State()); f.Dialogs.OpenPath = path;
+        var path = TestPath("independent.spandraft"); f.Files.Data[path] = ProjectFileCodec.Serialize(Regular(State())); f.Dialogs.OpenPath = path;
         f.Dialogs.Leave = LeaveDecision.Discard;
         Assert.True(await f.Main.OpenAsync()); Assert.Equal("Test steel", f.Main.Editor!.Document.Material.Name);
     }
@@ -438,13 +438,13 @@ public sealed class DesktopProjectSetupWorkflowTests
     public async Task SavedProjectLoadsAndAnalyzesWhenAllLibrariesAndCatalogAreUnavailable()
     {
         var f = new Fixture(); await f.Load(); CompleteSetup(f.Main); f.Create();
-        var state = State() with { Document = State().Document.WithSection(Rectangle(), SectionAxisDesignation.Z) with { Length = M(1), Material = Entry() } };
+        var state = Regular(State()) with { Document = State().Document.WithSection(Rectangle(), SectionAxisDesignation.Z) with { Length = M(1), Material = Entry() } };
         f.Main.Session!.Commit(state); Assert.True(await f.Main.SaveAsync()); var path = f.Main.Session.FilePath!;
         Assert.True(await f.Main.RequestCloseAsync());
         var reopened = new Fixture(brokenCatalog: true);
         reopened.Files.Data["materials"] = Encoding.UTF8.GetBytes("{"); reopened.Files.Data["sections"] = Encoding.UTF8.GetBytes("{");
         reopened.Files.Data[path] = f.Files.Data[path]; reopened.Dialogs.OpenPath = path; await reopened.Load();
-        Assert.True(await reopened.Main.OpenAsync()); Assert.True(state.ContentEquals(reopened.Main.Session!.CurrentRevision.State));
+        Assert.True(await reopened.Main.OpenAsync()); Assert.True(Regular(state).ContentEquals(reopened.Main.Session!.CurrentRevision.State));
         Assert.True(reopened.Main.Editor!.Presentation.IsSuccess);
         string json = Encoding.UTF8.GetString(reopened.Files.Data[path]);
         foreach (var key in new[] { "presetName", "libraryId", "provenance" })

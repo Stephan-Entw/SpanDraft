@@ -1,3 +1,4 @@
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Materials;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -53,17 +54,17 @@ public sealed class ProjectFileV1MigrationTests
         var expectedType = kind switch { 0 => typeof(RectangleSectionGeometry), 1 => typeof(RectangularHollowSectionGeometry),
             2 => typeof(CircleSectionGeometry), 3 => typeof(CircularHollowSectionGeometry), _ => typeof(ManualSectionDefinition) };
         Assert.Equal(expectedType, doc.Section.GetType());
-        Assert.Equal(SectionAxisDesignation.Y, doc.BendingAxis);
+        Assert.Equal(BeamMechanics.GlobalBending, doc.Mechanics);
         Assert.Null(doc.Material.Density); Assert.Null(doc.Material.PoissonRatio);
         if (doc.Section is RectangularHollowSectionGeometry hollow) Assert.Equal(M(0), hollow.OuterRadius);
         var legacy = Legacy(kind);
         NumericAssert.Close(legacy.Area.SquareMeters, doc.Section.Area.SquareMeters);
-        var axis = doc.Section.GetAxis(doc.BendingAxis);
+        var axis = doc.Section.GetAxis(SectionAxisDesignation.Y);
         NumericAssert.Close(legacy.SecondMomentOfArea.MetersToTheFourth, axis.SecondMomentOfArea.MetersToTheFourth);
         NumericAssert.Close(legacy.SectionModulus.CubicMeters, axis.PositiveSectionModulus.CubicMeters);
         NumericAssert.Close(legacy.SectionModulus.CubicMeters, axis.NegativeSectionModulus.CubicMeters);
         var oldDocument = new EditorDocument(doc.Length, doc.Material, legacy, doc.Supports, doc.Loads, doc.NamingState, doc.DistributedLoads);
-        Assert.True(loaded.ContentEquals(new(oldDocument, loaded.Presentation)));
+        Assert.True(loaded.ContentEquals(Regular(new(oldDocument, loaded.Presentation))));
         var baseline = SolverTestSupport.Solve(oldDocument.ToBeamModel());
         var solution = SolverTestSupport.Solve(doc.ToBeamModel());
         SolverTestSupport.SameResults(baseline, solution);
@@ -98,10 +99,11 @@ public sealed class ProjectFileV1MigrationTests
     public void CurrentWriterUsesOnlyCanonicalSectionTypes(int kind)
     {
         var migrated = ProjectFileCodec.Deserialize(HistoricalBytes(kind));
-        var legacy = ConfirmStrength(migrated with { Document = migrated.Document.WithSection(Legacy(kind), SectionAxisDesignation.Y) });
+        var old = ProjectFileCodec.ReadHistorical(HistoricalBytes(kind));
+        var legacy = ConfirmStrength(old with { Document = old.Document.WithSection(Legacy(kind), SectionAxisDesignation.Y) });
         var bytes = ProjectFileCodec.Serialize(legacy);
         var loaded = ProjectFileCodec.Deserialize(bytes);
-        Assert.True(legacy.ContentEquals(loaded));
+        Assert.True(Regular(legacy).ContentEquals(loaded));
         Assert.Equal(migrated.Document.Section.GetType(), loaded.Document.Section.GetType());
         Assert.DoesNotContain("\"custom\"", Encoding.UTF8.GetString(bytes));
     }
@@ -194,7 +196,7 @@ public sealed class ProjectFileV1MigrationTests
         root["document"]!["bendingAxis"] = "z";
         var loaded = ProjectFileCodec.Deserialize(Encoding.UTF8.GetBytes(root.ToJsonString()));
         Assert.Null(loaded.Document.Material.Density); Assert.Null(loaded.Document.Material.PoissonRatio);
-        Assert.Equal(SectionAxisDesignation.Y, loaded.Document.BendingAxis);
+        Assert.Equal(SectionInstallation.Zero, Assert.IsType<SegmentBending.InstalledGeometry>(loaded.Document.Segments[0].Bending).Installation);
         root["document"]!["section"]!["diameter"] = "TOKEN";
         var json = root.ToJsonString().Replace("\"TOKEN\"", "1e999", StringComparison.Ordinal);
         Assert.Throws<ProjectFormatException>(() => ProjectFileCodec.Deserialize(Encoding.UTF8.GetBytes(json)));

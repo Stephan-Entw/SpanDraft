@@ -558,9 +558,9 @@ public sealed class MaterialWorkflowRegressionTests
         CompleteSetup(f.Main); Assert.True(await f.Main.Setup.ConfirmAsync()); var state = f.Main.Session!.CurrentRevision.State;
         var bytes = ProjectFileCodec.Serialize(state); var wire = JsonNode.Parse(bytes)!["document"]!["material"]!;
         Assert.Equal("stainlessSteel", wire["category"]!.GetValue<string>()); Assert.Equal("1.4567", wire["materialNumber"]!.GetValue<string>());
-        Assert.Equal(2, wire["otherStandards"]!.AsArray().Count); Assert.True(state.ContentEquals(ProjectFileCodec.Deserialize(bytes)));
+        Assert.Equal(2, wire["otherStandards"]!.AsArray().Count); Assert.True(Regular(state).ContentEquals(ProjectFileCodec.Deserialize(bytes)));
         var recovery = new ProjectRecovery(new TestRecoveryStorage(), RecoverySlot.Project(RecoveryId.New())); await recovery.FlushAsync(state, null);
-        Assert.True(state.ContentEquals((await recovery.ReadAsync())!.State));
+        Assert.True(Regular(state).ContentEquals((await recovery.ReadAsync())!.State));
         var draft = new ProjectSetupDraft(Material: state.Document.Material);
         Assert.True(draft.ContentEquals(ProjectSetupRecovery.Decode(ProjectSetupRecovery.Encode(new(draft, Now))).Draft));
         await f.Main.SaveMaterialAsync(MaterialTestEntries.Entry("Renamed", MaterialCategory.Other), f.Main.UserMaterials.Find(MaterialTestEntries.Entry().Name));

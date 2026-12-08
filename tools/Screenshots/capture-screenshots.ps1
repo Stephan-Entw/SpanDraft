@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [ValidateSet('All', 'de-DE', 'en-US')][string]$Language = 'All',
-    [ValidateSet('All', 'Start', 'Project', 'Section', 'Report', 'Materials')][string]$Scene = 'All',
+    [ValidateSet('All', 'Start', 'Project', 'Section', 'Materials')][string]$Scene = 'All',
     [ValidateSet('All', 'Store', 'Penpot')][string]$Target = 'All',
     [ValidateRange(1, [int]::MaxValue)][int]$ScalePercent = 250,
     [ValidateRange(1, [int]::MaxValue)][int]$PenpotScalePercent = 200,

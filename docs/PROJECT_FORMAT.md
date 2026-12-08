@@ -4,7 +4,7 @@
 
 A `.spandraft` file is indented UTF-8 JSON with `format` set to
 `SpanDraft.Project`, a `formatVersion`, `document`, `presentation` and
-optional `info`. V7 is the only write version. The reader accepts V1–V7.
+optional `info`. V8 is the only write version. The reader accepts V1–V8.
 The desktop save operation adds the extension if absent, ignoring case.
 Writes use LF on every platform and are deterministic for the same content.
 The reader accepts CRLF and other JSON whitespace. Physical quantities are
@@ -23,7 +23,7 @@ each existing entity. Incomplete support layouts and unstable models
 remain persistable.
 
 Opening a file leaves it untouched and migration alone leaves the session
-clean. Saving writes V7. An older reader may reject any V7 file. The
+clean. Saving writes V8. An older reader may reject a V8 file. The
 document stores unrounded inputs, entity identity and order, naming state,
 project metadata and presentation. Analysis results, savepoint and revision
 history, file path and transient UI state are rebuilt or omitted. Opening
@@ -109,30 +109,26 @@ fields remain readable in V2–V6.
 
 ## Bending representation
 
-Each segment states exactly one non-null bending representation. An absent
-field and an explicit null are the same.
+V8 has one document mechanics contract: global bending. Each geometric
+segment states an `installation` object with both `quarterTurns` (0–3)
+and `offsetRadians` (a finite dyadic offset in (−π, π) with no negative
+zero). Each manual segment states an available `bendingAxis`. These choices
+are mutually exclusive. The V8 document and its segments reject historical
+`mechanics` and `installationAngleRadians` fields. The installed angle
+and compatibility rules are defined in [COUPLED_BENDING.md](COUPLED_BENDING.md)
+and [AUTOMATIC_BENDING_COMPATIBILITY.md](AUTOMATIC_BENDING_COMPATIBILITY.md).
 
-- `bendingAxis` is `y`, `z`, `u` or `v`. It selects planar bending about
-  that axis, which must exist in the definition. It is valid for every
-  section, including geometric ones, where it is the planar compatibility
-  state.
-- `installationAngleRadians` installs the complete geometric section about
-  x ([installed geometry](COUPLED_BENDING.md#planar-compatibility-and-axis-conversion)).
-  The value is finite and canonical in (−π, π], without negative zero. It
-  requires a geometric section, currently a parametric one. The reader
-  rejects other values instead of normalizing them.
-
-Both fields, neither field and an angle with a manual section are invalid.
-
-V7 requires `document.mechanics`, `legacyPlanar` or `globalBending`. The
-segments must satisfy the
-[compatibility rule](AUTOMATIC_BENDING_COMPATIBILITY.md) of that contract;
-`globalBending` may mix angles and manual axes. V6 introduced the installation
-angle and has no contract field: a chain of planar axes reads as legacy planar,
-a chain of angles as global bending, and a mixed chain is invalid. V1–V5 always
-read as legacy planar, including geometric sections. Reading never converts an
-axis into an installation angle. A new contract field or mechanics requires a
-new version because older readers ignore unknown fields.
+Historical files are validated according to their original versions before
+migration. V1–V5 describe planar axes. V6 has one representation per
+segment and requires a homogeneous chain. V7 requires its original
+`document.mechanics` discriminator and validates compatibility under
+that contract. Migration preserves manual axes and already installed
+orientations. A historical geometric axis becomes the exact installation
+that aligns its positive transverse side with global +z. The reader
+preserves the selected inertia bits within the same representation; a
+historical profile normalized to contour geometry follows the existing
+[geometry contract](DOMAIN.md#cross-section-geometry). The entire converted
+chain is validated before it enters the editor.
 
 ## Project information
 
@@ -166,19 +162,20 @@ available. A discarded slot does not reappear in discovery.
 
 A project slot uses envelope `recoveryVersion: 1`, UTC `writtenAtUtc`
 and optional original path. Its embedded project uses the project codec,
-with V7 writes and V1–V7 reads. The restored project is dirty. A matching
+with V8 writes and V1–V8 reads. The restored project is dirty. A matching
 user file makes a slot redundant only after a successful full-content
 comparison. Attempts are time-bounded. An unreadable or unreachable
 original keeps its candidate.
 
-A setup slot writes envelope `recoveryVersion: 4` with UTC timestamp,
-`mechanics` and confirmed, possibly incomplete setup inputs in SI. A
-confirmed section has the same representation as in a project; a segment
-without a section may omit it. Metadata may be incomplete, including the
-title. The reader also accepts V1 and V2 as legacy planar setup, V1 without
-the project information fields, and V3 as global bending of geometry only. These slots carry no session or transient input
-buffers. Both slot types preserve unresolved legacy materials and the full
-snapshot. Restoring a setup uses only its stored inputs.
+A setup slot writes envelope `recoveryVersion: 5` with UTC timestamp
+and confirmed, possibly incomplete inputs in SI. Confirmed sections use
+the current project bending representation. A segment without a section
+may omit it or retain its installed orientation. Metadata may be incomplete.
+Versions 1–4 retain their historical rules and migrate on restore. V1 omits
+project information, V1 and V2 describe planar setup, V3 is geometric
+installed setup, and V4 carries the historical mechanics discriminator.
+Both slot types preserve unresolved material strength types. Setup slots
+contain confirmed inputs, without session or transient input buffers.
 
 Successful creation carries forward the draft's ID and publishes the
 project slot before removing the setup slot. A valid project slot with the

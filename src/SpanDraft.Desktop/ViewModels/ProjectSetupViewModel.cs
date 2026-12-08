@@ -31,7 +31,6 @@ public sealed class ProjectSetupViewModel : ObservableObject
     private Material? _selectedMaterial;
     private SegmentBending _bending;
     private BeamMechanics _mechanics;
-    private bool _upgraded;
     private string? _sectionDisplayName;
     private ResultPresentationOptions _resultPresentation;
     private ProjectSetupPage _page;
@@ -106,7 +105,6 @@ public sealed class ProjectSetupViewModel : ObservableObject
         ChangeMaterialCommand = new(ShowMaterials, () => !IsBusy);
         ChangeSectionCommand = new(ShowSections, () => !IsBusy);
         AddSegmentCommand = new(() => InsertSegment(_segments.Count), () => !IsBusy);
-        UpgradeBendingCommand = new(UpgradeBending, () => CanUpgradeBending);
     }
     public event Action<ProjectSetupViewModel>? ConfirmedDraftChanged;
     public ProjectSetupDraft Draft
@@ -182,44 +180,6 @@ public sealed class ProjectSetupViewModel : ObservableObject
     public ActionCommand AddSegmentCommand { get; }
     /// <summary>The mechanical contract of the project being set up.</summary>
     public BeamMechanics Mechanics => _mechanics;
-
-    // ---- The explicit upgrade of a historical planar project; a regular project never offers it ----
-    public ActionCommand UpgradeBendingCommand { get; }
-    public bool CanUpgradeBending => _mechanics == BeamMechanics.LegacyPlanar && IsOverview && !IsBusy
-        && AllSegments().All(segment => segment.Section is not null);
-    /// <summary>The setup has been upgraded and not applied yet, so the warning stays in view.</summary>
-    public bool IsUpgradePending => _upgraded;
-
-    private void UpgradeBending()
-    {
-        if (!CanUpgradeBending) return;
-        var chain = AllSegments();
-        var selected = chain[_selectedSegment].Id;
-        var converted = chain.Select(segment =>
-        {
-            var section = SectionDefinitionCompatibility.Normalize(segment.Section!);
-            // A manual section keeps its selected axis; a geometric one is installed the way that axis lay.
-            if (BendingCompatibility.IsManual(section)) return segment;
-            return segment with
-            {
-                Section = section,
-                Bending = section is IGeometricSectionDefinition geometric
-                    ? new SegmentBending.InstalledGeometry(SectionInstallation.FromPlanarAxis(geometric,
-                        ((SegmentBending.PlanarAxis)segment.Bending).Axis))
-                    : segment.Bending
-            };
-        }).ToList();
-        if (!BendingCompatibility.Evaluate(BeamMechanics.GlobalBending, Descriptions(converted)).IsValid)
-        {
-            SegmentError = Strings.UpgradeBendingIncompatible;
-            return;
-        }
-        SegmentError = null;
-        _mechanics = BeamMechanics.GlobalBending;
-        _upgraded = true;
-        Notify(nameof(Mechanics)); Notify(nameof(IsUpgradePending));
-        ReplaceSegments(converted, selected);
-    }
 
     private static IEnumerable<SectionDescription> Descriptions(IEnumerable<SegmentDraft> chain) => chain
         .Where(segment => segment.Section is not null).Select(segment => new SectionDescription(segment.Section!, segment.Bending));
@@ -675,8 +635,6 @@ public sealed class ProjectSetupViewModel : ObservableObject
     }
     private void RefreshUpgradeCommand()
     {
-        Notify(nameof(CanUpgradeBending));
-        UpgradeBendingCommand?.Refresh();
     }
     private string Given(double si, QuantityKind kind) => QuantityFormatter.FormatInput(si, ResultPresentation.Profile[kind], ResultPresentation);
     private string SectionProperty(double si, QuantityKind kind) => SectionDisplay.Property(SelectedSection!, si, kind, ResultPresentation);

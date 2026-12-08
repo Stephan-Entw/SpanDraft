@@ -128,7 +128,7 @@ public sealed class ReportGraphicsTests : ProjectReportTestSupport
         string projectPath = Path.Combine(directory, name + ".spandraft");
         File.WriteAllBytes(projectPath, ProjectFileCodec.Serialize(ReportTestProjects.Create(overflow)));
         var main = new MainWindowViewModel();
-        Assert.True(main.OpenAsync(projectPath).GetAwaiter().GetResult());
+        ActivateLegacyReportFixture(main, ReportTestProjects.Create(overflow), projectPath);
         var bytes = File.ReadAllBytes(projectPath); var revision = main.Session!.CurrentRevision;
         using var report = ProjectReport.Capture(main.Editor!, Now);
         Assert.InRange(report.Pages.Count, overflow ? 2 : 1, 3);

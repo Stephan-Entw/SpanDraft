@@ -104,6 +104,11 @@ Features lost in the input coordinates cannot be reconstructed.
 
 ## Cross-section definitions and axis selection
 
+Historical project axes are converted at the
+[project boundary](PROJECT_FORMAT.md#bending-representation). The legacy
+planar model remains available for independent solver comparisons.
+
+
 Parametric shapes retain their original dimensions. The general geometry
 kernel computes their properties. Shapes use a bounding box with its lower
 left corner at (0, 0).

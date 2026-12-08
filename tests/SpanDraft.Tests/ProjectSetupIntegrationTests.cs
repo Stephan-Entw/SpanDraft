@@ -418,12 +418,12 @@ public sealed class ProjectSetupIntegrationTests
         var state = State() with { Document = State().Document with { SectionDisplayName = name } };
         var bytes = ProjectFileCodec.Serialize(state); var wire = JsonNode.Parse(bytes)!;
         Assert.Equal(name is not null, wire["document"]!.AsObject().ContainsKey("sectionDisplayName"));
-        Assert.True(state.ContentEquals(ProjectFileCodec.Deserialize(bytes)));
+        Assert.True(Regular(state).ContentEquals(ProjectFileCodec.Deserialize(bytes)));
         var d = state.Document;
         foreach (var copy in new[] { d.WithSupports(d.Supports), d.WithLoads(d.Loads), d.WithDistributedLoads(d.DistributedLoads), d.WithSection(d.Section, d.BendingAxis), d.WithBendingAxis(d.BendingAxis), d with { Length = M(2) } })
             Assert.Equal(name, copy.SectionDisplayName);
         var recovery = new ProjectRecovery(new TestRecoveryStorage(), RecoverySlot.Project(RecoveryId.New()));
-        await recovery.FlushAsync(state, null); Assert.True(state.ContentEquals((await recovery.ReadAsync())!.State));
+        await recovery.FlushAsync(state, null); Assert.True(Regular(state).ContentEquals((await recovery.ReadAsync())!.State));
         foreach (string invalid in new[] { "", " ", " HEB 200 " })
         {
             wire["document"]!["sectionDisplayName"] = invalid;

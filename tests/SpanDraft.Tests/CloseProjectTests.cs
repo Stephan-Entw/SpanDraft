@@ -25,7 +25,7 @@ public sealed class CloseProjectTests
         public async Task Open()
         {
             Dialogs.OpenPath = TestPath("open.spandraft");
-            Files.Data[Dialogs.OpenPath] = ProjectFileCodec.Serialize(State());
+            Files.Data[Dialogs.OpenPath] = ProjectFileCodec.Serialize(Regular(State()));
             Assert.True(await Main.OpenAsync());
         }
         public async Task Create()
@@ -113,7 +113,7 @@ public sealed class CloseProjectTests
         Assert.False(session.IsBusy); Assert.Equal(1, f.Dialogs.LeaveQuestions);
         if (decision == LeaveDecision.Save)
         {
-            Assert.True(state.ContentEquals(ProjectFileCodec.Deserialize(f.Files.Data[path])));
+            Assert.True(Regular(state).ContentEquals(ProjectFileCodec.Deserialize(f.Files.Data[path])));
             Assert.False(session.IsDirty);
             Assert.Equal(existingFile ? 0 : 1, f.Dialogs.SaveQuestions);
         }

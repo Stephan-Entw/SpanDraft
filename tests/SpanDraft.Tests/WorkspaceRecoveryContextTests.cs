@@ -30,19 +30,19 @@ public sealed class WorkspaceRecoveryContextTests
 
     private static ProjectSession Dirty()
     {
-        var session = ProjectSession.Open(State(), TestPath("dirty.spandraft"));
-        session.Commit(State() with { Document = State().Document with { Length = M(2) } });
+        var session = ProjectSession.Open(Regular(State()), TestPath("dirty.spandraft"));
+        session.Commit(Regular(State()) with { Document = Regular(State()).Document with { Length = M(2) } });
         return session;
     }
 
     [Fact]
     public async Task ACleanOpenedProjectHasNoRecoveryAndTheFirstChangeCreatesOne()
     {
-        var f = new Fixture(); var session = ProjectSession.Open(State(), TestPath("clean.spandraft"));
+        var f = new Fixture(); var session = ProjectSession.Open(Regular(State()), TestPath("clean.spandraft"));
         Assert.Equal(WorkspaceRecoveryState.None, f.Context.State);
         f.Context.ProjectChanged(session); await f.Publish();
         Assert.Equal(WorkspaceRecoveryState.None, f.Context.State); Assert.Empty(f.Storage.Slots());
-        session.Commit(State() with { Document = State().Document with { Length = M(2) } });
+        session.Commit(Regular(State()) with { Document = Regular(State()).Document with { Length = M(2) } });
         f.Context.ProjectChanged(session); await f.Publish();
         Assert.Equal(WorkspaceRecoveryState.ProjectRecovery, f.Context.State);
         Assert.Equal(RecoverySlot.Project(f.Context.ProjectRecoveryId!.Value), Assert.Single(f.Storage.Slots()));
@@ -79,7 +79,7 @@ public sealed class WorkspaceRecoveryContextTests
     public async Task TheProjectCreatedFromADraftKeepsTheDraftsIdAndIsPublishedBeforeTheDraftGoes()
     {
         var f = new Fixture(); f.Context.SetupDraftChanged(new()); await f.Publish();
-        var id = f.Context.SetupRecoveryId!.Value; var session = ProjectSession.Create(State());
+        var id = f.Context.SetupRecoveryId!.Value; var session = ProjectSession.Create(Regular(State()));
         // At the moment the project slot is written, the draft slot must still exist.
         bool draftStillThere = false;
         f.Storage.BeforeWrite = (slot, _, _) =>
@@ -91,14 +91,14 @@ public sealed class WorkspaceRecoveryContextTests
         Assert.True(draftStillThere);
         Assert.Equal(WorkspaceRecoveryState.ProjectRecovery, f.Context.State); Assert.Equal(id, f.Context.ProjectRecoveryId); Assert.Null(f.Context.SetupRecoveryId);
         Assert.Equal(RecoverySlot.Project(id), Assert.Single(f.Storage.Slots()));
-        Assert.True(session.CurrentRevision.State.ContentEquals((await f.Context.ReadAsync())!.State));
+        Assert.True(Regular(session.CurrentRevision.State).ContentEquals((await f.Context.ReadAsync())!.State));
         Assert.Empty(f.Failures);
     }
 
     [Fact]
     public async Task AProjectWithoutADraftGetsAFreshId()
     {
-        var f = new Fixture(); await f.Context.ProjectCreatedAsync(ProjectSession.Create(State()));
+        var f = new Fixture(); await f.Context.ProjectCreatedAsync(ProjectSession.Create(Regular(State())));
         Assert.Equal(WorkspaceRecoveryState.ProjectRecovery, f.Context.State); Assert.Single(f.Storage.Slots(RecoverySlotKind.Project));
     }
 
@@ -106,7 +106,7 @@ public sealed class WorkspaceRecoveryContextTests
     public async Task AFailedHandOffFlushStillCreatesTheProjectKeepsTheDraftAsFallbackAndRetriesLater()
     {
         var f = new Fixture(); f.Context.SetupDraftChanged(new()); await f.Publish();
-        var id = f.Context.SetupRecoveryId!.Value; var session = ProjectSession.Create(State());
+        var id = f.Context.SetupRecoveryId!.Value; var session = ProjectSession.Create(Regular(State()));
         f.Storage.FailWrite = slot => slot.Kind == RecoverySlotKind.Project;
         await f.Context.ProjectCreatedAsync(session);
         Assert.Single(f.Failures); Assert.Equal(WorkspaceRecoveryState.ProjectRecovery, f.Context.State);
@@ -124,7 +124,7 @@ public sealed class WorkspaceRecoveryContextTests
     {
         var f = new Fixture(); f.Context.SetupDraftChanged(new()); await f.Publish();
         f.Storage.FailDelete = slot => slot.Kind == RecoverySlotKind.Setup;
-        await f.Context.ProjectCreatedAsync(ProjectSession.Create(State()));
+        await f.Context.ProjectCreatedAsync(ProjectSession.Create(Regular(State())));
         Assert.Single(f.Failures); Assert.Equal(WorkspaceRecoveryState.ProjectRecovery, f.Context.State);
         Assert.Single(f.Storage.Slots(RecoverySlotKind.Project)); Assert.Single(f.Storage.Slots(RecoverySlotKind.Setup));
         f.Storage.FailDelete = null; await f.Context.DeleteAsync();
@@ -147,7 +147,7 @@ public sealed class WorkspaceRecoveryContextTests
     {
         var f = new Fixture(); var session = Dirty(); f.Context.ProjectChanged(session); await f.Publish();
         Assert.Single(f.Storage.Slots()); Assert.Null(f.Context.SetupRecoveryId);
-        var latest = State() with { Document = State().Document with { Length = M(3) } };
+        var latest = Regular(State()) with { Document = Regular(State()).Document with { Length = M(3) } };
         await f.Context.FlushAsync(latest, TestPath("target.spandraft"));
         var snapshot = (await f.Context.ReadAsync())!;
         Assert.True(latest.ContentEquals(snapshot.State)); Assert.Equal(TestPath("target.spandraft"), snapshot.OriginalFilePath);
@@ -200,7 +200,7 @@ public sealed class WorkspaceRecoveryContextTests
     public async Task ADetachedRestoreKeepsWritingTheRecoveryOriginAsTheOriginalPath()
     {
         var f = new Fixture(); f.Context.AdoptProject(RecoverySlot.Project(RecoveryId.New()));
-        var session = ProjectSession.RestoreDetached(State(), TestPath("origin.spandraft"));
+        var session = ProjectSession.RestoreDetached(Regular(State()), TestPath("origin.spandraft"));
         f.Context.ProjectChanged(session); await f.Publish();
         var snapshot = (await f.Context.ReadAsync())!;
         Assert.Equal(TestPath("origin.spandraft"), snapshot.OriginalFilePath); Assert.Null(session.FilePath);
@@ -238,7 +238,7 @@ public sealed class WorkspaceRecoveryContextTests
     {
         var f = new Fixture(); f.Context.SetupDraftChanged(new()); await f.Publish();
         f.Storage.FailDelete = slot => slot.Kind == RecoverySlotKind.Setup;
-        var session = ProjectSession.Create(State()); await f.Context.ProjectCreatedAsync(session);
+        var session = ProjectSession.Create(Regular(State())); await f.Context.ProjectCreatedAsync(session);
         var id = f.Context.ProjectRecoveryId!.Value;
         Assert.Equal([RecoverySlot.Setup(id)], f.Context.Remnants); Assert.Contains(RecoverySlot.Project(id), f.Storage.Slots());
         // Save/cleanup: the draft cannot be deleted again, so the project slot must not be deleted either.
@@ -263,7 +263,7 @@ public sealed class WorkspaceRecoveryContextTests
         await f.Publish();
         var draft = Assert.Single(f.Storage.Slots());
         f.Storage.FailDelete = slot => slot == draft;
-        var session = ProjectSession.Create(State());
+        var session = ProjectSession.Create(Regular(State()));
         await f.Context.ProjectCreatedAsync(session);
         f.Storage.FailDelete = null;
         var project = RecoverySlot.Project(draft.Id!.Value);
@@ -316,7 +316,7 @@ public sealed class WorkspaceRecoveryContextTests
         Assert.Equal(project, Assert.Single(f.Storage.Slots()));
         Assert.Empty(f.Context.Remnants);
         Assert.Equal(project.Id, f.Context.ProjectRecoveryId);
-        Assert.True(session.CurrentRevision.State.ContentEquals((await f.Context.ReadAsync())!.State));
+        Assert.True(Regular(session.CurrentRevision.State).ContentEquals((await f.Context.ReadAsync())!.State));
     }
 
     [Fact]
@@ -445,7 +445,7 @@ public sealed class WorkspaceRecoveryContextTests
     {
         var f = new Fixture(); f.Context.SetupDraftChanged(new()); await f.Publish();
         f.Storage.FailDelete = slot => slot.Kind == RecoverySlotKind.Setup;
-        var session = ProjectSession.Create(State()); await f.Context.ProjectCreatedAsync(session);
+        var session = ProjectSession.Create(Regular(State())); await f.Context.ProjectCreatedAsync(session);
         var id = f.Context.ProjectRecoveryId!.Value; f.Storage.FailDelete = null;
         Assert.Equal([RecoverySlot.Setup(id)], f.Context.Remnants);
         f.Storage.FailDiscard = slot => slot.Kind == RecoverySlotKind.Setup;
@@ -463,7 +463,7 @@ public sealed class WorkspaceRecoveryContextTests
     {
         var f = new Fixture(); f.Context.SetupDraftChanged(new()); await f.Publish();
         f.Storage.FailDelete = slot => slot.Kind == RecoverySlotKind.Setup;
-        var session = ProjectSession.Create(State()); await f.Context.ProjectCreatedAsync(session);
+        var session = ProjectSession.Create(Regular(State())); await f.Context.ProjectCreatedAsync(session);
         var id = f.Context.ProjectRecoveryId!.Value; f.Storage.FailDelete = null;
         f.Storage.FailDiscard = slot => slot.Kind == RecoverySlotKind.Project; f.Storage.FailWrite = _ => true;
         await Assert.ThrowsAsync<IOException>(() => f.Context.PrepareLeaveAsync(RecoveryLeaveScope.Workspace, true, session, null));
@@ -480,7 +480,7 @@ public sealed class WorkspaceRecoveryContextTests
         var f = new Fixture(); f.Context.SetupDraftChanged(new()); await f.Publish();
         // The project's first publication fails: its draft stays as the only crash fallback.
         f.Storage.FailWrite = slot => slot.Kind == RecoverySlotKind.Project;
-        var session = ProjectSession.Create(State()); await f.Context.ProjectCreatedAsync(session);
+        var session = ProjectSession.Create(Regular(State())); await f.Context.ProjectCreatedAsync(session);
         var id = f.Context.ProjectRecoveryId!.Value;
         Assert.Equal([RecoverySlot.Setup(id)], f.Storage.Slots()); Assert.Single(f.Failures);
         if (!republishFails) f.Storage.FailWrite = null;
@@ -495,7 +495,7 @@ public sealed class WorkspaceRecoveryContextTests
         else
         {
             Assert.Equal(RecoveryFault.None, f.Context.Fault);
-            Assert.True(session.CurrentRevision.State.ContentEquals((await f.Context.ReadAsync())!.State));
+            Assert.True(Regular(session.CurrentRevision.State).ContentEquals((await f.Context.ReadAsync())!.State));
         }
     }
 
@@ -513,7 +513,7 @@ public sealed class WorkspaceRecoveryContextTests
         Assert.Equal(id, f.Context.ProjectRecoveryId); Assert.Equal(WorkspaceRecoveryState.ProjectRecovery, f.Context.State);
         if (!republishFails)
         {
-            Assert.True(State(3).ContentEquals((await f.Context.ReadAsync())!.State)); Assert.Equal(RecoveryFault.None, f.Context.Fault);
+            Assert.True(Regular(State(3)).ContentEquals((await f.Context.ReadAsync())!.State)); Assert.Equal(RecoveryFault.None, f.Context.Fault);
             return;
         }
         Assert.Equal(RecoveryFault.Project, f.Context.Fault); Assert.Empty(f.Storage.Slots());
@@ -531,7 +531,7 @@ public sealed class WorkspaceRecoveryContextTests
         var leave = await Leave(f, RecoveryLeaveScope.Workspace, discard: false, draft: draft);
         f.Storage.FailWrite = _ => true;
         Assert.False(await leave.RollbackAsync()); Assert.Equal(RecoveryFault.Draft, f.Context.Fault);
-        f.Context.ProjectSaved(ProjectSession.Open(State(), TestPath("clean.spandraft")));
+        f.Context.ProjectSaved(ProjectSession.Open(Regular(State()), TestPath("clean.spandraft")));
         Assert.Equal(RecoveryFault.Draft, f.Context.Fault);
         f.Storage.FailWrite = null; await WaitFor(f.Context.RestoreProtectionAsync(null, draft));
         Assert.Equal(RecoveryFault.None, f.Context.Fault); Assert.NotNull(await f.Context.ReadSetupAsync());
@@ -554,7 +554,7 @@ public sealed class WorkspaceRecoveryContextTests
         var f = new Fixture(); f.Context.SetupDraftChanged(new()); await f.Publish();
         // The project's first publication fails; its draft stays as companion and the snapshot is scheduled again.
         f.Storage.FailWrite = slot => slot.Kind == RecoverySlotKind.Project;
-        var session = ProjectSession.Create(State()); await f.Context.ProjectCreatedAsync(session);
+        var session = ProjectSession.Create(Regular(State())); await f.Context.ProjectCreatedAsync(session);
         var id = f.Context.ProjectRecoveryId!.Value; var project = RecoverySlot.Project(id);
         f.Storage.FailWrite = null; f.Storage.HonorWriteCancellation = false;
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -579,7 +579,7 @@ public sealed class WorkspaceRecoveryContextTests
     {
         var f = new Fixture(); f.Context.SetupDraftChanged(new()); await f.Publish();
         f.Storage.FailWrite = slot => slot.Kind == RecoverySlotKind.Project;
-        var session = ProjectSession.Create(State()); await f.Context.ProjectCreatedAsync(session);
+        var session = ProjectSession.Create(Regular(State())); await f.Context.ProjectCreatedAsync(session);
         var id = f.Context.ProjectRecoveryId!.Value;
         if (!republishFails) f.Storage.FailWrite = null;
         var leave = await Leave(f, RecoveryLeaveScope.Workspace, discard: true, session);
@@ -599,7 +599,7 @@ public sealed class WorkspaceRecoveryContextTests
         Assert.Empty(f.Storage.Slots());   // the debounce is still waiting
         await WaitFor(f.Context.CheckpointAsync(session, draft: null));
         Assert.Equal(RecoverySlot.Project(f.Context.ProjectRecoveryId!.Value), Assert.Single(f.Storage.Slots()));
-        Assert.True(session.CurrentRevision.State.ContentEquals((await f.Context.ReadAsync())!.State));
+        Assert.True(Regular(session.CurrentRevision.State).ContentEquals((await f.Context.ReadAsync())!.State));
         // The superseded debounce never writes an older state afterwards.
         f.Delay.ReleaseAll(); await WaitFor(f.Context.DrainAsync());
         Assert.Single(f.Storage.Writes);
@@ -621,7 +621,7 @@ public sealed class WorkspaceRecoveryContextTests
         var empty = new Fixture();
         await WaitFor(empty.Context.CheckpointAsync(null, null));
         await WaitFor(empty.Context.CheckpointAsync(null, new ProjectSetupDraft()));
-        await WaitFor(empty.Context.CheckpointAsync(ProjectSession.Open(State(), TestPath("clean.spandraft")), null));
+        await WaitFor(empty.Context.CheckpointAsync(ProjectSession.Open(Regular(State()), TestPath("clean.spandraft")), null));
         Assert.Empty(empty.Storage.Slots()); Assert.Equal(WorkspaceRecoveryState.None, empty.Context.State);
 
         // New on the same view model with unsaved work: only the project slot is published, never a draft slot.
@@ -657,6 +657,6 @@ public sealed class WorkspaceRecoveryContextTests
         f.Storage.FailWrite = null;
         await WaitFor(f.Context.CheckpointAsync(session, null));
         Assert.Equal(RecoveryFault.None, f.Context.Fault);
-        Assert.True(session.CurrentRevision.State.ContentEquals((await f.Context.ReadAsync())!.State));
+        Assert.True(Regular(session.CurrentRevision.State).ContentEquals((await f.Context.ReadAsync())!.State));
     }
 }

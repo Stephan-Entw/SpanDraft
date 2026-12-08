@@ -341,7 +341,7 @@ public sealed class DesktopReportToolbarTests
         var window = (TestHosts.Initialized(new DesktopApplicationHost(new DesktopStartupContext(files, new LocalSettingsStore(files, "settings"), UserSettings.Default)))).Workspaces.CreateInitial().Window;
         window.Show(); Dispatcher.UIThread.RunJobs();
         var main = new MainWindowViewModel(files: files, projectIdentities: ProjectTestSupport.Identities);
-        Assert.True(main.OpenAsync(path).GetAwaiter().GetResult());
+        ProjectReportTestSupport.ActivateLegacyReportFixture(main, state with { Document = state.Document with { Length = M(1) } }, path);
         typeof(MainWindow).GetField("_model", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(window, main);
         window.DataContext = main;
         return (window, main);

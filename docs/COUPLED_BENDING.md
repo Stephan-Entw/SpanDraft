@@ -178,10 +178,9 @@ combines follows from its contract in the
 - `InstalledGeometry` installs the complete geometric section about x with
   the rotation `a` defined above. Only a geometric section can be installed.
 
-Projects that store an axis stay planar when they are read.
-
-The table below is the deterministic conversion rule for an explicit switch
-of a geometric planar segment to `InstalledGeometry`. It chooses the
+The [project reader](PROJECT_FORMAT.md#bending-representation) validates
+historical axis descriptions and converts geometric segments on open.
+The table specifies the installed orientation for each historical axis. It chooses the
 installation rotation that maps the positive transverse side of the old
 selected axis to global +z. This preserves the side and therefore the sign
 of displacement and stress, not only I. φ is the angle of principal axis e₁

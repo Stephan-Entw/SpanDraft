@@ -80,7 +80,7 @@ public sealed class MaterialNoteTests
         Assert.Equal(note, Assert.Single(MaterialLibraryCodec.Deserialize(libraryBytes).All).Note);
         Assert.Equal(libraryBytes, MaterialLibraryCodec.Serialize(MaterialLibraryCodec.Deserialize(libraryBytes)));
         var projectBytes = ProjectFileCodec.Serialize(state);
-        Assert.True(state.ContentEquals(ProjectFileCodec.Deserialize(projectBytes)));
+        Assert.True(Regular(state).ContentEquals(ProjectFileCodec.Deserialize(projectBytes)));
         Assert.Equal(projectBytes, ProjectFileCodec.Serialize(ProjectFileCodec.Deserialize(projectBytes)));
         Assert.Equal(ProjectFileCodec.Version, JsonNode.Parse(projectBytes)!["formatVersion"]!.GetValue<int>());
         Assert.Equal(1, JsonNode.Parse(libraryBytes)!["formatVersion"]!.GetValue<int>());
@@ -88,7 +88,7 @@ public sealed class MaterialNoteTests
 
         var files = new Files();
         var recovered = ProjectRecovery.Decode(ProjectRecovery.Encode(new(state, null, Now)));
-        Assert.True(state.ContentEquals(recovered.State));
+        Assert.True(Regular(state).ContentEquals(recovered.State));
         var draft = new ProjectSetupDraft(Material: state.Document.Material);
         var recoveredDraft = ProjectSetupRecovery.Decode(ProjectSetupRecovery.Encode(new(draft, Now)));
         Assert.True(draft.ContentEquals(recoveredDraft.Draft));

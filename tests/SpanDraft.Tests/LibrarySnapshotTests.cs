@@ -70,8 +70,8 @@ public sealed class LibrarySnapshotTests
         Assert.Equal(loadedFirst.Document.Material.Name, loadedSecond.Document.Material.Name);
         Assert.NotEqual(loadedFirst.Document.Material.YoungsModulus, loadedSecond.Document.Material.YoungsModulus);
         Assert.False(loadedFirst.ContentEquals(loadedSecond));
-        Assert.True(BeamAnalysis.Analyze(loadedFirst.Document.ToBeamModel()).IsSuccess);
-        Assert.True(BeamAnalysis.Analyze(loadedSecond.Document.ToBeamModel()).IsSuccess);
+        Assert.True(BeamAnalysis.Analyze(loadedFirst.Document.ToBeamModel(), allowInstalledGeometry: true).IsSuccess);
+        Assert.True(BeamAnalysis.Analyze(loadedSecond.Document.ToBeamModel(), allowInstalledGeometry: true).IsSuccess);
     }
 
     private static ProjectState CalculableState()
@@ -95,7 +95,7 @@ public sealed class LibrarySnapshotTests
 
     private static BeamAnalysisResult Analyze(ProjectState state)
     {
-        var outcome = BeamAnalysis.Analyze(state.Document.ToBeamModel());
+        var outcome = BeamAnalysis.Analyze(Regular(state).Document.ToBeamModel(), allowInstalledGeometry: true);
         Assert.True(outcome.IsSuccess, outcome.Failure?.TechnicalMessage); return outcome.Result!;
     }
 
@@ -103,7 +103,7 @@ public sealed class LibrarySnapshotTests
     {
         await files.WriteAtomicAsync("project.spandraft", ProjectFileCodec.Serialize(expected), TestContext.Current.CancellationToken);
         var loaded = ProjectFileCodec.Deserialize((await files.ReadAsync("project.spandraft"))!);
-        Assert.True(expected.ContentEquals(loaded)); Assert.Equal(snapshot, ProjectFileCodec.Serialize(loaded));
+        Assert.True(Regular(expected).ContentEquals(loaded)); Assert.Equal(snapshot, ProjectFileCodec.Serialize(loaded));
         var actual = Analyze(loaded);
         SolverTestSupport.SameResults(result.Solution, actual.Solution);
         Assert.Equivalent(result.Engineering, actual.Engineering, strict: true);

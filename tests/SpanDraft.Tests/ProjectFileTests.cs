@@ -15,15 +15,15 @@ public sealed class ProjectFileTests
     [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)]
     public void TheSameTechnicalSnapshotSerializesIdenticallyWithGermanAndUsRegionalFormats(int section)
     {
-        var state = State(section);
+        var state = Regular(State(section));
         byte[] german;
         using (new ResultCultureScope("de-DE", "en-US")) german = ProjectFileCodec.Serialize(state);
         using (new ResultCultureScope("en-US", "de-DE"))
         {
             var english = ProjectFileCodec.Serialize(state);
             Assert.Equal(german, english);
-            Assert.True(state.ContentEquals(ProjectFileCodec.Deserialize(german)));
-            Assert.True(state.ContentEquals(ProjectFileCodec.Deserialize(english)));
+            Assert.True(Regular(state).ContentEquals(ProjectFileCodec.Deserialize(german)));
+            Assert.True(Regular(state).ContentEquals(ProjectFileCodec.Deserialize(english)));
         }
     }
 
@@ -51,10 +51,10 @@ public sealed class ProjectFileTests
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
-            var state = State(section);
+            var state = Regular(State(section));
             var bytes = ProjectFileCodec.Serialize(state);
             var loaded = ProjectFileCodec.Deserialize(bytes);
-            Assert.True(state.ContentEquals(loaded));
+            Assert.True(Regular(state).ContentEquals(loaded));
             Assert.Equal(ProjectFileCodec.Version, JsonNode.Parse(bytes)!["formatVersion"]!.GetValue<int>());
             Assert.Equal(BitConverter.DoubleToInt64Bits(state.Document.Length.Meters), BitConverter.DoubleToInt64Bits(loaded.Document.Length.Meters));
             Assert.Equal(state.Document.NamedEntities, loaded.Document.NamedEntities);
@@ -73,7 +73,7 @@ public sealed class ProjectFileTests
     [InlineData("formatVersion")]
     [InlineData("document")]
     [InlineData("presentation")]
-    [InlineData("document.bendingAxis")]
+    [InlineData("document.installation")]
     [InlineData("document.length")]
     [InlineData("document.material")]
     [InlineData("document.material.name")]
@@ -224,7 +224,7 @@ public sealed class ProjectFileTests
         state = state with { Document = state.Document.WithSupports([]), Presentation = new() };
         var root = JsonNode.Parse(ProjectFileCodec.Serialize(state))!;
         root["future"] = "extra"; root["document"]!["material"]!["future"] = 123;
-        Assert.True(state.ContentEquals(Read(root)));
+        Assert.True(Regular(state).ContentEquals(Read(root)));
     }
 
     [Theory]
@@ -267,16 +267,16 @@ public sealed class ProjectFileTests
             var store = new ProjectFileStore(); var path = Path.Combine(directory, "test.spandraft");
             await store.WriteAtomicAsync(path, ProjectFileCodec.Serialize(State(0)), TestContext.Current.CancellationToken);
             await store.WriteAtomicAsync(path, ProjectFileCodec.Serialize(State(1)), TestContext.Current.CancellationToken);
-            Assert.True(State(1).ContentEquals(ProjectFileCodec.Deserialize((await store.ReadAsync(path))!)));
+            Assert.True(Regular(State(1)).ContentEquals(ProjectFileCodec.Deserialize((await store.ReadAsync(path))!)));
             using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.WriteAtomicAsync(path, [1, 2, 3], cancelled.Token));
-            Assert.True(State(1).ContentEquals(ProjectFileCodec.Deserialize((await store.ReadAsync(path))!)));
+            Assert.True(Regular(State(1)).ContentEquals(ProjectFileCodec.Deserialize((await store.ReadAsync(path))!)));
             var destinationDirectory = Path.Combine(directory, "blocked"); Directory.CreateDirectory(destinationDirectory);
             var failure = await Record.ExceptionAsync(() =>
                 store.WriteAtomicAsync(destinationDirectory, [1, 2, 3], TestContext.Current.CancellationToken));
             Assert.True(failure is IOException or UnauthorizedAccessException,
                 $"Expected a filesystem write failure, got {failure?.GetType().Name ?? "no exception"}.");
-            Assert.True(State(1).ContentEquals(ProjectFileCodec.Deserialize((await store.ReadAsync(path))!)));
+            Assert.True(Regular(State(1)).ContentEquals(ProjectFileCodec.Deserialize((await store.ReadAsync(path))!)));
             Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
             await store.DeleteAsync(path); Assert.Null(await store.ReadAsync(path));
         }
@@ -309,7 +309,7 @@ public sealed class ProjectFileTests
         var state = State() with { Info = info };
         var bytes = ProjectFileCodec.Serialize(state);
         var loaded = ProjectFileCodec.Deserialize(bytes);
-        Assert.True(state.ContentEquals(loaded)); Assert.Equal(info, loaded.Info);
+        Assert.True(Regular(state).ContentEquals(loaded)); Assert.Equal(info, loaded.Info);
         Assert.Equal("Beam 1", loaded.Info!.CalculationTitle); Assert.Equal("Ada Lovelace", loaded.Info.Author);
         Assert.Equal(string.IsNullOrWhiteSpace(project) ? null : project.Trim(), loaded.Info.ProjectTitle);
         Assert.Equal(string.IsNullOrWhiteSpace(reference) ? null : reference.Trim(), loaded.Info.Reference);
@@ -347,7 +347,7 @@ public sealed class ProjectFileTests
         AsHistorical(root, version);
         if (explicitNull) root["info"] = null;
         var loaded = ProjectFileCodec.Deserialize(Encoding.UTF8.GetBytes(root.ToJsonString()));
-        Assert.Null(loaded.Info); Assert.True(State().ContentEquals(loaded));
+        Assert.Null(loaded.Info); Assert.True(Regular(State()).ContentEquals(loaded));
     }
 
     [Fact]
@@ -366,7 +366,7 @@ public sealed class ProjectFileTests
         Assert.Null(state.Info); Assert.Equal(2, state.Document.Length.Meters);
         Assert.Null(state.Document.Material.StrengthType);
         Assert.Throws<ProjectFormatException>(() => ProjectFileCodec.Serialize(state));
-        Assert.True(state.ContentEquals(ProjectFileCodec.Deserialize(ProjectFileCodec.SerializeRecovery(state))));
+        Assert.True(Regular(state).ContentEquals(ProjectFileCodec.Deserialize(ProjectFileCodec.SerializeRecovery(state))));
     }
 
     [Fact]
@@ -392,7 +392,7 @@ public sealed class ProjectFileTests
             Assert.Equal(expected, state.Info.Author);
             var bytes = ProjectFileCodec.Serialize(state);
             var loaded = ProjectFileCodec.Deserialize(bytes);
-            Assert.True(state.ContentEquals(loaded));
+            Assert.True(Regular(state).ContentEquals(loaded));
             Assert.Equal(expected, loaded.Info!.Author);
             var root = JsonNode.Parse(bytes)!;
             Assert.Equal(ProjectFileCodec.Version, root["formatVersion"]!.GetValue<int>());
@@ -407,7 +407,7 @@ public sealed class ProjectFileTests
         var state = State() with { Info = new("Beam", "Project", "Drawing", null) };
         var root = JsonNode.Parse(ProjectFileCodec.Serialize(state))!;
         if (author is not null) root["info"]!["author"] = JsonNode.Parse(author);
-        Assert.True(state.ContentEquals(Read(root)));
+        Assert.True(Regular(state).ContentEquals(Read(root)));
     }
 
     [Theory]
@@ -443,7 +443,7 @@ public sealed class ProjectFileTests
         var historical = JsonNode.Parse(ProjectFileCodec.Serialize(state))!;
         AsHistorical(historical, 3);
         var loaded = Read(historical);
-        Assert.True(state.ContentEquals(loaded));
+        Assert.True(Regular(state).ContentEquals(loaded));
         var current = JsonNode.Parse(ProjectFileCodec.Serialize(loaded))!;
         Assert.Equal(ProjectFileCodec.Version, current["formatVersion"]!.GetValue<int>());
         // The distributed loads keep their values; only their wire shape differs between the versions.

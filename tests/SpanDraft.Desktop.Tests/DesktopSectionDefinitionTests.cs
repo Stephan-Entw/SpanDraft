@@ -46,22 +46,27 @@ public sealed class DesktopSectionDefinitionTests
         Assert.Equal(d.Length, setup.SelectedLength);
         Assert.Equal(InputQuantityFormatter.FormatExact(d.Length.Meters, setup.ResultPresentation.Profile[QuantityKind.BeamLength]), setup.LengthInput.Text);
         Assert.True(setup.CanApply);
-        Assert.Equal(new SegmentBending.PlanarAxis(axis), setup.Bending);
+        SegmentBending expectedBending = section is IGeometricSectionDefinition geometry
+            ? new SegmentBending.InstalledGeometry(SectionInstallation.FromPlanarAxis(geometry, axis))
+            : new SegmentBending.PlanarAxis(axis);
+        Assert.Equal(expectedBending, setup.Bending);
         Assert.Same(d.Material, setup.OriginalMaterial);
         var selected = d.Section.GetAxis(axis);
         // Stored properties of a manual section are given values; geometric sections derive results.
         string Format(double si, QuantityKind quantity) => SectionDisplay.Property(d.Section, si, quantity,
             setup.ResultPresentation);
-        Assert.Equal(Format(selected.SecondMomentOfArea.MetersToTheFourth, QuantityKind.SecondMomentOfArea), setup.Inertia);
-        var axisSummary = Strings.BendingAxis + " " + new AxisChoice(axis).Label;
-        if (kind is 2 or 3) axisSummary += " · " + Strings.SectionDefinitionEquivalent;
-        Assert.Equal(axisSummary, setup.AxisSummary);
-        if (selected.PositiveSectionModulus == selected.NegativeSectionModulus)
-            Assert.Equal(Format(selected.PositiveSectionModulus.CubicMeters, QuantityKind.SectionModulus), setup.Modulus);
+        if (expectedBending is SegmentBending.InstalledGeometry installed)
+        {
+            Assert.Equal(Strings.InstallationAngle + " " + QuantityFormatter.FormatInput(
+                installed.Installation.Radians, UnitCatalog.Degree, setup.ResultPresentation), setup.AxisSummary);
+            Assert.Empty(setup.Inertia);
+            Assert.Empty(setup.Modulus);
+        }
         else
         {
-            Assert.Contains("W+ = " + Format(selected.PositiveSectionModulus.CubicMeters, QuantityKind.SectionModulus), setup.Modulus);
-            Assert.Contains("W− = " + Format(selected.NegativeSectionModulus.CubicMeters, QuantityKind.SectionModulus), setup.Modulus);
+            Assert.Equal(Strings.BendingAxis + " " + new AxisChoice(axis).Label, setup.AxisSummary);
+            Assert.Equal(Format(selected.SecondMomentOfArea.MetersToTheFourth, QuantityKind.SecondMomentOfArea), setup.Inertia);
+            Assert.Equal(Format(selected.PositiveSectionModulus.CubicMeters, QuantityKind.SectionModulus), setup.Modulus);
         }
         var view = new ProjectSetupView { DataContext = setup };
         var window = new Window { Content = view }; window.Show();
@@ -69,7 +74,11 @@ public sealed class DesktopSectionDefinitionTests
         var text = view.FirstCard().Part<TextBlock>("SectionDescription")!;
         var expectedCaption = SectionDisplay.Name(d.Section, setup.ResultPresentation);
         Assert.Equal(expectedCaption, text.Text);
-        Assert.Equal(expectedCaption, app.Main.Editor.Overview.Section);
+        var expectedOverview = expectedBending is SegmentBending.InstalledGeometry orientation
+            ? expectedCaption + " · " + QuantityFormatter.FormatInput(
+                orientation.Installation.Radians, UnitCatalog.Degree, setup.ResultPresentation)
+            : expectedCaption;
+        Assert.Equal(expectedOverview, app.Main.Editor.Overview.Section);
         var words = culture == "de-DE"
             ? new[] { "Rechteck", "Rechteckrohr", "Kreis", "Rundrohr", "I/H-Profil", "U-Profil", "T-Profil", "Winkelprofil", "Benutzerdefiniertes Profil" }
             : ["Rectangle", "Rectangular hollow", "Circle", "Circular hollow", "I/H section", "U section", "T section", "Angle", "Custom section"];
@@ -77,7 +86,7 @@ public sealed class DesktopSectionDefinitionTests
         setup.ApplyCommand.Execute(null);
         Assert.Same(d, app.Main.Editor.Document); Assert.False(app.Main.Session!.IsDirty);
         Assert.Equal(count, app.Analyses); Assert.Empty(app.Main.Session.UndoHistory);
-        Assert.True(state.ContentEquals(app.Main.Session.CurrentRevision.State));
+        Assert.True(Regular(state).ContentEquals(app.Main.Session.CurrentRevision.State));
         window.Close();
     }
 }

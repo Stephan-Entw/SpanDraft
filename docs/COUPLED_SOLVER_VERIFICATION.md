@@ -112,6 +112,14 @@ equality of arbitrary rounded angle conversions. Also test real product
 geometry at cardinal and oblique angles through the public solver with
 independent stored-bit reference and separately verified tensor conversion.
 
+For the path-specific range contract, B5-F1 (decoupled N2) enters the
+scalar path with active EI = 2^-1000 and encloses the independent oracle.
+Forced-general B5-F1 and coupled N2 retain their coupled preflight
+refusals. For B6-F2a (the unloaded spring witness), the scalar preflight
+rejects the spring normalized with active EI before entering the kernel.
+B6-F2b still completes the forced coupled setup. The earlier acceptance
+records retain their original semantics.
+
 ### B — Stability and boundary conditions
 
 | ID | Case | Required result |

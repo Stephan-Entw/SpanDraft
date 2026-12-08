@@ -322,7 +322,7 @@ public sealed class DesktopSpringStationTests
 
         byte[] bytes = ProjectFileCodec.Serialize(state);
         var loaded = ProjectFileCodec.Deserialize(bytes);
-        Assert.True(state.ContentEquals(loaded));
+        Assert.True(ProjectTestSupport.Regular(state).ContentEquals(loaded));
         Assert.Equal(document.Supports, loaded.Document.Supports);
         Assert.Equal(4, loaded.Document.NamingState.NextSupportOrdinal);
         var wire = System.Text.Json.Nodes.JsonNode.Parse(bytes)!["document"]!["supports"]!.AsArray();

@@ -304,9 +304,12 @@ public sealed class SolverCoupledAcceptanceTests(SolverCoupledAcceptanceTests.Re
             "output gate (Side)"),
         ["NP-C5-4"] = new("C5-4", () => Positive("C5-4 subnormal principal moments, normal products"), false, InstalledPath.Coupled),
         ["NP-N2"] = new("N2", () => SolverInstalledDispatchTests.N2(-Math.ScaleB(1, 100)), false, null,
-            KernelFailureCause.NumericalRange, "shared range check"),
-        ["NP-B6-F2a"] = new("B6-F2, dispatch", SolverInstalledDispatchTests.R1Witness, false, InstalledPath.ScalarFastPath,
-            KernelFailureCause.NumericalRange, "scalar kernel"),
+            KernelFailureCause.NumericalRange, "coupled range check"),
+        ["NP-B5-F1a"] = new("Decoupled N2, dispatch", SolverInstalledDispatchTests.DecoupledN2, false, InstalledPath.ScalarFastPath),
+        ["NP-B5-F1b"] = new("Decoupled N2, forced coupled", SolverInstalledDispatchTests.DecoupledN2, true, null,
+            KernelFailureCause.NumericalRange, "coupled range check"),
+        ["NP-B6-F2a"] = new("B6-F2, dispatch", SolverInstalledDispatchTests.R1Witness, false, null,
+            KernelFailureCause.NumericalRange, "vertical range check"),
         ["NP-B6-F2b"] = new("B6-F2, forced coupled", SolverInstalledDispatchTests.R1Witness, true, InstalledPath.Coupled)
     };
 

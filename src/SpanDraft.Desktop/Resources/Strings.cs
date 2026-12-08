@@ -80,10 +80,6 @@ public static class Strings
     public static string InstallationAngle => Get(nameof(InstallationAngle));
     public static string InstallationAngleHint => Get(nameof(InstallationAngleHint));
     public static string InvalidInstallationAngle => Get(nameof(InvalidInstallationAngle));
-    public static string UpgradeBending => Get(nameof(UpgradeBending));
-    public static string UpgradeBendingHint => Get(nameof(UpgradeBendingHint));
-    public static string UpgradeBendingPending => Get(nameof(UpgradeBendingPending));
-    public static string UpgradeBendingIncompatible => Get(nameof(UpgradeBendingIncompatible));
     public static string CoupledWithManualBlocked => Get(nameof(CoupledWithManualBlocked));
     public static string ManualBlockedByCoupled => Get(nameof(ManualBlockedByCoupled));
     public static string ManualIdealization => Get(nameof(ManualIdealization));

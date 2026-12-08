@@ -40,7 +40,7 @@ public sealed class ProjectFileSpringSupportTests
         var state = WithSprings();
         byte[] bytes = ProjectFileCodec.Serialize(state);
         var loaded = ProjectFileCodec.Deserialize(bytes);
-        Assert.True(state.ContentEquals(loaded));
+        Assert.True(Regular(state).ContentEquals(loaded));
         var root = JsonNode.Parse(bytes)!;
         Assert.Equal(ProjectFileCodec.Version, root["formatVersion"]!.GetValue<int>());
         var supports = root["document"]!["supports"]!.AsArray();
@@ -226,7 +226,7 @@ public sealed class ProjectFileSpringSupportTests
         var recovery = new ProjectRecovery(new TestRecoveryStorage(), RecoverySlot.Project(RecoveryId.New()));
         var state = WithSprings();
         await recovery.FlushAsync(state, null);
-        Assert.True(state.ContentEquals((await recovery.ReadAsync())!.State));
+        Assert.True(Regular(state).ContentEquals((await recovery.ReadAsync())!.State));
     }
 
     [Fact]

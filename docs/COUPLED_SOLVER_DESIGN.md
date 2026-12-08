@@ -90,22 +90,18 @@ the modes. Installed stability precedes numerical range checks.
 
 Installed branch selection:
 1. Check axial, lateral and vertical stability as in section 5.
-2. Establish the installed input/range contract and exact structural zeros.
-   Check both SI and both normalized principal stiffnesses of every segment
-   using the common installed reference K* before either solve path.
-3. If every segment is mechanically decoupled, the unique lateral solution
-   under zero lateral external loading is identically zero. Solve the vertical
-   problem using the installed vertical principal moment, preserving its
-   orientation and all scalar support/release/load semantics. Use a scalar
-   input adapter, not an artificial planar BeamModel or section-axis selection.
-   Do not waive the common principal-stiffness range check for this path;
-   the scalar kernel may subsequently use its own vertical normalization.
-   If a subnormal principal moment has a normal E*I, use exact-product rounding
-   with the existing scalar EI error count; do not pass it to the old normal-
-   operand-only StiffnessProduct without an explicit decision.
-4. Otherwise solve the entire beam in global y/z, including any decoupled
-   neighbor sections. No local principal-axis solve, segmentwise planar fallback
-   or threshold on a projected product moment.
+2. Classify every section using the exact stored direction bits.
+3. For fully decoupled beams, use only active vertical EI products for the
+   numerical range checks and common stiffness normalization, including
+   mixed and manual beams. Both geometric principal moments must be positive
+   and finite and the direction finite and nonzero. The unique lateral
+   solution under zero lateral external loading is identically zero.
+   Adapt the stored products to the scalar kernel, rounding each exact EI
+   once with the existing error count, including subnormal operands.
+4. For coupled beams and the internal forced-general comparison, check both
+   principal EI products of each section, and solve the whole beam in global
+   y/z. The same normal-range limits apply to the selected SI and normalized
+   products on either path. A preflight or solver failure is terminal.
 
 In the decoupled case, lateral displacements, slopes, internal moments and
 shears are exact +0; lateral reactions exist (and are +0) only at restraints
