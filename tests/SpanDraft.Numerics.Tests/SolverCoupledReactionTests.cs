@@ -15,6 +15,28 @@ public sealed class SolverCoupledReactionTests
     public static TheoryData<string> Cases => new(SolverCoupledMechanicsTests.Positive.Keys);
 
     [Theory]
+    [InlineData(true, -7, 24, -163, 72, 5, 3, 5, 1)]
+    [InlineData(false, -5, 24, -17, 8, 1, 2, 3, 2)]
+    public void GuidedCantileverEnclosesIndependentReference(bool translation, int wy, int wyDenominator,
+        int wz, int wzDenominator, int lateral, int lateralDenominator, int vertical, int verticalDenominator)
+    {
+        const double halfSqrt2 = 0.7071067811865476;
+        InstalledTestCase test = InstalledTestCase.Uniform(1, 1, 0.5, 0.25, halfSqrt2, halfSqrt2)
+            .Fixed(0).Spring(0.5, translation ? 9 : 0, translation ? 0 : 0.75).Force(1, -4);
+        CoupledResult result = CoupledKernel.Solve(test.Snapshot());
+        var tip = result.EvaluateAt(1, FieldSide.Left);
+        CoupledResultChecks.Encloses(R(wy, wyDenominator), tip[CoupledComponent.Wy], "tip wy");
+        CoupledResultChecks.Encloses(R(wz, wzDenominator), tip[CoupledComponent.Wz], "tip wz");
+        CoupledReaction[] spring = result.Reactions.Where(r => r.Position == 0.5 &&
+            r.Kind != CoupledReactionKind.Axial).ToArray();
+        Assert.Equal(translation ? [CoupledReactionKind.ForceY, CoupledReactionKind.ForceZ]
+            : new[] { CoupledReactionKind.MomentZ, CoupledReactionKind.MomentY }, spring.Select(r => r.Kind));
+        CoupledResultChecks.Encloses(R(lateral, lateralDenominator), spring[0].Output, "lateral spring reaction");
+        CoupledResultChecks.Encloses(R(vertical, verticalDenominator), spring[1].Output, "vertical spring reaction");
+        CoupledResultChecks.Check(test, result, "guided cantilever");
+    }
+
+    [Theory]
     [InlineData("F2 z spring at midspan", 1, true)]
     [InlineData("B6 fixed, release and both z springs", 2, true)]
     [InlineData("B6 fixed, release and both z springs", 2, false)]
@@ -74,8 +96,9 @@ public sealed class SolverCoupledReactionTests
             CoupledReactionKind.MomentZ, CoupledReactionKind.MomentY], kinds[0]);
         Assert.Equal([CoupledReactionKind.Axial, CoupledReactionKind.ForceY, CoupledReactionKind.ForceZ], kinds[1]);
         Assert.Equal([CoupledReactionKind.ForceY, CoupledReactionKind.ForceZ], kinds[2]);
-        Assert.Equal([CoupledReactionKind.Axial, CoupledReactionKind.ForceZ], kinds[3]);
-        Assert.Equal([CoupledReactionKind.Axial, CoupledReactionKind.ForceZ, CoupledReactionKind.MomentY], kinds[4]);
+        Assert.Equal([CoupledReactionKind.Axial, CoupledReactionKind.ForceY, CoupledReactionKind.ForceZ], kinds[3]);
+        Assert.Equal([CoupledReactionKind.Axial, CoupledReactionKind.ForceY, CoupledReactionKind.ForceZ,
+            CoupledReactionKind.MomentZ, CoupledReactionKind.MomentY], kinds[4]);
         foreach (CoupledReaction axial in result.Reactions.Where(r => r.Kind == CoupledReactionKind.Axial))
             Assert.Equal((0UL, 0UL), (BitConverter.DoubleToUInt64Bits(axial.Output.Value),
                 BitConverter.DoubleToUInt64Bits(axial.Output.VerifiedOutputBound)));

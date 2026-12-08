@@ -62,7 +62,7 @@ zeros. Extra load events do not increase the matrix dimension.
 | Existing component | Stage 2 disposition |
 | --- | --- |
 | BeamModelAdapter / MechanicalInput | Explicit installed adapter and snapshot; share primitive mapping, ordering and load data where appropriate |
-| StationModel | Reuse exact station identity, tiling, event assignment and section ownership; distinguish radial restraints from z-only spring translation |
+| StationModel | Reuse exact station identity, tiling, event assignment and section ownership; derive rigid lateral guides from the vertical restraint flags |
 | MechanicalStability | Reuse exact vertical rank; add independent lateral and axial decision |
 | BendingPreparation / BendingSystem | Coupled normalization and eight-component assembly; do not overwrite planar formulas |
 | BendingLoads / BendingExcitation | Reuse scalar external z-load integrals, clipping, sorting and excitation; no new public load directions |
@@ -238,10 +238,10 @@ next local axes.
 | Fixed | rigid | rigid | rigid | rigid | rigid |
 | Pinned | rigid | rigid | rigid | free | free |
 | Roller | free | rigid | rigid | free | free |
-| Translational spring | rigid | free | elastic | free | free |
-| Rotational spring | rigid | free | free | free | elastic |
-| Both springs | rigid | free | elastic | free | elastic |
-| Rigid translation + rotational spring | rigid | free | rigid | free | elastic |
+| Translational spring | rigid | rigid | elastic | free | free |
+| Rotational spring | rigid | free | free | rigid | elastic |
+| Both springs | rigid | rigid | elastic | rigid | elastic |
+| Rigid translation + rotational spring | rigid | rigid | rigid | rigid | elastic |
 
 Spring terms: Rz = -kw wz, C_R,y = -kpsi psiZ. Insert +kw wz in the
 left side of the Vz jump and -kpsi psiZ in the left side of the My jump.
@@ -260,13 +260,17 @@ moments and E imply zero energy iff both curvatures vanish and spring
 deformations vanish. Thus coupling cannot remove a rigid-body mode.
 Axial stability requires at least one axial restraint (including springs).
 The lateral affine field wy = a + bx is global across all releases. Its
-two modes are removed by one fixed support or radial displacement restraints
-at two distinct exact coordinates. A z-only restraint is not radial.
+exact rank is computed from its rigid displacement and rotation guides.
 The vertical affine field has h+1 parts for h releases. Reuse the scalar
 exact rank test: two unknowns per part; equal wz at each release, zero wz
 at transverse restraints on touching parts, zero slope at rotational
 restraints. Positive springs count as constraints for nullspace purposes
 regardless of magnitude. Section boundaries add no constraint.
+
+A lateral zero-energy affine field obeys every vertical restraint equation
+when copied to each vertical part. It also satisfies continuity across all
+releases. Full vertical rank therefore forces that field to vanish. Lateral
+guides cannot eliminate an axial or vertical mechanism.
 
 Stable iff axial restraint exists, lateral rank is 2 and vertical rank
 is 2(h+1) including release-continuity rows. The rank test uses exact stored

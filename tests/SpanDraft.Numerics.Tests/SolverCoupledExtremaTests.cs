@@ -83,16 +83,52 @@ public sealed class SolverCoupledExtremaTests
                 Polynomial polynomial = FieldPolynomial(solution, piece.Start, piece.End, field);
                 if (derivative)
                     polynomial = polynomial.Derivative();
-                // A root closer to an end than the local boundary tolerance is that endpoint candidate.
-                const double boundary = 1e-13;
-                var exact = InteriorRoots(polynomial).Where(r => r.Low.ToDouble() > boundary && r.High.ToDouble() < 1 - boundary)
-                    .ToList();
-                double[] candidates = [.. piece.Candidates(component).Where(t => t > boundary && t < 1 - boundary)];
                 string context = $"{name} piece [{piece.Start:R}, {piece.End:R}] {component}";
-                Assert.True(exact.Count == candidates.Length, $"{context}: {exact.Count} exact roots, {candidates.Length} candidates");
-                foreach (var ((low, high), t) in exact.Zip(candidates))
-                    Assert.True(t >= low.ToDouble() - 1e-9 && t <= high.ToDouble() + 1e-9,
-                        $"{context}: candidate {t:R} outside [{low.ToDouble():R}, {high.ToDouble():R}]");
+                IReadOnlyList<double> candidates = piece.Candidates(component);
+                if (derivative || polynomial.Trim().Degree >= 0)
+                {
+                    Match(polynomial, candidates, context);
+                    continue;
+                }
+
+                // A constant exact field has no isolated stationary points. The numerical search still uses its
+                // stored candidate polynomial, and each resulting field value must enclose the exact constant.
+                var coefficients = component switch
+                {
+                    CoupledComponent.Wy => piece.PsiY,
+                    CoupledComponent.Wz => piece.PsiZ,
+                    CoupledComponent.Mz => piece.ShearY,
+                    CoupledComponent.My => piece.ShearZ,
+                    _ => throw new ArgumentOutOfRangeException(nameof(component))
+                };
+                Match(new Polynomial([.. coefficients.Select(c => Rational.From(SolverExactNumber.From(c)))]),
+                    candidates, context);
+                SolverExactNumber constant = CoupledResultChecks.Exact(
+                    solution.FieldAt(SolverExactNumber.From(piece.Start), leftLimit: false), component);
+                foreach (double t in candidates)
+                {
+                    var (position, side) = piece.CandidatePosition(t);
+                    CoupledResultChecks.Encloses(constant, result.EvaluateAt(position, side)[component], context);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void F2LateralDeflectionIsExactlyConstantWithTheSpringGuide()
+    {
+        InstalledTestCase test = Fixtures["F2 z spring at midspan"]();
+        CoupledResult result = CoupledKernel.Solve(test.Snapshot());
+        CoupledOracleSolution solution = test.Reference().Oracle().Solve();
+        Assert.Contains(result.Reactions, r => r.Position == 0.5 && r.Kind == CoupledReactionKind.ForceY);
+        foreach (CoupledPiece piece in result.Pieces)
+        {
+            Polynomial wy = FieldPolynomial(solution, piece.Start, piece.End, CoupledComponent.Wy);
+            Assert.True(wy.Trim().Degree < 0);
+            foreach (double t in piece.Candidates(CoupledComponent.Wy).Prepend(0).Append(1))
+            {
+                var (position, side) = piece.CandidatePosition(t);
+                CoupledResultChecks.Encloses(Zero, result.EvaluateAt(position, side)[CoupledComponent.Wy], "F2 wy");
             }
         }
     }

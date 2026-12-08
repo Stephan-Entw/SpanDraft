@@ -293,13 +293,26 @@ public sealed class SolverManualCompatibleTests
         [Manual(0, 1, e, i), Manual(1, 2, e, i)], supports, [Force(1, -1)]);
 
     [Fact]
-    public void LateralStabilityIsRequiredAsForGeometry()
+    public void SpringsGuideManualSectionsAsTheyGuideGeometry()
     {
-        Support zSpring = Support.CreateSpring(M(2), TranslationalStiffness.FromNewtonsPerMeter(5), null);
-        // Vertically stable, but the pin and the z spring leave a lateral rotation about the pin.
-        Assert.Equal(SolverErrorCode.UnstableModel, Rejected(Two([Pinned(0), zSpring])));
-        Assert.Equal(SolverErrorCode.UnstableModel, Rejected(Two([Pinned(0),
-            Support.CreateSpring(M(2), null, RotationalStiffness.FromNewtonMetersPerRadian(5), rigidTranslation: false)])));
+        Support translation = Support.CreateSpring(M(2), TranslationalStiffness.FromNewtonsPerMeter(5), null);
+        Support rotation = Support.CreateSpring(M(2), null, RotationalStiffness.FromNewtonMetersPerRadian(5),
+            rigidTranslation: false);
+        foreach (Support spring in new[] { translation, rotation })
+        {
+            var solution = new EulerBernoulliBeamSolver().Solve(Two([Pinned(0), spring]));
+            var node = solution.Nodes[^1];
+            if (spring == translation)
+            {
+                Assert.Equal(0L, BitConverter.DoubleToInt64Bits(node.ReactionForceY!.Value.Newtons));
+                Assert.Null(node.ReactionMomentZ);
+            }
+            else
+            {
+                Assert.Null(node.ReactionForceY);
+                Assert.Equal(0L, BitConverter.DoubleToInt64Bits(node.ReactionMomentZ!.Value.NewtonMeters));
+            }
+        }
         // Axial and vertical mechanisms.
         Assert.Equal(SolverErrorCode.UnstableModel, Rejected(Two([Roller(0), Roller(2)])));
         Assert.Equal(SolverErrorCode.UnstableModel, Rejected(Two([Pinned(0)])));

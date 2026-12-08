@@ -85,7 +85,7 @@ public sealed class SolverInstalledStationModelTests
             test.Force(0.75, -1);
         StationModel stations = test.Snapshot().Stations();
         MechanicalStation spring = stations.MechanicalStations[^1];
-        Assert.True(spring.ElasticW && spring.ElasticWz && !spring.RigidWy);
+        Assert.True(spring.ElasticW && spring.ElasticWz && spring.RigidWy);
         Assert.True(InstalledStability.Check(stations).IsStable);
         Assert.Throws<NumericalRangeException>(() => CoupledSetup.Build(test.Snapshot()));
     }

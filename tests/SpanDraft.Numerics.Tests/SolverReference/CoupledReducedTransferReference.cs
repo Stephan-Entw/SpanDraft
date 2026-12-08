@@ -23,7 +23,8 @@ internal sealed class CoupledReducedTransferReference
         int count = Stations.Length;
         RigidWy = new bool[count];
         RigidWz = new bool[count];
-        RigidPsi = new bool[count];
+        RigidPsiY = new bool[count];
+        RigidPsiZ = new bool[count];
         Release = new bool[count];
         TranslationalSpring = Enumerable.Repeat(Zero, count).ToArray();
         RotationalSpring = Enumerable.Repeat(Zero, count).ToArray();
@@ -33,11 +34,13 @@ internal sealed class CoupledReducedTransferReference
             foreach (var (position, kind) in model.Supports.Where(s => Same(s.Position, x)))
             {
                 RigidWy[i] = RigidWz[i] = true;
-                RigidPsi[i] |= kind == CoupledSupport.Fixed;
+                RigidPsiY[i] = RigidPsiZ[i] |= kind == CoupledSupport.Fixed;
             }
             foreach (ReferenceSpring spring in model.Springs.Where(s => Same(s.Position, x)))
             {
+                RigidWy[i] |= spring.RigidTranslation || !IsZero(spring.Translational);
                 RigidWz[i] |= spring.RigidTranslation;
+                RigidPsiY[i] |= !IsZero(spring.Rotational);
                 TranslationalSpring[i] = spring.Translational;
                 RotationalSpring[i] = spring.Rotational;
             }
@@ -67,7 +70,7 @@ internal sealed class CoupledReducedTransferReference
                     {
                         0 => i > 0,
                         1 => i > 0 && !(j == 1 && Release[i]),
-                        2 => !RigidPsi[i],
+                        2 => !(j == 0 ? RigidPsiY[i] : RigidPsiZ[i]),
                         _ => !(j == 0 ? RigidWy[i] : RigidWz[i])
                     };
                     if (!present)
@@ -132,7 +135,8 @@ internal sealed class CoupledReducedTransferReference
     internal SolverExactNumber[] Stations { get; }
     internal bool[] RigidWy { get; }
     internal bool[] RigidWz { get; }
-    internal bool[] RigidPsi { get; }
+    internal bool[] RigidPsiY { get; }
+    internal bool[] RigidPsiZ { get; }
     internal bool[] Release { get; }
     internal SolverExactNumber[] TranslationalSpring { get; }
     internal SolverExactNumber[] RotationalSpring { get; }
@@ -145,7 +149,8 @@ internal sealed class CoupledReducedTransferReference
     {
         0 => RigidWy[station],
         1 => RigidWz[station],
-        2 or 3 => RigidPsi[station],
+        2 => RigidPsiY[station],
+        3 => RigidPsiZ[station],
         5 => Release[station] || station == Stations.Length - 1,
         _ => station == Stations.Length - 1
     };

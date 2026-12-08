@@ -178,12 +178,7 @@ combines follows from its contract in the
 - `InstalledGeometry` installs the complete geometric section about x with
   the rotation `a` defined above. Only a geometric section can be installed.
 
-Projects that store an axis stay `PlanarAxis` when they are read, including
-geometric sections. They keep the planar mechanics and the 2D stability
-semantics. An automatic conversion would change mechanics and stability:
-`Pinned at 0 + z-only translational spring at L` is stable in the planar
-model, but the installed model keeps the y rigid rotation `wy = b x` (see
-[Stability](#stability)).
+Projects that store an axis stay planar when they are read.
 
 The table below is the deterministic conversion rule for an explicit switch
 of a geometric planar segment to `InstalledGeometry`. It chooses the
@@ -216,9 +211,9 @@ promised.
 | Pinned | wy, wz, axial U |
 | Roller | wy, wz; axial U stays free |
 | Spring support | axial U, as today |
-| Translational spring | wz only |
-| Rotational spring | psi_z / My only |
-| Rigid transverse translation option | wz only |
+| Translational spring | rigid wy guide, elastic wz |
+| Rotational spring | rigid psi_y guide, elastic psi_z |
+| Rigid transverse translation option | rigid wy and wz |
 | Moment release (hinge) | releases My only; psi_z may jump |
 
 At a moment release, wy, psi_y, Mz and Vy remain continuous. Existing
@@ -226,22 +221,10 @@ directional features stay directional. In particular, no spring acts in y.
 
 ## Stability
 
-Before any future fast path into the planar legacy solver, the full y/z
-kinematic stability check must pass. Coupling through Iyz is a stiffness
-property. It cannot remove a rigid-body mode. Springs count only in their
-effective directions, regardless of stiffness.
-
-| Model | z bending | y bending |
-| --- | --- | --- |
-| Fixed at 0 | stable | stable |
-| Pinned at 0 + Roller at L | stable | stable |
-| Pinned at 0 + z-only translational spring at L | stable | rigid rotation `wy = b x` remains |
-| Springs only (translational and rotational) | as today | rigid translation and rotation remain |
-| Fixed at 0 + hinge + Roller at L | stable | stable; y fields are continuous at the hinge |
-
-The `Pinned + z-spring` case is stable in the current planar model and
-must be rejected in the coupled model. A model without an axial restraint
-remains unstable, as today.
+The full kinematic check runs before solver dispatch. Rigid lateral guides
+preserve the stability classification of the scalar model, including
+unloaded models. A moment release still affects only vertical bending.
+See the [exact rank proof](COUPLED_SOLVER_DESIGN.md#5-supports-releases-and-exact-stability).
 
 The full y/z stability check applies to `InstalledGeometry`. `PlanarAxis`
 deliberately retains the planar 2D stability semantics for backward

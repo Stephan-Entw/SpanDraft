@@ -197,11 +197,10 @@ internal readonly record struct MechanicalStation(double Position, RestrainedDir
     internal bool ElasticW => !Binary64.IsZero(Springs.Translational);
     internal bool ElasticTheta => !Binary64.IsZero(Springs.Rotational);
 
-    // Installed bending (docs/COUPLED_SOLVER_DESIGN.md, section 5). A spring station shares its position with no other
-    // support, so a rigid W there is the rigid z translation of a rotational spring: it is not radial.
-    internal bool RigidWy => RigidW && !ElasticW && !ElasticTheta;
+    // Every vertical restraint guides the corresponding lateral degree of freedom rigidly.
+    internal bool RigidWy => RigidW || ElasticW;
     internal bool RigidWz => RigidW;
-    internal bool RigidPsiY => RigidTheta;
+    internal bool RigidPsiY => RigidTheta || ElasticTheta;
     internal bool RigidPsiZ => RigidTheta;
     internal bool ElasticWz => ElasticW;
     internal bool ElasticPsiZ => ElasticTheta;
