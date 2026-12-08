@@ -40,13 +40,24 @@ public sealed class BeamAnalysisFailure
         new(BeamAnalysisFailureCode.InvalidModel, Array.AsReadOnly(errors.ToArray()), ValidationFailedMessage);
 
     /// <summary>
-    /// The temporary application refusal of a Core-valid installed beam (DEV-96 stage 2): no solve and no engineering
-    /// assessment yet. It reuses <see cref="BeamAnalysisFailureCode.InvalidModel"/> with empty validation errors; the
+    /// The temporary default refusal of a Core-valid installed beam: no solve and no assessment until the consumers of
+    /// the default path present the certificates (DEV-96 stage 5). It reuses <see cref="BeamAnalysisFailureCode.InvalidModel"/> with empty validation errors; the
     /// technical message distinguishes it.
     /// </summary>
     internal static BeamAnalysisFailure InstalledNotAvailable() =>
         new(BeamAnalysisFailureCode.InvalidModel, Array.AsReadOnly(Array.Empty<ValidationError>()),
             InstalledNotAvailableMessage);
+
+    internal const string InstalledPostprocessingContext = "Installed bending postprocessing failed.";
+
+    /// <summary>
+    /// A refused certificate of a solved installed beam, with the solver's code. The outer solver message is generic, so
+    /// the technical message adds the context and the underlying diagnostic.
+    /// </summary>
+    internal static BeamAnalysisFailure InstalledPostprocessing(BeamSolverException exception) =>
+        new(MapSolverErrorCode(exception.Code), exception.ValidationErrors,
+            string.Join(' ', new[] { InstalledPostprocessingContext, exception.Message, exception.InnerException?.Message }
+                .Where(part => part is not null)));
 
     internal static BeamAnalysisFailureCode MapSolverErrorCode(SolverErrorCode code) => code switch
     {

@@ -4,10 +4,10 @@
 
 `BeamEngineeringAnalysis.Analyze(BeamSolution)` uses the model embedded in
 the solution and returns an immutable assessment. A null solution raises
-`ArgumentNullException`. The solution of an installed beam raises
-`NotSupportedException` before any scalar section property is read; its
-assessment is not available yet. The calculation uses the solver's signed
-analytic extrema. It performs no second solve or sampling.
+`ArgumentNullException`. The calculation uses the solver's signed analytic
+extrema. It performs no second solve or sampling. The following rules apply
+to planar beams; [installed beams](#installed-geometry) differ where stated
+there.
 
 For displacement and moment, select the signed minimum or maximum with
 the greater absolute value. Retain the original value, position and side
@@ -43,6 +43,56 @@ The calculation reports neither signed extreme-fiber stresses nor local
 stress at changes in section. Combined axial and bending stress, shear
 stress, von Mises stress, notch and weld effects, deflection limits,
 buckling, fatigue and code-based design checks are outside this assessment.
+
+### Installed geometry
+
+An installed solution is assessed from two certificates, each requested
+once: the [resultant displacement](COUPLED_SOLVER_DESIGN.md#12-certified-maximum-of-the-resultant-displacement)
+and the [signed bending stresses per segment](COUPLED_SOLVER_DESIGN.md#13-certified-combined-bending-stress).
+No scalar section property is read. The assessment is complete or fails: a
+refused certificate raises `BeamSolverException`, with no partial result, no
+planar substitute and no changed tolerance.
+
+The result adds `ResultantDisplacement` and, per segment,
+`InstalledStress`; both are null for planar beams. They keep every value,
+signed bound, error bound, position, side and contour fibre of the
+certificates. The guarantees are those of the numerical reference model, not
+a normative strength check. A nominal value can lie outside its certificate,
+and a zero value proves no zero response: with large cancelling loads a
+nominal zero can come with a very wide interval. No threshold on the relative
+width is applied.
+
+With max σ in [Lt, Ut] and min σ in [Lc, Uc], the largest magnitude of a
+segment lies in
+
+```text
+Alo = max(0, Lt, −Uc)
+Ahi = max(0, Ut, −Lc)
+```
+
+`IsZeroStressProven` means Ahi = 0, `IsNonzeroStressProven` means Alo > 0.
+
+- `MaximumBendingStress` of a segment is Ahi.
+- `SafetyFactor` is the largest finite double not above strength / Ahi,
+  computed exactly from the stored values. A larger quotient gives
+  `double.MaxValue`, a smaller one than the smallest positive double gives 0.
+  Only Ahi = 0 gives positive infinity.
+- The governing segment has the smallest exact ratio strength / Ahi, decided
+  before rounding. Only exactly equal ratios tie, and the smaller index is
+  kept. It governs the conservative assessment, not necessarily the physical
+  response, the largest stress or the largest moment.
+- The governing witness of a segment is the extreme with the larger of Ut and
+  −Lc; ties go to the smaller position, then Left before Right, then tension.
+  `BendingStressPosition` and `BendingStressSide` name this witness. It does
+  not claim that Ahi is attained there.
+- A safety factor below 1 does not prove yielding; one of at least 1 holds for
+  this elastic bending criterion only.
+
+The members for the critical displacement and moment, also per segment,
+remain the vertical component indicators (wz and My). They are neither
+resultants nor the location of the combined stress.
+
+Evidence: [stage4-block3](../validation/investigations/coupled-solver-design/stage4-block3/README.md).
 
 ## Number presentation
 

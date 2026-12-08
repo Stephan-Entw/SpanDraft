@@ -1224,7 +1224,9 @@ comparison is the native one, NaN included (`SolverExactOrderTests`).
   Core-valid installed beam with `InvalidModel`, empty errors and its own
   message (`BeamAnalysisFailure.InstalledNotAvailable`); a Core-invalid one
   keeps the solver's errors and message. `BeamEngineeringAnalysis.Analyze`
-  throws `NotSupportedException` for an installed solution first.
+  threw `NotSupportedException` for an installed solution until stage 4,
+  block 3 added its [assessment](ENGINEERING.md#installed-geometry) and an
+  explicit application opt-in.
 - Native arithmetic of block 5: the vertical EI is exact and rounded once
   (i); dispatch and presence read bits (`IsDecoupled`, `IsPresent`); the
   public position check `x > L` against the normal L is threshold-safe.
@@ -1335,8 +1337,10 @@ Stage 4, block 1. This section is the contract of
 accepted installed solve: no second solve, adaptation or change of the solver
 arithmetic, of the component extrema or of the solve outcomes. It is evaluated
 only on request, through the internal `BeamSolution` bridge; a planar solution
-has no resultant (null, not a fabricated lateral zero). The application and
-engineering gate for installed beams stays closed.
+has no resultant (null, not a fabricated lateral zero). The
+[engineering assessment](ENGINEERING.md#installed-geometry) consumes it; the
+default application gate for installed beams stays closed
+([ANALYSIS.md](ANALYSIS.md)).
 
 ### 12.1 Result
 
@@ -1419,7 +1423,9 @@ is postprocessing of an accepted installed solve: no second solve and no change
 of the solver arithmetic, of the section integration or of the solve outcomes.
 Geometry is read and stress quantities are formed only on request, through the
 internal `BeamSolution` bridge; a planar solution has none (null). The
-application and engineering gate for installed beams stays closed. There is no
+[engineering assessment](ENGINEERING.md#installed-geometry) consumes it; the
+default application gate for installed beams stays closed
+([ANALYSIS.md](ANALYSIS.md)). There is no
 axial, shear, torsion, warping, notch, buckling or material assessment.
 
 ### 13.1 Result and meaning

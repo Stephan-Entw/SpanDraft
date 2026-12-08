@@ -1,6 +1,8 @@
+using System.Collections.Immutable;
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Units;
 using SpanDraft.Solver;
+using SpanDraft.Solver.Kernel;
 
 namespace SpanDraft.Engineering;
 
@@ -8,18 +10,20 @@ namespace SpanDraft.Engineering;
 public static class BeamEngineeringAnalysis
 {
     /// <summary>
-    /// Uses only analytical extrema and the section and material of each segment. The governing segment has the
-    /// smallest safety factor; a tie goes to the smaller index, whose critical moment lies at a position that is
+    /// For a planar beam: uses only analytical extrema and the section and material of each segment. The governing
+    /// segment has the smallest safety factor; a tie goes to the smaller index, whose critical moment lies at a position that is
     /// not larger. Stress and safety factor of the result are those of that segment. Notch effects and local stresses
-    /// at a change of section are not assessed.
+    /// at a change of section are not assessed. An installed beam is assessed from its certified resultant displacement
+    /// and signed bending stresses, with a conservative safety factor and an exact choice of the governing segment
+    /// (docs/ENGINEERING.md); no scalar section property is read.
     /// </summary>
-    /// <exception cref="NotSupportedException">The solution is of an installed beam, whose assessment is not available
-    /// yet; it is refused before any scalar section property is read.</exception>
+    /// <exception cref="BeamSolverException">A certificate of an installed beam cannot be established; there is no
+    /// partial result.</exception>
     public static BeamEngineeringResult Analyze(BeamSolution solution)
     {
         ArgumentNullException.ThrowIfNull(solution);
         if (solution.BendingMode == BendingMode.InstalledGeometry)
-            throw new NotSupportedException("The engineering assessment of installed bending is not available yet.");
+            return AnalyzeInstalled(solution);
 
         BeamExtrema extrema = solution.Extrema;
         var displacement = SelectMaximumAbsolute(extrema.MinimumTransverseDisplacement,
@@ -43,6 +47,43 @@ public static class BeamEngineeringAnalysis
         }
 
         return new BeamEngineeringResult(displacement, moment, assessments, Governing(assessments));
+    }
+
+    // The component extrema of the solution are the vertical ones here (wz and My); stress and safety factor come from
+    // the certificates alone.
+    private static BeamEngineeringResult AnalyzeInstalled(BeamSolution solution)
+    {
+        ResultantMaximum resultant = solution.FindInstalledResultantMaximum()
+            ?? throw new InvalidOperationException("An installed solution has no resultant displacement.");
+        ImmutableArray<SegmentBendingStress> stresses = solution.FindInstalledBendingStress()
+            ?? throw new InvalidOperationException("An installed solution has no bending stress.");
+        IReadOnlyList<BeamSegment> segments = solution.Beam.Segments;
+        if (stresses.Length != segments.Count)
+            throw new InvalidOperationException("Every beam segment needs its own stress certificates.");
+
+        var displacement = SelectMaximumAbsolute(solution.Extrema.MinimumTransverseDisplacement,
+            solution.Extrema.MaximumTransverseDisplacement, value => value.Meters);
+        var moment = SelectMaximumAbsolute(solution.Extrema.MinimumBendingMoment,
+            solution.Extrema.MaximumBendingMoment, value => value.NewtonMeters);
+        var assessments = new BeamSegmentAssessment[segments.Count];
+        var ratios = new (double Strength, double Upper)[segments.Count];
+        for (int i = 0; i < assessments.Length; i++)
+        {
+            if (stresses[i].Segment != i)
+                throw new InvalidOperationException("The stress certificates are not in segment order.");
+            BeamExtrema own = solution.SegmentExtrema[i];
+            var segmentMoment = SelectMaximumAbsolute(own.MinimumBendingMoment, own.MaximumBendingMoment,
+                value => value.NewtonMeters);
+            var stress = new InstalledSegmentStress(
+                new CertifiedBendingStressExtremum(stresses[i].MaximumTensileStress),
+                new CertifiedBendingStressExtremum(stresses[i].MinimumCompressiveStress));
+            ratios[i] = (segments[i].Material.YieldStrength.Pascals, stress.MagnitudeUpperBound.Pascals);
+            assessments[i] = new BeamSegmentAssessment(i, segmentMoment, stress.MagnitudeUpperBound,
+                InstalledBendingAssessment.LowerSafety(ratios[i].Strength, ratios[i].Upper), stress);
+        }
+
+        return new BeamEngineeringResult(displacement, moment, assessments,
+            InstalledBendingAssessment.Governing(ratios), new CertifiedResultantDisplacement(resultant));
     }
 
     private static int Governing(BeamSegmentAssessment[] assessments)
