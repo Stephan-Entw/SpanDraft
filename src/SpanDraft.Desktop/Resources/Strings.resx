@@ -225,6 +225,10 @@
   <data name="SectionType" xml:space="preserve"><value>Cross-section type</value></data>
   <data name="AxisConfiguration" xml:space="preserve"><value>Axis configuration</value></data>
   <data name="BendingAxis" xml:space="preserve"><value>Bending axis</value></data>
+  <data name="ResultPlane" xml:space="preserve"><value>Result plane</value></data>
+  <data name="ResultPlaneXz" xml:space="preserve"><value>Plane x-z</value></data>
+  <data name="ResultPlaneXy" xml:space="preserve"><value>Plane x-y</value></data>
+  <data name="ResultPlaneResultant" xml:space="preserve"><value>Resultant</value></data>
   <data name="SectionProperties" xml:space="preserve"><value>Cross-section properties</value></data>
   <data name="ShapeRectangle" xml:space="preserve"><value>Rectangle</value></data>
   <data name="ShapeRectangularHollow" xml:space="preserve"><value>Rectangular hollow section</value></data>
@@ -297,6 +301,14 @@
   <data name="SectionDefinitionOuterRadius" xml:space="preserve"><value>Outer radius</value></data>
   <data name="SectionDefinitionInnerRadius" xml:space="preserve"><value>Inner radius</value></data>
   <data name="SectionDefinitionSelectAxis" xml:space="preserve"><value>Please select the axis for the calculation.</value></data>
+  <data name="InstallationAngle" xml:space="preserve"><value>Installation angle</value></data>
+  <data name="InstallationAngleHint" xml:space="preserve"><value>Installation rotation about the beam axis x, from +y towards +z, in degrees. 0 keeps the stored section orientation; only for geometric sections.</value></data>
+  <data name="InvalidInstallationAngle" xml:space="preserve"><value>Enter a finite angle in degrees.</value></data>
+  <data name="InstallGeometry" xml:space="preserve"><value>Use installed geometry for all segments</value></data>
+  <data name="InstallGeometryHint" xml:space="preserve"><value>Switch to coupled bending. Stability is then checked in both directions. The change takes effect when the project setup is applied.</value></data>
+  <data name="CertifiedDeflection" xml:space="preserve"><value>Maximum resultant deflection (certified)</value></data>
+  <data name="CertifiedStress" xml:space="preserve"><value>Maximum combined bending stress magnitude (certified)</value></data>
+  <data name="ConservativeSafetyFactor" xml:space="preserve"><value>Conservative safety factor</value></data>
   <data name="SectionDefinitionEquivalent" xml:space="preserve"><value>equivalent</value></data>
   <data name="SectionDefinitionStrongAxis" xml:space="preserve"><value>strong axis</value></data>
   <data name="SectionDefinitionWeakAxis" xml:space="preserve"><value>weak axis</value></data>

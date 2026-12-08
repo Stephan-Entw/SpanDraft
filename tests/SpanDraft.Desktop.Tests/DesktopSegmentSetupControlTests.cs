@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Threading;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
@@ -37,7 +38,7 @@ public sealed class DesktopSegmentSetupControlTests
                     new(Steel("Steel"), new RectangleSectionGeometry(M(.05), M(.1)), SectionAxisDesignation.Z)],
                 [new(Guid.NewGuid(), M(0), SupportType.Fixed, "A")]);
         var first = document.Segments[0];
-        return new(ProjectSetupMode.Edit, first.Section, first.BendingAxis, first.Material, _ => Task.FromResult(true),
+        return new(ProjectSetupMode.Edit, first.Section, first.Bending, first.Material, _ => Task.FromResult(true),
             () => { }, originalDocument: document);
     }
 
@@ -46,6 +47,37 @@ public sealed class DesktopSegmentSetupControlTests
         window.Measure(new Size(width, height));
         window.Arrange(new Rect(0, 0, width, height));
         window.UpdateLayout();
+    }
+
+    [Fact]
+    public void InstallationActionConvertsEverySectionCardAndLeavesTheSegmentActionsAvailable()
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
+        var setup = Setup(3);
+        var view = new ProjectSetupView { DataContext = setup };
+        var window = new Window { Content = view };
+        window.Show();
+        Arrange(window, 1100, 650);
+        var action = view.FindControl<Button>("InstallGeometryButton")!;
+        Assert.True(action.IsEffectivelyVisible);
+        action.Command!.Execute(null);
+        Arrange(window, 1100, 650);
+        Assert.False(action.IsEffectivelyVisible);
+        Assert.All(setup.Cards, card => Assert.Contains(Strings.InstallationAngle, card.AxisSummary));
+        Assert.Equal(SectionInstallation.QuarterTurn,
+            Assert.IsType<SegmentBending.InstalledGeometry>(setup.BuildSegments()[2].Bending).Installation);
+        if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
+        {
+            Directory.CreateDirectory(directory);
+            using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(1100, 650), new Vector(96, 96));
+            bitmap.Render(view);
+            bitmap.Save(Path.Combine(directory, "installed-setup-de.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+        setup.Cards[^1].DuplicateCommand.Execute(null);
+        Assert.Equal(4, setup.Cards.Count);
+        Assert.Equal(setup.BuildSegments()[2].Bending, setup.BuildSegments()[3].Bending);
+        window.Close();
     }
 
     [Theory]

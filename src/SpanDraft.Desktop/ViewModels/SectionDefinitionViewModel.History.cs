@@ -8,7 +8,8 @@ public sealed partial class SectionDefinitionViewModel
     private sealed record DraftSnapshot(string? CustomName, ManualAxisConfiguration Configuration,
         SectionAxisDesignation? Axis, Dictionary<ManualAxisConfiguration, SectionAxisDesignation?> ManualAxes,
         Dictionary<string, SectionDefinitionInput.Snapshot> Inputs);
-    private sealed record HistoryState(SectionEditorType? Type, Dictionary<SectionEditorType, DraftSnapshot> Drafts);
+    private sealed record HistoryState(SectionEditorType? Type, SectionDefinitionInput.Snapshot? Installation,
+        Dictionary<SectionEditorType, DraftSnapshot> Drafts);
 
     private readonly List<HistoryState> _undo = [], _redo = [];
     private readonly Func<bool>? _preserveInputs;
@@ -16,15 +17,16 @@ public sealed partial class SectionDefinitionViewModel
     private HistoryState? _beforeInputChange;
     internal bool PreserveInputs => _restoringHistory || IsBusy || _preserveInputs?.Invoke() == true;
     private bool CanUseHistory => !_restoringHistory && !IsBusy && !IsEditingName
+        && InstallationInput?.IsPending != true
         && !_drafts.Values.SelectMany(d => d.Inputs.Values).Any(i => i.IsPending);
     public bool CanUndo => CanUseHistory && _undo.Count > 0;
     public bool CanRedo => CanUseHistory && _redo.Count > 0;
 
-    private HistoryState CaptureHistory() => new(_type, _drafts.ToDictionary(p => p.Key, p =>
+    private HistoryState CaptureHistory() => new(_type, InstallationInput?.Capture(), _drafts.ToDictionary(p => p.Key, p =>
         new DraftSnapshot(p.Value.CustomName, p.Value.Configuration, p.Value.Axis,
             new(p.Value.ManualAxisSelections), p.Value.Inputs.ToDictionary(i => i.Key, i => i.Value.Capture()))));
 
-    private static bool SameState(HistoryState a, HistoryState b) => a.Type == b.Type
+    private static bool SameState(HistoryState a, HistoryState b) => a.Type == b.Type && a.Installation == b.Installation
         && a.Drafts.Count == b.Drafts.Count && a.Drafts.All(p => b.Drafts.TryGetValue(p.Key, out var d)
             && p.Value.CustomName == d.CustomName && p.Value.Configuration == d.Configuration && p.Value.Axis == d.Axis
             && p.Value.ManualAxes.Count == d.ManualAxes.Count
@@ -75,6 +77,7 @@ public sealed partial class SectionDefinitionViewModel
                 }
             }
             _type = next.Type; _choosing = _type is null;
+            if (next.Installation is { } installation) InstallationInput!.Restore(installation);
             _editingName = false; _pendingName = ""; _nameError = _saveError = _highlight = null;
             _beforeInputChange = null; _section = null; _axisValues = [];
             RefreshInputs();

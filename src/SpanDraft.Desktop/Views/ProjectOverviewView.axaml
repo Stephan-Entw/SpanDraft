@@ -85,6 +85,7 @@
     </DataTemplate>
   </UserControl.Resources>
   <UserControl.Styles>
+    <Style Selector="controls|TechnicalTextBlock.certified"><Setter Property="MaxWidth" Value="152" /></Style>
     <Style Selector=":is(TextBlock)">
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -246,23 +247,25 @@
           <TextBlock Text="{x:Static resources:Strings.Indicators}" Classes="sectionTitle" />
           <StackPanel x:Name="IndicatorsPanel" IsVisible="{Binding Overview.Analysis.IsSuccess}">
             <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
-              <TextBlock Text="{x:Static resources:Strings.MaximumDeflection}" Classes="propertyLabel" />
-              <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.Displacement}" Classes="number bodyStrong" />
+              <TextBlock Text="{Binding Overview.Analysis.DisplacementLabel}" Classes="propertyLabel" TextWrapping="Wrap" />
+              <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.Displacement}" Classes="number bodyStrong"
+                                           Classes.certified="{Binding Overview.Analysis.IsInstalled}" TextWrapping="Wrap" />
             </Grid>
-            <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
+            <Grid Classes="overviewRow" ColumnDefinitions="*,Auto" IsVisible="{Binding !Overview.Analysis.IsInstalled}">
               <TextBlock Text="{x:Static resources:Strings.GoverningMoment}" Classes="propertyLabel" />
               <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.Moment}" Classes="number bodyStrong" />
             </Grid>
             <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
-              <TextBlock Text="{x:Static resources:Strings.MaximumBendingStress}" Classes="propertyLabel" />
-              <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.Stress}" Classes="number bodyStrong" />
+              <TextBlock Text="{Binding Overview.Analysis.StressLabel}" Classes="propertyLabel" TextWrapping="Wrap" />
+              <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.Stress}" Classes="number bodyStrong"
+                                           Classes.certified="{Binding Overview.Analysis.IsInstalled}" TextWrapping="Wrap" />
             </Grid>
             <Grid x:Name="GoverningSegmentRow" Classes="overviewRow" ColumnDefinitions="*,Auto" IsVisible="{Binding Overview.HasSeveralSegments}">
               <TextBlock Text="{x:Static resources:Strings.ReportGoverningSegment}" Classes="propertyLabel" />
               <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.GoverningSegment}" Classes="number bodyStrong" />
             </Grid>
             <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
-              <TextBlock Text="{x:Static resources:Strings.SafetyFactorLabel}" Classes="propertyLabel" />
+              <TextBlock Text="{Binding Overview.Analysis.SafetyFactorLabel}" Classes="propertyLabel" TextWrapping="Wrap" />
               <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.SafetyFactor}" Classes="number bodyStrong" />
             </Grid>
           </StackPanel>

@@ -1,4 +1,5 @@
 using Avalonia;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Geometry;
 using SpanDraft.Core.Sections.Parametric;
@@ -346,7 +347,7 @@ public sealed class SectionDefinitionPrototypeTests : SectionDefinitionPrototype
         Assert.EndsWith(" I", block.InertiaLabel); Assert.EndsWith(" W+", block.PositiveLabel); Assert.EndsWith(" W−", block.NegativeLabel);
         Assert.False(block.IsSelectable); Assert.False(block.IsSelected); Assert.Null(vm.SelectedAxis);
         SectionDefinitionResult? result = null; vm.CloseRequested += r => result = r;
-        Assert.True(await vm.ConfirmAsync()); Assert.Equal(SectionAxisDesignation.Y, result!.BendingAxis);
+        Assert.True(await vm.ConfirmAsync()); Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Y), result!.Bending);
     }
     [Theory]
     [InlineData(ManualAxisConfiguration.YZ)] [InlineData(ManualAxisConfiguration.UV)]

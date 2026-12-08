@@ -31,6 +31,11 @@
           </Border>
           <StackPanel Margin="{DynamicResource Padding24}" Spacing="{StaticResource Space16}">
             <views:SegmentCardsView x:Name="SegmentCards" />
+            <Button x:Name="InstallGeometryButton" Classes="secondary" HorizontalAlignment="Left"
+                    IsVisible="{Binding CanInstallGeometry}" Command="{Binding InstallGeometryCommand}"
+                    Content="{x:Static resources:Strings.InstallGeometry}"
+                    AutomationProperties.Name="{x:Static resources:Strings.InstallGeometry}"
+                    ToolTip.Tip="{x:Static resources:Strings.InstallGeometryHint}" />
             <controls:TechnicalTextBlock Text="{Binding MaterialError}" IsVisible="{Binding HasMaterialError}" Classes="validationMessage" TextWrapping="Wrap" />
           </StackPanel>
         </StackPanel>

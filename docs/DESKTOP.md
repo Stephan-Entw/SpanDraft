@@ -16,6 +16,24 @@ existing dialog with its current owner. A modal dialog blocks only that
 owner, so other workspaces stay usable. Project-specific dialogs belong
 to their workspace.
 
+## Installed geometry
+
+Project setup offers an explicit beam-wide switch to installed geometry when
+all segments have geometric sections. It initializes each segment using the
+[planar conversion rule](COUPLED_BENDING.md#planar-compatibility-and-axis-conversion).
+Applying setup commits the whole change as one project revision. Opening a
+planar project never converts it. Installed sections are edited in the same
+section selection, with a segment-specific angle in degrees and global y/z
+properties. Section presets contain the original geometry.
+
+The editor opts into [installed analysis](ANALYSIS.md). The diagram selector
+changes the projection of the current solve and probe only. It defaults to
+x–z, also offers x–y, and shows only displacement for the resultant. The
+overview keeps the certified maximum resultant displacement and maximum
+combined stress magnitude intervals and conservative safety factor independent
+of selection. A witness is not shown as a certified extremum. Report
+generation is unavailable for installed projects.
+
 ## Local data area
 
 The exclusive instance lock (`instance.lock`) and stable instance metadata

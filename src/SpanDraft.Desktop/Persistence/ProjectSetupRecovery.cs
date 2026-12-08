@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Units;
@@ -22,7 +23,8 @@ public sealed record SetupDraftData
     public double? Length { get; init; }
     public MaterialV2? Material { get; init; }
     public SectionV2? Section { get; init; }
-    public required string BendingAxis { get; init; }
+    public string? BendingAxis { get; init; }
+    public double? InstallationAngleRadians { get; init; }
     public string? SectionDisplayName { get; init; }
 
     /// <summary>The segments after the first; absent for a beam of one segment.</summary>
@@ -34,7 +36,8 @@ public sealed record SetupSegmentData
     public double? Length { get; init; }
     public MaterialV2? Material { get; init; }
     public SectionV2? Section { get; init; }
-    public required string BendingAxis { get; init; }
+    public string? BendingAxis { get; init; }
+    public double? InstallationAngleRadians { get; init; }
     public string? SectionDisplayName { get; init; }
 }
 
@@ -94,18 +97,22 @@ public sealed class ProjectSetupRecovery
         {
             var envelope = JsonSerializer.Deserialize<SetupRecoveryEnvelope>(bytes, ProjectFileCodec.JsonOptions)
                 ?? throw new ProjectFormatException("Setup recovery root must be an object.");
-            if (envelope.RecoveryVersion is not (1 or 2) || envelope.WrittenAtUtc == default || envelope.WrittenAtUtc.Offset != TimeSpan.Zero)
+            if (envelope.RecoveryVersion is not (1 or 2 or 3) || envelope.WrittenAtUtc == default || envelope.WrittenAtUtc.Offset != TimeSpan.Zero)
                 throw new ProjectFormatException("Invalid setup recovery version or UTC timestamp.");
             var d = ProjectFileCodec.Required(envelope.Draft, "draft");
-            var (length, material, section, axis) = ReadSegment(d.Length, d.Material, d.Section, d.BendingAxis, d.SectionDisplayName);
+            var (length, material, section, bending) = ReadSegment(d.Length, d.Material, d.Section, d.BendingAxis, d.InstallationAngleRadians, d.SectionDisplayName);
             var further = (d.FurtherSegments ?? []).Select(entry =>
             {
                 var x = ProjectFileCodec.Required(entry, "segment");
-                var (segmentLength, segmentMaterial, segmentSection, segmentAxis) =
-                    ReadSegment(x.Length, x.Material, x.Section, x.BendingAxis, x.SectionDisplayName);
-                return new SetupSegmentDraft(segmentLength, segmentMaterial, segmentSection, segmentAxis, x.SectionDisplayName);
+                var (segmentLength, segmentMaterial, segmentSection, segmentBending) =
+                    ReadSegment(x.Length, x.Material, x.Section, x.BendingAxis, x.InstallationAngleRadians, x.SectionDisplayName);
+                return new SetupSegmentDraft(segmentLength, segmentMaterial, segmentSection, segmentBending, x.SectionDisplayName);
             }).ToArray();
-            return new(new(length, material, section, axis, d.SectionDisplayName,
+            if (further.Any(segment => segment.Bending.Mode != bending.Mode))
+                throw new ProjectFormatException("Setup segments must share one bending mode.");
+            if ((envelope.RecoveryVersion == 3) != (bending is SegmentBending.InstalledGeometry))
+                throw new ProjectFormatException("The bending mode does not match the setup recovery version.");
+            return new(new(length, material, section, bending, d.SectionDisplayName,
                 envelope.RecoveryVersion >= 2 ? ProjectInfo.Optional(d.CalculationTitle) : null,
                 envelope.RecoveryVersion >= 2 ? ProjectInfo.Optional(d.ProjectTitle) : null,
                 envelope.RecoveryVersion >= 2 ? ProjectInfo.Optional(d.Reference) : null,
@@ -117,24 +124,30 @@ public sealed class ProjectSetupRecovery
 
     // The checks every segment of a draft passes, the first one and the further ones alike. Fields may be absent while
     // the user is still typing, but what is present must be valid.
-    private static (Length? Length, Material? Material, ISectionDefinition? Section, SectionAxisDesignation Axis) ReadSegment(
-        double? lengthMeters, MaterialV2? materialDto, SectionV2? sectionDto, string axisWire, string? displayName)
+    private static (Length? Length, Material? Material, ISectionDefinition? Section, SegmentBending Bending) ReadSegment(
+        double? lengthMeters, MaterialV2? materialDto, SectionV2? sectionDto, string? axisWire, double? installationAngleRadians, string? displayName)
     {
         var length = lengthMeters is { } meters ? Length.FromMeters(ProjectFileCodec.Number(meters, "length")) : (Length?)null;
         if (length is { Meters: <= 0 }) throw new ProjectFormatException("Setup length must be positive.");
         var material = materialDto is { } m ? ProjectFileCodec.MaterialFromDto(m) : null;
         var section = sectionDto is { } s ? ProjectFileCodec.SectionFromDto(s) : null;
-        var axis = SectionAxisWire.Read(axisWire);
-        if (section is not null && !section.Axes.Any(a => a.AxisDesignation == axis))
-            throw new ProjectFormatException("The section does not provide the selected bending axis.");
+        var bending = ProjectFileCodec.BendingFromWire(axisWire, installationAngleRadians);
+        if (bending is SegmentBending.PlanarAxis planar && section is not null)
+        {
+            if (!section.Axes.Any(axis => axis.AxisDesignation == planar.Axis))
+                throw new ProjectFormatException("The section does not provide the selected bending axis.");
+        }
+        if (bending is SegmentBending.InstalledGeometry && section is not null and not IGeometricSectionDefinition)
+            throw new ProjectFormatException("Installed geometry requires a geometric section.");
         if (displayName is { } name && (section is null || string.IsNullOrWhiteSpace(name) || name != name.Trim()))
             throw new ProjectFormatException("Invalid setup section display name.");
-        return (length, material, section, axis);
+        return (length, material, section, bending);
     }
 
     public static byte[] Encode(SetupRecoverySnapshot snapshot) => JsonSerializer.SerializeToUtf8Bytes(new SetupRecoveryEnvelope
     {
-        RecoveryVersion = 2, WrittenAtUtc = snapshot.WrittenAtUtc,
+        RecoveryVersion = snapshot.Draft.EffectiveBending is SegmentBending.InstalledGeometry ? 3 : 2,
+        WrittenAtUtc = snapshot.WrittenAtUtc,
         Draft = new()
         {
             CalculationTitle = snapshot.Draft.CalculationTitle, ProjectTitle = snapshot.Draft.ProjectTitle,
@@ -142,14 +155,17 @@ public sealed class ProjectSetupRecovery
             Length = snapshot.Draft.Length?.Meters,
             Material = snapshot.Draft.Material is { } m ? ProjectFileCodec.MaterialToDto(m) : null,
             Section = snapshot.Draft.Section is { } s ? ProjectFileCodec.SectionToDto(s) : null,
-            BendingAxis = SectionAxisWire.Write(snapshot.Draft.BendingAxis),
+            BendingAxis = ProjectFileCodec.AxisToWire(snapshot.Draft.EffectiveBending),
+            InstallationAngleRadians = ProjectFileCodec.AngleToWire(snapshot.Draft.EffectiveBending),
             SectionDisplayName = snapshot.Draft.SectionDisplayName,
             FurtherSegments = snapshot.Draft.FurtherSegments is { Count: > 0 } further ? further.Select(g => new SetupSegmentData
             {
                 Length = g.Length?.Meters,
                 Material = g.Material is { } material ? ProjectFileCodec.MaterialToDto(material) : null,
                 Section = g.Section is { } section ? ProjectFileCodec.SectionToDto(section) : null,
-                BendingAxis = SectionAxisWire.Write(g.BendingAxis), SectionDisplayName = g.SectionDisplayName
+                BendingAxis = ProjectFileCodec.AxisToWire(g.Bending),
+                InstallationAngleRadians = ProjectFileCodec.AngleToWire(g.Bending),
+                SectionDisplayName = g.SectionDisplayName
             }).ToArray() : null
         }
     }, ProjectFileCodec.JsonOptions);

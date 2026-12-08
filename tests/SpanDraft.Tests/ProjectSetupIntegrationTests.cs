@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Supports;
@@ -270,7 +271,7 @@ public sealed class ProjectSetupIntegrationTests
     public async Task EveryParametricFormLoadsItsValuesAxisAndExplicitName(int kind)
     {
         var section = SectionTestShapes.Shape(kind, r: .5); var axis = section.Axes[^1].AxisDesignation;
-        var initial = new SectionDefinitionInitialState(section, axis, "HEB 200");
+        var initial = new SectionDefinitionInitialState(section, new SegmentBending.PlanarAxis(axis), "HEB 200");
         var vm = new SectionDefinitionViewModel(initialState: initial);
         Assert.False(vm.IsChoosingForm); Assert.True(vm.CanConfirm); Assert.Equal(axis, vm.ResultAxis);
         Assert.Equal((SectionEditorType)kind, vm.Type); Assert.Equal("HEB 200", vm.DisplayName);
@@ -278,7 +279,8 @@ public sealed class ProjectSetupIntegrationTests
         SectionDefinitionResult? result = null; vm.CloseRequested += r => result = r;
         Assert.True(await vm.ConfirmAsync()); Assert.NotNull(result); Assert.False(result.IsAutomaticName);
         var expected = State().Document.WithSection(section, axis, "HEB 200");
-        var actual = expected.WithSection(result.Section, result.BendingAxis, result.DisplayName);
+        var bendingAxis = Assert.IsType<SegmentBending.PlanarAxis>(result.Bending).Axis;
+        var actual = expected.WithSection(result.Section, bendingAxis, result.DisplayName);
         Assert.True(ProjectState.DocumentContentEquals(expected, actual));
     }
 
@@ -293,7 +295,7 @@ public sealed class ProjectSetupIntegrationTests
             var second = first == SectionAxisDesignation.Y ? SectionAxisDesignation.Z : SectionAxisDesignation.V;
             ManualSectionAxis A(SectionAxisDesignation value) => new(value, SecondMomentOfArea.FromMetersToTheFourth(1.2345678901234567e-6), SectionModulus.FromCubicMeters(2.345678901234567e-5));
             var section = new ManualSectionDefinition(Area.FromSquareMeters(.0012345678901234567), A(pair ? first : axis), pair ? A(second) : null);
-            var vm = new SectionDefinitionViewModel(initialState: new(section, axis));
+            var vm = new SectionDefinitionViewModel(initialState: new(section, new SegmentBending.PlanarAxis(axis)));
             Assert.Equal(SectionEditorType.Manual, vm.Type); Assert.Equal(axis, vm.ResultAxis); Assert.True(vm.CanConfirm);
             SectionDefinitionResult? result = null; vm.CloseRequested += r => result = r;
             Assert.True(await vm.ConfirmAsync()); Assert.True(result!.IsAutomaticName);
@@ -312,7 +314,7 @@ public sealed class ProjectSetupIntegrationTests
         Assert.Equal("HEB 200", setup.SectionDisplayName);
         setup.LengthInput.Begin(); setup.LengthInput.Text = "1500"; setup.LengthInput.Confirm();
         setup.SelectedMaterial = ProjectTemplates.Material;
-        setup.SelectedSection = new RectangleSectionGeometry(M(.1), M(.2)); setup.BendingAxis = SectionAxisDesignation.Z;
+        setup.SelectedSection = new RectangleSectionGeometry(M(.1), M(.2)); setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.Z);
         Assert.True(await setup.ConfirmAsync()); Assert.Single(app.Main.Session.UndoHistory);
         Assert.Equal(analyses + 1, app.Analyses); Assert.Equal(M(1.5), app.Main.Editor!.Document.Length);
         Assert.Equal("HEB 200", app.Main.Editor.Document.SectionDisplayName); Assert.Equal(SectionAxisDesignation.Z, app.Main.Editor.Document.BendingAxis);
@@ -379,7 +381,7 @@ public sealed class ProjectSetupIntegrationTests
         var ih = new ISectionGeometry(M(.2), M(.1), M(.005), M(.01), M(0));
         files.Data["sections"] = SectionLibraryCodec.Serialize(new([new("HEB 200", ih)]));
         var main = new MainWindowViewModel(files: files, services: TestServices.Create(sectionStore: new(files, "sections"))); main.NewCommand.Execute(null);
-        await main.Services.InitializeAsync(); main.Setup.SelectedSection = ih; main.Setup.BendingAxis = SectionAxisDesignation.Z;
+        await main.Services.InitializeAsync(); main.Setup.SelectedSection = ih; main.Setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.Z);
         CompleteSetup(main); Assert.True(await main.Setup.ConfirmAsync());
         main.EditProject(); main.Setup.ShowSections(); var vm = main.Setup.Definition!;
         if (fromLibrary) vm.LoadPreset(main.UserSections.All.Single());

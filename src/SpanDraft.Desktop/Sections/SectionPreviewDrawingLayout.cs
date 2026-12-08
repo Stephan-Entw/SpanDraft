@@ -1,4 +1,5 @@
 using Avalonia;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.ViewModels;
@@ -55,6 +56,34 @@ public sealed class SectionPreviewDrawingLayout
     public IReadOnlyList<PreviewDrawingDimension> Dimensions { get; private set; } = [];
     public IReadOnlyList<PreviewDrawingAxis> Axes { get; private set; } = [];
     public Point Project(Point point) => new(ProfileBounds.Left + point.X * Scale, ProfileBounds.Top + (_height - point.Y) * Scale);
+
+    internal static (SectionPreviewGeometry Geometry, Func<Point, Point> Project) Orient(
+        SectionPreviewGeometry geometry, SectionInstallation installation)
+    {
+        var (sin, cos) = installation.Radians switch
+        {
+            0 => (0d, 1d),
+            Math.PI / 2 => (1d, 0d),
+            -Math.PI / 2 => (-1d, 0d),
+            Math.PI => (0d, -1d),
+            var radians => Math.SinCos(radians)
+        };
+        Point Rotate(Point point) => new(cos * point.X - sin * point.Y, sin * point.X + cos * point.Y);
+        Point[] corners = [new(0, 0), new(geometry.Width, 0), new(0, geometry.Height), new(geometry.Width, geometry.Height)];
+        var envelope = corners.Select(Rotate).ToArray();
+        double minY = envelope.Min(point => point.X), minZ = envelope.Min(point => point.Y);
+        Point Project(Point point) => Rotate(point) - new Vector(minY, minZ);
+
+        // The input dimensions describe the stored profile; global axes describe its installed orientation.
+        return (geometry with
+        {
+            Width = envelope.Max(point => point.X) - minY,
+            Height = envelope.Max(point => point.Y) - minZ,
+            Centroid = geometry.Centroid is { } centroid ? Project(centroid) : null,
+            Dimensions = new Dictionary<string, PreviewDimension>(),
+            PrincipalAngle = null
+        }, Project);
+    }
 
     public static SectionPreviewDrawingLayout Create(SectionPreviewGeometry geometry, Size size, UnitDefinition unit, Func<TechnicalText, Size> measure, bool compact = false,
         ResultPresentationOptions? presentation = null)
@@ -132,7 +161,7 @@ public sealed class SectionPreviewDrawingLayout
             // never as a calculated centroid or principal-axis result.
             bool reference = geometry.Centroid is null;
             Point center = geometry.Centroid is { } centroid ? Project(centroid) : bounds.Center;
-            bool principal = !reference && geometry.Type == SectionEditorType.Angle;
+            bool principal = !reference && geometry.Type == SectionEditorType.Angle && geometry.PrincipalAngle is not null;
             double angle = principal ? geometry.PrincipalAngle!.Value : 0;
             var axes = new List<PreviewDrawingAxis>();
             PreviewDrawingAxis Axis(SectionAxisDesignation axis, Vector direction)

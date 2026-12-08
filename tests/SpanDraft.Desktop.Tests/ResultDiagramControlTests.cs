@@ -3,6 +3,9 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
 using SpanDraft.Analysis;
+using SpanDraft.Core.Beams;
+using SpanDraft.Core.Sections.Parametric;
+using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Controls;
 using SpanDraft.Desktop.Persistence;
@@ -16,6 +19,70 @@ namespace SpanDraft.Tests;
 [Collection("Avalonia")]
 public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestSupport
 {
+    [Fact]
+    public void InstalledSelectorKeepsTheSameSolveAndUsesOnlyTheResultantDiagram()
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
+        var length = Length.FromMeters(2);
+        var section = new RectangleSectionGeometry(Length.FromMeters(.08), Length.FromMeters(.16));
+        var segment = new EditorSegment(ProjectTemplates.Material, section,
+            new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(.6))) { Length = length };
+        var document = new EditorDocument([segment], [new(Guid.NewGuid(), default, SupportType.Fixed, "A")],
+            [EditorPointLoad.Create(Guid.NewGuid(), length, PointLoadKind.Force, -1000, "F1")]);
+        int solves = 0;
+        var editor = new EditorViewModel(document, () => { }, beam =>
+        {
+            solves++;
+            return BeamAnalysis.Analyze(beam, allowInstalledGeometry: true);
+        });
+        var revision = editor.Session.CurrentRevision;
+        bool dirty = editor.Session.IsDirty;
+        var analysis = editor.Presentation;
+        Assert.True(analysis.IsInstalled, analysis.StatusText);
+        var view = new EditorView { DataContext = editor };
+        var window = new Window { Content = view };
+        Arrange(window, 1100, 800);
+        var selector = view.FindControl<ComboBox>("ResultPlaneSelector")!;
+        var diagrams = Diagrams(view);
+        Assert.True(selector.IsVisible);
+        Assert.Equal(0, selector.SelectedIndex);
+        Assert.All(diagrams, diagram => Assert.True(diagram.IsVisible));
+        selector.SelectedIndex = 1;
+        Arrange(window, 1100, 800);
+        Assert.Equal(ResultPlane.Xy, editor.ResultPlane);
+        var solution = analysis.Result!.Solution;
+        Assert.Equal(solution.LateralExtrema!.MaximumTransverseDisplacement.Value.Meters,
+            diagrams[0].Projection!.Markers.Max(marker => marker.SiValue));
+        Assert.StartsWith("Ry", editor.Overview.ReactionYHeader);
+        Capture("lateral");
+
+        selector.SelectedIndex = 2;
+        Arrange(window, 1100, 800);
+        Assert.False(diagrams[1].IsVisible);
+        Assert.False(diagrams[2].IsVisible);
+        var plot = diagrams[0].Projection!;
+        Assert.Empty(plot.Markers);
+        var tip = solution.EvaluateAt(length, SpanDraft.Solver.EvaluationSide.Left);
+        Assert.Equal(double.Hypot(tip.DisplacementY!.Value.Meters, tip.DisplacementZ!.Value.Meters),
+            plot.Sections[^1][^1].SiValue);
+        Assert.Same(revision, editor.Session.CurrentRevision);
+        Assert.Same(analysis, editor.Overview.Analysis);
+        Assert.Equal(dirty, editor.Session.IsDirty);
+        Assert.Empty(editor.Session.UndoHistory);
+        Assert.Equal(1, solves);
+        Capture("resultant");
+
+        void Capture(string name)
+        {
+            if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is not { Length: > 0 } directory) return;
+            Directory.CreateDirectory(directory);
+            using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(1100, 800), new Vector(96, 96));
+            bitmap.Render(view);
+            bitmap.Save(Path.Combine(directory, $"installed-{name}-de.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+    }
+
     [Theory]
     [InlineData("de-DE", 0)]
     [InlineData("en-US", -600)]

@@ -1,4 +1,5 @@
 using System.Globalization;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Units;
@@ -49,10 +50,12 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     private bool _draftValueChanged, _previewIsStale;
     private IReadOnlyList<SectionDefinitionAxisValue> _axisValues = [];
     private IReadOnlyList<SectionDefinitionPreset> _libraryEntries = [];
+    public SectionDefinitionInput? InstallationInput { get; }
+    public bool CanChooseManual => InstallationInput is null;
 
     public SectionDefinitionViewModel(ResultPresentationOptions? presentation = null, ISectionDefinitionLibrary? library = null,
         bool showLibraryOption = true, SectionDefinitionInitialState? initialState = null, Func<bool>? preserveInputs = null,
-        Func<bool>? isWorkspaceBusy = null)
+        Func<bool>? isWorkspaceBusy = null, SectionInstallation? installation = null)
     {
         _presentation = presentation ?? ResultPresentationOptions.Default; _library = library;
         _preserveInputs = preserveInputs;
@@ -77,6 +80,15 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         SaveLibraryCommand = new(SaveLibraryAsync, () => CanSaveLibrary);
         ConfirmCommand = new(ConfirmAsync, CanApply);
         CancelCommand = new(() => CloseRequested?.Invoke(null), () => !IsBusy);
+        installation = (initialState?.Bending as SegmentBending.InstalledGeometry)?.Installation ?? installation;
+        if (installation is { } installed)
+        {
+            InstallationInput = new("installation", UnitCatalog.Degree, InstallationChanged,
+                displayLabel: Strings.InstallationAngle, isBusy: () => IsBusy)
+            { Normalize = radians => SectionInstallation.FromRadians(radians).Radians };
+            InstallationInput.BeforeCommittedValueChange += () => _beforeInputChange = CaptureHistory();
+            InstallationInput.Load(installed.Radians);
+        }
         if (initialState is not null) Initialize(initialState);
     }
 
@@ -84,16 +96,18 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(initial.Section);
         var section = SectionDefinitionCompatibility.Normalize(initial.Section);
-        section.GetAxis(initial.BendingAxis);
+        if (initial.Bending is SegmentBending.PlanarAxis initialPlanar)
+            section.GetAxis(initialPlanar.Axis);
         if (initial.DisplayName is { } name && (string.IsNullOrWhiteSpace(name) || name != name.Trim()))
             throw new ArgumentException("Section display names must be nonempty and trimmed.", nameof(initial));
         _type = FormOf(section); _choosing = false;
         _drafts[_type.Value] = new() { Configuration = section is ManualSectionDefinition
-            ? ManualConfiguration(section) : ManualAxisConfiguration.Y, Axis = initial.BendingAxis };
+            ? ManualConfiguration(section) : ManualAxisConfiguration.Y, Axis = (initial.Bending as SegmentBending.PlanarAxis)?.Axis };
         Current.CustomName = initial.DisplayName;
         EnsureInputs();
         foreach (var value in PresetValues(section)) Current.Inputs[value.Key].Load(value.Value);
-        if (IsManual) Current.ManualAxisSelections[Current.Configuration] = initial.BendingAxis;
+        if (IsManual && initial.Bending is SegmentBending.PlanarAxis manualPlanar)
+            Current.ManualAxisSelections[Current.Configuration] = manualPlanar.Axis;
         RefreshInputs(); Recalculate(null);
     }
 
@@ -207,11 +221,30 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     }
     public SectionAxisDesignation ResultAxis => SelectedAxis is { } selected && AxesForCurrent().Contains(selected)
         ? selected : AxesForCurrent()[0];
+    private void InstallationChanged(SectionDefinitionInput input, bool committed)
+    {
+        var before = committed ? _beforeInputChange : null;
+        if (committed) _beforeInputChange = null;
+        Refresh(refreshLibraryEntries: false);
+        if (before is not null) RecordHistory(before);
+    }
+    public bool IsInstalled => InstallationInput is not null;
+    public SectionInstallation? PreviewInstallation => InstallationInput is { } input
+        ? SectionInstallation.FromRadians(input.IsPending && input.TryParsePendingValue(out var pending)
+            ? pending : input.ConfirmedValue!.Value) : null;
+    public InstalledSectionProjection? InstalledProjection { get; private set; }
+    public TechnicalText InstalledIyLabel => TechnicalSymbols.Inertia("y");
+    public TechnicalText InstalledIzLabel => TechnicalSymbols.Inertia("z");
+    public TechnicalText InstalledIyzLabel => TechnicalSymbols.Inertia()
+        + new TechnicalText(new TechnicalRun("yz", TechnicalPosition.Subscript, TechnicalRole.Variable));
+    public string InstalledIy => InstalledProjection is { } p ? Format(p.Iy.MetersToTheFourth, QuantityKind.SecondMomentOfArea) : "—";
+    public string InstalledIz => InstalledProjection is { } p ? Format(p.Iz.MetersToTheFourth, QuantityKind.SecondMomentOfArea) : "—";
+    public string InstalledIyz => InstalledProjection is { } p ? Format(p.Iyz.MetersToTheFourth, QuantityKind.SecondMomentOfArea) : "—";
     public bool AxesEquivalent => HasDefinition && _draftSection is not null && HaveEquivalentAxes(_draftSection);
     private static bool HaveEquivalentAxes(ISectionDefinition section) => section.Axes.Count == 2
         && HaveEquivalentProperties(section.Axes[0], section.Axes[1]);
     private static bool NeedsAxisSelection(ISectionDefinition section) => section.Axes.Count > 1 && !HaveEquivalentAxes(section);
-    public bool RequiresAxisSelection => HasDefinition && _draftSection is not null && NeedsAxisSelection(_draftSection);
+    public bool RequiresAxisSelection => !IsInstalled && HasDefinition && _draftSection is not null && NeedsAxisSelection(_draftSection);
     public static bool NearlyEqual(double first, double second) => first == second || Math.Abs(first - second) / Math.Max(Math.Abs(first), Math.Abs(second)) <= 1e-9;
     public static bool HaveEquivalentProperties(SectionAxisProperties first, SectionAxisProperties second) =>
         NearlyEqual(first.SecondMomentOfArea.MetersToTheFourth, second.SecondMomentOfArea.MetersToTheFourth)
@@ -224,7 +257,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     public IReadOnlyList<SectionDefinitionInput> ManualAreaInputs => IsManual ? [Current.Inputs["A"]] : [];
     public IReadOnlyList<SectionDefinitionInput> ManualInputs => IsManual ? Parameters : [];
     public SectionPreviewGeometry? Preview => _type is null ? null : Current.PendingPreview ?? Current.Preview;
-    public bool PreviewIsStale => ShowPreview && Preview is not null && _previewIsStale;
+    public bool PreviewIsStale => ShowPreview && Preview is not null && (_previewIsStale
+        || InstallationInput is { } input && (input.IsPending ? !input.TryParsePendingValue(out _) : input.HasError));
     public ISectionDefinition? Section => _section;
     public bool HasValidSection => HasDefinition && _section is not null;
     public TechnicalText AreaLabel => Strings.SectionDefinitionArea + " " + TechnicalSymbols.Area;
@@ -233,7 +267,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     private void RefreshAxisValues()
     {
         var blocks = new List<SectionDefinitionAxisValue>();
-        if (ShowValues)
+        if (ShowValues && !IsInstalled)
         {
             bool combined = !IsManual && (_draftSection is not null ? AxesEquivalent : _axisValues.Count == 1);
             foreach (var axis in combined ? AxesForCurrent().Take(1) : AxesForCurrent())
@@ -268,12 +302,15 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         if (!_axisValues.SequenceEqual(blocks)) { _axisValues = blocks; Notify(nameof(AxisValues)); }
     }
     public bool CanConfirm => HasCommittedInputs && !IsBusy && !_editingName && !string.IsNullOrWhiteSpace(DisplayName)
-        && (!NeedsAxisSelection(_section!) || Current.Axis is not null);
+        && (InstallationInput is null || !InstallationInput.IsPending && !InstallationInput.HasError)
+        && (IsInstalled || !NeedsAxisSelection(_section!) || Current.Axis is not null);
     private bool CanApply()
     {
-        if (_pendingCount == 0) return CanConfirm;
+        if (InstallationInput is { } angle && (angle.IsPending ? !angle.TryParsePendingValue(out _) : angle.HasError))
+            return false;
+        if (_pendingCount == 0 && InstallationInput?.IsPending != true) return CanConfirm;
         return HasDefinition && !IsBusy && !_editingName && !string.IsNullOrWhiteSpace(DisplayName)
-            && _pendingCount == 1 && _draftSection is not null && (!RequiresAxisSelection || SelectedAxis is not null);
+            && _pendingCount <= 1 && _draftSection is not null && (!RequiresAxisSelection || SelectedAxis is not null);
     }
     private bool CommitPendingInput()
     {
@@ -289,7 +326,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
 
     public void SelectForm(SectionEditorType type)
     {
-        if (IsBusy || !Enum.IsDefined(type) || !CommitName()) return;
+        if (IsBusy || !Enum.IsDefined(type) || type == SectionEditorType.Manual && !CanChooseManual || !CommitName()) return;
         var before = CaptureHistory();
         _type = type; _choosing = false; _highlight = null; _saveError = null;
         if (!_drafts.ContainsKey(type)) _drafts[type] = new();
@@ -484,9 +521,12 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     }
     public Task<bool> ConfirmAsync()
     {
-        if (!CanApply() || !CommitPendingInput()) return Task.FromResult(false);
+        if (!CanApply() || !CommitPendingInput() || InstallationInput?.Commit() == false) return Task.FromResult(false);
         if (!CanConfirm || _section is not { } section) return Task.FromResult(false);
-        CloseRequested?.Invoke(new SectionDefinitionResult(section, ResultAxis, DisplayName, !HasCustomName));
+        SegmentBending bending = InstallationInput?.ConfirmedValue is { } radians
+            ? new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(radians))
+            : new SegmentBending.PlanarAxis(ResultAxis);
+        CloseRequested?.Invoke(new SectionDefinitionResult(section, bending, DisplayName, !HasCustomName));
         return Task.FromResult(true);
     }
     public async Task<bool> SaveLibraryAsync()
@@ -589,6 +629,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     }
     private void Refresh(bool refreshLibraryEntries = true)
     {
+        InstalledProjection = PreviewInstallation is { } angle && _draftSection is IGeometricSectionDefinition section
+            ? InstalledSectionTensor.For(section, angle).Projection : null;
         RefreshAxisValues();
         if (refreshLibraryEntries) RefreshLibraryEntries();
         foreach (var property in new[] { nameof(Type), nameof(IsChoosingForm), nameof(HasDefinition), nameof(IsManual), nameof(HasPreview),
@@ -597,7 +639,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             nameof(HasRadius), nameof(Preview), nameof(PreviewIsStale), nameof(Section), nameof(HasValidSection),
             nameof(Area), nameof(CanConfirm), nameof(LayoutState), nameof(ShowPreview), nameof(ShowValues),
             nameof(ShowConfirm), nameof(IsLibraryEmpty),
-            nameof(HasCustomName), nameof(ShowResetName), nameof(HeaderTitle), nameof(AxesEquivalent), nameof(RequiresAxisSelection) }) Notify(property);
+            nameof(HasCustomName), nameof(ShowResetName), nameof(HeaderTitle), nameof(AxesEquivalent), nameof(RequiresAxisSelection),
+            nameof(PreviewInstallation), nameof(InstalledProjection), nameof(InstalledIy), nameof(InstalledIz), nameof(InstalledIyz) }) Notify(property);
         ChangeFormCommand.Refresh(); EditNameCommand.Refresh(); ResetNameCommand.Refresh();
         RefreshLibraryAction(); ConfirmCommand.Refresh(); CancelCommand.Refresh();
         RefreshHistoryAvailability();

@@ -18,6 +18,8 @@ internal static class ProjectReport
         Dispatcher.UIThread.VerifyAccess();
         if (!editor.Presentation.IsSuccess) throw new InvalidOperationException(Strings.CalculationUnavailable);
         var state = editor.Session.CurrentRevision.State;
+        if (state.Document.BendingMode == SpanDraft.Core.Beams.BendingMode.InstalledGeometry)
+            throw new InvalidOperationException(Strings.CalculationUnavailable);
         if (state.Document.Segments.Any(segment => segment.Material.StrengthType is null))
             throw new InvalidOperationException(Strings.MaterialStrengthResolve);
         var presentation = editor.Presentation;

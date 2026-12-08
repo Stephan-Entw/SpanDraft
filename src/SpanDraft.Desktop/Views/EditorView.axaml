@@ -188,11 +188,20 @@
             </Grid>
             <!-- The bottom margin gives the last diagram the same room below it as between the diagrams. -->
             <StackPanel x:Name="ResultDiagrams" IsVisible="{Binding Presentation.IsSuccess}" Spacing="{StaticResource Space16}" Margin="0,0,0,16">
+              <ComboBox x:Name="ResultPlaneSelector" IsVisible="{Binding CanSwitchPlane}"
+                        ItemsSource="{Binding ResultPlanes}" SelectedIndex="{Binding ResultPlaneIndex, Mode=TwoWay}"
+                        HorizontalAlignment="Center" Margin="0,8,0,0"
+                        AutomationProperties.Name="{x:Static resources:Strings.ResultPlane}" />
               <controls:ResultDiagram Kind="TransverseDisplacement" Presentation="{Binding Presentation}"
+                                      Plane="{Binding ResultPlane}"
                                       StationLayout="{Binding #BeamSurface.StationLayout}" />
               <controls:ResultDiagram Kind="ShearForce" Presentation="{Binding Presentation}"
+                                      Plane="{Binding ResultPlane}"
+                                      IsVisible="{Binding ShowComponentDiagrams}"
                                       StationLayout="{Binding #BeamSurface.StationLayout}" />
               <controls:ResultDiagram Kind="BendingMoment" Presentation="{Binding Presentation}"
+                                      Plane="{Binding ResultPlane}"
+                                      IsVisible="{Binding ShowComponentDiagrams}"
                                       StationLayout="{Binding #BeamSurface.StationLayout}" />
             </StackPanel>
           </Grid>

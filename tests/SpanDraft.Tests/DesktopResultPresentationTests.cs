@@ -1,5 +1,6 @@
 using System.Globalization;
 using SpanDraft.Analysis;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Persistence;
@@ -13,6 +14,21 @@ namespace SpanDraft.Tests;
 
 public sealed class DesktopResultPresentationTests
 {
+    [Fact]
+    public void DisplayedCertificatesRoundOutwardEvenImmediatelyBesideADecimalBoundary()
+    {
+        var culture = CultureInfo.InvariantCulture;
+        using var scope = new UiCultureScope(culture.Name);
+        var options = ResultPresentationOptions.Default;
+        string Bound(double value, bool upper) => QuantityFormatter.FormatBound(value, QuantityKind.SafetyFactor, options, upper);
+        Assert.Equal("0.999", Bound(Math.BitDecrement(1), upper: false));
+        Assert.Equal("1", Bound(Math.BitDecrement(1), upper: true));
+        Assert.Equal("1", Bound(Math.BitIncrement(1), upper: false));
+        Assert.Equal("1.01", Bound(Math.BitIncrement(1), upper: true));
+        Assert.Equal("−1.01", Bound(Math.BitDecrement(-1), upper: false));
+        Assert.Equal("−1", Bound(Math.BitDecrement(-1), upper: true));
+    }
+
     private static ProjectState LoadedState()
     {
         var state = ProjectTestSupport.State();
@@ -56,11 +72,12 @@ public sealed class DesktopResultPresentationTests
         Assert.Equal($"Rx [{profile[QuantityKind.AxialForce].Symbol}]", editor.Overview.ReactionXHeader);
         Assert.Equal($"Ry [{profile[QuantityKind.TransverseForce].Symbol}]", editor.Overview.ReactionYHeader);
         Assert.Equal($"M [{profile[QuantityKind.Moment].Symbol}]", editor.Overview.ReactionMomentHeader);
-        var setup = new ProjectSetupViewModel(ProjectSetupMode.Edit, state.Document.Section, state.Document.BendingAxis, state.Document.Material,
-            _ => { }, () => { }, options);
+        var setup = new ProjectSetupViewModel(ProjectSetupMode.Edit, state.Document.Section, new SegmentBending.PlanarAxis(state.Document.BendingAxis), state.Document.Material,
+            _ => Task.FromResult(true), () => { }, options);
         Assert.Equal(Format(setup.SelectedSection!.Area.SquareMeters, QuantityKind.Area), setup.Area);
-        Assert.Equal(Format(setup.SelectedSection.GetAxis(setup.BendingAxis).SecondMomentOfArea.MetersToTheFourth, QuantityKind.SecondMomentOfArea), setup.Inertia);
-        Assert.Equal(Format(setup.SelectedSection.GetAxis(setup.BendingAxis).PositiveSectionModulus.CubicMeters, QuantityKind.SectionModulus), setup.Modulus);
+        var axis = Assert.IsType<SegmentBending.PlanarAxis>(setup.Bending).Axis;
+        Assert.Equal(Format(setup.SelectedSection.GetAxis(axis).SecondMomentOfArea.MetersToTheFourth, QuantityKind.SecondMomentOfArea), setup.Inertia);
+        Assert.Equal(Format(setup.SelectedSection.GetAxis(axis).PositiveSectionModulus.CubicMeters, QuantityKind.SectionModulus), setup.Modulus);
         // Material values are given: rounded with the same digits in the selected unit and marked when rounded.
         Assert.Equal(QuantityFormatter.FormatInput(state.Document.Material.YoungsModulus.Pascals, profile[QuantityKind.YoungsModulus], options), setup.YoungsModulus);
         Assert.Equal(QuantityFormatter.FormatInput(state.Document.Material.YieldStrength.Pascals, profile[QuantityKind.MaterialStrength], options), setup.YieldStrength);

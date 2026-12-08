@@ -93,6 +93,24 @@ public static class QuantityFormatter
     public static string FormatResultNumber(double siValue, QuantityKind kind, ResultPresentationOptions options,
         CultureInfo? culture = null) => FormatResultNumber(siValue, kind, options.Profile, options.SignificantDigits, options.Notation, culture);
 
+    internal static string FormatBound(double siValue, QuantityKind kind, ResultPresentationOptions options, bool upper,
+        bool includeUnit = true)
+    {
+        if (double.IsPositiveInfinity(siValue)) return "∞";
+        var unit = options.Profile[kind];
+        var value = PresentationNumber.FromBinary64(siValue) / unit.Scale;
+        if (value.IsZero) return includeUnit ? WithUnit("0", unit) : "0";
+        int exponent = value.DecimalExponent - options.SignificantDigits + 1;
+        bool engineering = options.Notation == EngineeringNotation.Automatic && value.DecimalExponent is < -3 or >= 6;
+        if (!engineering && kind != QuantityKind.SafetyFactor) exponent = Math.Min(0, exponent);
+        var scaled = value / PresentationNumber.PowerOfTen(exponent);
+        var digits = BigInteger.DivRem(scaled.Numerator, scaled.Denominator, out var remainder);
+        if (upper && remainder.Sign > 0) digits++;
+        if (!upper && remainder.Sign < 0) digits--;
+        var number = Format(new RoundedNumber(new(digits, exponent), new(1, exponent), usesEngineeringNotation: engineering));
+        return includeUnit ? WithUnit(number, unit) : number;
+    }
+
     public static string FormatResult(double siValue, QuantityKind kind, UnitProfile? profile = null,
         int significantDigits = ResultPresentationOptions.DefaultSignificantDigits,
         EngineeringNotation notation = EngineeringNotation.Automatic, CultureInfo? culture = null) =>

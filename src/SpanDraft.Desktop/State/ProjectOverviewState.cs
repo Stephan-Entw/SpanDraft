@@ -4,6 +4,7 @@ using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Resources;
+using SpanDraft.Desktop.ViewModels;
 using SpanDraft.Reporting.Notation;
 
 namespace SpanDraft.Desktop.State;
@@ -15,7 +16,9 @@ public sealed record ProjectOverviewSegment(int Number, string Range, string Sec
     public string Title => SegmentLabels.Title(Number);
 
     /// <summary>The section and material as one description that may wrap but is never shortened.</summary>
-    public string Description => SegmentLabels.Description(Section, Material);
+    public string Description => SegmentLabels.Description(Section, Material)
+        + (Installation is { } angle ? " · " + angle : "");
+    public string? Installation { get; init; }
 }
 
 public sealed record ProjectOverviewItem(Guid Id, string Name, string Type, string Value, string Position)
@@ -44,9 +47,11 @@ public sealed record ProjectOverviewReaction(Guid? Id, string Name, string Rx, s
 /// <summary>Read-only display projection of a committed document and its current analysis.</summary>
 public sealed class ProjectOverviewState
 {
-    private ProjectOverviewState(EditorDocument document, AnalysisPresentationState analysis)
+    private ProjectOverviewState(EditorDocument document, AnalysisPresentationState analysis, ResultPlane plane)
     {
         Analysis = analysis;
+        IsInstalled = document.BendingMode == BendingMode.InstalledGeometry;
+        IsLateral = IsInstalled && plane == ResultPlane.Xy;
         Segments = Array.AsReadOnly(document.Segments.Select((segment, index) =>
         {
             var (start, end) = document.SegmentRange(index);
@@ -54,10 +59,15 @@ public sealed class ProjectOverviewState
                 SegmentLabels.SectionName(segment, analysis.Options),
                 MaterialDisplay.Format(segment.Material),
                 // Installed geometry has no planar axis; no substitute axis is shown.
-                segment.Bending is SegmentBending.PlanarAxis planar ? planar.Axis.ToString().ToLowerInvariant() : "—");
+                segment.Bending is SegmentBending.PlanarAxis planar ? planar.Axis.ToString().ToLowerInvariant() : "—")
+            {
+                Installation = segment.Bending is SegmentBending.InstalledGeometry installed
+                    ? QuantityFormatter.FormatInput(installed.Installation.Radians, UnitCatalog.Degree, analysis.Options) : null
+            };
         }).ToArray());
         // The single-segment summary; a beam of several segments is described by Segments only.
-        Section = Segments.Count == 1 ? Segments[0].Section : "";
+        Section = Segments.Count == 1 ? Segments[0].Section
+            + (Segments[0].Installation is { } angle ? " · " + angle : "") : "";
         Material = Segments.Count == 1 ? Segments[0].Material : "";
         Length = string.Format(CultureInfo.CurrentUICulture, Strings.OverviewLength, Position(document.Length),
             analysis.Options.Profile[QuantityKind.BeamLength].Symbol);
@@ -100,11 +110,13 @@ public sealed class ProjectOverviewState
             ? document.Supports.GroupBy(s => s.Position).Select(station =>
             {
                 var node = result.Solution.Nodes.Single(n => n.Position == station.Key);
+                var force = !IsInstalled ? node.ReactionY : IsLateral ? node.ReactionForceY : node.ReactionForceZ;
+                var moment = !IsInstalled ? node.ReactionMoment : IsLateral ? node.ReactionMomentZ : node.ReactionMomentY;
                 return new ProjectOverviewReaction(station.Count() == 1 ? station.First().Id : null,
                     string.Join(" + ", station.Select(s => s.Name)),
                     node.ReactionX is { } rx ? Reaction(rx.Newtons, QuantityKind.AxialForce) : "",
-                    node.ReactionY is { } ry ? Reaction(ry.Newtons, QuantityKind.TransverseForce) : "",
-                    node.ReactionMoment is { } moment ? Reaction(moment.NewtonMeters, QuantityKind.Moment) : "");
+                    force is { } transverse ? Reaction(transverse.Newtons, QuantityKind.TransverseForce) : "",
+                    moment is { } rm ? Reaction(rm.NewtonMeters, QuantityKind.Moment) : "");
             }).ToArray()
             : []);
         MomentReleaseResults = Array.AsReadOnly(analysis.Result is { } solved
@@ -123,8 +135,11 @@ public sealed class ProjectOverviewState
             : []);
     }
 
-    public static ProjectOverviewState From(EditorDocument document, AnalysisPresentationState analysis) => new(document, analysis);
+    public static ProjectOverviewState From(EditorDocument document, AnalysisPresentationState analysis,
+        ResultPlane plane = ResultPlane.Xz) => new(document, analysis, plane);
 
+    private bool IsInstalled { get; }
+    private bool IsLateral { get; }
     public IReadOnlyList<ProjectOverviewSegment> Segments { get; }
     public bool HasSeveralSegments => Segments.Count > 1;
     public string Section { get; }
@@ -146,17 +161,17 @@ public sealed class ProjectOverviewState
     public bool HasMomentReleases => MomentReleases.Count > 0;
     public bool HasMomentReleaseResults => MomentReleaseResults.Count > 0;
     public string RotationLeftHeader => RotationLeftHeaderText.PlainText;
-    public TechnicalText RotationLeftHeaderText => TechnicalSymbols.Rotation("−") + " [" + Analysis.Options.Profile[QuantityKind.Rotation].Symbol + "]";
+    public TechnicalText RotationLeftHeaderText => (IsInstalled ? (TechnicalText)"ψz−" : TechnicalSymbols.Rotation("−")) + " [" + Analysis.Options.Profile[QuantityKind.Rotation].Symbol + "]";
     public string RotationRightHeader => RotationRightHeaderText.PlainText;
-    public TechnicalText RotationRightHeaderText => TechnicalSymbols.Rotation("+") + " [" + Analysis.Options.Profile[QuantityKind.Rotation].Symbol + "]";
+    public TechnicalText RotationRightHeaderText => (IsInstalled ? (TechnicalText)"ψz+" : TechnicalSymbols.Rotation("+")) + " [" + Analysis.Options.Profile[QuantityKind.Rotation].Symbol + "]";
     public string ReleaseShearHeader => ReleaseShearHeaderText.PlainText;
-    public TechnicalText ReleaseShearHeaderText => TechnicalSymbols.Shear + " [" + Analysis.Options.Profile[QuantityKind.TransverseForce].Symbol + "]";
+    public TechnicalText ReleaseShearHeaderText => (IsInstalled ? (TechnicalText)"Vz" : TechnicalSymbols.Shear) + " [" + Analysis.Options.Profile[QuantityKind.TransverseForce].Symbol + "]";
     public string ReactionXHeader => ReactionXHeaderText.PlainText;
     public TechnicalText ReactionXHeaderText => TechnicalSymbols.ReactionX + " [" + Analysis.Options.Profile[QuantityKind.AxialForce].Symbol + "]";
     public string ReactionYHeader => ReactionYHeaderText.PlainText;
-    public TechnicalText ReactionYHeaderText => TechnicalSymbols.ReactionY + " [" + Analysis.Options.Profile[QuantityKind.TransverseForce].Symbol + "]";
+    public TechnicalText ReactionYHeaderText => (IsInstalled && !IsLateral ? (TechnicalText)"Rz" : TechnicalSymbols.ReactionY) + " [" + Analysis.Options.Profile[QuantityKind.TransverseForce].Symbol + "]";
     public string ReactionMomentHeader => ReactionMomentHeaderText.PlainText;
-    public TechnicalText ReactionMomentHeaderText => TechnicalSymbols.Moment + " [" + Analysis.Options.Profile[QuantityKind.Moment].Symbol + "]";
+    public TechnicalText ReactionMomentHeaderText => (IsInstalled ? (TechnicalText)(IsLateral ? "Mz" : "My") : TechnicalSymbols.Moment) + " [" + Analysis.Options.Profile[QuantityKind.Moment].Symbol + "]";
     public string PositionHeader => string.Format(CultureInfo.CurrentUICulture, Strings.OverviewPosition,
         Analysis.Options.Profile[QuantityKind.BeamLength].Symbol);
 

@@ -1,5 +1,6 @@
 using System.Text;
 using SpanDraft.Analysis;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
@@ -332,19 +333,19 @@ public sealed class DesktopProjectSetupWorkflowTests
         var previous = editor.Configuration;
         editor.Configuration = new((ManualAxisConfiguration)99, "invalid");
         Assert.Same(previous, editor.Configuration); Assert.True(await editor.ConfirmAsync());
-        Assert.Equal(section.Axes[0].AxisDesignation, f.Main.Setup.BendingAxis);
+        Assert.Equal(new SegmentBending.PlanarAxis(section.Axes[0].AxisDesignation), f.Main.Setup.Bending);
     }
 
     [Fact]
     public async Task SectionSwitchPreservesAvailableAxisAndFallsBackBeforeReadingProperties()
     {
         var f = new Fixture(); await f.Load(); var setup = f.Main.Setup;
-        setup.BendingAxis = SectionAxisDesignation.Z; setup.SelectedSection = Rectangle();
-        Assert.Equal(SectionAxisDesignation.Z, setup.BendingAxis);
+        setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.Z); setup.SelectedSection = Rectangle();
+        Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), setup.Bending);
         setup.SelectedSection = new AngleSectionGeometry(M(.1), M(.2), M(.005), M(0));
-        Assert.Equal(SectionAxisDesignation.U, setup.BendingAxis);
-        setup.BendingAxis = SectionAxisDesignation.V; var old = setup.Inertia;
-        setup.SelectedSection = Rectangle(); Assert.Equal(SectionAxisDesignation.Y, setup.BendingAxis);
+        Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.U), setup.Bending);
+        setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.V); var old = setup.Inertia;
+        setup.SelectedSection = Rectangle(); Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Y), setup.Bending);
         Assert.NotEqual(old, setup.Inertia); Assert.NotEmpty(setup.Modulus);
         setup.SelectedSection = new TSectionGeometry(M(.2), M(.1), M(.005), M(.01), M(0));
         Assert.True(setup.IsAsymmetric); Assert.NotEqual(setup.PositiveModulus, setup.NegativeModulus);
@@ -415,12 +416,12 @@ public sealed class DesktopProjectSetupWorkflowTests
         var dirty = session.IsDirty; var presentation = f.Main.Editor.Presentation; int calls = f.Analyses;
         f.Main.EditProject(); var setup = f.Main.Setup;
         setup.SelectedMaterial = Entry(); setup.SelectedSection = new AngleSectionGeometry(M(.1), M(.2), M(.005), M(0));
-        setup.BendingAxis = SectionAxisDesignation.V; setup.CancelCommand.Execute(null);
+        setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.V); setup.CancelCommand.Execute(null);
         Assert.Same(document, f.Main.Editor.Document); Assert.Same(revision, session.CurrentRevision);
         Assert.Equal(undo, session.UndoHistory); Assert.Equal(redo, session.RedoHistory);
         Assert.Equal(dirty, session.IsDirty); Assert.Same(presentation, f.Main.Editor.Presentation); Assert.Equal(calls, f.Analyses);
         f.Main.EditProject(); setup = f.Main.Setup; setup.SelectedMaterial = Entry();
-        setup.SelectedSection = new AngleSectionGeometry(M(.1), M(.2), M(.005), M(0)); setup.BendingAxis = SectionAxisDesignation.V;
+        setup.SelectedSection = new AngleSectionGeometry(M(.1), M(.2), M(.005), M(0)); setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.V);
         Assert.Equal(calls, f.Analyses); setup.ApplyCommand.Execute(null);
         Assert.Same(setup.SelectedMaterial, f.Main.Editor.Document.Material); Assert.Same(setup.SelectedSection, f.Main.Editor.Document.Section);
         Assert.Equal(SectionAxisDesignation.V, f.Main.Editor.Document.BendingAxis); Assert.Equal(calls + 1, f.Analyses);
@@ -563,12 +564,12 @@ public sealed class DesktopProjectSetupWorkflowTests
         var modulus = SectionModulus.FromCubicMeters(.0002);
         var section = new ManualSectionDefinition(Area.FromSquareMeters(.003), new(SectionAxisDesignation.Z, inertia, modulus),
             kind == 0 ? null : new(SectionAxisDesignation.Y, inertia, kind == 1 ? modulus : SectionModulus.FromCubicMeters(.0003)));
-        var setup = new ProjectSetupViewModel(ProjectSetupMode.Edit, section, SectionAxisDesignation.Z, ProjectTemplates.Material, _ => { }, () => { });
+        var setup = new ProjectSetupViewModel(ProjectSetupMode.Edit, section, new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), ProjectTemplates.Material, _ => Task.FromResult(true), () => { });
         Assert.Equal(Strings.BendingAxis + " z-z" + (kind == 1 ? " · " + Strings.SectionDefinitionEquivalent : ""), setup.AxisSummary);
-        Assert.Equal(SectionAxisDesignation.Z, setup.BendingAxis);
+        Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), setup.Bending);
         setup.ShowSections();
         Assert.Equal(kind == 1, setup.Definition!.AxesEquivalent);
         Assert.Equal(SectionAxisDesignation.Z, setup.Definition.ResultAxis);
-        setup.Escape(); Assert.Same(section, setup.SelectedSection); Assert.Equal(SectionAxisDesignation.Z, setup.BendingAxis);
+        setup.Escape(); Assert.Same(section, setup.SelectedSection); Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), setup.Bending);
     }
 }

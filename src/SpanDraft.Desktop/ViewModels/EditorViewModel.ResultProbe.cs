@@ -79,10 +79,26 @@ public sealed partial class EditorViewModel
             var primary = solution.EvaluateAt(position, end ? EvaluationSide.Left : EvaluationSide.Right);
             var left = _probeAtStation && position.Meters > 0 && !end
                 ? solution.EvaluateAt(position, EvaluationSide.Left) : primary;
-            Add("w", QuantityKind.TransverseDisplacement, left.TransverseDisplacement.Meters, primary.TransverseDisplacement.Meters);
-            Add("θ", QuantityKind.Rotation, left.RotationRadians, primary.RotationRadians);
-            Add("V", QuantityKind.TransverseForce, left.ShearForce.Newtons, primary.ShearForce.Newtons);
-            Add("M", QuantityKind.Moment, left.BendingMoment.NewtonMeters, primary.BendingMoment.NewtonMeters);
+            bool installed = primary.DisplacementY is not null;
+            switch (ResultPlane)
+            {
+                case ResultPlane.Xz:
+                    Add(installed ? "wz" : "w", QuantityKind.TransverseDisplacement, left.TransverseDisplacement.Meters, primary.TransverseDisplacement.Meters);
+                    Add(installed ? "ψz" : "θ", QuantityKind.Rotation, left.RotationRadians, primary.RotationRadians);
+                    Add(installed ? "Vz" : "V", QuantityKind.TransverseForce, left.ShearForce.Newtons, primary.ShearForce.Newtons);
+                    Add(installed ? "My" : "M", QuantityKind.Moment, left.BendingMoment.NewtonMeters, primary.BendingMoment.NewtonMeters);
+                    break;
+                case ResultPlane.Xy:
+                    Add("wy", QuantityKind.TransverseDisplacement, left.DisplacementY!.Value.Meters, primary.DisplacementY!.Value.Meters);
+                    Add("ψy", QuantityKind.Rotation, left.SlopeY!.Value, primary.SlopeY!.Value);
+                    Add("Vy", QuantityKind.TransverseForce, left.ShearForceY!.Value.Newtons, primary.ShearForceY!.Value.Newtons);
+                    Add("Mz", QuantityKind.Moment, left.BendingMomentZ!.Value.NewtonMeters, primary.BendingMomentZ!.Value.NewtonMeters);
+                    break;
+                case ResultPlane.Resultant:
+                    double norm = double.Hypot(primary.DisplacementY!.Value.Meters, primary.TransverseDisplacement.Meters);
+                    Add("wres", QuantityKind.TransverseDisplacement, norm, norm);
+                    break;
+            }
         }
         _resultProbeRows = rows;
         Notify(nameof(ResultProbeRows));

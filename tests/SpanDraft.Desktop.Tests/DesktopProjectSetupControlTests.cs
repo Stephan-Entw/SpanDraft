@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Desktop;
@@ -83,10 +84,10 @@ public sealed class DesktopProjectSetupControlTests
         Assert.Single(window.Cards());
         var setupView = Assert.Single(window.GetVisualDescendants().OfType<ProjectSetupView>());
         Assert.Equal(Strings.BendingAxis + " y-y · " + Strings.SectionDefinitionEquivalent, main.Setup.AxisSummary);
-        Assert.Equal(SectionAxisDesignation.Y, main.Setup.BendingAxis);
-        main.Setup.BendingAxis = SectionAxisDesignation.Z; Capture("create-z");
+        Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Y), main.Setup.Bending);
+        main.Setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.Z); Capture("create-z");
         Assert.Equal(Strings.BendingAxis + " z-z · " + Strings.SectionDefinitionEquivalent, main.Setup.AxisSummary);
-        Assert.Equal(SectionAxisDesignation.Z, main.Setup.BendingAxis);
+        Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), main.Setup.Bending);
         main.Setup.ShowMaterials(); Capture("material-selection-builtins");
         ScrollBottom(); Capture("material-selection-user");
         var materials = Assert.IsType<MaterialSelectionViewModel>(main.Setup.CurrentStep);
@@ -291,7 +292,7 @@ public sealed class DesktopProjectSetupControlTests
         using var environment = new DesktopControlEnvironment();
         using var scope = new UiCultureScope(culture);
         var main = new MainWindowViewModel(); main.NewCommand.Execute(null); CompleteSetup(main); var setup = main.Setup;
-        setup.SelectedSection = new CircleSectionGeometry(M(.1)); setup.BendingAxis = SectionAxisDesignation.Z;
+        setup.SelectedSection = new CircleSectionGeometry(M(.1)); setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.Z);
         setup.ShowSections(); var definition = setup.Definition!;
         definition.BeginNameEdit(); definition.PendingName = new string('W', 250); definition.CommitName();
         Assert.True(await definition.ConfirmAsync());
@@ -346,7 +347,7 @@ public sealed class DesktopProjectSetupControlTests
         }
         Assert.Equal(Strings.BendingAxis + " z-z · " + Strings.SectionDefinitionEquivalent,
             card.Part<TextBlock>("SectionAxisDescription")!.Text);
-        Assert.Equal(SectionAxisDesignation.Z, setup.BendingAxis);
+        Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), setup.Bending);
         length.Focus(); length.Text = "0";
         Assert.True(DesktopControlEnvironment.MoveFocus(window, length, NavigationDirection.Next));
         Arrange(window, width, height);

@@ -13,12 +13,16 @@ using SpanDraft.Desktop.State;
 
 namespace SpanDraft.Desktop.ViewModels;
 
+/// <summary>Pure presentation state for the result diagram plane; switching planes never re-solves, dirties or adds history.</summary>
+public enum ResultPlane { Xz, Xy, Resultant }
+
 public sealed partial class EditorViewModel : ObservableObject
 {
     private readonly Func<BeamModel, BeamAnalysisOutcome> _analyze;
     private readonly InteractionPerformance? _performance;
     private AnalysisPresentationState _presentation;
     private ProjectOverviewState _overview;
+    private ResultPlane _resultPlane;
     private EditorPresentationState? _annotationPreview;
     private SupportInteraction _interaction;
     private SupportType? _placementTool;
@@ -47,7 +51,7 @@ public sealed partial class EditorViewModel : ObservableObject
     {
         Session = session;
         _performance = performance;
-        _analyze = analyze ?? BeamAnalysis.Analyze;
+        _analyze = analyze ?? (beam => BeamAnalysis.Analyze(beam, allowInstalledGeometry: true));
         _presentation = AnalysisPresentationState.FromOutcome(_analyze(Document.ToBeamModel()), resultPresentation,
             Document.MomentReleases.Count > 0);
         _overview = ProjectOverviewState.From(Document, _presentation);
@@ -110,6 +114,32 @@ public sealed partial class EditorViewModel : ObservableObject
     public ProjectOverviewState Overview => _overview;
     public ResultPresentationOptions ResultPresentation => _presentation.Options;
 
+    /// <summary>Presentation plane for the result diagrams; a pure display state with no re-solve.</summary>
+    public ResultPlane ResultPlane
+    {
+        get => _resultPlane;
+        set
+        {
+            if (Enum.IsDefined(value) && (CanSwitchPlane || value == ResultPlane.Xz) && Set(ref _resultPlane, value))
+            {
+                Notify(nameof(ResultPlaneIndex));
+                Notify(nameof(ShowComponentDiagrams));
+                _overview = ProjectOverviewState.From(Document, _presentation, value);
+                Notify(nameof(Overview));
+                if (IsResultProbeTool) RefreshResultProbe();
+            }
+        }
+    }
+
+    /// <summary>True when the current result is installed; only then the plane switcher is offered.</summary>
+    public bool CanSwitchPlane => Presentation.IsSuccess && Document.BendingMode == BendingMode.InstalledGeometry;
+
+    /// <summary>Shear and moment diagrams are shown for the component planes; hidden for the resultant plane.</summary>
+    public bool ShowComponentDiagrams => ResultPlane != ResultPlane.Resultant;
+
+    public IReadOnlyList<string> ResultPlanes { get; } = [Strings.ResultPlaneXz, Strings.ResultPlaneXy, Strings.ResultPlaneResultant];
+    public int ResultPlaneIndex { get => (int)ResultPlane; set => ResultPlane = (ResultPlane)value; }
+
     public bool CanApplyInputUnits(UnitProfile profile)
     {
         bool Changed(QuantityKind q) => profile[q].Id != ResultPresentation.Profile[q].Id;
@@ -129,7 +159,7 @@ public sealed partial class EditorViewModel : ObservableObject
         var next = _presentation.WithPresentation(options);
         if (ReferenceEquals(next, _presentation)) return;
         _presentation = next;
-        _overview = ProjectOverviewState.From(Document, _presentation);
+        _overview = ProjectOverviewState.From(Document, _presentation, ResultPlane);
         Notify(nameof(ResultPresentation));
         Notify(nameof(Presentation));
         Notify(nameof(Overview));
@@ -571,13 +601,21 @@ public sealed partial class EditorViewModel : ObservableObject
             _performance?.AnalysisFinished();
             _presentation = AnalysisPresentationState.FromOutcome(outcome, ResultPresentation,
                 next.Document.MomentReleases.Count > 0);
+            if (next.Document.BendingMode == BendingMode.PlanarAxis && _resultPlane != ResultPlane.Xz)
+            {
+                _resultPlane = ResultPlane.Xz;
+                Notify(nameof(ResultPlane));
+                Notify(nameof(ResultPlaneIndex));
+                Notify(nameof(ShowComponentDiagrams));
+            }
             DimensionLength.Refresh(preserveError: ConstraintConflict is not null);
         }
         else _performance?.PresentationStarting();
-        if (documentChanged) _overview = ProjectOverviewState.From(next.Document, _presentation);
+        if (documentChanged) _overview = ProjectOverviewState.From(next.Document, _presentation, ResultPlane);
         if (change == EditorChangeKind.Mechanical)
         {
             Notify(nameof(Presentation));
+            Notify(nameof(CanSwitchPlane));
             RefreshResultProbeAvailability();
         }
         if (documentChanged)

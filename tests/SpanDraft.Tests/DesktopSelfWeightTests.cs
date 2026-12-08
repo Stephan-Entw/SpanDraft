@@ -1,4 +1,5 @@
 using SpanDraft.Analysis;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Loads;
 using SpanDraft.Core.Sections;
 using SpanDraft.Desktop.Presentation;
@@ -132,7 +133,7 @@ public sealed class DesktopSelfWeightTests
         Assert.False(editor.ApplySetup(M(3), editor.Document.Section, editor.Document.BendingAxis, SelfWeightTestProjects.Steel(null), null));
         Assert.Same(revision, editor.Session.CurrentRevision); Assert.True(editor.IsSelfWeightEnabled); Assert.Equal(1, s.Calls);
         var d = editor.Document;
-        var setup = new ProjectSetupViewModel(ProjectSetupMode.Edit, d.Section, d.BendingAxis, d.Material,
+        var setup = new ProjectSetupViewModel(ProjectSetupMode.Edit, d.Section, new SegmentBending.PlanarAxis(d.BendingAxis), d.Material,
             _ => Task.FromResult(true), () => { }, originalDocument: d);
         setup.SelectedMaterial = SelfWeightTestProjects.Steel(null);
         Assert.False(setup.CanApply); Assert.Equal(Strings.SelfWeightMissingDensity, setup.MaterialError);
@@ -147,7 +148,7 @@ public sealed class DesktopSelfWeightTests
     public async Task ProjectMaterialEditorRejectsMissingDensityButLibraryEditorStillAllowsIt()
     {
         var d = SelfWeightTestProjects.Document(true);
-        var setup = new ProjectSetupViewModel(ProjectSetupMode.Edit, d.Section, d.BendingAxis, d.Material,
+        var setup = new ProjectSetupViewModel(ProjectSetupMode.Edit, d.Section, new SegmentBending.PlanarAxis(d.BendingAxis), d.Material,
             _ => Task.FromResult(true), () => { }, originalDocument: d);
         setup.ShowMaterials(); var selection = Assert.IsType<MaterialSelectionViewModel>(setup.CurrentStep);
         selection.EditSelectedCommand.Execute(null);

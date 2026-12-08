@@ -4,6 +4,8 @@ using SpanDraft.Core.Loads;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Layout;
 using SpanDraft.Desktop.Presentation;
+using SpanDraft.Desktop.ViewModels;
+using SpanDraft.Engineering;
 using SpanDraft.Solver;
 
 namespace SpanDraft.Desktop.Controls;
@@ -130,7 +132,8 @@ public sealed record ResultDiagramProjection(StationLayoutResult StationLayout, 
     };
 
     public static ResultDiagramProjection Create(BeamSolution solution, ResultDiagramKind kind,
-        StationLayoutResult layout, double plotTop, double plotHeight, UnitProfile? profile = null)
+        StationLayoutResult layout, double plotTop, double plotHeight, UnitProfile? profile = null,
+        ResultPlane plane = ResultPlane.Xz, CertifiedResultantDisplacement? resultant = null)
     {
         ArgumentNullException.ThrowIfNull(solution);
         ArgumentNullException.ThrowIfNull(layout);
@@ -138,23 +141,26 @@ public sealed record ResultDiagramProjection(StationLayoutResult StationLayout, 
         if (!double.IsFinite(plotTop) || !double.IsFinite(plotHeight) || plotHeight <= 0)
             throw new ArgumentOutOfRangeException(nameof(plotHeight));
 
-        var extrema = solution.Extrema;
+        var extrema = plane == ResultPlane.Xy ? solution.LateralExtrema
+            ?? throw new ArgumentException("Lateral diagrams require installed geometry.", nameof(plane)) : solution.Extrema;
         var unit = (profile ?? UnitProfile.Default)[QuantityOf(kind)];
-        var (minimumSi, maximumSi, minimumPosition, maximumPosition, minimumSide, maximumSide) = kind switch
+        bool isResultant = plane == ResultPlane.Resultant;
+        if (isResultant && (kind != ResultDiagramKind.TransverseDisplacement || resultant is null))
+            throw new ArgumentException("The resultant diagram requires a displacement certificate.", nameof(resultant));
+        (double minimumSi, double maximumSi, Length minimumPosition, Length maximumPosition,
+            EvaluationSide? minimumSide, EvaluationSide? maximumSide) = (kind, isResultant) switch
         {
-            ResultDiagramKind.TransverseDisplacement =>
-                (extrema.MinimumTransverseDisplacement.Value.Meters,
-                 extrema.MaximumTransverseDisplacement.Value.Meters,
-                 extrema.MinimumTransverseDisplacement.Position, extrema.MaximumTransverseDisplacement.Position,
-                 extrema.MinimumTransverseDisplacement.Side, extrema.MaximumTransverseDisplacement.Side),
-            ResultDiagramKind.ShearForce =>
-                (extrema.MinimumShearForce.Value.Newtons, extrema.MaximumShearForce.Value.Newtons,
-                 extrema.MinimumShearForce.Position, extrema.MaximumShearForce.Position,
-                 extrema.MinimumShearForce.Side, extrema.MaximumShearForce.Side),
-            _ => (extrema.MinimumBendingMoment.Value.NewtonMeters, extrema.MaximumBendingMoment.Value.NewtonMeters,
-                  extrema.MinimumBendingMoment.Position, extrema.MaximumBendingMoment.Position,
-                  extrema.MinimumBendingMoment.Side, extrema.MaximumBendingMoment.Side)
+            (_, true) => (0, Math.Max(resultant!.UpperBound.Meters, resultant.Value.Meters),
+                default, resultant.Position, null, resultant.Side),
+            (ResultDiagramKind.TransverseDisplacement, _) => Range(extrema.MinimumTransverseDisplacement,
+                extrema.MaximumTransverseDisplacement, value => value.Meters),
+            (ResultDiagramKind.ShearForce, _) => Range(extrema.MinimumShearForce,
+                extrema.MaximumShearForce, value => value.Newtons),
+            _ => Range(extrema.MinimumBendingMoment, extrema.MaximumBendingMoment, value => value.NewtonMeters)
         };
+        static (double, double, Length, Length, EvaluationSide?, EvaluationSide?) Range<T>(
+            BeamExtremum<T> min, BeamExtremum<T> max, Func<T, double> scalar) =>
+            (scalar(min.Value), scalar(max.Value), min.Position, max.Position, min.Side, max.Side);
         // A negligible opposite-sign roundoff tail must not reserve an entire nice-tick interval.
         // Keep genuinely small diagrams and all original samples/analytic extrema intact.
         double plotMinimum = minimumSi < 0 && maximumSi > 0 && -minimumSi < ResultDiagramRegions.ZeroTolerance
@@ -165,7 +171,7 @@ public sealed record ResultDiagramProjection(StationLayoutResult StationLayout, 
         // Keep the solver's selected representative and side, including zeros and ties.
         // The analytic value places the dot on the corresponding one-sided limit.
         bool isConstant = minimumSi == maximumSi;
-        ResultDiagramMarker[] markers = isConstant
+        ResultDiagramMarker[] markers = isResultant ? [] : isConstant
             ? [Marker(ResultDiagramExtremumKind.MinimumAndMaximum, minimumPosition, minimumSide, minimumSi)]
             : [Marker(ResultDiagramExtremumKind.Minimum, minimumPosition, minimumSide, minimumSi),
                Marker(ResultDiagramExtremumKind.Maximum, maximumPosition, maximumSide, maximumSi)];
@@ -206,11 +212,17 @@ public sealed record ResultDiagramProjection(StationLayoutResult StationLayout, 
         {
             var position = Length.FromMeters(x);
             var result = solution.EvaluateAt(position, side);
-            double siValue = kind switch
+            double wz = result.TransverseDisplacement.Meters;
+            double siValue = (kind, plane) switch
             {
-                ResultDiagramKind.TransverseDisplacement => result.TransverseDisplacement.Meters,
-                ResultDiagramKind.ShearForce => result.ShearForce.Newtons,
-                _ => result.BendingMoment.NewtonMeters
+                (ResultDiagramKind.TransverseDisplacement, ResultPlane.Xz) => wz,
+                (ResultDiagramKind.TransverseDisplacement, ResultPlane.Xy) => result.DisplacementY!.Value.Meters,
+                (ResultDiagramKind.TransverseDisplacement, ResultPlane.Resultant) => double.Hypot(result.DisplacementY!.Value.Meters, wz),
+                (ResultDiagramKind.ShearForce, ResultPlane.Xz) => result.ShearForce.Newtons,
+                (ResultDiagramKind.ShearForce, ResultPlane.Xy) => result.ShearForceY!.Value.Newtons,
+                (ResultDiagramKind.BendingMoment, ResultPlane.Xz) => result.BendingMoment.NewtonMeters,
+                (ResultDiagramKind.BendingMoment, ResultPlane.Xy) => result.BendingMomentZ!.Value.NewtonMeters,
+                _ => throw new ArgumentOutOfRangeException(nameof(plane))
             };
             double value = unit.FromSi(siValue);
             return new(position, side, value, new(layout.Transform.PhysicalToScreen(x), scale.ToScreen(value)), siValue);
@@ -219,6 +231,13 @@ public sealed record ResultDiagramProjection(StationLayoutResult StationLayout, 
         bool CanJump(int nodeIndex)
         {
             var node = solution.Nodes[nodeIndex];
+            if (plane == ResultPlane.Xy)
+                return kind switch
+                {
+                    ResultDiagramKind.ShearForce => node.ReactionForceY is { Newtons: not 0 },
+                    ResultDiagramKind.BendingMoment => node.ReactionMomentZ is { NewtonMeters: not 0 },
+                    _ => false
+                };
             // Only classify discontinuities here; their values always come from EvaluateAt.
             // UDL boundaries alone cannot create jump lines from numerical residuals.
             return kind switch

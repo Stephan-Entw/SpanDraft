@@ -19,8 +19,8 @@ after that release.
 ## Capabilities in this checkout
 
 - Model one straight beam with one or more segments, each with its own
-  material, cross-section and bending axis. Use parametric or manual sections,
-  built-in materials and reusable local presets.
+  material and cross-section. Select a planar bending axis, or use installed
+  geometry with a per-segment angle for [coupled bending](docs/DESKTOP.md#installed-geometry).
 - Combine fixed, pinned, roller and spring supports with internal hinges.
   Apply transverse point forces, point moments, constant or linearly varying
   distributed loads and optional self-weight.
@@ -32,7 +32,7 @@ after that release.
   after a crash, including unfinished project setup.
 - Open prepared examples from the offline help. Use the bundled example file
   when no application handler is registered.
-- Preview a calculation report, export it to PDF or print on Windows.
+- For planar projects, preview a calculation report, export it to PDF or print on Windows.
   Use the German or English interface with separately configured regional
   formatting, units and precision.
 

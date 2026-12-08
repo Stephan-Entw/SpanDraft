@@ -80,7 +80,7 @@ public sealed class SetupSegmentCard : ObservableObject
         Number = number; HasSeveralSegments = count > 1; IsSelected = selected;
         if (!ReferenceEquals(_section, draft.Section)) { _section = draft.Section; Notify(nameof(HasSection)); }
         SectionName = draft.Section is { } section ? draft.Name ?? SectionDisplay.Name(section, presentation) : Strings.SectionSelection;
-        AxisSummary = ProjectSetupViewModel.AxisSummaryOf(draft.Section, draft.Axis);
+        AxisSummary = ProjectSetupViewModel.AxisSummaryOf(draft.Section, draft.Bending, presentation);
         SectionType = ProjectSetupViewModel.SectionTypeOf(draft.Section);
         HasMaterial = draft.Material is not null;
         MaterialName = draft.Material is { } material ? MaterialDisplay.Format(material) : Strings.SelectMaterialRequired;

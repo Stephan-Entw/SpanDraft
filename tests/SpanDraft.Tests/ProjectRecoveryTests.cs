@@ -363,12 +363,12 @@ public sealed class ProjectRecoveryTests
     private static (byte[] Bytes, Action<byte[]> Decode) TextDocument(string kind, ProjectState state, string title)
     {
         var segment = state.Document.Segments[0];
-        var further = new SetupSegmentDraft(M(1), segment.Material, segment.Section, segment.BendingAxis, "Further");
+        var further = new SetupSegmentDraft(M(1), segment.Material, segment.Section, segment.Bending, "Further");
         return kind switch
         {
             "project file" => (ProjectFileCodec.Serialize(state), b => ProjectFileCodec.Deserialize(b)),
             "project slot" => (ProjectRecovery.Encode(new(state, TestPath("text.spandraft"), Now)), b => ProjectRecovery.Decode(b)),
-            _ => (ProjectSetupRecovery.Encode(new(new ProjectSetupDraft(M(1), segment.Material, segment.Section, segment.BendingAxis,
+            _ => (ProjectSetupRecovery.Encode(new(new ProjectSetupDraft(M(1), segment.Material, segment.Section, segment.Bending,
                 "Name", title, FurtherSegments: [further]), Now)), b => ProjectSetupRecovery.Decode(b))
         };
     }

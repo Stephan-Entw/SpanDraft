@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
@@ -15,6 +16,32 @@ namespace SpanDraft.Tests;
 
 public sealed class ProjectSetupRecoveryTests
 {
+    [Fact]
+    public void InstalledSetupRecoversExactAnglesAndRejectsMixedMechanics()
+    {
+        var angle = new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(Math.BitIncrement(.37)));
+        var draft = Draft() with
+        {
+            Bending = angle,
+            FurtherSegments = [new(null, null, null, new SegmentBending.InstalledGeometry(SectionInstallation.Zero), null)]
+        };
+        var bytes = ProjectSetupRecovery.Encode(new(draft, Now));
+        var restored = ProjectSetupRecovery.Decode(bytes).Draft;
+        Assert.True(draft.ContentEquals(restored));
+        Assert.False(restored.ContentEquals(restored with { Bending = ProjectSetupDraft.DefaultBending }));
+        var f = new Fixture();
+        f.Seed(restored);
+        f.Start();
+        f.RestoreDraft();
+        Assert.True(draft.ContentEquals(f.Main.Setup.Draft));
+
+        var json = JsonNode.Parse(bytes)!;
+        var further = json["draft"]!["furtherSegments"]![0]!.AsObject();
+        further.Remove("installationAngleRadians");
+        further["bendingAxis"] = "y";
+        Assert.Throws<ProjectFormatException>(() => ProjectSetupRecovery.Decode(Encoding.UTF8.GetBytes(json.ToJsonString())));
+    }
+
     private static readonly Material PreciseMaterial = new(" Precise steel ",
         Pressure.FromPascals(210123456789.12345), Pressure.FromPascals(355123456.78912345), MaterialStrengthType.Re,
         MassDensity.FromKilogramsPerCubicMeter(7800.123456789), PoissonRatio.FromValue(.31234567890123456));
@@ -22,7 +49,7 @@ public sealed class ProjectSetupRecoveryTests
         (fields & 1) != 0 ? M(1.0000000000000002) : null,
         (fields & 2) != 0 ? PreciseMaterial : null,
         (fields & 4) != 0 ? new RectangleSectionGeometry(M(.12345678901234567), M(.23456789012345678)) : null,
-        SectionAxisDesignation.Z, (fields & 4) != 0 ? "My section" : null,
+        new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), (fields & 4) != 0 ? "My section" : null,
         CalculationTitle: fields == 7 ? "Calculation" : null, Author: fields == 7 ? "Author" : null);
 
     private sealed class Fixture(bool honorCancellation = true)
@@ -112,7 +139,7 @@ public sealed class ProjectSetupRecoveryTests
                     SectionModulus.FromCubicMeters(2.3456789012345678e-5)),
                 kind == 9 ? new(SectionAxisDesignation.V, SecondMomentOfArea.FromMetersToTheFourth(3.4567890123456789e-6),
                     SectionModulus.FromCubicMeters(4.567890123456789e-5)) : null);
-        var draft = new ProjectSetupDraft(Section: section, BendingAxis: section.Axes[^1].AxisDesignation);
+        var draft = new ProjectSetupDraft(Section: section, Bending: new SegmentBending.PlanarAxis(section.Axes[^1].AxisDesignation));
         var f = new Fixture(); var slot = f.Seed(draft); f.Start();
         var restored = (await f.Reader(slot).ReadAsync())!.Draft;
         Assert.True(draft.ContentEquals(restored)); Assert.Null(restored.SectionDisplayName);
@@ -441,13 +468,13 @@ public sealed class ProjectSetupRecoveryTests
         setup.SelectedMaterial = new Material(PreciseMaterial.Name, PreciseMaterial.YoungsModulus, PreciseMaterial.YieldStrength, MaterialStrengthType.Re,
             PreciseMaterial.Density, PreciseMaterial.PoissonRatio);
         setup.SelectedSection = new RectangleSectionGeometry(M(.12345678901234567), M(.23456789012345678));
-        setup.BendingAxis = setup.BendingAxis;
+        setup.Bending = setup.Bending;
         setup.LengthInput.Begin(); Assert.True(setup.LengthInput.Confirm());
         setup.ShowMaterials(); setup.ShowOverview(); setup.ShowSections(); Assert.True(await setup.Definition!.ConfirmAsync());
         Assert.True(f.Main.SetResultPresentation(UnitProfile.UnitedStates, 5));
         Assert.Empty(f.Delay.Waiters); Assert.Empty(f.Storage.Writes);
-        setup.BendingAxis = SectionAxisDesignation.Y; Assert.Single(f.Delay.Waiters); await f.Publish();
-        Assert.Equal(SectionAxisDesignation.Y, f.Snapshot()!.Draft.BendingAxis);
+        setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.Y); Assert.Single(f.Delay.Waiters); await f.Publish();
+        Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Y), f.Snapshot()!.Draft.Bending);
     }
 
     [Fact]

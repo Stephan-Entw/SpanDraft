@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Desktop.Controls;
@@ -20,6 +21,56 @@ namespace SpanDraft.Tests;
 [Collection("Avalonia")]
 public sealed class SectionDefinitionControlTests : SectionDefinitionPrototypeTestSupport
 {
+    [Fact]
+    public async Task InstalledAngleEditorUsesDegreesRotatesThePreviewAndKeepsConfirmedRadians()
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
+        var section = new RectangleSectionGeometry(M(.2), M(.1));
+        var original = SectionInstallation.FromRadians(Math.BitIncrement(.37));
+        var model = new SectionDefinitionViewModel(initialState: new(section, new SegmentBending.InstalledGeometry(original)));
+        var view = new SectionDefinitionView { DataContext = model };
+        var window = new Window { Content = view };
+        window.Show();
+        ArrangeSection(window, 1100, 650);
+        var box = Assert.Single(view.GetVisualDescendants().OfType<TextBox>(),
+            box => ReferenceEquals(box.DataContext, model.InstallationInput));
+        var preview = view.FindControl<SectionPreviewControl>("SectionPreview")!;
+        Assert.True(box.IsEffectivelyVisible);
+        Assert.Equal(original, preview.Installation);
+        Assert.False(model.CanChooseManual);
+        SectionInstallation? accepted = null;
+        model.CloseRequested += result => accepted = Assert.IsType<SegmentBending.InstalledGeometry>(result!.Bending).Installation;
+        Assert.True(await model.ConfirmAsync());
+        Assert.Equal(original, accepted);
+        Assert.False(model.CanUndo);
+
+        box.Text = "ungültig";
+        Assert.False(await model.ConfirmAsync());
+        Assert.True(model.PreviewIsStale);
+        box.Text = "90";
+        Assert.Equal(SectionInstallation.QuarterTurn, preview.Installation);
+        Assert.Equal(section.GeometryProperties.Iz, model.InstalledProjection!.Value.Iy);
+        Assert.Equal(section.GeometryProperties.Iy, model.InstalledProjection.Value.Iz);
+        Assert.Equal(0, model.InstalledProjection.Value.Iyz.MetersToTheFourth);
+        Assert.True(await model.ConfirmAsync());
+        Assert.Equal(SectionInstallation.QuarterTurn, accepted);
+        Assert.True(model.Undo());
+        Assert.Equal(original, preview.Installation);
+        Assert.True(model.Redo());
+        Assert.Equal(SectionInstallation.QuarterTurn, preview.Installation);
+        box.Text = "36,87";
+        ArrangeSection(window, 1100, 650);
+        if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
+        {
+            Directory.CreateDirectory(directory);
+            using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(1100, 650), new Vector(96, 96));
+            bitmap.Render(view);
+            bitmap.Save(Path.Combine(directory, "installed-section-de.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+        window.Close();
+    }
+
     [Fact]
     public void ManualPendingPropertiesRevealAxesWithoutReplacingFocusedInputs()
     {
@@ -87,7 +138,7 @@ public sealed class SectionDefinitionControlTests : SectionDefinitionPrototypeTe
         Assert.Equal(blocks, view.FindControl<ItemsControl>("AxisValueList")!.GetVisualDescendants().OfType<SectionAxisBlock>().ToArray());
         SpanDraft.Desktop.Sections.SectionDefinitionResult? result = null; vm.CloseRequested += value => result = value;
         button.Command!.Execute(button.CommandParameter);
-        Assert.NotNull(result); Assert.Equal(SectionAxisDesignation.Z, result.BendingAxis);
+        Assert.NotNull(result); Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), result.Bending);
         Assert.Equal(.06, Assert.IsType<RectangularHollowSectionGeometry>(result.Section).Width.Meters);
         window.Close();
     }
@@ -263,7 +314,7 @@ public sealed class SectionDefinitionControlTests : SectionDefinitionPrototypeTe
     {
         using var environment=new DesktopControlEnvironment();
         var files=new Files(); var main=new MainWindowViewModel(services: TestServices.Create(sectionStore: new(files,"sections"))); main.NewCommand.Execute(null); await main.Services.InitializeAsync();
-        var setup=main.Setup; var original=setup.SelectedSection; var axis=setup.BendingAxis;
+        var setup=main.Setup; var original=setup.SelectedSection; var axis=setup.Bending;
         var view=new ProjectSetupView{DataContext=setup}; var owner=new Window{Content=view}; owner.Show(); ArrangeSection(owner,width,height);
         var decorations=owner.WindowDecorations; var position=owner.Position;
         main.Setup.ChangeSectionCommand.Execute(null); ArrangeSection(owner,width,height);
@@ -277,7 +328,7 @@ public sealed class SectionDefinitionControlTests : SectionDefinitionPrototypeTe
         Dispatcher.UIThread.RunJobs(); Assert.Same(view,owner.Content);
         Assert.Equal(decorations,owner.WindowDecorations); Assert.Equal(position,owner.Position);
         if (accept) Assert.IsType<RectangleSectionGeometry>(setup.SelectedSection);
-        else { Assert.Same(original,setup.SelectedSection); Assert.Equal(axis,setup.BendingAxis); }
+        else { Assert.Same(original,setup.SelectedSection); Assert.Equal(axis,setup.Bending); }
         Assert.Equal(ProjectSetupPage.Overview,setup.Page); Assert.Null(main.Editor); Assert.Empty(files.Writes);
         setup.ShowSections(); Assert.NotSame(vm,setup.Definition); setup.Escape(); owner.Close();
     }

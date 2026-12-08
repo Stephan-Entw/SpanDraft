@@ -157,10 +157,10 @@ public static class ProjectFileCodec
     }
 
     // A segment's bending is written in exactly one form: the planar axis or the installation angle.
-    private static string? AxisToWire(SegmentBending bending) =>
+    internal static string? AxisToWire(SegmentBending bending) =>
         bending is SegmentBending.PlanarAxis planar ? SectionAxisWire.Write(planar.Axis) : null;
 
-    private static double? AngleToWire(SegmentBending bending) =>
+    internal static double? AngleToWire(SegmentBending bending) =>
         bending is SegmentBending.InstalledGeometry installed ? installed.Installation.Radians : null;
 
     // A position is written in exactly one form: the distance from the beam start, or the segment reference. A
@@ -519,7 +519,7 @@ public static class ProjectFileCodec
     /// reader never normalizes or converts it. Whether the section supports the representation is checked by the
     /// segment.
     /// </summary>
-    private static SegmentBending BendingFromWire(string? axis, double? angle)
+    internal static SegmentBending BendingFromWire(string? axis, double? angle)
     {
         if ((axis is null) == (angle is null))
             throw new ProjectFormatException("A segment states exactly one of bendingAxis and installationAngleRadians.");
