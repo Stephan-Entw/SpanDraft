@@ -166,10 +166,13 @@ user file makes a slot redundant only after a successful full-content
 comparison. Attempts are time-bounded. An unreadable or unreachable
 original keeps its candidate.
 
-A setup slot writes envelope `recoveryVersion: 2` with UTC timestamp
-and confirmed, possibly incomplete setup inputs in SI. Metadata may be
-incomplete, including the title. The reader accepts V1 setup without the
-project information fields. These slots carry no session or transient input
+A setup slot writes envelope `recoveryVersion: 2` for planar inputs and
+`recoveryVersion: 3` for installed inputs, with UTC timestamp and confirmed,
+possibly incomplete setup inputs in SI. An installed draft uses the V6
+canonical `installationAngleRadians` representation on every segment,
+including an unfinished segment with no section selected. Metadata may be
+incomplete, including the title. The reader accepts V1 planar setup without
+the project information fields. These slots carry no session or transient input
 buffers. Both slot types preserve unresolved legacy materials and the full
 snapshot. Restoring a setup uses only its stored inputs.
 

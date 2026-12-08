@@ -12,6 +12,7 @@ public sealed class SectionDefinitionInput : ObservableObject
     private readonly Action<SectionDefinitionInput, bool> _changed;
     private readonly bool _nonnegative;
     private readonly Func<bool>? _isBusy;
+    internal Func<double, double>? Normalize { get; init; }
     private string _pendingText = "", _committedText = "";
     private string? _error;
     private bool _parseError;
@@ -37,7 +38,7 @@ public sealed class SectionDefinitionInput : ObservableObject
     public string? Error => _error;
     public bool HasError => Error is not null;
     internal bool TryParsePendingValue(out double value) => InputQuantityFormatter.TryParse(PendingText, Unit, out value)
-        && (_nonnegative ? value >= 0 : value > 0);
+        && (Normalize is not null || (_nonnegative ? value >= 0 : value > 0));
     internal Snapshot Capture() => new(ConfirmedValue, HasInteracted);
     internal void Restore(Snapshot snapshot)
     {
@@ -67,12 +68,23 @@ public sealed class SectionDefinitionInput : ObservableObject
         LastCommitChangedValue = false;
         var previousValue = ConfirmedValue;
         bool invalid = !TryParsePendingValue(out var value);
+        if (!invalid && Normalize is { } normalize) value = normalize(value);
         if (!invalid && ConfirmedValue != value) BeforeCommittedValueChange?.Invoke();
         HasInteracted = true;
         _committedText = PendingText;
         _parseError = invalid;
-        if (_parseError) SetError(_nonnegative ? Strings.NonnegativeInput : Strings.PositiveInput);
-        else { ConfirmedValue = value; SetError(null); }
+        if (_parseError) SetError(Normalize is not null ? Strings.InvalidInstallationAngle
+            : _nonnegative ? Strings.NonnegativeInput : Strings.PositiveInput);
+        else
+        {
+            ConfirmedValue = value;
+            if (Normalize is not null)
+            {
+                _pendingText = _committedText = InputQuantityFormatter.FormatExact(value, Unit);
+                Notify(nameof(PendingText));
+            }
+            SetError(null);
+        }
         LastCommitChangedValue = previousValue != ConfirmedValue;
         Notify(nameof(ConfirmedValue)); Notify(nameof(IsPending));
         _changed(this, true);

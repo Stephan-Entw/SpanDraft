@@ -62,6 +62,8 @@ public static class UnitCatalog
     public static UnitDefinition CubicInch { get; } = new("in3", "in³", UnitDimension.SectionModulus,
         InchScale * InchScale * InchScale);
     public static UnitDefinition Radian { get; } = Unit("rad", "rad", UnitDimension.Rotation, "1");
+    internal static UnitDefinition Degree { get; } = new("deg", "°", UnitDimension.Rotation,
+        PresentationNumber.FromBinary64(Math.PI) / PresentationNumber.Parse("180"));
     public static UnitDefinition Newton { get; } = Unit("N", "N", UnitDimension.Force, "1");
     public static UnitDefinition Kilonewton { get; } = Unit("kN", "kN", UnitDimension.Force, "1000");
     public static UnitDefinition Kip { get; } = new("kip", "kip", UnitDimension.Force, KipScale);

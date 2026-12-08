@@ -7,6 +7,8 @@ using SpanDraft.Desktop.Layout;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Desktop.State;
+using SpanDraft.Desktop.ViewModels;
+using SpanDraft.Core.Beams;
 using SpanDraft.Reporting.Notation;
 
 namespace SpanDraft.Desktop.Controls;
@@ -23,11 +25,14 @@ public sealed class ResultDiagram : Control
         AvaloniaProperty.Register<ResultDiagram, StationLayoutResult?>(nameof(StationLayout));
     public static readonly StyledProperty<ResultDiagramKind> KindProperty =
         AvaloniaProperty.Register<ResultDiagram, ResultDiagramKind>(nameof(Kind));
+    public static readonly StyledProperty<ResultPlane> PlaneProperty =
+        AvaloniaProperty.Register<ResultDiagram, ResultPlane>(nameof(Plane), ResultPlane.Xz);
     public static readonly StyledProperty<double> MarkerFontSizeProperty =
         AvaloniaProperty.Register<ResultDiagram, double>(nameof(MarkerFontSize), 12);
     public AnalysisPresentationState? Presentation { get => GetValue(PresentationProperty); set => SetValue(PresentationProperty, value); }
     public StationLayoutResult? StationLayout { get => GetValue(StationLayoutProperty); set => SetValue(StationLayoutProperty, value); }
     public ResultDiagramKind Kind { get => GetValue(KindProperty); set => SetValue(KindProperty, value); }
+    public ResultPlane Plane { get => GetValue(PlaneProperty); set => SetValue(PlaneProperty, value); }
     public double MarkerFontSize { get => GetValue(MarkerFontSizeProperty); set => SetValue(MarkerFontSizeProperty, value); }
     public ResultDiagramProjection? Projection { get; private set; }
 
@@ -38,7 +43,8 @@ public sealed class ResultDiagram : Control
     internal IReadOnlyList<ResultDiagramRegion> Regions { get; private set; } = [];
     private double SecondarySize => AppTypography.Size("SecondarySize");
     private double BodySize => AppTypography.Size("BodySize");
-    private IEnumerable<Point> MarkerPoints => (Projection?.Markers.Select(m => m.Screen) ?? []).Concat(Regions.Select(r => r.Extremum.Screen)).Distinct();
+    private IEnumerable<Point> MarkerPoints => Plane == ResultPlane.Resultant ? []
+        : (Projection?.Markers.Select(m => m.Screen) ?? []).Concat(Regions.Select(r => r.Extremum.Screen)).Distinct();
     private ResultPresentationOptions Options => Presentation?.Options ?? ResultPresentationOptions.Default;
     public string Title => TitleText.PlainText;
     public TechnicalText TitleText
@@ -51,9 +57,20 @@ public sealed class ResultDiagram : Control
                 ResultDiagramKind.ShearForce => Strings.ShearDiagram + " " + TechnicalSymbols.Function(TechnicalSymbols.Shear),
                 _ => Strings.BendingDiagram + " " + TechnicalSymbols.Function(TechnicalSymbols.Moment)
             };
+            if (Presentation?.Result?.Solution.BendingMode == BendingMode.InstalledGeometry)
+                title = Kind switch
+                {
+                    ResultDiagramKind.TransverseDisplacement => Strings.DeflectionDiagram + " " + Component(
+                        TechnicalSymbols.Displacement, Plane switch { ResultPlane.Xy => "y", ResultPlane.Resultant => "res", _ => "z" }),
+                    ResultDiagramKind.ShearForce => Strings.ShearDiagram + " " + Component(TechnicalSymbols.Shear, Plane == ResultPlane.Xy ? "y" : "z"),
+                    _ => Strings.BendingDiagram + " " + Component(TechnicalSymbols.Moment, Plane == ResultPlane.Xy ? "z" : "y")
+                };
             return title + (Projection is { } projection
                 ? projection.TickFormatter.FormatTitleUnit(projection.Unit.Symbol)
                 : $" [{Options.Profile[ResultDiagramProjection.QuantityOf(Kind)].Symbol}]");
+
+            static TechnicalText Component(TechnicalText symbol, string index) => TechnicalSymbols.Function(
+                symbol + new TechnicalText(new TechnicalRun(index, TechnicalPosition.Subscript)));
         }
     }
 
@@ -72,7 +89,8 @@ public sealed class ResultDiagram : Control
     {
         base.OnPropertyChanged(change);
         if (change.Property == PresentationProperty || change.Property == StationLayoutProperty
-            || change.Property == KindProperty || change.Property == BoundsProperty || change.Property == MarkerFontSizeProperty)
+            || change.Property == KindProperty || change.Property == PlaneProperty || change.Property == BoundsProperty
+            || change.Property == MarkerFontSizeProperty)
         {
             // A precision-only switch needs new labels, not a new scale or adaptive sampling.
             bool textOnly = change.Property == MarkerFontSizeProperty || change.Property == PresentationProperty
@@ -81,7 +99,10 @@ public sealed class ResultDiagram : Control
             if (!textOnly)
                 Projection = Presentation?.Result is { } result && StationLayout is { } layout
                     && Bounds.Width > 0 && Bounds.Height > 48
-                    ? ResultDiagramProjection.Create(result.Solution, Kind, layout, 36, Bounds.Height - 48, Options.Profile) : null;
+                    && (Plane != ResultPlane.Resultant || Kind == ResultDiagramKind.TransverseDisplacement)
+                    && (Plane == ResultPlane.Xz || result.Solution.BendingMode == BendingMode.InstalledGeometry)
+                    ? ResultDiagramProjection.Create(result.Solution, Kind, layout, 36, Bounds.Height - 48,
+                        Options.Profile, Plane, result.Engineering.ResultantDisplacement) : null;
             Regions = Projection is { } p ? p.Sections.SelectMany(section => ResultDiagramRegions.Create(section, p.Scale.ZeroY)).ToArray() : [];
             _projectedPresentation = Presentation;
             MarkerLabels = Projection is { } projection ? PlaceMarkerLabels(projection) : [];
@@ -101,6 +122,16 @@ public sealed class ResultDiagram : Control
             ResultDiagramExtremumKind.Maximum => Strings.DiagramMaximum,
             _ => Strings.DiagramMinimumAndMaximum
         };
+        if (Presentation?.Result?.Solution.BendingMode == BendingMode.InstalledGeometry)
+        {
+            string component = marker.Kind switch
+            {
+                ResultDiagramExtremumKind.Minimum => "min",
+                ResultDiagramExtremumKind.Maximum => "max",
+                _ => "min / max"
+            };
+            return component + " ≈ " + quantity;
+        }
         return string.Format(CultureInfo.CurrentUICulture, format, quantity);
     }
 
@@ -151,7 +182,7 @@ public sealed class ResultDiagram : Control
                     return (Label: new ResultDiagramMarkerLabel(marker, text, r), Score: score);
                 }).OrderBy(c => c.Score).ToArray();
         }).ToArray();
-        if (choices.Length == 1) return choices[0].Take(1).Select(c => c.Label).ToArray();
+        if (choices.Length <= 1) return choices.SelectMany(c => c.Take(1).Select(candidate => candidate.Label)).ToArray();
         // Select the pair together so one label cannot occupy the other's only
         // readable position. There are always just two global extrema.
         var pair = (from first in choices[0]

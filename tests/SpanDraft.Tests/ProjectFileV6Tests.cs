@@ -85,26 +85,32 @@ public sealed class ProjectFileV6Tests
     }
 
     [Fact]
-    public async Task OpeningAnInstalledFixtureLeavesItUntouchedCleanAndRefusesTheAxisSetup()
+    public async Task OpeningAnInstalledFixtureAndAcceptingUnchangedSetupPreserveTheProject()
     {
-        var app = new App(create: false);
+        var files = new Files();
+        var dialogs = new Dialogs();
+        using var main = new MainWindowViewModel(files: files, dialogs: dialogs, projectIdentities: Identities);
         var path = TestPath("installed.spandraft");
         byte[] original = Fixture("V6", "installed-geometry");
-        app.Files.Data[path] = original;
-        app.Dialogs.OpenPath = path;
-        Assert.True(await app.Main.OpenAsync());
-        Assert.Empty(app.Files.Writes);
-        Assert.Equal(original, app.Files.Data[path]);
-        Assert.False(app.Main.Session!.IsDirty);
-        var document = app.Main.Session.CurrentRevision.State.Document;
+        files.Data[path] = original;
+        dialogs.OpenPath = path;
+        Assert.True(await main.OpenAsync());
+        Assert.Empty(files.Writes);
+        Assert.Equal(original, files.Data[path]);
+        Assert.False(main.Session!.IsDirty);
+        var document = main.Session.CurrentRevision.State.Document;
         Assert.Equal(BendingMode.InstalledGeometry, document.BendingMode);
-        Assert.Equal(AnalysisPresentationKind.IncompleteModel, app.Main.Editor!.Presentation.Kind);
-
-        // The setup edits planar axes only: it is not opened and nothing is changed.
-        app.Main.EditProject();
-        Assert.Equal(MainViewMode.Editor, app.Main.Mode);
-        Assert.Same(document, app.Main.Session.CurrentRevision.State.Document);
-        Assert.False(app.Main.Session.IsDirty);
+        Assert.True(main.Editor!.Presentation.IsSuccess);
+        Assert.False(main.ReportCommand.CanExecute(null));
+        Assert.False(await main.ReportAsync());
+        main.EditProject();
+        Assert.Equal(MainViewMode.ProjectSetup, main.Mode);
+        main.Setup.ShowSections();
+        Assert.NotNull(main.Setup.Definition!.InstallationInput);
+        Assert.True(await main.Setup.Definition.ConfirmAsync());
+        Assert.True(await main.Setup.ConfirmAsync());
+        Assert.Same(document, main.Session.CurrentRevision.State.Document);
+        Assert.False(main.Session.IsDirty);
     }
 
     [Fact]

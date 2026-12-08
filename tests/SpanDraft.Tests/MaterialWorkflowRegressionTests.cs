@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using SpanDraft.Analysis;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
@@ -589,12 +590,12 @@ public sealed class MaterialWorkflowRegressionTests
     {
         using var scope = new UiCultureScope(culture);
         var initial = new ISectionGeometry(M(.2), M(.1), M(.005), M(.01), M(0));
-        var vm = new SectionDefinitionViewModel(initialState: new(initial, SectionAxisDesignation.Z, "HEB 200"));
+        var vm = new SectionDefinitionViewModel(initialState: new(initial, new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), "HEB 200"));
         var inputs = vm.Parameters.ToArray(); Assert.Equal("HEB 200", vm.DisplayName);
         vm.SelectForm(SectionEditorType.Circle); Assert.False(vm.HasCustomName); Assert.NotEqual("HEB 200", vm.DisplayName);
         vm.SelectForm(SectionEditorType.ISection); Assert.Equal("HEB 200", vm.DisplayName); Assert.Equal(inputs, vm.Parameters); Assert.Equal(SectionAxisDesignation.Z, vm.ResultAxis);
         SpanDraft.Desktop.Sections.SectionDefinitionResult? result = null; vm.CloseRequested += r => result = r;
         Assert.True(await vm.ConfirmAsync()); Assert.Equal("HEB 200", result!.DisplayName); Assert.False(result.IsAutomaticName);
-        Assert.Equal(SectionAxisDesignation.Z, result.BendingAxis); Assert.IsType<ISectionGeometry>(result.Section);
+        Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), result.Bending); Assert.IsType<ISectionGeometry>(result.Section);
     }
 }

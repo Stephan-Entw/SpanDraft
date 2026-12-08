@@ -102,7 +102,7 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
           <!-- Manual values are a different way in, so they keep the row-and-chevron form of the setup cards. -->
-          <Button x:Name="ManualFormButton" Click="SelectManual" Height="48"
+           <Button x:Name="ManualFormButton" Click="SelectManual" Height="48" IsVisible="{Binding CanChooseManual}"
               Classes="secondary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="16,0"
               AutomationProperties.Name="{x:Static resources:Strings.SectionDefinitionManualChoice}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
@@ -135,7 +135,10 @@
               </Button>
               <StackPanel Classes="dimensionsPanel" IsVisible="{Binding !IsManual}">
                 <TextBlock Text="{x:Static resources:Strings.SectionDefinitionDimensions}" FontSize="{DynamicResource SubtitleSize}" FontWeight="SemiBold" />
-                <ItemsControl x:Name="GeometryInputList" ItemsSource="{Binding GeometryInputs}" ItemTemplate="{StaticResource DefinitionInput}" />
+                 <ItemsControl x:Name="GeometryInputList" ItemsSource="{Binding GeometryInputs}" ItemTemplate="{StaticResource DefinitionInput}" />
+                 <ContentControl x:Name="InstallationAngleInput" IsVisible="{Binding IsInstalled}"
+                     Content="{Binding InstallationInput}" ContentTemplate="{StaticResource DefinitionInput}"
+                     ToolTip.Tip="{x:Static resources:Strings.InstallationAngleHint}" />
               </StackPanel>
               <StackPanel IsVisible="{Binding IsManual}" Spacing="12">
                 <TextBlock Text="{x:Static resources:Strings.SectionDefinitionAxisConfiguration}" Classes="definitionLabel" TextWrapping="Wrap" />
@@ -207,7 +210,8 @@
           </Border>
           <Border Grid.RowSpan="2" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0" IsHitTestVisible="False" />
           <controls:SectionPreviewControl x:Name="SectionPreview" Grid.Row="1" Margin="16" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
-              Geometry="{Binding Preview}" SelectedAxis="{Binding SelectedAxis}" HighlightedParameter="{Binding HighlightedParameter}" Presentation="{Binding Presentation}"
+               Geometry="{Binding Preview}" SelectedAxis="{Binding SelectedAxis}" Installation="{Binding PreviewInstallation}"
+               HighlightedParameter="{Binding HighlightedParameter}" Presentation="{Binding Presentation}"
               AutomationProperties.Name="{x:Static resources:Strings.SectionDefinitionSketch}" />
         </Grid>
         <Grid x:Name="ValuesColumn" Background="{DynamicResource AppBackground}" Classes.manualValues="{Binding IsManual}" Grid.Column="0" RowDefinitions="Auto,*" RowSpacing="16" Margin="12,24,12,24" Grid.IsSharedSizeScope="True" IsVisible="{Binding ShowValues}">
@@ -217,7 +221,7 @@
               <controls:SectionPropertyRow x:Name="CalculatedValues" IsVisible="{Binding !IsManual}" Label="{Binding AreaLabel}" Value="{Binding Area}" Margin="12,0,12,0" />
               <ItemsControl x:Name="ManualAreaInputList" ItemsSource="{Binding ManualAreaInputs}" ItemTemplate="{StaticResource DefinitionInput}" IsVisible="{Binding IsManual}" Margin="12,0,12,0" />
               <TextBlock x:Name="AxisSelectionHint" Text="{x:Static resources:Strings.SectionDefinitionSelectAxis}" IsVisible="{Binding RequiresAxisSelection}" Classes="caption" TextWrapping="Wrap" Margin="12,0,12,0" />
-              <ItemsControl x:Name="AxisValueList" ItemsSource="{Binding AxisValues}" IsVisible="{Binding !IsManual}">
+               <ItemsControl x:Name="AxisValueList" ItemsSource="{Binding AxisValues}" IsVisible="{Binding !IsManual}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:SectionDefinitionAxisValue">
                     <controls:SectionAxisBlock IsSelected="{Binding IsSelected}" IsSelectable="{Binding IsSelectable}" Selected="AxisBlockSelected" AutomationProperties.Name="{Binding Label}">
@@ -253,6 +257,11 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              <StackPanel IsVisible="{Binding IsInstalled}" Spacing="8" Margin="12,0,12,0">
+                <controls:SectionPropertyRow Label="{Binding InstalledIyLabel}" Value="{Binding InstalledIy}" />
+                <controls:SectionPropertyRow Label="{Binding InstalledIzLabel}" Value="{Binding InstalledIz}" />
+                <controls:SectionPropertyRow Label="{Binding InstalledIyzLabel}" Value="{Binding InstalledIyz}" />
+              </StackPanel>
             </StackPanel>
           </ScrollViewer>
         </Grid>

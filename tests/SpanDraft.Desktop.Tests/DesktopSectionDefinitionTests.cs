@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia;
 using Avalonia.Threading;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Resources;
@@ -45,7 +46,7 @@ public sealed class DesktopSectionDefinitionTests
         Assert.Equal(d.Length, setup.SelectedLength);
         Assert.Equal(InputQuantityFormatter.FormatExact(d.Length.Meters, setup.ResultPresentation.Profile[QuantityKind.BeamLength]), setup.LengthInput.Text);
         Assert.True(setup.CanApply);
-        Assert.Equal(axis, setup.BendingAxis);
+        Assert.Equal(new SegmentBending.PlanarAxis(axis), setup.Bending);
         Assert.Same(d.Material, setup.OriginalMaterial);
         var selected = d.Section.GetAxis(axis);
         // Stored properties of a manual section are given values; geometric sections derive results.

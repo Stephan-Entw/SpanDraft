@@ -37,7 +37,7 @@ public sealed class DesktopSegmentSetupTests
     private static ProjectSetupViewModel Setup(EditorDocument? document, ProjectSetupMode mode = ProjectSetupMode.Edit)
     {
         var first = document!.Segments[0];
-        return new(mode, first.Section, first.BendingAxis, first.Material, _ => Task.FromResult(true), () => { },
+        return new(mode, first.Section, first.Bending, first.Material, _ => Task.FromResult(true), () => { },
             originalDocument: mode == ProjectSetupMode.Edit ? document : null);
     }
 

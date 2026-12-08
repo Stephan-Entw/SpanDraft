@@ -1,10 +1,9 @@
 # Coupled y/z bending (DEV-96 development contract)
 
-> **Status: frozen development contract, not released product behavior.**
-> The current product solves planar bending only ([DOMAIN.md](DOMAIN.md),
-> [SOLVER.md](SOLVER.md)). This document fixes the mechanics, signs and
-> reference fixtures for DEV-96 before any production coupled solver
-> exists. A change to a frozen equation, sign or fixture value is a contract
+> **Status: frozen DEV-96 mechanics contract.**
+> See [Desktop](DESKTOP.md#installed-geometry) for the application behavior
+> and [Solver](SOLVER.md) for the numerical contract. This document fixes the
+> mechanics, signs and reference fixtures. A change to a frozen equation, sign or fixture value is a contract
 > change and needs explicit approval.
 
 The proposed Stage 2 [solver design](COUPLED_SOLVER_DESIGN.md) and

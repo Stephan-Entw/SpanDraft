@@ -5,6 +5,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.VisualTree;
+using SpanDraft.Core.Beams;
+using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Units;
 using SpanDraft.Core.Supports;
 using SpanDraft.Desktop.Controls;
@@ -20,6 +22,29 @@ namespace SpanDraft.Tests;
 [Collection("Avalonia")]
 public sealed class DesktopResultProbeControlTests
 {
+    [Fact]
+    public void AFixedInstalledProbeKeepsItsPositionWhenSwitchingComponents()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var source = ProbeTestProjects.Document();
+        var section = new RectangleSectionGeometry(Length.FromMeters(.1), Length.FromMeters(.2));
+        var segment = source.Segments[0].WithSection(section,
+            new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(.5)), null);
+        var document = new EditorDocument([segment], source.Supports, source.Loads);
+        var editor = new EditorViewModel(document, () => { });
+        Assert.True(editor.Presentation.IsSuccess, editor.Presentation.StatusText);
+        editor.ToggleResultProbeTool();
+        editor.ToggleResultProbeFixed(document.Length);
+        Assert.Contains(editor.ResultProbeRows, row => row.Label == "wz");
+        editor.ResultPlane = ResultPlane.Xy;
+        Assert.Contains(editor.ResultProbeRows, row => row.Label == "wy");
+        Assert.Contains(editor.ResultProbeRows, row => row.Label == "Mz");
+        editor.ResultPlane = ResultPlane.Resultant;
+        Assert.Equal(new[] { "x", "wres" }, editor.ResultProbeRows.Select(row => row.Label));
+        Assert.Equal(document.Length, editor.ResultProbePosition);
+        Assert.True(editor.IsResultProbeFixed);
+    }
+
     [Theory]
     [InlineData("de-DE", "Probe")]
     [InlineData("en-US", "Probe")]

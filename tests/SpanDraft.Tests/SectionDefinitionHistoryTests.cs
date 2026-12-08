@@ -1,3 +1,4 @@
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Units;
@@ -15,7 +16,7 @@ namespace SpanDraft.Tests;
 public sealed class SectionDefinitionHistoryTests
 {
     private static SectionDefinitionViewModel Rectangle() => new(initialState:
-        new(new RectangleSectionGeometry(M(.1), M(.1)), SectionAxisDesignation.Y));
+        new(new RectangleSectionGeometry(M(.1), M(.1)), new SegmentBending.PlanarAxis(SectionAxisDesignation.Y)));
     private static SectionDefinitionInput Input(SectionDefinitionViewModel vm, string key) => vm.Parameters.Single(i => i.Key == key);
     private static void Commit(SectionDefinitionViewModel vm, string key, string text)
     { var input = Input(vm, key); input.PendingText = text; Assert.True(input.Commit()); }
@@ -30,7 +31,7 @@ public sealed class SectionDefinitionHistoryTests
     public async Task ApplyingPendingValueCreatesOneConfirmedHistoryStep()
     {
         var vm = new SectionDefinitionViewModel(initialState: new(
-            new CircleSectionGeometry(M(.08)), SectionAxisDesignation.Y));
+            new CircleSectionGeometry(M(.08)), new SegmentBending.PlanarAxis(SectionAxisDesignation.Y)));
         var section = vm.Section;
         var input = Input(vm, "d"); input.PendingText = "100";
         var preview = vm.Preview; Assert.Equal(.1, preview!.Width);
@@ -64,7 +65,7 @@ public sealed class SectionDefinitionHistoryTests
     public void GeometryErrorIsAConfirmedHistoryStepAndCanBeCorrectedAfterRedo()
     {
         var vm = new SectionDefinitionViewModel(initialState: new(
-            new RectangularHollowSectionGeometry(M(.1), M(.15), M(.005), M(0)), SectionAxisDesignation.Z, "Tube"));
+            new RectangularHollowSectionGeometry(M(.1), M(.15), M(.005), M(0)), new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), "Tube"));
         var thickness = Input(vm, "t"); thickness.PendingText = "80";
         Assert.False(thickness.Commit());
         AssertGeometryError(); Assert.True(vm.CanUndo);
@@ -99,7 +100,7 @@ public sealed class SectionDefinitionHistoryTests
     public void NewConfirmedChangeFromGeometryErrorReplacesOnlyTheRedoBranch()
     {
         var vm = new SectionDefinitionViewModel(initialState: new(
-            new RectangularHollowSectionGeometry(M(.1), M(.15), M(.005), M(0)), SectionAxisDesignation.Z));
+            new RectangularHollowSectionGeometry(M(.1), M(.15), M(.005), M(0)), new SegmentBending.PlanarAxis(SectionAxisDesignation.Z)));
         Input(vm, "t").PendingText = "80"; Assert.False(Input(vm, "t").Commit());
         Commit(vm, "t", "6"); Assert.True(vm.Undo());
         Assert.Null(vm.Section); Assert.Equal(.08, Input(vm, "t").ConfirmedValue); Assert.True(vm.CanRedo);
@@ -143,7 +144,7 @@ public sealed class SectionDefinitionHistoryTests
             : new RectangleSectionGeometry(M(.1), M(.15));
         var first = principal ? SectionAxisDesignation.U : SectionAxisDesignation.Y;
         var second = principal ? SectionAxisDesignation.V : SectionAxisDesignation.Z;
-        var vm = new SectionDefinitionViewModel(initialState: new(section, first));
+        var vm = new SectionDefinitionViewModel(initialState: new(section, new SegmentBending.PlanarAxis(first)));
         vm.SelectedAxis = second; Assert.True(vm.Undo()); Assert.Equal(first, vm.SelectedAxis);
         Assert.True(vm.Redo()); Assert.Equal(second, vm.SelectedAxis);
     }
@@ -253,7 +254,7 @@ public sealed class SectionDefinitionHistoryTests
     {
         var library = new Library(); var entry = new SectionLibraryEntry("Preset", new RectangleSectionGeometry(M(.2), M(.3)));
         library.Items.Add(entry);
-        var vm = new SectionDefinitionViewModel(library: library, initialState: new(new RectangleSectionGeometry(M(.1), M(.1)), SectionAxisDesignation.Y));
+        var vm = new SectionDefinitionViewModel(library: library, initialState: new(new RectangleSectionGeometry(M(.1), M(.1)), new SegmentBending.PlanarAxis(SectionAxisDesignation.Y)));
         vm.LoadPreset(entry); Assert.Equal("Preset", vm.DisplayName); Assert.True(vm.Undo());
         Assert.Equal(.1, Input(vm, "h").ConfirmedValue); Assert.False(vm.CanUndo);
         Assert.True(vm.Redo()); vm.LoadPreset(entry); Assert.True(vm.Undo()); Assert.False(vm.CanUndo);
@@ -269,7 +270,7 @@ public sealed class SectionDefinitionHistoryTests
     {
         var library = new Library(); var entry = new SectionLibraryEntry("Preset", new RectangleSectionGeometry(M(.2), M(.3)));
         library.Items.Add(entry);
-        var vm = new SectionDefinitionViewModel(library: library, initialState: new(new RectangleSectionGeometry(M(.1), M(.1)), SectionAxisDesignation.Y));
+        var vm = new SectionDefinitionViewModel(library: library, initialState: new(new RectangleSectionGeometry(M(.1), M(.1)), new SegmentBending.PlanarAxis(SectionAxisDesignation.Y)));
         vm.LoadPreset(entry); Name(vm, "Later name"); Assert.True(vm.Undo());
         Assert.Equal("Preset", vm.DisplayName); Assert.True(vm.CanRedo);
         var section = vm.Section;

@@ -344,7 +344,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     public bool CanSaveProject => !IsWorkspaceBusy && Session is not null
         && (Workspace == MainWorkspaceKind.BeamEditor || _recovery?.Fault == RecoveryFault.Project);
     public bool CanCloseProject => !IsWorkspaceBusy && Workspace == MainWorkspaceKind.BeamEditor && Session is not null;
-    public bool CanReport => !IsWorkspaceBusy && Workspace == MainWorkspaceKind.BeamEditor && Editor?.Presentation.IsSuccess == true;
+    public bool CanReport => !IsWorkspaceBusy && Workspace == MainWorkspaceKind.BeamEditor && Editor?.Presentation.IsSuccess == true
+        && Editor.Document.BendingMode == BendingMode.PlanarAxis;
     public Task<bool> ReportAsync() => !CanReport ? Task.FromResult(false) : RunOperationAsync(async () =>
     {
         var editor = Editor!;
@@ -437,7 +438,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     private ProjectSetupViewModel NewSetup(ProjectSetupDraft? draft = null)
     {
         var setup = new ProjectSetupViewModel(ProjectSetupMode.Create,
-            draft?.Section, draft?.BendingAxis ?? SpanDraft.Core.Sections.SectionAxisDesignation.Y, draft?.Material,
+            draft?.Section, draft?.EffectiveBending ?? ProjectSetupDraft.DefaultBending, draft?.Material,
             ApplySetupAsync, CancelSetup, ResultPresentation, this, canCancel: true, recoveredDraft: draft,
             suggestedAuthor: draft is null ? SuggestAuthor() : null);
         setup.ConfirmedDraftChanged += SetupDraftChanged;
@@ -462,12 +463,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     public void EditProject()
     {
         if (!CanSaveProject || IsRecoveryFaulted || Workspace != MainWorkspaceKind.BeamEditor || Editor is null) return;
-        // The setup edits planar axes only; installed geometry gets its own editor later and is never given an axis.
-        if (Editor.Document.BendingMode != BendingMode.PlanarAxis) return;
         Editor.CancelEditorInteraction();
         _setupReturnMode = MainViewMode.Editor;
         var first = Editor.Document.Segments[0];
-        _setup = new(ProjectSetupMode.Edit, first.Section, first.BendingAxis, first.Material,
+        _setup = new(ProjectSetupMode.Edit, first.Section, first.Bending, first.Material,
             ApplySetupAsync, CancelSetup, ResultPresentation, this, Editor.Document, originalInfo: Session!.CurrentRevision.State.Info, performance: _performance);
         Navigate(MainViewMode.ProjectSetup);
     }

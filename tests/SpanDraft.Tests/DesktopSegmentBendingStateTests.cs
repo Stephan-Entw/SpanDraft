@@ -177,9 +177,22 @@ public sealed class DesktopSegmentBendingStateTests
             new EditorSegment(Alloy, new RectangleSectionGeometry(M(0.04), M(0.08)), SectionAxisDesignation.Z) { Length = M(2) }],
             [new EditorSupport(Guid.NewGuid(), M(0), SupportType.Fixed, "A")]);
         var first = document.Segments[0];
-        var setup = new ProjectSetupViewModel(ProjectSetupMode.Edit, first.Section, first.BendingAxis, first.Material,
+        var setup = new ProjectSetupViewModel(ProjectSetupMode.Edit, first.Section, first.Bending, first.Material,
             _ => Task.FromResult(true), () => { }, originalDocument: document);
         Assert.Equal([new SegmentBending.PlanarAxis(SectionAxisDesignation.V), new SegmentBending.PlanarAxis(SectionAxisDesignation.Z)],
             setup.BuildSegments().Select(s => s.Bending));
+        var editor = new EditorViewModel(document, () => { });
+        setup.InstallGeometryCommand.Execute(null);
+        var converted = setup.BuildSegments();
+        Assert.Equal(document.Segments.Select(s => s.Id), converted.Select(s => s.Id));
+        Assert.Equal(document.Segments.Select(s => new SegmentBending.InstalledGeometry(
+            SectionInstallation.FromPlanarAxis((IGeometricSectionDefinition)s.Section, s.BendingAxis))),
+            converted.Select(s => Assert.IsType<SegmentBending.InstalledGeometry>(s.Bending)));
+        Assert.True(editor.ApplySetup(converted, null));
+        Assert.Single(editor.Session.UndoHistory);
+        Assert.True(editor.Undo());
+        Assert.Same(document, editor.Document);
+        Assert.True(editor.Redo());
+        Assert.Equal(BendingMode.InstalledGeometry, editor.Document.BendingMode);
     }
 }

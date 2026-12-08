@@ -32,6 +32,18 @@ internal readonly struct PresentationNumber : IComparable<PresentationNumber>
         return Parse(value.ToString(format, CultureInfo.InvariantCulture));
     }
 
+    internal static PresentationNumber FromBinary64(double value)
+    {
+        ulong bits = BitConverter.DoubleToUInt64Bits(value);
+        const ulong implicitBit = 1UL << 52;
+        int exponent = (int)((bits >> 52) & 0x7ff);
+        BigInteger significand = bits & (implicitBit - 1);
+        if (exponent != 0) significand += implicitBit;
+        if (bits >> 63 != 0) significand = -significand;
+        int shift = Math.Max(1, exponent) - 1075;
+        return shift >= 0 ? new(significand << shift, 1) : new(significand, BigInteger.One << -shift);
+    }
+
     internal static PresentationNumber Parse(string text) => DecimalNumber.Parse(text).Number;
 
     internal static PresentationNumber PowerOfTen(int exponent) => exponent >= 0

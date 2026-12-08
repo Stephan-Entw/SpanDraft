@@ -67,7 +67,7 @@ public sealed class MaterialWorkflowControlTests
         var material = new Material("Precision", Pressure.FromPascals(210.123456789e9), Pressure.FromPascals(235.123456789e6),
             MaterialStrengthType.Re, MassDensity.FromKilogramsPerCubicMeter(7850.123456789), PoissonRatio.FromValue(.3123456789));
         var setup = new ProjectSetupViewModel(ProjectSetupMode.Edit, ProjectTemplates.Section,
-            SpanDraft.Core.Sections.SectionAxisDesignation.Y, material, _ => { }, () => { }, new(UnitProfile.UnitedStates, 4));
+            new SpanDraft.Core.Beams.SegmentBending.PlanarAxis(SpanDraft.Core.Sections.SectionAxisDesignation.Y), material, _ => Task.FromResult(true), () => { }, new(UnitProfile.UnitedStates, 4));
         var editor = new MaterialEditorViewModel(setup, material, SetupEditorMode.ProjectDraft);
         var view = new MaterialEditorView { DataContext = editor };
         var window = new Window { Content = view }; Arrange(window);

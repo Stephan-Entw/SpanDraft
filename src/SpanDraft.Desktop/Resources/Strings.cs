@@ -77,6 +77,14 @@ public static class Strings
     public static string SectionDefinitionOuterRadius => Get(nameof(SectionDefinitionOuterRadius));
     public static string SectionDefinitionInnerRadius => Get(nameof(SectionDefinitionInnerRadius));
     public static string SectionDefinitionSelectAxis => Get(nameof(SectionDefinitionSelectAxis));
+    public static string InstallationAngle => Get(nameof(InstallationAngle));
+    public static string InstallationAngleHint => Get(nameof(InstallationAngleHint));
+    public static string InvalidInstallationAngle => Get(nameof(InvalidInstallationAngle));
+    public static string InstallGeometry => Get(nameof(InstallGeometry));
+    public static string InstallGeometryHint => Get(nameof(InstallGeometryHint));
+    public static string CertifiedDeflection => Get(nameof(CertifiedDeflection));
+    public static string CertifiedStress => Get(nameof(CertifiedStress));
+    public static string ConservativeSafetyFactor => Get(nameof(ConservativeSafetyFactor));
     public static string SectionDefinitionEquivalent => Get(nameof(SectionDefinitionEquivalent));
     public static string SectionDefinitionStrongAxis => Get(nameof(SectionDefinitionStrongAxis));
     public static string SectionDefinitionWeakAxis => Get(nameof(SectionDefinitionWeakAxis));
@@ -362,6 +370,10 @@ public static class Strings
     public static string SectionType => Get(nameof(SectionType));
     public static string AxisConfiguration => Get(nameof(AxisConfiguration));
     public static string BendingAxis => Get(nameof(BendingAxis));
+    public static string ResultPlane => Get(nameof(ResultPlane));
+    public static string ResultPlaneXz => Get(nameof(ResultPlaneXz));
+    public static string ResultPlaneXy => Get(nameof(ResultPlaneXy));
+    public static string ResultPlaneResultant => Get(nameof(ResultPlaneResultant));
     public static string SectionProperties => Get(nameof(SectionProperties));
     public static string ShapeRectangle => Get(nameof(ShapeRectangle));
     public static string ShapeRectangularHollow => Get(nameof(ShapeRectangularHollow));
