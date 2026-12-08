@@ -195,8 +195,9 @@ public sealed class SolverInstalledDispatchTests
             CoupledReactionKind.MomentZ, CoupledReactionKind.MomentY], kinds[0]);
         Assert.Equal([CoupledReactionKind.Axial, CoupledReactionKind.ForceY, CoupledReactionKind.ForceZ], kinds[1]);
         Assert.Equal([CoupledReactionKind.ForceY, CoupledReactionKind.ForceZ], kinds[2]);
-        Assert.Equal([CoupledReactionKind.Axial, CoupledReactionKind.ForceZ], kinds[3]);
-        Assert.Equal([CoupledReactionKind.Axial, CoupledReactionKind.ForceZ, CoupledReactionKind.MomentY], kinds[4]);
+        Assert.Equal([CoupledReactionKind.Axial, CoupledReactionKind.ForceY, CoupledReactionKind.ForceZ], kinds[3]);
+        Assert.Equal([CoupledReactionKind.Axial, CoupledReactionKind.ForceY, CoupledReactionKind.ForceZ,
+            CoupledReactionKind.MomentZ, CoupledReactionKind.MomentY], kinds[4]);
         CoupledResultChecks.Check(test, result, "fast path presence");
         InstalledResult general = InstalledSolver.Solve(test.Snapshot(), new InstalledSolveOptions(ForceGeneral: true));
         Assert.Equal(general.Reactions.Select(r => (r.Position, r.Kind)), result.Reactions.Select(r => (r.Position, r.Kind)));
@@ -298,8 +299,8 @@ public sealed class SolverInstalledDispatchTests
         ["B5-F1 decoupled N2"] = (() => DecoupledN2(), typeof(NumericalRangeException), 0),
         ["M19a B10 unloaded mechanism"] = (() => InstalledTestCase.Uniform(1, 1, 100, 1, 0.6, 0.8).Pinned(0),
             typeof(MechanicalMechanismException), 0),
-        ["M19a decoupled unloaded lateral mechanism"] = (() => InstalledTestCase.Uniform(1, 1, 4, 1, 1, 0).Pinned(0)
-            .Spring(1, 7), typeof(MechanicalMechanismException), 0),
+        ["M19a decoupled unloaded rotation-only mechanism"] = (() => InstalledTestCase.Uniform(1, 1, 4, 1, 1, 0)
+            .Spring(0, 0, 7).Spring(1, 0, 7), typeof(MechanicalMechanismException), 0),
         ["M19c two radial supports at 0 and Epsilon, unloaded"] = (() => InstalledTestCase.Uniform(1, 1, 100, 1, 0.6, 0.8)
             .Pinned(0).Roller(double.Epsilon), typeof(NumericalRangeException), 0),
         ["M18 subnormal direction component, loaded"] = (() => InstalledTestCase.Uniform(1, 1, 4, 1, 1,

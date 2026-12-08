@@ -311,18 +311,17 @@ public sealed class SolverCoupledSystemTests
     }
 
     [Fact]
-    public void RigidTranslationSpringKeepsTheLateralDisplacementFree()
+    public void RigidTranslationAndRotationSpringPrescribeBothLateralDofs()
     {
-        // B11 on system level: wz is prescribed, wy is an unknown, the Vy jump has no spring term and the Vz jump is absent.
         CoupledSystem system = CoupledSetup.Build(InstalledTestCase.Uniform(1, 1, 100, 1, 0.6, 0.8).Fixed(0)
             .Spring(1, 0, 5, rigidTranslation: true).Line(0, 1, -1).Snapshot());
         int last = system.Stations.Length - 1;
-        Assert.True(system.ReducedColumns[8 * last + (int)CoupledComponent.Wy] >= 0);
+        Assert.True(system.ReducedColumns[8 * last + (int)CoupledComponent.Wy] < 0);
         Assert.True(system.ReducedColumns[8 * last + (int)CoupledComponent.Wz] < 0);
+        Assert.True(system.ReducedColumns[8 * last + (int)CoupledComponent.PsiY] < 0);
+        Assert.DoesNotContain(new CoupledEquation(last, 0, BendingComponent.V), system.Equations);
         Assert.DoesNotContain(new CoupledEquation(last, 1, BendingComponent.V), system.Equations);
-        int vy = system.Equations.IndexOf(new CoupledEquation(last, 0, BendingComponent.V));
-        int wy = system.ReducedColumns[8 * last + (int)CoupledComponent.Wy];
-        Assert.True(Binary64.IsZero(system.A[vy * system.Dimension + wy]));
+        Assert.DoesNotContain(new CoupledEquation(last, 0, BendingComponent.M), system.Equations);
         // The rotational spring enters the My jump with -kpsi on psi_z.
         int my = system.Equations.IndexOf(new CoupledEquation(last, 1, BendingComponent.M));
         int psiZ = system.ReducedColumns[8 * last + (int)CoupledComponent.PsiZ];

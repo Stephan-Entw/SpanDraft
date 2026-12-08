@@ -220,7 +220,7 @@ public sealed class SolverInstalledApiTests
     public void DecoupledLateralFieldsAreExactZerosAndPlanarOnesAreNotModeled()
     {
         // E3 and the planar distinction: an unrotated installed beam has exact +0 lateral fields and +0 lateral reactions
-        // where y or psiY is bound (fixed end, roller), none at the z spring; the planar beam has no directional members.
+        // where wy or psiY is bound. The planar beam has no directional members.
         BeamSolution installed = Solver.Solve(SteelBeam(0));
         Assert.All(installed.Nodes, n =>
         {
@@ -233,8 +233,8 @@ public sealed class SolverInstalledApiTests
         Assert.Equal(0UL, DoubleToUInt64Bits(fixedEnd.ReactionMomentZ!.Value.NewtonMeters));
         Assert.Equal(0UL, DoubleToUInt64Bits(roller.ReactionForceY!.Value.Newtons));
         Assert.Null(roller.ReactionMomentZ);
-        Assert.Null(spring.ReactionForceY);
-        Assert.Null(spring.ReactionMomentZ);
+        Assert.Equal(0UL, DoubleToUInt64Bits(spring.ReactionForceY!.Value.Newtons));
+        Assert.Equal(0UL, DoubleToUInt64Bits(spring.ReactionMomentZ!.Value.NewtonMeters));
         Assert.NotNull(spring.ReactionForceZ);
         Assert.NotNull(spring.ReactionMomentY);
         BeamSectionResult inside = installed.EvaluateAt(M(0.4), EvaluationSide.Left);

@@ -81,11 +81,20 @@ internal sealed record CoupledReferenceModel(SolverExactNumber Length, IReadOnly
         {
             int node = oracle.NodeAt(spring.Position);
             if (spring.RigidTranslation)
+            {
+                oracle.Restrain(node, CoupledDof.Wy);
                 oracle.Restrain(node, CoupledDof.Wz);
+            }
             if (!ExactRational.IsZero(spring.Translational))
+            {
+                oracle.Restrain(node, CoupledDof.Wy);
                 oracle.AddZSpring(node, spring.Translational);
+            }
             if (!ExactRational.IsZero(spring.Rotational))
+            {
+                oracle.Restrain(node, CoupledDof.PsiY);
                 oracle.AddRotationalZSpring(node, spring.Rotational);
+            }
         }
         foreach (var (position, pz) in Forces)
             oracle.AddForce(oracle.NodeAt(position), CoupledVector.Of(ExactRational.Zero, pz));

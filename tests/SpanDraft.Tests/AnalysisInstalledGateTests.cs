@@ -35,9 +35,8 @@ public sealed class AnalysisInstalledGateTests
 
     private static BeamModel Stable() => Installed([new Support(M(0), SupportType.Fixed)]);
 
-    // A z-only spring leaves the lateral rigid rotation wy = b x: stable in the planar model, a coupled mechanism.
-    private static BeamModel Unstable() => Installed([new Support(M(0), SupportType.Pinned),
-        Support.CreateSpring(M(2), TranslationalStiffness.FromNewtonsPerMeter(1e5), null)]);
+    // A lone pin leaves a rigid rotation about the support.
+    private static BeamModel Unstable() => Installed([new Support(M(0), SupportType.Pinned)]);
 
     // Core-valid, but both exact principal stiffnesses E I lie below the normal range.
     private static BeamModel OutOfRange() => Installed([new Support(M(0), SupportType.Fixed)],

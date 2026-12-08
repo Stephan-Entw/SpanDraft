@@ -5,8 +5,8 @@ namespace SpanDraft.Solver.Kernel;
 /// <summary>
 /// Exact stability of an installed beam (docs/COUPLED_SOLVER_DESIGN.md, section 5), decided from the restraints and
 /// releases alone in the order axial, lateral, vertical. Axial: at least one axial restraint, springs included. Lateral:
-/// the affine field wy = a + b x is global across every release; only radial displacement restraints (not the z-only
-/// rigid translation of a spring support) and rigid rotations bind it, so its exact rank must be 2. Vertical: the scalar
+/// the affine field wy = a + b x is global across every release. Each vertical restraint imposes the corresponding
+/// rigid lateral guide; the lateral rank must be 2. Vertical: the scalar
 /// exact rank test of <see cref="MechanicalStability"/> with h + 1 parts for h releases, where z springs count whatever
 /// their stiffness. Coupling and stiffness never enter: positive principal stiffnesses make the strain energy zero exactly
 /// for both affine fields.

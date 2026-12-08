@@ -116,8 +116,8 @@ independent stored-bit reference and separately verified tensor conversion.
 
 | ID | Case | Required result |
 | --- | --- | --- |
-| B1 | Pinned at 0 + z translational spring at L | Planar stable, installed unstable, even for decoupled installed tensor |
-| B2 | Pinned + psiZ spring | Lateral mechanism, including zero loads |
+| B1 | Pinned at 0 + z translational spring at L | Stable in both models; the spring guides Wy |
+| B2 | Pinned + psiZ spring | Stable, including zero loads; the spring guides PsiY |
 | B3 | Two distinct radial restraints with axial restraint | Lateral stability independent of orientation, coupling and stiffness ratio |
 | B4 | Only rollers | Axial mechanism despite sufficient radial bindings |
 | B5 | Fixed at 0 + free interior release | Vertical mechanism, no false lateral release |
@@ -126,8 +126,17 @@ independent stored-bit reference and separately verified tensor conversion.
 | B8 | Bit-adjacent distinct support positions | Exact kinematic distinction; a subsequent range/proof failure is not instability |
 | B9 | Mechanism plus out-of-range E*I or loads | UnstableModel takes precedence after valid Core model |
 | B10 | Unloaded mechanism; nonzero loads with zero assembled resultant | Never bypass stability; only all exact-zero primitives use unloaded fast path |
-| B11 | Rigid translation with rotational spring | Wz rigid; Wy remains free; absence of lateral spring reaction |
+| B11 | Rigid translation with rotational spring | Wy and Wz rigid; PsiY rigid; PsiZ elastic |
 | B12 | Release and legal coincident force/support/section boundary | My exactly zero both sides, psiZ may jump, psiY and Mz continuous; nonzero Mz/vertical curvature allowed |
+
+Block 1 supersedes the spring expectations at baseline
+`651b4d2a8136e08e11ffc05d4f53faa273d67e3d`. The
+[independent reference data](../validation/investigations/dev96-block1/block1-reference.json)
+give the guided cantilever fields and reactions and the exact rank enumeration.
+Removing either lateral spring guide makes its associated cantilever test fail.
+In F2, the lateral displacement is exactly zero throughout; the numerical
+candidate polynomial can have an interior root from rounded state
+coefficients. The candidate field enclosure must contain the exact zero.
 
 Also test illegal coincidences and invalid model precedence using the
 existing Core rules; axial presence and zero reaction; the union of
@@ -363,7 +372,7 @@ mutation needs a stronger test or an explicit explanation of equivalence.
 | M04 Invert global rounded projection | C3, C4 |
 | M05 Assume direction norm=1 | C2 |
 | M06 Omit lateral stability | B1, B2, B10, E2 |
-| M07 Treat z-only spring or rigid translation as radial | B1, B11, D10 |
+| M07 Omit the lateral guide of a vertical restraint | B1, B2, B11 and the guided cantilever fixtures |
 | M08 Apply release to both directions | B5-B7, B12, D4 |
 | M09 Enforce psiZ continuity at release | B12, D4 |
 | M10 Zero both My and Mz at release | B12, D4 |

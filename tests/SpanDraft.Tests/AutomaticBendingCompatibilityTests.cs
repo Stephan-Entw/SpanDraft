@@ -575,7 +575,7 @@ public sealed class AutomaticBendingCompatibilityTests
     }
 
     [Fact]
-    public void ALaterallyUnstableUpgradeIsAppliedAndReportedByTheAnalysis()
+    public void ARotationalSpringKeepsTheUpgradedModelStable()
     {
         var document = new EditorDocument([Piece(Rectangle, Y)],
         [
@@ -589,7 +589,7 @@ public sealed class AutomaticBendingCompatibilityTests
         setup.UpgradeBendingCommand.Execute(null);
         Assert.True(editor.ApplySetup(setup.BuildSegments(), null, setup.Mechanics));
         Assert.Equal(BeamMechanics.GlobalBending, editor.Document.Mechanics);
-        Assert.Equal(AnalysisPresentationKind.UnstableModel, editor.Presentation.Kind);
+        Assert.True(editor.Presentation.IsSuccess);
     }
 
     // A section that names only a y axis, on the geometry of an unequal angle: its stored axis converts to a coupled
