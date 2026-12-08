@@ -27,7 +27,7 @@ public sealed class SolverStressPrimitiveTests
 
     private static StressCentroid Origin => new(new(0, 0), 0, 0, 0, 0, 0);
 
-    private static ContourSupport Shape(params StressElement[] elements) => new(new([.. elements], Origin, 0));
+    private static ContourSupport Shape(params StressElement[] elements) => new(new([.. elements], Origin, 0, 0));
 
     private static ContourSupport Polygon(params (double Y, double Z)[] points) => Shape([.. points.Select((p, i) =>
     {
@@ -137,7 +137,7 @@ public sealed class SolverStressPrimitiveTests
         [
             new StressLine(new(origin, 0), new(origin + 2, 0)), new StressLine(new(origin + 2, 0), new(origin + 2, 2)),
             new StressLine(new(origin + 2, 2), new(origin, 2)), new StressLine(new(origin, 2), new(origin, 0))
-        ], new(new(origin, 0), 0, 1, 0, 1, 0), 0);
+        ], new(new(origin, 0), 0, 1, 0, 1, 0), 0, 0);
         Assert.True(Same(new ContourSupport(geometry).Upper(G(1, 0)), Q(1)));
         // Negative control: the rounded absolute centroid gives the lever arm 2.
         var rounded = geometry with { Centroid = new(new(0, 0), 0, origin + 1, 0, 1, 0) };
@@ -219,6 +219,18 @@ public sealed class SolverStressPrimitiveTests
         Assert.Equal(new ExactInterval(Q(16), Q(25)), negative * negative);
         Assert.Equal(zero, mixed * zero);
         Assert.True(Same(mixed.Midpoint, Q(1, 2)));
+    }
+
+    [Fact]
+    public void ExactQuarterTurnsPermuteTheEnclosedDyadicOffset()
+    {
+        var (cos, sin) = InstallationRotationEnclosure.Enclose(0, -0.3);
+        static ExactInterval Negate(ExactInterval interval) => new(-interval.High, -interval.Low);
+        Assert.Equal((Negate(sin), cos), InstallationRotationEnclosure.Enclose(1, -0.3));
+        Assert.Equal((Negate(cos), Negate(sin)), InstallationRotationEnclosure.Enclose(2, -0.3));
+        Assert.Equal((sin, Negate(cos)), InstallationRotationEnclosure.Enclose(3, -0.3));
+        Assert.Equal(ExactInterval.Zero, InstallationRotationEnclosure.Enclose(Math.PI / 2).Cos);
+        Assert.True(InstallationRotationEnclosure.Enclose(0, Math.PI / 2).Cos.Low.Sign > 0);
     }
 
     [Fact]

@@ -116,7 +116,7 @@ internal static class InstalledBeamModelAdapter
                         Point(arc.RadiusAnchor), arc.Direction == ArcDirection.Counterclockwise)
                     : new StressLine(Point(element.Start), Point(element.End)))],
                 new(Point(centroid.Origin), centroid.Exponent, centroid.YHigh, centroid.YLow, centroid.ZHigh, centroid.ZLow),
-                installation.Radians);
+                installation.QuarterTurns, installation.OffsetRadians);
         })];
 
     /// <summary>

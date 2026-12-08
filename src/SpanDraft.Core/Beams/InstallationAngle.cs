@@ -29,6 +29,9 @@ internal readonly struct InstallationAngle
 
     public static InstallationAngle Cardinal(int quarterTurns) => new(quarterTurns, Dyadic.Zero);
 
+    internal static InstallationAngle FromParts(int quarterTurns, double offset) =>
+        new(quarterTurns, Dyadic.FromDouble(offset));
+
     /// <summary>The exact meaning of a finite Binary64 angle in radians.</summary>
     public static InstallationAngle FromRadians(double radians)
     {

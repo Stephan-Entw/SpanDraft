@@ -1,11 +1,11 @@
+using SpanDraft.Core.Beams;
 using System.Numerics;
 
 namespace SpanDraft.Solver.Kernel;
 
 /// <summary>
-/// Rational enclosures of cos and sin of the canonical installation angle (docs/COUPLED_SOLVER_DESIGN.md, section 13.2).
-/// The Binary64 values 0, +-Math.PI/2 and Math.PI are the exact cardinal turns; every other value is its own exact
-/// radian value, enclosed by Taylor polynomials with Lagrange remainders. No library trigonometry.
+/// Rational enclosures of the dyadic offset using Taylor polynomials with Lagrange remainders, followed by
+/// the exact quarter-turn permutation (docs/COUPLED_SOLVER_DESIGN.md, section 13.2).
 /// </summary>
 internal static class InstallationRotationEnclosure
 {
@@ -15,12 +15,28 @@ internal static class InstallationRotationEnclosure
     internal static (ExactInterval Cos, ExactInterval Sin) Enclose(double radians)
     {
         KernelFailureException.RequireFinite(radians);
-        ExactInterval zero = ExactInterval.Zero, one = ExactInterval.Point(CandidateFraction.Units(1, 0)),
-            minusOne = ExactInterval.Point(CandidateFraction.Units(-1, 0));
-        if (Binary64.IsZero(radians)) return (one, zero);
-        if (ExactOrder.Equal(radians, Math.PI / 2)) return (zero, one);
-        if (ExactOrder.Equal(radians, -Math.PI / 2)) return (zero, minusOne);
-        if (ExactOrder.Equal(radians, Math.PI)) return (minusOne, zero);
+        var installation = SectionInstallation.FromRadians(radians);
+        return Enclose(installation.QuarterTurns, installation.OffsetRadians);
+    }
+
+    internal static (ExactInterval Cos, ExactInterval Sin) Enclose(int quarterTurns, double offsetRadians)
+    {
+        var (cos, sin) = EncloseOffset(offsetRadians);
+        return quarterTurns switch
+        {
+            0 => (cos, sin),
+            1 => (Negate(sin), cos),
+            2 => (Negate(cos), Negate(sin)),
+            _ => (sin, Negate(cos))
+        };
+    }
+
+    private static ExactInterval Negate(ExactInterval interval) => new(-interval.High, -interval.Low);
+
+    private static (ExactInterval Cos, ExactInterval Sin) EncloseOffset(double radians)
+    {
+        if (Binary64.IsZero(radians))
+            return (ExactInterval.Point(CandidateFraction.Units(1, 0)), ExactInterval.Zero);
 
         CandidateFraction a = CandidateFraction.From(radians), u = a.Abs(), unit = CandidateFraction.Units(1, 0);
         KernelFailureException.Require(CandidateFraction.Compare(u, CandidateFraction.Units(1, 2)) <= 0);

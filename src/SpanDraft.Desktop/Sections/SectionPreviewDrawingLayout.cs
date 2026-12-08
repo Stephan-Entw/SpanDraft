@@ -60,14 +60,7 @@ public sealed class SectionPreviewDrawingLayout
     internal static (SectionPreviewGeometry Geometry, Func<Point, Point> Project) Orient(
         SectionPreviewGeometry geometry, SectionInstallation installation)
     {
-        var (sin, cos) = installation.Radians switch
-        {
-            0 => (0d, 1d),
-            Math.PI / 2 => (1d, 0d),
-            -Math.PI / 2 => (-1d, 0d),
-            Math.PI => (0d, -1d),
-            var radians => Math.SinCos(radians)
-        };
+        var (cos, sin) = installation.Direction();
         Point Rotate(Point point) => new(cos * point.X - sin * point.Y, sin * point.X + cos * point.Y);
         Point[] corners = [new(0, 0), new(geometry.Width, 0), new(0, geometry.Height), new(geometry.Width, geometry.Height)];
         var envelope = corners.Select(Rotate).ToArray();

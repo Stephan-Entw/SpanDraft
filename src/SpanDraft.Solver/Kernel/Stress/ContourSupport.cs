@@ -20,7 +20,7 @@ internal sealed record StressCentroid(StressPoint Origin, int Exponent, double Y
 
 /// <summary>The represented geometry of one segment: outer contour, centroid and canonical installation angle.</summary>
 internal sealed record StressSectionGeometry(ImmutableArray<StressElement> Outer, StressCentroid Centroid,
-    double InstallationRadians);
+    int InstallationQuarterTurns, double InstallationOffsetRadians);
 
 /// <summary>An exact pair of section coordinates or gradient components.</summary>
 internal readonly record struct ExactPoint(CandidateFraction Y, CandidateFraction Z)

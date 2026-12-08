@@ -1,3 +1,4 @@
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Desktop.State;
 
@@ -9,6 +10,7 @@ public sealed partial class SectionDefinitionViewModel
         SectionAxisDesignation? Axis, Dictionary<ManualAxisConfiguration, SectionAxisDesignation?> ManualAxes,
         Dictionary<string, SectionDefinitionInput.Snapshot> Inputs);
     private sealed record HistoryState(SectionEditorType? Type, SectionDefinitionInput.Snapshot? Installation,
+        SectionInstallation? ConfirmedInstallation,
         Dictionary<SectionEditorType, DraftSnapshot> Drafts);
 
     private readonly List<HistoryState> _undo = [], _redo = [];
@@ -22,11 +24,12 @@ public sealed partial class SectionDefinitionViewModel
     public bool CanUndo => CanUseHistory && _undo.Count > 0;
     public bool CanRedo => CanUseHistory && _redo.Count > 0;
 
-    private HistoryState CaptureHistory() => new(_type, InstallationInput?.Capture(), _drafts.ToDictionary(p => p.Key, p =>
+    private HistoryState CaptureHistory() => new(_type, InstallationInput?.Capture(), _confirmedInstallation, _drafts.ToDictionary(p => p.Key, p =>
         new DraftSnapshot(p.Value.CustomName, p.Value.Configuration, p.Value.Axis,
             new(p.Value.ManualAxisSelections), p.Value.Inputs.ToDictionary(i => i.Key, i => i.Value.Capture()))));
 
     private static bool SameState(HistoryState a, HistoryState b) => a.Type == b.Type && a.Installation == b.Installation
+        && a.ConfirmedInstallation == b.ConfirmedInstallation
         && a.Drafts.Count == b.Drafts.Count && a.Drafts.All(p => b.Drafts.TryGetValue(p.Key, out var d)
             && p.Value.CustomName == d.CustomName && p.Value.Configuration == d.Configuration && p.Value.Axis == d.Axis
             && p.Value.ManualAxes.Count == d.ManualAxes.Count
@@ -77,6 +80,7 @@ public sealed partial class SectionDefinitionViewModel
                 }
             }
             _type = next.Type; _choosing = _type is null;
+            _confirmedInstallation = next.ConfirmedInstallation;
             if (next.Installation is { } installation) InstallationInput!.Restore(installation);
             _editingName = false; _pendingName = ""; _nameError = _saveError = _highlight = null;
             _beforeInputChange = null; _section = null; _axisValues = [];

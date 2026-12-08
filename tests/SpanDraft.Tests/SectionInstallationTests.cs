@@ -4,7 +4,6 @@ using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Units;
 using SpanDraft.Core.Sections.Geometry;
 using Xunit;
-using static SpanDraft.Tests.ExactTensorOracle;
 
 namespace SpanDraft.Tests;
 
@@ -147,27 +146,29 @@ public sealed class SectionInstallationTests
     public void PrincipalConversionsUseTheExactMeaningOfPhi(double phi)
     {
         var section = new PrincipalAngleOverride(new AngleSectionGeometry(M(0.1), M(0.06), M(0.008), M(0.01)), phi);
-        // U is -phi exactly; -(-Math.PI/2) is the exact quarter turn.
-        double u = SectionInstallation.FromPlanarAxis(section, SectionAxisDesignation.U).Radians;
-        Assert.Equal(Bits(phi == -Math.PI / 2 ? Math.PI / 2 : -phi + 0.0), Bits(u));
+        var u = SectionInstallation.FromPlanarAxis(section, SectionAxisDesignation.U);
+        var v = SectionInstallation.FromPlanarAxis(section, SectionAxisDesignation.V);
+        int expectedQuarterTurns = phi == -Math.PI / 2 ? 1 : 0;
+        double expectedOffset = phi == -Math.PI / 2 || phi == 0 ? 0 : -phi;
+        Assert.Equal((expectedQuarterTurns, Bits(expectedOffset)), (u.QuarterTurns, Bits(u.OffsetRadians)));
+        Assert.Equal((expectedQuarterTurns + 1, Bits(expectedOffset)), (v.QuarterTurns, Bits(v.OffsetRadians)));
+        Assert.InRange(v.Radians, Math.BitIncrement(-Math.PI), Math.PI);
+    }
 
-        // V is the canonical installation nearest to pi/2 - phi, measured by the oracle against six neighbours;
-        // exactly aligned only for a cardinal phi.
-        double v = SectionInstallation.FromPlanarAxis(section, SectionAxisDesignation.V).Radians;
-        Q Distance(double candidate)
-        {
-            var (kc, dc) = Symbolic(candidate);
-            var (kp, dp) = Symbolic(phi);
-            return (new Q(kc + kp - 1, 1) * OraclePiOver2 + dc + dp).Abs();
-        }
-        Q best = Distance(v);
-        double probe = Math.BitDecrement(Math.BitDecrement(Math.BitDecrement(v)));
-        for (int i = 0; i < 7; i++, probe = Math.BitIncrement(probe))
-        {
-            if (probe > -Math.PI && probe <= Math.PI)
-                Assert.True(best.CompareTo(Distance(probe)) <= 0, $"{probe:R} is nearer than {v:R}");
-        }
-        Assert.Equal(phi == 0 || phi == -Math.PI / 2, best.IsZero);
+    [Fact]
+    public void PartArithmeticPreservesSubnormalOffsetsAndCanonicalZero()
+    {
+        var angle = SectionInstallation.FromParts(3, double.Epsilon);
+        Assert.Equal(angle, angle.Negated().Negated());
+        Assert.Equal(angle, angle.AddQuarterTurns(int.MinValue));
+        Assert.Equal(0, angle.AddQuarterTurns(int.MaxValue).AddQuarterTurns(2).QuarterTurns);
+        Assert.Equal(Bits(-double.Epsilon), Bits(angle.Negated().OffsetRadians));
+        Assert.Equal(0L, Bits(SectionInstallation.QuarterTurn.Negated().OffsetRadians));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SectionInstallation.FromParts(0, -0d));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SectionInstallation.FromParts(4, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SectionInstallation.FromParts(1, Math.PI));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SectionInstallation.FromParts(1, double.NaN));
+        Assert.NotEqual(SectionInstallation.QuarterTurn, SectionInstallation.FromParts(0, Math.PI / 2));
     }
 
     // A real angle section whose principal axis angle is replaced, to reach phi values no parametric geometry hits.

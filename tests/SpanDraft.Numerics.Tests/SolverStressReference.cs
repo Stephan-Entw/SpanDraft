@@ -34,14 +34,9 @@ internal static class SolverStressReference
     /// cos and sin of the exact stored angle with an absolute error below 2^-300; cardinal values are exact. Valid for
     /// angles whose bits fit the fixed point grid.
     /// </summary>
-    internal static (Rational Cos, Rational Sin, Rational Error) Trig(double angle)
+    internal static (Rational Cos, Rational Sin, Rational Error) TrigDyadic(double angle)
     {
-        Rational zero = Rational.Zero, one = Rational.One;
-        if (angle == 0) return (one, zero, zero);
-        if (angle == Math.PI / 2) return (zero, one, zero);
-        if (angle == -Math.PI / 2) return (zero, -one, zero);
-        if (angle == Math.PI) return (-one, zero, zero);
-
+        if (angle == 0) return (Rational.One, Rational.Zero, Rational.Zero);
         const int halvings = 24;
         Rational exact = R(angle);
         BigInteger unit = BigInteger.One << Fixed;

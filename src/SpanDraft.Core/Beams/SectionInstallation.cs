@@ -2,22 +2,61 @@ using SpanDraft.Core.Sections;
 
 namespace SpanDraft.Core.Beams;
 
-/// <summary>
-/// The mechanical rotation of a section about global x, from +y towards +z, in radians. Values are finite and
-/// canonical in (-pi, pi], without negative zero. The Binary64 values 0, +-Math.PI/2 and Math.PI denote the exact
-/// cardinal turns 0, +-pi/2 and pi; every other value denotes exactly its own Binary64 value. The stored section
-/// geometry is never rotated.
-/// </summary>
+/// <summary>A rotation about global x, represented as exact quarter turns plus a dyadic radian offset.</summary>
 public readonly record struct SectionInstallation
 {
-    private SectionInstallation(double radians) => Radians = radians;
+    private readonly long _offsetBits;
 
-    /// <summary>The canonical angle in (-pi, pi]; <see cref="Math.PI"/> represents the half turn.</summary>
-    public double Radians { get; }
+    private SectionInstallation(int quarterTurns, long offsetBits)
+    {
+        QuarterTurns = quarterTurns;
+        _offsetBits = offsetBits;
+    }
+
+    public int QuarterTurns { get; }
+    public double OffsetRadians => BitConverter.Int64BitsToDouble(_offsetBits);
+    internal InstallationAngle ExactAngle => InstallationAngle.FromParts(QuarterTurns, OffsetRadians);
+
+    /// <summary>The conventional representative in (-pi, pi] for display.</summary>
+    public double Radians
+    {
+        get
+        {
+            if (QuarterTurns == 0) return OffsetRadians;
+            var (quadrant, exactResidual) = ExactAngle.Reduce();
+            double residual = exactResidual.ToDouble();
+            double cardinal = quadrant switch
+            {
+                0 => 0,
+                1 => Math.PI / 2,
+                2 => exactResidual.Sign > 0 ? -Math.PI : Math.PI,
+                _ => -Math.PI / 2
+            };
+            return Normalize(cardinal + residual);
+        }
+    }
 
     public static SectionInstallation Zero => default;
-    public static SectionInstallation QuarterTurn => new(Math.PI / 2);
-    public static SectionInstallation HalfTurn => new(Math.PI);
+    public static SectionInstallation QuarterTurn => new(1, 0);
+    public static SectionInstallation HalfTurn => new(2, 0);
+
+    public static SectionInstallation FromParts(int quarterTurns, double offsetRadians)
+    {
+        if (quarterTurns is < 0 or > 3)
+            throw new ArgumentOutOfRangeException(nameof(quarterTurns));
+        long bits = BitConverter.DoubleToInt64Bits(offsetRadians);
+        if (!(offsetRadians > -Math.PI && offsetRadians < Math.PI) || bits == long.MinValue)
+            throw new ArgumentOutOfRangeException(nameof(offsetRadians));
+        return new(quarterTurns, bits);
+    }
+
+    public SectionInstallation Negated() =>
+        new((-QuarterTurns) & 3, _offsetBits == 0 ? 0 : _offsetBits ^ long.MinValue);
+
+    public SectionInstallation AddQuarterTurns(int quarterTurns) =>
+        new((QuarterTurns + (quarterTurns & 3)) & 3, _offsetBits);
+
+    public (double Cos, double Sin) Direction() => ExactAngle.Direction();
 
     /// <summary>
     /// Normalizes a finite angle to (-pi, pi]. Angles already in range keep their bits, except that negative zero
@@ -27,24 +66,24 @@ public readonly record struct SectionInstallation
     public static SectionInstallation FromRadians(double radians)
     {
         DomainGuard.Finite(radians, nameof(radians));
-        double angle = radians > -Math.PI && radians <= Math.PI ? radians : Math.IEEERemainder(radians, Math.Tau);
-        // The remainder by Tau = 2 Math.PI lies in [-Math.PI, Math.PI]; its lower end is the half turn.
-        if (angle == -Math.PI)
-            angle = Math.PI;
-        // Remove negative zero from the canonical value.
-        if (angle == 0)
-            angle = 0;
-        return new(angle);
+        return Normalize(radians) switch
+        {
+            Math.PI / 2 => QuarterTurn,
+            -Math.PI / 2 => new(3, 0),
+            Math.PI => HalfTurn,
+            var angle => new(0, BitConverter.DoubleToInt64Bits(angle))
+        };
     }
 
-    /// <summary>
-    /// The installation that maps the positive transverse side of a planar axis to global +z: Y gives 0, Z gives
-    /// +pi/2, U gives -phi and V gives pi/2 - phi, where phi is the principal axis angle of the geometry. Y, Z and U
-    /// are exact. V is exact only for a cardinal phi; otherwise pi/2 - phi has no exact Binary64 meaning and the result
-    /// is the canonical installation whose exact meaning lies nearest to it, so V conversion does not guarantee
-    /// mechanical equivalence to the planar V state. This is the explicit conversion rule for switching a geometric
-    /// planar segment to installed mechanics; loading historical projects never applies it.
-    /// </summary>
+    private static double Normalize(double radians)
+    {
+        double angle = radians > -Math.PI && radians <= Math.PI ? radians : Math.IEEERemainder(radians, Math.Tau);
+        if (angle == -Math.PI)
+            return Math.PI;
+        return BitConverter.DoubleToInt64Bits(angle) == long.MinValue ? 0 : angle;
+    }
+
+    /// <summary>Maps the positive transverse side of the chosen planar axis to global +z exactly.</summary>
     public static SectionInstallation FromPlanarAxis(IGeometricSectionDefinition section, SectionAxisDesignation axis)
     {
         ArgumentNullException.ThrowIfNull(section);
@@ -64,8 +103,8 @@ public readonly record struct SectionInstallation
         {
             SectionAxisDesignation.Y => Zero,
             SectionAxisDesignation.Z => QuarterTurn,
-            SectionAxisDesignation.U => FromRadians(-phi),
-            _ => FromRadians((InstallationAngle.Cardinal(1) + -InstallationAngle.FromRadians(phi)).NearestCanonicalRadians())
+            SectionAxisDesignation.U => FromRadians(phi).Negated(),
+            _ => FromRadians(phi).Negated().AddQuarterTurns(1)
         };
     }
 }

@@ -1485,9 +1485,10 @@ of the contour: d and -d give the same tensor, while a half turn of the contour
 changes tension into compression. J^-1 comes exactly from the compliance of
 section 6.1 times E.
 
-The installation angle keeps its Core meaning: 0, ±`Math.PI`/2 and `Math.PI` are
-exact cardinal turns. Every other stored value is an exact radian value with
-|alpha| <= 4, enclosed without library trigonometry. For |alpha| <= 2^-64,
+The contour uses the [stored installation](COUPLED_BENDING.md), an exact
+quarter turn count and a dyadic offset alpha. Enclose sine and cosine of alpha
+first, then apply the exact quarter-turn permutation of the two intervals.
+For |alpha| <= 2^-64,
 sin |alpha| is in [u - u^3/6, u] and cos in [1 - u^2/2, 1] (alternating series).
 Otherwise the Taylor polynomials with 40 terms (degrees 78 and 79) carry the
 Lagrange remainders |alpha|^79/79! and |alpha|^80/80!; for |alpha| <= 4 these
