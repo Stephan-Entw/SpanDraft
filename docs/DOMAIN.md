@@ -179,8 +179,9 @@ The installed tensor is defined as follows:
 
 A beam has one `BendingMode`. Mixing planar and installed segments is
 rejected at construction. The solver solves both modes
-([installed geometry](SOLVER.md#installed-geometry)); the application does
-not yet analyze installed beams ([ANALYSIS.md](ANALYSIS.md)).
+([installed geometry](SOLVER.md#installed-geometry)); the application
+analyzes installed beams only on explicit request
+([ANALYSIS.md](ANALYSIS.md)).
 
 ## Segments and position references
 
