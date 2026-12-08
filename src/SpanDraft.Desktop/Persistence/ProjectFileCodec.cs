@@ -20,7 +20,7 @@ public sealed class ProjectFormatException(string message, Exception? inner = nu
 public static class ProjectFileCodec
 {
     public const string Format = "SpanDraft.Project";
-    public const int Version = 7;
+    public const int Version = 8;
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -41,13 +41,8 @@ public static class ProjectFileCodec
             var (root, number) = ReadHeader(json);
             return number switch
             {
-                1 => FromDto(root.Deserialize<ProjectFileV1>(JsonOptions)!),
-                2 => FromDto(root.Deserialize<ProjectFileV2>(JsonOptions)!),
-                3 => FromDto(root.Deserialize<ProjectFileV3>(JsonOptions)!),
-                4 => FromDto(root.Deserialize<ProjectFileV4>(JsonOptions)!),
-                5 => FromDto(root.Deserialize<ProjectFileV5>(JsonOptions)!),
-                6 => FromDto(root.Deserialize<ProjectFileV6>(JsonOptions)!),
-                7 => FromDto(root.Deserialize<ProjectFileV7>(JsonOptions)!),
+                >= 1 and <= 7 => MigrateToCurrent(ReadHistorical(root, number)),
+                8 => FromDto(root.Deserialize<ProjectFileV8>(JsonOptions)!),
                 _ => throw new ProjectFormatException("Unsupported project format version.", isNewerVersion: number > Version)
             };
         }
@@ -56,6 +51,24 @@ public static class ProjectFileCodec
             throw new ProjectFormatException("Invalid project data: " + e.Message, e);
         }
     }
+
+    internal static ProjectState ReadHistorical(ReadOnlySpan<byte> json)
+    {
+        var (root, version) = ReadHeader(json);
+        return ReadHistorical(root, version);
+    }
+
+    private static ProjectState ReadHistorical(JsonElement root, int version) => version switch
+    {
+        1 => ReadHistorical(ProjectFileV1Reader.Migrate(root.Deserialize<ProjectFileV1>(JsonOptions)!)),
+        2 => ReadHistorical(root.Deserialize<ProjectFileV2>(JsonOptions)!),
+        3 => ReadHistorical(root.Deserialize<ProjectFileV3>(JsonOptions)!),
+        4 => ReadHistorical(root.Deserialize<ProjectFileV4>(JsonOptions)!),
+        5 => ReadHistorical(root.Deserialize<ProjectFileV5>(JsonOptions)!),
+        6 => ReadHistorical(root.Deserialize<ProjectFileV6>(JsonOptions)!),
+        7 => ReadHistorical(root.Deserialize<ProjectFileV7>(JsonOptions)!),
+        _ => throw new ProjectFormatException("Expected a historical project format.")
+    };
 
     // The only place that reads JsonElement values by hand: invalid UTF-8 or a lone surrogate surfaces here as an
     // InvalidOperationException, while the serializer reports the same defect as a JsonException.
@@ -82,7 +95,7 @@ public static class ProjectFileCodec
 
     public static ProjectState FromDto(ProjectFileV1 file) => FromDto(ProjectFileV1Reader.Migrate(file));
 
-    public static ProjectFileV7 ToDto(ProjectState state)
+    public static ProjectFileV8 ToDto(ProjectState state)
     {
         if (state.Document.Supports.Any(s => s.Spring is { Translational: not null, Rotational: not null }))
             throw new ProjectFormatException("Translational and rotational springs must be separate support entities.");
@@ -96,8 +109,10 @@ public static class ProjectFileCodec
     internal static JsonElement RecoveryElement(ProjectState state) =>
         JsonSerializer.SerializeToElement(ToDto(state, allowLegacy: true), JsonOptions);
 
-    private static ProjectFileV7 ToDto(ProjectState state, bool allowLegacy)
+    private static ProjectFileV8 ToDto(ProjectState state, bool allowLegacy)
     {
+        if (state.Document.Mechanics != BeamMechanics.GlobalBending)
+            state = MigrateToCurrent(state);
         var d = state.Document;
         if (!allowLegacy && d.Segments.Any(segment => segment.Material.StrengthType is null))
             throw new ProjectFormatException("The material strength type must be confirmed before saving.");
@@ -111,18 +126,17 @@ public static class ProjectFileCodec
                 ProjectTitle = info.ProjectTitle, Reference = info.Reference, Author = info.Author } : null,
             Document = new()
             {
-                Mechanics = MechanicsToWire(d.Mechanics),
                 Length = d.Segments[0].Length.Meters, SegmentId = d.Segments[0].Id,
                 BendingAxis = AxisToWire(d.Segments[0].Bending),
-                InstallationAngleRadians = AngleToWire(d.Segments[0].Bending),
+                Installation = InstallationToWire(d.Segments[0].Bending),
                 SectionDisplayName = d.Segments[0].SectionDisplayName,
                 Material = MaterialToDto(d.Segments[0].Material),
                 Section = SectionToDto(d.Segments[0].Section),
-                FurtherSegments = d.HasSeveralSegments ? d.Segments.Skip(1).Select(segment => new SegmentV6
+                FurtherSegments = d.HasSeveralSegments ? d.Segments.Skip(1).Select(segment => new SegmentV8
                 {
                     Id = segment.Id, Length = segment.Length.Meters, Material = MaterialToDto(segment.Material),
                     Section = SectionToDto(segment.Section), BendingAxis = AxisToWire(segment.Bending),
-                    InstallationAngleRadians = AngleToWire(segment.Bending),
+                    Installation = InstallationToWire(segment.Bending),
                     SectionDisplayName = segment.SectionDisplayName
                 }).ToArray() : null,
                 SelfWeight = d.SelfWeight is { } weight ? new() { Id = weight.Id, Enabled = weight.Enabled } : null,
@@ -158,13 +172,6 @@ public static class ProjectFileCodec
         };
     }
 
-    internal static string MechanicsToWire(BeamMechanics mechanics) => mechanics switch
-    {
-        BeamMechanics.LegacyPlanar => "legacyPlanar",
-        BeamMechanics.GlobalBending => "globalBending",
-        _ => throw new ProjectFormatException("Unknown beam mechanics.")
-    };
-
     internal static BeamMechanics MechanicsFromWire(string? value) => value switch
     {
         "legacyPlanar" => BeamMechanics.LegacyPlanar,
@@ -175,9 +182,6 @@ public static class ProjectFileCodec
     // A segment's bending is written in exactly one form: the planar axis or the installation angle.
     internal static string? AxisToWire(SegmentBending bending) =>
         bending is SegmentBending.PlanarAxis planar ? SectionAxisWire.Write(planar.Axis) : null;
-
-    internal static double? AngleToWire(SegmentBending bending) =>
-        bending is SegmentBending.InstalledGeometry installed ? installed.Installation.Radians : null;
 
     // A position is written in exactly one form: the distance from the beam start, or the segment reference. A
     // referenced position stores no global x, which is derived and would be a second truth.
@@ -289,7 +293,9 @@ public static class ProjectFileCodec
         return new(Area.FromSquareMeters(Number(section.Area, "area")), Map(axes[0]), axes.Length == 2 ? Map(axes[1]) : null);
     }
 
-    public static ProjectState FromDto(ProjectFileV2 file)
+    public static ProjectState FromDto(ProjectFileV2 file) => MigrateToCurrent(ReadHistorical(file));
+
+    internal static ProjectState ReadHistorical(ProjectFileV2 file)
     {
         try
         {
@@ -302,14 +308,16 @@ public static class ProjectFileCodec
         { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
     }
 
-    public static ProjectState FromDto(ProjectFileV3 file)
+    public static ProjectState FromDto(ProjectFileV3 file) => MigrateToCurrent(ReadHistorical(file));
+
+    private static ProjectState ReadHistorical(ProjectFileV3 file)
     {
         Required(file, "project");
         if (file.Format != Format || file.FormatVersion != 3)
             throw new ProjectFormatException("Invalid V3 project format or version.");
         if (file.Info is { } info && ProjectInfo.Optional(info.Author) is null)
             throw new ProjectFormatException("A non-empty V3 author is required.");
-        return FromDto(new ProjectFileV4
+        return ReadHistorical(new ProjectFileV4
         {
             Format = file.Format, FormatVersion = 4,
             Document = file.Document, Presentation = file.Presentation,
@@ -318,7 +326,9 @@ public static class ProjectFileCodec
         });
     }
 
-    public static ProjectState FromDto(ProjectFileV4 file)
+    public static ProjectState FromDto(ProjectFileV4 file) => MigrateToCurrent(ReadHistorical(file));
+
+    internal static ProjectState ReadHistorical(ProjectFileV4 file)
     {
         try
         {
@@ -332,7 +342,9 @@ public static class ProjectFileCodec
         { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
     }
 
-    public static ProjectState FromDto(ProjectFileV5 file)
+    public static ProjectState FromDto(ProjectFileV5 file) => MigrateToCurrent(ReadHistorical(file));
+
+    internal static ProjectState ReadHistorical(ProjectFileV5 file)
     {
         try
         {
@@ -347,7 +359,9 @@ public static class ProjectFileCodec
         { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
     }
 
-    public static ProjectState FromDto(ProjectFileV6 file)
+    public static ProjectState FromDto(ProjectFileV6 file) => MigrateToCurrent(ReadHistorical(file));
+
+    internal static ProjectState ReadHistorical(ProjectFileV6 file)
     {
         try
         {
@@ -362,7 +376,9 @@ public static class ProjectFileCodec
         { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
     }
 
-    public static ProjectState FromDto(ProjectFileV7 file)
+    public static ProjectState FromDto(ProjectFileV7 file) => MigrateToCurrent(ReadHistorical(file));
+
+    internal static ProjectState ReadHistorical(ProjectFileV7 file)
     {
         try
         {
@@ -375,6 +391,108 @@ public static class ProjectFileCodec
         }
         catch (Exception e) when (e is ArgumentException or OverflowException)
         { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
+    }
+
+    public static ProjectState FromDto(ProjectFileV8 file)
+    {
+        try
+        {
+            Required(file, "project");
+            if (file.Format != Format || file.FormatVersion != 8)
+                throw new ProjectFormatException("Invalid V8 project format or version.");
+            var d = Required(file.Document, "document");
+            RejectOldBendingFields(d.Extensions);
+            var segments = new List<EditorSegment>
+            {
+                MakeSegment(d.SegmentId, d.Length, d.Material, d.Section, d.BendingAxis, d.Installation, d.SectionDisplayName)
+            };
+            foreach (var entry in d.FurtherSegments ?? [])
+            {
+                var x = Required(entry, "segment");
+                RejectOldBendingFields(x.Extensions);
+                segments.Add(MakeSegment(x.Id, x.Length, x.Material, x.Section, x.BendingAxis,
+                    x.Installation, x.SectionDisplayName));
+            }
+            var info = file.Info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
+            return MapValidated(segments, d.Supports, d.PointLoads, d.NamingState, d.DistributedLoads, d.SelfWeight,
+                d.MomentReleases, file.Presentation, BeamMechanics.GlobalBending) with { Info = info };
+        }
+        catch (Exception e) when (e is ArgumentException or OverflowException)
+        { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
+    }
+
+    private static EditorSegment MakeSegment(Guid? id, double length, MaterialV2 material, SectionV2 section,
+        string? axis, InstallationV8? installation, string? displayName) =>
+        new(MaterialFromDto(Required(material, "material")), SectionFromDto(Required(section, "section")),
+            BendingFromWire(axis, installation), displayName)
+        {
+            Id = id == Guid.Empty ? throw new ProjectFormatException("Segment IDs must be non-empty.") : id ?? Guid.Empty,
+            Length = L(length, "length")
+        };
+
+    private static void RejectOldBendingFields(Dictionary<string, JsonElement>? extensions)
+    {
+        if (extensions is not null && (extensions.ContainsKey("installationAngleRadians") || extensions.ContainsKey("mechanics")))
+            throw new ProjectFormatException("Historical bending fields are not valid in V8.");
+    }
+
+    internal static InstallationV8? InstallationToWire(SegmentBending bending) =>
+        bending is SegmentBending.InstalledGeometry installed
+            ? new() { QuarterTurns = installed.Installation.QuarterTurns, OffsetRadians = installed.Installation.OffsetRadians }
+            : null;
+
+    internal static SegmentBending BendingFromWire(string? axis, InstallationV8? installation)
+    {
+        if ((axis is null) == (installation is null))
+            throw new ProjectFormatException("A segment states exactly one of bendingAxis and installation.");
+        return installation is not null
+            ? new SegmentBending.InstalledGeometry(SectionInstallation.FromParts(installation.QuarterTurns, installation.OffsetRadians))
+            : new SegmentBending.PlanarAxis(SectionAxisWire.Read(axis!));
+    }
+
+    internal static ProjectState MigrateToCurrent(ProjectState state)
+    {
+        try
+        {
+            var d = state.Document;
+            var segments = d.Segments.Select(segment =>
+            {
+                var (section, bending) = ConvertSegment(segment.Section, segment.Bending);
+                return segment.WithSection(section, bending, segment.SectionDisplayName);
+            }).ToArray();
+            var migrated = new EditorDocument(segments, d.Supports, d.Loads, d.NamingState, d.DistributedLoads,
+                d.SelfWeight, d.MomentReleases, BeamMechanics.GlobalBending);
+            ValidateDocument(migrated);
+            return state with { Document = migrated };
+        }
+        catch (Exception e) when (e is ArgumentException or OverflowException)
+        { throw new ProjectFormatException("Invalid migrated project data: " + e.Message, e); }
+    }
+
+    internal static (ISectionDefinition Section, SegmentBending Bending) ConvertSegment(
+        ISectionDefinition section, SegmentBending bending)
+    {
+        var normalized = SectionDefinitionCompatibility.Normalize(section);
+        if (BendingCompatibility.IsManual(normalized) && bending is SegmentBending.PlanarAxis)
+            return (normalized, bending);
+        if (normalized is IGeometricSectionDefinition geometry)
+        {
+            if (bending is SegmentBending.InstalledGeometry)
+                return (geometry, bending);
+            if (bending is SegmentBending.PlanarAxis planar)
+            {
+                var orientation = SectionInstallation.FromPlanarAxis(geometry, planar.Axis);
+                var tensor = InstalledSectionTensor.For(geometry, orientation);
+                // Legacy profile normalization creates the existing rounded contour representation.
+                // Preserve the selected inertia bit for bit within that representation.
+                double selected = geometry.GetAxis(planar.Axis).SecondMomentOfArea.MetersToTheFourth;
+                if (!tensor.IsDecoupled || BitConverter.DoubleToInt64Bits(tensor.VerticalSecondMoment.MetersToTheFourth)
+                    != BitConverter.DoubleToInt64Bits(selected))
+                    throw new ProjectFormatException($"Migration cannot preserve the selected inertia of axis {planar.Axis}.");
+                return (geometry, new SegmentBending.InstalledGeometry(orientation));
+            }
+        }
+        throw new ProjectFormatException("The section and bending representation cannot be migrated.");
     }
 
     /// <summary>
@@ -459,9 +577,16 @@ public static class ProjectFileCodec
     private static ProjectState MapValidated(DocumentV6 documentDto, PresentationV2 presentationDto, BeamMechanics? mechanics)
     {
         var d = Required(documentDto, "document");
-        var m = Required(d.Material, "material");
-        var s = Required(d.Section, "section");
-        var n = Required(d.NamingState, "namingState");
+        var segments = SegmentsFromDto(d, Required(d.Material, "material"), Required(d.Section, "section"));
+        return MapValidated(segments, d.Supports, d.PointLoads, d.NamingState, d.DistributedLoads, d.SelfWeight,
+            d.MomentReleases, presentationDto, mechanics);
+    }
+
+    private static ProjectState MapValidated(IEnumerable<EditorSegment> segments, SupportV5[] supports,
+        PointLoadV5[] pointLoads, NamingV5 naming, DistributedLoadV5[] distributedLoads, SelfWeightV2? selfWeight,
+        MomentReleaseV5[]? releases, PresentationV2 presentationDto, BeamMechanics? mechanics)
+    {
+        var n = Required(naming, "namingState");
         var p = Required(presentationDto, "presentation");
         var ids = new HashSet<Guid>();
         Guid EntityId(Guid id)
@@ -469,8 +594,8 @@ public static class ProjectFileCodec
             if (id == Guid.Empty || !ids.Add(id)) throw new ProjectFormatException("Entity IDs must be non-empty and unique.");
             return id;
         }
-        var document = new EditorDocument(SegmentsFromDto(d, m, s),
-            Required(d.Supports, "supports").Select(entry =>
+        var document = new EditorDocument(segments,
+            Required(supports, "supports").Select(entry =>
             {
                 var x = Required(entry, "support");
                 var type = x.Type switch
@@ -479,7 +604,7 @@ public static class ProjectFileCodec
                 var (position, reference) = PositionFromWire(x.Position, x.PositionRef, "position");
                 return new EditorSupport(EntityId(x.Id), position, type, Name(x.Name), SpringFromDto(type, x)) { Reference = reference };
             }),
-            Required(d.PointLoads, "pointLoads").Select(entry =>
+            Required(pointLoads, "pointLoads").Select(entry =>
             {
                 var x = Required(entry, "pointLoad");
                 var (position, reference) = PositionFromWire(x.Position, x.PositionRef, "position");
@@ -490,7 +615,7 @@ public static class ProjectFileCodec
             }),
             new NamingState(n.NextSupportOrdinal, n.NextForceNumber, n.NextMomentNumber, n.NextDistributedLoadNumber,
                 n.NextMomentReleaseNumber ?? 1),
-            Required(d.DistributedLoads, "distributedLoads").Select(entry =>
+            Required(distributedLoads, "distributedLoads").Select(entry =>
             {
                 var x = Required(entry, "distributedLoad");
                 var (start, startReference) = PositionFromWire(x.StartPosition, x.StartPositionRef, "startPosition");
@@ -500,17 +625,14 @@ public static class ProjectFileCodec
                     ForcePerLength.FromNewtonsPerMeter(Number(x.EndIntensity, "endIntensity")), Name(x.Name))
                     { StartReference = startReference, EndReference = endReference };
             }),
-            d.SelfWeight is { } weight ? new EditorSelfWeight(EntityId(weight.Id), weight.Enabled) : null,
-            (d.MomentReleases ?? []).Select(entry =>
+            selfWeight is { } weight ? new EditorSelfWeight(EntityId(weight.Id), weight.Enabled) : null,
+            (releases ?? []).Select(entry =>
             {
                 var x = Required(entry, "momentRelease");
                 var (position, reference) = PositionFromWire(x.Position, x.PositionRef, "position");
                 return new EditorMomentRelease(EntityId(x.Id), position, Name(x.Name)) { Reference = reference };
             }), mechanics);
-        var errors = BeamModelValidator.Validate(document.ToBeamModel()).Where(e => e.Code != ValidationErrorCode.MissingSupports).ToArray();
-        if (errors.Length > 0) throw new ProjectFormatException(errors[0].Message);
-        if (SupportStations.Violations(document.Supports).Any())
-            throw new ProjectFormatException("Invalid support combination at a shared station.");
+        ValidateDocument(document);
         var offsets = new Dictionary<Guid, AnnotationOffset>();
         foreach (var entry in Required(p.AnnotationOffsets, "annotationOffsets"))
         {
@@ -519,6 +641,14 @@ public static class ProjectFileCodec
                 throw new ProjectFormatException("Annotation offsets must reference existing, unique entities.");
         }
         return new(document, new(offsets, p.SelfWeightVisible));
+    }
+
+    private static void ValidateDocument(EditorDocument document)
+    {
+        var errors = BeamModelValidator.Validate(document.ToBeamModel()).Where(e => e.Code != ValidationErrorCode.MissingSupports).ToArray();
+        if (errors.Length > 0) throw new ProjectFormatException(errors[0].Message);
+        if (SupportStations.Violations(document.Supports).Any())
+            throw new ProjectFormatException("Invalid support combination at a shared station.");
     }
 
     /// <summary>The chain of segments: the first one from the document fields, the others from <c>furtherSegments</c>.</summary>

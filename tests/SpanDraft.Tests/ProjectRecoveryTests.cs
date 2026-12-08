@@ -126,7 +126,7 @@ public sealed class ProjectRecoveryTests
     {
         var storage = new TestRecoveryStorage(); var delay = new Delay(honorCancellation: false);
         var recovery = Writer(storage, delay);
-        var session = ProjectSession.Create(State());
+        var session = ProjectSession.Create(Regular(State()));
         recovery.Schedule(session);
         var oldTask = recovery.DrainAsync();
         try
@@ -140,7 +140,7 @@ public sealed class ProjectRecoveryTests
             delay.ReleaseAll(); await WaitFor(oldTask);
         }
         Assert.Null(await recovery.ReadAsync()); Assert.Single(storage.Writes);
-        session.Commit(State() with { Document = State().Document with { Length = M(2) } });
+        session.Commit(Regular(State()) with { Document = Regular(State()).Document with { Length = M(2) } });
         recovery.Schedule(session); oldTask = recovery.DrainAsync();
         try { await WaitFor(recovery.DeleteAsync()); }
         finally { delay.ReleaseAll(); await WaitFor(oldTask); }
@@ -152,8 +152,8 @@ public sealed class ProjectRecoveryTests
     {
         var storage = new TestRecoveryStorage { HonorWriteCancellation = false }; var delay = new Delay();
         var recovery = Writer(storage, delay);
-        var session = ProjectSession.Open(State(), TestPath("file.spandraft"));
-        session.Commit(State() with { Document = State().Document with { Length = M(2) } });
+        var session = ProjectSession.Open(Regular(State()), TestPath("file.spandraft"));
+        session.Commit(Regular(State()) with { Document = Regular(State()).Document with { Length = M(2) } });
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         storage.BeforeWrite = async (_, _, _) => { entered.SetResult(); await WaitFor(release.Task); };
@@ -179,14 +179,14 @@ public sealed class ProjectRecoveryTests
     {
         var storage = new TestRecoveryStorage { HonorWriteCancellation = false }; var delay = new Delay();
         var recovery = Writer(storage, delay);
-        var session = ProjectSession.Create(State());
+        var session = ProjectSession.Create(Regular(State()));
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         bool first = true;
         storage.BeforeWrite = async (_, _, _) => { if (first) { first = false; entered.SetResult(); await WaitFor(release.Task); } };
         recovery.Schedule(session); delay.ReleaseAll();
         var writing = recovery.DrainAsync();
-        var latest = State() with { Document = State().Document with { Length = M(2) } };
+        var latest = Regular(State()) with { Document = Regular(State()).Document with { Length = M(2) } };
         Task? flush = null;
         try
         {
@@ -242,7 +242,7 @@ public sealed class ProjectRecoveryTests
     public async Task RecoveryRequiresEnvelopeFields(string field)
     {
         var storage = new TestRecoveryStorage(); var slot = RecoverySlot.Project(RecoveryId.New());
-        var json = JsonNode.Parse(ProjectRecovery.Encode(new(State(), null, Now)))!.AsObject(); json.Remove(field);
+        var json = JsonNode.Parse(ProjectRecovery.Encode(new(Regular(State()), null, Now)))!.AsObject(); json.Remove(field);
         storage.Put(slot, Encoding.UTF8.GetBytes(json.ToJsonString()));
         await Assert.ThrowsAsync<ProjectFormatException>(() => new ProjectRecovery(storage, slot).ReadAsync());
     }
@@ -255,7 +255,7 @@ public sealed class ProjectRecoveryTests
     public async Task RecoveryRejectsPathsThatAreNotFullyQualified(string path)
     {
         var storage = new TestRecoveryStorage(); var slot = RecoverySlot.Project(RecoveryId.New());
-        storage.Put(slot, ProjectRecovery.Encode(new(State(), path, Now)));
+        storage.Put(slot, ProjectRecovery.Encode(new(Regular(State()), path, Now)));
         var error = await Assert.ThrowsAsync<ProjectFormatException>(() => new ProjectRecovery(storage, slot).ReadAsync());
         Assert.Equal("Invalid recovery file path.", error.Message);
     }
@@ -266,7 +266,7 @@ public sealed class ProjectRecoveryTests
     {
         var app = new App(create: false); string path = TestPath("missing.spandraft");
         if (malformed) app.Files.Data[path] = Encoding.UTF8.GetBytes("{}");
-        app.Restore(new(State(), path, Now)); Assert.NotNull(app.Main.Session);
+        app.Restore(new(Regular(State()), path, Now)); Assert.NotNull(app.Main.Session);
         Assert.True(app.Main.Session!.IsDirty); Assert.Equal(1, app.Analyses);
     }
 
@@ -304,7 +304,7 @@ public sealed class ProjectRecoveryTests
     [Fact]
     public async Task AuthorlessProjectRecoveryWritesTheCurrentVersionAndPreservesEveryValueWithoutLearningAnAuthor()
     {
-        var state = State() with { Info = new("Beam", "Project", "Drawing", null) };
+        var state = Regular(State()) with { Info = new("Beam", "Project", "Drawing", null) };
         var bytes = ProjectRecovery.Encode(new(state, TestPath("original.spandraft"), Now));
         var json = JsonNode.Parse(bytes)!;
         Assert.Equal(1, json["recoveryVersion"]!.GetValue<int>());
@@ -327,8 +327,8 @@ public sealed class ProjectRecoveryTests
     {
         var storage = new TestRecoveryStorage { HonorWriteCancellation = true }; var delay = new Delay();
         var recovery = Writer(storage, delay);
-        var session = ProjectSession.Create(State());
-        var flushed = State() with { Document = State().Document with { Length = M(2) } };
+        var session = ProjectSession.Create(Regular(State()));
+        var flushed = Regular(State()) with { Document = Regular(State()).Document with { Length = M(2) } };
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         storage.BeforeWrite = async (_, _, _) => { entered.TrySetResult(); await WaitFor(release.Task); };
@@ -347,13 +347,13 @@ public sealed class ProjectRecoveryTests
     // One state per section type, so that every branch of the section converter reads damaged text.
     private static IEnumerable<ProjectState> StatePerSectionType()
     {
-        var document = State().Document;
+        var document = Regular(State()).Document;
         for (int kind = 0; kind <= 8; kind++)
         {
             ISectionDefinition section = kind == 8 ? State(4).Document.Segments[0].Section : SectionTestShapes.Shape(kind);
             var first = document.Segments[0];
             var segment = new EditorSegment(first.Material, section, section.Axes[0].AxisDesignation) { Length = first.Length };
-            yield return State() with
+            yield return Regular(State()) with
             {
                 Document = new EditorDocument([segment], document.Supports, document.Loads, document.NamingState, document.DistributedLoads)
             };
@@ -426,7 +426,7 @@ public sealed class ProjectRecoveryTests
     public void ValidUnicodeAndTextThatIsNeverReadStayAccepted(string kind)
     {
         const string title = "Träger 😀";
-        var state = State() with { Info = new(title, null, null, null) };
+        var state = Regular(State()) with { Info = new(title, null, null, null) };
         var (bytes, decode) = TextDocument(kind, state, title);
         decode(bytes);
         int body = Array.IndexOf(bytes, (byte)'{') + 1;

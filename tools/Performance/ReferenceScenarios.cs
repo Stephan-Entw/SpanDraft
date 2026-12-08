@@ -1,3 +1,4 @@
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
@@ -27,7 +28,7 @@ internal static class ReferenceScenarios
         var material = new Material("S235JR", Pressure.FromPascals(210e9), Pressure.FromMegapascals(235), MaterialStrengthType.Re);
         var chain = Enumerable.Range(0, segments).Select(i => new EditorSegment(material,
             new RectangularHollowSectionGeometry(M(large ? .06 : .15), M((large ? .10 : .30) + (i % 2) * .02), M(.004), M(.006)),
-            SectionAxisDesignation.Y) { Id = Id(1000 + i), Length = M(span) }).ToArray();
+            new SegmentBending.InstalledGeometry(SectionInstallation.Zero)) { Id = Id(1000 + i), Length = M(span) }).ToArray();
         var supports = Enumerable.Range(0, segments + 1).Select(i => new EditorSupport(Id(2000 + i), M(i * span),
             i == 0 ? SupportType.Pinned : SupportType.Roller, "S" + (i + 1))).ToArray();
         var loads = new List<EditorPointLoad>(); var distributed = new List<EditorDistributedLoad>();

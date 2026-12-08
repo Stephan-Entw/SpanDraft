@@ -30,7 +30,7 @@ public sealed class ProjectFileV5Tests
         var state = Linear();
         byte[] bytes = ProjectFileCodec.Serialize(state);
         var loaded = ProjectFileCodec.Deserialize(bytes);
-        Assert.True(state.ContentEquals(loaded));
+        Assert.True(Regular(state).ContentEquals(loaded));
         Assert.Equal(ProjectFileCodec.Version, JsonNode.Parse(bytes)!["formatVersion"]!.GetValue<int>());
         var loads = JsonNode.Parse(bytes)!["document"]!["distributedLoads"]!.AsArray();
         Assert.Equal(new[] { "id", "name", "startPosition", "endPosition", "startIntensity", "endIntensity" },
@@ -166,7 +166,7 @@ public sealed class ProjectFileV5Tests
         var root = JsonNode.Parse(storage.Data[slot])!;
         Assert.Equal(1, root["recoveryVersion"]!.GetValue<int>());
         Assert.Equal(ProjectFileCodec.Version, root["project"]!["formatVersion"]!.GetValue<int>());
-        Assert.True(state.ContentEquals((await recovery.ReadAsync())!.State));
+        Assert.True(Regular(state).ContentEquals((await recovery.ReadAsync())!.State));
     }
 
     [Fact]

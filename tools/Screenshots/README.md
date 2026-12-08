@@ -1,7 +1,7 @@
 # Native screenshots for Microsoft Store and Penpot
 
 This independent, manual export uses the real SpanDraft application and native
-Windows HWND capture. A complete run creates ten Microsoft Store PNGs and two
+Windows HWND capture. A complete run creates eight Microsoft Store PNGs and two
 Penpot hero PNGs. The website imports the two original Penpot hero PNGs from
 `src/assets/` in the website repository and builds responsive WebP images with
 Astro. Copy the `penpot/hero-project-{culture}.png` files there under their
@@ -56,7 +56,7 @@ configurable for visual experiments:
 | Parameter | Values | Default |
 | --- | --- | --- |
 | `-Language` | `All`, `de-DE`, `en-US` | `All` |
-| `-Scene` | `All`, `Start`, `Project`, `Section`, `Report`, `Materials` | `All` |
+| `-Scene` | `All`, `Start`, `Project`, `Section`, `Materials` | `All` |
 | `-Target` | `All`, `Store`, `Penpot` | `All` |
 | `-ScalePercent` | Positive integer, Store scale | `250` |
 | `-PenpotScalePercent` | Positive integer, Penpot scale | `200` |
@@ -71,7 +71,7 @@ Redirected input is supported; no interactive confirmation is needed.
 
 | Profile | Complete visible window | Windows scaling | Motifs | Languages |
 | --- | --- | --- | --- | --- |
-| Store | **3312 × 1863 px**, PNG, exactly 16:9 | **250%** | Start, Project, Section, Report, Materials | de-DE, en-US |
+| Store | **3312 × 1863 px**, PNG, exactly 16:9 | **250%** | Start, Project, Section, Materials | de-DE, en-US |
 | PenpotHero | **2400 × 1868 px**, PNG | **200%** | Project | de-DE, en-US |
 
 Profiles in `CaptureConfiguration.cs` define actual pixel targets, including the
@@ -143,13 +143,11 @@ artifacts/screenshots/
     │   │   ├── 01-project-de-DE.png
     │   │   ├── 02-section-de-DE.png
     │   │   ├── 03-materials-de-DE.png
-    │   │   ├── 04-report-de-DE.png
     │   │   └── 05-start-de-DE.png
     │   └── EN/
     │       ├── 01-project-en-US.png
     │       ├── 02-section-en-US.png
     │       ├── 03-materials-en-US.png
-    │       ├── 04-report-en-US.png
     │       └── 05-start-en-US.png
     ├── penpot/
     │   ├── hero-project-de-DE.png
@@ -165,7 +163,7 @@ captured build's product version (also recorded as `productVersion` in
 numeric suffix if a name is already occupied. Existing runs are never overwritten.
 `CaptureFiles.FileName` centrally defines Store's `{index}-{scene}-{culture}.png`
 and Penpot's `hero-project-{culture}.png` schema. Store files are grouped under
-`store/DE` and `store/EN`, numbered Project 01, Section 02, Materials 03, Report 04
+`store/DE` and `store/EN`, numbered Project 01, Section 02, Materials 03
 and Start 05. The capture sequence still prepares Start before opening the project.
 
 After a successful run, the runner opens the timestamped output directory in
@@ -246,7 +244,7 @@ The materials motif uses the real browser, the built-in library and selected
 `S355JR (1.0045)`, scrolled into view with an empty search. Selection is not applied
 to the project and no user-library entries are created. UI language changes
 between workers; metric units and German regional number formatting stay the
-same. Report dates reflect run time, so PNGs need not be byte-identical across dates.
+same. Report capture is unavailable while the desktop report gate is closed.
 
 Builds stay in the shared `build/` directory, independent of ordinary Desktop
 output. Tooling and fixtures are excluded from the normal Desktop publish and

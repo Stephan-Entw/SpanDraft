@@ -22,7 +22,7 @@ public sealed record ProjectSetupDraft(Length? Length = null, Material? Material
 
     /// <summary>The explicit contract, or the one a historical draft names by its first segment.</summary>
     internal BeamMechanics EffectiveMechanics => Mechanics
-        ?? (Bending is SegmentBending.InstalledGeometry ? BeamMechanics.GlobalBending : BeamMechanics.LegacyPlanar);
+        ?? (Bending is SegmentBending.PlanarAxis ? BeamMechanics.LegacyPlanar : BeamMechanics.GlobalBending);
     internal SegmentBending EffectiveBending => Bending ?? EmptyBending(EffectiveMechanics);
     public bool ContentEquals(ProjectSetupDraft other) => EffectiveMechanics == other.EffectiveMechanics && Length == other.Length
         && (FurtherSegments ?? []).Count == (other.FurtherSegments ?? []).Count

@@ -18,7 +18,7 @@ public sealed class MaterialStrengthReportTests : MaterialStrengthTestSupport
     // Recovery completes on a worker; keep Avalonia access on its owning test thread.
 #pragma warning disable xUnit1031
     [Fact]
-    public void LegacyProjectRequiresConfirmationBeforeSaveAndReportButRetainsRecoveryAndHistory()
+    public void MigratedProjectRequiresStrengthConfirmationForSaveAndRetainsRecoveryAndHistory()
     {
         using var environment = new DesktopControlEnvironment();
         var app = new App(create: false);
@@ -54,7 +54,13 @@ public sealed class MaterialStrengthReportTests : MaterialStrengthTestSupport
         Assert.True(app.Main.SaveAsync().GetAwaiter().GetResult());
         Assert.Equal(MaterialStrengthType.Rp02, ProjectFileCodec.Deserialize(app.Files.Data[path]).Document.Material.StrengthType);
         Assert.NotEqual(original, app.Files.Data[path]);
-        using var report = ProjectReport.Capture(app.Main.Editor);
+        Assert.False(app.Main.ReportAsync().GetAwaiter().GetResult());
+        Assert.Throws<InvalidOperationException>(() => ProjectReport.Capture(app.Main.Editor));
+        var legacy = ProjectFileCodec.ReadHistorical(original);
+        using var reportMain = new MainWindowViewModel();
+        var confirmed = legacy with { Document = legacy.Document with { Material = app.Main.Editor.Document.Material } };
+        ProjectReportTestSupport.ActivateLegacyReportFixture(reportMain, confirmed, path);
+        using var report = ProjectReport.Capture(reportMain.Editor!);
         Assert.Contains("Rp0,2", report.Data.Indicators[3].Label.PlainText);
     }
 
@@ -63,14 +69,14 @@ public sealed class MaterialStrengthReportTests : MaterialStrengthTestSupport
     [InlineData(MaterialStrengthType.Rp02, "Rp0,2", "de-DE")]
     [InlineData(MaterialStrengthType.Re, "Re", "en-US")]
     [InlineData(MaterialStrengthType.Rp02, "Rp0,2", "en-US")]
-    public async Task ReportUsesStoredTypeInMaterialFormulaAndRenderedPdf(MaterialStrengthType type, string symbol, string culture)
+    public void ReportUsesStoredTypeInMaterialFormulaAndRenderedPdf(MaterialStrengthType type, string symbol, string culture)
     {
         using var environment = new DesktopControlEnvironment();
         using var scope = new UiCultureScope(culture);
         var files = new Files(); var path = TestPath("typed-report.spandraft");
         files.Data[path] = ProjectFileCodec.Serialize(WithMaterial(Typed(type)));
         var main = new MainWindowViewModel(files: files, projectIdentities: ProjectTestSupport.Identities);
-        Assert.True(await main.OpenAsync(path));
+        ProjectReportTestSupport.ActivateLegacyReportFixture(main, WithMaterial(Typed(type)), path);
         using var report = ProjectReport.Capture(main.Editor!);
         Assert.Contains(report.Data.Segments[0].MaterialProperties, p => p.PlainText.StartsWith(MaterialStrengthDisplay.Label(type) + " = ", StringComparison.Ordinal));
         Assert.Equal(Strings.ReportSafety + " S = " + symbol + " / σb,max", report.Data.Indicators[3].Label.PlainText);

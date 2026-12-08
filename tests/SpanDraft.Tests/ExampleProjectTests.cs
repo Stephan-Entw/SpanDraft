@@ -40,7 +40,7 @@ public sealed class ExampleProjectTests
 
     private static BeamAnalysisResult Analyze(ProjectState state)
     {
-        var outcome = BeamAnalysis.Analyze(state.Document.ToBeamModel());
+        var outcome = BeamAnalysis.Analyze(state.Document.ToBeamModel(), allowInstalledGeometry: true);
         Assert.True(outcome.IsSuccess, outcome.Failure?.ToString());
         return outcome.Result!;
     }
@@ -71,7 +71,7 @@ public sealed class ExampleProjectTests
         Assert.StartsWith(language == "de" ? "Hilfe: " : "Help: ", state.Info.Reference);
         Assert.Null(state.Info.Author);
         // The examples are planar axis projects, written in the current format.
-        Assert.All(state.Document.Segments, segment => Assert.IsType<SegmentBending.PlanarAxis>(segment.Bending));
+        Assert.All(state.Document.Segments, segment => Assert.IsType<SegmentBending.InstalledGeometry>(segment.Bending));
         Analyze(state);
     }
 

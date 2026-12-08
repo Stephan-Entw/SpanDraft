@@ -4,11 +4,8 @@ using static SpanDraft.Solver.Kernel.Binary64;
 namespace SpanDraft.Solver.Kernel;
 
 /// <summary>
-/// The shared installed range check (DEV-96 plan, section 5.3), run for both installed paths before dispatch. The section
-/// part (<see cref="CheckSections"/>): positive finite E, I1 and I2 and a finite nonzero direction read from their bits;
-/// both exact principal stiffnesses K = E I within [lambda, MaxDouble]; both normalized stiffnesses K / K* inside the
-/// normal range before and after rounding, with K* = 2^k and k = floor(log2 Kmax) over all sections. The complete check
-/// (<see cref="Check"/>) adds the legacy rules for length, positions, springs and loads.
+/// Checks and normalizes the exact stiffness products used by the selected solve path. Geometric principal moments
+/// and directions must be valid in either path. Length, station, load and spring checks share the same rules.
 /// </summary>
 internal static class InstalledRange
 {
@@ -17,11 +14,12 @@ internal static class InstalledRange
     /// <summary>The stored operands of the required stiffnesses of one section: E and its known second moments.</summary>
     private readonly record struct KnownStiffness(double E, double[] Moments, InstalledSection? Installed)
     {
-        internal static KnownStiffness Of(InstalledSection section) => new(section.E, [section.I1, section.I2], section);
+        internal static KnownStiffness Of(InstalledSection section, bool verticalOnly) => new(section.E,
+            verticalOnly ? [InstalledClassification.VerticalSecondMoment(section)] : [section.I1, section.I2], section);
 
         // A manual section has one required stiffness; neither a lateral one nor the unselected axis is checked.
         internal static KnownStiffness Of(CompatibleSection section) => section is DecoupledGeometrySection geometry
-            ? Of(geometry.Geometry) : new(section.E, [section.VerticalSecondMoment], null);
+            ? Of(geometry.Geometry, verticalOnly: true) : new(section.E, [section.VerticalSecondMoment], null);
 
         internal BigInteger[] Products()
         {
@@ -31,14 +29,10 @@ internal static class InstalledRange
     }
 
     /// <summary>Returns k.</summary>
-    internal static int CheckSections(IReadOnlyList<InstalledSection> sections) =>
-        CheckStiffnesses([.. sections.Select(KnownStiffness.Of)]);
+    internal static int CheckSections(IReadOnlyList<InstalledSection> sections, bool verticalOnly = false) =>
+        CheckStiffnesses([.. sections.Select(section => KnownStiffness.Of(section, verticalOnly))]);
 
-    /// <summary>
-    /// The known-data preflight of a beam with manual sections (docs/AUTOMATIC_BENDING_COMPATIBILITY.md, section 4):
-    /// both principal stiffnesses of every geometric section and the selected one of every manual section, with one
-    /// common k. Returns k.
-    /// </summary>
+    /// <summary>Returns the normalization exponent of the active vertical products of a mixed or manual beam.</summary>
     internal static int CheckKnownSections(IReadOnlyList<CompatibleSection> sections) =>
         CheckStiffnesses([.. sections.Select(KnownStiffness.Of)]);
 
@@ -50,9 +44,10 @@ internal static class InstalledRange
         BigInteger largest = BigInteger.Zero;
         foreach (KnownStiffness section in sections)
         {
-            foreach (double value in (double[])[section.E, .. section.Moments])
-                if (!IsPositive(value) || !IsFinite(value))
-                    throw new NumericalRangeException("E and the principal moments must be positive finite values.");
+            static bool PositiveFinite(double value) => IsPositive(value) && IsFinite(value);
+            if (!PositiveFinite(section.E) || !section.Moments.All(PositiveFinite) ||
+                section.Installed is { } geometry && (!PositiveFinite(geometry.I1) || !PositiveFinite(geometry.I2)))
+                throw new NumericalRangeException("E and the principal moments must be positive finite values.");
             if (section.Installed is { } installed && (!IsFinite(installed.DirectionY) || !IsFinite(installed.DirectionZ) ||
                 IsZero(installed.DirectionY) && IsZero(installed.DirectionZ)))
                 throw new NumericalRangeException("The principal direction must be finite and nonzero.");
@@ -71,14 +66,9 @@ internal static class InstalledRange
         return k;
     }
 
-    /// <summary>
-    /// The complete shared range check of an installed beam (DEV-96 plan, section 5.3), after the stability check: the
-    /// sections (<see cref="CheckSections"/>), then the legacy rules for length,
-    /// positions, springs and loads with the stiffness exponent k in place of the exponent of EI. Returns the
-    /// normalization of the coupled solver.
-    /// </summary>
-    internal static InstalledScaling Check(InstalledMechanicalInput input, StationModel stations) =>
-        Check(input, stations, () => CheckSections(input.Sections));
+    /// <summary>Checks the full principal stiffness data, or only active products for scalar vertical bending.</summary>
+    internal static InstalledScaling Check(InstalledMechanicalInput input, StationModel stations, bool verticalOnly = false) =>
+        Check(input, stations, () => CheckSections(input.Sections, verticalOnly));
 
     /// <summary>The same checks for a beam with manual sections, with the known-data stiffness preflight.</summary>
     internal static InstalledScaling Check(ManualCompatibleInput input, StationModel stations) =>

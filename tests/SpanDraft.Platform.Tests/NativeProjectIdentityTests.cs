@@ -50,7 +50,7 @@ public sealed class NativeProjectIdentityTests
 
             var dialogs = new Dialogs { SavePath = path };
             using var main = new MainWindowViewModel(dialogs: dialogs, projectIdentities: resolver);
-            var state = State();
+            var state = Regular(State());
             main.ActivatePathlessSession(ProjectSession.Create(state));
             Assert.True(await main.SaveAsync());
             Assert.True(state.ContentEquals(ProjectFileCodec.Deserialize(File.ReadAllBytes(path))));

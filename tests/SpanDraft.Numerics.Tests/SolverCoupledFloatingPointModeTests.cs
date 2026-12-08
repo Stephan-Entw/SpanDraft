@@ -520,8 +520,8 @@ public sealed class SolverCoupledFloatingPointModeTests
     [MemberData(nameof(Modes))]
     public void InstalledDispatchIsCertifiedInEveryMode(FloatingPointMode mode)
     {
-        // E8d: inside the scope the installed dispatch rejects the N2 witness and its decoupled variant (B5-F1) in the shared
-        // range check without entering a path, classifies the subnormal direction component as coupled (bits) and rejects it in the coupled setup, never on
+        // E8d: reject coupled N2 before entering a path, solve decoupled N2 on the scalar path, and
+        // classify the subnormal direction component as coupled (bits) and reject it in the coupled setup, never on
         // the fast path, and takes the scalar fast path for the P2 fixture (subnormal principal moments, exact E I = 2^-73):
         // accepted, every station side, interior query and reaction formed in the mode encloses the exact oracle, and every
         // lateral component is the exact +0.
@@ -534,11 +534,12 @@ public sealed class SolverCoupledFloatingPointModeTests
             .Test().Snapshot();
         Assert.Equal(InstalledPath.ScalarFastPath, InstalledSolver.Solve(fast).Path);
         Assert.Throws<NumericalRangeException>(() => InstalledSolver.Prepare(n2));
-        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Prepare(decoupledN2));
+        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Prepare(decoupledN2, new(ForceGeneral: true)));
         Assert.Throws<NumericalRangeException>(() => InstalledSolver.Solve(subnormal));
         InstalledResult result;
         CoupledOutputField[] interior;
-        Exception? n2Failure = null, subnormalFailure = null, decoupledN2Failure = null;
+        Exception? n2Failure = null, subnormalFailure = null;
+        InstalledResult decoupledResult;
         bool subnormalDecoupled, decoupledN2Decoupled;
         (int Scalar, int Coupled) beforeN2, afterN2, beforeSubnormal, afterSubnormal, beforeDecoupledN2, afterDecoupledN2;
         using (var scope = new FloatingPointModeScope(mode))
@@ -551,7 +552,7 @@ public sealed class SolverCoupledFloatingPointModeTests
             afterN2 = InstalledSolverDiagnostics.PathEntries;
             decoupledN2Decoupled = decoupledN2.Sections.All(InstalledClassification.IsDecoupled);
             beforeDecoupledN2 = InstalledSolverDiagnostics.PathEntries;
-            try { InstalledSolver.Solve(decoupledN2); } catch (Exception e) { decoupledN2Failure = e; }
+            decoupledResult = InstalledSolver.Solve(decoupledN2);
             afterDecoupledN2 = InstalledSolverDiagnostics.PathEntries;
             subnormalDecoupled = subnormal.Sections.All(InstalledClassification.IsDecoupled);
             beforeSubnormal = InstalledSolverDiagnostics.PathEntries;
@@ -563,8 +564,8 @@ public sealed class SolverCoupledFloatingPointModeTests
         Assert.IsType<NumericalRangeException>(n2Failure);
         Assert.Equal(beforeN2, afterN2);
         Assert.True(decoupledN2Decoupled);
-        Assert.IsType<NumericalRangeException>(decoupledN2Failure);
-        Assert.Equal(beforeDecoupledN2, afterDecoupledN2);
+        Assert.Equal(InstalledPath.ScalarFastPath, decoupledResult.Path);
+        Assert.Equal((beforeDecoupledN2.Scalar + 1, beforeDecoupledN2.Coupled), afterDecoupledN2);
         Assert.False(subnormalDecoupled);
         Assert.IsType<NumericalRangeException>(subnormalFailure);
         Assert.Equal((beforeSubnormal.Scalar, beforeSubnormal.Coupled + 1), afterSubnormal);

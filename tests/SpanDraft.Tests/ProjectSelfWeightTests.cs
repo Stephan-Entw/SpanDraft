@@ -23,7 +23,7 @@ public sealed class ProjectSelfWeightTests
         Assert.Equal(new[] { "id", "enabled" }, weight.Select(e => e.Key));
         Assert.Equal(enabled, weight["enabled"]!.GetValue<bool>());
         var loaded = ProjectFileCodec.Deserialize(bytes);
-        Assert.True(state.ContentEquals(loaded));
+        Assert.True(Regular(state).ContentEquals(loaded));
         Assert.Equal(state.Document.SelfWeight, loaded.Document.SelfWeight);
         Assert.Equal(visible, loaded.Presentation.SelfWeightVisible);
         Assert.Equal(state.Presentation.AnnotationOffsets, loaded.Presentation.AnnotationOffsets);
@@ -43,7 +43,7 @@ public sealed class ProjectSelfWeightTests
         json["presentation"]!.AsObject().Remove("selfWeightVisible");
         var loaded = ProjectFileCodec.Deserialize(JsonSerializer.SerializeToUtf8Bytes(json));
         Assert.Null(loaded.Document.SelfWeight); Assert.True(loaded.Presentation.SelfWeightVisible);
-        Assert.True(BeamModelMechanicalComparer.AreEquivalent(state.Document.ToBeamModel(), loaded.Document.ToBeamModel()));
+        Assert.True(BeamModelMechanicalComparer.AreEquivalent(Regular(state).Document.ToBeamModel(), loaded.Document.ToBeamModel()));
         SolverTestSupport.SameResults(SolverTestSupport.Solve(state.Document.ToBeamModel()), SolverTestSupport.Solve(loaded.Document.ToBeamModel()));
     }
 
@@ -78,7 +78,7 @@ public sealed class ProjectSelfWeightTests
         d = d.WithSupports([d.Supports[0] with { Name = "G" }]) with { Material = SelfWeightTestProjects.Steel(null),
             SelfWeight = new(Guid.NewGuid(), false) };
         var state = new ProjectState(d, new([new(d.SelfWeight.Id, new(5, 6))], false));
-        Assert.True(state.ContentEquals(ProjectFileCodec.Deserialize(ProjectFileCodec.Serialize(state))));
+        Assert.True(Regular(state).ContentEquals(ProjectFileCodec.Deserialize(ProjectFileCodec.Serialize(state))));
     }
 
     [Theory]
@@ -92,7 +92,7 @@ public sealed class ProjectSelfWeightTests
         Assert.True(app.Main.Session!.Commit(state));
         app.Delay.ReleaseAll(); await WaitFor(app.Recovery.DrainAsync());
         var recovered = Assert.IsType<RecoverySnapshot>(await app.Recovery.ReadAsync());
-        Assert.True(state.ContentEquals(recovered.State));
+        Assert.True(Regular(state).ContentEquals(recovered.State));
         Assert.Equal(ProjectFileCodec.Version, JsonNode.Parse(app.RecoveryBytes)!["project"]!["formatVersion"]!.GetValue<int>());
         Assert.True(ProjectSession.Restore(recovered.State, recovered.OriginalFilePath).IsDirty);
     }

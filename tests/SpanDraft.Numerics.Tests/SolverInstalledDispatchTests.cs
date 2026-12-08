@@ -119,19 +119,12 @@ public sealed class SolverInstalledDispatchTests
                 DoubleToUInt64Bits(e.Output.VerifiedOutputBound)))];
 
     [Fact]
-    public void FastPathMayRejectWithItsOwnVerticalSpringNormalization()
+    public void ActiveSpringRangeRejectsBeforeEnteringScalarPath()
     {
-        // Block 6 review R1 (design section 3, item 3: the scalar kernel may use its own vertical normalization): the shared
-        // range check scales springs with K* = 2^500 of the stiff principal direction and passes; the fast path scales the
-        // z spring 2^1000 with the vertical E I = 2^-500 to 2^1500, which overflows, so it rejects with a range failure
-        // after entering the path. Loaded, the coupled kernel rejects the same model too (spring to beam stiffness ratio
-        // 2^1500), only in another class; unloaded, it accepts it (FastPathAndCoupledPathHaveDifferentNumericalRanges).
         InstalledTestCase test = R1Witness().Force(0.25, -1);
-        InstalledPlan plan = InstalledSolver.Prepare(test.Snapshot());
-        Assert.Equal(InstalledPath.ScalarFastPath, plan.Path);
         var before = Entries;
-        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Solve(plan));
-        Assert.Equal((before.Scalar + 1, before.Coupled), Entries);
+        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Solve(test.Snapshot()));
+        Assert.Equal(before, Entries);
         KernelFailureException general = Assert.Throws<KernelFailureException>(() =>
             InstalledSolver.Solve(test.Snapshot(), new InstalledSolveOptions(ForceGeneral: true)));
         Assert.Equal(KernelFailureCause.NotVerified, general.Cause);
@@ -144,24 +137,16 @@ public sealed class SolverInstalledDispatchTests
     [Fact]
     public void FastPathAndCoupledPathHaveDifferentNumericalRanges()
     {
-        // Block 6 B6-F2: the R1 witness without an external load. The fast path still normalizes the spring 2^1000 with
-        // the vertical E I = 2^-500 and rejects it with a range failure after entering the path, before its unloaded
-        // result. The forced coupled path normalizes with K* = 2^500 of the stiff principal direction, completes the
-        // whole setup (stability, range, coefficients, system) and only then returns the exact zero solution of the
-        // unloaded beam. So the numerical acceptance ranges of the two kernels differ for the same decoupled model; the
-        // contract (design section 3, item 3) allows it, and the dispatch keeps the fast path for decoupled beams.
+        // The scalar preflight rejects the spring normalized using the active EI, even for zero loads.
         InstalledTestCase test = R1Witness();
-        InstalledPlan plan = InstalledSolver.Prepare(test.Snapshot());
-        Assert.Equal(InstalledPath.ScalarFastPath, plan.Path);
-        Assert.True(plan.IsUnloaded);
         var before = Entries;
-        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Solve(plan));
-        Assert.Equal((before.Scalar + 1, before.Coupled), Entries);
+        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Solve(test.Snapshot()));
+        Assert.Equal(before, Entries);
 
         InstalledPlan generalPlan = InstalledSolver.Prepare(test.Snapshot(), new InstalledSolveOptions(ForceGeneral: true));
         Assert.Equal(InstalledPath.Coupled, generalPlan.Path);
         InstalledResult general = InstalledSolver.Solve(generalPlan);
-        Assert.Equal((before.Scalar + 1, before.Coupled + 1), Entries);
+        Assert.Equal((before.Scalar, before.Coupled + 1), Entries);
         Assert.NotNull(general.Coupled);
         Assert.True(CoupledResultChecks.Check(test, general, "R1 witness unloaded, forced coupled") > 0);
         CoupledOutputField[] fields = [.. general.Stations.SelectMany(s => new[] { s.Left, s.Right }).OfType<CoupledOutputField>()
@@ -246,23 +231,25 @@ public sealed class SolverInstalledDispatchTests
     /// <summary>
     /// B5-F1, the decoupled N2 witness: L = E = 1, I1 = 2^1023, I2 = 2^-1000, d = (0, 1), tip force -2^-900. The vertical
     /// principal moment is I2, so the scalar E I = 2^-1000 is normal and the isolated scalar problem is well posed; the
-    /// normalized K2 / K* = 2^-2023 is below lambda, so the shared range check rejects the beam before either path.
+    /// normalized K2 / K* = 2^-2023 is below lambda in the forced coupled path.
     /// </summary>
     internal static InstalledTestCase DecoupledN2() => InstalledTestCase.Uniform(1, 1, Math.ScaleB(1, 1023),
         Math.ScaleB(1, -1000), 0, 1).Fixed(0).Force(1, -Math.ScaleB(1, -900));
 
     [Fact]
-    public void DecoupledN2IsRejectedByTheSharedRangeCheckBeforeTheFastPath()
+    public void DecoupledN2UsesItsActiveStiffnessAndEnclosesTheExactOracle()
     {
-        // B5-F1: the isolated scalar path accepts the vertical problem and encloses the exact oracle; the installed dispatch
-        // rejects in the shared range check (InstalledRange.Check), before classification and without entering a path. A
-        // dispatch that classifies first or checks the range only in the coupled setup would take the fast path.
         InstalledTestCase test = DecoupledN2();
         InstalledMechanicalInput input = test.Snapshot();
         Assert.True(InstalledClassification.IsDecoupled(test.Sections[0]));
         Assert.Equal(Math.ScaleB(1, -1000), InstalledSolver.VerticalStiffness(test.Sections[0]));
 
-        BendingResult scalar = SolverKernel.Solve(InstalledSolver.VerticalInput(input));
+        var before = Entries;
+        var plan = InstalledSolver.Prepare(input);
+        Assert.Equal(-1000, plan.Scaling.EK);
+        InstalledResult result = InstalledSolver.Solve(plan);
+        Assert.Equal(InstalledPath.ScalarFastPath, result.Path);
+        BendingResult scalar = Assert.IsType<BendingResult>(result.Scalar);
         CoupledOracleSolution exact = test.Reference().Oracle().Solve();
         var fields = scalar.Stations.SelectMany(s => new[] { s.Left, s.Right }).OfType<BendingField>()
             .Concat(new[] { 0.25, 0.5, 0.9 }.Select(x => scalar.EvaluateAt(x, FieldSide.Left))).ToArray();
@@ -277,11 +264,70 @@ public sealed class SolverInstalledDispatchTests
                     $"B5-F1 scalar {vertical[q]} at {field.Position:R} {field.Side}");
         }
 
-        var before = Entries;
         Assert.Throws<NumericalRangeException>(() => InstalledRange.Check(input, input.Stations()));
-        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Prepare(input));
-        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Solve(input));
         Assert.Throws<NumericalRangeException>(() => InstalledSolver.Solve(input, new InstalledSolveOptions(ForceGeneral: true)));
+        Assert.Equal((before.Scalar + 1, before.Coupled), Entries);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void InactiveStiffnessDoesNotAffectVerticalNormalizationOrResults(bool overflow, bool mixed)
+    {
+        double high = Math.ScaleB(1, 550), low = Math.ScaleB(1, -550);
+        double e = overflow ? high : low;
+        var geometry = new InstalledSection(0, mixed ? 0.5 : 1, e, high, low,
+            overflow ? 0 : 1, overflow ? 1 : 0);
+        var reference = geometry with { E = 1, I1 = 1, I2 = 1 };
+        MechanicalPrimitives primitives = InstalledTestCase.Uniform(1, 1, 1, 1, 1, 0)
+            .Fixed(0).Spring(0.75, 4).Force(1, -1).Snapshot().Primitives;
+
+        (InstalledScaling Scaling, InstalledResult Result) Solve(InstalledSection section)
+        {
+            if (mixed)
+            {
+                var plan = InstalledSolver.Prepare(new ManualCompatibleInput(1,
+                    [new DecoupledGeometrySection(section), new ManualSection(0.5, 1, 1, 1, 1, 1)], primitives));
+                return (plan.Scaling, InstalledSolver.Solve(plan));
+            }
+            var geometricPlan = InstalledSolver.Prepare(new InstalledMechanicalInput(1, [section], primitives));
+            return (geometricPlan.Scaling, InstalledSolver.Solve(geometricPlan));
+        }
+
+        var (scaling, actual) = Solve(geometry);
+        var (referenceScaling, expected) = Solve(reference);
+        Assert.Equal(0, scaling.EK);
+        Assert.Equal(referenceScaling.StateExponents.ToArray(), scaling.StateExponents.ToArray());
+        Assert.Equal(InstalledPath.ScalarFastPath, actual.Path);
+        foreach (double x in new[] { 0.25, 0.625, 0.875 })
+        {
+            var a = actual.EvaluateAt(x, FieldSide.Right);
+            var b = expected.EvaluateAt(x, FieldSide.Right);
+            foreach (var component in Enum.GetValues<CoupledComponent>())
+                Assert.Equal(b[component], a[component]);
+        }
+        Assert.Equal(expected.Reactions.ToArray(), actual.Reactions.ToArray());
+
+        var input = new InstalledMechanicalInput(1, [geometry with { End = 1 }], primitives);
+        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Prepare(input, new(ForceGeneral: true)));
+        var invalidActive = geometry with { DirectionY = geometry.DirectionZ, DirectionZ = geometry.DirectionY };
+        var before = Entries;
+        Assert.Throws<NumericalRangeException>(() => Solve(invalidActive));
+        Assert.Equal(before, Entries);
+    }
+
+    [Theory]
+    [InlineData(double.NaN, 1)]
+    [InlineData(double.PositiveInfinity, 1)]
+    [InlineData(0, 1)]
+    [InlineData(4, 0)]
+    public void ScalarRangeStillRejectsInvalidGeometricMomentsOrDirection(double inactiveMoment, double directionZ)
+    {
+        var input = InstalledTestCase.Uniform(1, 1, inactiveMoment, 1, 0, directionZ).Fixed(0).Snapshot();
+        var before = Entries;
+        Assert.Throws<NumericalRangeException>(() => InstalledSolver.Prepare(input));
         Assert.Equal(before, Entries);
     }
 
@@ -296,7 +342,6 @@ public sealed class SolverInstalledDispatchTests
     {
         ["N2 loaded"] = (() => N2(-Math.ScaleB(1, 100)), typeof(NumericalRangeException), 0),
         ["M19b N2 unloaded"] = (() => N2(0), typeof(NumericalRangeException), 0),
-        ["B5-F1 decoupled N2"] = (() => DecoupledN2(), typeof(NumericalRangeException), 0),
         ["M19a B10 unloaded mechanism"] = (() => InstalledTestCase.Uniform(1, 1, 100, 1, 0.6, 0.8).Pinned(0),
             typeof(MechanicalMechanismException), 0),
         ["M19a decoupled unloaded rotation-only mechanism"] = (() => InstalledTestCase.Uniform(1, 1, 4, 1, 1, 0)

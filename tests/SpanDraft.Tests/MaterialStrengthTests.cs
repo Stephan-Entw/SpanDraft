@@ -34,9 +34,9 @@ public sealed class MaterialStrengthTests : MaterialStrengthTestSupport
         var bytes = ProjectFileCodec.Serialize(state);
         Assert.Equal(wire, JsonNode.Parse(bytes)!["document"]!["material"]!["strengthType"]!.GetValue<string>());
         var loaded = ProjectFileCodec.Deserialize(bytes);
-        Assert.True(state.ContentEquals(loaded));
+        Assert.True(Regular(state).ContentEquals(loaded));
         Assert.Equal(type, loaded.Document.Material.StrengthType);
-        var baseline = SolverTestSupport.Solve(WithMaterial(Typed(MaterialStrengthType.Re)).Document.ToBeamModel());
+        var baseline = SolverTestSupport.Solve(Regular(WithMaterial(Typed(MaterialStrengthType.Re))).Document.ToBeamModel());
         var actual = SolverTestSupport.Solve(loaded.Document.ToBeamModel());
         SolverTestSupport.SameResults(baseline, actual);
         Assert.Equal(BeamEngineeringAnalysis.Analyze(baseline).SafetyFactor, BeamEngineeringAnalysis.Analyze(actual).SafetyFactor);
@@ -124,7 +124,7 @@ public sealed class MaterialStrengthTests : MaterialStrengthTestSupport
         {
             var recovery = new ProjectRecovery(new TestRecoveryStorage(), RecoverySlot.Project(RecoveryId.New()));
             await recovery.FlushAsync(state, null);
-            Assert.True(state.ContentEquals((await recovery.ReadAsync())!.State));
+            Assert.True(Regular(state).ContentEquals((await recovery.ReadAsync())!.State));
             var draft = new ProjectSetupDraft(Material: state.Document.Material);
             var setup = ProjectSetupRecovery.Decode(ProjectSetupRecovery.Encode(new(draft, Now)));
             Assert.True(draft.ContentEquals(setup.Draft));

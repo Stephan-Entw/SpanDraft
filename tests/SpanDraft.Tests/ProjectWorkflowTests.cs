@@ -108,7 +108,7 @@ public sealed class ProjectWorkflowTests
         Assert.Empty(app.Main.Session.UndoHistory); Assert.Empty(app.Main.Session.RedoHistory);
         Assert.Equal(app.Main.Session.CurrentRevision.RevisionId, app.Main.Session.SavedRevisionId);
         Assert.Equal(app.Dialogs.OpenPath, app.Main.Session.FilePath);
-        Assert.True(State(4).ContentEquals(app.Main.Session.CurrentRevision.State));
+        Assert.True(Regular(State(4)).ContentEquals(app.Main.Session.CurrentRevision.State));
         Assert.False(app.HasRecovery); Assert.Equal(3, app.Analyses);
     }
 
@@ -122,7 +122,7 @@ public sealed class ProjectWorkflowTests
         app.Delay.ReleaseAll(); await WaitFor(app.Recovery.DrainAsync());
         var session = app.Main.Session; var recovery = app.RecoveryBytes;
         app.Main.Editor!.DimensionLength.Begin(); app.Main.Editor.DimensionLength.Text = "bad draft";
-        app.Dialogs.OpenPath = TestPath("target.spandraft"); app.Files.Data[app.Dialogs.OpenPath] = ProjectFileCodec.Serialize(State());
+        app.Dialogs.OpenPath = TestPath("target.spandraft"); app.Files.Data[app.Dialogs.OpenPath] = ProjectFileCodec.Serialize(Regular(State()));
         if (action == "new") { Assert.True(await app.Main.NewAsync()); CompleteSetup(app.Main); }
         Task<bool> Leave() => action switch { "new" => app.Main.Setup.ConfirmAsync(), "open" => app.Main.OpenAsync(), _ => app.Main.RequestCloseAsync() };
         Assert.False(await Leave());
@@ -177,7 +177,7 @@ public sealed class ProjectWorkflowTests
             var revision = app.Main.Session!.CurrentRevision;
             Assert.True(app.Main.IsBusy); Assert.False(app.Main.NewCommand.CanExecute(null));
             Assert.False(await app.Main.RequestCloseAsync()); Assert.False(await app.Main.NewAsync()); Assert.False(await app.Main.SaveAsync());
-            Assert.False(app.Main.Session.Commit(State())); Assert.Same(revision, app.Main.Session.CurrentRevision);
+            Assert.False(app.Main.Session.Commit(Regular(State()))); Assert.Same(revision, app.Main.Session.CurrentRevision);
             app.Main.Setup.ApplyCommand.Execute(null); Assert.Same(revision, app.Main.Session.CurrentRevision);
         }
         finally
@@ -237,7 +237,7 @@ public sealed class ProjectWorkflowTests
         app.Dialogs.OpenPath = TestPath("missing.spandraft");
         Assert.False(await app.Main.OpenAsync()); Assert.Same(current, app.Main.Session);
         Assert.Equal(0, app.Dialogs.LeaveQuestions);
-        app.Files.Data[app.Dialogs.OpenPath] = ProjectFileCodec.Serialize(State());
+        app.Files.Data[app.Dialogs.OpenPath] = ProjectFileCodec.Serialize(Regular(State()));
         Assert.True(await app.Main.OpenAsync()); Assert.Equal(0, app.Dialogs.LeaveQuestions);
         Assert.Equal(2, app.Analyses); Assert.False(app.Main.Session!.IsDirty);
     }
@@ -280,7 +280,7 @@ public sealed class ProjectWorkflowTests
     {
         var app = new App();
         string path = app.Dialogs.SavePath!;
-        var oldBytes = ProjectFileCodec.Serialize(State());
+        var oldBytes = ProjectFileCodec.Serialize(Regular(State()));
         app.Files.Data[path] = oldBytes;
         app.ChangeLength(2);
         var session = app.Main.Session!;

@@ -32,7 +32,7 @@ public sealed class WorkspaceQuitFreezeTests
         public async Task<ProjectSession> Open(string name)
         {
             string path = TestPath(name + ".spandraft");
-            Files.Data[path] = ProjectFileCodec.Serialize(State());
+            Files.Data[path] = ProjectFileCodec.Serialize(Regular(State()));
             Assert.True(await Main.OpenAsync(path));
             return Main.Session!;
         }
@@ -42,7 +42,7 @@ public sealed class WorkspaceQuitFreezeTests
     public async Task AFrozenWorkspaceTakesNoMutationNoCommandAndNoOpen()
     {
         var w = new Workspace(); var session = await w.Open("frozen"); Assert.True(session.Commit(State(2)));
-        string other = TestPath("other.spandraft"); w.Files.Data[other] = ProjectFileCodec.Serialize(State());
+        string other = TestPath("other.spandraft"); w.Files.Data[other] = ProjectFileCodec.Serialize(Regular(State()));
         w.Main.FreezeForQuit();
         Assert.True(w.Main.IsBusy); Assert.True(w.Main.IsWorkspaceBusy); Assert.True(session.IsBusy); Assert.False(w.Main.IsWorkspaceEditable);
         var revision = session.CurrentRevision;
@@ -117,7 +117,7 @@ public sealed class WorkspaceQuitFreezeTests
         w.Storage.FailWrite = checkpointFails ? _ => true : null;
         var failure = await WaitFor(w.Main.CheckpointRecoveryAsync());
         Assert.Equal(checkpointFails, failure is not null);
-        if (!checkpointFails) Assert.True(session.CurrentRevision.State.ContentEquals((await w.Recovery.ReadAsync())!.State));
+        if (!checkpointFails) Assert.True(Regular(session.CurrentRevision.State).ContentEquals((await w.Recovery.ReadAsync())!.State));
         w.Main.ReleaseQuitFreeze();
         Assert.Empty(w.Dialogs.Errors);   // the coordinator shows the checkpoint's failure; nothing older follows
         Assert.False(w.Main.IsRecoveryFaulted);

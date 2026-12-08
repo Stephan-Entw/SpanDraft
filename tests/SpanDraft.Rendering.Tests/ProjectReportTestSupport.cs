@@ -47,8 +47,16 @@ public abstract class ProjectReportTestSupport : IDisposable
             analyze: beam => { analyzed?.Invoke(); return BeamAnalysis.Analyze(beam); }, services: TestServices.Create(settings: UserSettings.Default with
             { Profile = presentation?.Profile ?? UnitProfile.Default, SignificantDigits = presentation?.SignificantDigits ?? 3,
               Notation = presentation?.Notation ?? EngineeringNotation.Automatic }));
-        Assert.True(main.OpenAsync(path).GetAwaiter().GetResult());
+        ActivateLegacyReportFixture(main, state, path);
         return (main, files);
+    }
+
+    internal static void ActivateLegacyReportFixture(MainWindowViewModel main, ProjectState state, string path)
+    {
+        // Preserve the legacy rendering reference independently of the current project's report gate.
+        var session = ProjectSession.FromTemplate(state);
+        Assert.True(main.ActivatePathlessSession(session));
+        session.MarkSaved(session.CurrentRevision, path);
     }
 
     private protected static void AssertCompleteTablesAndFinalSummary(ReportDocument report)

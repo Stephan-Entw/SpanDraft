@@ -1,3 +1,4 @@
+using SpanDraft.Core.Beams;
 using System.Collections.Concurrent;
 using SpanDraft.Analysis;
 using SpanDraft.Core.Materials;
@@ -79,6 +80,9 @@ internal static class ProjectTestSupport
         return new(document, new([new(SupportId, new(12.345678901234567, -75)), new(LoadId, new(0, 0))]));
     }
 
+    public static ProjectState Regular(ProjectState state) => state.Document.Mechanics == BeamMechanics.GlobalBending
+        ? state : ProjectFileCodec.MigrateToCurrent(state);
+
     /// <summary>
     /// Rewrites a current project document into the shape of a historical format version: distributed loads
     /// carry one intensity again. Only constant loads can be expressed that way.
@@ -86,10 +90,23 @@ internal static class ProjectTestSupport
     public static System.Text.Json.Nodes.JsonNode AsHistorical(System.Text.Json.Nodes.JsonNode root, int version)
     {
         root["formatVersion"] = version;
-        // Installed geometry exists only from V6 on; a historical file can only hold planar axes.
-        if (version < 6 && (root["document"]!["installationAngleRadians"] is not null
-            || (root["document"]!["furtherSegments"]?.AsArray() ?? []).Any(s => s!["installationAngleRadians"] is not null)))
-            throw new InvalidOperationException("A historical format cannot hold installed geometry.");
+        var document = root["document"]!;
+        if (version < 6)
+        {
+            foreach (var segment in (document["furtherSegments"]?.AsArray() ?? []).Prepend(document))
+            {
+                if (segment!["installation"] is { } installation)
+                {
+                    if (installation["quarterTurns"]!.GetValue<int>() != 0 ||
+                        installation["offsetRadians"]!.GetValue<double>() != 0)
+                        throw new InvalidOperationException("Historical fixture needs an explicit planar axis.");
+                    segment.AsObject().Remove("installation");
+                    segment["bendingAxis"] = "y";
+                }
+                if (segment["installationAngleRadians"] is not null)
+                    throw new InvalidOperationException("A historical format cannot hold installed geometry.");
+            }
+        }
         // Linear loads (start and end intensity) exist from V5 on.
         if (version >= 5) return root;
         foreach (var load in root["document"]!["distributedLoads"]!.AsArray())
@@ -240,7 +257,7 @@ internal static class ProjectTestSupport
         public App(bool create = true)
         {
             Recovery = new(Storage, Delay.Wait, () => Now);
-            Main = new(WindowId.Create(), Registry, Identities, analyze: b => { Analyses++; return BeamAnalysis.Analyze(b); },
+            Main = new(WindowId.Create(), Registry, Identities, analyze: b => { Analyses++; return BeamAnalysis.Analyze(b, allowInstalledGeometry: true); },
                 files: Files, dialogs: Dialogs, recovery: Recovery);
             if (create) { Main.NewCommand.Execute(null); CompleteSetup(Main); Main.Setup.ApplyCommand.Execute(null); }
         }

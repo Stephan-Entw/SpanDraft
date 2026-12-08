@@ -14,7 +14,7 @@ internal enum InstalledPath { ScalarFastPath, Coupled }
 internal readonly record struct InstalledSolveOptions(bool ForceGeneral = false);
 
 /// <summary>
-/// A prepared installed beam: its station model after the exact stability check, its scaling after the shared range check
+/// A prepared installed beam: its station model after the exact stability check, its scaling after the path-specific range check
 /// and the chosen path. An unloaded beam is no separate path: both kernels return their exact zeros only after their
 /// complete setup (verification M19).
 /// </summary>
@@ -49,7 +49,7 @@ internal static class InstalledSolverDiagnostics
 
 /// <summary>
 /// The installed dispatch (docs/COUPLED_SOLVER_DESIGN.md, section 3; DEV-96 plan, section 6.4): station model, exact
-/// stability (axial, lateral, vertical), the shared range check of both paths, bit classification, then either the scalar
+/// stability (axial, lateral, vertical), bit classification, the range check of the selected path, then either the scalar
 /// fast path for a beam whose every section is decoupled or the coupled kernel for the whole beam. No local principal-axis
 /// solve, segmentwise fallback or threshold on a projected product moment.
 /// </summary>
@@ -59,10 +59,10 @@ internal static class InstalledSolver
     {
         StationModel stations = input.Stations();
         InstalledStability.Require(stations);
-        InstalledScaling scaling = InstalledRange.Check(input, stations);
         bool decoupled = input.Sections.All(InstalledClassification.IsDecoupled);
-        return new(input, stations, scaling,
-            decoupled && !options.ForceGeneral ? InstalledPath.ScalarFastPath : InstalledPath.Coupled);
+        bool verticalOnly = decoupled && !options.ForceGeneral;
+        InstalledScaling scaling = InstalledRange.Check(input, stations, verticalOnly);
+        return new(input, stations, scaling, verticalOnly ? InstalledPath.ScalarFastPath : InstalledPath.Coupled);
     }
 
     internal static InstalledResult Solve(InstalledMechanicalInput input, InstalledSolveOptions options = default) =>
@@ -110,7 +110,7 @@ internal static class InstalledSolver
 
     /// <summary>
     /// E times the vertical principal moment, rounded once from the exact product (DEV-96 plan, P2): not the native
-    /// normal-operand product, since a principal moment may be subnormal. The shared range check has bounded the exact
+    /// normal-operand product, since a principal moment may be subnormal. The path-specific range check has bounded the exact
     /// product to [lambda, MaxDouble], so the rounded value is normal and finite; the scalar data error is one rounding.
     /// </summary>
     internal static double VerticalStiffness(InstalledSection section) =>

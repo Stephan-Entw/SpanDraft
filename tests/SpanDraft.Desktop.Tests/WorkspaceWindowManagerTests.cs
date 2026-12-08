@@ -502,6 +502,9 @@ public sealed partial class WorkspaceWindowManagerTests
             case "recovery": Assert.Same(source, Run(() => host.Workspaces.ShowRecoveryCenterAsync(source, null))); break;
             default:
                 Assert.True(Run(() => model.OpenAsync(Project(files, "report-project.spandraft"))));
+                // Exercise ownership of an already-open legacy report without offering reports on migrated files.
+                Assert.False(model.CanReport);
+                Assert.True(model.Session!.Commit(State()));
                 Assert.True(Run(() => model.ReportAsync()));
                 break;
         }

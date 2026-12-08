@@ -191,20 +191,15 @@ representation of each segment: E, the principal moments I1 ≥ I2 and the
 stored direction of principal axis 1, never the rounded projection.
 [COUPLED_BENDING.md](COUPLED_BENDING.md) defines the mechanics and signs and
 [COUPLED_SOLVER_DESIGN.md](COUPLED_SOLVER_DESIGN.md) the numerical contract.
-The dispatch order is: Core validation, an immutable snapshot of stored
-values, the exact stability check (axial, lateral, vertical), the shared
-range check of both principal stiffnesses, the bit classification of every
-segment, then the solve. If every segment is decoupled (a direction
-component is ±0 by its bits), the scalar solver solves the vertical problem
-with E times the vertical principal moment, rounded once from the exact
-product, and every lateral field is exactly +0. Otherwise one coupled y/z
-solve covers the whole beam, including decoupled neighbors.
+Dispatch validates the model, builds the immutable input, checks full
+stability (axial, lateral and vertical), classifies coupling by stored bits,
+and runs the numerical range checks for the selected path before solving.
+When every section is decoupled, the scalar kernel uses only active vertical
+EI products. This includes mixed and manual beams. Every geometric
+principal moment must still be positive and finite and its direction valid.
+The coupled path checks both principal products of every geometric section.
+See the [range contract](COUPLED_SOLVER_DESIGN.md#3-dispatch-and-exact-reference).
 
-A global beam with a manual section takes the same order and the same scalar
-path. Its stiffness checks cover both principal stiffnesses of every geometric
-section and the selected one of every manual section; no lateral stiffness is
-invented for the latter
-([contract](AUTOMATIC_BENDING_COMPATIBILITY.md#4-scalar-with-manual-adapter-and-existing-kernels)).
 There is no
 local principal-axis solve, segmentwise fallback or threshold on a projected
 product moment. The public error codes are those of the planar solver: a

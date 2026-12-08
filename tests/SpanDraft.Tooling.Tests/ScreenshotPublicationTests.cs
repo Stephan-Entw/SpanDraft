@@ -20,13 +20,13 @@ public sealed class ScreenshotPublicationTests
             CaptureFiles.Write(Path.Combine(staging, "result.json"), new { success = true });
             CapturePublication.Publish(staging, destination, batches.SelectMany(b => b.RelativeFiles).ToArray());
             Assert.False(Directory.Exists(staging));
-            Assert.Equal(12, Directory.GetFiles(destination, "*.png", SearchOption.AllDirectories).Length);
+            Assert.Equal(10, Directory.GetFiles(destination, "*.png", SearchOption.AllDirectories).Length);
             var store = Directory.GetFiles(Path.Combine(destination, "store"), "*.png", SearchOption.AllDirectories);
-            Assert.Equal(10, store.Length);
+            Assert.Equal(8, store.Length);
             Assert.All(store, path => Assert.Equal((3312, 1863), CaptureFiles.PngSize(path)));
             Assert.Empty(Directory.GetFiles(Path.Combine(destination, "store"), "*.png"));
-            Assert.Equal(5, Directory.GetFiles(Path.Combine(destination, "store", "DE"), "*.png").Length);
-            Assert.Equal(5, Directory.GetFiles(Path.Combine(destination, "store", "EN"), "*.png").Length);
+            Assert.Equal(4, Directory.GetFiles(Path.Combine(destination, "store", "DE"), "*.png").Length);
+            Assert.Equal(4, Directory.GetFiles(Path.Combine(destination, "store", "EN"), "*.png").Length);
             var penpot = Directory.GetFiles(Path.Combine(destination, "penpot"), "*.png");
             Assert.Equal(2, penpot.Length);
             Assert.All(penpot, path => Assert.Equal((2400, 1868), CaptureFiles.PngSize(path)));

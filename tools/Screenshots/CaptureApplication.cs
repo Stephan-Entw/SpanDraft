@@ -108,13 +108,6 @@ internal sealed class CaptureApplication(WorkerRequest request, IsolatedFileStor
                 main.Setup.Definition!.CancelCommand.Execute(null);
                 if (!await main.CancelSetupAsync().WaitAsync(Timeout)) throw new InvalidOperationException("Could not leave the section editor without applying changes.");
             }
-            if (request.Scenes.Contains("Report"))
-            {
-                if (!await main.ReportAsync().WaitAsync(Timeout) || main.ReportPreview?.PageIndex != 0 || main.ReportPreview.HasError)
-                    throw new InvalidOperationException("Could not generate the demo project's report preview.");
-                await Take("Report", MainWorkspaceKind.ReportPreview);
-                main.CloseReport();
-            }
             if (request.Scenes.Contains("Materials"))
             {
                 main.EditProject(); main.Setup.ShowMaterials();

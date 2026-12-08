@@ -1,16 +1,18 @@
 {
   "format": "SpanDraft.Project",
-  "formatVersion": 7,
+  "formatVersion": 8,
   "info": {
     "calculationTitle": "Beam with centered point load",
     "projectTitle": "SpanDraft examples",
     "reference": "Help: First calculation"
   },
   "document": {
-    "mechanics": "legacyPlanar",
     "length": 2,
     "segmentId": "5d0a0001-0000-4000-8000-000000000001",
-    "bendingAxis": "y",
+    "installation": {
+      "quarterTurns": 0,
+      "offsetRadians": 0
+    },
     "material": {
       "note": {
         "default": "Reference value for t \u2264 16 mm; lower at greater thickness.",

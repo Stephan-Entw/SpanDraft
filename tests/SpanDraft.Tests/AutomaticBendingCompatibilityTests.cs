@@ -271,11 +271,11 @@ public sealed class AutomaticBendingCompatibilityTests
     {
         var mixed = Mixed();
         var wire = Wire(mixed);
-        Assert.Equal(7, wire["formatVersion"]!.GetValue<int>());
-        Assert.Equal("globalBending", wire["document"]!["mechanics"]!.GetValue<string>());
+        Assert.Equal(8, wire["formatVersion"]!.GetValue<int>());
+        Assert.Null(wire["document"]!["mechanics"]);
         Assert.Equal("y", wire["document"]!["bendingAxis"]!.GetValue<string>());
-        Assert.Equal(BitConverter.DoubleToInt64Bits(Turned(Quarter).Installation.Radians), BitConverter.DoubleToInt64Bits(
-            wire["document"]!["furtherSegments"]![0]!["installationAngleRadians"]!.GetValue<double>()));
+        Assert.Equal(1, wire["document"]!["furtherSegments"]![0]!["installation"]!["quarterTurns"]!.GetValue<int>());
+        Assert.Equal(0d, wire["document"]!["furtherSegments"]![0]!["installation"]!["offsetRadians"]!.GetValue<double>());
         var read = Read(wire).Document;
         Assert.True(ProjectState.DocumentContentEquals(mixed, read));
         Assert.Equal(BeamMechanics.GlobalBending, read.Mechanics);
@@ -287,11 +287,11 @@ public sealed class AutomaticBendingCompatibilityTests
         Assert.False(BeamModelMechanicalComparer.AreEquivalent(global.ToBeamModel(), legacy.ToBeamModel()));
         Assert.Equal(EditorChangeKind.Mechanical, EditorChangeClassifier.Classify(new(legacy, new()), new(global, new())));
         Assert.Equal(BeamMechanics.GlobalBending, Read(Wire(global)).Document.Mechanics);
-        Assert.Equal(BeamMechanics.LegacyPlanar, Read(Wire(legacy)).Document.Mechanics);
+        Assert.Equal(BeamMechanics.GlobalBending, Read(Wire(legacy)).Document.Mechanics);
     }
 
     [Theory]
-    [InlineData("missing mechanics")]
+    [InlineData("obsolete mechanics")]
     [InlineData("unknown mechanics")]
     [InlineData("both representations")]
     [InlineData("no representation")]
@@ -306,13 +306,13 @@ public sealed class AutomaticBendingCompatibilityTests
         var further = document["furtherSegments"]![0]!.AsObject();
         switch (defect)
         {
-            case "missing mechanics": document.Remove("mechanics"); break;
+            case "obsolete mechanics": document["mechanics"] = null; break;
             case "unknown mechanics": document["mechanics"] = "spatial"; break;
             case "both representations": further["bendingAxis"] = "y"; break;
-            case "no representation": further.Remove("installationAngleRadians"); break;
-            case "coupled with manual": further["installationAngleRadians"] = .3; break;
-            case "installed manual": document.Remove("bendingAxis"); document["installationAngleRadians"] = 0; break;
-            case "geometric axis": further.Remove("installationAngleRadians"); further["bendingAxis"] = "y"; break;
+            case "no representation": further.Remove("installation"); break;
+            case "coupled with manual": further["installation"]!["offsetRadians"] = .3; break;
+            case "installed manual": document.Remove("bendingAxis"); document["installation"] = new JsonObject { ["quarterTurns"] = 0, ["offsetRadians"] = 0 }; break;
+            case "geometric axis": further.Remove("installation"); further["bendingAxis"] = "y"; break;
             case "installed in planar": document["mechanics"] = "legacyPlanar"; break;
         }
         Assert.Throws<ProjectFormatException>(() => Read(root));
@@ -325,11 +325,20 @@ public sealed class AutomaticBendingCompatibilityTests
         {
             var root = Wire(document);
             root["formatVersion"] = 6;
-            root["document"]!.AsObject().Remove("mechanics");
+            var wire = root["document"]!;
+            var segments = (wire["furtherSegments"]?.AsArray() ?? []).Prepend(wire).Zip(document.Segments);
+            foreach (var (node, segment) in segments)
+            {
+                node!.AsObject().Remove("installation");
+                if (segment.Bending is SegmentBending.InstalledGeometry installed)
+                    node["installationAngleRadians"] = installed.Installation.Radians;
+                else
+                    node["bendingAxis"] = SectionAxisWire.Write(segment.BendingAxis);
+            }
             return root;
         }
         Assert.Equal(BeamMechanics.GlobalBending, Read(Six(Global(Piece(Rectangle, Turned(.3))))).Document.Mechanics);
-        Assert.Equal(BeamMechanics.LegacyPlanar, Read(Six(new EditorDocument([Piece(Rectangle, Y)]))).Document.Mechanics);
+        Assert.Equal(BeamMechanics.GlobalBending, Read(Six(new EditorDocument([Piece(Rectangle, Y)]))).Document.Mechanics);
         Assert.Throws<ProjectFormatException>(() => Read(Six(Mixed())));
     }
 
@@ -342,15 +351,15 @@ public sealed class AutomaticBendingCompatibilityTests
     ], Mechanics: BeamMechanics.GlobalBending);
 
     [Fact]
-    public void SetupRecoveryFourKeepsConfirmedFieldsAndWritesNoPlaceholderAxis()
+    public void SetupRecoveryFiveKeepsConfirmedFieldsAndWritesNoPlaceholderAxis()
     {
         var draft = PartialDraft();
         var bytes = ProjectSetupRecovery.Encode(new(draft, Written));
         var root = JsonNode.Parse(bytes)!;
-        Assert.Equal(4, root["recoveryVersion"]!.GetValue<int>());
+        Assert.Equal(5, root["recoveryVersion"]!.GetValue<int>());
         var empty = root["draft"]!["furtherSegments"]![0]!.AsObject();
         Assert.False(empty.ContainsKey("bendingAxis"));
-        Assert.False(empty.ContainsKey("installationAngleRadians"));
+        Assert.False(empty.ContainsKey("installation"));
         var restored = ProjectSetupRecovery.Decode(bytes).Draft;
         Assert.True(draft.ContentEquals(restored));
         Assert.Equal(BeamMechanics.GlobalBending, restored.Mechanics);
@@ -363,20 +372,20 @@ public sealed class AutomaticBendingCompatibilityTests
     }
 
     [Theory]
-    [InlineData("missing mechanics")]
+    [InlineData("obsolete mechanics")]
     [InlineData("coupled with manual")]
     [InlineData("confirmed without bending")]
     [InlineData("installed in planar")]
-    public void MalformedSetupRecoveryFourIsRejected(string defect)
+    public void MalformedSetupRecoveryFiveIsRejected(string defect)
     {
         var root = JsonNode.Parse(ProjectSetupRecovery.Encode(new(PartialDraft(), Written)))!;
         var draft = root["draft"]!.AsObject();
         var bar = draft["furtherSegments"]![1]!.AsObject();
         switch (defect)
         {
-            case "missing mechanics": draft.Remove("mechanics"); break;
-            case "coupled with manual": bar["installationAngleRadians"] = .3; break;
-            case "confirmed without bending": bar.Remove("installationAngleRadians"); break;
+            case "obsolete mechanics": draft["mechanics"] = null; break;
+            case "coupled with manual": bar["installation"]!["offsetRadians"] = .3; break;
+            case "confirmed without bending": bar.Remove("installation"); break;
             case "installed in planar": draft["mechanics"] = "legacyPlanar"; break;
         }
         Assert.Throws<ProjectFormatException>(() => ProjectSetupRecovery.Decode(Encoding.UTF8.GetBytes(root.ToJsonString())));
@@ -388,7 +397,8 @@ public sealed class AutomaticBendingCompatibilityTests
         var draft = new ProjectSetupDraft(M(1), Steel, Rectangle, Turned(.3), Mechanics: BeamMechanics.GlobalBending);
         var root = JsonNode.Parse(ProjectSetupRecovery.Encode(new(draft, Written)))!;
         root["recoveryVersion"] = 3;
-        root["draft"]!.AsObject().Remove("mechanics");
+        root["draft"]!.AsObject().Remove("installation");
+        root["draft"]!["installationAngleRadians"] = .3;
         var restored = ProjectSetupRecovery.Decode(Encoding.UTF8.GetBytes(root.ToJsonString())).Draft;
         Assert.Equal(BeamMechanics.GlobalBending, restored.Mechanics);
         Assert.True(draft.ContentEquals(restored));
@@ -431,13 +441,9 @@ public sealed class AutomaticBendingCompatibilityTests
         main.Setup.SelectedSection = manualFirst ? Manual() : Rectangle;
         CompleteSetup(main);
         Assert.Equal(BeamMechanics.GlobalBending, main.Setup.Mechanics);
-        Assert.False(main.Setup.CanUpgradeBending);
         Assert.True(await main.Setup.ConfirmAsync());
         Assert.Equal(BeamMechanics.GlobalBending, main.Editor!.Document.Mechanics);
         main.EditProject();
-        Assert.False(main.Setup.CanUpgradeBending);
-        main.Setup.UpgradeBendingCommand.Execute(null);
-        Assert.False(main.Setup.IsUpgradePending);
     }
 
     // The setup of a new project with a second segment, which is selected.
@@ -540,42 +546,21 @@ public sealed class AutomaticBendingCompatibilityTests
         Assert.Equal(Turned(.3), main.Setup.Bending);
     }
 
-    // ---- The explicit upgrade of a legacy project ------------------------------------------------------------------
-
-    private static ProjectSetupViewModel Edit(EditorDocument document)
-    {
-        var first = document.Segments[0];
-        return new(ProjectSetupMode.Edit, first.Section, first.Bending, first.Material, _ => Task.FromResult(true), () => { },
-            originalDocument: document);
-    }
-
     [Fact]
-    public void UpgradingAManualProjectChangesOnlyTheContractAsOneUndoableEdit()
+    public void MigrationPreservesManualDefinitionsAndStartsWithCleanHistory()
     {
         var document = new EditorDocument([Piece(Manual(), Y)], [new EditorSupport(Guid.NewGuid(), M(0), SupportType.Fixed, "A")]);
-        var editor = new EditorViewModel(document, () => { });
-        var cancelled = Edit(document);
-        Assert.True(cancelled.CanUpgradeBending);
-        cancelled.UpgradeBendingCommand.Execute(null);
-        Assert.True(cancelled.IsUpgradePending);
-        Assert.Same(document, editor.Document);
-
-        var setup = Edit(document);
-        setup.UpgradeBendingCommand.Execute(null);
-        Assert.False(setup.CanUpgradeBending);
-        Assert.True(editor.ApplySetup(setup.BuildSegments(), null, setup.Mechanics));
-        Assert.Single(editor.Session.UndoHistory);
+        var migrated = ProjectFileCodec.MigrateToCurrent(new(document, new EditorPresentationState())).Document;
+        var editor = new EditorViewModel(migrated, () => { });
         Assert.Equal(BeamMechanics.GlobalBending, editor.Document.Mechanics);
+        Assert.Equal(document.Segments[0].Bending, editor.Document.Segments[0].Bending);
+        Assert.Equal(document.Segments[0].Section.GetAxis(SectionAxisDesignation.Y), editor.Document.Segments[0].Section.GetAxis(SectionAxisDesignation.Y));
+        Assert.Empty(editor.Session.UndoHistory);
         Assert.True(editor.CanSwitchPlane);
-        Assert.True(editor.Undo());
-        Assert.Equal(BeamMechanics.LegacyPlanar, editor.Document.Mechanics);
-        Assert.False(editor.CanSwitchPlane);
-        Assert.True(editor.Redo());
-        Assert.Equal(BeamMechanics.GlobalBending, editor.Document.Mechanics);
     }
 
     [Fact]
-    public void ARotationalSpringKeepsTheUpgradedModelStable()
+    public void ARotationalSpringKeepsTheMigratedModelStable()
     {
         var document = new EditorDocument([Piece(Rectangle, Y)],
         [
@@ -583,13 +568,10 @@ public sealed class AutomaticBendingCompatibilityTests
             new EditorSupport(Guid.NewGuid(), M(1), SupportType.Spring, "B",
                 new(null, RotationalStiffness.FromNewtonMetersPerRadian(1000)))
         ]);
-        var editor = new EditorViewModel(document, () => { });
-        Assert.True(editor.Presentation.IsSuccess);
-        var setup = Edit(document);
-        setup.UpgradeBendingCommand.Execute(null);
-        Assert.True(editor.ApplySetup(setup.BuildSegments(), null, setup.Mechanics));
-        Assert.Equal(BeamMechanics.GlobalBending, editor.Document.Mechanics);
-        Assert.True(editor.Presentation.IsSuccess);
+        Assert.True(new EditorViewModel(document, () => { }).Presentation.IsSuccess);
+        var reopened = ProjectFileCodec.Deserialize(ProjectFileCodec.Serialize(new(document, new EditorPresentationState())));
+        Assert.True(new EditorViewModel(reopened.Document, () => { }).Presentation.IsSuccess);
+        Assert.Equal(BeamMechanics.GlobalBending, reopened.Document.Mechanics);
     }
 
     // A section that names only a y axis, on the geometry of an unequal angle: its stored axis converts to a coupled
@@ -604,17 +586,12 @@ public sealed class AutomaticBendingCompatibilityTests
     }
 
     [Fact]
-    public void AnUpgradeThatWouldCoupleNextToManualValuesIsRefused()
+    public void MigrationRefusesGeometryThatCannotPreserveTheSelectedAxis()
     {
         var tilted = new TiltedGeometry();
-        Assert.False(InstalledSectionTensor.For(tilted, SectionInstallation.FromPlanarAxis(tilted, SectionAxisDesignation.Y)).IsDecoupled);
         var document = new EditorDocument([Piece(Manual(), Y), new EditorSegment(Steel, tilted, Y, "Tilted") { Length = M(1) }]);
-        var setup = Edit(document);
-        setup.UpgradeBendingCommand.Execute(null);
-        Assert.Equal(Strings.UpgradeBendingIncompatible, setup.SegmentError);
-        Assert.Equal(BeamMechanics.LegacyPlanar, setup.Mechanics);
-        Assert.False(setup.IsUpgradePending);
-        Assert.Equal(document.Segments.Select(s => s.Bending), setup.BuildSegments().Select(s => s.Bending));
+        Assert.Throws<ProjectFormatException>(() =>
+            ProjectFileCodec.MigrateToCurrent(new(document, new EditorPresentationState())));
     }
 
     // ---- Results of a regular project ------------------------------------------------------------------------------

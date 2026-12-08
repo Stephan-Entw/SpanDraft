@@ -73,7 +73,7 @@ public sealed class ApplicationQuitTests
         }
 
         /// <summary>An unsaved change whose recovery write still waits in its debounce.</summary>
-        public void Change(WorkspaceWindowHandle handle, int revision = 2) => Assert.True(handle.Model!.Session!.Commit(State(revision)));
+        public void Change(WorkspaceWindowHandle handle, int revision = 2) => Assert.True(handle.Model!.Session!.Commit(Regular(State(revision))));
 
         /// <summary>Opens a project, changes it and publishes its recovery slot.</summary>
         public (string Path, RecoverySlot Slot) OpenDirty(WorkspaceWindowHandle handle, string name)

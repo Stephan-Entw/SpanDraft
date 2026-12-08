@@ -51,7 +51,7 @@ public sealed class DesktopShellCommandTests
         {
             expectedReads.Add(path);
             Assert.Equal(path, main.Session!.FilePath);
-            Assert.True(State(4).ContentEquals(main.Session.CurrentRevision.State));
+            Assert.True(Regular(State(4)).ContentEquals(main.Session.CurrentRevision.State));
             Assert.Equal(Path.GetFileName(path) + " — SpanDraft", window.Title);
             Assert.Equal(path, Assert.Single(main.StartPage.RecentProjects).FilePath);
         }
@@ -91,7 +91,7 @@ public sealed class DesktopShellCommandTests
         var main = Assert.IsType<MainWindowViewModel>(window.DataContext);
         Assert.Empty(window.OwnedWindows);
         Assert.Equal(target, main.Session!.FilePath);
-        Assert.True(State(4).ContentEquals(main.Session.CurrentRevision.State));
+        Assert.True(Regular(State(4)).ContentEquals(main.Session.CurrentRevision.State));
         Assert.Equal(withProjectRecovery ? 2 : 1, host.Recovery.Candidates.Count);
         Assert.True(host.Recovery.HasUndecided);
         Assert.Equal(setupBytes, storage.Data[setupSlot]);

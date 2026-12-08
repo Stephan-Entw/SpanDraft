@@ -1,3 +1,4 @@
+using SpanDraft.Core.Beams;
 using System.Text.Json.Nodes;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
@@ -20,13 +21,15 @@ public sealed class ProjectSectionStateTests
     private static ProjectState Change(ProjectState state, string field)
     {
         var d = state.Document; var m = d.Material;
+        EditorDocument Replace(ISectionDefinition section, SegmentBending bending) =>
+            d.WithSegmentChain([d.Segments[0].WithSection(section, bending, null)]).Document!;
         var document = field switch
         {
-            "parameter" => d.WithSection(new CircleSectionGeometry(M(.126)), d.BendingAxis),
-            "parametric" => d.WithSection(new ISectionGeometry(M(.2), M(.1), M(.01), M(.02), M(.005)), SectionAxisDesignation.Z),
-            "manual" => d.WithSection(new ManualSectionDefinition(Area.FromSquareMeters(.003),
-                new(SectionAxisDesignation.V, SecondMomentOfArea.FromMetersToTheFourth(8e-6), SectionModulus.FromCubicMeters(.0002))), SectionAxisDesignation.V),
-            "axis" => d.WithBendingAxis(SectionAxisDesignation.Z),
+            "parameter" => Replace(new CircleSectionGeometry(M(.126)), d.Segments[0].Bending),
+            "parametric" => Replace(new ISectionGeometry(M(.2), M(.1), M(.01), M(.02), M(.005)), new SegmentBending.InstalledGeometry(SectionInstallation.QuarterTurn)),
+            "manual" => Replace(new ManualSectionDefinition(Area.FromSquareMeters(.003),
+                new(SectionAxisDesignation.V, SecondMomentOfArea.FromMetersToTheFourth(8e-6), SectionModulus.FromCubicMeters(.0002))), new SegmentBending.PlanarAxis(SectionAxisDesignation.V)),
+            "axis" => Replace(d.Section, new SegmentBending.InstalledGeometry(SectionInstallation.QuarterTurn)),
             _ => d with { Material = new(field == "name" ? "Renamed" : m.Name,
                 field == "E" ? Pressure.FromPascals(200e9) : m.YoungsModulus,
                 field == "fy" ? Pressure.FromPascals(355e6) : m.YieldStrength, field == "strengthType" ? MaterialStrengthType.Rp02 : m.StrengthType!.Value,
@@ -137,8 +140,8 @@ public sealed class ProjectSectionStateTests
             after.Document.Section.GetAxis(SectionAxisDesignation.Z).SecondMomentOfArea);
         Assert.False(before.ContentEquals(after));
         Assert.False(BeamModelMechanicalComparer.AreEquivalent(before.Document.ToBeamModel(), after.Document.ToBeamModel()));
-        Assert.Equal(SectionAxisDesignation.Y, ProjectFileCodec.Deserialize(ProjectFileCodec.Serialize(before)).Document.BendingAxis);
-        Assert.Equal(SectionAxisDesignation.Z, ProjectFileCodec.Deserialize(ProjectFileCodec.Serialize(after)).Document.BendingAxis);
+        Assert.Equal(new SegmentBending.InstalledGeometry(SectionInstallation.Zero), ProjectFileCodec.Deserialize(ProjectFileCodec.Serialize(before)).Document.Segments[0].Bending);
+        Assert.Equal(new SegmentBending.InstalledGeometry(SectionInstallation.QuarterTurn), ProjectFileCodec.Deserialize(ProjectFileCodec.Serialize(after)).Document.Segments[0].Bending);
     }
 
     [Fact]

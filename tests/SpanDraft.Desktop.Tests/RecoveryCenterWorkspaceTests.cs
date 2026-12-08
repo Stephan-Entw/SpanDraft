@@ -310,19 +310,11 @@ public sealed class RecoveryCenterWorkspaceTests
         }
     }
 
-    // A project that reads back correctly and then fails the analysis with its own data.
-    private static ProjectState Unanalyzable()
+    private static BeamAnalysisOutcome FailSelectedAnalysis(SpanDraft.Core.Beams.BeamModel model, Type sectionType)
     {
-        var state = State(4);
-        var section = new CustomSection(Area.FromSquareMeters(0.01), SecondMomentOfArea.FromMetersToTheFourth(1e-5),
-            SectionModulus.FromCubicMeters(1e-320));
-        var first = state.Document.Segments[0];
-        var segment = new EditorSegment(first.Material, section, first.BendingAxis) { Length = first.Length };
-        var document = state.Document;
-        return state with
-        {
-            Document = new EditorDocument([segment], document.Supports, document.Loads, document.NamingState, document.DistributedLoads)
-        };
+        if (model.Segments[0].Section.GetType() == sectionType)
+            throw new ArgumentOutOfRangeException(nameof(model), "Injected analysis failure.");
+        return BeamAnalysis.Analyze(model, allowInstalledGeometry: true);
     }
 
     private static (RecoverySlot Slot, byte[] Bytes) SeedState(TestRecoveryStorage storage, ProjectState state, string originalPath)
@@ -430,10 +422,10 @@ public sealed class RecoveryCenterWorkspaceTests
         using var environment = new DesktopControlEnvironment();
         var storage = new TestRecoveryStorage();
         string path = TestPath("unanalyzable.spandraft");
-        var state = Unanalyzable();
-        Assert.Throws<ArgumentOutOfRangeException>(() => BeamAnalysis.Analyze(state.Document.ToBeamModel()));
+        var state = State(4);
         var seeded = SeedState(storage, state, path);
         var host = Host(new Files(), storage);
+        host.AnalyzeProject = model => FailSelectedAnalysis(model, typeof(ManualSectionDefinition));
         var window = Start(host);
         ShowCenter(window);
         var center = Center(window);
@@ -473,9 +465,10 @@ public sealed class RecoveryCenterWorkspaceTests
         var storage = new TestRecoveryStorage();
         string first = TestPath("all-a.spandraft"), second = TestPath("all-b.spandraft"), third = TestPath("all-c.spandraft");
         SeedState(storage, State(1), first);
-        var bad = SeedState(storage, Unanalyzable(), second);
+        var bad = SeedState(storage, State(2), second);
         SeedState(storage, State(3), third);
         var host = Host(new Files(), storage);
+        host.AnalyzeProject = model => FailSelectedAnalysis(model, typeof(SpanDraft.Core.Sections.Parametric.CircleSectionGeometry));
         var source = Start(host);
         ShowCenter(source);
         var center = Center(source);

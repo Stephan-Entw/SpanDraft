@@ -37,6 +37,7 @@ public sealed class DesktopSegmentSetupControlTests
                     new(Steel("Aluminium"), new CircleSectionGeometry(M(.06)), SectionAxisDesignation.Y),
                     new(Steel("Steel"), new RectangleSectionGeometry(M(.05), M(.1)), SectionAxisDesignation.Z)],
                 [new(Guid.NewGuid(), M(0), SupportType.Fixed, "A")]);
+        document = ProjectTestSupport.Regular(new(document, new())).Document;
         var first = document.Segments[0];
         return new(ProjectSetupMode.Edit, first.Section, first.Bending, first.Material, _ => Task.FromResult(true),
             () => { }, originalDocument: document);
@@ -50,7 +51,7 @@ public sealed class DesktopSegmentSetupControlTests
     }
 
     [Fact]
-    public void InstallationActionConvertsEverySectionCardAndLeavesTheSegmentActionsAvailable()
+    public void MigratedSectionCardsShowInstallationsAndKeepSegmentActionsAvailable()
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
@@ -59,11 +60,7 @@ public sealed class DesktopSegmentSetupControlTests
         var window = new Window { Content = view };
         window.Show();
         Arrange(window, 1100, 650);
-        var action = view.FindControl<Button>("UpgradeBendingButton")!;
-        Assert.True(action.IsEffectivelyVisible);
-        action.Command!.Execute(null);
-        Arrange(window, 1100, 650);
-        Assert.False(action.IsEffectivelyVisible);
+        Assert.Null(view.FindControl<Button>("UpgradeBendingButton"));
         Assert.All(setup.Cards, card => Assert.Contains(Strings.InstallationAngle, card.AxisSummary));
         Assert.Equal(SectionInstallation.QuarterTurn,
             Assert.IsType<SegmentBending.InstalledGeometry>(setup.BuildSegments()[2].Bending).Installation);

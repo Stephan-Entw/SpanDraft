@@ -29,9 +29,25 @@ public sealed class PerformanceRunnerTests
     [InlineData("large", "603e9c3013778fdf7b5c1a56553896a0ab5080fe2a4843f14c9efadd1db2ee25")]
     public void ReferenceInputSnapshotsCannotSilentlyChangeWithinTheProtocol(string scenario, string expected)
     {
-        // A project-format-only change may update this fingerprint after checking unchanged reference content.
-        string json = Encoding.UTF8.GetString(ProjectFileCodec.Serialize(ReferenceScenarios.Create(scenario))).Replace("\r\n", "\n");
-        string actual = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+        // The performance inputs remain frozen. Project V8 omits the mechanics field and expresses
+        // the old Y axis as the exact zero installation. Verify the rest against the V7 fingerprint.
+        var root = JsonNode.Parse(ProjectFileCodec.Serialize(ReferenceScenarios.Create(scenario)))!.AsObject();
+        Assert.Equal(8, root["formatVersion"]!.GetValue<int>());
+        root["formatVersion"] = 7;
+        var document = root["document"]!.AsObject();
+        document.Insert(0, "mechanics", "legacyPlanar");
+        foreach (var section in (document["furtherSegments"]?.AsArray() ?? []).Prepend(document))
+        {
+            var segment = section!.AsObject();
+            var installation = segment["installation"]!;
+            Assert.Equal(0, installation["quarterTurns"]!.GetValue<int>());
+            Assert.Equal(0d, installation["offsetRadians"]!.GetValue<double>());
+            int index = segment.IndexOf("installation");
+            segment.RemoveAt(index);
+            segment.Insert(index, "bendingAxis", "y");
+        }
+        byte[] json = JsonSerializer.SerializeToUtf8Bytes(root, ProjectFileCodec.JsonOptions);
+        string actual = Convert.ToHexStringLower(SHA256.HashData(json));
         Assert.True(expected == actual, scenario + ": " + actual);
     }
 
@@ -51,7 +67,7 @@ public sealed class PerformanceRunnerTests
         Assert.Equal(id == "small" ? 6 : id == "typical" ? 12 : 14, doc.Length.Meters);
         Assert.Equal(-10000, doc.Loads.First(l => l.Kind == PointLoadKind.Force).Value);
         Assert.Equal(-2000, doc.DistributedLoads[0].StartIntensity.NewtonsPerMeter);
-        Assert.True(BeamAnalysis.Analyze(doc.ToBeamModel()).IsSuccess);
+        Assert.True(BeamAnalysis.Analyze(doc.ToBeamModel(), allowInstalledGeometry: true).IsSuccess);
     }
 
     [Theory]

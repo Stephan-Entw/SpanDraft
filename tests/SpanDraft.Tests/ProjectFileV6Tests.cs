@@ -13,8 +13,7 @@ using static SpanDraft.Tests.ProjectTestSupport;
 namespace SpanDraft.Tests;
 
 /// <summary>
-/// Project format V6 stores exactly one bending representation per segment: <c>bendingAxis</c> (planar) or
-/// <c>installationAngleRadians</c> (installed geometry). V1-V5 always load as planar.
+/// Historical wire validation, migration to global bending and V8 roundtrips.
 /// </summary>
 public sealed class ProjectFileV6Tests
 {
@@ -45,44 +44,195 @@ public sealed class ProjectFileV6Tests
     }
 
     [Fact]
-    public void TheCurrentWriteVersionIsSeven() => Assert.Equal(7, ProjectFileCodec.Version);
+    public void TheCurrentWriteVersionIsEight() => Assert.Equal(8, ProjectFileCodec.Version);
 
     [Theory]
     [MemberData(nameof(HistoricalFixtures))]
-    public void EveryHistoricalFixtureLoadsPlanarWithItsOwnAxesAndUnchangedMechanics(string version, string name)
+    public void HistoricalFixturesMigrateAtLoadWithTheSameVerticalMechanics(string version, string name)
     {
         byte[] bytes = Fixture(version, name);
         var root = JsonNode.Parse(bytes)!;
         Assert.Equal(int.Parse(version[1..], CultureInfo.InvariantCulture), root["formatVersion"]!.GetValue<int>());
+        var raw = ProjectFileCodec.ReadHistorical(bytes);
         var loaded = ProjectFileCodec.Deserialize(bytes);
-        var document = loaded.Document;
-        Assert.All(document.Segments, segment => Assert.IsType<SegmentBending.PlanarAxis>(segment.Bending));
-        Assert.Equal(WireAxes(root), document.Segments.Select(segment => SectionAxisWire.Write(segment.BendingAxis)));
-        Assert.Equal(BendingMode.PlanarAxis, document.BendingMode);
-
-        // The loaded model equals one built independently through the legacy axis constructor, bit for bit.
-        var model = document.ToBeamModel();
-        var legacy = new BeamModel(model.Length, model.Segments.Select(s =>
-                new BeamSegment(s.Start, s.End, s.Material, s.Section, s.BendingAxis)),
-            model.Supports, model.Loads, model.MomentReleases);
-        Assert.True(BeamModelMechanicalComparer.AreEquivalent(legacy, model));
-        var (actual, expected) = (BeamAnalysis.Analyze(model), BeamAnalysis.Analyze(legacy));
-        Assert.Equal(expected.IsSuccess, actual.IsSuccess);
-        Assert.Equal(expected.Failure?.Code, actual.Failure?.Code);
-        if (expected.Result is { } e)
+        Assert.Equal(BeamMechanics.LegacyPlanar, raw.Document.Mechanics);
+        Assert.Equal(BeamMechanics.GlobalBending, loaded.Document.Mechanics);
+        Assert.Equal(WireAxes(root), raw.Document.Segments.Select(segment => SectionAxisWire.Write(segment.BendingAxis)));
+        Assert.Equal(raw.Info, loaded.Info);
+        Assert.Equal(raw.Document.Supports, loaded.Document.Supports);
+        Assert.Equal(raw.Document.Loads, loaded.Document.Loads);
+        Assert.Equal(raw.Document.DistributedLoads, loaded.Document.DistributedLoads);
+        Assert.Equal(raw.Document.MomentReleases, loaded.Document.MomentReleases);
+        foreach (var (oldSegment, newSegment) in raw.Document.Segments.Zip(loaded.Document.Segments))
         {
-            var a = actual.Result!;
-            Assert.Equal(Bits(e.Engineering.SafetyFactor), Bits(a.Engineering.SafetyFactor));
-            Assert.Equal(e.Solution.Nodes.Select(n => (Bits(n.TransverseDisplacement.Meters), Bits(n.RotationRadians))),
-                a.Solution.Nodes.Select(n => (Bits(n.TransverseDisplacement.Meters), Bits(n.RotationRadians))));
+            Assert.Equal((oldSegment.Id, oldSegment.Length, ProjectFileCodec.MaterialToDto(oldSegment.Material), oldSegment.SectionDisplayName),
+                (newSegment.Id, newSegment.Length, ProjectFileCodec.MaterialToDto(newSegment.Material), newSegment.SectionDisplayName));
+            Assert.Equal(oldSegment.Section.Area, newSegment.Section.Area);
+            if (newSegment.Section is IGeometricSectionDefinition geometry)
+            {
+                var installed = Assert.IsType<SegmentBending.InstalledGeometry>(newSegment.Bending);
+                var tensor = InstalledSectionTensor.For(geometry, installed.Installation);
+                Assert.True(tensor.IsDecoupled);
+                Assert.Equal(Bits(oldSegment.Section.GetAxis(oldSegment.BendingAxis).SecondMomentOfArea.MetersToTheFourth),
+                    Bits(tensor.VerticalSecondMoment.MetersToTheFourth));
+            }
+            else
+                Assert.Equal(oldSegment.Bending, newSegment.Bending);
         }
 
-        // Saving writes the current format with the same planar axes, no installation and the planar contract.
-        var saved = JsonNode.Parse(ProjectFileCodec.SerializeRecovery(loaded))!;
-        Assert.Equal(ProjectFileCodec.Version, saved["formatVersion"]!.GetValue<int>());
-        Assert.Equal("legacyPlanar", saved["document"]!["mechanics"]!.GetValue<string>());
-        Assert.Equal(WireAxes(root), WireAxes(saved));
-        Assert.Null(saved["document"]!["installationAngleRadians"]);
+        var original = BeamAnalysis.Analyze(raw.Document.ToBeamModel());
+        var migrated = BeamAnalysis.Analyze(loaded.Document.ToBeamModel(), allowInstalledGeometry: true);
+        Assert.True(original.IsSuccess == migrated.IsSuccess,
+            $"{version}/{name}: old {original.Failure?.TechnicalMessage ?? "solved"}; new {migrated.Failure?.TechnicalMessage ?? "solved"}");
+        Assert.Equal(original.Failure?.Code, migrated.Failure?.Code);
+        if (original.Result is { } e)
+        {
+            var a = migrated.Result!;
+            Assert.Equal(e.Solution.Nodes.Select(n => (Bits(n.TransverseDisplacement.Meters), Bits(n.RotationRadians))),
+                a.Solution.Nodes.Select(n => (Bits(n.TransverseDisplacement.Meters), Bits(n.RotationRadians))));
+            Assert.All(a.Solution.Nodes, n => Assert.Equal(0L, Bits(n.DisplacementY!.Value.Meters)));
+        }
+
+        byte[] saved = ProjectFileCodec.SerializeRecovery(loaded);
+        Assert.Equal(8, JsonNode.Parse(saved)!["formatVersion"]!.GetValue<int>());
+        Assert.Equal(saved, ProjectFileCodec.SerializeRecovery(ProjectFileCodec.Deserialize(saved)));
+    }
+
+    [Theory]
+    [InlineData("-1", "0")]
+    [InlineData("4", "0")]
+    [InlineData("1", "-0")]
+    [InlineData("1", "3.141592653589793")]
+    [InlineData("1", "1e999")]
+    public void V8RejectsInvalidInstallationParts(string turns, string offset)
+    {
+        var root = JsonNode.Parse(ProjectFileCodec.Serialize(ProjectFileCodec.Deserialize(Fixture("V6", "installed-geometry"))))!;
+        root["document"]!["installation"] = JsonNode.Parse(
+            $$"""{"quarterTurns":{{turns}},"offsetRadians":{{offset}}}""");
+        Assert.Throws<ProjectFormatException>(() => ProjectFileCodec.Deserialize(Bytes(root)));
+    }
+
+    [Theory]
+    [InlineData("mechanics")]
+    [InlineData("installationAngleRadians")]
+    [InlineData("bendingAxis")]
+    [InlineData("missing quarterTurns")]
+    [InlineData("missing offsetRadians")]
+    public void V8RejectsMissingOrContradictoryBendingFields(string field)
+    {
+        var root = JsonNode.Parse(ProjectFileCodec.Serialize(ProjectFileCodec.Deserialize(Fixture("V6", "installed-geometry"))))!;
+        var document = root["document"]!.AsObject();
+        switch (field)
+        {
+            case "mechanics":
+            case "installationAngleRadians":
+                document[field] = null;
+                break;
+            case "bendingAxis":
+                document[field] = "y";
+                break;
+            default:
+                document["installation"]!.AsObject().Remove(field["missing ".Length..]);
+                break;
+        }
+        Assert.Throws<ProjectFormatException>(() => ProjectFileCodec.Deserialize(Bytes(root)));
+    }
+
+    [Fact]
+    public void HistoricalVOrientationSurvivesCurrentProjectAndSetupRecoveryBytes()
+    {
+        var previous = JsonNode.Parse(Fixture("V6", "planar-geometric"))!;
+        previous["document"]!["bendingAxis"] = "v";
+        var project = ProjectFileCodec.Deserialize(Bytes(previous));
+        var segment = project.Document.Segments[0];
+        var installation = Assert.IsType<SegmentBending.InstalledGeometry>(segment.Bending).Installation;
+        double phi = ((IGeometricSectionDefinition)segment.Section).GeometryProperties.PrincipalAxisAngleRadians;
+        Assert.Equal((1, Bits(-phi)), (installation.QuarterTurns, Bits(installation.OffsetRadians)));
+        byte[] current = ProjectFileCodec.Serialize(project);
+        var reopened = ProjectFileCodec.Deserialize(current);
+        Assert.Equal(segment.Bending, reopened.Document.Segments[0].Bending);
+        Assert.Equal(current, ProjectFileCodec.Serialize(reopened));
+
+        var oldDraft = new JsonObject
+        {
+            ["recoveryVersion"] = 4,
+            ["writtenAtUtc"] = "2026-10-07T10:00:00Z",
+            ["draft"] = new JsonObject
+            {
+                ["mechanics"] = "legacyPlanar",
+                ["bendingAxis"] = "v",
+                ["section"] = previous["document"]!["section"]!.DeepClone(),
+                ["sectionDisplayName"] = "Angle V",
+                ["furtherSegments"] = new JsonArray(new JsonObject { ["length"] = 1 })
+            }
+        };
+        var migratedDraft = ProjectSetupRecovery.Decode(Bytes(oldDraft));
+        Assert.Equal(segment.Bending, migratedDraft.Draft.Bending);
+        Assert.Null(migratedDraft.Draft.Length);
+        Assert.Null(migratedDraft.Draft.Material);
+        Assert.Equal("Angle V", migratedDraft.Draft.SectionDisplayName);
+        var empty = Assert.Single(migratedDraft.Draft.FurtherSegments!);
+        Assert.Null(empty.Section);
+        Assert.Null(empty.Material);
+        byte[] currentDraft = ProjectSetupRecovery.Encode(migratedDraft);
+        var wireDraft = JsonNode.Parse(currentDraft)!;
+        Assert.Equal(5, wireDraft["recoveryVersion"]!.GetValue<int>());
+        Assert.False(wireDraft["draft"]!.AsObject().ContainsKey("mechanics"));
+        Assert.Null(wireDraft["draft"]!["furtherSegments"]![0]!["installation"]);
+        var recovered = ProjectSetupRecovery.Decode(currentDraft);
+        Assert.True(migratedDraft.Draft.ContentEquals(recovered.Draft));
+        Assert.Equal(currentDraft, ProjectSetupRecovery.Encode(recovered));
+    }
+
+    [Fact]
+    public void DirectHistoricalHollowSectionRetainsTheNormalizedContourInertia()
+    {
+        ProjectState old = State(1);
+        var original = old.Document.Segments[0].Section;
+        var solver = new SpanDraft.Solver.EulerBernoulliBeamSolver();
+        Assert.Equal(BendingMode.PlanarAxis, solver.Solve(old.Document.ToBeamModel()).BendingMode);
+        Assert.Equal(0x3EEA9257EB43B4BFL,
+            Bits(original.GetAxis(SectionAxisDesignation.Y).SecondMomentOfArea.MetersToTheFourth));
+
+        var migrated = ProjectFileCodec.MigrateToCurrent(old);
+        var segment = migrated.Document.Segments[0];
+        var geometry = Assert.IsType<SpanDraft.Core.Sections.Parametric.RectangularHollowSectionGeometry>(segment.Section);
+        var installation = Assert.IsType<SegmentBending.InstalledGeometry>(segment.Bending).Installation;
+        var tensor = InstalledSectionTensor.For(geometry, installation);
+        Assert.True(tensor.IsDecoupled);
+        Assert.Equal(SectionInstallation.Zero, installation);
+        // Independently calculated from the represented inner and outer contour coordinates.
+        Assert.Equal(0x3EEA9257EB43B4C2L, Bits(tensor.VerticalSecondMoment.MetersToTheFourth));
+        Assert.Equal(migrated.Document.Segments[0].Bending,
+            ProjectFileCodec.Deserialize(ProjectFileCodec.Serialize(migrated)).Document.Segments[0].Bending);
+    }
+
+    [Fact]
+    public void HistoricalStrongAxisMigratesAndSolvesWithEngineering()
+    {
+        var root = JsonNode.Parse(Fixture("V6", "planar-geometric"))!;
+        var document = root["document"]!.AsObject();
+        document.Remove("furtherSegments");
+        document["length"] = 1;
+        document["pointLoads"]![0]!["position"] = 1;
+        document["pointLoads"]![0]!["value"] = -Math.ScaleB(1, -830);
+        document["bendingAxis"] = "z";
+        document["section"] = new JsonObject { ["type"] = "rectangle", ["width"] = 1, ["height"] = Math.ScaleB(1, -100) };
+        document["material"]!["youngsModulus"] = Math.ScaleB(1, -730);
+        byte[] bytes = Bytes(root);
+        var legacy = ProjectFileCodec.ReadHistorical(bytes);
+        var migrated = ProjectFileCodec.Deserialize(bytes);
+        var solver = new SpanDraft.Solver.EulerBernoulliBeamSolver();
+        Assert.Equal(-4d, solver.Solve(legacy.Document.ToBeamModel()).Nodes[^1].TransverseDisplacement.Meters);
+        var reopened = ProjectFileCodec.Deserialize(ProjectFileCodec.Serialize(migrated));
+        Assert.Equal(BeamMechanics.GlobalBending, reopened.Document.Mechanics);
+        var beam = reopened.Document.ToBeamModel();
+        var solution = solver.Solve(beam);
+        Assert.Equal(-4d, solution.Nodes[^1].TransverseDisplacement.Meters);
+        var engineering = BeamAnalysis.Analyze(beam, allowInstalledGeometry: true);
+        Assert.True(engineering.IsSuccess, engineering.Failure?.TechnicalMessage);
+        Assert.True(engineering.Result!.Engineering.GoverningSegment.InstalledStress!.IsNonzeroStressProven);
+        Assert.True(double.IsFinite(engineering.Result.Engineering.SafetyFactor));
     }
 
     [Fact]
@@ -115,13 +265,42 @@ public sealed class ProjectFileV6Tests
     }
 
     [Fact]
-    public void ThePlanarGeometricFixtureLoadsPlanarAndRoundTripsDeterministically()
+    public async Task ExplicitSaveOfCleanHistoricalVProjectPublishesV8AndReopensExactly()
+    {
+        var root = JsonNode.Parse(Fixture("V6", "planar-geometric"))!;
+        root["document"]!["bendingAxis"] = "v";
+        byte[] original = Bytes(root);
+        var files = new Files();
+        var dialogs = new Dialogs();
+        string path = TestPath("historical-v.spandraft");
+        files.Data[path] = original;
+        using (var main = new MainWindowViewModel(files: files, dialogs: dialogs, projectIdentities: Identities))
+        {
+            Assert.True(await main.OpenAsync(path));
+            Assert.False(main.Session!.IsDirty);
+            Assert.Empty(files.Writes);
+            Assert.Equal(original, files.Data[path]);
+            Assert.True(await main.SaveAsync());
+            Assert.False(main.Session.IsDirty);
+        }
+        byte[] current = files.Data[path];
+        Assert.Equal(8, JsonNode.Parse(current)!["formatVersion"]!.GetValue<int>());
+        using var reopened = new MainWindowViewModel(files: files, dialogs: dialogs, projectIdentities: Identities);
+        Assert.True(await reopened.OpenAsync(path));
+        Assert.False(reopened.Session!.IsDirty);
+        Assert.True(reopened.Editor!.Presentation.IsSuccess);
+        Assert.False(reopened.ReportCommand.CanExecute(null));
+        Assert.Equal(current, ProjectFileCodec.Serialize(reopened.Session.CurrentRevision.State));
+    }
+
+    [Fact]
+    public void ThePlanarGeometricFixtureMigratesAndRoundTripsDeterministically()
     {
         var loaded = ProjectFileCodec.Deserialize(Fixture("V6", "planar-geometric"));
-        Assert.Equal([new SegmentBending.PlanarAxis(SectionAxisDesignation.U), new SegmentBending.PlanarAxis(SectionAxisDesignation.Z)],
-            loaded.Document.Segments.Select(s => s.Bending));
+        Assert.Equal(BeamMechanics.GlobalBending, loaded.Document.Mechanics);
+        Assert.All(loaded.Document.Segments, s => Assert.IsType<SegmentBending.InstalledGeometry>(s.Bending));
         Assert.All(loaded.Document.Segments, s => Assert.IsAssignableFrom<IGeometricSectionDefinition>(s.Section));
-        Assert.True(BeamAnalysis.Analyze(loaded.Document.ToBeamModel()).IsSuccess);
+        Assert.True(BeamAnalysis.Analyze(loaded.Document.ToBeamModel(), allowInstalledGeometry: true).IsSuccess);
         AssertDeterministicRoundTrip(loaded);
     }
 
@@ -135,7 +314,7 @@ public sealed class ProjectFileV6Tests
         Assert.Equal(BeamAnalysisFailureCode.InvalidModel, outcome.Failure!.Code);
         var written = AssertDeterministicRoundTrip(loaded);
         Assert.Null(written["document"]!["bendingAxis"]);
-        Assert.Equal(0.5235987755982988, written["document"]!["installationAngleRadians"]!.GetValue<double>());
+        Assert.Equal(0.5235987755982988, written["document"]!["installation"]!["offsetRadians"]!.GetValue<double>());
         Assert.Null(written["document"]!["furtherSegments"]![0]!["bendingAxis"]);
     }
 
@@ -216,7 +395,7 @@ public sealed class ProjectFileV6Tests
         // V5 does not know the field; it stays an ignored unknown field and the segment stays planar.
         root["document"]!["installationAngleRadians"] = 0.5;
         var loaded = ProjectFileCodec.Deserialize(Bytes(root));
-        Assert.All(loaded.Document.Segments, s => Assert.Equal(BendingMode.PlanarAxis, s.Mode));
+        Assert.All(loaded.Document.Segments, s => Assert.Equal(BendingMode.InstalledGeometry, s.Mode));
         root["document"]!.AsObject().Remove("bendingAxis");
         Assert.Throws<ProjectFormatException>(() => ProjectFileCodec.Deserialize(Bytes(root)));
     }
@@ -259,7 +438,7 @@ public sealed class ProjectFileV6Tests
         Assert.Equal(segment.Bending, reopened.Document.Segments[0].Bending);
         Assert.Equal(BendingMode.InstalledGeometry, reopened.Document.BendingMode);
         Assert.Equal(tensor, reopened.Document.ToBeamModel().Segments[0].InstalledTensor);
-        Assert.Equal(Bits(0.1), Bits(JsonNode.Parse(saved)!["document"]!["installationAngleRadians"]!.GetValue<double>()));
+        Assert.Equal(Bits(0.1), Bits(JsonNode.Parse(saved)!["document"]!["installation"]!["offsetRadians"]!.GetValue<double>()));
 
         var recovery = new ProjectRecovery(new TestRecoveryStorage(), RecoverySlot.Project(RecoveryId.New()));
         await recovery.FlushAsync(reopened, null);

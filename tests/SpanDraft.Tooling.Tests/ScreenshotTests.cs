@@ -22,13 +22,13 @@ public sealed class ScreenshotTests
     public static bool IsWindows => OperatingSystem.IsWindows();
 
     [Fact]
-    public void CompleteSelectionHasFourIndependentBatchesAndTwelveUniqueImages()
+    public void CompleteSelectionHasFourIndependentBatchesAndTenUniqueImages()
     {
         var batches = CaptureBatch.Select("All", "All", "All", 250, 200);
         Assert.Equal(4, batches.Length);
         Assert.Equal(new[] { "Store", "Store", "PenpotHero", "PenpotHero" }, batches.Select(b => b.Profile.Name));
         Assert.Equal(new[] { "de-DE", "en-US", "de-DE", "en-US" }, batches.Select(b => b.Language));
-        Assert.Equal(new[] { "Start", "Project", "Section", "Materials", "Report" }, batches[0].Scenes);
+        Assert.Equal(new[] { "Start", "Project", "Section", "Materials" }, batches[0].Scenes);
         Assert.Equal(batches[0].Scenes, batches[1].Scenes);
         Assert.Equal(new[] { "Project" }, batches[2].Scenes);
         Assert.Equal(batches[2].Scenes, batches[3].Scenes);
@@ -36,9 +36,9 @@ public sealed class ScreenshotTests
         Assert.Equal(16 * batches[0].Profile.Size.Height, 9 * batches[0].Profile.Size.Width);
         Assert.Equal((1324.8, 745.2), (batches[0].Profile.Size.Width / 2.5, batches[0].Profile.Size.Height / 2.5));
         Assert.Equal((2400, 1868), batches[2].Profile.Size.Pixels);
-        Assert.Equal(10, batches[..2].SelectMany(b => b.RelativeFiles).Count());
+        Assert.Equal(8, batches[..2].SelectMany(b => b.RelativeFiles).Count());
         Assert.Equal(2, batches[2..].SelectMany(b => b.RelativeFiles).Count());
-        Assert.Equal(12, batches.SelectMany(b => b.RelativeFiles).Distinct().Count());
+        Assert.Equal(10, batches.SelectMany(b => b.RelativeFiles).Distinct().Count());
         Assert.Equal(new[] { 250, 200 }, batches.GroupBy(b => b.ScalePercent).Select(g => g.Key));
         Assert.Single(CaptureBatch.Select("All", "All", "All", 200, 200).GroupBy(b => b.ScalePercent));
     }
@@ -134,12 +134,10 @@ public sealed class ScreenshotTests
     [InlineData("Start", "de-DE", "05-start-de-DE.png")]
     [InlineData("Project", "de-DE", "01-project-de-DE.png")]
     [InlineData("Section", "de-DE", "02-section-de-DE.png")]
-    [InlineData("Report", "de-DE", "04-report-de-DE.png")]
     [InlineData("Materials", "de-DE", "03-materials-de-DE.png")]
     [InlineData("Start", "en-US", "05-start-en-US.png")]
     [InlineData("Project", "en-US", "01-project-en-US.png")]
     [InlineData("Section", "en-US", "02-section-en-US.png")]
-    [InlineData("Report", "en-US", "04-report-en-US.png")]
     [InlineData("Materials", "en-US", "03-materials-en-US.png")]
     public void StoreCaptureNamesIdentifyMotifAndCulture(string scene, string culture, string expected)
     {
@@ -150,6 +148,7 @@ public sealed class ScreenshotTests
 
     [Theory]
     [InlineData("Unknown", "de-DE")]
+    [InlineData("Report", "de-DE")]
     [InlineData("Start", "../en-US")]
     public void CaptureNamesRejectUnknownMotifsAndCultures(string scene, string culture) =>
         Assert.Throws<ArgumentException>(() => CaptureFiles.FileName(CaptureProfile.Store, scene, culture));
@@ -241,7 +240,7 @@ public sealed class ScreenshotTests
             var segment = Assert.Single(loaded.Document.Segments);
             Assert.Null(segment.SectionDisplayName);
             Assert.Equal(sectionName, SegmentLabels.SectionName(segment));
-            Assert.NotNull(BeamAnalysis.Analyze(loaded.Document.ToBeamModel()).Result);
+            Assert.NotNull(BeamAnalysis.Analyze(loaded.Document.ToBeamModel(), allowInstalledGeometry: true).Result);
         }
         finally
         {
@@ -490,10 +489,9 @@ public sealed class DesktopIsolatedStartupTests
             Assert.NotNull(main.Setup.Definition);
             main.Setup.Definition!.CancelCommand.Execute(null);
             Assert.True(await main.CancelSetupAsync());
-            Assert.True(await main.ReportAsync()); Dispatcher.UIThread.RunJobs();
-            Assert.Equal(MainWorkspaceKind.ReportPreview, main.Workspace);
+            Assert.False(await main.ReportAsync());
+            Assert.Equal(MainWorkspaceKind.BeamEditor, main.Workspace);
             Assert.False(main.Session!.IsDirty);
-            Assert.True(main.CloseReport());
             main.EditProject(); main.Setup.ShowMaterials();
             var materials = Assert.IsType<MaterialSelectionViewModel>(main.Setup.CurrentStep);
             materials.SelectedFilter = materials.BuiltInFilter;

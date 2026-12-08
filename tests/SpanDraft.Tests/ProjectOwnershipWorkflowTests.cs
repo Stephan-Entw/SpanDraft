@@ -186,7 +186,7 @@ public sealed class ProjectOwnershipWorkflowTests
         string original = fixture.Project("before"), target = fixture.Project("after", 5);
         Assert.True(await fixture.Main.OpenAsync(original));
         var session = fixture.Main.Session!;
-        Assert.True(session.Commit(State(3)));
+        Assert.True(session.Commit(Regular(State(3))));
         fixture.Dialogs.SavePath = target;
         fixture.Dialogs.Leave = LeaveDecision.Discard;
         if (failWrite) fixture.Files.FailWritePath = target;
@@ -227,7 +227,7 @@ public sealed class ProjectOwnershipWorkflowTests
         Assert.True(await WaitFor(open));
         Assert.Equal(failWrite ? 1 : 0, targetReads);
         Assert.Equal(!failWrite, ReferenceEquals(session, fixture.Main.Session));
-        Assert.True(State(failWrite ? 5 : 3).ContentEquals(fixture.Main.Session!.CurrentRevision.State));
+        Assert.True(Regular(State(failWrite ? 5 : 3)).ContentEquals(fixture.Main.Session!.CurrentRevision.State));
         Assert.Equal(ProjectPathState.Free, fixture.Status(original));
         Assert.Equal(ProjectPathState.Open, fixture.Status(target));
         Assert.Equal(!failWrite, committedNotifications > 0);

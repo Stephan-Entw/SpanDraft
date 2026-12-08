@@ -1,3 +1,4 @@
+using SpanDraft.Core.Beams;
 using System.Text;
 using System.Text.Json.Nodes;
 using SpanDraft.Core.Sections;
@@ -27,8 +28,8 @@ public sealed class ProjectFileSegmentTests
         Assert.Equal(3, document.Segments.Count);
         Assert.Equal(["Test steel", "Light alloy", "Test steel"], document.Segments.Select(s => s.Material.Name));
         Assert.Equal(["Shaft 40 x 80", null, "Shaft turned"], document.Segments.Select(s => s.SectionDisplayName));
-        Assert.Equal([SectionAxisDesignation.Y, SectionAxisDesignation.Y, SectionAxisDesignation.Z],
-            document.Segments.Select(s => s.BendingAxis));
+        Assert.Equal([SectionInstallation.Zero, SectionInstallation.Zero, SectionInstallation.QuarterTurn],
+            document.Segments.Select(s => Assert.IsType<SegmentBending.InstalledGeometry>(s.Bending).Installation));
         Assert.Equal(70e9, document.Segments[1].Material.YoungsModulus.Pascals);
         Assert.Equal(3, document.SelfWeightLoads.Count);
         var solution = SolverTestSupport.Solve(document.ToBeamModel());
@@ -48,8 +49,8 @@ public sealed class ProjectFileSegmentTests
         Assert.Equal(ProjectFileCodec.Version, JsonNode.Parse(bytes)!["formatVersion"]!.GetValue<int>());
         var further = root["furtherSegments"]!.AsArray();
         // The draft form with starts is rewritten with the segment lengths and identities.
-        Assert.Equal(["id", "length", "material", "section", "bendingAxis"], further[0]!.AsObject().Select(p => p.Key));
-        Assert.Equal(["id", "length", "material", "section", "bendingAxis", "sectionDisplayName"], further[1]!.AsObject().Select(p => p.Key));
+        Assert.Equal(["id", "length", "material", "section", "installation"], further[0]!.AsObject().Select(p => p.Key));
+        Assert.Equal(["id", "length", "material", "section", "installation", "sectionDisplayName"], further[1]!.AsObject().Select(p => p.Key));
         Assert.Equal([1.2, 0.8, 1.0], new[] { root["length"]!.GetValue<double>(),
             further[0]!["length"]!.GetValue<double>(), further[1]!["length"]!.GetValue<double>() });
         Assert.Equal("Shaft 40 x 80", root["sectionDisplayName"]!.GetValue<string>());
@@ -148,7 +149,7 @@ public sealed class ProjectFileSegmentTests
         var recovery = new ProjectRecovery(new TestRecoveryStorage(), RecoverySlot.Project(RecoveryId.New()));
         var state = ProjectFileCodec.Deserialize(Fixture("V5", "segments"));
         await recovery.FlushAsync(state, null);
-        Assert.True(state.ContentEquals((await recovery.ReadAsync())!.State));
+        Assert.True(Regular(state).ContentEquals((await recovery.ReadAsync())!.State));
     }
 
     [Fact]

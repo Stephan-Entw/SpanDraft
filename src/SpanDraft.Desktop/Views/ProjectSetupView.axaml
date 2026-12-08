@@ -31,14 +31,6 @@
           </Border>
           <StackPanel Margin="{DynamicResource Padding24}" Spacing="{StaticResource Space16}">
             <views:SegmentCardsView x:Name="SegmentCards" />
-            <StackPanel x:Name="BendingUpgrade" Spacing="{StaticResource Space8}" IsVisible="{Binding CanUpgradeBending}">
-              <Button x:Name="UpgradeBendingButton" Classes="secondary" HorizontalAlignment="Left"
-                      Command="{Binding UpgradeBendingCommand}" Content="{x:Static resources:Strings.UpgradeBending}"
-                      AutomationProperties.Name="{x:Static resources:Strings.UpgradeBending}" />
-              <TextBlock Text="{x:Static resources:Strings.UpgradeBendingHint}" Classes="caption" TextWrapping="Wrap" />
-            </StackPanel>
-            <TextBlock x:Name="BendingUpgradeNotice" Text="{x:Static resources:Strings.UpgradeBendingPending}"
-                       IsVisible="{Binding IsUpgradePending}" Classes="caption" TextWrapping="Wrap" />
             <controls:TechnicalTextBlock Text="{Binding MaterialError}" IsVisible="{Binding HasMaterialError}" Classes="validationMessage" TextWrapping="Wrap" />
           </StackPanel>
         </StackPanel>

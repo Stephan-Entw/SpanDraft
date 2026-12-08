@@ -37,7 +37,7 @@ public sealed class ProjectSetupRecoveryTests
 
         var json = JsonNode.Parse(bytes)!;
         var further = json["draft"]!["furtherSegments"]![0]!.AsObject();
-        further.Remove("installationAngleRadians");
+        further.Remove("installation");
         further["bendingAxis"] = "y";
         Assert.Throws<ProjectFormatException>(() => ProjectSetupRecovery.Decode(Encoding.UTF8.GetBytes(json.ToJsonString())));
     }
@@ -49,7 +49,7 @@ public sealed class ProjectSetupRecoveryTests
         (fields & 1) != 0 ? M(1.0000000000000002) : null,
         (fields & 2) != 0 ? PreciseMaterial : null,
         (fields & 4) != 0 ? new RectangleSectionGeometry(M(.12345678901234567), M(.23456789012345678)) : null,
-        new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), (fields & 4) != 0 ? "My section" : null,
+        new SegmentBending.InstalledGeometry((fields & 4) != 0 ? SectionInstallation.QuarterTurn : SectionInstallation.Zero), (fields & 4) != 0 ? "My section" : null,
         CalculationTitle: fields == 7 ? "Calculation" : null, Author: fields == 7 ? "Author" : null);
 
     private sealed class Fixture(bool honorCancellation = true)
@@ -139,7 +139,11 @@ public sealed class ProjectSetupRecoveryTests
                     SectionModulus.FromCubicMeters(2.3456789012345678e-5)),
                 kind == 9 ? new(SectionAxisDesignation.V, SecondMomentOfArea.FromMetersToTheFourth(3.4567890123456789e-6),
                     SectionModulus.FromCubicMeters(4.567890123456789e-5)) : null);
-        var draft = new ProjectSetupDraft(Section: section, Bending: new SegmentBending.PlanarAxis(section.Axes[^1].AxisDesignation));
+        var lastAxis = section.Axes[^1].AxisDesignation;
+        SegmentBending bending = section is IGeometricSectionDefinition geometry
+            ? new SegmentBending.InstalledGeometry(SectionInstallation.FromPlanarAxis(geometry, lastAxis))
+            : new SegmentBending.PlanarAxis(lastAxis);
+        var draft = new ProjectSetupDraft(Section: section, Bending: bending, Mechanics: BeamMechanics.GlobalBending);
         var f = new Fixture(); var slot = f.Seed(draft); f.Start();
         var restored = (await f.Reader(slot).ReadAsync())!.Draft;
         Assert.True(draft.ContentEquals(restored)); Assert.Null(restored.SectionDisplayName);
@@ -175,12 +179,12 @@ public sealed class ProjectSetupRecoveryTests
     }
 
     [Theory]
-    [InlineData("recoveryVersion")] [InlineData("writtenAtUtc")] [InlineData("draft")] [InlineData("bendingAxis")]
+    [InlineData("recoveryVersion")] [InlineData("writtenAtUtc")] [InlineData("draft")] [InlineData("installation")]
     public async Task RequiredEnvelopeAndAxisFieldsCannotBeMissing(string field)
     {
         var f = new Fixture(); f.Start();
         var json = JsonNode.Parse(ProjectSetupRecovery.Encode(new(Draft(), Now)))!;
-        (field == "bendingAxis" ? json["draft"] : json)!.AsObject().Remove(field);
+        (field == "installation" ? json["draft"] : json)!.AsObject().Remove(field);
         var slot = f.PutRaw(Encoding.UTF8.GetBytes(json.ToJsonString()));
         await Assert.ThrowsAsync<ProjectFormatException>(() => f.Reader(slot).ReadAsync());
     }
@@ -315,20 +319,20 @@ public sealed class ProjectSetupRecoveryTests
         // The switch to CreateSetup protected the current state; the draft gets no slot of its own.
         Assert.Equal(MainViewMode.ProjectSetup, f.Main.Mode);
         Assert.Equal(projectSlot, Assert.Single(f.Storage.Slots())); Assert.Null(f.Snapshot());
-        Assert.True(current.ContentEquals(f.ProjectSnapshot()!.State));
+        Assert.True(Regular(current).ContentEquals(f.ProjectSnapshot()!.State));
         CompleteSetup(f.Main); await f.Publish();
         Assert.Equal(projectSlot, Assert.Single(f.Storage.Slots())); Assert.Null(f.Snapshot());
-        Assert.True(current.ContentEquals(f.ProjectSnapshot()!.State));
+        Assert.True(Regular(current).ContentEquals(f.ProjectSnapshot()!.State));
 
         Assert.True(await f.Main.CancelSetupAsync());
         Assert.Equal(MainViewMode.Editor, f.Main.Mode);
         Assert.Equal(WorkspaceRecoveryState.ProjectRecovery, f.Context.State);
         Assert.Equal(id, f.Context.ProjectRecoveryId); Assert.Equal(projectSlot, Assert.Single(f.Storage.Slots()));
-        Assert.True(current.ContentEquals(f.ProjectSnapshot()!.State)); Assert.Null(f.Snapshot());
+        Assert.True(Regular(current).ContentEquals(f.ProjectSnapshot()!.State)); Assert.Null(f.Snapshot());
         // Later changes continue in the very same slot.
         length.Begin(); length.Text = "3000"; Assert.True(length.Confirm()); await f.Publish();
         Assert.Equal(projectSlot, Assert.Single(f.Storage.Slots()));
-        Assert.True(f.Main.Session.CurrentRevision.State.ContentEquals(f.ProjectSnapshot()!.State));
+        Assert.True(Regular(f.Main.Session.CurrentRevision.State).ContentEquals(f.ProjectSnapshot()!.State));
     }
 
     [Fact]
@@ -342,7 +346,7 @@ public sealed class ProjectSetupRecoveryTests
         Assert.Equal(MainViewMode.Editor, f.Main.Mode); Assert.Single(f.Dialogs.Errors);
         f.Storage.FailWrite = null;
         Assert.True(await f.Main.NewAsync());
-        Assert.True(f.Main.Session!.CurrentRevision.State.ContentEquals(f.ProjectSnapshot()!.State)); Assert.Null(f.Snapshot());
+        Assert.True(Regular(f.Main.Session!.CurrentRevision.State).ContentEquals(f.ProjectSnapshot()!.State)); Assert.Null(f.Snapshot());
     }
 
     [Fact]
@@ -473,8 +477,8 @@ public sealed class ProjectSetupRecoveryTests
         setup.ShowMaterials(); setup.ShowOverview(); setup.ShowSections(); Assert.True(await setup.Definition!.ConfirmAsync());
         Assert.True(f.Main.SetResultPresentation(UnitProfile.UnitedStates, 5));
         Assert.Empty(f.Delay.Waiters); Assert.Empty(f.Storage.Writes);
-        setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.Y); Assert.Single(f.Delay.Waiters); await f.Publish();
-        Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Y), f.Snapshot()!.Draft.Bending);
+        setup.Bending = new SegmentBending.InstalledGeometry(SectionInstallation.Zero); Assert.Single(f.Delay.Waiters); await f.Publish();
+        Assert.Equal(new SegmentBending.InstalledGeometry(SectionInstallation.Zero), f.Snapshot()!.Draft.Bending);
     }
 
     [Fact]
@@ -557,7 +561,7 @@ public sealed class ProjectSetupRecoveryTests
         Assert.Empty(f.Main.Session.UndoHistory); Assert.Empty(f.Main.Session.RedoHistory); Assert.Null(f.Snapshot());
         // The discarded project's slot is gone; the new project owns a slot of its own.
         Assert.NotEqual(previousId, f.Context.ProjectRecoveryId); Assert.Equal(RecoverySlot.Project(f.Context.ProjectRecoveryId!.Value), f.ProjectSlot);
-        Assert.True(f.Main.Session.CurrentRevision.State.ContentEquals(f.ProjectSnapshot()!.State));
+        Assert.True(Regular(f.Main.Session.CurrentRevision.State).ContentEquals(f.ProjectSnapshot()!.State));
         f.Main.EditProject(); f.Main.Setup.SelectedMaterial = ProjectTemplates.Material;
         f.Main.Setup.LengthInput.Begin(); f.Main.Setup.LengthInput.Text = "2000"; Assert.True(f.Main.Setup.LengthInput.Confirm());
         Assert.True(await f.Main.Setup.ConfirmAsync()); await f.Publish(); Assert.Null(f.Snapshot());
@@ -585,8 +589,8 @@ public sealed class ProjectSetupRecoveryTests
             Author: (fields & 2) != 0 ? "Original author" : null,
             ProjectTitle: (fields & 4) != 0 ? "Project" : null, Reference: (fields & 8) != 0 ? "Drawing" : null);
         var f = new Fixture(); var slot = f.Seed(draft); f.Start(UserSettings.Default with { LastAuthor = "Current default" });
-        // The seed is written as version 4; this contract is about the version-2 shape, which names no contract.
-        var two = JsonNode.Parse(f.Storage.Data[slot])!; Assert.Equal(4, two["recoveryVersion"]!.GetValue<int>());
+        // The seed is written as version 5; this contract is about the version-2 shape, which names no contract.
+        var two = JsonNode.Parse(f.Storage.Data[slot])!; Assert.Equal(5, two["recoveryVersion"]!.GetValue<int>());
         two["recoveryVersion"] = 2; two["draft"]!.AsObject().Remove("mechanics"); two["draft"]!["bendingAxis"] = "y";
         f.Storage.Put(slot, Encoding.UTF8.GetBytes(two.ToJsonString()));
         var bytes = f.Storage.Data[slot];
@@ -616,6 +620,7 @@ public sealed class ProjectSetupRecoveryTests
     {
         var f = new Fixture(); var slot = f.Seed();
         var json = JsonNode.Parse(f.Storage.Data[slot])!; json["recoveryVersion"] = 1;
+        json["draft"]!.AsObject().Remove("installation"); json["draft"]!["bendingAxis"] = "z";
         foreach (var key in new[] { "calculationTitle", "projectTitle", "reference", "author" }) json["draft"]!.AsObject().Remove(key);
         f.Storage.Put(slot, Encoding.UTF8.GetBytes(json.ToJsonString()));
         f.Start(UserSettings.Default with { LastAuthor = "Default author" });
@@ -648,8 +653,8 @@ public sealed class ProjectSetupRecoveryTests
         Assert.Equal("Author", f.Snapshot()!.Draft.Author);
         setup.AuthorInput.Text = " \t "; Assert.True(setup.AuthorInput.Confirm()); await f.Publish();
         Assert.Null(f.Snapshot()!.Draft.Author);
-        Assert.Equal(4, JsonNode.Parse(f.SetupBytes)!["recoveryVersion"]!.GetValue<int>());
-        Assert.Equal("globalBending", JsonNode.Parse(f.SetupBytes)!["draft"]!["mechanics"]!.GetValue<string>());
+        Assert.Equal(5, JsonNode.Parse(f.SetupBytes)!["recoveryVersion"]!.GetValue<int>());
+        Assert.Null(JsonNode.Parse(f.SetupBytes)!["draft"]!["mechanics"]);
         var bytes = f.SetupBytes; f.Start(UserSettings.Default with { LastAuthor = "Other author" }, () => "windows.user");
         f.RestoreDraft();
         Assert.Empty(f.Main.Setup.AuthorInput.Text); Assert.Equal("Beam", f.Main.Setup.CalculationTitleInput.Text);
@@ -668,6 +673,6 @@ public sealed class ProjectSetupRecoveryTests
         Assert.True(await f.Main.Setup.ConfirmAsync());
         Assert.Equal(new ProjectInfo("Calculation", null, null, null), f.Main.Session!.CurrentRevision.State.Info);
         Assert.Null(f.Main.Settings.LastAuthor); Assert.Null(f.Snapshot());
-        Assert.True(f.Main.Session.CurrentRevision.State.ContentEquals(f.ProjectSnapshot()!.State));
+        Assert.True(Regular(f.Main.Session.CurrentRevision.State).ContentEquals(f.ProjectSnapshot()!.State));
     }
 }
