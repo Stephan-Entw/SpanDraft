@@ -30,6 +30,8 @@ public sealed class ProjectSetupViewModel : ObservableObject
     private ISectionDefinition? _selectedSection;
     private Material? _selectedMaterial;
     private SegmentBending _bending;
+    private BeamMechanics _mechanics;
+    private bool _upgraded;
     private string? _sectionDisplayName;
     private ResultPresentationOptions _resultPresentation;
     private ProjectSetupPage _page;
@@ -58,7 +60,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
         ResultPresentationOptions? resultPresentation = null, MainWindowViewModel? libraries = null,
         EditorDocument? originalDocument = null, bool canCancel = false, ProjectSetupDraft? recoveredDraft = null,
         ProjectInfo? originalInfo = null, string? suggestedAuthor = null,
-        InteractionPerformance? performance = null)
+        InteractionPerformance? performance = null, BeamMechanics? mechanics = null)
     {
         if (mode == ProjectSetupMode.Edit)
         {
@@ -66,7 +68,13 @@ public sealed class ProjectSetupViewModel : ObservableObject
             ArgumentNullException.ThrowIfNull(material);
         }
         ArgumentNullException.ThrowIfNull(bending);
-        ValidateBendingForSection(section, bending);
+        // An edited project and a recovered draft bring their contract; a new project states it, and the historical
+        // callers get it from the description they pass.
+        _mechanics = originalDocument?.Mechanics ?? recoveredDraft?.EffectiveMechanics ?? mechanics
+            ?? (bending is SegmentBending.InstalledGeometry ? BeamMechanics.GlobalBending : BeamMechanics.LegacyPlanar);
+        if (section is null && originalDocument is null && recoveredDraft?.Bending is null)
+            bending = ProjectSetupDraft.EmptyBending(_mechanics);
+        ValidateBending(section, bending);
         Mode = mode; _selectedSection = section; _bending = bending; _selectedMaterial = material;
         _canCancel = canCancel;
         _performance = performance;
@@ -98,7 +106,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
         ChangeMaterialCommand = new(ShowMaterials, () => !IsBusy);
         ChangeSectionCommand = new(ShowSections, () => !IsBusy);
         AddSegmentCommand = new(() => InsertSegment(_segments.Count), () => !IsBusy);
-        InstallGeometryCommand = new(InstallGeometry, () => CanInstallGeometry);
+        UpgradeBendingCommand = new(UpgradeBending, () => CanUpgradeBending);
     }
     public event Action<ProjectSetupViewModel>? ConfirmedDraftChanged;
     public ProjectSetupDraft Draft
@@ -109,7 +117,8 @@ public sealed class ProjectSetupViewModel : ObservableObject
             var first = all[0];
             return new(first.Length, first.Material, first.Section, first.Bending, first.Name,
                 CalculationTitleInput.ConfirmedValue, ProjectTitleInput.ConfirmedValue, ReferenceInput.ConfirmedValue,
-                AuthorInput.ConfirmedValue, all.Skip(1).Select(g => new SetupSegmentDraft(g.Length, g.Material, g.Section, g.Bending, g.Name)).ToArray());
+                AuthorInput.ConfirmedValue, all.Skip(1).Select(g => new SetupSegmentDraft(g.Length, g.Material, g.Section, g.Bending, g.Name)).ToArray(),
+                _mechanics);
         }
     }
     public ProjectInfoInput CalculationTitleInput { get; }
@@ -159,7 +168,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
         && AllSegments().All(g => g.Section is not null && g.Material?.StrengthType is not null
             && ValidateProjectMaterial(g.Material) is null)
         && Cards.All(card => card.LengthInput.TryGetLength(out var length) && length.Meters > 0 && !card.LengthInput.HasError)
-        && ChainError(ChainWithBuffers()) is null;
+        && IsCompatible(AllSegments()) && ChainError(ChainWithBuffers()) is null;
 
     // The chain with the lengths as they stand in the input buffers, committed or not.
     private List<SegmentDraft> ChainWithBuffers() => AllSegments().Select(g =>
@@ -171,21 +180,62 @@ public sealed class ProjectSetupViewModel : ObservableObject
     public string SelectedSegmentTitle => string.Format(CultureInfo.CurrentUICulture, Strings.SegmentSelected, _selectedSegment + 1);
     public System.Collections.ObjectModel.ObservableCollection<SetupSegmentCard> Cards { get; } = [];
     public ActionCommand AddSegmentCommand { get; }
-    public ActionCommand InstallGeometryCommand { get; }
-    public bool CanInstallGeometry => IsOverview && !IsBusy && Bending is SegmentBending.PlanarAxis
-        && AllSegments().All(segment => segment.Section is IGeometricSectionDefinition);
+    /// <summary>The mechanical contract of the project being set up.</summary>
+    public BeamMechanics Mechanics => _mechanics;
 
-    private void InstallGeometry()
+    // ---- The explicit upgrade of a historical planar project; a regular project never offers it ----
+    public ActionCommand UpgradeBendingCommand { get; }
+    public bool CanUpgradeBending => _mechanics == BeamMechanics.LegacyPlanar && IsOverview && !IsBusy
+        && AllSegments().All(segment => segment.Section is not null);
+    /// <summary>The setup has been upgraded and not applied yet, so the warning stays in view.</summary>
+    public bool IsUpgradePending => _upgraded;
+
+    private void UpgradeBending()
     {
-        if (!CanInstallGeometry) return;
+        if (!CanUpgradeBending) return;
         var chain = AllSegments();
         var selected = chain[_selectedSegment].Id;
-        ReplaceSegments(chain.Select(segment => segment with
+        var converted = chain.Select(segment =>
         {
-            Bending = new SegmentBending.InstalledGeometry(SectionInstallation.FromPlanarAxis(
-                (IGeometricSectionDefinition)segment.Section!, ((SegmentBending.PlanarAxis)segment.Bending).Axis))
-        }).ToList(), selected);
+            var section = SectionDefinitionCompatibility.Normalize(segment.Section!);
+            // A manual section keeps its selected axis; a geometric one is installed the way that axis lay.
+            if (BendingCompatibility.IsManual(section)) return segment;
+            return segment with
+            {
+                Section = section,
+                Bending = section is IGeometricSectionDefinition geometric
+                    ? new SegmentBending.InstalledGeometry(SectionInstallation.FromPlanarAxis(geometric,
+                        ((SegmentBending.PlanarAxis)segment.Bending).Axis))
+                    : segment.Bending
+            };
+        }).ToList();
+        if (!BendingCompatibility.Evaluate(BeamMechanics.GlobalBending, Descriptions(converted)).IsValid)
+        {
+            SegmentError = Strings.UpgradeBendingIncompatible;
+            return;
+        }
+        SegmentError = null;
+        _mechanics = BeamMechanics.GlobalBending;
+        _upgraded = true;
+        Notify(nameof(Mechanics)); Notify(nameof(IsUpgradePending));
+        ReplaceSegments(converted, selected);
     }
+
+    private static IEnumerable<SectionDescription> Descriptions(IEnumerable<SegmentDraft> chain) => chain
+        .Where(segment => segment.Section is not null).Select(segment => new SectionDescription(segment.Section!, segment.Bending));
+
+    // Only confirmed sections count; a segment without one restricts nothing.
+    private bool IsCompatible(IEnumerable<SegmentDraft> chain) =>
+        BendingCompatibility.Evaluate(_mechanics, Descriptions(chain)).IsValid;
+
+    // The chain with this section in the selected segment.
+    private bool FitsSelected(ISectionDefinition section, SegmentBending bending)
+    {
+        var all = AllSegments();
+        all[_selectedSegment] = all[_selectedSegment] with { Section = section, Bending = bending };
+        return IsCompatible(all);
+    }
+
     private string? _segmentError;
 
     /// <summary>Why the last change of the segment chain was rejected; null when there is nothing to say.</summary>
@@ -275,19 +325,20 @@ public sealed class ProjectSetupViewModel : ObservableObject
     {
         if (_originalDocument is not { } document) return null;
         var placeholder = document.Segments[0];
-        var placeholderSection = chain[0].Bending is SegmentBending.InstalledGeometry
-            ? chain.FirstOrDefault(g => g.Section is IGeometricSectionDefinition)?.Section
-                ?? (placeholder.Section as IGeometricSectionDefinition)
-                ?? new RectangleSectionGeometry(Length.FromMeters(.1), Length.FromMeters(.1))
+        // A square has equal principal moments, so as a placeholder it restricts no other section.
+        var placeholderSection = _mechanics == BeamMechanics.GlobalBending
+            ? new RectangleSectionGeometry(Length.FromMeters(.1), Length.FromMeters(.1))
             : placeholder.Section;
         var segments = chain.Where(g => g.Length is { Meters: > 0 }).Select(g => new EditorSegment(
             g.Material ?? placeholder.Material, g.Section ?? placeholderSection,
-            g.Section is null && g.Bending is SegmentBending.PlanarAxis
-                ? new SegmentBending.PlanarAxis(placeholderSection.Axes[0].AxisDesignation) : g.Bending)
+            g.Section is not null ? g.Bending
+                : _mechanics == BeamMechanics.GlobalBending ? ProjectSetupDraft.EmptyBending(_mechanics)
+                : new SegmentBending.PlanarAxis(placeholderSection.Axes[0].AxisDesignation))
             { Id = g.Id, Length = g.Length!.Value }).ToArray();
         if (segments.Length == 0) return null;
-        var change = document.WithSegmentChain(segments);
+        var change = document.WithSegmentChain(segments, _mechanics);
         if (change.IsAccepted) return null;
+        if (change.Rejection == GeometryRejection.IncompatibleSections) return change.Message;
         // A segment without density is reported by its own material (ValidateProjectMaterial) and blocks Apply there;
         // it is no reason to reject a length, a copy or a removal of some other segment.
         if (change.Rejection == GeometryRejection.SelfWeightDensity) return null;
@@ -337,9 +388,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
     {
         if (IsBusy || index < 0 || index > _segments.Count) return;
         var all = AllSegments();
-        SegmentBending bending = Bending is SegmentBending.InstalledGeometry
-            ? new SegmentBending.InstalledGeometry(SectionInstallation.Zero) : ProjectSetupDraft.DefaultBending;
-        all.Insert(index, new(Guid.NewGuid(), null, null, null, bending, null));
+        all.Insert(index, new(Guid.NewGuid(), null, null, null, ProjectSetupDraft.EmptyBending(_mechanics), null));
         SegmentError = null;
         ReplaceSegments(all, all[Math.Min(_selectedSegment + (index <= _selectedSegment ? 1 : 0), all.Count - 1)].Id);
     }
@@ -389,11 +438,25 @@ public sealed class ProjectSetupViewModel : ObservableObject
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            if (_bending is SegmentBending.InstalledGeometry && value is not IGeometricSectionDefinition)
-                throw new ArgumentException("Installed geometry requires a geometric section.", nameof(value));
-            _selectedSection = value;
-            if (_bending is SegmentBending.PlanarAxis planar && !value.Axes.Any(a => a.AxisDesignation == planar.Axis))
-                _bending = new SegmentBending.PlanarAxis(value.Axes[0].AxisDesignation);
+            var section = value;
+            var bending = _bending;
+            if (_mechanics == BeamMechanics.GlobalBending)
+            {
+                // The representation follows the section: manual values keep an axis, geometry keeps an installation.
+                if (!BendingCompatibility.IsManual(section))
+                {
+                    section = SectionDefinitionCompatibility.Normalize(section);
+                    if (bending is not SegmentBending.InstalledGeometry)
+                        bending = new SegmentBending.InstalledGeometry(SectionInstallation.Zero);
+                }
+                else if (bending is not SegmentBending.PlanarAxis axis || !section.Axes.Any(a => a.AxisDesignation == axis.Axis))
+                    bending = new SegmentBending.PlanarAxis(section.Axes[0].AxisDesignation);
+            }
+            else if (bending is SegmentBending.PlanarAxis planar && !section.Axes.Any(a => a.AxisDesignation == planar.Axis))
+                bending = new SegmentBending.PlanarAxis(section.Axes[0].AxisDesignation);
+            if (!FitsSelected(section, bending))
+                throw new ArgumentException("The section does not fit the other segments.", nameof(value));
+            _selectedSection = section; _bending = bending;
             Notify(nameof(SelectedSection)); RefreshSection(); DraftCommitted();
         }
     }
@@ -403,25 +466,23 @@ public sealed class ProjectSetupViewModel : ObservableObject
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            if (value.Mode != _bending.Mode)
-                throw new ArgumentException("Change the bending mode for the entire project.", nameof(value));
-            ValidateBendingForSection(SelectedSection, value);
+            ValidateBending(SelectedSection, value);
+            if (SelectedSection is { } section && !FitsSelected(section, value))
+                throw new ArgumentException("The bending description does not fit the other segments.", nameof(value));
             if (Set(ref _bending, value)) { RefreshSection(); DraftCommitted(); }
         }
     }
-    private static void ValidateBendingForSection(ISectionDefinition? section, SegmentBending bending)
+    private void ValidateBending(ISectionDefinition? section, SegmentBending bending)
     {
-        if (section is null) return;
-        switch (bending)
+        if (section is null)
         {
-            case SegmentBending.PlanarAxis planar:
-                section.GetAxis(planar.Axis);
-                break;
-            case SegmentBending.InstalledGeometry:
-                if (section is not IGeometricSectionDefinition)
-                    throw new ArgumentException("Installed geometry requires a geometric section definition.", nameof(bending));
-                break;
+            if ((bending is SegmentBending.InstalledGeometry) != (_mechanics == BeamMechanics.GlobalBending))
+                throw new ArgumentException("The bending description does not belong to this project.", nameof(bending));
+            return;
         }
+        if (bending is SegmentBending.PlanarAxis planar) section.GetAxis(planar.Axis);
+        if (!BendingCompatibility.Evaluate(_mechanics, [new(section, bending)]).IsValid)
+            throw new ArgumentException("The bending description does not belong to this section.", nameof(bending));
     }
     private SectionAxisProperties? SelectedAxis => _bending is SegmentBending.PlanarAxis planar
         ? SelectedSection?.GetAxis(planar.Axis) : null;
@@ -497,11 +558,14 @@ public sealed class ProjectSetupViewModel : ObservableObject
     {
         if (IsBusy || IsSectionDefinition) return;
         var library = Libraries is { } main ? new SectionDefinitionLibrary(main) : null;
+        var others = _mechanics == BeamMechanics.GlobalBending
+            ? Descriptions(AllSegments().Where((_, index) => index != _selectedSegment)).ToArray() : null;
         var definition = new SectionDefinitionViewModel(ResultPresentation, library,
             initialState: SelectedSection is { } section ? new(section, Bending, SectionDisplayName) : null,
             preserveInputs: () => Libraries?.PreserveSetupInputs == true,
             isWorkspaceBusy: () => Libraries?.IsBusy == true,
-            installation: SelectedSection is null ? (_bending as SegmentBending.InstalledGeometry)?.Installation : null);
+            installation: SelectedSection is null ? (_bending as SegmentBending.InstalledGeometry)?.Installation : null,
+            otherSections: others);
         definition.CloseRequested += FinishDefinition;
         definition.PropertyChanged += DefinitionChanged;
         Navigate(ProjectSetupPage.SectionDefinition, definition);
@@ -509,7 +573,8 @@ public sealed class ProjectSetupViewModel : ObservableObject
     private void FinishDefinition(SectionDefinitionResult? result)
     {
         if (IsBusy) return;
-        if (result is not null)
+        // The definition does not confirm an incompatible section; the chain is checked again at the point of entry.
+        if (result is not null && FitsSelected(result.Section, result.Bending))
         {
             _selectedSection = result.Section; _bending = result.Bending;
             _sectionDisplayName = result.IsAutomaticName ? null : result.DisplayName;
@@ -563,7 +628,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
             previous.CloseRequested -= FinishDefinition; previous.PropertyChanged -= DefinitionChanged;
         }
         _page = page; _step = step; _definitionBusy = false;
-        RefreshInstallationCommand();
+        RefreshUpgradeCommand();
         foreach (var name in new[] { nameof(Page), nameof(CurrentStep), nameof(IsOverview), nameof(IsSectionDefinition), nameof(CanApply) }) Notify(name);
         ApplyCommand.Refresh(); Libraries?.RefreshWorkspaceState();
     }
@@ -585,7 +650,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
     private void RefreshSection()
     {
         RefreshCards();
-        RefreshInstallationCommand();
+        RefreshUpgradeCommand();
         foreach (var name in new[] { nameof(HasSection), nameof(CanApply), nameof(SectionName), nameof(SectionDisplayName), nameof(Bending), nameof(AxisSummary), nameof(SectionType),
             nameof(Area), nameof(Inertia), nameof(Modulus), nameof(IsAsymmetric), nameof(PositiveModulus), nameof(NegativeModulus) }) Notify(name);
         ApplyCommand.Refresh();
@@ -605,13 +670,13 @@ public sealed class ProjectSetupViewModel : ObservableObject
     {
         ApplyCommand.Refresh(); CancelCommand.Refresh(); ChangeMaterialCommand.Refresh(); ChangeSectionCommand.Refresh();
         AddSegmentCommand.Refresh();
-        RefreshInstallationCommand();
+        RefreshUpgradeCommand();
         foreach (var card in Cards) card.RefreshCommands();
     }
-    private void RefreshInstallationCommand()
+    private void RefreshUpgradeCommand()
     {
-        Notify(nameof(CanInstallGeometry));
-        InstallGeometryCommand?.Refresh();
+        Notify(nameof(CanUpgradeBending));
+        UpgradeBendingCommand?.Refresh();
     }
     private string Given(double si, QuantityKind kind) => QuantityFormatter.FormatInput(si, ResultPresentation.Profile[kind], ResultPresentation);
     private string SectionProperty(double si, QuantityKind kind) => SectionDisplay.Property(SelectedSection!, si, kind, ResultPresentation);

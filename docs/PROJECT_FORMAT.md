@@ -4,7 +4,7 @@
 
 A `.spandraft` file is indented UTF-8 JSON with `format` set to
 `SpanDraft.Project`, a `formatVersion`, `document`, `presentation` and
-optional `info`. V6 is the only write version. The reader accepts V1–V6.
+optional `info`. V7 is the only write version. The reader accepts V1–V7.
 The desktop save operation adds the extension if absent, ignoring case.
 Writes use LF on every platform and are deterministic for the same content.
 The reader accepts CRLF and other JSON whitespace. Physical quantities are
@@ -23,7 +23,7 @@ each existing entity. Incomplete support layouts and unstable models
 remain persistable.
 
 Opening a file leaves it untouched and migration alone leaves the session
-clean. Saving writes V6. An older reader may reject any V6 file. The
+clean. Saving writes V7. An older reader may reject any V7 file. The
 document stores unrounded inputs, entity identity and order, naming state,
 project metadata and presentation. Analysis results, savepoint and revision
 history, file path and transient UI state are rebuilt or omitted. Opening
@@ -122,12 +122,17 @@ field and an explicit null are the same.
   requires a geometric section, currently a parametric one. The reader
   rejects other values instead of normalizing them.
 
-Both fields, neither field, an angle with a manual section and a beam that
-mixes the two representations are invalid. V6 introduced the installation
-angle. V5 readers ignore unknown fields and would calculate other mechanics,
-so the angle requires the new version. V1–V5 segments always read as planar
-axes, including geometric sections. Reading never converts an axis into an
-installation angle.
+Both fields, neither field and an angle with a manual section are invalid.
+
+V7 requires `document.mechanics`, `legacyPlanar` or `globalBending`. The
+segments must satisfy the
+[compatibility rule](AUTOMATIC_BENDING_COMPATIBILITY.md) of that contract;
+`globalBending` may mix angles and manual axes. V6 introduced the installation
+angle and has no contract field: a chain of planar axes reads as legacy planar,
+a chain of angles as global bending, and a mixed chain is invalid. V1–V5 always
+read as legacy planar, including geometric sections. Reading never converts an
+axis into an installation angle. A new contract field or mechanics requires a
+new version because older readers ignore unknown fields.
 
 ## Project information
 
@@ -161,18 +166,17 @@ available. A discarded slot does not reappear in discovery.
 
 A project slot uses envelope `recoveryVersion: 1`, UTC `writtenAtUtc`
 and optional original path. Its embedded project uses the project codec,
-with V6 writes and V1–V6 reads. The restored project is dirty. A matching
+with V7 writes and V1–V7 reads. The restored project is dirty. A matching
 user file makes a slot redundant only after a successful full-content
 comparison. Attempts are time-bounded. An unreadable or unreachable
 original keeps its candidate.
 
-A setup slot writes envelope `recoveryVersion: 2` for planar inputs and
-`recoveryVersion: 3` for installed inputs, with UTC timestamp and confirmed,
-possibly incomplete setup inputs in SI. An installed draft uses the V6
-canonical `installationAngleRadians` representation on every segment,
-including an unfinished segment with no section selected. Metadata may be
-incomplete, including the title. The reader accepts V1 planar setup without
-the project information fields. These slots carry no session or transient input
+A setup slot writes envelope `recoveryVersion: 4` with UTC timestamp,
+`mechanics` and confirmed, possibly incomplete setup inputs in SI. A
+confirmed section has the same representation as in a project; a segment
+without a section may omit it. Metadata may be incomplete, including the
+title. The reader also accepts V1 and V2 as legacy planar setup, V1 without
+the project information fields, and V3 as global bending of geometry only. These slots carry no session or transient input
 buffers. Both slot types preserve unresolved legacy materials and the full
 snapshot. Restoring a setup uses only its stored inputs.
 

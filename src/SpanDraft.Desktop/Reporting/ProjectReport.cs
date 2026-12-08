@@ -18,7 +18,8 @@ internal static class ProjectReport
         Dispatcher.UIThread.VerifyAccess();
         if (!editor.Presentation.IsSuccess) throw new InvalidOperationException(Strings.CalculationUnavailable);
         var state = editor.Session.CurrentRevision.State;
-        if (state.Document.BendingMode == SpanDraft.Core.Beams.BendingMode.InstalledGeometry)
+        // Global bending, manual sections included, has no report layout yet.
+        if (state.Document.Mechanics != SpanDraft.Core.Beams.BeamMechanics.LegacyPlanar)
             throw new InvalidOperationException(Strings.CalculationUnavailable);
         if (state.Document.Segments.Any(segment => segment.Material.StrengthType is null))
             throw new InvalidOperationException(Strings.MaterialStrengthResolve);

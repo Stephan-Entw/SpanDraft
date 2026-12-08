@@ -1,12 +1,13 @@
 {
   "format": "SpanDraft.Project",
-  "formatVersion": 6,
+  "formatVersion": 7,
   "info": {
     "calculationTitle": "Kragarm mit Streckenlast und Eigengewicht",
     "projectTitle": "SpanDraft-Beispiele",
     "reference": "Hilfe: Kr\u00E4fte, Momente und Streckenlasten"
   },
   "document": {
+    "mechanics": "legacyPlanar",
     "length": 1.5,
     "segmentId": "5d0a0002-0000-4000-8000-000000000001",
     "bendingAxis": "y",

@@ -345,7 +345,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         && (Workspace == MainWorkspaceKind.BeamEditor || _recovery?.Fault == RecoveryFault.Project);
     public bool CanCloseProject => !IsWorkspaceBusy && Workspace == MainWorkspaceKind.BeamEditor && Session is not null;
     public bool CanReport => !IsWorkspaceBusy && Workspace == MainWorkspaceKind.BeamEditor && Editor?.Presentation.IsSuccess == true
-        && Editor.Document.BendingMode == BendingMode.PlanarAxis;
+        && Editor.Document.Mechanics == BeamMechanics.LegacyPlanar;
     public Task<bool> ReportAsync() => !CanReport ? Task.FromResult(false) : RunOperationAsync(async () =>
     {
         var editor = Editor!;
@@ -440,7 +440,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         var setup = new ProjectSetupViewModel(ProjectSetupMode.Create,
             draft?.Section, draft?.EffectiveBending ?? ProjectSetupDraft.DefaultBending, draft?.Material,
             ApplySetupAsync, CancelSetup, ResultPresentation, this, canCancel: true, recoveredDraft: draft,
-            suggestedAuthor: draft is null ? SuggestAuthor() : null);
+            suggestedAuthor: draft is null ? SuggestAuthor() : null,
+            mechanics: draft?.EffectiveMechanics ?? BeamMechanics.GlobalBending);
         setup.ConfirmedDraftChanged += SetupDraftChanged;
         return setup;
     }
@@ -478,12 +479,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
             return Task.FromResult(false);
         if (setup.Mode == ProjectSetupMode.Edit)
         {
-            if (Editor?.ApplySetup(setup.BuildSegments(), setup.Info) != true)
+            if (Editor?.ApplySetup(setup.BuildSegments(), setup.Info, setup.Mechanics) != true)
                 return Task.FromResult(false);
             Navigate(MainViewMode.Editor);
             return Task.FromResult(true);
         }
-        var document = new EditorDocument(setup.BuildSegments());
+        var document = new EditorDocument(setup.BuildSegments(), mechanics: setup.Mechanics);
         return RunOperationAsync(async () =>
         {
             // The local New primitive can be used over a project; its draft hands its id over below.

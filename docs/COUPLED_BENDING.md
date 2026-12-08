@@ -168,12 +168,13 @@ failures.
 
 ## Planar compatibility and axis conversion
 
-Each segment has exactly one mechanical bending state, and all segments of
-a beam share it:
+Each segment has exactly one mechanical bending state. Which states a beam
+combines follows from its contract in the
+[compatibility rule](AUTOMATIC_BENDING_COMPATIBILITY.md):
 
-- `PlanarAxis` is today's scalar bending about one selected axis. It is
-  valid for every section definition. It is the permanent state of manual
-  sections and the compatibility state of historical geometric sections.
+- `PlanarAxis` is scalar bending about one selected axis. It is valid for
+  every section definition. It is the permanent state of manual sections and
+  the compatibility state of historical geometric sections.
 - `InstalledGeometry` installs the complete geometric section about x with
   the rotation `a` defined above. Only a geometric section can be installed.
 

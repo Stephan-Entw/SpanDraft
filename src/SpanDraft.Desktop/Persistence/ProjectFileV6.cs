@@ -1,6 +1,6 @@
 namespace SpanDraft.Desktop.Persistence;
 
-// Current envelope. V6 adds the installed-geometry bending representation; everything else keeps its V5 contract.
+// V6 envelope, frozen. V6 adds the installed-geometry bending representation; everything else keeps its V5 contract.
 // Every segment states exactly one bending representation: bendingAxis (planar) or installationAngleRadians
 // (installed geometry). V5 readers ignore unknown fields, so an installation could not be added to V5 safely.
 public sealed record ProjectFileV6
@@ -12,7 +12,7 @@ public sealed record ProjectFileV6
     public required PresentationV2 Presentation { get; init; }
 }
 
-public sealed record DocumentV6
+public record DocumentV6
 {
     /// <summary>
     /// The length (m) of the first segment, which for a one-segment project is the beam length. The beam length of

@@ -1,12 +1,13 @@
 {
   "format": "SpanDraft.Project",
-  "formatVersion": 6,
+  "formatVersion": 7,
   "info": {
     "calculationTitle": "Abgesetzte Welle auf zwei Lagern",
     "projectTitle": "SpanDraft-Beispiele",
     "reference": "Hilfe: Balken, Werkstoff und Querschnitt"
   },
   "document": {
+    "mechanics": "legacyPlanar",
     "length": 0.1,
     "segmentId": "5d0a0003-0000-4000-8000-000000000001",
     "bendingAxis": "y",

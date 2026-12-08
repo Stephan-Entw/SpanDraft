@@ -59,7 +59,7 @@ public sealed class DesktopSegmentSetupControlTests
         var window = new Window { Content = view };
         window.Show();
         Arrange(window, 1100, 650);
-        var action = view.FindControl<Button>("InstallGeometryButton")!;
+        var action = view.FindControl<Button>("UpgradeBendingButton")!;
         Assert.True(action.IsEffectivelyVisible);
         action.Command!.Execute(null);
         Arrange(window, 1100, 650);

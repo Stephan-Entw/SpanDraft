@@ -1,4 +1,5 @@
 using System.Globalization;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
@@ -57,6 +58,20 @@ public sealed class ReportSectionDetailTests : ProjectReportTestSupport
         using (var pdf = File.Create(Path.Combine(directory, name + ".pdf"))) report.WritePdf(pdf);
         for (int i = 0; i < report.Pages.Count; i++)
         { using var png = File.Create(Path.Combine(directory, $"{name}-{i + 1}.png")); report.WritePng(png, i); }
+    }
+
+    // docs/AUTOMATIC_BENDING_COMPATIBILITY.md: global bending has no report layout yet, manual-only beams included.
+    [Fact]
+    public void AGlobalBendingBeamOfManualSectionsCannotBeCaptured()
+    {
+        var manual = new ManualSectionDefinition(Area.FromSquareMeters(.003), new ManualSectionAxis(SectionAxisDesignation.Y,
+            SecondMomentOfArea.FromMetersToTheFourth(1e-5), SectionModulus.FromCubicMeters(1e-4)));
+        var planar = new EditorDocument([new EditorSegment(Steel("S235", 235e6), manual,
+            new SegmentBending.PlanarAxis(SectionAxisDesignation.Y)) { Length = M(1) }],
+            [new(Guid.NewGuid(), M(0), SupportType.Fixed, "A")]);
+        using var report = Capture(planar, out _, out _);
+        var global = new EditorDocument(planar.Segments, planar.Supports, mechanics: BeamMechanics.GlobalBending);
+        Assert.Throws<InvalidOperationException>(() => Capture(global, out _, out _).Dispose());
     }
 
     [Theory]

@@ -9,7 +9,7 @@ namespace SpanDraft.Core.Beams;
 
 /// <summary>
 /// A single straight beam of one or more segments; each segment has constant material, section and bending
-/// definition, and all segments share one bending mode. Local x runs rightwards from zero at the left end; transverse positive is upwards in the selected
+/// definition, and all of them belong to the one contract <see cref="Mechanics"/>. Local x runs rightwards from zero at the left end; transverse positive is upwards in the selected
 /// planar bending plane; positive rotation and moment are counterclockwise. Bending axes are resolved at
 /// construction. Further consistency, including the exact tiling of the beam by its segments, is checked by
 /// BeamModelValidator.
@@ -42,9 +42,24 @@ public sealed class BeamModel
 
     /// <summary>
     /// Creates a beam from consecutive segments with internal moment releases. The releases are taken as given;
-    /// the validator reports positions outside the beam interior and conflicts with supports and loads.
+    /// the validator reports positions outside the beam interior and conflicts with supports and loads. Without an
+    /// explicit contract, axis-only chains are <see cref="BeamMechanics.LegacyPlanar"/> and installed-only chains
+    /// <see cref="BeamMechanics.GlobalBending"/>; a mixed chain needs the explicit contract.
     /// </summary>
     public BeamModel(Length length, IEnumerable<BeamSegment> segments,
+        IEnumerable<Support> supports, IEnumerable<BeamLoad> loads, IEnumerable<MomentRelease> momentReleases)
+        : this((BeamMechanics?)null, length, segments, supports, loads, momentReleases)
+    {
+    }
+
+    /// <summary>Creates a beam with an explicit mechanical contract; see <see cref="BendingCompatibility"/>.</summary>
+    public BeamModel(BeamMechanics mechanics, Length length, IEnumerable<BeamSegment> segments,
+        IEnumerable<Support> supports, IEnumerable<BeamLoad> loads, IEnumerable<MomentRelease>? momentReleases = null)
+        : this((BeamMechanics?)mechanics, length, segments, supports, loads, momentReleases ?? [])
+    {
+    }
+
+    private BeamModel(BeamMechanics? mechanics, Length length, IEnumerable<BeamSegment> segments,
         IEnumerable<Support> supports, IEnumerable<BeamLoad> loads, IEnumerable<MomentRelease> momentReleases)
     {
         DomainGuard.Positive(length.Meters, nameof(length));
@@ -67,18 +82,35 @@ public sealed class BeamModel
             throw new ArgumentException("Loads must not contain null entries.", nameof(loads));
         if (releaseArray.Any(release => release is null))
             throw new ArgumentException("Moment releases must not contain null entries.", nameof(momentReleases));
-        BendingMode mode = segmentArray[0].Mode;
-        if (segmentArray.Any(segment => segment.Mode != mode))
-            throw new ArgumentException(
-                "All segments of a beam must use the same bending mode; planar and installed segments cannot be mixed.",
-                nameof(segments));
+        if (mechanics is null)
+        {
+            BendingMode mode = segmentArray[0].Mode;
+            if (segmentArray.Any(segment => segment.Mode != mode))
+                throw new ArgumentException(
+                    "A chain of planar and installed segments needs an explicit beam mechanics contract.",
+                    nameof(segments));
+            mechanics = mode == BendingMode.PlanarAxis ? BeamMechanics.LegacyPlanar : BeamMechanics.GlobalBending;
+        }
+        else
+        {
+            if (!Enum.IsDefined(mechanics.Value))
+                throw new ArgumentOutOfRangeException(nameof(mechanics), mechanics, "Unknown beam mechanics.");
+            BendingCompatibility compatibility = BendingCompatibility.Evaluate(mechanics.Value,
+                segmentArray.Select(segment => new SectionDescription(segment.Section, segment.Bending)));
+            if (!compatibility.IsValid)
+            {
+                BendingIssue issue = compatibility.Issues[0];
+                throw new ArgumentException(
+                    $"Segment {issue.Index} is incompatible with the beam mechanics: {issue.Reason}.", nameof(segments));
+            }
+        }
 
         Length = length;
         Segments = Array.AsReadOnly(segmentArray);
         Supports = Array.AsReadOnly(supportArray);
         Loads = Array.AsReadOnly(loadArray);
         MomentReleases = Array.AsReadOnly(releaseArray);
-        BendingMode = mode;
+        Mechanics = mechanics.Value;
     }
 
     public Length Length { get; }
@@ -89,8 +121,19 @@ public sealed class BeamModel
     /// <summary>Internal moment releases (hinges); empty for a beam without any.</summary>
     public IReadOnlyList<MomentRelease> MomentReleases { get; }
 
-    /// <summary>The bending mode shared by every segment; a beam never mixes planar and installed segments.</summary>
-    public BendingMode BendingMode { get; }
+    /// <summary>The authoritative mechanical contract of the beam.</summary>
+    public BeamMechanics Mechanics { get; }
+
+    /// <summary>
+    /// The result representation that follows from <see cref="Mechanics"/>: planar for the historical contract,
+    /// installed for global bending. It is not the mode of a segment, which may be a manual axis in global bending.
+    /// </summary>
+    public BendingMode BendingMode =>
+        Mechanics == BeamMechanics.LegacyPlanar ? BendingMode.PlanarAxis : BendingMode.InstalledGeometry;
+
+    /// <summary>True for a global bending beam with at least one manual section.</summary>
+    public bool HasManualSection =>
+        Mechanics == BeamMechanics.GlobalBending && Segments.Any(segment => segment.Mode == BendingMode.PlanarAxis);
 
     /// <summary>The material of a beam with exactly one segment; use <see cref="Segments"/> otherwise.</summary>
     public Material Material => OnlySegment.Material;

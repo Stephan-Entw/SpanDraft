@@ -177,10 +177,17 @@ The installed tensor is defined as follows:
   indefinite and is never inverted. See the
   [numerical contract](COUPLED_BENDING.md#numerical-contract).
 
-A beam has one `BendingMode`. Mixing planar and installed segments is
-rejected at construction. The solver solves both modes
+A beam states its contract in `Mechanics`. `LegacyPlanar` takes planar axes
+only. `GlobalBending` takes installed geometric sections and, as planar axes,
+manual sections that are idealized as decoupled; next to a manual section
+every geometric section must be decoupled. `BendingCompatibility` is the one
+rule for models, documents and dialogs, and the
+[compatibility contract](AUTOMATIC_BENDING_COMPATIBILITY.md) defines it with
+its assumptions. `BendingMode` names the result representation: installed
+geometry for every `GlobalBending` beam. The constructors without an explicit
+contract accept homogeneous chains only. The solver solves both contracts
 ([installed geometry](SOLVER.md#installed-geometry)); the application
-analyzes installed beams only on explicit request
+analyzes `GlobalBending` beams only on explicit request
 ([ANALYSIS.md](ANALYSIS.md)).
 
 ## Segments and position references

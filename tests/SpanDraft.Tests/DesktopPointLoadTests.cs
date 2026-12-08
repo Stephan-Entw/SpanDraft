@@ -24,7 +24,7 @@ public sealed class DesktopPointLoadTests
         public EditorViewModel Editor => Main.Editor!;
         public Session()
         {
-            Main = new(beam => { Calls++; Beam = beam; return BeamAnalysis.Analyze(beam); });
+            Main = new(beam => { Calls++; Beam = beam; return BeamAnalysis.Analyze(beam, allowInstalledGeometry: true); });
             Main.NewCommand.Execute(null);
             ProjectTestSupport.CompleteSetup(Main); Main.Setup.ApplyCommand.Execute(null);
         }

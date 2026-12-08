@@ -7,9 +7,10 @@ namespace SpanDraft.Solver;
 
 /// <summary>
 /// Immutable nodal and analytical, piecewise continuous results for the original beam. For
-/// <see cref="BendingMode.PlanarAxis"/> the scalar members describe the single bending plane and every directional
-/// member is null (not modeled). For <see cref="BendingMode.InstalledGeometry"/> the directional members hold both
-/// bending directions in global y/z, and the historical scalar members are the vertical aliases: w and Vz, psiZ, My.
+/// <see cref="BeamMechanics.LegacyPlanar"/> (<see cref="BendingMode.PlanarAxis"/>) the scalar members describe the single
+/// bending plane and every directional member is null (not modeled). For <see cref="BeamMechanics.GlobalBending"/>
+/// (<see cref="BendingMode.InstalledGeometry"/>) the directional members hold both bending directions in global y/z, with
+/// geometric and manual sections alike, and the historical scalar members are the vertical aliases: w and Vz, psiZ, My.
 /// </summary>
 public sealed class BeamSolution
 {

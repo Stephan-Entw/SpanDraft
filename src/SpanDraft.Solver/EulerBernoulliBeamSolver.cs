@@ -8,11 +8,12 @@ namespace SpanDraft.Solver;
 public sealed class EulerBernoulliBeamSolver
 {
     /// <summary>
-    /// The only product entry for both bending modes: Core model, adapter, kernel, <see cref="BeamSolution"/>. A planar
-    /// beam uses the scalar solver unchanged. An installed beam takes the installed dispatch: exact stability (axial,
-    /// lateral, vertical), the shared range check, then the scalar fast path when every segment is decoupled, otherwise
-    /// one coupled y/z solve of the whole beam; it is never projected onto a planar axis. Every expected rejection is a
-    /// <see cref="BeamSolverException"/> whose inner exception keeps the kernel cause.
+    /// The only product entry for both mechanical contracts: Core model, adapter, kernel, <see cref="BeamSolution"/>. A
+    /// legacy planar beam uses the scalar solver unchanged. A global bending beam takes the installed dispatch: exact
+    /// stability (axial, lateral, vertical), the range check, then the scalar path when every section is decoupled or
+    /// manual, otherwise one coupled y/z solve of the whole beam; it is never projected onto a planar axis. Every
+    /// expected rejection is a <see cref="BeamSolverException"/> whose inner exception keeps the kernel cause; no
+    /// rejection leads to another path.
     /// </summary>
     public BeamSolution Solve(BeamModel beam)
     {
@@ -24,9 +25,11 @@ public sealed class EulerBernoulliBeamSolver
 
         try
         {
-            return beam.BendingMode == BendingMode.InstalledGeometry
-                ? new BeamSolution(beam, InstalledSolver.Solve(InstalledBeamModelAdapter.Adapt(beam)))
-                : new BeamSolution(beam, SolverKernel.Solve(Adapt(beam)));
+            if (beam.Mechanics == BeamMechanics.LegacyPlanar)
+                return new BeamSolution(beam, SolverKernel.Solve(Adapt(beam)));
+            return new BeamSolution(beam, beam.HasManualSection
+                ? InstalledSolver.Solve(InstalledBeamModelAdapter.AdaptManualCompatible(beam))
+                : InstalledSolver.Solve(InstalledBeamModelAdapter.Adapt(beam)));
         }
         catch (MechanicalMechanismException mechanism)
         {

@@ -308,7 +308,7 @@ public sealed class SolverStressPrimitiveTests
         Assert.True(AtMostF(result.Lower * result.Lower, Q(2)) && AtMostF(Q(2), result.Upper * result.Upper));
         Assert.True(AtMostF(result.Upper - result.Lower, Tolerance));
         // Deterministic.
-        Assert.Equal(result, Find(1, Piece(Quarter, g, g)) with { Fiber = result.Fiber });
+        Assert.Equal(result, Find(1, Piece(Quarter, g, g)) with { Witness = result.Witness });
     }
 
     [Fact]

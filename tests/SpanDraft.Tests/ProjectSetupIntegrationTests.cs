@@ -314,12 +314,13 @@ public sealed class ProjectSetupIntegrationTests
         Assert.Equal("HEB 200", setup.SectionDisplayName);
         setup.LengthInput.Begin(); setup.LengthInput.Text = "1500"; setup.LengthInput.Confirm();
         setup.SelectedMaterial = ProjectTemplates.Material;
-        setup.SelectedSection = new RectangleSectionGeometry(M(.1), M(.2)); setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.Z);
+        setup.SelectedSection = new RectangleSectionGeometry(M(.1), M(.2));
+        var turned = new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(Math.PI / 2)); setup.Bending = turned;
         Assert.True(await setup.ConfirmAsync()); Assert.Single(app.Main.Session.UndoHistory);
         Assert.Equal(analyses + 1, app.Analyses); Assert.Equal(M(1.5), app.Main.Editor!.Document.Length);
-        Assert.Equal("HEB 200", app.Main.Editor.Document.SectionDisplayName); Assert.Equal(SectionAxisDesignation.Z, app.Main.Editor.Document.BendingAxis);
+        Assert.Equal("HEB 200", app.Main.Editor.Document.SectionDisplayName); Assert.Equal(turned, app.Main.Editor.Document.Segments[0].Bending);
         Assert.True(app.Main.Undo()); Assert.Same(revision, app.Main.Session.CurrentRevision);
-        Assert.True(app.Main.Redo()); Assert.Equal("HEB 200", app.Main.Editor.Overview.Section);
+        Assert.True(app.Main.Redo()); Assert.Equal("HEB 200 · ≈ 90 °", app.Main.Editor.Overview.Section);
     }
 
     [Fact]
@@ -330,7 +331,7 @@ public sealed class ProjectSetupIntegrationTests
         app.Main.EditProject(); app.Main.Setup.ShowSections(); var vm = app.Main.Setup.Definition!;
         vm.BeginNameEdit(); vm.PendingName = "HEB 200"; vm.CommitName(); Assert.True(await vm.ConfirmAsync());
         Assert.True(await app.Main.Setup.ConfirmAsync()); Assert.True(app.Main.Session.IsDirty); Assert.Equal(analyses, app.Analyses);
-        Assert.Same(presentation, app.Main.Editor.Presentation); Assert.Equal("HEB 200", app.Main.Editor.Overview.Section);
+        Assert.Same(presentation, app.Main.Editor.Presentation); Assert.Equal("HEB 200 · 0 °", app.Main.Editor.Overview.Section);
         Assert.True(app.Main.Undo()); Assert.Same(revision, app.Main.Session.CurrentRevision); Assert.False(app.Main.Session.IsDirty);
         Assert.True(app.Main.Redo()); Assert.Equal(analyses, app.Analyses); Assert.True(await app.Main.SaveAsync());
         var reopened = new App(create: false); reopened.Files.Data[app.Main.Session.FilePath!] = app.Files.Data[app.Main.Session.FilePath!];
@@ -381,7 +382,8 @@ public sealed class ProjectSetupIntegrationTests
         var ih = new ISectionGeometry(M(.2), M(.1), M(.005), M(.01), M(0));
         files.Data["sections"] = SectionLibraryCodec.Serialize(new([new("HEB 200", ih)]));
         var main = new MainWindowViewModel(files: files, services: TestServices.Create(sectionStore: new(files, "sections"))); main.NewCommand.Execute(null);
-        await main.Services.InitializeAsync(); main.Setup.SelectedSection = ih; main.Setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.Z);
+        await main.Services.InitializeAsync(); main.Setup.SelectedSection = ih;
+        var installation = SectionInstallation.FromRadians(Math.PI / 2); main.Setup.Bending = new SegmentBending.InstalledGeometry(installation);
         CompleteSetup(main); Assert.True(await main.Setup.ConfirmAsync());
         main.EditProject(); main.Setup.ShowSections(); var vm = main.Setup.Definition!;
         if (fromLibrary) vm.LoadPreset(main.UserSections.All.Single());
@@ -393,7 +395,7 @@ public sealed class ProjectSetupIntegrationTests
         for (int pass = 0; pass < 3; pass++)
         {
             vm.SelectForm(SectionEditorType.ISection); Assert.Equal("HEB 200", vm.DisplayName);
-            Assert.Equal(ihInputs, vm.Parameters); Assert.Equal(SectionAxisDesignation.Z, vm.ResultAxis);
+            Assert.Equal(ihInputs, vm.Parameters); Assert.Equal(installation, vm.PreviewInstallation);
             vm.SelectForm(SectionEditorType.Circle); Assert.Equal("Welle 80", vm.DisplayName); Assert.Same(diameter, Assert.Single(vm.Parameters));
         }
         vm.ResetName(); Assert.False(vm.HasCustomName);
@@ -401,7 +403,7 @@ public sealed class ProjectSetupIntegrationTests
         vm.SelectForm(SectionEditorType.Circle); vm.BeginNameEdit(); vm.PendingName = "Welle 80"; Assert.True(vm.CommitName());
         Assert.True(await vm.ConfirmAsync()); Assert.True(await main.Setup.ConfirmAsync());
         Assert.IsType<CircleSectionGeometry>(main.Editor!.Document.Section);
-        Assert.Equal(SectionAxisDesignation.Y, main.Editor.Document.BendingAxis); Assert.Equal("Welle 80", main.Editor.Document.SectionDisplayName);
+        Assert.Equal(new SegmentBending.InstalledGeometry(installation), main.Editor.Document.Segments[0].Bending); Assert.Equal("Welle 80", main.Editor.Document.SectionDisplayName);
         main.EditProject(); main.Setup.ShowSections(); vm = main.Setup.Definition!;
         Assert.Equal("Welle 80", vm.DisplayName);
         vm.SelectForm(SectionEditorType.ISection); Assert.False(vm.HasCustomName); Assert.NotEqual("HEB 200", vm.DisplayName);

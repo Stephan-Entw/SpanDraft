@@ -22,7 +22,7 @@ public sealed class DesktopNamingAndPresentationTests
         public EditorViewModel Editor => Main.Editor!;
         public Session()
         {
-            Main = new(beam => { Calls++; LastBeam = beam; return BeamAnalysis.Analyze(beam); });
+            Main = new(beam => { Calls++; LastBeam = beam; return BeamAnalysis.Analyze(beam, allowInstalledGeometry: true); });
             Main.NewCommand.Execute(null);
             ProjectTestSupport.CompleteSetup(Main); Main.Setup.ApplyCommand.Execute(null);
         }
@@ -464,7 +464,8 @@ public sealed class DesktopNamingAndPresentationTests
             original.Width, original.Height, original.WallThickness, original.OuterRadius);
         Assert.NotSame(original, section);
         var analysis = s.Editor.Presentation;
-        s.Editor.ApplySetup(section, document.BendingAxis, material);
+        Assert.True(s.Editor.ApplySetup([document.Segments[0].WithSection(section, document.Segments[0].Bending, null).WithMaterial(material)],
+            s.Editor.Session.CurrentRevision.State.Info));
         Assert.Same(material, s.Editor.Document.Material);
         Assert.Same(section, s.Editor.Document.Section);
         Assert.Same(analysis, s.Editor.Presentation);

@@ -46,10 +46,14 @@ public sealed class BendingStressFiber
     public bool IsRadial => Descriptor.IsRadial;
 }
 
+/// <summary>The transverse side of a manual section: +z or -z.</summary>
+public enum BendingStressSide { Positive, Negative }
+
 /// <summary>
 /// One signed extreme of the elastic bending stress of a segment, positive in tension. [<see cref="LowerBound"/>,
 /// <see cref="UpperBound"/>] contains the exact extreme of the reference model. <see cref="Value"/> is the stress of the
-/// stored moments at the witness position and fibre; it need not lie in that interval.
+/// stored moments at the witness position and fibre; it need not lie in that interval. The witness fibre is either a
+/// contour fibre of a geometric section (<see cref="Fiber"/>) or a side of a manual one (<see cref="ManualSide"/>).
 /// </summary>
 public sealed class CertifiedBendingStressExtremum
 {
@@ -61,7 +65,10 @@ public sealed class CertifiedBendingStressExtremum
         LowerBound = Pressure.FromPascals(extremum.LowerBound);
         UpperBound = Pressure.FromPascals(extremum.UpperBound);
         AbsoluteErrorBound = Pressure.FromPascals(extremum.AbsoluteErrorBound);
-        Fiber = new BendingStressFiber(extremum.Fiber);
+        if (extremum.Witness is StressWitness.Manual manual)
+            ManualSide = manual.Side == ManualStressSide.Positive ? BendingStressSide.Positive : BendingStressSide.Negative;
+        else
+            Fiber = new BendingStressFiber(extremum.Fiber);
     }
 
     public Length Position { get; }
@@ -72,13 +79,16 @@ public sealed class CertifiedBendingStressExtremum
     public Pressure UpperBound { get; }
     /// <summary>Bounds the distance of Value from the exact extreme and from the exact stress at the witness.</summary>
     public Pressure AbsoluteErrorBound { get; }
-    public BendingStressFiber Fiber { get; }
+    /// <summary>The contour fibre of a geometric segment; null for a manual one.</summary>
+    public BendingStressFiber? Fiber { get; }
+    /// <summary>The side of a manual segment; null for a geometric one.</summary>
+    public BendingStressSide? ManualSide { get; }
 }
 
 public enum BendingStressSense { Tensile, Compressive }
 
 /// <summary>
-/// Both certified signed extremes of one installed segment and the enclosure of its largest stress magnitude. The
+/// Both certified signed extremes of one segment of a global bending beam and the enclosure of its largest stress magnitude. The
 /// enclosure can be very wide relative to its values; no quality of the result follows from it.
 /// </summary>
 public sealed class InstalledSegmentStress

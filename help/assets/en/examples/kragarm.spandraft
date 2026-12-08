@@ -1,12 +1,13 @@
 {
   "format": "SpanDraft.Project",
-  "formatVersion": 6,
+  "formatVersion": 7,
   "info": {
     "calculationTitle": "Cantilever with distributed load and self-weight",
     "projectTitle": "SpanDraft examples",
     "reference": "Help: Forces, moments and distributed loads"
   },
   "document": {
+    "mechanics": "legacyPlanar",
     "length": 1.5,
     "segmentId": "5d0a0002-0000-4000-8000-000000000001",
     "bendingAxis": "y",

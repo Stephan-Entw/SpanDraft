@@ -30,7 +30,7 @@ checkout rules. A change to those inputs requires fresh acceptance and an
 explicit baseline update. Routine runs write local output and leave reviewed
 reports untouched.
 
-[The latest source report](../validation/results/acceptance-combined-bending-stress.json)
+[The latest source report](../validation/results/acceptance-automatic-bending-compatibility.json)
 records the baseline used by the current CI configuration. Consult each dated
 report for its exact inputs, version, run environment and comparison outcomes.
 The [solver contract](SOLVER.md) defines what the current product computes.
@@ -1224,6 +1224,29 @@ The application gate for installed beams stays closed.
 
 ```text
 89b834e9db9fb9aabc245951a812506a06a8ed55bc01a01496f416f209211e4b
+```
+
+This hash was the CI baseline after block 2.
+
+**Automatic bending compatibility (DEV-96).** The
+[compatibility correction](AUTOMATIC_BENDING_COMPATIBILITY.md) adds the explicit
+beam contract to Core and the manual-compatible adapter and certificates to the
+Solver; the planar and geometry-only solve arithmetic is unchanged. A fresh
+`compare` without `--actual` produced
+[`acceptance-automatic-bending-compatibility.json`](../validation/results/acceptance-automatic-bending-compatibility.json)
+(2026-12-08T11:28:36Z, macOS ARM64, `entryPoint` `EulerBernoulliBeamSolver`): 40 cases, 5088 external and 3137
+analytical scalar comparisons, 228 metamorphic checks, `validated = true`. Apart from
+`generatedAt` and `solverSourceSha256` the report is identical to
+`acceptance-combined-bending-stress.json`. The new path is covered by the Numerics, Product and
+Desktop tests and the
+[reference investigation](../validation/investigations/automatic-bending-compatibility/README.md),
+not by these planar comparison cases. The candidate was verified locally; CI and review are
+pending. Reports for global bending stay unavailable.
+
+**SolverSourceSha256:**
+
+```text
+8944ed979a2c79f56fe0d3212da28a207df3572b1ca812232caff1bdbd1303b4
 ```
 
 This hash is the new CI baseline in [ci.yml](../.github/workflows/ci.yml).

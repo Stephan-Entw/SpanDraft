@@ -17,7 +17,7 @@ public sealed partial class SectionDefinitionViewModel
     private HistoryState? _beforeInputChange;
     internal bool PreserveInputs => _restoringHistory || IsBusy || _preserveInputs?.Invoke() == true;
     private bool CanUseHistory => !_restoringHistory && !IsBusy && !IsEditingName
-        && InstallationInput?.IsPending != true
+        && ActiveInstallation?.IsPending != true
         && !_drafts.Values.SelectMany(d => d.Inputs.Values).Any(i => i.IsPending);
     public bool CanUndo => CanUseHistory && _undo.Count > 0;
     public bool CanRedo => CanUseHistory && _redo.Count > 0;

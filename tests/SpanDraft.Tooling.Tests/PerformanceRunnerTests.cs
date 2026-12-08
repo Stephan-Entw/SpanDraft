@@ -24,9 +24,9 @@ public sealed class PerformanceRunnerTests
     }
 
     [Theory]
-    [InlineData("small", "229a58634a859fc93f794db5ba31c88b36aca88d1928958630358914eb4ddcb5")]
-    [InlineData("typical", "07f599c1764f308efabcf8f18d7081817b8799103c9d5876f00fe49e0b2da745")]
-    [InlineData("large", "791869865d06d58ed68cde3459fff0574c07531ce24eb9d5c0480d81349b4dcc")]
+    [InlineData("small", "813fcdcb6163c070d2318002a055b596c090738a0326b86682a8942ebe0b3c9a")]
+    [InlineData("typical", "aa8414ff0ac05418a379d64266afced9c2d5f39016ce206a7380457223e3a2f2")]
+    [InlineData("large", "603e9c3013778fdf7b5c1a56553896a0ab5080fe2a4843f14c9efadd1db2ee25")]
     public void ReferenceInputSnapshotsCannotSilentlyChangeWithinTheProtocol(string scenario, string expected)
     {
         // A project-format-only change may update this fingerprint after checking unchanged reference content.

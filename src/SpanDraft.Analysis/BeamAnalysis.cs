@@ -9,8 +9,9 @@ namespace SpanDraft.Analysis;
 public static class BeamAnalysis
 {
     /// <summary>
-    /// The default application path, which does not analyze installed beams until their consumers present the
-    /// certificates: <see cref="Analyze(BeamModel, bool)"/> without installed geometry.
+    /// The default application path, which does not analyze global bending beams, with geometric or manual sections,
+    /// without their consumers presenting the certificates: <see cref="Analyze(BeamModel, bool)"/> without installed
+    /// geometry.
     /// </summary>
     public static BeamAnalysisOutcome Analyze(BeamModel beam) => Analyze(beam, allowInstalledGeometry: false);
 

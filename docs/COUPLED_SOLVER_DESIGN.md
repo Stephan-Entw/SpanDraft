@@ -1,6 +1,6 @@
 # Coupled bending solver — Stage 2 technical design (DEV-96)
 
-> **DEV-96 correction (2026-12-08):** [Automatic bending compatibility](AUTOMATIC_BENDING_COMPATIBILITY.md) supersedes the homogeneous segment-mode invariant and regular-project activation workflow. It extends the existing verified scalar and coupled paths without redesigning their numerical kernels. The original design below remains the historical and numerical reference; the correction is not yet implemented.
+> **DEV-96 correction (2026-12-08):** [Automatic bending compatibility](AUTOMATIC_BENDING_COMPATIBILITY.md) supersedes the homogeneous segment-mode invariant and regular-project activation workflow. It extends the existing verified scalar and coupled paths without redesigning their numerical kernels. The original design below remains the historical and numerical reference.
 
 Status: design reviewed for implementation planning (F1–F8 and N1–N3,
 2026-12-06). A concrete implementation plan and its approval are still

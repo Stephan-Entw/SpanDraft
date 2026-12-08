@@ -1,6 +1,6 @@
 namespace SpanDraft.Core.Beams;
 
-/// <summary>The mechanical bending representation shared by all segments of one beam.</summary>
+/// <summary>The bending representation of one segment, or of the results of one beam (<see cref="BeamModel.BendingMode"/>).</summary>
 public enum BendingMode
 {
     /// <summary>Scalar bending about one selected section axis in the common plane.</summary>

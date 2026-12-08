@@ -304,8 +304,17 @@
   <data name="InstallationAngle" xml:space="preserve"><value>Einbauwinkel</value></data>
   <data name="InstallationAngleHint" xml:space="preserve"><value>Einbaurotation um die Balkenachse x, von +y nach +z, in Grad. 0 behält die gespeicherte Querschnittorientierung bei; nur für geometrische Querschnitte.</value></data>
   <data name="InvalidInstallationAngle" xml:space="preserve"><value>Geben Sie einen endlichen Winkel in Grad ein.</value></data>
-  <data name="InstallGeometry" xml:space="preserve"><value>Einbaugeometrie für alle Abschnitte verwenden</value></data>
-  <data name="InstallGeometryHint" xml:space="preserve"><value>Wechselt auf gekoppelte Biegung. Die Stabilität wird dann in beiden Richtungen geprüft. Die Umstellung wird mit dem Übernehmen der Projekteinstellungen wirksam.</value></data>
+  <data name="UpgradeBending" xml:space="preserve"><value>Auf globale Biegung umstellen</value></data>
+  <data name="UpgradeBendingHint" xml:space="preserve"><value>Dieses Projekt rechnet ebene Biegung um die gewählten Achsen. Die Umstellung prüft die Stabilität in beiden Richtungen und kann Ergebnisse ändern.</value></data>
+  <data name="UpgradeBendingPending" xml:space="preserve"><value>Auf globale Biegung umgestellt: Stabilität und Zahlenwerte können von der ebenen Berechnung abweichen. Übernehmen bestätigt die Änderung; Abbrechen behält das ebene Projekt.</value></data>
+  <data name="UpgradeBendingIncompatible" xml:space="preserve"><value>Die Umstellung ist nicht möglich: Ein Querschnitt würde die vertikale und seitliche Richtung koppeln, was sich nicht mit manuellen Werten kombinieren lässt. Das Projekt bleibt eben.</value></data>
+  <data name="CoupledWithManualBlocked" xml:space="preserve"><value>Diese Änderung ist nicht möglich: Manuelle Werte lassen sich nicht mit einem Querschnitt kombinieren, der die vertikale und seitliche Richtung koppelt.</value></data>
+  <data name="ManualBlockedByCoupled" xml:space="preserve"><value>Manuelle Werte sind nicht verfügbar, solange ein anderes Segment die vertikale und seitliche Richtung koppelt.</value></data>
+  <data name="ManualIdealization" xml:space="preserve"><value>Manuelle Werte gelten als entkoppelt: Die gewählte Achse trägt die vertikale Biegung, die seitliche Durchbiegung bleibt null.</value></data>
+  <data name="CompatibleOrientations" xml:space="preserve"><value>Mit den manuellen Segmenten verträgliche Ausrichtungen:</value></data>
+  <data name="OrientationCoupled" xml:space="preserve"><value>Diese Ausrichtung koppelt die vertikale und seitliche Richtung. Die manuellen Segmente verlangen eine entkoppelte Ausrichtung.</value></data>
+  <data name="NoCompatibleOrientation" xml:space="preserve"><value>Keine verträgliche Ausrichtung verfügbar. Wählen Sie einen anderen Querschnitt oder entfernen Sie das manuelle Segment.</value></data>
+  <data name="GlobalAxesNote" xml:space="preserve"><value>Globale Achsen: x längs des Balkens, z vertikal, y seitlich. Gelenkige und verschiebliche Lager wirken in y und z.</value></data>
   <data name="CertifiedDeflection" xml:space="preserve"><value>Max. resultierende Durchbiegung (zertifiziert)</value></data>
   <data name="CertifiedStress" xml:space="preserve"><value>Max. Betrag der kombinierten Biegespannung (zertifiziert)</value></data>
   <data name="ConservativeSafetyFactor" xml:space="preserve"><value>Konservativer Sicherheitsfaktor</value></data>

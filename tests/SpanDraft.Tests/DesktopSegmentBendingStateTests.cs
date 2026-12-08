@@ -94,10 +94,12 @@ public sealed class DesktopSegmentBendingStateTests
         Assert.Throws<ArgumentException>(() => document.InsertSegment(1, planar));
         Assert.Throws<ArgumentException>(() => document.AddSegment(planar));
         Assert.Throws<ArgumentException>(() => new EditorDocument([document.Segments[0], planar with { Id = Guid.NewGuid() }]));
-        // Switching every segment at once is a homogeneous change.
-        var switched = document.WithSegmentChain(document.Segments.Select(s =>
-            s.WithBending(new SegmentBending.PlanarAxis(s.Section.Axes[0].AxisDesignation)))).Document!;
-        Assert.Equal(BendingMode.PlanarAxis, switched.BendingMode);
+        // Global bending knows no axis description of a geometric section, so there is no way back to planar bending.
+        var switched = document.Segments.Select(s =>
+            s.WithBending(new SegmentBending.PlanarAxis(s.Section.Axes[0].AxisDesignation))).ToArray();
+        Assert.Throws<ArgumentException>(() => document.WithSegmentChain(switched));
+        Assert.Throws<ArgumentException>(() => document.WithSegmentChain(switched, BeamMechanics.LegacyPlanar));
+        Assert.Equal(BendingMode.PlanarAxis, new EditorDocument(switched).BendingMode);
     }
 
     [Fact]
@@ -129,8 +131,8 @@ public sealed class DesktopSegmentBendingStateTests
         // Installed at zero and planar Y give the same scalar bending stiffness for a Y/Z section, yet differ in mode.
         var rectangle = new EditorDocument([new EditorSegment(Steel, new RectangleSectionGeometry(M(0.04), M(0.08)),
             Installed(0)) { Length = M(1) }]);
-        var planar = rectangle.WithSegmentChain([rectangle.Segments[0].WithBending(
-            new SegmentBending.PlanarAxis(SectionAxisDesignation.Y))]).Document!;
+        var planar = new EditorDocument([rectangle.Segments[0].WithBending(
+            new SegmentBending.PlanarAxis(SectionAxisDesignation.Y))]);
         Assert.False(State(rectangle).ContentEquals(State(planar)));
         Assert.Equal(EditorChangeKind.Mechanical, EditorChangeClassifier.Classify(State(rectangle), State(planar)));
     }
@@ -182,13 +184,13 @@ public sealed class DesktopSegmentBendingStateTests
         Assert.Equal([new SegmentBending.PlanarAxis(SectionAxisDesignation.V), new SegmentBending.PlanarAxis(SectionAxisDesignation.Z)],
             setup.BuildSegments().Select(s => s.Bending));
         var editor = new EditorViewModel(document, () => { });
-        setup.InstallGeometryCommand.Execute(null);
+        setup.UpgradeBendingCommand.Execute(null);
         var converted = setup.BuildSegments();
         Assert.Equal(document.Segments.Select(s => s.Id), converted.Select(s => s.Id));
         Assert.Equal(document.Segments.Select(s => new SegmentBending.InstalledGeometry(
             SectionInstallation.FromPlanarAxis((IGeometricSectionDefinition)s.Section, s.BendingAxis))),
             converted.Select(s => Assert.IsType<SegmentBending.InstalledGeometry>(s.Bending)));
-        Assert.True(editor.ApplySetup(converted, null));
+        Assert.True(editor.ApplySetup(converted, null, setup.Mechanics));
         Assert.Single(editor.Session.UndoHistory);
         Assert.True(editor.Undo());
         Assert.Same(document, editor.Document);

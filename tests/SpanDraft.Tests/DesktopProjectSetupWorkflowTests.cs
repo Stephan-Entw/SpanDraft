@@ -191,7 +191,9 @@ public sealed class DesktopProjectSetupWorkflowTests
         f.Files.Data["sections"] = SectionLibraryCodec.Serialize(new([new("Mine", Rectangle())]));
         await f.Load();
         var entry = Assert.Single(f.Main.UserSections.All);
-        var vm = Sections(f); vm.SelectForm(SectionEditorType.Rectangle); vm.LoadPreset(entry); vm.SelectedAxis = SectionAxisDesignation.Z;
+        var vm = Sections(f); vm.SelectForm(SectionEditorType.Rectangle); vm.LoadPreset(entry);
+        vm.InstallationInput!.PendingText = "90"; Assert.True(vm.InstallationInput.Commit());
+        var installation = vm.PreviewInstallation;
         Assert.True(await vm.ConfirmAsync()); CompleteSetup(f.Main); f.Create();
         var session = f.Main.Session!; var revision = session.CurrentRevision; var document = f.Main.Editor!.Document;
         var undo = session.UndoHistory.ToArray(); var redo = session.RedoHistory.ToArray(); bool dirty = session.IsDirty;
@@ -203,7 +205,7 @@ public sealed class DesktopProjectSetupWorkflowTests
         await vm.DeletePresetAsync(entry);
 
         Assert.Same(draft, vm.Section); Assert.Same(preview, vm.Preview);
-        Assert.Equal("Mine", vm.DisplayName); Assert.Equal(SectionAxisDesignation.Z, vm.SelectedAxis);
+        Assert.Equal("Mine", vm.DisplayName); Assert.Equal(installation, vm.PreviewInstallation);
         Assert.Same(document, f.Main.Editor.Document); Assert.Same(revision, session.CurrentRevision);
         Assert.Equal(undo, session.UndoHistory); Assert.Equal(redo, session.RedoHistory); Assert.Equal(dirty, session.IsDirty);
         if (outcome == "confirm")
@@ -221,7 +223,7 @@ public sealed class DesktopProjectSetupWorkflowTests
         }
         Assert.True(await vm.ConfirmAsync()); Assert.True(await f.Main.Setup.ConfirmAsync());
         Assert.Equal(document.Section.Area, f.Main.Editor.Document.Section.Area);
-        Assert.Equal(document.BendingAxis, f.Main.Editor.Document.BendingAxis);
+        Assert.Equal(document.Segments[0].Bending, f.Main.Editor.Document.Segments[0].Bending);
     }
 
     [Theory]
@@ -337,9 +339,11 @@ public sealed class DesktopProjectSetupWorkflowTests
     }
 
     [Fact]
-    public async Task SectionSwitchPreservesAvailableAxisAndFallsBackBeforeReadingProperties()
+    public void SectionSwitchPreservesAvailableAxisAndFallsBackBeforeReadingProperties()
     {
-        var f = new Fixture(); await f.Load(); var setup = f.Main.Setup;
+        // Choosing an axis of a geometric section is the legacy planar contract, which the historical factory still builds.
+        var setup = new ProjectSetupViewModel(ProjectSetupMode.Create, null,
+            new SegmentBending.PlanarAxis(SectionAxisDesignation.Y), null, _ => { }, () => { });
         setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.Z); setup.SelectedSection = Rectangle();
         Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), setup.Bending);
         setup.SelectedSection = new AngleSectionGeometry(M(.1), M(.2), M(.005), M(0));
@@ -416,15 +420,16 @@ public sealed class DesktopProjectSetupWorkflowTests
         var dirty = session.IsDirty; var presentation = f.Main.Editor.Presentation; int calls = f.Analyses;
         f.Main.EditProject(); var setup = f.Main.Setup;
         setup.SelectedMaterial = Entry(); setup.SelectedSection = new AngleSectionGeometry(M(.1), M(.2), M(.005), M(0));
-        setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.V); setup.CancelCommand.Execute(null);
+        var turned = new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(.7));
+        setup.Bending = turned; setup.CancelCommand.Execute(null);
         Assert.Same(document, f.Main.Editor.Document); Assert.Same(revision, session.CurrentRevision);
         Assert.Equal(undo, session.UndoHistory); Assert.Equal(redo, session.RedoHistory);
         Assert.Equal(dirty, session.IsDirty); Assert.Same(presentation, f.Main.Editor.Presentation); Assert.Equal(calls, f.Analyses);
         f.Main.EditProject(); setup = f.Main.Setup; setup.SelectedMaterial = Entry();
-        setup.SelectedSection = new AngleSectionGeometry(M(.1), M(.2), M(.005), M(0)); setup.Bending = new SegmentBending.PlanarAxis(SectionAxisDesignation.V);
+        setup.SelectedSection = new AngleSectionGeometry(M(.1), M(.2), M(.005), M(0)); setup.Bending = turned;
         Assert.Equal(calls, f.Analyses); setup.ApplyCommand.Execute(null);
         Assert.Same(setup.SelectedMaterial, f.Main.Editor.Document.Material); Assert.Same(setup.SelectedSection, f.Main.Editor.Document.Section);
-        Assert.Equal(SectionAxisDesignation.V, f.Main.Editor.Document.BendingAxis); Assert.Equal(calls + 1, f.Analyses);
+        Assert.Equal(turned, f.Main.Editor.Document.Segments[0].Bending); Assert.Equal(calls + 1, f.Analyses);
         Assert.Equal(undo.Length + 1, session.UndoHistory.Count); Assert.Empty(session.RedoHistory);
         Assert.True(f.Main.Undo()); Assert.True(revision.State.ContentEquals(session.CurrentRevision.State));
     }

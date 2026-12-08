@@ -271,9 +271,9 @@ public sealed class InstalledEngineeringTests
                         expected.UpperBound, expected.AbsoluteErrorBound),
                     (actual.Position.Meters, actual.Side, actual.Value.Pascals, actual.LowerBound.Pascals,
                         actual.UpperBound.Pascals, actual.AbsoluteErrorBound.Pascals));
-                Assert.Equal(expected.Fiber, actual.Fiber.Descriptor);
+                Assert.Equal(expected.Fiber, actual.Fiber!.Descriptor);
                 Assert.Equal((expected.Fiber.Element, expected.Fiber.IsRadial),
-                    (actual.Fiber.ElementIndex, actual.Fiber.IsRadial));
+                    (actual.Fiber!.ElementIndex, actual.Fiber.IsRadial));
             }
         }
         Assert.Throws<NotSupportedException>(() =>

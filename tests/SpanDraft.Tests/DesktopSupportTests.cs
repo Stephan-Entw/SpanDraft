@@ -33,7 +33,7 @@ public sealed class DesktopSupportTests
         public EditorViewModel Editor => Main.Editor!;
         public Session()
         {
-            Main = new(beam => { Calls++; Beam = beam; return BeamAnalysis.Analyze(beam); });
+            Main = new(beam => { Calls++; Beam = beam; return BeamAnalysis.Analyze(beam, allowInstalledGeometry: true); });
             Main.NewCommand.Execute(null);
             ProjectTestSupport.CompleteSetup(Main); Main.Setup.ApplyCommand.Execute(null);
         }
@@ -432,7 +432,7 @@ public sealed class DesktopSupportTests
         s.Editor.ChangeProjectCommand.Execute(null);
         Assert.Equal(SupportInteraction.Neutral, s.Editor.Interaction);
         var material = new Material("Alternative", Pressure.FromPascals(100e9), Pressure.FromMegapascals(100), MaterialStrengthType.Re);
-        var section = new RectangleSection(Mm(30), Mm(40));
+        var section = new SpanDraft.Core.Sections.Parametric.RectangleSectionGeometry(Mm(30), Mm(40));
         s.Main.Setup.SelectedMaterial = material;
         s.Main.Setup.SelectedSection = section;
         if (apply) s.Main.Setup.ApplyCommand.Execute(null);
@@ -498,9 +498,10 @@ public sealed class DesktopSupportTests
         Assert.Equal(AnalysisPresentationKind.MissingSupports, s.Editor.Presentation.Kind);
         s.Add(0);
         Assert.Equal(AnalysisPresentationKind.Success, s.Editor.Presentation.Kind);
-        Assert.Equal("0 mm", s.Editor.Presentation.Displacement);
+        // A new project reports certified enclosures; an unloaded beam is proven to be at zero.
+        Assert.Equal("[0; 0] mm", s.Editor.Presentation.Displacement);
         Assert.Equal("0 N·m", s.Editor.Presentation.Moment);
-        Assert.Equal("0 MPa", s.Editor.Presentation.Stress);
+        Assert.Equal("[0; 0] MPa", s.Editor.Presentation.Stress);
         Assert.Equal("∞", s.Editor.Presentation.SafetyFactor);
         Assert.Empty(s.Beam!.Loads);
     }

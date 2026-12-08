@@ -38,23 +38,28 @@ public sealed record EditorDocument
     public EditorDocument(Length length, IEnumerable<Length> segmentBoundaries, IEnumerable<EditorSegment> segments,
         IEnumerable<EditorSupport>? supports = null, IEnumerable<EditorPointLoad>? loads = null, NamingState? namingState = null,
         IEnumerable<EditorDistributedLoad>? distributedLoads = null, EditorSelfWeight? selfWeight = null,
-        IEnumerable<EditorMomentRelease>? momentReleases = null)
+        IEnumerable<EditorMomentRelease>? momentReleases = null, BeamMechanics? mechanics = null)
         : this(SegmentsFromBoundaries(length, segmentBoundaries, segments), supports, loads, namingState, distributedLoads,
-            selfWeight, momentReleases)
+            selfWeight, momentReleases, mechanics)
     {
     }
 
     /// <summary>
     /// A beam as the ordered chain of its segments. Every segment has a positive length; the beam length is their
     /// sum and the boundaries are the running sums. Segments without an identity get one.
+    /// <paramref name="mechanics"/> is the contract of the beam. Without it, axis-only chains are legacy planar and
+    /// installed-only chains are global bending; a mixed chain needs the explicit contract.
     /// </summary>
     public EditorDocument(IEnumerable<EditorSegment> segments,
         IEnumerable<EditorSupport>? supports = null, IEnumerable<EditorPointLoad>? loads = null, NamingState? namingState = null,
         IEnumerable<EditorDistributedLoad>? distributedLoads = null, EditorSelfWeight? selfWeight = null,
-        IEnumerable<EditorMomentRelease>? momentReleases = null)
+        IEnumerable<EditorMomentRelease>? momentReleases = null, BeamMechanics? mechanics = null)
     {
         ArgumentNullException.ThrowIfNull(segments);
         _segments = NormalizeSegments(segments);
+        Mechanics = mechanics ?? InferMechanics(_segments);
+        if (!BendingCompatibility.Evaluate(Mechanics, Descriptions(_segments)).IsValid)
+            throw new ArgumentException("The sections do not form a compatible beam.", nameof(segments));
         (_boundaries, _length) = Accumulate(_segments);
         _supports = Array.AsReadOnly((supports ?? []).ToArray());
         // Every spring is a support of its own; a translational and a rotational spring are joined only for Core.
@@ -76,7 +81,7 @@ public sealed record EditorDocument
     public bool Equals(EditorDocument? other) => other is not null && (ReferenceEquals(this, other)
         || ProjectState.DocumentContentEquals(this, other));
 
-    public override int GetHashCode() => HashCode.Combine(Length, _segments.Length, _supports.Count, _loads.Count,
+    public override int GetHashCode() => HashCode.Combine(Mechanics, Length, _segments.Length, _supports.Count, _loads.Count,
         _distributedLoads.Count, _momentReleases.Count);
 
     private static EditorSegment[] SegmentsFromBoundaries(Length length, IEnumerable<Length> segmentBoundaries,
@@ -120,9 +125,6 @@ public sealed record EditorDocument
             if (array.Length > 1 && !(array[i].Length.Meters > 0))
                 throw new ArgumentException("Segment lengths must be positive.", nameof(segments));
         }
-        // One beam has one mechanical state: planar and installed segments cannot share a beam.
-        if (array.Any(segment => segment.Mode != array[0].Mode))
-            throw new ArgumentException("All segments of a beam must use the same bending mode.", nameof(segments));
         var used = array.Where(segment => segment.Id != Guid.Empty).Select(segment => segment.Id).ToList();
         if (used.Distinct().Count() != used.Count)
             throw new ArgumentException("Segment identities must be unique.", nameof(segments));
@@ -138,6 +140,15 @@ public sealed record EditorDocument
         }
         return array;
     }
+
+    // Only a homogeneous chain names its contract by itself.
+    private static BeamMechanics InferMechanics(EditorSegment[] segments) =>
+        segments.All(segment => segment.Bending is SegmentBending.PlanarAxis) ? BeamMechanics.LegacyPlanar
+        : segments.All(segment => segment.Bending is SegmentBending.InstalledGeometry) ? BeamMechanics.GlobalBending
+        : throw new ArgumentException("All segments of a beam must use the same bending mode.", nameof(segments));
+
+    private static IEnumerable<SectionDescription> Descriptions(IEnumerable<EditorSegment> segments) =>
+        segments.Select(segment => new SectionDescription(segment.Section, segment.Bending));
 
     // The running sums of the lengths: the boundaries between consecutive segments and the beam length.
     private static (Length[] Boundaries, Length Length) Accumulate(EditorSegment[] segments)
@@ -280,8 +291,11 @@ public sealed record EditorDocument
     public ISectionDefinition Section => Only.Section;
     public SectionAxisDesignation BendingAxis => Only.BendingAxis;
 
-    /// <summary>The bending mode shared by every segment.</summary>
-    public BendingMode BendingMode => _segments[0].Mode;
+    /// <summary>The mechanical contract of the beam; kept by every change of the document.</summary>
+    public BeamMechanics Mechanics { get; }
+
+    /// <summary>Derived from <see cref="Mechanics"/>: installed geometry stands for global bending.</summary>
+    public BendingMode BendingMode => Mechanics == BeamMechanics.GlobalBending ? BendingMode.InstalledGeometry : BendingMode.PlanarAxis;
 
     /// <summary>Null selects a generated name; explicit names are desktop metadata.</summary>
     public string? SectionDisplayName
@@ -350,16 +364,16 @@ public sealed record EditorDocument
             .Concat(DistributedLoads.Select(l => (l.Id, l.Name))).Concat(MomentReleases.Select(r => (r.Id, r.Name)));
 
     public EditorDocument WithSupports(IEnumerable<EditorSupport> supports, NamingState? namingState = null) =>
-        new(_segments, supports, Loads, NextNamingState(namingState), DistributedLoads, SelfWeight, MomentReleases);
+        new(_segments, supports, Loads, NextNamingState(namingState), DistributedLoads, SelfWeight, MomentReleases, Mechanics);
 
     public EditorDocument WithLoads(IEnumerable<EditorPointLoad> loads, NamingState? namingState = null) =>
-        new(_segments, Supports, loads, NextNamingState(namingState), DistributedLoads, SelfWeight, MomentReleases);
+        new(_segments, Supports, loads, NextNamingState(namingState), DistributedLoads, SelfWeight, MomentReleases, Mechanics);
 
     public EditorDocument WithDistributedLoads(IEnumerable<EditorDistributedLoad> loads, NamingState? namingState = null) =>
-        new(_segments, Supports, Loads, NextNamingState(namingState), loads, SelfWeight, MomentReleases);
+        new(_segments, Supports, Loads, NextNamingState(namingState), loads, SelfWeight, MomentReleases, Mechanics);
 
     public EditorDocument WithMomentReleases(IEnumerable<EditorMomentRelease> releases, NamingState? namingState = null) =>
-        new(_segments, Supports, Loads, NextNamingState(namingState), DistributedLoads, SelfWeight, releases);
+        new(_segments, Supports, Loads, NextNamingState(namingState), DistributedLoads, SelfWeight, releases, Mechanics);
 
     /// <summary>
     /// The display name belongs to the section it was given for: it is kept for the same section and dropped for another
@@ -370,7 +384,7 @@ public sealed record EditorDocument
 
     public EditorDocument WithSection(ISectionDefinition section, SectionAxisDesignation bendingAxis, string? sectionDisplayName) =>
         new([Only.WithSection(section, bendingAxis, sectionDisplayName)],
-            Supports, Loads, NamingState, DistributedLoads, SelfWeight, MomentReleases);
+            Supports, Loads, NamingState, DistributedLoads, SelfWeight, MomentReleases, Mechanics);
 
     public EditorDocument WithBendingAxis(SectionAxisDesignation bendingAxis) => WithSection(Section, bendingAxis, SectionDisplayName);
 
@@ -379,11 +393,22 @@ public sealed record EditorDocument
     // refer to a later segment move with it, a fixed distance from the beam start stays where it is. Nothing is ever
     // corrected, limited, re-attached or deleted to make a change valid.
 
-    /// <summary>Replaces the whole chain, with the identities, order and lengths of <paramref name="segments"/>.</summary>
-    public GeometryChange WithSegmentChain(IEnumerable<EditorSegment> segments)
+    /// <summary>
+    /// Replaces the whole chain, with the identities, order and lengths of <paramref name="segments"/>.
+    /// <paramref name="mechanics"/> is given only by the explicit upgrade of a legacy planar project to global bending;
+    /// there is no way back. A coupled section next to a manual one rejects the change; any other representation that
+    /// does not belong to the contract is a programming error.
+    /// </summary>
+    public GeometryChange WithSegmentChain(IEnumerable<EditorSegment> segments, BeamMechanics? mechanics = null)
     {
+        var target = mechanics ?? Mechanics;
+        if (Mechanics == BeamMechanics.GlobalBending && target != Mechanics)
+            throw new ArgumentException("A global-bending beam does not become legacy planar.", nameof(mechanics));
         var chain = NormalizeSegments(segments);
-        var probe = new EditorDocument(chain);
+        var issues = BendingCompatibility.Evaluate(target, Descriptions(chain)).Issues;
+        if (issues.Count > 0 && issues.All(issue => issue.Reason == BendingIncompatibility.CoupledWithManual))
+            return GeometryChange.IncompatibleBlocked(Strings.CoupledWithManualBlocked);
+        var probe = new EditorDocument(chain, mechanics: target);
         var conflicts = new List<GeometryConflict>();
         void Check(Guid id, string name, PositionRef? reference, DistributedLoadEndpoint? role = null)
         {
@@ -400,7 +425,7 @@ public sealed record EditorDocument
         foreach (var r in MomentReleases) Check(r.Id, r.Name, r.Reference);
         if (conflicts.Count > 0) return GeometryChange.Blocked(conflicts);
 
-        var changed = new EditorDocument(chain, Supports, Loads, NamingState, DistributedLoads, SelfWeight, MomentReleases);
+        var changed = new EditorDocument(chain, Supports, Loads, NamingState, DistributedLoads, SelfWeight, MomentReleases, target);
         var broken = changed.PositionRuleConflicts();
         if (broken.Count > 0) return GeometryChange.Blocked(broken);
         // A document with the self-weight on must be able to build its beam model: every segment needs a density.
@@ -508,7 +533,7 @@ public sealed record EditorDocument
 
     public BeamModel ToBeamModel() => ToBeamModel(includeSelfWeight: true);
 
-    private BeamModel ToBeamModel(bool includeSelfWeight, IReadOnlyList<SupportStations.CoreSupport>? core = null) => new(Length, _segments.Select((segment, index) =>
+    private BeamModel ToBeamModel(bool includeSelfWeight, IReadOnlyList<SupportStations.CoreSupport>? core = null) => new(Mechanics, Length, _segments.Select((segment, index) =>
         {
             var (start, end) = SegmentRange(index);
             return new BeamSegment(start, end, segment.Material, segment.Section, segment.Bending);

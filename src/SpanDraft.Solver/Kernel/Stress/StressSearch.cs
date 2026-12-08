@@ -4,16 +4,20 @@ namespace SpanDraft.Solver.Kernel;
 
 /// <summary>
 /// One event piece [Start, End] of a segment: the ascending power coefficient boxes (degree at most 3) of the local
-/// stress gradient g in t = (x - Start) / (End - Start), and the contour of the segment's section.
+/// stress gradient g in t = (x - Start) / (End - Start), and the support of the segment's section. For a manual section
+/// the two components are its two side stresses (<see cref="ManualSupport"/>).
 /// </summary>
-internal sealed record StressPiece(double Start, double End, ImmutableArray<ExactVector> Gradient, ContourSupport Contour);
+internal sealed record StressPiece(double Start, double End, ImmutableArray<ExactVector> Gradient, IStressSupport Support);
 
 /// <summary>The witness, its fibre, the exact bounds of the maximum and the number of splits.</summary>
-internal sealed record StressCertificate(double Position, FieldSide Side, int Piece, StressFiber Fiber,
-    CandidateFraction Lower, CandidateFraction Upper, int Splits);
+internal sealed record StressCertificate(double Position, FieldSide Side, int Piece, StressWitness Witness,
+    CandidateFraction Lower, CandidateFraction Upper, int Splits)
+{
+    internal StressFiber Fiber => Witness.ContourFiber;
+}
 
 /// <summary>
-/// The global branch and bound search of max sign * g(x) . p over the pieces and the contour
+/// The global branch and bound search of max sign * g(x) . p over the pieces and the support of their sections
 /// (docs/COUPLED_SOLVER_DESIGN.md, section 13.4). The Bernstein control boxes of the gradient bound a leaf by the support
 /// of their corners; representable positions with one fixed fibre give the lower bound. It closes U - L &lt;= T exactly or
 /// refuses.
@@ -82,10 +86,10 @@ internal static class StressSearch
 
         void Add(int piece, CandidateFraction from, CandidateFraction to, ExactVector[] control, int depth)
         {
-            CandidateFraction upper = pieces[piece].Contour.Upper(control[0]);
+            CandidateFraction upper = pieces[piece].Support.Upper(control[0]);
             for (int k = 1; k < control.Length; k++)
             {
-                CandidateFraction next = pieces[piece].Contour.Upper(control[k]);
+                CandidateFraction next = pieces[piece].Support.Upper(control[k]);
                 if (CandidateFraction.Compare(next, upper) > 0)
                     upper = next;
             }
@@ -105,7 +109,7 @@ internal static class StressSearch
                 x = 0;
             if (!offered.Add((index, ExactOrder.Key(x))))
                 return;
-            var (lower, fibre) = piece.Contour.Witness(
+            var (lower, fibre) = piece.Support.LowerWitness(
                 ExactVector.Polynomial(gradients[index], (CandidateFraction.From(x) - a) / h));
             FieldSide side = ExactOrder.Equal(x, piece.Start) ? FieldSide.Right
                 : ExactOrder.Equal(x, piece.End) ? FieldSide.Left : FieldSide.Interior;

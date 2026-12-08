@@ -118,13 +118,13 @@ jobs:
       - name: Build product solution
         run: dotnet build SpanDraft.sln --configuration Release --no-restore
       # DEV-96 E8 on x86-64: the managed floating-point mode tests run in every Windows build, including a Numerics
-      # marker hit, with a minimum of executed cases (2 facts and 13 theories over gradual, DAZ, FTZ and DAZ+FTZ).
+      # marker hit, with a minimum of executed cases (2 facts and 18 theories over gradual, DAZ, FTZ and DAZ+FTZ).
       - name: Run x86-64 floating-point mode (E8) Numerics tests
         run: >-
           dotnet test --project tests/SpanDraft.Numerics.Tests/SpanDraft.Numerics.Tests.csproj
           --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
           -- --filter-method 'SpanDraft.Tests.SolverCoupledFloatingPointModeTests.*'
-          --minimum-expected-tests 58
+          --minimum-expected-tests 74
       - name: Run Product, Numerics, Desktop, Platform, Rendering and Tooling tests
         id: full-tests
         if: steps.numerics.outputs.reuse != 'true'
@@ -198,7 +198,7 @@ jobs:
       - name: Verify solver source hash
         shell: bash
         run: |
-          expected_hash='89b834e9db9fb9aabc245951a812506a06a8ed55bc01a01496f416f209211e4b'
+          expected_hash='8944ed979a2c79f56fe0d3212da28a207df3572b1ca812232caff1bdbd1303b4'
           actual_hash=$(jq -er '.solverSourceSha256' \
             "${RUNNER_TEMP}/spandraft-validation-report.json")
 
@@ -290,7 +290,7 @@ jobs:
           dotnet test --project tests/SpanDraft.Numerics.Tests/SpanDraft.Numerics.Tests.csproj
           --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
           -- --filter-method 'SpanDraft.Tests.SolverCoupledFloatingPointModeTests.*'
-          --minimum-expected-tests 30
+          --minimum-expected-tests 38
       - name: Run macOS shortcut Desktop tests
         run: >-
           dotnet test --project tests/SpanDraft.Desktop.Tests/SpanDraft.Desktop.Tests.csproj

@@ -45,7 +45,7 @@ public sealed class ProjectFileV6Tests
     }
 
     [Fact]
-    public void TheCurrentWriteVersionIsSix() => Assert.Equal(6, ProjectFileCodec.Version);
+    public void TheCurrentWriteVersionIsSeven() => Assert.Equal(7, ProjectFileCodec.Version);
 
     [Theory]
     [MemberData(nameof(HistoricalFixtures))]
@@ -77,9 +77,10 @@ public sealed class ProjectFileV6Tests
                 a.Solution.Nodes.Select(n => (Bits(n.TransverseDisplacement.Meters), Bits(n.RotationRadians))));
         }
 
-        // Saving writes V6 with the same planar axes and no installation.
+        // Saving writes the current format with the same planar axes, no installation and the planar contract.
         var saved = JsonNode.Parse(ProjectFileCodec.SerializeRecovery(loaded))!;
-        Assert.Equal(6, saved["formatVersion"]!.GetValue<int>());
+        Assert.Equal(ProjectFileCodec.Version, saved["formatVersion"]!.GetValue<int>());
+        Assert.Equal("legacyPlanar", saved["document"]!["mechanics"]!.GetValue<string>());
         Assert.Equal(WireAxes(root), WireAxes(saved));
         Assert.Null(saved["document"]!["installationAngleRadians"]);
     }
@@ -229,7 +230,7 @@ public sealed class ProjectFileV6Tests
         var six = JsonNode.Parse(Fixture("V6", "planar-geometric"))!;
         Assert.Throws<ProjectFormatException>(() => ProjectFileCodec.FromDto(
             System.Text.Json.JsonSerializer.Deserialize<ProjectFileV6>(Bytes(six), ProjectFileCodec.JsonOptions)! with { FormatVersion = 5 }));
-        six["formatVersion"] = 7;
+        six["formatVersion"] = ProjectFileCodec.Version + 1;
         Assert.True(Assert.Throws<ProjectFormatException>(() => ProjectFileCodec.Deserialize(Bytes(six))).IsNewerVersion);
     }
 

@@ -49,7 +49,10 @@ buckling, fatigue and code-based design checks are outside this assessment.
 An installed solution is assessed from two certificates, each requested
 once: the [resultant displacement](COUPLED_SOLVER_DESIGN.md#12-certified-maximum-of-the-resultant-displacement)
 and the [signed bending stresses per segment](COUPLED_SOLVER_DESIGN.md#13-certified-combined-bending-stress).
-No scalar section property is read. The assessment is complete or fails: a
+No scalar section property is read for a geometric section. A manual segment
+uses its selected directed W; its witness is a section side without contour
+coordinates ([contract](AUTOMATIC_BENDING_COMPATIBILITY.md#5-continuous-certified-postprocessing)).
+The assessment is complete or fails: a
 refused certificate raises `BeamSolverException`, with no partial result, no
 planar substitute and no changed tolerance.
 

@@ -45,7 +45,7 @@ public sealed class SolverStressBeamTests
 
     private static PointForce TipForce => new(M(2), Force.FromNewtons(-1000));
 
-    internal sealed record Solved(InstalledResult Result, ImmutableArray<StressSectionGeometry> Geometry,
+    internal sealed record Solved(InstalledResult Result, ImmutableArray<StressSectionGeometry?> Geometry,
         ImmutableArray<SegmentBendingStress> Stress);
 
     private static Solved Solve(BeamModel beam, bool forceGeneral = false)
@@ -58,7 +58,7 @@ public sealed class SolverStressBeamTests
 
     /// <summary>A beam with its mechanical and geometry snapshots, for a run under a changed floating-point mode.</summary>
     internal sealed record ModeCase(BeamModel Beam, InstalledMechanicalInput Input,
-        ImmutableArray<StressSectionGeometry> Geometry)
+        ImmutableArray<StressSectionGeometry?> Geometry)
     {
         internal Solved Run()
         {
@@ -150,7 +150,7 @@ public sealed class SolverStressBeamTests
         for (int i = 0; i < input.Sections.Length; i++)
         {
             InstalledSection stored = input.Sections[i];
-            StressSectionGeometry geometry = solved.Geometry[i];
+            StressSectionGeometry geometry = solved.Geometry[i]!;
             Section section = Section.Of(stored, geometry.InstallationRadians);
             var (cy, cz) = Centroid(geometry.Centroid);
             var vertices = geometry.Outer.Select(e => Assert.IsType<StressLine>(e))
@@ -403,7 +403,7 @@ public sealed class SolverStressBeamTests
             }
         }
         // No stress arithmetic that could refuse: an ambiguous arc is not even examined.
-        var ambiguous = solved.Geometry.SetItem(0, solved.Geometry[0] with
+        var ambiguous = solved.Geometry.SetItem(0, solved.Geometry[0]! with
         {
             Outer = [new StressArc(new(1, 0), new(Math.BitIncrement(1d), 0), new(0, 0), new(1, 0), true)],
             InstallationRadians = 100
@@ -492,8 +492,8 @@ public sealed class SolverStressBeamTests
         Solved solved = Solve(beam);
         InstalledResult result = solved.Result;
         InstalledSection stored = result.Input.Sections[0];
-        Section section = Section.Of(stored, solved.Geometry[0].InstallationRadians);
-        var (cy, cz) = Centroid(solved.Geometry[0].Centroid);
+        Section section = Section.Of(stored, solved.Geometry[0]!.InstallationRadians);
+        var (cy, cz) = Centroid(solved.Geometry[0]!.Centroid);
         var corners = hull.Corners.Select(p => (Y: R(p.Y) - cy, Z: R(p.Z) - cz)).ToArray();
         Rational radius = R(hull.Radius);
         (Rational Low, Rational High) Support((Rational Y, Rational Z) g)
@@ -547,7 +547,7 @@ public sealed class SolverStressBeamTests
     public void HoleDoesNotChangeTheSupportOfTheOuterContour()
     {
         StressSectionGeometry Of(IGeometricSectionDefinition section) =>
-            InstalledBeamModelAdapter.AdaptStressGeometry(Cantilever(section, 0, TipForce))[0];
+            InstalledBeamModelAdapter.AdaptStressGeometry(Cantilever(section, 0, TipForce))[0]!;
         StressSectionGeometry circle = Of(new CircleSectionGeometry(M(W)));
         StressSectionGeometry hollow = Of(new CircularHollowSectionGeometry(M(W), M(Web)));
         Assert.Equal(circle.Outer, hollow.Outer);
@@ -588,7 +588,7 @@ public sealed class SolverStressBeamTests
             ? solved.Stress[0].MaximumTensileStress : solved.Stress[0].MinimumCompressiveStress;
         Assert.True(extreme.Fiber.IsRadial);
         // The apex lies sqrt(1 + 2^-12) - 1 right of the end points; the lever arm refers to the computed centroid.
-        var (cy, _) = Centroid(solved.Geometry[0].Centroid);
+        var (cy, _) = Centroid(solved.Geometry[0]!.Centroid);
         var root = Root(R(1) + Rational.PowerOfTwo(-12));
         double lever = (root.Low - R(1) - cy).ToDouble();
         InstalledSection stored = solved.Result.Input.Sections[0];
