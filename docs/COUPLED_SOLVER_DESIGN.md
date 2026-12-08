@@ -1595,7 +1595,15 @@ changes acceptance:
 
 Results of the global path are not bit identical to the planar reference, even
 without cancellation, because the integrals are rounded once instead of being
-accumulated term by term.
+accumulated term by term. This is an intended change of the numerical contract.
+A migrated historical project therefore agrees with its planar reading as
+follows:
+
+- model data, node positions and the success or failure code stay identical;
+- the lateral node displacements are exact zeros;
+- for the node deflections and rotations, `|planar - global| <= B_planar +
+  B_global`, evaluated exactly with the certified output bounds of the two
+  results. No additional ULP or relative tolerance applies.
 
 ### 14.3 Proved zeros
 

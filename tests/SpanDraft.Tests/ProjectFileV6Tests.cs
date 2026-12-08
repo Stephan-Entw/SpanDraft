@@ -7,6 +7,8 @@ using SpanDraft.Core.Sections;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.ViewModels;
+using SpanDraft.Solver;
+using SpanDraft.Solver.Kernel;
 using Xunit;
 using static SpanDraft.Tests.ProjectTestSupport;
 
@@ -88,14 +90,49 @@ public sealed class ProjectFileV6Tests
         if (original.Result is { } e)
         {
             var a = migrated.Result!;
-            Assert.Equal(e.Solution.Nodes.Select(n => (Bits(n.TransverseDisplacement.Meters), Bits(n.RotationRadians))),
-                a.Solution.Nodes.Select(n => (Bits(n.TransverseDisplacement.Meters), Bits(n.RotationRadians))));
+            AssertNodeValuesAgreeWithinBounds(e.Solution, a.Solution);
             Assert.All(a.Solution.Nodes, n => Assert.Equal(0L, Bits(n.DisplacementY!.Value.Meters)));
         }
 
         byte[] saved = ProjectFileCodec.SerializeRecovery(loaded);
         Assert.Equal(8, JsonNode.Parse(saved)!["formatVersion"]!.GetValue<int>());
         Assert.Equal(saved, ProjectFileCodec.SerializeRecovery(ProjectFileCodec.Deserialize(saved)));
+    }
+
+    // The planar reference path and the global path round differently (docs/COUPLED_SOLVER_DESIGN.md, section 14.2).
+    // Each certifies |value - exact| <= B for the same exact solution, so the two values differ by at most the sum of
+    // their own bounds. The comparison is exact; there is no further tolerance.
+    private static void AssertNodeValuesAgreeWithinBounds(BeamSolution original, BeamSolution migrated)
+    {
+        BendingResult planar = SolverKernel.Solve(BeamModelAdapter.Adapt(original.Beam));
+        InstalledResult global = migrated.Beam.HasManualSection
+            ? InstalledSolver.Solve(InstalledBeamModelAdapter.AdaptManualCompatible(migrated.Beam))
+            : InstalledSolver.Solve(InstalledBeamModelAdapter.Adapt(migrated.Beam));
+        Assert.Equal(original.Nodes.Select(n => Bits(n.Position.Meters)), migrated.Nodes.Select(n => Bits(n.Position.Meters)));
+        Assert.Equal(original.Nodes.Count, planar.Stations.Length);
+        Assert.Equal(migrated.Nodes.Count, global.Stations.Length);
+        for (int i = 0; i < original.Nodes.Count; i++)
+        {
+            bool end = i == original.Nodes.Count - 1;
+            BendingField p = (end ? planar.Stations[i].Left : planar.Stations[i].Right)!;
+            CoupledOutputField g = (end ? global.Stations[i].Left : global.Stations[i].Right)!;
+            AssertAgree(original.Nodes[i].TransverseDisplacement.Meters, p.Bending[0],
+                migrated.Nodes[i].TransverseDisplacement.Meters, g[CoupledComponent.Wz]);
+            AssertAgree(original.Nodes[i].RotationRadians, p.Bending[1],
+                migrated.Nodes[i].RotationRadians, g[CoupledComponent.PsiZ]);
+        }
+    }
+
+    private static void AssertAgree(double original, VerifiedOutput planar, double migrated, VerifiedOutput global)
+    {
+        // The bounds belong to exactly the values the product publishes.
+        Assert.Equal(Bits(planar.Value), Bits(original));
+        Assert.Equal(Bits(global.Value), Bits(migrated));
+        CandidateFraction difference = (CandidateFraction.From(original) - CandidateFraction.From(migrated)).Abs();
+        CandidateFraction bound = CandidateFraction.From(planar.VerifiedOutputBound) +
+            CandidateFraction.From(global.VerifiedOutputBound);
+        Assert.True(CandidateFraction.Compare(difference, bound) <= 0,
+            $"|{original:R} - {migrated:R}| exceeds {planar.VerifiedOutputBound:R} + {global.VerifiedOutputBound:R}");
     }
 
     [Theory]
