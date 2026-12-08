@@ -181,7 +181,7 @@ public sealed class SolverInstalledStabilityTests
     }
 
     [Fact]
-    public void B10StabilityIsNeverBypassedAndOnlyExactZeroPrimitivesAreUnloaded()
+    public void B10StabilityIsNeverBypassedAndOnlyExactZeroNetLoadsAreUnloaded()
     {
         Unstable(InstalledTestCase.Uniform(1, 1, 100, 1, 0.6, 0.8).Pinned(0), lateral: 1, vertical: 1, verticalModes: 2, axial: true);
         Unstable(InstalledTestCase.Uniform(1, 1, 100, 1, 0.6, 0.8).Pinned(0).Force(0.5, 0).Line(0, 1, -0d),
@@ -191,8 +191,15 @@ public sealed class SolverInstalledStabilityTests
         Assert.True(zeros.Preparation.IsUnloaded);
         CoupledSystem cancelling = CoupledSetup.Build(InstalledTestCase.Uniform(1, 1, 100, 1, 0.6, 0.8).Pinned(0).Roller(1)
             .Force(0.5, 1).Force(0.5, -1).Snapshot());
-        Assert.False(cancelling.Preparation.IsUnloaded);
+        // DEV-96 block 2A: exactly cancelling loads are a zero net load. The original identities remain, and a net load
+        // that is merely tiny is not unloaded.
+        Assert.True(cancelling.Preparation.IsUnloaded);
         Assert.Contains(cancelling.EventStations, e => e.PointForces.Length == 2);
+        CoupledSystem remainder = CoupledSetup.Build(InstalledTestCase.Uniform(1, 1, 100, 1, 0.6, 0.8).Pinned(0).Roller(1)
+            .Force(0.5, 1).Force(0.5, -Math.BitIncrement(1)).Snapshot());
+        Assert.False(remainder.Preparation.IsUnloaded);
+        Unstable(InstalledTestCase.Uniform(1, 1, 100, 1, 0.6, 0.8).Pinned(0).Force(0.5, 1).Force(0.5, -1),
+            lateral: 1, vertical: 1, verticalModes: 2, axial: true);
     }
 
     [Fact]

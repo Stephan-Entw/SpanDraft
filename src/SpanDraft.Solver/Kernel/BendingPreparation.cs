@@ -7,7 +7,14 @@ internal sealed record BendingPreparation(int EL, int EEI, int EF, ImmutableArra
     int ForceExponent, int MomentExponent, int LineLoadExponent, bool IsUnloaded, ExcitationBounds Excitation,
     ImmutableArray<RoundCounted> IntervalEI)
 {
-    internal static BendingPreparation Create(MechanicalInput input, StationModel stations)
+    /// <summary>The net loads of a global bending beam; null on the planar reference path.</summary>
+    internal NetLoads? Net { get; init; }
+
+    /// <summary>
+    /// With net loads (the global bending path) the original inputs and geometry are checked as before, while the
+    /// excitation and the load range rules apply to the net data that the solve consumes.
+    /// </summary>
+    internal static BendingPreparation Create(MechanicalInput input, StationModel stations, NetLoads? net = null)
     {
         CheckInput(input.Length);
         foreach (StiffnessSection section in input.Sections)
@@ -61,8 +68,9 @@ internal sealed record BendingPreparation(int EL, int EEI, int EF, ImmutableArra
         if (input.Length < ScaleByPowerOfTwo(1, -968))
             throw new NumericalRangeException("Beam length is below the contract range.");
 
-        bool unloaded = BendingExcitation.IsUnloaded(input);
-        ExcitationBounds excitation = unloaded ? default : BendingExcitation.Excitation(input);
+        bool unloaded = net?.IsZero ?? BendingExcitation.IsUnloaded(input);
+        ExcitationBounds excitation = unloaded ? default
+            : net?.Excitation(input.Length) ?? BendingExcitation.Excitation(input);
         BendingPreparation preparation;
         try
         {
@@ -78,14 +86,18 @@ internal sealed record BendingPreparation(int EL, int EEI, int EF, ImmutableArra
             throw new NumericalRangeException("The normalization exponents exceed the integer range.");
         }
 
-        foreach (TransversePointForce force in input.PointForces)
-            CheckScaled(force.Newtons, preparation.ForceExponent);
-        foreach (AppliedPointMoment moment in input.PointMoments)
-            CheckScaled(moment.NewtonMeters, preparation.MomentExponent);
-        foreach (TransverseLineLoad load in input.LineLoads)
+        // The net loads are range checked where they are formed (PreparedBendingLoads).
+        if (net is null)
         {
-            CheckScaled(load.StartNewtonsPerMeter, preparation.LineLoadExponent);
-            CheckScaled(load.EndNewtonsPerMeter, preparation.LineLoadExponent);
+            foreach (TransversePointForce force in input.PointForces)
+                CheckScaled(force.Newtons, preparation.ForceExponent);
+            foreach (AppliedPointMoment moment in input.PointMoments)
+                CheckScaled(moment.NewtonMeters, preparation.MomentExponent);
+            foreach (TransverseLineLoad load in input.LineLoads)
+            {
+                CheckScaled(load.StartNewtonsPerMeter, preparation.LineLoadExponent);
+                CheckScaled(load.EndNewtonsPerMeter, preparation.LineLoadExponent);
+            }
         }
         foreach (TransverseLineLoad load in input.LineLoads)
         {
@@ -98,7 +110,7 @@ internal sealed record BendingPreparation(int EL, int EEI, int EF, ImmutableArra
             if (ExactOrder.LessOrEqual(GradualArithmetic.Subtract(stations.MechanicalStations[i].Position,
                     stations.MechanicalStations[i - 1].Position), Lambda))
                 throw new NumericalRangeException("The mechanical station distance is outside its range.");
-        return preparation;
+        return preparation with { Net = net };
     }
 
     /// <summary>

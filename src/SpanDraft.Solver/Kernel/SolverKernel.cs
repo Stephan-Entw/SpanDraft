@@ -4,9 +4,13 @@ namespace SpanDraft.Solver.Kernel;
 
 internal static class SolverKernel
 {
-    internal static BendingResult Solve(MechanicalInput input)
+    /// <summary>
+    /// The scalar solve. Without net loads this is the planar reference path; the global bending dispatch passes the net
+    /// loads of its beam.
+    /// </summary>
+    internal static BendingResult Solve(MechanicalInput input, NetLoads? net = null)
     {
-        BendingSystem system = BuildSystem(input);
+        BendingSystem system = BuildSystem(input, net);
         VerifiedBendingState state = BendingStateSolver.Solve(system, out BendingSolveContext? context);
         BendingFields fields = BendingFields.From(state);
         ImmutableArray<NormalizedReaction> normalized = BendingReactions.Calculate(state, context);
@@ -34,7 +38,9 @@ internal static class SolverKernel
         }).ToImmutableArray();
         ImmutableArray<BendingReaction> reactions = normalized.Select(r => new BendingReaction(r.Position, r.Direction,
             r.Direction == RestrainedDirections.U ? default : BendingFields.ToSi(r.Value, r.Bound,
-                system.StateExponents[r.Component], system.IsUnloaded))).ToImmutableArray();
+                system.StateExponents[r.Component], system.IsUnloaded ||
+                    // A proved exact zero of the net load path stays one in SI units.
+                    system.Net is not null && Binary64.IsZero(r.Value) && Binary64.IsZero(r.Bound)))).ToImmutableArray();
         return new(fields, stations, reactions, pieces, extrema, sectionExtrema, quality);
     }
 
@@ -56,13 +62,15 @@ internal static class SolverKernel
             throw new MechanicalMechanismException(stability);
     }
 
-    internal static BendingSystem BuildSystem(MechanicalInput input)
+    internal static BendingSystem BuildSystem(MechanicalInput input, NetLoads? net = null)
     {
         StationModel stations = StationModel.Create(input);
         RequireStable(stations);
 
-        BendingPreparation preparation = BendingPreparation.Create(input, stations);
-        PreparedBendingLoads loads = PreparedBendingLoads.Create(input, stations, preparation);
+        BendingPreparation preparation = BendingPreparation.Create(input, stations, net);
+        PreparedBendingLoads loads = net is null ? PreparedBendingLoads.Create(input, stations, preparation)
+            : PreparedBendingLoads.Create(net, stations, preparation.EL, preparation.ForceExponent,
+                preparation.MomentExponent, preparation.LineLoadExponent);
         return BendingSystemBuilder.Build(stations, preparation, loads);
     }
 }

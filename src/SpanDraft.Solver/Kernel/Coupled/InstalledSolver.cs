@@ -72,8 +72,8 @@ internal static class InstalledSolver
     {
         InstalledSolverDiagnostics.Enter(plan.Path);
         return plan.Path == InstalledPath.Coupled
-            ? InstalledResult.FromCoupled(CoupledKernel.Solve(plan.Input), plan)
-            : InstalledResult.FromScalar(SolverKernel.Solve(VerticalInput(plan.Input)), plan);
+            ? InstalledResult.FromCoupled(CoupledKernel.Solve(plan.Input, plan.Stations, plan.Scaling), plan)
+            : InstalledResult.FromScalar(SolverKernel.Solve(VerticalInput(plan.Input), plan.Scaling.Loads), plan);
     }
 
     /// <summary>
@@ -93,7 +93,7 @@ internal static class InstalledSolver
     {
         MechanicalInput vertical = VerticalInput(plan.Input);
         InstalledSolverDiagnostics.Enter(InstalledPath.ScalarFastPath);
-        return InstalledResult.FromScalar(SolverKernel.Solve(vertical), plan);
+        return InstalledResult.FromScalar(SolverKernel.Solve(vertical, plan.Scaling.Loads), plan);
     }
 
     /// <summary>The scalar input of the vertical problem of a beam with manual sections.</summary>
@@ -139,12 +139,13 @@ internal sealed class InstalledResult
     private static readonly VerifiedOutput ExactZero = default;
     private readonly Func<double, FieldSide, CoupledOutputField> evaluate;
 
-    private InstalledResult(InstalledPath path, RegularInput input, ImmutableArray<CoupledStation> stations,
+    private InstalledResult(InstalledPath path, RegularInput input, NetLoads loads, ImmutableArray<CoupledStation> stations,
         ImmutableArray<CoupledReaction> reactions, CoupledExtrema extrema, ImmutableArray<CoupledExtrema> sectionExtrema,
         Func<double, FieldSide, CoupledOutputField> evaluate, CoupledResult? coupled, BendingResult? scalar)
     {
         Path = path;
         Snapshot = input;
+        Loads = loads;
         Stations = stations;
         Reactions = reactions;
         Extrema = extrema;
@@ -157,10 +158,13 @@ internal sealed class InstalledResult
     internal InstalledPath Path { get; }
     /// <summary>The immutable mechanical snapshot this result was solved from, for postprocessing.</summary>
     internal RegularInput Snapshot { get; }
+    /// <summary>The exact net loads the beam was solved with.</summary>
+    internal NetLoads Loads { get; }
     /// <summary>The snapshot of a beam of geometric sections only; a beam with manual sections has no such input.</summary>
     internal InstalledMechanicalInput Input => Snapshot as InstalledMechanicalInput ?? throw new KernelFailureException(
         KernelFailureCause.InternalInconsistency, "A beam with manual sections has no installed input.");
-    internal bool IsUnloaded => Coupled?.Quality.IsUnloaded ?? Scalar!.Fields.IsUnloaded;
+    /// <summary>The net loads are exactly zero: every field and reaction is an exact zero.</summary>
+    internal bool IsUnloaded => Coupled?.Quality.IsUnloaded ?? Scalar!.Quality.IsUnloaded;
     internal ImmutableArray<CoupledStation> Stations { get; }
     internal ImmutableArray<CoupledReaction> Reactions { get; }
     internal CoupledExtrema Extrema { get; }
@@ -171,15 +175,15 @@ internal sealed class InstalledResult
     internal CoupledOutputField EvaluateAt(double x, FieldSide side) => evaluate(x, side);
 
     internal static InstalledResult FromCoupled(CoupledResult result, InstalledPlan plan) => new(InstalledPath.Coupled,
-        plan.Input, result.Stations, result.Reactions, result.Extrema, result.SectionExtrema, result.EvaluateAt, result, null);
+        plan.Input, plan.Scaling.Loads, result.Stations, result.Reactions, result.Extrema, result.SectionExtrema, result.EvaluateAt, result, null);
 
     internal static InstalledResult FromScalar(BendingResult result, InstalledPlan plan) =>
-        FromScalar(result, plan.Input, plan.Stations);
+        FromScalar(result, plan.Input, plan.Stations, plan.Scaling.Loads);
 
     internal static InstalledResult FromScalar(BendingResult result, ManualPlan plan) =>
-        FromScalar(result, plan.Input, plan.Stations);
+        FromScalar(result, plan.Input, plan.Stations, plan.Scaling.Loads);
 
-    private static InstalledResult FromScalar(BendingResult result, RegularInput input, StationModel model)
+    private static InstalledResult FromScalar(BendingResult result, RegularInput input, StationModel model, NetLoads loads)
     {
         ImmutableArray<CoupledStation> stations = [.. result.Stations.Select(s =>
             new CoupledStation(s.Position, Lift(s.Left), Lift(s.Right), s.Jumps))];
@@ -188,7 +192,7 @@ internal sealed class InstalledResult
         KernelFailureException.Require(result.SectionExtrema.Length == spans.Length);
         ImmutableArray<CoupledExtrema> sectionExtrema = [.. spans.Select((section, i) =>
             new CoupledExtrema(Zero(Binary64.IsZero(section.Start) ? 0d : section.Start), result.SectionExtrema[i]))];
-        return new(InstalledPath.ScalarFastPath, input, stations, ScalarReactions(result, model), extrema,
+        return new(InstalledPath.ScalarFastPath, input, loads, stations, ScalarReactions(result, model), extrema,
             sectionExtrema, (x, side) => Lift(result.EvaluateAt(x, side))!, null, result);
     }
 

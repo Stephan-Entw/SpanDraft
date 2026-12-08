@@ -10,13 +10,13 @@ namespace SpanDraft.Solver.Kernel;
 /// rounded once from its exact value under the coefficient range rule (docs/COUPLED_SOLVER_DESIGN.md, section 6), and the
 /// normalized z loads. An interval takes the section of its left station. An unloaded beam is set up completely, so a
 /// range failure of an unloaded beam is reported like that of a loaded one. <see cref="Stiffnesses"/> holds the normalized
-/// principal stiffnesses K1 / K* and K2 / K* of every section, each rounded once. <see cref="LineLoads"/> keeps the
-/// authoritative line load primitives (sorted, unclipped, SI) for the exact extremum candidate data (B4-F1).
+/// principal stiffnesses K1 / K* and K2 / K* of every section, each rounded once. The loads are the exact net loads of
+/// the scaling.
 /// </summary>
 internal sealed record CoupledPreparation(InstalledScaling Scaling, ImmutableArray<SectionCompliance> Sections,
     ImmutableArray<RoundCounted[,]> Compliances, ImmutableArray<int> IntervalSections,
     ImmutableArray<IntervalCoefficients> Intervals, PreparedBendingLoads Loads,
-    ImmutableArray<(double K1, double K2)> Stiffnesses, ImmutableArray<TransverseLineLoad> LineLoads)
+    ImmutableArray<(double K1, double K2)> Stiffnesses)
 {
     internal int EL => Scaling.EL;
     internal int EK => Scaling.EK;
@@ -61,12 +61,12 @@ internal sealed record CoupledPreparation(InstalledScaling Scaling, ImmutableArr
             intervals.Add(CoupledCompliance.Interval(sections[stations.IntervalSections[i - 1]], length, scaling.EL,
                 scaling.EK));
         }
-        PreparedBendingLoads loads = PreparedBendingLoads.Create(input.Primitives, stations, scaling.EL,
+        PreparedBendingLoads loads = PreparedBendingLoads.Create(scaling.Loads, stations, scaling.EL,
             scaling.ForceExponent, scaling.MomentExponent, scaling.LineLoadExponent);
         ImmutableArray<(double, double)> stiffnesses = input.Sections.Select(section =>
             (InstalledRange.Normalized(section.E, section.I1, scaling.EK),
                 InstalledRange.Normalized(section.E, section.I2, scaling.EK))).ToImmutableArray();
         return new(scaling, sections, compliances, stations.IntervalSections, intervals.MoveToImmutable(), loads,
-            stiffnesses, input.Primitives.LineLoads);
+            stiffnesses);
     }
 }

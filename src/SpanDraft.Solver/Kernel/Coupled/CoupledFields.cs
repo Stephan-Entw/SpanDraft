@@ -38,13 +38,24 @@ internal sealed record CoupledPieceMajorant(ImmutableArray<double> Magnitudes, I
 /// as the exact zero after its enclosure is checked.
 /// </summary>
 internal sealed record CoupledFields(ImmutableArray<MechanicalStation> Stations, ImmutableArray<double> EventPositions,
-    CoupledPreparation Preparation, ImmutableArray<double> State, ImmutableArray<double> StateBound, bool IsUnloaded)
+    CoupledPreparation Preparation, ImmutableArray<double> State, ImmutableArray<double> StateBound, bool IsZeroField)
 {
     private const int Components = CoupledSystem.Components;
 
-    internal static CoupledFields From(VerifiedCoupledState state) => new(state.System.Stations,
-        state.System.EventStations.Select(s => s.Position).ToImmutableArray(), state.System.Preparation,
-        state.FullState, state.FullStateBound, state.IsUnloaded);
+    /// <summary>Both shear components are proved zero everywhere and published as exact zeros without a bound.</summary>
+    internal bool IsZeroShear { get; init; }
+
+    /// <summary>As <see cref="BendingFields.From"/>, with the shear components Vy and Vz.</summary>
+    internal static CoupledFields From(VerifiedCoupledState state)
+    {
+        NetLoads net = state.System.Preparation.Scaling.Loads;
+        ImmutableArray<double> Shear(ImmutableArray<double> full) => net.IsZeroShear
+            ? [.. full.Select((value, i) => i % Components >= (int)CoupledComponent.Vy ? 0 : value)] : full;
+        return new(state.System.Stations, state.System.EventStations.Select(s => s.Position).ToImmutableArray(),
+            state.System.Preparation, Shear(state.FullState), Shear(state.FullStateBound),
+            state.IsUnloaded || net.IsZeroBending)
+        { IsZeroShear = net.IsZeroShear };
+    }
 
     internal int EL => Preparation.EL;
     internal ImmutableArray<int> Exponents => Preparation.Scaling.StateExponents;
@@ -121,7 +132,7 @@ internal sealed record CoupledFields(ImmutableArray<MechanicalStation> Stations,
     internal NormalizedCoupledField EvaluateNormalized(double x, FieldSide side)
     {
         Validate(x, side);
-        if (IsUnloaded)
+        if (IsZeroField)
             return NormalizedCoupledField.Zero;
         if (ExactOrder.Equal(x, 0)) side = FieldSide.Right;
         if (ExactOrder.Equal(x, Length)) side = FieldSide.Left;
@@ -169,7 +180,8 @@ internal sealed record CoupledFields(ImmutableArray<MechanicalStation> Stations,
         NormalizedCoupledField field = EvaluateNormalized(x, side);
         FieldSide physical = ExactOrder.Equal(x, 0) ? FieldSide.Right : ExactOrder.Equal(x, Length) ? FieldSide.Left : side;
         return new(x, physical, Enumerable.Range(0, Components).Select(c =>
-            BendingFields.ToSi(field.Values[c], field.Bounds[c], Exponent(c), IsUnloaded)).ToImmutableArray());
+            BendingFields.ToSi(field.Values[c], field.Bounds[c], Exponent(c),
+                IsZeroField || IsZeroShear && c >= (int)CoupledComponent.Vy)).ToImmutableArray());
     }
 
     /// <summary>

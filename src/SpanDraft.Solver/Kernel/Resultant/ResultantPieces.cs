@@ -12,8 +12,8 @@ internal sealed record ResultantPiece(double Start, double End, int Section, Imm
 
 /// <summary>
 /// The analytic pieces of an installed result (docs/COUPLED_SOLVER_DESIGN.md, section 12.2), from the certified right-side
-/// fields at the piece start, the exact compliance of the stored principal values and the exact intensity of the original
-/// SI line loads. Rounded candidate data, projections and clipped intensities do not enter.
+/// fields at the piece start, the exact compliance of the stored principal values and the exact net intensity of the
+/// solve. Rounded candidate data, projections and clipped intensities do not enter.
 /// </summary>
 internal static class ResultantPieces
 {
@@ -30,7 +30,8 @@ internal static class ResultantPieces
             double a = result.Stations[i].Position, b = result.Stations[i + 1].Position;
             KernelFailureException.Require(ExactOrder.Less(a, b));
             int section = SectionOf(spans, a, b);
-            pieces.Add(Create(input, ComplianceOf(input, section), result.EvaluateAt(a, FieldSide.Right), a, b, section));
+            pieces.Add(Create(result.Loads.Line(a), ComplianceOf(input, section), result.EvaluateAt(a, FieldSide.Right), a, b,
+                section));
         }
         return pieces.MoveToImmutable();
     }
@@ -85,11 +86,11 @@ internal static class ResultantPieces
             factor => new(ExactInterval.Zero, ExactInterval.Point(h * factor)));
     }
 
-    private static ResultantPiece Create(RegularInput input, Compliance compliance, CoupledOutputField start, double a,
+    private static ResultantPiece Create(NetLinePiece line, Compliance compliance, CoupledOutputField start, double a,
         double b, int section)
     {
         CandidateFraction h = CandidateFraction.Units(ExactUnits(b) - ExactUnits(a), UnitExponent);
-        var (q, change) = CoupledPiece.ExactIntensity(input.Primitives.LineLoads, a, b, 0);
+        CandidateFraction q = line.Start, change = line.Change;
         ExactVector Box(CoupledComponent y, CoupledComponent z) =>
             new(ExactInterval.Around(start[y]), ExactInterval.Around(start[z]));
         ExactVector LoadMoment(CandidateFraction value) => new(ExactInterval.Zero, ExactInterval.Point(value));

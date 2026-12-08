@@ -225,6 +225,10 @@ its certified internal postprocessing is
 of the coupled solver design. The combined bending stress of both directions
 is likewise an internal postprocessing only
 ([section 13](COUPLED_SOLVER_DESIGN.md#13-certified-combined-bending-stress)).
+Global bending beams are solved from their exact net loads, with their own
+excitation, load range rule and proved zeros
+([section 14](COUPLED_SOLVER_DESIGN.md#14-exact-net-loads-of-the-global-path));
+planar beams keep the individual loads.
 For a planar beam every directional member is null: its other direction is
 not modeled, which differs from the exact +0 of a decoupled installed beam.
 

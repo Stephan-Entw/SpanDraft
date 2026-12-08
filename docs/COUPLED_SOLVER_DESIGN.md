@@ -1543,3 +1543,70 @@ these results, such as a later safety factor, must use the bounds, not Value
 alone, and distinguish an uncertain zero from the exact unloaded zero.
 
 Evidence: [stage4-block2](../validation/investigations/coupled-solver-design/stage4-block2/README.md).
+
+## 14. Exact net loads of the global path
+
+Both global paths (scalar fast path, including manual sections, and coupled
+kernel) solve one immutable description of the net loads (`NetLoads`). The
+planar reference solver keeps summing the individual loads and is unchanged.
+This section supersedes the load preparation, excitation and load range rules
+of sections 5 to 8 and 11 for the global paths.
+
+### 14.1 Net data
+
+Point forces and couples are summed exactly per position and kind. On every
+open event piece the intensity is the exact sum of the affine intensities of
+the original line loads that cover it. Nothing is rounded into new Binary64
+primitives. Saved loads, event positions and identities are unchanged.
+Assembly, reactions, fields, candidate coefficients, excitation and the
+resultant and stress pieces all read these data.
+
+Per mechanical interval, P1 to P4 start at zero. An interior force adds to
+P1 and an interior couple subtracts from P2; loads at the interval ends are
+station loads. On an event piece starting at a, with q(a + s) = q0 + d s:
+
+    P_p(a + s) = sum_{j=1..p} P_j(a+) s^(p-j)/(p-j)!
+                 + q0 s^p/p! + d s^(p+1)/(p+1)!
+
+A query evaluates the exact polynomial and rounds once. Each polynomial has
+one bound for its whole closed piece: with B the largest magnitude of its
+Bernstein control values, the conversion error is at most u B + lambda and
+the magnitude B plus that error. These bounds serve ordinary queries and the
+piece majorant. An identically zero polynomial is an exact zero without a
+bound. The intensity bound of a piece (`QSum`) is the larger magnitude of the
+net end intensities. An unrepresentable bound is refused.
+
+### 14.2 Excitation, range and acceptance changes
+
+The excitation is `sum |F| + sum |C| / L + integral |q| dx` of the net loads,
+independent of how they are split. All net loads exactly zero is the unloaded
+beam, with zero fields and reactions.
+
+The input validity, geometry, station distance, load width, clipped ramp
+width and stability checks still read the original data. The normal range
+rule of the normalized loads applies to the nonzero net values instead. This
+changes acceptance:
+
+- exactly cancelling loads are unloaded, not a loaded beam with zero result;
+- large cancelling loads no longer set the normalization, widen the bounds or
+  cause a range refusal;
+- a net value outside the normal range is refused although every original
+  load is inside it.
+
+Results of the global path are not bit identical to the planar reference, even
+without cancellation, because the integrals are rounded once instead of being
+accumulated term by term.
+
+### 14.3 Proved zeros
+
+- **Zero bending:** no net line load, every net force on a rigid transverse
+  restraint and every net couple on a rigid rotational restraint. The loads do
+  no work, so the stable beam's state is zero. No linear system is solved; the
+  reactions oppose the loads and pass the reaction gate.
+- **Zero shear:** no net line load, every net force on a transverse restraint,
+  and either exactly one such station, or exactly two without any rotational
+  restraint and net couples summing to zero. Vy and Vz are published as exact
+  zeros, replace the solved shear states in field evaluation, and the force
+  reactions are the opposed station forces.
+
+Other loadings are not claimed to be zero, however small the computed values.

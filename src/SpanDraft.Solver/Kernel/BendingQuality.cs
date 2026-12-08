@@ -76,6 +76,12 @@ internal static class BendingOutputQuality
     /// <summary>The bound of <see cref="QSum(BendingFields, double, double)"/> for the loads of one interval.</summary>
     internal static double QSum(SegmentBendingLoads segment, double x0, double x1, int lengthExponent)
     {
+        // The net intensity is linear on the event piece, so its end values bound it.
+        if (segment.Net is { } net)
+        {
+            NetLinePiece q = net.Intensity(x0, x1);
+            return Math.Max(ExactBounds.RoundUp(q.Start.Abs()), ExactBounds.RoundUp(q.End.Abs()));
+        }
         double sum = 0;
         foreach (ScaledLineLoad line in segment.Lines)
             if (ExactOrder.LessOrEqual(line.Start, x0) && ExactOrder.GreaterOrEqual(line.End, x1))
@@ -196,8 +202,8 @@ internal static class BendingOutputQuality
             throw new KernelFailureException(KernelFailureCause.Gate, $"The directed SI output gate failed at {worst}.");
         return new(false, true, true, low, high, lowSI.MoveToImmutable(), highSI.MoveToImmutable(), pieces.MoveToImmutable(),
             ratios.ToImmutableArray(), worst, state.SelectedMu, state.TestedMus, state.PrimaryIterations, state.AdjointSolves,
-            context!.FunctionalSolves, state.AdjointIterations + context.FunctionalIterations,
-            context.Lu.SolveCalls, context.Lu.TransposeSolveCalls, stationChecks, reactionChecks, pieceChecks);
+            context?.FunctionalSolves ?? 0, state.AdjointIterations + (context?.FunctionalIterations ?? 0),
+            context?.Lu.SolveCalls ?? 0, context?.Lu.TransposeSolveCalls ?? 0, stationChecks, reactionChecks, pieceChecks);
     }
 
     internal static void CheckMagnitude(double magnitude, int exponent)

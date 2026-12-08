@@ -44,14 +44,15 @@ internal sealed record CoupledPiece(double Start, double End, int Interval, Immu
     {
         double a = quality.Start, b = quality.End;
         int interval = quality.Interval;
-        if (fields.IsUnloaded)
+        if (fields.IsZeroField)
             return new(a, b, interval, [0], [0], [0], [0], 0, 0, quality);
         NormalizedCoupledField start = fields.EvaluateNormalized(a, FieldSide.Right);
         CoupledPreparation preparation = fields.Preparation;
         // The exact normalized piece length (B - A) 2^(-1074 - l) of the stored end positions.
         CandidateFraction h = CandidateFraction.Units(Binary64.ExactUnits(b) - Binary64.ExactUnits(a),
             Binary64.UnitExponent - fields.EL);
-        var (q, change) = ExactIntensity(preparation.LineLoads, a, b, preparation.Scaling.LineLoadExponent);
+        NetLinePiece intensity = fields.Loads.Segments[interval].Net!.Intensity(a, b);
+        CandidateFraction q = intensity.Start, change = intensity.Change;
         CandidateFraction hh = h * h, hhh = hh * h;
         CandidateFraction H(int j, int k) => CandidateFraction.From(preparation.Compliance(interval, j, k).Value);
         CandidateFraction Value(CoupledComponent component) => CandidateFraction.From(start.Values[(int)component]);
@@ -125,7 +126,7 @@ internal sealed record CoupledExtrema(BendingExtrema Lateral, BendingExtrema Ver
         var candidates = CoupledPiece.ExtremumComponents.ToDictionary(c => c, _ => ImmutableArray.CreateBuilder<BendingExtremum>());
         AddEndpoint(piece.Start, FieldSide.Right);
         AddEndpoint(piece.End, FieldSide.Left);
-        if (!fields.IsUnloaded)
+        if (!fields.IsZeroField)
             foreach (CoupledComponent component in CoupledPiece.ExtremumComponents)
                 foreach (double t in piece.Candidates(component))
                 {
@@ -179,9 +180,14 @@ internal sealed record CoupledResult(CoupledFields Fields, ImmutableArray<Couple
 /// </summary>
 internal static class CoupledKernel
 {
-    internal static CoupledResult Solve(InstalledMechanicalInput input)
+    internal static CoupledResult Solve(InstalledMechanicalInput input) => Solve(input, CoupledSetup.Build(input));
+
+    /// <summary>The solve of a beam already checked by the dispatch, on its single net load snapshot.</summary>
+    internal static CoupledResult Solve(InstalledMechanicalInput input, StationModel model, InstalledScaling scaling) =>
+        Solve(input, CoupledSetup.Build(input, model, scaling));
+
+    private static CoupledResult Solve(InstalledMechanicalInput input, CoupledSystem system)
     {
-        CoupledSystem system = CoupledSetup.Build(input);
         VerifiedCoupledState state = CoupledStateSolver.Solve(system, out BendingSolveContext? context);
         CoupledFields fields = CoupledFields.From(state);
         ImmutableArray<NormalizedCoupledReaction> normalized = CoupledReactions.Calculate(state, context);
@@ -207,7 +213,8 @@ internal static class CoupledKernel
         })];
         ImmutableArray<CoupledReaction> reactions = [.. normalized.Select(r => new CoupledReaction(r.Position, r.Kind,
             r.Kind == CoupledReactionKind.Axial ? default
-                : BendingFields.ToSi(r.Value, r.Bound, fields.Exponent(r.Component), state.IsUnloaded)))];
+                : BendingFields.ToSi(r.Value, r.Bound, fields.Exponent(r.Component),
+                    state.IsUnloaded || Binary64.IsZero(r.Value) && Binary64.IsZero(r.Bound))))];
         return new(fields, stations, reactions, pieces, extrema, sectionExtrema, quality, state, normalized);
     }
 }

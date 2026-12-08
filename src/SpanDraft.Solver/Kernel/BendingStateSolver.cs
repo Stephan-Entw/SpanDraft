@@ -20,11 +20,12 @@ internal static class BendingStateSolver
             KernelFailureException.Require(c.StationIndex >= 0 && c.StationIndex < system.Stations.Length &&
                 (uint)c.Component < 4 && system.ReducedColumns[4 * c.StationIndex + (int)c.Component] == i);
         }
-        if (system.IsUnloaded)
+        // A proved zero bending state needs no solve either; unlike an unloaded beam it still has reactions.
+        if (system.IsUnloaded || system.Net?.IsZeroBending == true)
         {
             ImmutableArray<double> reducedZero = new double[n].ToImmutableArray();
             ImmutableArray<double> fullZero = new double[full].ToImmutableArray();
-            return new(system, true, true, [], [], [], [], [], [], reducedZero, fullZero, 0,
+            return new(system, system.IsUnloaded, true, [], [], [], [], [], [], reducedZero, fullZero, 0,
                 [], [], [], reducedZero, reducedZero, fullZero, fullZero, [], null, 0, 0, 0);
         }
 

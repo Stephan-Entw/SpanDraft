@@ -53,6 +53,20 @@ internal static class CoupledReactions
                     result.Add(new(station.Position, kind, 0, 0));
                     continue;
                 }
+                // Proved by statics from the net loads: lateral reactions vanish, vertical ones oppose the station load.
+                NetLoads net = system.Preparation.Scaling.Loads;
+                if (net.IsZeroBending || net.IsZeroShear && kind is CoupledReactionKind.ForceY or CoupledReactionKind.ForceZ)
+                {
+                    StationBendingLoads load = system.Preparation.Loads.Stations[i];
+                    (double opposed, double error) = BendingReactions.Opposed(kind switch
+                    {
+                        CoupledReactionKind.ForceZ => load.Force,
+                        CoupledReactionKind.MomentY => load.Moment,
+                        _ => default
+                    });
+                    result.Add(new(station.Position, kind, opposed, error));
+                    continue;
+                }
                 KernelFailureException.Require(context is not null);
                 (double value, double bound) = Jump(state, context!, i, kind);
                 if (kind == CoupledReactionKind.ForceZ && station.ElasticWz)
