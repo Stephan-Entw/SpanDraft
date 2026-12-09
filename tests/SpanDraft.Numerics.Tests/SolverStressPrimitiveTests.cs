@@ -181,7 +181,7 @@ public sealed class SolverStressPrimitiveTests
     }
 
     [Fact]
-    public void RadialRejectionPreservesTheExhaustiveCertificate()
+    public void RadialReusePreservesTheExhaustiveCertificate()
     {
         ContourSupport contour = Shape(Arc((1, 0), (0, 1)), Arc((0, -1), (-1, 0)));
         var piece = Piece(contour, P(3, -2, 1), P(-4, 2), yError: Q(1, 1, -35));
@@ -198,33 +198,46 @@ public sealed class SolverStressPrimitiveTests
             select new ExactPoint(y, z);
 
         public CandidateFraction Upper(ExactVector box) =>
-            Corners(box).SelectMany(g => contour.Candidates(g).Select(f => f.At(g).High))
+            Corners(box).SelectMany(g => contour.Candidates(g).Select(f => ReferenceAt(f, g).High))
                 .Aggregate(EngineeringAccuracy.Max);
 
         public (CandidateFraction Lower, StressWitness Witness) LowerWitness(ExactVector box)
         {
             var candidates = contour.Candidates(new(box.Y.Midpoint, box.Z.Midpoint))
-                .Select(f => (Lower: Corners(box).Select(g => f.At(g).Low).Aggregate(EngineeringAccuracy.Min), Fiber: f));
+                .Select(f => (Lower: Corners(box).Select(g => ReferenceAt(f, g).Low).Aggregate(EngineeringAccuracy.Min), Fiber: f));
             var winner = candidates.Aggregate((first, next) => AtMostF(next.Lower, first.Lower) ? first : next);
             return (winner.Lower, winner.Fiber);
         }
     }
 
-    [Fact]
-    public void RadialRejectionRespectsSignCancellationAndBracketMargin()
+    private static ExactInterval ReferenceAt(StressFiber fiber, ExactPoint gradient)
     {
-        var huge = Q(1, 1, 900);
-        var tiny = Q(1, 1, -900);
-        Assert.True(AlgebraicBracket.AtMost(huge, huge * huge + Q(1), Q(1), -1, Q(0)));
-        Assert.False(AlgebraicBracket.AtMost(-huge, huge * huge + Q(1), Q(1), 1, Q(0)));
-        Assert.True(AlgebraicBracket.AtMost(Q(0), tiny * tiny, Q(1), 1, tiny));
-        Assert.False(AlgebraicBracket.AtMost(Q(0), tiny * tiny, Q(1), -1, -tiny - tiny));
+        var offset = fiber.Point.Dot(gradient);
+        if (!fiber.IsRadial)
+            return ExactInterval.Point(offset);
 
-        // At the exact root, a positive upper bound may still be exceeded by the old bracket.
-        var root = Q(2, 3);
-        Assert.False(AlgebraicBracket.AtMost(Q(0), Q(4), Q(9), 1, AlgebraicBracket.UpperRejectionThreshold(root)));
-        Assert.False(AlgebraicBracket.AtMost(Q(0), Q(4), Q(9), -1, AlgebraicBracket.UpperRejectionThreshold(-root)));
-        Assert.True(AlgebraicBracket.AtMost(Q(0), Q(4), Q(9), -1, -root));
+        var projection = fiber.Direction.Dot(gradient);
+        return AlgebraicBracket.Of(offset,
+            fiber.RadiusSquared * projection * projection / fiber.Direction.Dot(fiber.Direction),
+            projection.Sign < 0 ? -1 : 1);
+    }
+
+    [Fact]
+    public void RadialReusePreservesBracketsAtExtremeScalesAndUnderCancellation()
+    {
+        foreach (var scale in new[] { Q(1, 1, -900), Q(1), Q(1, 1, 900) })
+        {
+            var direction = new ExactPoint(scale, scale * Q(2));
+            var fiber = new StressFiber(0, -direction, direction.Dot(direction), direction);
+            Assert.Equal(ReferenceAt(fiber, direction), fiber.At(direction));
+            Assert.Equal(ExactInterval.Point(Q(0)), fiber.At(direction));
+            var opposite = -direction;
+            Assert.Equal(ReferenceAt(fiber, opposite), fiber.At(opposite));
+
+            var perturbed = direction with { Y = direction.Y + scale * Q(1, 1, -54) };
+            var nearlyCancelling = fiber with { RadiusSquared = fiber.RadiusSquared + scale * scale * Q(1, 1, -52) };
+            Assert.Equal(ReferenceAt(nearlyCancelling, perturbed), nearlyCancelling.At(perturbed));
+        }
     }
 
     [Fact]

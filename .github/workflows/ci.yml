@@ -206,7 +206,7 @@ jobs:
       - name: Verify solver source hash
         shell: bash
         run: |
-          expected_hash='9d57998bd37c2d3b940b464f267c4ad44ea77081466021fa383556d203616d26'
+          expected_hash='c95d5c2c9d518244bf65e90858b289e4bcd5fe2c60a2611c1b86b55dd7bf8e67'
           actual_hash=$(jq -er '.solverSourceSha256' \
             "${RUNNER_TEMP}/spandraft-validation-report.json")
 
