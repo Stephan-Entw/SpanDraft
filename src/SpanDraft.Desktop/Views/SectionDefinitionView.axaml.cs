@@ -2,6 +2,8 @@ using System.ComponentModel;
 using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Controls.Primitives;
+using Avalonia;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -20,6 +22,9 @@ public partial class SectionDefinitionView : UserControl
     private int _nameEditRevision;
     private bool _preserveLibraryInputs;
     private bool _updatingInstallationSlider;
+    private bool _installationPointerActive;
+    private double _labelWidth = double.NaN;
+    private static readonly double[] MainAngles = [-180, -90, 0, 90, 180];
     public SectionDefinitionView()
     {
         InitializeComponent();
@@ -27,6 +32,7 @@ public partial class SectionDefinitionView : UserControl
         AttachedToVisualTree += (_,_) => Observe();
         DetachedFromVisualTree += (_,_) =>
         {
+            _installationPointerActive = false;
             _model?.EndInstallationGesture();
             if (_model is not null) _model.PropertyChanged -= ModelChanged;
             _model = null;
@@ -34,9 +40,10 @@ public partial class SectionDefinitionView : UserControl
         AddHandler(KeyDownEvent, ViewKeyDown, RoutingStrategies.Bubble);
         AddHandler(PointerPressedEvent, PresetPointerPressed, RoutingStrategies.Tunnel);
         NameEditor.AddHandler(LostFocusEvent, NameLostFocus, RoutingStrategies.Bubble);
-        InstallationSlider.AddHandler(PointerPressedEvent, (_, _) => _model?.BeginInstallationGesture(), RoutingStrategies.Tunnel);
-        InstallationSlider.AddHandler(PointerReleasedEvent, (_, _) => _model?.EndInstallationGesture(), RoutingStrategies.Bubble);
-        InstallationSlider.PointerCaptureLost += (_, _) => _model?.EndInstallationGesture();
+        InstallationSlider.AddHandler(PointerPressedEvent, (_, _) => { _installationPointerActive = true; _model?.BeginInstallationGesture(); }, RoutingStrategies.Tunnel);
+        InstallationSlider.AddHandler(PointerReleasedEvent, (_, _) => { _installationPointerActive = false; _model?.EndInstallationGesture(); }, RoutingStrategies.Bubble);
+        InstallationSlider.PointerCaptureLost += (_, _) => { _installationPointerActive = false; _model?.EndInstallationGesture(); };
+        InstallationSlider.LayoutUpdated += (_, _) => { if (_labelWidth != InstallationSlider.Bounds.Width) UpdateInstallationLabels(); };
         InstallationSlider.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (_model?.DiscreteInstallation != true) return;
@@ -47,11 +54,22 @@ public partial class SectionDefinitionView : UserControl
         }, RoutingStrategies.Tunnel);
         InstallationSlider.ValueChanged += (_, e) =>
         {
-            if (!_updatingInstallationSlider) _model?.MoveInstallation(e.NewValue);
+            if (_updatingInstallationSlider || _model is null) return;
+            double value = e.NewValue;
+            if (_installationPointerActive && !_model.DiscreteInstallation)
+            {
+                double width = InstallationTrackWidth();
+                var nearest = MainAngles.OrderBy(angle => Math.Abs(angle - value)).ThenBy(angle => angle).First();
+                if (width > 0 && Math.Abs(nearest - value) * width / 360 * (TopLevel.GetTopLevel(this)?.RenderScaling ?? 1) <= 6) value = nearest;
+            }
+            _model.MoveInstallation(value);
+            // MoveInstallation can be a no-op when the same choice was already selected.
+            if (_model.DiscreteInstallation || value != e.NewValue) SyncInstallationSlider();
         };
     }
     private void Observe()
     {
+        _installationPointerActive = false;
         _model?.EndInstallationGesture();
         if (_model is not null) _model.PropertyChanged -= ModelChanged;
         _model = DataContext as SectionDefinitionViewModel;
@@ -64,7 +82,11 @@ public partial class SectionDefinitionView : UserControl
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (_model is null) return;
-        if (e.PropertyName == nameof(SectionDefinitionViewModel.IsBusy) && _model.IsBusy) _model.EndInstallationGesture();
+        if (e.PropertyName == nameof(SectionDefinitionViewModel.IsBusy) && _model.IsBusy)
+        {
+            _installationPointerActive = false;
+            _model.EndInstallationGesture();
+        }
         if (e.PropertyName is nameof(SectionDefinitionViewModel.PreviewInstallation) or nameof(SectionDefinitionViewModel.DiscreteInstallation) or nameof(SectionDefinitionViewModel.OrientationChoices)) SyncInstallationSlider();
         if (e.PropertyName == nameof(SectionDefinitionViewModel.LayoutState)) Reflow();
         if (e.PropertyName == nameof(SectionDefinitionViewModel.Configuration))
@@ -87,11 +109,44 @@ public partial class SectionDefinitionView : UserControl
         try
         {
             InstallationSlider.Ticks = new AvaloniaList<double>(_model.DiscreteInstallation
-                ? _model.OrientationChoices.Select(c => c.Installation.Radians * 180 / Math.PI) : []);
-            InstallationSlider.TickPlacement = _model.DiscreteInstallation ? TickPlacement.BottomRight : TickPlacement.None;
+                ? _model.OrientationChoices.Select(c => c.Installation.Radians * 180 / Math.PI) : MainAngles);
+            InstallationSlider.TickPlacement = TickPlacement.None;
             InstallationSlider.Value = installation.Radians * 180 / Math.PI;
         }
         finally { _updatingInstallationSlider = false; }
+        UpdateInstallationLabels();
+    }
+    private double InstallationTrackWidth()
+    {
+        var thumb = InstallationSlider.GetVisualDescendants().OfType<Thumb>().FirstOrDefault();
+        return Math.Max(0, InstallationSlider.Bounds.Width - (thumb?.Bounds.Width ?? 0));
+    }
+    private void UpdateInstallationLabels()
+    {
+        if (_model is null) return;
+        _labelWidth = InstallationSlider.Bounds.Width;
+        InstallationTickLabels.Children.Clear();
+        double width = _labelWidth, track = InstallationTrackWidth();
+        if (width <= 0 || track <= 0) return;
+        var positions = _model.DiscreteInstallation
+            ? _model.OrientationChoices.Select(c => (Angle: c.Installation.Radians * 180 / Math.PI, Label: c.Label))
+            : MainAngles.Select(a => (Angle: a, Label: a.ToString(System.Globalization.CultureInfo.CurrentCulture) + "°"));
+        double lastRight = -4;
+        foreach (var (angle, label) in positions.OrderBy(p => p.Angle))
+        {
+            double center = (width - track) / 2 + (angle + 180) * track / 360;
+            var tick = new Border { Width = 1, Height = 4, Background = this.TryFindResource("TextSecondary", out var brush) ? brush as Avalonia.Media.IBrush : Avalonia.Media.Brushes.Gray };
+            Canvas.SetLeft(tick, center);
+            InstallationTickLabels.Children.Add(tick);
+            var text = new TextBlock { Text = label, Classes = { "caption" } };
+            text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double left = Math.Clamp((width - track) / 2 + (angle + 180) * track / 360 - text.DesiredSize.Width / 2, 0, Math.Max(0, width - text.DesiredSize.Width));
+            if (left < lastRight + 4) continue;
+            Canvas.SetLeft(text, left);
+            Canvas.SetTop(text, 5);
+            InstallationTickLabels.Children.Add(text);
+            lastRight = left + text.DesiredSize.Width;
+        }
     }
     protected override Avalonia.Size MeasureOverride(Avalonia.Size availableSize)
     {

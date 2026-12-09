@@ -36,6 +36,44 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
     }
 
     [Fact]
+    public void RestrictedSliderReturnsVisiblyToTheSameExactChoice()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var model = new SectionDefinitionViewModel(initialState: new(Rectangle, new SegmentBending.InstalledGeometry(SectionInstallation.Zero)),
+            otherSections: [new SectionDescription(Manual, new SegmentBending.PlanarAxis(SectionAxisDesignation.Y))]);
+        var (view, window) = Show(model);
+        var slider = view.FindControl<Slider>("InstallationSlider")!;
+        slider.Value = 10;
+        Assert.Equal(SectionInstallation.Zero, model.PreviewInstallation);
+        Assert.Equal(0, slider.Value);
+        var labels = view.FindControl<Canvas>("InstallationTickLabels")!;
+        Assert.NotEmpty(labels.Children);
+        window.Close();
+    }
+
+    [Fact]
+    public void FreeSliderMagnetizesOnlyDuringPointerGesture()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var model = new SectionDefinitionViewModel(initialState: new(Rectangle, new SegmentBending.InstalledGeometry(SectionInstallation.Zero)));
+        var (view, window) = Show(model);
+        var slider = view.FindControl<Slider>("InstallationSlider")!;
+        slider.Value = 89;
+        Assert.Equal(89, slider.Value);
+        var pointer = new Pointer(74, PointerType.Mouse, true);
+        var point = slider.TranslatePoint(new Point(slider.Bounds.Width / 2, slider.Bounds.Height / 2), window)!.Value;
+        slider.RaiseEvent(new PointerPressedEventArgs(slider, pointer, window, point, 0,
+            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, 1));
+        slider.Value = 75;
+        slider.Value = 89;
+        Assert.Equal(90, slider.Value);
+        slider.Value = 75;
+        Assert.InRange(slider.Value, 74.999999999, 75.000000001);
+        pointer.Capture(null);
+        window.Close();
+    }
+
+    [Fact]
     public void CaptureLossEndsTheSliderGestureWithoutMergingTheNextEdit()
     {
         using var environment = new DesktopControlEnvironment();
@@ -79,6 +117,9 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
     [InlineData("de-DE", "free", 1100)]
     [InlineData("en-US", "free", 1250)]
     [InlineData("de-DE", "restricted", 1100)]
+    [InlineData("en-US", "restricted", 1250)]
+    [InlineData("de-DE", "free", 1250)]
+    [InlineData("en-US", "free", 1100)]
     [InlineData("en-US", "circle", 1100)]
     [InlineData("de-DE", "manual", 1100)]
     public void InstallationControlsFollowTheSectionAndFitTheExistingDialog(string language, string scenario, int width)

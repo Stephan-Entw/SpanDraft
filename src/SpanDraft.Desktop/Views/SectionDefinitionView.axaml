@@ -243,6 +243,7 @@
                     Presentation="{Binding Presentation}" OrientationPreview="True" Height="160" HorizontalAlignment="Stretch" />
                 <Slider x:Name="InstallationSlider" Minimum="-180" Maximum="180" SmallChange="1" LargeChange="10"
                     AutomationProperties.Name="{x:Static resources:Strings.InstallationAngle}" />
+                <Canvas x:Name="InstallationTickLabels" Height="20" IsHitTestVisible="False" />
                 <ContentControl x:Name="InstallationAngleInput" Content="{Binding InstallationInput}" ContentTemplate="{StaticResource InstallationInputTemplate}"
                     ToolTip.Tip="{x:Static resources:Strings.InstallationAngleHint}" />
               </StackPanel>
