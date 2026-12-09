@@ -7,6 +7,12 @@
              x:Class="SpanDraft.Desktop.Views.EditorView"
              x:DataType="vm:EditorViewModel" KeyDown="EditorKeyDown">
   <UserControl.Styles>
+    <Style Selector="TextBlock#GlobalAxesNote">
+      <Setter Property="Margin" Value="16,-8,16,0" />
+    </Style>
+    <Style Selector="TextBlock#GlobalAxesNote.noSelector">
+      <Setter Property="Margin" Value="16,8,16,0" />
+    </Style>
     <Style Selector="Border#EditorToolbar :is(Button).toolbar">
       <Setter Property="Padding" Value="2,4,8,4" />
       <Setter Property="FontSize" Value="{DynamicResource SecondarySize}" />
@@ -199,9 +205,9 @@
                   </Style>
                 </TabStrip.Styles>
               </TabStrip>
-              <TextBlock x:Name="GlobalAxesNote" IsVisible="{Binding CanSwitchPlane}" Text="{x:Static resources:Strings.GlobalAxesNote}"
+              <TextBlock x:Name="GlobalAxesNote" Classes.noSelector="{Binding !CanSwitchPlane}" IsVisible="{Binding ShowGlobalAxesNote}" Text="{x:Static resources:Strings.GlobalAxesNote}"
                          Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource SecondarySize}"
-                         TextAlignment="Center" TextWrapping="Wrap" Margin="16,-8,16,0" />
+                         TextAlignment="Center" TextWrapping="Wrap" />
               <controls:ResultDiagram Kind="TransverseDisplacement" Presentation="{Binding Presentation}"
                                       Plane="{Binding ResultPlane}"
                                       StationLayout="{Binding #BeamSurface.StationLayout}" />
