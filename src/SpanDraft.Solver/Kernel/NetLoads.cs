@@ -54,6 +54,10 @@ internal sealed class NetLoads
     /// </summary>
     internal bool IsZeroBending { get; private init; }
 
+    /// <summary>For a loaded beam, both bending moments vanish everywhere. Unlike IsZeroBending,
+    /// the beam may have a nonzero piecewise affine displacement. Implies IsZeroShear.</summary>
+    internal bool IsZeroMoment { get; private init; }
+
     /// <summary>
     /// True when statics or exact mechanical symmetry proves both shear components zero everywhere. The force
     /// reactions then oppose the forces of their station exactly.
@@ -68,7 +72,7 @@ internal sealed class NetLoads
     internal NetLinePiece Line(double start) =>
         lines.GetValueOrDefault(start, new(CandidateFraction.Zero, CandidateFraction.Zero));
 
-    internal static NetLoads Create(StationModel model, MechanicalPrimitives primitives, RegularInput? input = null)
+    internal static NetLoads Create(StationModel model, MechanicalPrimitives primitives, RegularInput? input = null, int zeroProofOperations = ZeroProofBudget.DefaultOperations)
     {
         ExactPositionComparer exact = ExactPositionComparer.Instance;
         var forces = new Dictionary<double, CandidateFraction>(exact);
@@ -107,10 +111,24 @@ internal sealed class NetLoads
             forces.Keys.All(x => supports.TryGetValue(x, out MechanicalStation s) && s.ConstrainsW) &&
             (transverse == 1 || transverse == 2 && !model.MechanicalStations.Any(s => s.ConstrainsTheta) &&
                 moments.Values.Aggregate(CandidateFraction.Zero, (sum, c) => sum + c).IsZero);
-        zeroShear |= loaded && input is not null && SymmetricZeroShear(model, input, forces, moments, lines);
+        bool zeroMoment = zeroBending;
+        if (loaded && !zeroBending && input is not null && lines.Count == 0 &&
+            forces.Keys.All(x => supports.TryGetValue(x, out MechanicalStation s) && s.ConstrainsW))
+        {
+            // Cheap two-state proof first; a failed/budget-limited proof must not change the ordinary solve.
+            zeroMoment = ZeroFieldProof.Moment(model, forces, moments, hasLine: false, maxOperations: zeroProofOperations) == ZeroProofResult.Proved;
+            if (!zeroMoment && !zeroShear)
+            {
+                ZeroProofResult proof = ZeroFieldProof.Shear(model, input, forces, moments, hasLine: false, maxOperations: zeroProofOperations);
+                zeroShear = proof == ZeroProofResult.Proved || proof == ZeroProofResult.BudgetExceeded &&
+                    SymmetricZeroShear(model, input, forces, moments, lines);
+            }
+        }
+        zeroShear |= zeroMoment;
         return new(primitives, forces, moments, lines, linePieces.ToImmutable())
         {
             IsZeroBending = zeroBending,
+            IsZeroMoment = zeroMoment,
             IsZeroShear = zeroShear
         };
 
@@ -140,14 +158,18 @@ internal sealed class NetLoads
             if (!(value + exactMoments.GetValueOrDefault(length - position, CandidateFraction.Zero)).IsZero) return false;
 
         var spans = input.Spans;
-        // Every positive overlap is one cell of the common original/reflected partition.
-        for (int i = 0; i < spans.Length; i++)
-            for (int j = 0; j < spans.Length; j++)
-            {
-                BigInteger start = BigInteger.Max(ExactUnits(spans[i].Start), length - ExactUnits(spans[j].End));
-                BigInteger end = BigInteger.Min(ExactUnits(spans[i].End), length - ExactUnits(spans[j].Start));
-                if (start < end && !SameStiffness(input, i, j)) return false;
-            }
+        // Preserve the earlier proof on a general-proof budget refusal. Linear merge of the
+        // ascending original and reflected partitions; every positive overlap is checked.
+        int i = 0, j = spans.Length - 1;
+        while (i < spans.Length && j >= 0)
+        {
+            BigInteger endA = ExactUnits(spans[i].End), endB = length - ExactUnits(spans[j].Start);
+            BigInteger start = BigInteger.Max(ExactUnits(spans[i].Start), length - ExactUnits(spans[j].End));
+            BigInteger end = BigInteger.Min(endA, endB);
+            if (start < end && i != j && !SameStiffness(input, i, j)) return false;
+            if (endA <= endB) i++;
+            if (endB <= endA) j--;
+        }
         return true;
     }
 

@@ -474,19 +474,42 @@ public sealed class SolverNetLoadFloatingPointModeTests
         if (!FloatingPointControl.IsRequiredPlatform)
             Assert.Skip($"Not a required E8 platform: {FloatingPointControl.Environment}.");
         double large = Math.ScaleB(1, 55);
+        var rigidMotion = InstalledTestCase.Uniform(2, 1, 2, 1, 0.6, 0.8)
+            .Spring(0, 1, 1).Force(0, -1).Moment(0, 2).Snapshot();
+        var asymmetric = InstalledTestCase.Uniform(2, 1, 1, 1, 1, 0)
+            .Spring(0, 0, 1, true).Spring(2, 0, 2, true).Moment(0, -2).Moment(2, 3).Snapshot();
         InstalledMechanicalInput[] inputs =
         [
             InstalledTestCase.Uniform(2, 1, 100, 1, 0.6, 0.8).Fixed(0).Line(0, 2, -large).Line(0, 2, large)
                 .Line(0, 2, -1, 1).Snapshot(),
             InstalledTestCase.Uniform(2, 1, 4, 1, 1, 0).Fixed(0).Moment(2, 5).Force(0, -9).Snapshot(),
+            rigidMotion,
             // The integrals near the piece start are subnormal.
             InstalledTestCase.Uniform(1, 1, 100, 1, 0.6, 0.8).Fixed(0).Line(0, 1, -1, 1)
                 .Force(Math.ScaleB(1, -300), 0).Snapshot()
         ];
-        List<ulong> Solve() => [.. inputs.SelectMany(input =>
+        List<ulong> Solve()
         {
+            var proof = NetLoads.Create(asymmetric.Stations(), asymmetric.Primitives, asymmetric);
+            Assert.False(proof.IsZeroMoment);
+            Assert.True(proof.IsZeroShear);
+            return [.. inputs.SelectMany(input =>
+            {
             InstalledResult result = InstalledSolver.Solve(input);
             ResultantMaxima maxima = ResultantDisplacement.FindAll(result, ResultantPieces.Of(result), engineeringAccuracy: true);
+            if (ReferenceEquals(input, rigidMotion))
+            {
+                Assert.True(result.Loads.IsZeroMoment && result.Loads.IsZeroShear && !result.Loads.IsZeroBending);
+                Assert.Equal(0UL, DoubleToUInt64Bits(maxima.BendingMoment.UpperBound));
+                Assert.Equal(0UL, DoubleToUInt64Bits(maxima.ShearForce.UpperBound));
+                foreach (var reaction in result.Reactions)
+                {
+                    double expected = reaction.Kind switch { CoupledReactionKind.ForceZ => 1d,
+                        CoupledReactionKind.MomentY => -2d, _ => 0d };
+                    Assert.Equal(DoubleToUInt64Bits(expected), DoubleToUInt64Bits(reaction.Output.Value));
+                    if (expected == 0) Assert.Equal(0UL, DoubleToUInt64Bits(reaction.Output.VerifiedOutputBound));
+                }
+            }
             ulong[] Certificate(ResultantMaximum m) => [DoubleToUInt64Bits(m.Position), (ulong)m.Side,
                 DoubleToUInt64Bits(m.Value), DoubleToUInt64Bits(m.LowerBound), DoubleToUInt64Bits(m.UpperBound),
                 DoubleToUInt64Bits(m.AbsoluteErrorBound)];
@@ -495,10 +518,14 @@ public sealed class SolverNetLoadFloatingPointModeTests
                 .SelectMany(o => new[] { DoubleToUInt64Bits(o.Value), DoubleToUInt64Bits(o.VerifiedOutputBound) })
                 .Concat(Certificate(maxima.Displacement)).Concat(Certificate(maxima.ShearForce))
                 .Concat(Certificate(maxima.BendingMoment));
-        })];
+            })];
+        }
         List<ulong> gradual = Solve(), flushed;
         using (var scope = new FloatingPointModeScope(mode))
+        {
             flushed = Solve();
+            scope.VerifyActive("after zero proofs and net-load analysis");
+        }
         Assert.Equal(gradual, flushed);
     }
 }
