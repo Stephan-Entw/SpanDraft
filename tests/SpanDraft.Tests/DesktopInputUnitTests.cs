@@ -10,6 +10,58 @@ namespace SpanDraft.Tests;
 
 public sealed class DesktopInputUnitTests
 {
+    [Theory]
+    [InlineData("de-DE", "30", "30")]
+    [InlineData("en-US", "30", "30")]
+    [InlineData("de-DE", "-30", "−30")]
+    [InlineData("en-US", "-30", "−30")]
+    [InlineData("de-DE", "12,345", "12,345")]
+    [InlineData("en-US", "12.345", "12.345")]
+    [InlineData("de-DE", "180", "180")]
+    [InlineData("en-US", "-180", "−180")]
+    public void AngleFormattingUsesShortRoundTripDegrees(string culture, string input, string expected)
+    {
+        var region = CultureInfo.GetCultureInfo(culture);
+        Assert.True(InputQuantityFormatter.TryParse(input, UnitCatalog.Degree, out var radians, region));
+        string text = InputQuantityFormatter.FormatAngle(radians, region);
+        Assert.Equal(expected, text);
+        Assert.True(InputQuantityFormatter.TryParse(text, UnitCatalog.Degree, out var parsed, region));
+        Assert.Equal(radians, parsed);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public void AngleFormattingPreservesSmallAndAdjacentValues(string culture)
+    {
+        var region = CultureInfo.GetCultureInfo(culture);
+        foreach (double radians in new[] { double.Epsilon, -double.Epsilon, 1e-200, -1e-200,
+            Math.BitDecrement(Math.PI / 6), Math.PI / 6, Math.BitIncrement(Math.PI / 6), Math.PI, -Math.PI })
+        {
+            string text = InputQuantityFormatter.FormatAngle(radians, region);
+            Assert.NotEqual("0", text);
+            Assert.True(InputQuantityFormatter.TryParse(text, UnitCatalog.Degree, out var parsed, region), text);
+            Assert.Equal(radians, parsed);
+        }
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public void WholeDegreeInputsRemainWholeAcrossTheSliderRange(string culture)
+    {
+        var region = CultureInfo.GetCultureInfo(culture);
+        for (int degrees = -180; degrees <= 180; degrees++)
+        {
+            string input = degrees.ToString(region);
+            Assert.True(InputQuantityFormatter.TryParse(input, UnitCatalog.Degree, out var radians, region));
+            string text = InputQuantityFormatter.FormatAngle(radians, region);
+            Assert.Equal(input.Replace('-', '−'), text);
+            Assert.True(InputQuantityFormatter.TryParse(text, UnitCatalog.Degree, out var parsed, region));
+            Assert.Equal(radians, parsed);
+        }
+    }
+
     public static IEnumerable<object[]> UnitCases()
     {
         foreach (string culture in new[] { "de-DE", "en-US" })
