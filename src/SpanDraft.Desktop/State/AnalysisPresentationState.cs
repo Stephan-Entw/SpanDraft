@@ -82,9 +82,10 @@ public sealed record AnalysisPresentationState
         ? Format(r.Engineering.TransverseDisplacementMagnitude.Meters, QuantityKind.TransverseDisplacement) : "";
     public string Moment => Result is { } r
         ? Format(r.Engineering.BendingMomentMagnitude.NewtonMeters, QuantityKind.Moment) : "";
+    // Stress and safety factor describe the same, governing segment: a larger stress elsewhere may carry a larger reserve.
     public string Stress => Result is { } r
-        ? Format(r.Engineering.MaximumBendingStress.Pascals, QuantityKind.Stress) : "";
-    /// <summary>The one-based number of the segment governing the safety factor.</summary>
+        ? Format(r.Engineering.GoverningSegment.MaximumBendingStress.Pascals, QuantityKind.Stress) : "";
+    /// <summary>The one-based number of the governing segment; stress and safety factor refer to it.</summary>
     public string GoverningSegment => Result is { } r ? (r.Engineering.GoverningSegmentIndex + 1).ToString(CultureInfo.CurrentUICulture) : "";
     public string SafetyFactor => Result is { } r ? Format(r.Engineering.SafetyFactor, QuantityKind.SafetyFactor) : "";
 

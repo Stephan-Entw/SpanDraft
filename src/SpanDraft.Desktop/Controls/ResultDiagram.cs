@@ -158,9 +158,10 @@ public sealed class ResultDiagram : Control
                     && (Plane == ResultPlane.Xz || result.Solution.BendingMode == BendingMode.InstalledGeometry)
                     ? ResultDiagramProjection.Create(result.Solution, Kind, layout, 36, Bounds.Height - 48,
                         Options.Profile, Plane, result.Engineering.Resultants) : null;
-            Regions = Plane != ResultPlane.Resultant && Projection is { } p ? p.Sections.SelectMany(section => ResultDiagramRegions.Create(section, p.Scale.ZeroY)).ToArray() : [];
+            // A compact zero diagram shows only its message: without a drawn curve there is no extremum to label.
+            Regions = !compact && Plane != ResultPlane.Resultant && Projection is { } p ? p.Sections.SelectMany(section => ResultDiagramRegions.Create(section, p.Scale.ZeroY)).ToArray() : [];
             _projectedPresentation = Presentation;
-            MarkerLabels = Projection is { } projection ? PlaceMarkerLabels(projection) : [];
+            MarkerLabels = !compact && Projection is { } projection ? PlaceMarkerLabels(projection) : [];
             InvalidateVisual();
         }
     }

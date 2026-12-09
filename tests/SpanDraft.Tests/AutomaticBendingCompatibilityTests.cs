@@ -229,7 +229,8 @@ public sealed class AutomaticBendingCompatibilityTests
         var state = new AnalysisPresentationState(AnalysisPresentationKind.Success, result);
         // The first segment reaches 20 MPa, the governing second one 10 MPa.
         Assert.InRange(result.Engineering.SegmentAssessments[0].InstalledStress!.MagnitudeLowerBound.Pascals, 19.9e6, 20.1e6);
-        Assert.StartsWith("[9", state.Stress);
+        Assert.InRange(result.Engineering.GoverningSegment.MaximumBendingStress.Pascals, 9.9e6, 10.1e6);
+        Assert.StartsWith("10 ", state.Stress);
         Assert.DoesNotContain("20", state.Stress);
         Assert.Equal("2", state.GoverningSegment);
     }
@@ -654,7 +655,8 @@ public sealed class AutomaticBendingCompatibilityTests
         Assert.Equal(document.Segments[0].Bending, editor.Document.Segments[0].Bending);
         Assert.Equal(document.Segments[0].Section.GetAxis(SectionAxisDesignation.Y), editor.Document.Segments[0].Section.GetAxis(SectionAxisDesignation.Y));
         Assert.Empty(editor.Session.UndoHistory);
-        Assert.True(editor.CanSwitchPlane);
+        // An unloaded manual project has no lateral response, so only the vertical plane is offered.
+        Assert.False(editor.CanSwitchPlane);
     }
 
     [Fact]
@@ -695,15 +697,20 @@ public sealed class AutomaticBendingCompatibilityTests
     // ---- Results of a regular project ------------------------------------------------------------------------------
 
     [Fact]
-    public void AManualProjectOffersAllResultPlanesWithoutSolvingOrDirtying()
+    public void AManualProjectWithoutLateralResponseKeepsTheVerticalPlaneWithoutSolvingOrDirtying()
     {
         int calls = 0;
         var document = new EditorDocument([Piece(Manual(), Y)], [new EditorSupport(Guid.NewGuid(), M(0), SupportType.Fixed, "A")],
             [EditorPointLoad.Create(Guid.NewGuid(), M(1), PointLoadKind.Force, -1000, "F1")], mechanics: BeamMechanics.GlobalBending);
         var editor = new EditorViewModel(document, () => { }, beam => { calls++; return BeamAnalysis.Analyze(beam, allowInstalledGeometry: true); });
-        Assert.True(editor.CanSwitchPlane);
+        // A manual section bends only about its y axis: without a lateral response the other planes are not offered.
+        Assert.False(editor.CanSwitchPlane);
         bool dirty = editor.Session.IsDirty;
-        foreach (var plane in new[] { ResultPlane.Xy, ResultPlane.Resultant, ResultPlane.Xz }) editor.ResultPlane = plane;
+        foreach (var plane in new[] { ResultPlane.Xy, ResultPlane.Resultant })
+        {
+            editor.ResultPlane = plane;
+            Assert.Equal(ResultPlane.Xz, editor.ResultPlane);
+        }
         Assert.Equal(1, calls);
         Assert.Equal(dirty, editor.Session.IsDirty);
         Assert.Empty(editor.Session.UndoHistory);

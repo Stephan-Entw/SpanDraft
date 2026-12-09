@@ -498,10 +498,10 @@ public sealed class DesktopSupportTests
         Assert.Equal(AnalysisPresentationKind.MissingSupports, s.Editor.Presentation.Kind);
         s.Add(0);
         Assert.Equal(AnalysisPresentationKind.Success, s.Editor.Presentation.Kind);
-        // A new project reports certified enclosures; an unloaded beam is proven to be at zero.
-        Assert.Equal("[0; 0] mm", s.Editor.Presentation.Displacement);
+        // An unloaded beam is presented at zero without interval notation.
+        Assert.Equal("0 mm", s.Editor.Presentation.Displacement);
         Assert.Equal("0 N·m", s.Editor.Presentation.Moment);
-        Assert.Equal("[0; 0] MPa", s.Editor.Presentation.Stress);
+        Assert.Equal("0 MPa", s.Editor.Presentation.Stress);
         Assert.Equal("∞", s.Editor.Presentation.SafetyFactor);
         Assert.Empty(s.Beam!.Loads);
     }
