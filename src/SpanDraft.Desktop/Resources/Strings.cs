@@ -120,6 +120,12 @@ public static class Strings
     public static string DeflectionDiagram => Get(nameof(DeflectionDiagram));
     public static string ShearDiagram => Get(nameof(ShearDiagram));
     public static string BendingDiagram => Get(nameof(BendingDiagram));
+    public static string ZeroVerticalShear => Get(nameof(ZeroVerticalShear));
+    public static string ZeroLateralShear => Get(nameof(ZeroLateralShear));
+    public static string ZeroResultantShear => Get(nameof(ZeroResultantShear));
+    public static string ZeroVerticalMoment => Get(nameof(ZeroVerticalMoment));
+    public static string ZeroLateralMoment => Get(nameof(ZeroLateralMoment));
+    public static string ZeroResultantMoment => Get(nameof(ZeroResultantMoment));
     public static string DiagramMinimum => Get(nameof(DiagramMinimum));
     public static string DiagramMaximum => Get(nameof(DiagramMaximum));
     public static string DiagramMinimumAndMaximum => Get(nameof(DiagramMinimumAndMaximum));

@@ -19,6 +19,8 @@ public sealed record ResultDiagramMarkerLabel(ResultDiagramMarker Marker, string
 public sealed class ResultDiagram : Control
 {
     private AnalysisPresentationState? _projectedPresentation;
+    private bool _compact;
+    private double _regularHeight = 180;
     public static readonly StyledProperty<AnalysisPresentationState?> PresentationProperty =
         AvaloniaProperty.Register<ResultDiagram, AnalysisPresentationState?>(nameof(Presentation));
     public static readonly StyledProperty<StationLayoutResult?> StationLayoutProperty =
@@ -41,6 +43,33 @@ public sealed class ResultDiagram : Control
         ? result.Solution.Beam.Segments.Skip(1).Select(s => projection.StationLayout.Transform.PhysicalToScreen(s.Start.Meters)).ToArray() : [];
     public IReadOnlyList<ResultDiagramMarkerLabel> MarkerLabels { get; private set; } = [];
     internal IReadOnlyList<ResultDiagramRegion> Regions { get; private set; } = [];
+    internal bool IsCompactZero
+    {
+        get
+        {
+            if (Kind == ResultDiagramKind.TransverseDisplacement || Presentation?.Result?.Solution is not { } solution)
+                return false;
+            bool Zero(SpanDraft.Solver.BeamExtrema extrema) => Kind == ResultDiagramKind.ShearForce
+                ? extrema.MinimumShearForce.Value.Newtons == 0 && extrema.MaximumShearForce.Value.Newtons == 0
+                : extrema.MinimumBendingMoment.Value.NewtonMeters == 0 && extrema.MaximumBendingMoment.Value.NewtonMeters == 0;
+            return Plane switch
+            {
+                ResultPlane.Xz => Zero(solution.Extrema),
+                ResultPlane.Xy => solution.LateralExtrema is { } lateral && Zero(lateral),
+                ResultPlane.Resultant => solution.LateralExtrema is { } lateral && Zero(lateral) && Zero(solution.Extrema),
+                _ => false
+            };
+        }
+    }
+    internal string ZeroMessage => (Kind, Plane) switch
+    {
+        (ResultDiagramKind.ShearForce, ResultPlane.Xz) => Strings.ZeroVerticalShear,
+        (ResultDiagramKind.ShearForce, ResultPlane.Xy) => Strings.ZeroLateralShear,
+        (ResultDiagramKind.ShearForce, _) => Strings.ZeroResultantShear,
+        (ResultDiagramKind.BendingMoment, ResultPlane.Xz) => Strings.ZeroVerticalMoment,
+        (ResultDiagramKind.BendingMoment, ResultPlane.Xy) => Strings.ZeroLateralMoment,
+        _ => Strings.ZeroResultantMoment
+    };
     private double SecondarySize => AppTypography.Size("SecondarySize");
     private double BodySize => AppTypography.Size("BodySize");
     private IEnumerable<Point> MarkerPoints => (Projection?.Markers.Select(m => m.Screen) ?? [])
@@ -108,6 +137,17 @@ public sealed class ResultDiagram : Control
             || change.Property == KindProperty || change.Property == PlaneProperty || change.Property == BoundsProperty
             || change.Property == MarkerFontSizeProperty)
         {
+            bool compact = IsCompactZero;
+            if (compact && !_compact) _regularHeight = Height;
+            if (!compact && _compact) Height = _regularHeight;
+            _compact = compact;
+            if (compact && Bounds.Width > 0)
+            {
+                using var heading = SchematicText.Format(TitleText, AppTypography.Typeface, BodySize, Brushes.Black, Math.Max(1, Bounds.Width - 16), TextAlignment.Center);
+                using var message = SchematicText.Format(ZeroMessage, AppTypography.Typeface, SecondarySize, Brushes.Black, Math.Max(1, Bounds.Width - 16), TextAlignment.Center);
+                Height = Math.Max(76, heading.Height + message.Height + 28);
+            }
+            else if (compact) Height = 76;
             // A precision-only switch needs new labels, not a new scale or adaptive sampling.
             bool textOnly = change.Property == MarkerFontSizeProperty || change.Property == PresentationProperty
                 && ReferenceEquals(Presentation?.Result, _projectedPresentation?.Result)
@@ -233,6 +273,13 @@ public sealed class ResultDiagram : Control
         using var title = SchematicText.Format(TitleText, AppTypography.Typeface, BodySize, Brush("TextPrimary"),
             Math.Max(1, Bounds.Width - 16), TextAlignment.Center);
         title.Draw(context, new(8, 8));
+        if (IsCompactZero)
+        {
+            using var message = SchematicText.Format(ZeroMessage, AppTypography.Typeface, SecondarySize, text,
+                Math.Max(1, Bounds.Width - 16), TextAlignment.Center);
+            message.Draw(context, new(8, title.Height + 20));
+            return;
+        }
         if (Projection is not { } projection)
             return;
         double left = projection.StationLayout.Stations[0].ScreenX;

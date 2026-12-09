@@ -140,6 +140,12 @@
   <data name="CircleSectionName" xml:space="preserve"><value>Circle Ø{0} {1}</value></data>
   <data name="CircularHollowSectionName" xml:space="preserve"><value>Circular tube Ø{0} × {1} {2}</value></data>
   <data name="CustomSectionName" xml:space="preserve"><value>Custom section</value></data>
+  <data name="ZeroVerticalShear" xml:space="preserve"><value>No vertical shear force along the entire beam</value></data>
+  <data name="ZeroLateralShear" xml:space="preserve"><value>No lateral shear force along the entire beam</value></data>
+  <data name="ZeroResultantShear" xml:space="preserve"><value>No resultant shear force along the entire beam</value></data>
+  <data name="ZeroVerticalMoment" xml:space="preserve"><value>No vertical bending moment along the entire beam</value></data>
+  <data name="ZeroLateralMoment" xml:space="preserve"><value>No lateral bending moment along the entire beam</value></data>
+  <data name="ZeroResultantMoment" xml:space="preserve"><value>No resultant bending moment along the entire beam</value></data>
   <data name="DiagramMinimum" xml:space="preserve"><value>min = {0}</value></data>
   <data name="DiagramMaximum" xml:space="preserve"><value>max = {0}</value></data>
   <data name="DiagramMinimumAndMaximum" xml:space="preserve"><value>min = max = {0}</value></data>

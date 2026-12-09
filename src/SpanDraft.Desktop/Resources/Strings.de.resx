@@ -140,6 +140,12 @@
   <data name="CircleSectionName" xml:space="preserve"><value>Rundmaterial Ø{0} {1}</value></data>
   <data name="CircularHollowSectionName" xml:space="preserve"><value>Rundrohr Ø{0} × {1} {2}</value></data>
   <data name="CustomSectionName" xml:space="preserve"><value>Benutzerquerschnitt</value></data>
+  <data name="ZeroVerticalShear" xml:space="preserve"><value>Keine vertikale Querkraft über die gesamte Balkenlänge</value></data>
+  <data name="ZeroLateralShear" xml:space="preserve"><value>Keine seitliche Querkraft über die gesamte Balkenlänge</value></data>
+  <data name="ZeroResultantShear" xml:space="preserve"><value>Keine resultierende Querkraft über die gesamte Balkenlänge</value></data>
+  <data name="ZeroVerticalMoment" xml:space="preserve"><value>Kein vertikales Biegemoment über die gesamte Balkenlänge</value></data>
+  <data name="ZeroLateralMoment" xml:space="preserve"><value>Kein seitliches Biegemoment über die gesamte Balkenlänge</value></data>
+  <data name="ZeroResultantMoment" xml:space="preserve"><value>Kein resultierendes Biegemoment über die gesamte Balkenlänge</value></data>
   <data name="DiagramMinimum" xml:space="preserve"><value>min = {0}</value></data>
   <data name="DiagramMaximum" xml:space="preserve"><value>max = {0}</value></data>
   <data name="DiagramMinimumAndMaximum" xml:space="preserve"><value>min = max = {0}</value></data>
