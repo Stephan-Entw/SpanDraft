@@ -27,6 +27,42 @@ public sealed class EngineeringAccuracyTests
         Assert.Equal(expected, EngineeringAccuracy.RelativeMaximum(value, lower, upper));
     }
 
+    [Theory]
+    [InlineData(1, 0, 2, 100000000, false)]
+    [InlineData(1, 0, 1, 100000000, true)]
+    [InlineData(2, 0, 1, 100000000, false)]
+    [InlineData(2, 1, 1, 100000000, true)]
+    [InlineData(0, 0, 1, 100000000, false)]
+    [InlineData(0, 0, 0, 0, true)]
+    [InlineData(double.Epsilon, 0, double.Epsilon, 1, true)]
+    [InlineData(double.NaN, 0, 1, 1, false)]
+    public void MixedMaximumRequiresBothWidthAndWitnessAccuracy(double value, double lower, double upper, double scale, bool expected)
+    {
+        Assert.Equal(expected, EngineeringAccuracy.MixedMaximum(value, lower, upper, CandidateFraction.From(scale)));
+    }
+
+    [Fact]
+    public void MixedMaximumAgreesWithIndependentExactRationalOracle()
+    {
+        foreach (double scale in new[] { double.Epsilon, 1d, 1e100, double.MaxValue })
+            foreach (double lower in new[] { 0d, double.Epsilon, 1d, 1e100 })
+                foreach (double upper in new[] { lower, Math.BitIncrement(lower) })
+                    foreach (double value in new[] { 0d, lower, upper, Math.BitIncrement(upper) })
+                    {
+                        Q v = Exact(value), l = Exact(lower), u = Exact(upper), a = Exact(scale);
+                        Q reference = (l.CompareTo(a) >= 0 ? l : a) * Tau;
+                        bool expected = u.IsZero ? v.IsZero : !v.IsZero &&
+                            (u-l).CompareTo(reference) <= 0 &&
+                            (v-l).Abs().CompareTo(reference) <= 0 &&
+                            (u-v).Abs().CompareTo(reference) <= 0;
+                        Assert.Equal(expected, EngineeringAccuracy.MixedMaximum(value, lower, upper, CandidateFraction.From(scale)));
+                    }
+        Assert.False(EngineeringAccuracy.MixedMaximum(double.PositiveInfinity, 0, 1, CandidateFraction.Units(1, 0)));
+        Assert.False(EngineeringAccuracy.MixedMaximum(-1, 0, 1, CandidateFraction.Units(1, 0)));
+        Assert.False(EngineeringAccuracy.MixedMaximum(1, 2, 1, CandidateFraction.Units(1, 0)));
+        Assert.False(EngineeringAccuracy.MixedMaximum(1, 0, 1, CandidateFraction.Units(-1, 0)));
+    }
+
     private static SegmentBendingStress Segment(int index, double value, double low, double high)
     {
         StressWitness fiber = new StressWitness.Manual(ManualStressSide.Positive);
