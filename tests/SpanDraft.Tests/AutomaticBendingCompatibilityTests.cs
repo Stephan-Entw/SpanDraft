@@ -460,6 +460,24 @@ public sealed class AutomaticBendingCompatibilityTests
 
     private static void Type(SectionDefinitionInput input, string text) { input.PendingText = text; input.Commit(); }
 
+    [Fact]
+    public async Task ReopeningAndChangingDisplayPrecisionPreserveTheExactInstallation()
+    {
+        foreach (var original in new[] { SectionInstallation.FromRadians(Math.PI / 6), SectionInstallation.FromParts(1, -double.Epsilon) })
+        {
+            var reopened = Read(Wire(Global(Piece(Rectangle, new SegmentBending.InstalledGeometry(original))))).Document;
+            var saved = Assert.IsType<SegmentBending.InstalledGeometry>(reopened.Segments[0].Bending).Installation;
+            Assert.Equal(original, saved);
+            var model = new SectionDefinitionViewModel(initialState: new(Rectangle, new SegmentBending.InstalledGeometry(saved)));
+            model.ApplyResultPresentation(new SpanDraft.Desktop.Presentation.ResultPresentationOptions(significantDigits: 5));
+            Assert.False(model.CanUndo);
+            SectionInstallation? accepted = null;
+            model.CloseRequested += result => accepted = Assert.IsType<SegmentBending.InstalledGeometry>(result!.Bending).Installation;
+            Assert.True(await model.ConfirmAsync());
+            Assert.Equal(original, accepted);
+        }
+    }
+
     [Theory]
     [InlineData("invalid", true)]
     [InlineData("invalid", false)]

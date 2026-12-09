@@ -40,6 +40,28 @@ public static class InputQuantityFormatter
     // Enough digits to identify any double after an exact unit conversion; text stays below the parse limit.
     private const int MaximumExactDigits = 40;
 
+    /// <summary>Shortest decimal degrees that parse to the same binary64 radian value.</summary>
+    internal static string FormatAngle(double radians, CultureInfo? culture = null)
+    {
+        culture ??= CultureInfo.CurrentCulture;
+        if (radians == 0) return "0";
+        var value = PresentationNumber.FromBinary64(radians) / UnitCatalog.Degree.Scale;
+        for (int digits = 1; digits <= MaximumExactDigits; digits++)
+        {
+            int exponent = value.DecimalExponent - digits + 1;
+            var scaled = value / PresentationNumber.PowerOfTen(exponent);
+            var nearest = scaled.RoundToInteger();
+            // Check neighbours too: the parser's binary64 rounding interval can be asymmetric.
+            foreach (var integer in new[] { nearest, nearest - 1, nearest + 1 }
+                .OrderBy(n => System.Numerics.BigInteger.Abs(n * scaled.Denominator - scaled.Numerator)).ThenBy(n => n))
+            {
+                string text = QuantityFormatter.Plain(new(integer, exponent), culture);
+                if (TryParse(text, UnitCatalog.Degree, out double parsed, culture) && parsed == radians) return text;
+            }
+        }
+        return FormatExact(radians, UnitCatalog.Degree, culture);
+    }
+
     public static bool TryParse(string? text, UnitDefinition unit, out double siValue, CultureInfo? culture = null)
     {
         siValue = default;

@@ -21,6 +21,48 @@ namespace SpanDraft.Tests;
 [Collection("Avalonia")]
 public sealed class SectionDefinitionControlTests : SectionDefinitionPrototypeTestSupport
 {
+    [Theory]
+    [InlineData("de-DE", "30", "30,5")]
+    [InlineData("en-US", "30", "30.5")]
+    public async Task AngleFieldShowsShortDegreesWithoutChangingExactInstallation(string cultureName, string expected, string edited)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope(cultureName);
+        var original = SectionInstallation.FromRadians(Math.PI / 6);
+        var model = new SectionDefinitionViewModel(initialState: new(new RectangleSectionGeometry(M(.2), M(.1)),
+            new SegmentBending.InstalledGeometry(original)));
+        var view = new SectionDefinitionView { DataContext = model };
+        var window = new Window { Content = view };
+        window.Show();
+        ArrangeSection(window, 1100, 650);
+        var box = Assert.Single(view.GetVisualDescendants().OfType<TextBox>(), b => ReferenceEquals(b.DataContext, model.InstallationInput));
+        Assert.Equal(expected, box.Text);
+        box.Focus();
+        Assert.Equal(expected, box.Text);
+        SectionInstallation? accepted = null;
+        model.CloseRequested += result => accepted = Assert.IsType<SegmentBending.InstalledGeometry>(result!.Bending).Installation;
+        Assert.True(await model.ConfirmAsync());
+        Assert.Equal(original, accepted);
+        Assert.False(model.CanUndo);
+        if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
+        {
+            Directory.CreateDirectory(directory);
+            using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(1100, 650), new Vector(96, 96));
+            bitmap.Render(view);
+            bitmap.Save(Path.Combine(directory, $"angle-30-{cultureName}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+        box.Text = edited;
+        Assert.True(await model.ConfirmAsync());
+        Assert.NotEqual(original, accepted);
+        Assert.True(model.Undo());
+        Assert.Equal(original, model.PreviewInstallation);
+        Assert.Equal(expected, box.Text);
+        Assert.True(model.Redo());
+        model.MoveInstallation(30);
+        Assert.Equal(expected, box.Text);
+        window.Close();
+    }
+
     [Fact]
     public async Task ARealEditWithTheSameDisplayedAngleReplacesTheExactOrientation()
     {

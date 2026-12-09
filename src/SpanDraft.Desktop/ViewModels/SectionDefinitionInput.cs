@@ -14,6 +14,8 @@ public sealed class SectionDefinitionInput : ObservableObject
     private readonly bool _nonnegative;
     private readonly Func<bool>? _isBusy;
     internal Func<double, double>? Normalize { get; init; }
+    internal Func<double, string>? FormatValue { get; init; }
+    private string Format(double value) => FormatValue?.Invoke(value) ?? InputQuantityFormatter.FormatExact(value, Unit);
     private string _pendingText = "", _committedText = "";
     private string? _error;
     private bool _parseError;
@@ -45,7 +47,7 @@ public sealed class SectionDefinitionInput : ObservableObject
     {
         ConfirmedValue = snapshot.ConfirmedValue;
         HasInteracted = snapshot.HasInteracted;
-        _pendingText = _committedText = ConfirmedValue is { } value ? InputQuantityFormatter.FormatExact(value, Unit) : "";
+        _pendingText = _committedText = ConfirmedValue is { } value ? Format(value) : "";
         _parseError = false;
         LastCommitChangedValue = false;
         SetError(null);
@@ -56,7 +58,7 @@ public sealed class SectionDefinitionInput : ObservableObject
     {
         LastCommitChangedValue = ConfirmedValue != value;
         ConfirmedValue = value;
-        _pendingText = _committedText = InputQuantityFormatter.FormatExact(value, Unit);
+        _pendingText = _committedText = Format(value);
         _parseError = false;
         HasInteracted = true;
         SetError(null);
@@ -85,7 +87,7 @@ public sealed class SectionDefinitionInput : ObservableObject
             ConfirmedValue = value;
             if (Normalize is not null)
             {
-                _pendingText = _committedText = InputQuantityFormatter.FormatExact(value, Unit);
+                _pendingText = _committedText = Format(value);
                 Notify(nameof(PendingText));
             }
             SetError(null);

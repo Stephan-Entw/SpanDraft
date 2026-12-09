@@ -104,7 +104,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         {
             InstallationInput = new("installation", UnitCatalog.Degree, InstallationChanged,
                 displayLabel: Strings.InstallationAngle, isBusy: () => IsBusy)
-            { Normalize = radians => SectionInstallation.FromRadians(radians).Radians };
+            { Normalize = radians => SectionInstallation.FromRadians(radians).Radians,
+              FormatValue = radians => InputQuantityFormatter.FormatAngle(radians) };
             _confirmedInstallation = installed;
             InstallationInput.CommittingValidEdit += radians =>
             {
