@@ -65,6 +65,9 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         var diagrams = Diagrams(view);
         Assert.True(selector.IsVisible);
         Assert.True(view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<Grid>("MaximumMomentRow")!.IsVisible);
+        var overview = view.GetVisualDescendants().OfType<ProjectOverviewView>().Single();
+        Assert.False(overview.FindControl<Grid>("GoverningSegmentRow")!.IsVisible);
+        Assert.NotEmpty(editor.Presentation.SafetyFactor);
         Assert.True(view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<StackPanel>("ReactionMomentsSection")!.IsVisible);
         Assert.Equal(0, selector.SelectedIndex);
         Assert.All(diagrams, diagram => Assert.True(diagram.IsVisible));
@@ -359,6 +362,13 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         Assert.Equal(1, engineering.GoverningSegmentIndex);
         Assert.True(engineering.SegmentAssessments[0].MaximumBendingStress.Pascals > engineering.SegmentAssessments[1].MaximumBendingStress.Pascals);
         Assert.Equal("2", editor.Presentation.GoverningSegment);
+        var view = new EditorView { DataContext = editor };
+        var window = new Window { Content = view };
+        Arrange(window, 1100, 800);
+        var row = view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<Grid>("GoverningSegmentRow")!;
+        Assert.True(row.IsVisible);
+        Assert.Equal("2", row.GetVisualDescendants().OfType<SpanDraft.Desktop.Controls.TechnicalTextBlock>().Single().Text);
+        Assert.NotEmpty(editor.Presentation.SafetyFactor);
         Assert.Equal(QuantityFormatter.FormatResult(engineering.SegmentAssessments[0].MaximumBendingStress.Pascals, QuantityKind.Stress), editor.Presentation.Stress);
         Assert.NotEqual(QuantityFormatter.FormatResult(engineering.SegmentAssessments[1].MaximumBendingStress.Pascals, QuantityKind.Stress), editor.Presentation.Stress);
     }
