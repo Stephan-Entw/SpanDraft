@@ -10,6 +10,7 @@ using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Supports;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Desktop.State;
+using SpanDraft.Desktop.Sections;
 using SpanDraft.Desktop.ViewModels;
 using SpanDraft.Desktop.Views;
 using Xunit;
@@ -48,6 +49,56 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
         Assert.Equal(0, slider.Value);
         var labels = view.FindControl<Canvas>("InstallationTickLabels")!;
         Assert.NotEmpty(labels.Children);
+        window.Close();
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public async Task RestrictedAngleUsesResultPrecisionWithoutChangingTheExactChoice(string language)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope(language);
+        var section = new AngleSectionGeometry(M(.1), M(.06), M(.008), M(.01));
+        var model = new SectionDefinitionViewModel(initialState: new(section, new SegmentBending.InstalledGeometry(SectionInstallation.Zero)),
+            otherSections: [new SectionDescription(Manual, new SegmentBending.PlanarAxis(SectionAxisDesignation.Y))]);
+        var (view, window) = Show(model);
+        var choice = model.OrientationChoices.First(c => c.Installation.OffsetRadians != 0);
+        model.ChooseOrientation(choice);
+        var exact = choice.Installation;
+        var field = model.InstallationInput!;
+        var expected = SpanDraft.Desktop.Presentation.QuantityFormatter.Input(exact.Radians, SpanDraft.Desktop.Presentation.UnitCatalog.Degree, model.Presentation).Number;
+        Assert.Equal(expected, field.PendingText);
+        Assert.True(field.IsApproximateDisplay);
+        Assert.False(field.IsPending);
+        ArrangeSection(window, 1100, 650);
+        if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
+        {
+            Directory.CreateDirectory(directory);
+            using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(1100, 650), new Vector(96, 96));
+            bitmap.Render(view);
+            bitmap.Save(Path.Combine(directory, $"rounded-angle-{language}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+        SectionDefinitionResult? result = null;
+        model.CloseRequested += value => result = value;
+        Assert.True(await model.ConfirmAsync());
+        Assert.Equal(exact, Assert.IsType<SegmentBending.InstalledGeometry>(result!.Bending).Installation);
+        model.ApplyResultPresentation(new(significantDigits: 5));
+        Assert.NotEqual(expected, field.PendingText);
+        Assert.Equal(SpanDraft.Desktop.Presentation.QuantityFormatter.Input(exact.Radians, SpanDraft.Desktop.Presentation.UnitCatalog.Degree, model.Presentation).Number, field.PendingText);
+        Assert.Equal(exact, model.PreviewInstallation);
+        field.PendingText = "17";
+        model.ApplyResultPresentation(new(significantDigits: 3));
+        Assert.Equal("17", field.PendingText);
+        Assert.True(field.Commit());
+        Assert.NotEqual(exact, model.PreviewInstallation);
+        Assert.True(model.Undo());
+        Assert.Equal(exact, model.PreviewInstallation);
+        field.PendingText = "invalid";
+        Assert.False(field.Commit());
+        model.ApplyResultPresentation(new(significantDigits: 5));
+        Assert.Equal("invalid", field.PendingText);
+        Assert.True(field.HasError);
         window.Close();
     }
 
