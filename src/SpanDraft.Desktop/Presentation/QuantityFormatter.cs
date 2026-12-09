@@ -63,6 +63,12 @@ public static class QuantityFormatter
         CultureInfo? culture = null) => WithUnit(FormatInputNumber(siValue, unit, options, culture), unit);
 
     /// <summary>"F1 = 800 N", or "F1 ≈ 3.94 in" for a rounded given value.</summary>
+    /// <summary>
+    /// An installation angle rounded like a given value but without "≈": its input field shows it the same way.
+    /// </summary>
+    public static string FormatInstallationAngle(double radians, ResultPresentationOptions options, CultureInfo? culture = null) =>
+        WithUnit(Input(radians, UnitCatalog.Degree, options, culture).Number, UnitCatalog.Degree);
+
     public static string FormatInputEquation(string label, double siValue, UnitDefinition unit,
         int significantDigits = ResultPresentationOptions.DefaultSignificantDigits,
         EngineeringNotation notation = EngineeringNotation.Automatic, CultureInfo? culture = null) =>

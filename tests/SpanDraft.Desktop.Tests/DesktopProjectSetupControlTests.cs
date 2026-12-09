@@ -87,7 +87,7 @@ public sealed class DesktopProjectSetupControlTests
         Assert.Equal(new SegmentBending.InstalledGeometry(SectionInstallation.Zero), main.Setup.Bending);
         var quarter = new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(Math.PI / 2));
         main.Setup.Bending = quarter; Capture("create-z");
-        Assert.Equal(Strings.InstallationAngle + " ≈ 90 °", main.Setup.AxisSummary);
+        Assert.Equal(Strings.InstallationAngle + " 90 °", main.Setup.AxisSummary);
         Assert.Equal(quarter, main.Setup.Bending);
         main.Setup.ShowMaterials(); Capture("material-selection-builtins");
         ScrollBottom(); Capture("material-selection-user");
@@ -346,7 +346,7 @@ public sealed class DesktopProjectSetupControlTests
             Assert.InRange(position.X + text.Bounds.Width, 0, button.Bounds.Width - button.Padding.Right);
             Assert.True(text.Bounds.Height >= text.TextLayout.Height);
         }
-        Assert.Equal(Strings.InstallationAngle + " ≈ 90 °", card.Part<TextBlock>("SectionAxisDescription")!.Text);
+        Assert.Equal(Strings.InstallationAngle + " 90 °", card.Part<TextBlock>("SectionAxisDescription")!.Text);
         Assert.Equal(new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(Math.PI / 2)), setup.Bending);
         length.Focus(); length.Text = "0";
         Assert.True(DesktopControlEnvironment.MoveFocus(window, length, NavigationDirection.Next));

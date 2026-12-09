@@ -57,8 +57,10 @@ public sealed class DesktopSectionDefinitionTests
             setup.ResultPresentation);
         if (expectedBending is SegmentBending.InstalledGeometry installed)
         {
-            Assert.Equal(Strings.InstallationAngle + " " + QuantityFormatter.FormatInput(
-                installed.Installation.Radians, UnitCatalog.Degree, setup.ResultPresentation), setup.AxisSummary);
+            // A rounded installation angle is shown without "≈", like in its input field.
+            Assert.Equal(Strings.InstallationAngle + " " + QuantityFormatter.FormatInstallationAngle(
+                installed.Installation.Radians, setup.ResultPresentation), setup.AxisSummary);
+            Assert.DoesNotContain("≈", setup.AxisSummary);
             Assert.Empty(setup.Inertia);
             Assert.Empty(setup.Modulus);
         }
@@ -75,8 +77,8 @@ public sealed class DesktopSectionDefinitionTests
         var expectedCaption = SectionDisplay.Name(d.Section, setup.ResultPresentation);
         Assert.Equal(expectedCaption, text.Text);
         var expectedOverview = expectedBending is SegmentBending.InstalledGeometry orientation
-            ? expectedCaption + " · " + QuantityFormatter.FormatInput(
-                orientation.Installation.Radians, UnitCatalog.Degree, setup.ResultPresentation)
+            ? expectedCaption + " · " + QuantityFormatter.FormatInstallationAngle(
+                orientation.Installation.Radians, setup.ResultPresentation)
             : expectedCaption;
         Assert.Equal(expectedOverview, app.Main.Editor.Overview.Section);
         var words = culture == "de-DE"

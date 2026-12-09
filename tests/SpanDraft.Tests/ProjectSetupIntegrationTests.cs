@@ -320,7 +320,7 @@ public sealed class ProjectSetupIntegrationTests
         Assert.Equal(analyses + 1, app.Analyses); Assert.Equal(M(1.5), app.Main.Editor!.Document.Length);
         Assert.Equal("HEB 200", app.Main.Editor.Document.SectionDisplayName); Assert.Equal(turned, app.Main.Editor.Document.Segments[0].Bending);
         Assert.True(app.Main.Undo()); Assert.Same(revision, app.Main.Session.CurrentRevision);
-        Assert.True(app.Main.Redo()); Assert.Equal("HEB 200 · ≈ 90 °", app.Main.Editor.Overview.Section);
+        Assert.True(app.Main.Redo()); Assert.Equal("HEB 200 · 90 °", app.Main.Editor.Overview.Section);
     }
 
     [Fact]
