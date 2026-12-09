@@ -180,10 +180,27 @@ public sealed class SolverResultantSearchTests
     }
 
     [Fact]
+    public void ConstantDetectionRequiresExactZeroIntervalsInBothComponents()
+    {
+        var zero = ExactVector.Zero;
+        var uncertain = new ExactInterval(Q(0), Q(1, 1, -1074));
+        Assert.True(ExactVector.IsConstant([new(uncertain, uncertain), zero]));
+        Assert.False(ExactVector.IsConstant([zero, new(uncertain, ExactInterval.Zero)]));
+        Assert.False(ExactVector.IsConstant([zero, new(ExactInterval.Zero, uncertain)]));
+    }
+
+    [Fact]
     public void UncertaintyWiderThanTheToleranceIsRefused()
     {
         ResultantPiece piece = Piece(P(1), P(0), yError: [Q(1, 1000)]);
+        int observedSplits = -1;
+        AssertRefused(() => ResultantSearch.Find([piece], Q(1), 32, accept: c => { observedSplits = c.Splits; return false; }));
+        Assert.Equal(0, observedSplits);
         AssertRefused(() => ResultantSearch.Find([piece], Q(1, 100_000_000), 32));
+        ResultantPiece variable = Piece(P(0, 4, -4), P(0));
+        ResultantCertificate mixed = ResultantSearch.Find([piece, variable], Q(1), 32, accept: c => c.Splits >= 1);
+        Assert.Equal(1, mixed.Splits);
+        Assert.Equal(0, CandidateFraction.Compare(mixed.UpperSquared, Q(1001, 1000) * Q(1001, 1000)));
         // Negative control: without its error box the midpoint polynomial would be certified although the admissible
         // value 1 + 1/1000 lies above its upper bound.
         ResultantCertificate midpoint = ResultantSearch.Find([Piece(P(1), P(0))], Q(1, 100_000_000), 32);

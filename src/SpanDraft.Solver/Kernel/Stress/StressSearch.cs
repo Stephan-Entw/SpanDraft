@@ -69,6 +69,7 @@ internal static class StressSearch
         StressCertificate? best = null;
         var leaves = new SortedSet<Leaf>(new LeafOrder());
         long order = 0;
+        CandidateFraction terminalUpper = CandidateFraction.Zero;
 
         for (int i = 0; i < pieces.Count; i++)
         {
@@ -76,8 +77,10 @@ internal static class StressSearch
             Offer(i, CandidateFraction.Units(1, 0));
             Offer(i, Half);
         }
+        terminalUpper = best!.Lower;
         for (int i = 0; i < pieces.Count; i++)
-            Add(i, CandidateFraction.Zero, CandidateFraction.Units(1, 0), Bernstein(gradients[i]), 0);
+            Add(i, CandidateFraction.Zero, CandidateFraction.Units(1, 0), Bernstein(gradients[i]), 0,
+                ExactVector.IsConstant(gradients[i]));
 
         int splits = 0;
         return new(Current, CanSplit, SplitOnce);
@@ -105,10 +108,13 @@ internal static class StressSearch
         }
 
         // Every unresolved leaf stays in the global upper bound; discarded ones do not exceed the lower bound.
-        CandidateFraction Upper() => leaves.Count > 0 && CandidateFraction.Compare(leaves.Min!.Upper, best!.Lower) > 0
-            ? leaves.Min!.Upper : best!.Lower;
+        CandidateFraction Upper()
+        {
+            CandidateFraction upper = EngineeringAccuracy.Max(best!.Lower, terminalUpper);
+            return leaves.Count > 0 ? EngineeringAccuracy.Max(upper, leaves.Min!.Upper) : upper;
+        }
 
-        void Add(int piece, CandidateFraction from, CandidateFraction to, ExactVector[] control, int depth)
+        void Add(int piece, CandidateFraction from, CandidateFraction to, ExactVector[] control, int depth, bool terminal = false)
         {
             CandidateFraction upper = pieces[piece].Support.Upper(control[0]);
             for (int k = 1; k < control.Length; k++)
@@ -117,7 +123,8 @@ internal static class StressSearch
                 if (CandidateFraction.Compare(next, upper) > 0)
                     upper = next;
             }
-            if (CandidateFraction.Compare(upper, best!.Lower) > 0)
+            if (terminal) terminalUpper = EngineeringAccuracy.Max(terminalUpper, upper);
+            else if (CandidateFraction.Compare(upper, best!.Lower) > 0)
                 leaves.Add(new(piece, from, to, control, upper, depth, order++));
         }
 

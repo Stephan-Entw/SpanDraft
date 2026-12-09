@@ -1431,6 +1431,13 @@ value contract in [ENGINEERING.md](ENGINEERING.md#installed-geometry), with
 tau = 1/100000000. Exact zero alone accepts a zero maximum. The original split
 and depth budgets are cumulative; exhaustion or an empty queue refuses.
 
+A piece whose coefficient intervals of every positive order are exactly zero in
+both vector components is constant. Its upper bound is retained in a permanent
+terminal bound, outside the splittable queue. The global upper bound remains
+the maximum of the witness lower bound, every terminal bound and every active
+leaf. Other leaves continue to refine; if none can split and acceptance still
+fails, the search refuses.
+
 The roots of L2 and U2 are bracketed on the nonnegative Binary64 bit lattice by
 exact comparisons, including zero and subnormals, and Value is decided against
 the exact midpoint square with ties to even. No rounded square or floating-point
@@ -1562,6 +1569,12 @@ stress, and the certificate, though correct, then says little. A consumer of
 these results, such as a later safety factor, must use the bounds, not Value
 alone, and distinguish an uncertain zero from the exact unloaded zero.
 
+A constant interval gradient is identified by exactly zero coefficient
+intervals in both components at every positive order. Its support upper bound
+is permanent, outside the splittable queue; it remains in the global upper
+bound while other leaves are refined. No remaining splittable leaf with an
+open gate results in refusal.
+
 For engineering, both signed searches are prepared once and first advanced to
 their scale tolerances. If the full global stress and safety gate in
 [ENGINEERING.md](ENGINEERING.md#installed-geometry) fails, the eligible sign
@@ -1580,6 +1593,19 @@ kernel) solve one immutable description of the net loads (`NetLoads`). The
 planar reference solver keeps summing the individual loads and is unchanged.
 This section supersedes the load preparation, excitation and load range rules
 of sections 5 to 8 and 11 for the global paths.
+
+The zero-shear proof also accepts a mechanically symmetric stable beam with no
+net line load, rigid transverse restraints only at both ends, equal end
+rotational conditions and no internal transverse or rotational restraint or
+moment release. Net point forces must act only at the ends, and exact net
+moments must be antisymmetric about the centre. The stiffness distribution must
+be symmetric on the common original and reflected section partition. Geometric
+compliances use exact cross-products of their numerators and denominators;
+manual-compatible sections compare exact E I products. Positions, moments and
+spring stiffnesses are compared exactly, without rounding reflected positions.
+Uniqueness gives symmetric displacement and antisymmetric shear; with no inner
+forces or line load each shear is constant, hence zero. The existing zero-shear
+path supplies fields, bounds, reactions and resultant pieces.
 
 ### 14.1 Net data
 

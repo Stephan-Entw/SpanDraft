@@ -55,6 +55,9 @@ internal readonly record struct ExactVector(ExactInterval Y, ExactInterval Z)
 {
     internal static readonly ExactVector Zero = new(ExactInterval.Zero, ExactInterval.Zero);
 
+    internal static bool IsConstant(IReadOnlyList<ExactVector> coefficients) => coefficients.Skip(1).All(c =>
+        c.Y.Low.IsZero && c.Y.High.IsZero && c.Z.Low.IsZero && c.Z.High.IsZero);
+
     public static ExactVector operator +(ExactVector left, ExactVector right) => new(left.Y + right.Y, left.Z + right.Z);
 
     internal ExactVector Scale(CandidateFraction factor) => new(Y.Scale(factor), Z.Scale(factor));
