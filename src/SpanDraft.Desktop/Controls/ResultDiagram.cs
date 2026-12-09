@@ -177,16 +177,6 @@ public sealed class ResultDiagram : Control
             ResultDiagramExtremumKind.Maximum => Strings.DiagramMaximum,
             _ => Strings.DiagramMinimumAndMaximum
         };
-        if (Presentation?.Result?.Solution.BendingMode == BendingMode.InstalledGeometry)
-        {
-            string component = marker.Kind switch
-            {
-                ResultDiagramExtremumKind.Minimum => "min",
-                ResultDiagramExtremumKind.Maximum => "max",
-                _ => "min / max"
-            };
-            return component + " ≈ " + quantity;
-        }
         return string.Format(CultureInfo.CurrentUICulture, format, quantity);
     }
 
