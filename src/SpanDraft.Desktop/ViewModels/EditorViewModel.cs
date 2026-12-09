@@ -110,6 +110,7 @@ public sealed partial class EditorViewModel : ObservableObject
     public bool PreserveDrafts => IsReportOpen || IsBusy || IsMainMenuOpen || IsSettingsDialogOpen || IsProjectSetupOpen;
     public event Action? InteractionsCancelling;
     public EditorDocument Document => Session.CurrentRevision.State.Document;
+    public bool ShowGlobalAxesNote => Document.Mechanics == BeamMechanics.GlobalBending;
     public AnalysisPresentationState Presentation => _presentation;
     public ProjectOverviewState Overview => _overview;
     public ResultPresentationOptions ResultPresentation => _presentation.Options;
@@ -622,6 +623,7 @@ public sealed partial class EditorViewModel : ObservableObject
         if (documentChanged)
         {
             Notify(nameof(Document));
+            Notify(nameof(ShowGlobalAxesNote));
             Notify(nameof(Overview));
             Notify(nameof(CanEditLength));
             Notify(nameof(LengthTooltip));

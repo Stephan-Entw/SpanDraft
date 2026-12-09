@@ -1,6 +1,7 @@
 using static SpanDraft.Tests.DesktopControlEnvironment;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -315,7 +316,13 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
             window.Measure(new Size(1280, 800));
             window.Arrange(new Rect(0, 0, 1280, 800));
             window.UpdateLayout();
-            Assert.Equal(shown, view.FindControl<TextBlock>("GlobalAxesNote")!.IsEffectivelyVisible);
+            var note = view.FindControl<TextBlock>("GlobalAxesNote")!;
+            Assert.Equal(shown, note.IsEffectivelyVisible);
+            if (shown)
+            {
+                Assert.False(view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
+                Assert.True(note.Bounds.Top >= 0);
+            }
             window.Close();
         }
         Assert.True(global.Presentation.IsSuccess);
