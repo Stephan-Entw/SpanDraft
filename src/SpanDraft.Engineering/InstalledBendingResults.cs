@@ -124,8 +124,8 @@ public sealed class CertifiedBendingStressExtremum
 public enum BendingStressSense { Tensile, Compressive }
 
 /// <summary>
-/// Both certified signed extremes of one segment of a global bending beam and the enclosure of its largest stress magnitude. The
-/// enclosure can be very wide relative to its values; no quality of the result follows from it.
+/// Both certified signed extremes of one segment of a global bending beam and the enclosure of its largest stress
+/// magnitude. Engineering acceptance limits its uncertainty relative to the global stress and utilization scales.
 /// </summary>
 public sealed class InstalledSegmentStress
 {
@@ -145,10 +145,10 @@ public sealed class InstalledSegmentStress
     public Pressure MagnitudeLowerBound { get; }
     /// <summary>The conservative magnitude that the safety factor of the segment uses.</summary>
     public Pressure MagnitudeUpperBound { get; }
-    /// <summary>The extreme whose certified bound reaches furthest from zero.</summary>
+    /// <summary>The extreme whose proved lower magnitude is greater; ties use position, side and then tension.</summary>
     public BendingStressSense GoverningSense { get; }
     /// <summary>
-    /// The conservative governing witness. It neither attains <see cref="MagnitudeUpperBound"/> necessarily nor claims
+    /// The selected signed witness. It neither attains <see cref="MagnitudeUpperBound"/> necessarily nor claims
     /// the exact governing fibre.
     /// </summary>
     public CertifiedBendingStressExtremum GoverningWitness => GoverningSense == BendingStressSense.Tensile

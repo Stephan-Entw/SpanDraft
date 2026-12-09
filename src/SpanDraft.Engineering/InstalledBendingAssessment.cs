@@ -1,6 +1,5 @@
 using SpanDraft.Solver;
 using SpanDraft.Solver.Kernel;
-using static System.BitConverter;
 
 namespace SpanDraft.Engineering;
 
@@ -20,18 +19,7 @@ internal static class InstalledBendingAssessment
     /// The largest finite double not above strength / upper, for a positive strength and a nonnegative stress bound; a
     /// quotient above the finite range gives the largest finite value. Infinity means a proved zero stress only.
     /// </summary>
-    internal static double LowerSafety(double strength, double upper)
-    {
-        if (Binary64.IsZero(upper))
-            return double.PositiveInfinity;
-        CandidateFraction quotient = CandidateFraction.From(strength) / CandidateFraction.From(upper);
-        if (CandidateFraction.Compare(quotient, CandidateFraction.From(double.MaxValue)) >= 0)
-            return double.MaxValue;
-        double rounded = quotient.Round();
-        return CandidateFraction.Compare(CandidateFraction.From(rounded), quotient) > 0
-            ? UInt64BitsToDouble(DoubleToUInt64Bits(rounded) - 1)
-            : rounded;
-    }
+    internal static double LowerSafety(double strength, double upper) => EngineeringAccuracy.LowerSafety(strength, upper);
 
     /// <summary>
     /// The index of the smallest exact ratio strength / upper, where a zero bound counts as infinite; only exactly equal
@@ -52,24 +40,17 @@ internal static class InstalledBendingAssessment
         return governing;
     }
 
-    /// <summary>
-    /// The larger of the upper tensile bound and the negated lower compressive bound; an exact tie goes to the earlier
-    /// position, then Left before Right, then tension.
-    /// </summary>
+    /// <summary>The signed witness with the greater proved lower magnitude; ties retain the existing order.</summary>
     internal static BendingStressSense Sense(CertifiedBendingStressExtremum tension,
         CertifiedBendingStressExtremum compression)
     {
-        double tensile = tension.UpperBound.Pascals, compressive = Binary64.Negate(compression.LowerBound.Pascals);
-        if (ExactOrder.Less(tensile, 0) && ExactOrder.Less(compressive, 0))
+        if (ExactOrder.Less(tension.UpperBound.Pascals, 0) && ExactOrder.Greater(compression.LowerBound.Pascals, 0))
             throw new InvalidOperationException("The signed stress certificates contradict each other.");
-        int order = ExactOrder.Compare(compressive, tensile);
-        if (order == 0)
-            order = ExactOrder.Compare(tension.Position.Meters, compression.Position.Meters);
-        if (order == 0)
-            order = Rank(tension.Side).CompareTo(Rank(compression.Side));
-        return order <= 0 ? BendingStressSense.Tensile : BendingStressSense.Compressive;
-
-        static int Rank(EvaluationSide? side) => side switch { EvaluationSide.Left => 0, EvaluationSide.Right => 1, _ => 2 };
+        return EngineeringAccuracy.PreferTension(tension.LowerBound.Pascals, compression.UpperBound.Pascals,
+            tension.Position.Meters, Field(tension.Side), compression.Position.Meters, Field(compression.Side))
+            ? BendingStressSense.Tensile : BendingStressSense.Compressive;
+        static FieldSide Field(EvaluationSide? side) => side == EvaluationSide.Left ? FieldSide.Left
+            : side == EvaluationSide.Right ? FieldSide.Right : FieldSide.Interior;
     }
 
     internal static EvaluationSide? Side(FieldSide side) => side switch

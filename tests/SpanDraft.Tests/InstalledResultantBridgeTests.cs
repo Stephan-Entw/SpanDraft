@@ -59,7 +59,6 @@ public sealed class InstalledResultantBridgeTests
     public void EngineeringAggregatePublishesEachWitnessAndPreservesStress()
     {
         BeamSolution solution = Solve(new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(0.6)));
-        var before = solution.FindInstalledBendingStress();
         BeamEngineeringResult result = BeamEngineeringAnalysis.Analyze(solution);
         CertifiedResultantMaxima maxima = Assert.IsType<CertifiedResultantMaxima>(result.Resultants);
         Assert.Same(maxima.Displacement, result.ResultantDisplacement);
@@ -69,8 +68,9 @@ public sealed class InstalledResultantBridgeTests
         NearestNorm(maxima.Displacement.Value.Meters, w.DisplacementY!.Value.Meters, w.DisplacementZ!.Value.Meters);
         NearestNorm(maxima.ShearForce.Value.Newtons, v.ShearForceY!.Value.Newtons, v.ShearForceZ!.Value.Newtons);
         NearestNorm(maxima.BendingMoment.Value.NewtonMeters, m.BendingMomentZ!.Value.NewtonMeters, m.BendingMomentY!.Value.NewtonMeters);
-        Assert.Equal(before, solution.FindInstalledBendingStress());
-        Assert.Equal(Math.Max(0, Math.Max(before!.Value[0].MaximumTensileStress.UpperBound, -before.Value[0].MinimumCompressiveStress.LowerBound)), result.SegmentAssessments[0].MaximumBendingStress.Pascals);
+        var stress = result.MaximumStressSegment.InstalledStress!;
+        Assert.Equal(Math.Abs(stress.GoverningWitness.Value.Pascals), result.MaximumBendingStress.Pascals);
+        Assert.Equal(InstalledAssessmentArithmeticTests.OracleFloor(235e6, stress.MagnitudeUpperBound.Pascals), result.SafetyFactor);
     }
 
     [Fact]

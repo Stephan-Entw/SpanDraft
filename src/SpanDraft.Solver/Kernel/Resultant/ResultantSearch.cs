@@ -51,7 +51,8 @@ internal static class ResultantSearch
 
     internal static ResultantCertificate Find(IReadOnlyList<ResultantPiece> pieces, CandidateFraction tolerance,
         int maximumSplits, int maximumDepth = MaximumDepth,
-        ResultantQuantity quantity = ResultantQuantity.Displacement)
+        ResultantQuantity quantity = ResultantQuantity.Displacement,
+        Func<ResultantCertificate, bool>? accept = null)
     {
         KernelFailureException.Require(pieces.Count > 0 && tolerance.Sign >= 0);
         foreach (ResultantPiece piece in pieces)
@@ -71,8 +72,13 @@ internal static class ResultantSearch
             Add(i, CandidateFraction.Zero, CandidateFraction.Units(1, 0), Bernstein(pieces[i].Coefficients(quantity)), 0);
 
         int splits = 0;
-        while (leaves.Count > 0 && !GapClosed(Upper(), best!.LowerSquared, tolerance))
+        while (true)
         {
+            var current = best! with { UpperSquared = Upper(), Splits = splits };
+            if (GapClosed(current.UpperSquared, current.LowerSquared, tolerance) && (accept is null || accept(current)))
+                return current;
+            if (leaves.Count == 0)
+                throw new KernelFailureException(KernelFailureCause.Gate, "The resultant value cannot meet the engineering accuracy contract.");
             Leaf leaf = leaves.Min!;
             if (splits >= maximumSplits || leaf.Depth >= maximumDepth)
                 throw new KernelFailureException(KernelFailureCause.Gate,
@@ -87,7 +93,6 @@ internal static class ResultantSearch
             Add(leaf.Piece, middle, leaf.To, right, leaf.Depth + 1);
             splits++;
         }
-        return best! with { UpperSquared = Upper(), Splits = splits };
 
         // Every unresolved leaf stays in the global upper bound; discarded ones do not exceed the lower bound.
         CandidateFraction Upper() => leaves.Count > 0 &&

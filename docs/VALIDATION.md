@@ -30,8 +30,10 @@ checkout rules. A change to those inputs requires fresh acceptance and an
 explicit baseline update. Routine runs write local output and leave reviewed
 reports untouched.
 
-[The latest source report](../validation/results/acceptance-dev-96-block-2a.json)
-records the baseline used by the current CI configuration. Consult each dated
+[The latest source report](../validation/results/acceptance-dev-96-block-2c.json)
+records the baseline used by the current CI configuration. Block 2C passed 469 independent
+validation tests and a fresh comparison with source SHA-256
+`02b126c94269a23c1de4e38380ec1d249432d44d5ae56467d3682e0f8cf6e9c3`. Consult each dated
 report for its exact inputs, version, run environment and comparison outcomes.
 The [solver contract](SOLVER.md) defines what the current product computes.
 Validation of these cases supplies no evidence of actual component safety

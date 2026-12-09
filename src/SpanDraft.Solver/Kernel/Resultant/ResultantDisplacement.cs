@@ -29,15 +29,30 @@ internal static class ResultantDisplacement
     internal static ResultantMaximum Find(InstalledResult result, int? maximumSplits = null) =>
         result.IsUnloaded ? Zero : Find(result, ResultantPieces.Of(result), ResultantQuantity.Displacement, maximumSplits);
 
-    internal static ResultantMaxima FindAll(InstalledResult result, ImmutableArray<ResultantPiece> pieces) =>
+    internal static ResultantMaxima FindAll(InstalledResult result, ImmutableArray<ResultantPiece> pieces,
+        bool engineeringAccuracy = false) =>
         result.IsUnloaded ? new(Zero, Zero, Zero) : new(
-            Find(result, pieces, ResultantQuantity.Displacement),
-            Find(result, pieces, ResultantQuantity.ShearForce),
-            Find(result, pieces, ResultantQuantity.BendingMoment));
+            Find(result, pieces, ResultantQuantity.Displacement, engineeringAccuracy: engineeringAccuracy),
+            Find(result, pieces, ResultantQuantity.ShearForce, engineeringAccuracy: engineeringAccuracy),
+            Find(result, pieces, ResultantQuantity.BendingMoment, engineeringAccuracy: engineeringAccuracy));
 
     internal static ResultantMaximum Find(InstalledResult result, ImmutableArray<ResultantPiece> pieces,
-        ResultantQuantity quantity, int? maximumSplits = null) =>
-        result.IsUnloaded ? Zero : Publish(result, Certify(result, pieces, quantity, maximumSplits), quantity);
+        ResultantQuantity quantity, int? maximumSplits = null, bool engineeringAccuracy = false)
+    {
+        if (result.IsUnloaded) return Zero;
+        if (!engineeringAccuracy) return Publish(result, Certify(result, pieces, quantity, maximumSplits), quantity);
+        ResultantMaximum? accepted = null;
+        ResultantSearch.Find(pieces, Tolerance(result, quantity), maximumSplits ?? ResultantSearch.SplitBudget(pieces.Length),
+            quantity: quantity, accept: certificate =>
+            {
+                if (!EngineeringAccuracy.RelativeWitness(certificate)) return false;
+                ResultantMaximum candidate = Publish(result, certificate, quantity);
+                if (!EngineeringAccuracy.RelativeMaximum(candidate.Value, candidate.LowerBound, candidate.UpperBound)) return false;
+                accepted = candidate;
+                return true;
+            });
+        return accepted ?? throw new KernelFailureException(KernelFailureCause.InternalInconsistency, "Missing accepted resultant.");
+    }
 
     /// <summary>The exact search certificate of a loaded beam, with the quantity-specific SI tolerance.</summary>
     internal static ResultantCertificate Certify(InstalledResult result, int? maximumSplits = null) =>

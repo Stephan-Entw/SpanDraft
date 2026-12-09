@@ -428,7 +428,7 @@ public sealed class SolverNetLoadFloatingPointModeTests
         List<ulong> Solve() => [.. inputs.SelectMany(input =>
         {
             InstalledResult result = InstalledSolver.Solve(input);
-            ResultantMaxima maxima = ResultantDisplacement.FindAll(result, ResultantPieces.Of(result));
+            ResultantMaxima maxima = ResultantDisplacement.FindAll(result, ResultantPieces.Of(result), engineeringAccuracy: true);
             ulong[] Certificate(ResultantMaximum m) => [DoubleToUInt64Bits(m.Position), (ulong)m.Side,
                 DoubleToUInt64Bits(m.Value), DoubleToUInt64Bits(m.LowerBound), DoubleToUInt64Bits(m.UpperBound),
                 DoubleToUInt64Bits(m.AbsoluteErrorBound)];

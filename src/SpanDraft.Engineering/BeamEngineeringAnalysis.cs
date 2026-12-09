@@ -14,8 +14,8 @@ public static class BeamEngineeringAnalysis
     /// segment has the smallest safety factor; a tie goes to the smaller index, whose critical moment lies at a position that is
     /// not larger. Stress and safety factor of the result are those of that segment. Notch effects and local stresses
     /// at a change of section are not assessed. An installed beam is assessed from its certified resultant displacement
-    /// and signed bending stresses, with a conservative safety factor and an exact choice of the governing segment
-    /// (docs/ENGINEERING.md); no scalar section property is read.
+    /// and signed bending stresses, with a conservative global safety factor and relative accuracy gate. Maximum stress
+    /// and safety may select different segments (docs/ENGINEERING.md); no scalar geometric section property is read.
     /// </summary>
     /// <exception cref="BeamSolverException">A certificate of an installed beam cannot be established; there is no
     /// partial result.</exception>
@@ -65,7 +65,7 @@ public static class BeamEngineeringAnalysis
         var moment = SelectMaximumAbsolute(solution.Extrema.MinimumBendingMoment,
             solution.Extrema.MaximumBendingMoment, value => value.NewtonMeters);
         var assessments = new BeamSegmentAssessment[segments.Count];
-        var ratios = new (double Strength, double Upper)[segments.Count];
+        var quality = extrema.StressQuality;
         for (int i = 0; i < assessments.Length; i++)
         {
             if (stresses[i].Segment != i)
@@ -76,13 +76,13 @@ public static class BeamEngineeringAnalysis
             var stress = new InstalledSegmentStress(
                 new CertifiedBendingStressExtremum(stresses[i].MaximumTensileStress),
                 new CertifiedBendingStressExtremum(stresses[i].MinimumCompressiveStress));
-            ratios[i] = (segments[i].Material.YieldStrength.Pascals, stress.MagnitudeUpperBound.Pascals);
-            assessments[i] = new BeamSegmentAssessment(i, segmentMoment, stress.MagnitudeUpperBound,
-                InstalledBendingAssessment.LowerSafety(ratios[i].Strength, ratios[i].Upper), stress);
+            var value = quality.Segments[i];
+            assessments[i] = new BeamSegmentAssessment(i, segmentMoment, Pressure.FromPascals(value.Value),
+                value.Safety, stress);
         }
 
         return new BeamEngineeringResult(displacement, moment, assessments,
-            InstalledBendingAssessment.Governing(ratios), new CertifiedResultantMaxima(extrema.Resultants));
+            quality.GoverningIndex, new CertifiedResultantMaxima(extrema.Resultants), quality.MaximumStressIndex);
     }
 
     private static int Governing(BeamSegmentAssessment[] assessments)

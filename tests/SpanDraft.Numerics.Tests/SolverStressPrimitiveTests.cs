@@ -402,8 +402,25 @@ public sealed class SolverStressPrimitiveTests
         AssertRefused(() => StressSearch.Find([piece], 1, Q(1, 12) - Q(1, 1, -2000), 0));
         int needed = StressSearch.Find([piece], 1, Tolerance, 4096).Splits;
         Assert.True(needed > 0);
+        var resumed = StressSearch.Start([piece], 1, needed);
+        Assert.Equal(initial, resumed.Advance(Q(1, 12)));
+        Assert.Equal(StressSearch.Find([piece], 1, Tolerance, needed), resumed.Advance(Tolerance));
+        var limited = StressSearch.Start([piece], 1, needed - 1);
+        limited.Advance(Q(1, 12));
+        AssertRefused(() => limited.Advance(Tolerance));
+        Assert.Equal(needed - 1, limited.Current().Splits);
         AssertRefused(() => StressSearch.Find([piece], 1, Tolerance, needed - 1));
         AssertRefused(() => StressSearch.Find([piece], 1, Tolerance, 4096, 0));
+        StressPiece cubic = Piece(Square, P(0, 1, -2, 1), P(0));
+        StressCertificate tight = StressSearch.Find([cubic], 1, Tolerance, 4096);
+        Assert.True(tight.Splits > 1);
+        var continuation = StressSearch.Start([cubic], 1, tight.Splits);
+        continuation.Advance(Q(1));
+        Assert.Equal(tight, continuation.Advance(Tolerance));
+        var exhausted = StressSearch.Start([cubic], 1, tight.Splits - 1);
+        exhausted.SplitOnce();
+        AssertRefused(() => exhausted.Advance(Tolerance));
+        Assert.Equal(tight.Splits - 1, exhausted.Current().Splits);
     }
 
     private static void AssertRefused(Func<StressCertificate> search) =>

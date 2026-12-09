@@ -120,13 +120,13 @@ public sealed class InstalledAssessmentArithmeticTests
     }
 
     [Fact]
-    public void GoverningWitnessFollowsTheBoundsThenPositionSideAndTension()
+    public void GoverningWitnessFollowsLowerBoundsThenPositionSideAndTension()
     {
         static BendingStressSense Sense(CertifiedBendingStressExtremum tension, CertifiedBendingStressExtremum compression) =>
             new InstalledSegmentStress(tension, compression).GoverningSense;
 
-        Assert.Equal(BendingStressSense.Compressive, Sense(Extremum(5, 4, 5), Extremum(-6, Math.BitDecrement(-5d), -4)));
-        Assert.Equal(BendingStressSense.Tensile, Sense(Extremum(5, 4, Math.BitIncrement(5d), 2), Extremum(-5, -5, -4, 1)));
+        Assert.Equal(BendingStressSense.Compressive, Sense(Extremum(5, 4, 6), Extremum(-6, -7, Math.BitDecrement(-4d))));
+        Assert.Equal(BendingStressSense.Tensile, Sense(Extremum(5, Math.BitIncrement(4d), 5, 2), Extremum(-5, -6, -4, 1)));
         // Exact ties of the bounds.
         Assert.Equal(BendingStressSense.Compressive, Sense(Extremum(5, 4, 5, 2), Extremum(-5, -5, -4, 1)));
         Assert.Equal(BendingStressSense.Tensile, Sense(Extremum(5, 4, 5, 1), Extremum(-5, -5, -4, 2)));

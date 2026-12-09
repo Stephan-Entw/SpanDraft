@@ -109,7 +109,7 @@ Proof: exact polynomials enclosed by Bernstein control boxes; each stress is lin
 
 ### 5.2 Engineering result contract
 
-`Engineering/InstalledBendingResults.cs`: extend witness representation as discriminant, not dummy coordinates. Keep existing contour-facing API for geometric consumers (nullable Fiber or a derived typed contour accessor); add manual side accessor, exactly one variant present. Preserve geometric certificate data/order. Existing InstalledSegmentStress.Magnitude, LowerSafety, Governing, Sense and exact ratio comparisons are reusable unchanged for both section types. `BeamEngineeringAnalysis.AnalyzeInstalled` keeps one resultant certificate and one signed stress certificate pair per segment; max stress reported is the governing segment's certified magnitude upper bound, safety is the directed lower bound. Global maximum across segments is a different quantity, do not mix the two in a single indicator. Existing legacy M/W postprocessing remains exactly unchanged; no claim that legacy nominal extrema are certified. Maintain separate geometric/manual stress provenance, no coordinates for manual witnesses.
+`Engineering/InstalledBendingResults.cs` retains distinct contour and manual-side witnesses. The global single-value, stress selection and safety contracts are defined in [ENGINEERING.md](ENGINEERING.md#installed-geometry); the certified searches are defined in [the solver design](COUPLED_SOLVER_DESIGN.md#13-certified-combined-bending-stress). Legacy M/W postprocessing remains unchanged.
 
 ## 6. Desktop integration and state
 

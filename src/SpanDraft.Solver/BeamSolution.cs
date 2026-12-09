@@ -5,7 +5,8 @@ using SpanDraft.Solver.Kernel;
 
 namespace SpanDraft.Solver;
 
-internal sealed record InstalledEngineeringExtrema(ResultantMaxima Resultants, ImmutableArray<SegmentBendingStress> Stresses);
+internal sealed record InstalledEngineeringExtrema(ResultantMaxima Resultants, ImmutableArray<SegmentBendingStress> Stresses,
+    EngineeringAccuracy.StressQuality StressQuality);
 
 /// <summary>
 /// Immutable nodal and analytical, piecewise continuous results for the original beam. For
@@ -144,10 +145,13 @@ public sealed class BeamSolution
         try
         {
             ImmutableArray<ResultantPiece> pieces = installed.IsUnloaded ? [] : ResultantPieces.Of(installed);
-            ResultantMaxima resultants = ResultantDisplacement.FindAll(installed, pieces);
-            ImmutableArray<SegmentBendingStress> stresses = InstalledBendingStress.Find(installed,
-                InstalledBeamModelAdapter.AdaptStressGeometry(Beam), pieces);
-            return new(resultants, stresses);
+            ResultantMaxima resultants = ResultantDisplacement.FindAll(installed, pieces, engineeringAccuracy: true);
+            var (stresses, quality) = InstalledBendingStress.FindForEngineering(installed,
+                InstalledBeamModelAdapter.AdaptStressGeometry(Beam), pieces,
+                Beam.Segments.Select(s => s.Material.YieldStrength.Pascals).ToArray());
+            if (!quality.Accepted)
+                throw new KernelFailureException(KernelFailureCause.Gate, "The engineering stress assessment is not accurate enough.");
+            return new(resultants, stresses, quality);
         }
         catch (NumericalRangeException range)
         {

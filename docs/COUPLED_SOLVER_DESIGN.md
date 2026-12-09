@@ -1355,8 +1355,8 @@ inward sides of every event participate. The published value is the
 nearest-even norm of the stored components at that quantity's witness, not
 the certificate upper bound. An unloaded solution returns three exact zeros.
 Engineering builds the pieces once and shares them with the existing stress
-assessment. Final single-value relative accuracy and changes to stress and
-safety semantics remain Block 2C; this block preserves the existing bounds.
+assessment. The strict engineering path adds the relative acceptance described below;
+low-level scale-based searches remain available for numerical tests.
 
 ### 12.1 Result
 
@@ -1424,6 +1424,12 @@ The search stops exactly when sqrt(U2) - sqrt(L2) <= T, decided with
 d = U2 - L2 - T^2 as d <= 0 or d^2 <= 4 T^2 L2. It refuses beyond
 4096 + 64 pieces splits or depth 128; a narrow leaf is never taken as
 certified.
+
+For engineering, after the scale gate closes the same queue continues until
+U2 <= (1 + tau)^2 L2 and the actual stored-field norm meets the exact relative
+value contract in [ENGINEERING.md](ENGINEERING.md#installed-geometry), with
+tau = 1/100000000. Exact zero alone accepts a zero maximum. The original split
+and depth budgets are cumulative; exhaustion or an empty queue refuses.
 
 The roots of L2 and U2 are bracketed on the nonnegative Binary64 bit lattice by
 exact comparisons, including zero and subnormals, and Value is decided against
@@ -1555,6 +1561,15 @@ not to the actual stress: with cancelling loads it can be far larger than the
 stress, and the certificate, though correct, then says little. A consumer of
 these results, such as a later safety factor, must use the bounds, not Value
 alone, and distinguish an uncertain zero from the exact unloaded zero.
+
+For engineering, both signed searches are prepared once and first advanced to
+their scale tolerances. If the full global stress and safety gate in
+[ENGINEERING.md](ENGINEERING.md#installed-geometry) fails, the eligible sign
+with the largest unresolved gap relative to its segment's global scale resumes.
+A sign whose upper bound is strictly below the other sign's lower bound cannot
+govern that segment. All unresolved leaves remain in their certificate, and
+split/depth budgets remain cumulative. No eligible progress means refusal;
+there is no second solve or tolerance relaxation.
 
 Evidence: [stage4-block2](../validation/investigations/coupled-solver-design/stage4-block2/README.md).
 

@@ -63,7 +63,8 @@ public sealed class InstalledAssessmentFloatingPointModeTests
             "subnormal factor" => Cantilever(1, -4, normal),
             _ => Cantilever(1, -Math.ScaleB(1, 54), normal)
         };
-        Assert.True(BeamAnalysis.Analyze(beam, allowInstalledGeometry: true).IsSuccess);
+        BeamAnalysisOutcome warmup = BeamAnalysis.Analyze(beam, allowInstalledGeometry: true);
+        Assert.Equal(name == "subnormal factor", warmup.IsSuccess);
 
         BeamAnalysisOutcome outcome;
         using (var scope = new FloatingPointModeScope(mode))
@@ -72,6 +73,13 @@ public sealed class InstalledAssessmentFloatingPointModeTests
             scope.VerifyActive("after the analysis");
         }
 
+        if (name != "subnormal factor")
+        {
+            Assert.False(outcome.IsSuccess);
+            Assert.Equal(BeamAnalysisFailureCode.IllConditionedSystem, outcome.Failure!.Code);
+            Assert.Equal(BeamAnalysisFailureCode.IllConditionedSystem, warmup.Failure!.Code);
+            return;
+        }
         Assert.True(outcome.IsSuccess, outcome.Failure?.TechnicalMessage);
         BeamEngineeringResult engineering = outcome.Result!.Engineering;
         BeamSegmentAssessment segment = Assert.Single(engineering.SegmentAssessments);
@@ -81,17 +89,12 @@ public sealed class InstalledAssessmentFloatingPointModeTests
         Assert.NotEqual(0UL, DoubleToUInt64Bits(upper));
         Assert.Equal(DoubleToUInt64Bits(InstalledAssessmentArithmeticTests.OracleFloor(strength, upper)), safety);
         Assert.Equal(safety, DoubleToUInt64Bits(engineering.SafetyFactor));
-        switch (name)
-        {
-            case "underflowing stress":
-                Assert.True(double.IsFinite(segment.SafetyFactor) && segment.SafetyFactor > 0);
-                break;
-            case "subnormal factor":
-                Assert.True(safety > 0 && double.IsSubnormal(segment.SafetyFactor));
-                break;
-            default:
-                Assert.Equal(0UL, safety);
-                break;
-        }
+        Assert.True(safety > 0 && double.IsSubnormal(segment.SafetyFactor));
+        Q factor = ExactTensorOracle.Exact(segment.SafetyFactor);
+        Q low = ExactTensorOracle.Exact(segment.InstalledStress.MagnitudeLowerBound.Pascals);
+        Q high = ExactTensorOracle.Exact(upper);
+        Q strengthExact = ExactTensorOracle.Exact(strength);
+        Assert.True((factor * high).CompareTo(strengthExact) <= 0);
+        Assert.True((factor * low).CompareTo(new Q(99_999_999, 100_000_000) * strengthExact) >= 0);
     }
 }

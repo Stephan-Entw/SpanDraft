@@ -58,46 +58,44 @@ planar substitute and no changed tolerance.
 
 The result exposes `Resultants` with typed displacement, shear force and bending
 moment maxima. `ResultantDisplacement` aliases its displacement; the aggregate
-and per-segment `InstalledStress` are null for planar beams. Final relative
-accuracy of single values and revised stress and safety semantics remain Block 2C.
-The results preserve the values, bounds, positions, sides and contour fibres
-of the certificates. The guarantees are those of the numerical reference model, not
-a normative strength check. A nominal value can lie outside its certificate,
-and a zero value proves no zero response: with large cancelling loads a
-nominal zero can come with a very wide interval. No threshold on the relative
-width is applied.
+and per-segment `InstalledStress` are null for planar beams. For each resultant,
+the actual stored-field norm at its witness must meet the relative accuracy
+contract below. Signed critical displacement and moment remain vertical indicators;
+their magnitude properties are the corresponding resultant values.
 
-With max σ in [Lt, Ut] and min σ in [Lc, Uc], the largest magnitude of a
-segment lies in
+For exact tau = 1/100000000, a nonzero global resultant value v with outward
+bounds L and U requires L > 0 and max(|v-L|, |U-v|) <= tau L. Exact zero
+requires U = v = 0. This is a relative guarantee against the physical reference
+maximum, not a promise of correctly rounded display decimals.
 
-```text
-Alo = max(0, Lt, −Uc)
-Ahi = max(0, Ut, −Lc)
-```
+For each segment, signed tension [Lt, Ut] and compression [Lc, Uc] give
+Lj = max(0, Lt, -Uc) and Uj = max(0, Ut, -Lc). The witness is selected by
+the greater proved lower magnitude, ties by position, Left before Right,
+then tension. Its actual nominal absolute stress vj is published, along with
+both signed certificates and fibres. `IsZeroStressProven` requires Uj = 0.
 
-`IsZeroStressProven` means Ahi = 0, `IsNonzeroStressProven` means Alo > 0.
+Let Ls = max Lj, Us = max Uj, Lu = max Lj/Rj and Uu = max Uj/Rj,
+where Rj is the positive material strength. Each local error
+max(|vj-Lj|, |Uj-vj|) must be at most tau min(Ls, Rj Lu), so nearly unloaded
+segments are assessed against the global scales. The global maximum stress
+is max vj, with earliest segment on a tie; its lower bound must be at least
+(1-tau) Us. Its witness supplies `BendingStressPosition` and `BendingStressSide`.
+The safety-governing segment instead maximizes the exact Uj/Rj, earliest on a
+tie, and its lower utilization must be at least (1-tau) Uu. Overlap proves a
+near-governing choice, not a unique physical index.
 
-- `MaximumBendingStress` of a segment is Ahi.
-- `SafetyFactor` is the largest finite double not above strength / Ahi,
-  computed exactly from the stored values. A larger quotient gives
-  `double.MaxValue`, a smaller one than the smallest positive double gives 0.
-  Only Ahi = 0 gives positive infinity.
-- The governing segment has the smallest exact ratio strength / Ahi, decided
-  before rounding. Only exactly equal ratios tie, and the smaller index is
-  kept. It governs the conservative assessment, not necessarily the physical
-  response, the largest stress or the largest moment.
-- The governing witness of a segment is the extreme with the larger of Ut and
-  −Lc; ties go to the smaller position, then Left before Right, then tension.
-  `BendingStressPosition` and `BendingStressSide` name this witness. It does
-  not claim that Ahi is attained there.
-- A safety factor below 1 does not prove yielding; one of at least 1 holds for
-  this elastic bending criterion only.
+Global safety is the largest finite binary64 s <= 1/Uu, additionally requiring
+s > 0 and s Lu >= 1-tau. Infinity is permitted only for proved global zero.
+Local safety factors are conservative diagnostics and need not have relative
+accuracy; they may saturate or underflow. Unrepresentable positive global
+values or unresolved accuracy fail with `IllConditionedSystem`, without a
+partial result. In particular, Product E8 now refuses underflowing global
+stress and a zero global safety factor in every required floating-point mode;
+a representable subnormal factor remains accepted.
 
-The members for the critical displacement and moment, also per segment,
-remain the vertical component indicators (wz and My). They are neither
-resultants nor the location of the combined stress.
-
-Evidence: [stage4-block3](../validation/investigations/coupled-solver-design/stage4-block3/README.md).
+The guarantees concern the numerical reference model, not a normative strength
+check. Display formatting remains unchanged; the current Desktop presentation
+continues to use certificate intervals until the subsequent presentation work.
 
 ## Number presentation
 
