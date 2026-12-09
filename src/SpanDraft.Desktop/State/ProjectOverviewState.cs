@@ -39,7 +39,7 @@ public sealed record ProjectOverviewReleaseResult(Guid Id, string Name, string R
 /// One reaction row per support station. <see cref="Id"/> identifies the row's single support; a row
 /// shared by several supports at one station represents no single editable entity and has none.
 /// </summary>
-public sealed record ProjectOverviewReaction(Guid? Id, string Name, string Rx, string Ry, string Moment)
+public sealed record ProjectOverviewReaction(Guid? Id, string Name, string Rx, string Ry, string Moment, string Rz = "", string My = "", string Mz = "")
 {
     public bool IsEditable => Id is not null;
 }
@@ -47,11 +47,10 @@ public sealed record ProjectOverviewReaction(Guid? Id, string Name, string Rx, s
 /// <summary>Read-only display projection of a committed document and its current analysis.</summary>
 public sealed class ProjectOverviewState
 {
-    private ProjectOverviewState(EditorDocument document, AnalysisPresentationState analysis, ResultPlane plane)
+    private ProjectOverviewState(EditorDocument document, AnalysisPresentationState analysis)
     {
         Analysis = analysis;
         IsInstalled = document.BendingMode == BendingMode.InstalledGeometry;
-        IsLateral = IsInstalled && plane == ResultPlane.Xy;
         Segments = Array.AsReadOnly(document.Segments.Select((segment, index) =>
         {
             var (start, end) = document.SegmentRange(index);
@@ -104,19 +103,24 @@ public sealed class ProjectOverviewState
                 weight.EndPosition, calculated: true))
             .Concat(document.DistributedLoads.Select(l => Distributed(l.Id, l.Name, "q", l.StartIntensity.NewtonsPerMeter,
                 l.EndIntensity.NewtonsPerMeter, l.StartPosition, l.EndPosition))).ToArray());
+        HasReactionMoments = IsInstalled && analysis.Result is { } installedResult
+            && installedResult.Solution.Nodes.Any(n => n.ReactionMomentY is not null || n.ReactionMomentZ is not null);
         // The solver reports one common reaction per station and restrained direction. Supports sharing
         // a station therefore share one row; no individual split is invented for them.
         Reactions = Array.AsReadOnly(analysis.Result is { } result
             ? document.Supports.GroupBy(s => s.Position).Select(station =>
             {
                 var node = result.Solution.Nodes.Single(n => n.Position == station.Key);
-                var force = !IsInstalled ? node.ReactionY : IsLateral ? node.ReactionForceY : node.ReactionForceZ;
-                var moment = !IsInstalled ? node.ReactionMoment : IsLateral ? node.ReactionMomentZ : node.ReactionMomentY;
+                var force = IsInstalled ? node.ReactionForceY : node.ReactionY;
+                var moment = node.ReactionMoment;
                 return new ProjectOverviewReaction(station.Count() == 1 ? station.First().Id : null,
                     string.Join(" + ", station.Select(s => s.Name)),
-                    node.ReactionX is { } rx ? Reaction(rx.Newtons, QuantityKind.AxialForce) : "",
-                    force is { } transverse ? Reaction(transverse.Newtons, QuantityKind.TransverseForce) : "",
-                    moment is { } rm ? Reaction(rm.NewtonMeters, QuantityKind.Moment) : "");
+                    node.ReactionX is { } rx ? Reaction(rx.Newtons, QuantityKind.AxialForce) : IsInstalled ? "—" : "",
+                    force is { } transverse ? Reaction(transverse.Newtons, QuantityKind.TransverseForce) : IsInstalled ? "—" : "",
+                    moment is { } rm ? Reaction(rm.NewtonMeters, QuantityKind.Moment) : "",
+                    node.ReactionForceZ is { } rz ? Reaction(rz.Newtons, QuantityKind.TransverseForce) : "—",
+                    node.ReactionMomentY is { } my ? Reaction(my.NewtonMeters, QuantityKind.Moment) : "—",
+                    node.ReactionMomentZ is { } mz ? Reaction(mz.NewtonMeters, QuantityKind.Moment) : "—");
             }).ToArray()
             : []);
         MomentReleaseResults = Array.AsReadOnly(analysis.Result is { } solved
@@ -135,13 +139,13 @@ public sealed class ProjectOverviewState
             : []);
     }
 
-    public static ProjectOverviewState From(EditorDocument document, AnalysisPresentationState analysis,
-        ResultPlane plane = ResultPlane.Xz) => new(document, analysis, plane);
+    public static ProjectOverviewState From(EditorDocument document, AnalysisPresentationState analysis) => new(document, analysis);
 
-    private bool IsInstalled { get; }
-    private bool IsLateral { get; }
+    public bool IsInstalled { get; }
+    public bool HasReactionMoments { get; }
     public IReadOnlyList<ProjectOverviewSegment> Segments { get; }
     public bool HasSeveralSegments => Segments.Count > 1;
+    public bool ShowGoverningSegment => IsInstalled || HasSeveralSegments;
     public string Section { get; }
     public string Material { get; }
     public string Length { get; }
@@ -169,11 +173,18 @@ public sealed class ProjectOverviewState
     public string ReactionXHeader => ReactionXHeaderText.PlainText;
     public TechnicalText ReactionXHeaderText => TechnicalSymbols.ReactionX + " [" + Analysis.Options.Profile[QuantityKind.AxialForce].Symbol + "]";
     public string ReactionYHeader => ReactionYHeaderText.PlainText;
-    public TechnicalText ReactionYHeaderText => (IsInstalled && !IsLateral ? (TechnicalText)"Rz" : TechnicalSymbols.ReactionY) + " [" + Analysis.Options.Profile[QuantityKind.TransverseForce].Symbol + "]";
+    public TechnicalText ReactionYHeaderText => TechnicalSymbols.ReactionY + " [" + Analysis.Options.Profile[QuantityKind.TransverseForce].Symbol + "]";
     public string ReactionMomentHeader => ReactionMomentHeaderText.PlainText;
-    public TechnicalText ReactionMomentHeaderText => (IsInstalled ? (TechnicalText)(IsLateral ? "Mz" : "My") : TechnicalSymbols.Moment) + " [" + Analysis.Options.Profile[QuantityKind.Moment].Symbol + "]";
+    public TechnicalText ReactionMomentHeaderText => TechnicalSymbols.Moment + " [" + Analysis.Options.Profile[QuantityKind.Moment].Symbol + "]";
+    public TechnicalText ReactionZHeaderText => AxisSymbol("R", "z") + " [" + Analysis.Options.Profile[QuantityKind.TransverseForce].Symbol + "]";
+    public TechnicalText ReactionMyHeaderText => AxisSymbol("M", "y") + " [" + Analysis.Options.Profile[QuantityKind.Moment].Symbol + "]";
+    public TechnicalText ReactionMzHeaderText => AxisSymbol("M", "z") + " [" + Analysis.Options.Profile[QuantityKind.Moment].Symbol + "]";
     public string PositionHeader => string.Format(CultureInfo.CurrentUICulture, Strings.OverviewPosition,
         Analysis.Options.Profile[QuantityKind.BeamLength].Symbol);
+
+    private static TechnicalText AxisSymbol(string symbol, string axis) => new(
+        new TechnicalRun(symbol, Role: TechnicalRole.Variable),
+        new TechnicalRun(axis, TechnicalPosition.Subscript, TechnicalRole.Variable));
 
     private string Reaction(double siValue, QuantityKind kind) => QuantityFormatter.FormatResultNumber(siValue, kind,
         Analysis.Options);

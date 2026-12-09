@@ -124,8 +124,6 @@ public sealed partial class EditorViewModel : ObservableObject
             {
                 Notify(nameof(ResultPlaneIndex));
                 Notify(nameof(ShowComponentDiagrams));
-                _overview = ProjectOverviewState.From(Document, _presentation, value);
-                Notify(nameof(Overview));
                 if (IsResultProbeTool) RefreshResultProbe();
             }
         }
@@ -159,7 +157,7 @@ public sealed partial class EditorViewModel : ObservableObject
         var next = _presentation.WithPresentation(options);
         if (ReferenceEquals(next, _presentation)) return;
         _presentation = next;
-        _overview = ProjectOverviewState.From(Document, _presentation, ResultPlane);
+        _overview = ProjectOverviewState.From(Document, _presentation);
         Notify(nameof(ResultPresentation));
         Notify(nameof(Presentation));
         Notify(nameof(Overview));
@@ -611,7 +609,7 @@ public sealed partial class EditorViewModel : ObservableObject
             DimensionLength.Refresh(preserveError: ConstraintConflict is not null);
         }
         else _performance?.PresentationStarting();
-        if (documentChanged) _overview = ProjectOverviewState.From(next.Document, _presentation, ResultPlane);
+        if (documentChanged) _overview = ProjectOverviewState.From(next.Document, _presentation);
         if (change == EditorChangeKind.Mechanical)
         {
             Notify(nameof(Presentation));
