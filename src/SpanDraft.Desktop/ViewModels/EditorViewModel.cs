@@ -128,8 +128,16 @@ public sealed partial class EditorViewModel : ObservableObject
         }
     }
 
-    /// <summary>True when the current result is installed; only then the plane switcher is offered.</summary>
-    public bool CanSwitchPlane => Presentation.IsSuccess && Document.BendingMode == BendingMode.InstalledGeometry;
+    /// <summary>Offers the other planes only when a lateral response exists.</summary>
+    public bool CanSwitchPlane => Presentation.Result?.Solution.LateralExtrema is { } lateral
+        && HasLateralResponse(lateral.MinimumTransverseDisplacement.Value.Meters, lateral.MaximumTransverseDisplacement.Value.Meters,
+            lateral.MinimumShearForce.Value.Newtons, lateral.MaximumShearForce.Value.Newtons,
+            lateral.MinimumBendingMoment.Value.NewtonMeters, lateral.MaximumBendingMoment.Value.NewtonMeters);
+
+    internal static bool HasLateralResponse(double minimumDisplacement, double maximumDisplacement,
+        double minimumShear, double maximumShear, double minimumMoment, double maximumMoment) =>
+        minimumDisplacement != 0 || maximumDisplacement != 0 || minimumShear != 0 || maximumShear != 0
+        || minimumMoment != 0 || maximumMoment != 0;
 
     public IReadOnlyList<string> ResultPlanes { get; } = [Strings.ResultPlaneXz, Strings.ResultPlaneXy, Strings.ResultPlaneResultant];
     public int ResultPlaneIndex { get => (int)ResultPlane; set => ResultPlane = (ResultPlane)value; }
@@ -595,7 +603,7 @@ public sealed partial class EditorViewModel : ObservableObject
             _performance?.AnalysisFinished();
             _presentation = AnalysisPresentationState.FromOutcome(outcome, ResultPresentation,
                 next.Document.MomentReleases.Count > 0);
-            if (next.Document.BendingMode == BendingMode.PlanarAxis && _resultPlane != ResultPlane.Xz)
+            if (!CanSwitchPlane && _resultPlane != ResultPlane.Xz)
             {
                 _resultPlane = ResultPlane.Xz;
                 Notify(nameof(ResultPlane));

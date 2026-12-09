@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Styling;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using SpanDraft.Analysis;
 using SpanDraft.Core.Beams;
@@ -74,12 +76,15 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         Assert.Equal(solution.LateralExtrema!.MaximumTransverseDisplacement.Value.Meters,
             diagrams[0].Projection!.Markers.Max(marker => marker.SiValue));
         Assert.StartsWith("Ry", editor.Overview.ReactionYHeader);
+        Assert.True(diagrams[1].IsCompactZero);
         Capture("lateral");
 
         selector.SelectedIndex = 2;
         Arrange(window, 1100, 800);
         Assert.True(diagrams[1].IsVisible);
         Assert.True(diagrams[2].IsVisible);
+        Assert.False(diagrams[1].IsCompactZero);
+        Assert.False(diagrams[2].IsCompactZero);
         var plot = diagrams[0].Projection!;
         Assert.Single(plot.Markers);
         var maxima = engineering.Resultants!;
@@ -132,6 +137,166 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
             bitmap.Render(view);
             bitmap.Save(Path.Combine(directory, $"installed-{name}-de.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         }
+    }
+
+    [Theory]
+    [InlineData(ResultPlane.Xy)]
+    [InlineData(ResultPlane.Resultant)]
+    public void PlaneSelectorTracksLateralResponseAcrossModelChangesAndHistory(ResultPlane selected)
+    {
+        using var environment = new DesktopControlEnvironment();
+        var length = Length.FromMeters(2);
+        var section = new RectangleSectionGeometry(Length.FromMeters(.08), Length.FromMeters(.16));
+        var fixedSupport = new EditorSupport(Guid.NewGuid(), default, SupportType.Fixed, "A");
+        var load = EditorPointLoad.Create(Guid.NewGuid(), length, PointLoadKind.Force, -1000, "F");
+        EditorDocument Document(double angle, bool loaded) => new(
+            [new EditorSegment(ProjectTemplates.Material, section,
+                new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(angle))) { Length = length }],
+            [fixedSupport], loaded ? [load] : []);
+        var coupled = Document(.6, true);
+        var unloaded = Document(.6, false);
+        var editor = new EditorViewModel(coupled, () => { });
+        var view = new EditorView { DataContext = editor };
+        var window = new Window { Content = view };
+        Arrange(window, 1100, 800);
+        Assert.True(editor.CanSwitchPlane);
+        Assert.True(view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
+        editor.ResultPlane = selected;
+        Assert.Equal(selected, editor.ResultPlane);
+        editor.Session.Commit(editor.Session.CurrentRevision.State with { Document = unloaded });
+        Arrange(window, 1100, 800);
+        Assert.False(editor.CanSwitchPlane);
+        Assert.Equal(ResultPlane.Xz, editor.ResultPlane);
+        Assert.False(view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
+        Assert.All(Diagrams(view), diagram => { Assert.True(diagram.IsVisible); Assert.Equal(ResultPlane.Xz, diagram.Plane); });
+        if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
+        {
+            Directory.CreateDirectory(directory);
+            using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(1100, 800), new Vector(96, 96));
+            bitmap.Render(view);
+            bitmap.Save(Path.Combine(directory, "no-lateral-response.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+        Assert.True(editor.Undo());
+        Assert.True(editor.CanSwitchPlane);
+        Assert.Equal(ResultPlane.Xz, editor.ResultPlane);
+        Assert.True(editor.Redo());
+        Assert.False(editor.CanSwitchPlane);
+        Assert.Equal(ResultPlane.Xz, editor.ResultPlane);
+        var invalid = new EditorDocument(coupled.Segments, [], coupled.Loads);
+        editor.Session.Commit(editor.Session.CurrentRevision.State with { Document = invalid });
+        Arrange(window, 1100, 800);
+        Assert.False(editor.Presentation.IsSuccess);
+        Assert.False(editor.CanSwitchPlane);
+        Assert.False(view.FindControl<StackPanel>("ResultDiagrams")!.IsVisible);
+        Assert.All(Diagrams(view), diagram => Assert.Null(diagram.Projection));
+    }
+
+    [Theory]
+    [InlineData(0, -1000, false)]
+    [InlineData(.6, -1e-12, true)]
+    public void PlaneSelectorDoesNotUseDisplayedPrecision(double angle, double force, bool expected)
+    {
+        using var environment = new DesktopControlEnvironment();
+        var length = Length.FromMeters(2);
+        var section = new RectangleSectionGeometry(Length.FromMeters(.08), Length.FromMeters(.16));
+        var segment = new EditorSegment(ProjectTemplates.Material, section,
+            new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(angle))) { Length = length };
+        var editor = new EditorViewModel(new EditorDocument([segment],
+            [new(Guid.NewGuid(), default, SupportType.Fixed, "A")],
+            [EditorPointLoad.Create(Guid.NewGuid(), length, PointLoadKind.Force, force, "F")]), () => { });
+        Assert.True(editor.Presentation.IsSuccess, editor.Presentation.StatusText);
+        Assert.Equal(expected, editor.CanSwitchPlane);
+        editor.ApplyResultPresentation(new(UnitProfile.UnitedStates, 2));
+        Assert.Equal(expected, editor.CanSwitchPlane);
+        editor.ApplyResultPresentation(new(UnitProfile.Default, 5));
+        Assert.Equal(expected, editor.CanSwitchPlane);
+        var view = new EditorView { DataContext = editor };
+        var window = new Window { Content = view };
+        Arrange(window, 1100, 800);
+        Assert.False(Diagrams(view)[1].IsCompactZero);
+        Assert.False(Diagrams(view)[2].IsCompactZero);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 0, 0, false)]
+    [InlineData(-1e-20, 0, 0, 0, true)]
+    [InlineData(0, 1e-20, 0, 0, true)]
+    [InlineData(0, 0, -1e-20, 0, true)]
+    [InlineData(0, 0, 0, 1e-20, true)]
+    public void LateralForcesAndMomentsKeepSelectorWithoutDisplacement(double vmin, double vmax, double mmin, double mmax, bool expected)
+        => Assert.Equal(expected, EditorViewModel.HasLateralResponse(0, 0, vmin, vmax, mmin, mmax));
+
+    [Theory]
+    [InlineData("de-DE", false, 1100)]
+    [InlineData("de-DE", true, 1300)]
+    [InlineData("en-US", false, 1300)]
+    [InlineData("en-US", true, 1100)]
+    public void CompactResultsRemainContainedAcrossLanguagesThemesAndWidths(string locale, bool dark, int width)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope(locale);
+        var previousTheme = Application.Current!.RequestedThemeVariant;
+        try
+        {
+            Application.Current.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+            var length = Length.FromMeters(2);
+            var section = new RectangleSectionGeometry(Length.FromMeters(.08), Length.FromMeters(.16));
+            var segment = new EditorSegment(ProjectTemplates.Material, section,
+                new SegmentBending.InstalledGeometry(SectionInstallation.Zero)) { Length = length };
+            var editor = new EditorViewModel(new EditorDocument([segment],
+                [new(Guid.NewGuid(), default, SupportType.Fixed, "A")], []), () => { });
+            var view = new EditorView { DataContext = editor };
+            var window = new Window { Content = view, RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light };
+            Arrange(window, width, 800);
+            foreach (var diagram in Diagrams(view).Skip(1))
+            {
+                Assert.True(diagram.IsCompactZero);
+                using var heading = SchematicText.Format(diagram.TitleText, AppTypography.Typeface, AppTypography.Size("BodySize"), Brushes.Black, diagram.Bounds.Width - 16, TextAlignment.Center);
+                using var message = SchematicText.Format(diagram.ZeroMessage, AppTypography.Typeface, AppTypography.Size("SecondarySize"), Brushes.Black, diagram.Bounds.Width - 16, TextAlignment.Center);
+                Assert.True(heading.Height + message.Height + 20 <= diagram.Bounds.Height);
+            }
+            if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
+            {
+                Directory.CreateDirectory(directory);
+                using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(width, 800), new Vector(96, 96));
+                bitmap.Render(view);
+                bitmap.Save(Path.Combine(directory, $"compact-{locale}-{(dark ? "dark" : "light")}-{width}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+            }
+        }
+        finally { Application.Current.RequestedThemeVariant = previousTheme; }
+    }
+
+    [Theory]
+    [InlineData("de-DE", "Keine vertikale Querkraft", "Kein seitliches Biegemoment")]
+    [InlineData("en-US", "No vertical shear force", "No lateral bending moment")]
+    public void ZeroSectionsUseLocalizedCompactPresentationInAllPlanes(string cultureName, string shearText, string momentText)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope(cultureName);
+        var length = Length.FromMeters(2);
+        var section = new RectangleSectionGeometry(Length.FromMeters(.08), Length.FromMeters(.16));
+        var segment = new EditorSegment(ProjectTemplates.Material, section,
+            new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(.6))) { Length = length };
+        var editor = new EditorViewModel(new EditorDocument([segment],
+            [new(Guid.NewGuid(), default, SupportType.Fixed, "A")], []), () => { });
+        var view = new EditorView { DataContext = editor };
+        var window = new Window { Content = view };
+        Arrange(window, 1100, 800);
+        var diagrams = Diagrams(view);
+        Assert.False(diagrams[0].IsCompactZero);
+        foreach (var plane in new[] { ResultPlane.Xz, ResultPlane.Xy, ResultPlane.Resultant })
+        {
+            diagrams[1].Plane = plane;
+            diagrams[2].Plane = plane;
+            Assert.True(diagrams[1].IsCompactZero);
+            Assert.True(diagrams[2].IsCompactZero);
+            Assert.True(diagrams[1].Height < diagrams[0].Height);
+            Assert.True(diagrams[2].Height < diagrams[0].Height);
+        }
+        diagrams[1].Plane = ResultPlane.Xz;
+        diagrams[2].Plane = ResultPlane.Xy;
+        Assert.StartsWith(shearText, diagrams[1].ZeroMessage);
+        Assert.StartsWith(momentText, diagrams[2].ZeroMessage);
     }
 
     [Theory]
@@ -224,10 +389,11 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         var window = new Window { Content = view };
         Arrange(window, 1100, 800);
         Assert.Equal(moments, view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<StackPanel>("ReactionMomentsSection")!.IsVisible);
-        editor.ResultPlane = ResultPlane.Resultant;
-        Arrange(window, 1100, 800);
+        Assert.False(editor.CanSwitchPlane);
+        Assert.False(view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
         foreach (var diagram in Diagrams(view))
         {
+            diagram.Plane = ResultPlane.Resultant;
             var projection = diagram.Projection!;
             Assert.Equal(0, Assert.Single(projection.Markers).SiValue);
             Assert.All(projection.Sections.SelectMany(section => section), point => Assert.Equal(0, point.SiValue));
