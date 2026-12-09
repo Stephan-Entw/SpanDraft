@@ -20,6 +20,8 @@ internal sealed record BendingFields(ImmutableArray<MechanicalStation> Stations,
 {
     /// <summary>The shear is proved zero everywhere: it is published as the exact zero without a bound.</summary>
     internal bool IsZeroShear { get; init; }
+    internal bool IsZeroMoment { get; init; }
+    private bool IsProvedZero(int q) => IsZeroMoment && q >= 2 || IsZeroShear && q == 3;
 
     /// <summary>
     /// The fields of a verified state. An unloaded beam and a proved zero bending state are exact zero fields. A proved
@@ -29,13 +31,14 @@ internal sealed record BendingFields(ImmutableArray<MechanicalStation> Stations,
     internal static BendingFields From(VerifiedBendingState state)
     {
         NetLoads? net = state.System.Net;
-        bool zeroShear = net?.IsZeroShear == true;
-        ImmutableArray<double> Shear(ImmutableArray<double> full) =>
-            zeroShear ? [.. full.Select((value, i) => i % 4 == 3 ? 0 : value)] : full;
+        bool zeroMoment = net?.IsZeroMoment == true, zeroShear = net?.IsZeroShear == true;
+        ImmutableArray<double> Project(ImmutableArray<double> full) =>
+            zeroMoment || zeroShear ? [.. full.Select((value, i) =>
+                (zeroMoment && i % 4 >= 2 || zeroShear && i % 4 == 3) ? 0d : value)] : full;
         return new(state.System.Stations, state.System.EventStations.Select(s => s.Position).ToImmutableArray(),
-            state.System.Loads, Shear(state.FullState), Shear(state.FullStateBound), state.System.EL,
+            state.System.Loads, Project(state.FullState), Project(state.FullStateBound), state.System.EL,
             state.System.StateExponents, state.System.IntervalEI, state.IsUnloaded || net?.IsZeroBending == true)
-        { IsZeroShear = zeroShear };
+        { IsZeroShear = zeroShear, IsZeroMoment = zeroMoment };
     }
 
     internal bool IsEventPosition(double x) => EventPositions.BinarySearch(x, ExactPositionComparer.Instance) >= 0;
@@ -95,8 +98,12 @@ internal sealed record BendingFields(ImmutableArray<MechanicalStation> Stations,
                     throw new KernelFailureException(KernelFailureCause.InternalInconsistency,
                         "The moment left of a release is not enclosed by its bound around zero.");
                 values.Add(0);
-                bounds.Add(field.Error);
+                bounds.Add(IsZeroMoment ? 0d : field.Error);
                 continue;
+            }
+            if (IsProvedZero(q))
+            {
+                values.Add(0); bounds.Add(0); continue;
             }
             // Both sides share the verified station kinematics, including exact restrained zeros; the rotation
             // jumps at a release and keeps the left piece's value there.
@@ -114,7 +121,7 @@ internal sealed record BendingFields(ImmutableArray<MechanicalStation> Stations,
         FieldSide physical = ExactOrder.Equal(x, 0) ? FieldSide.Right :
             ExactOrder.Equal(x, Stations[^1].Position) ? FieldSide.Left : side;
         return new(x, physical, Enumerable.Range(0, 4).Select(q =>
-            ToSi(field.Values[q], field.Bounds[q], Exponents[q], IsZeroField || IsZeroShear && q == 3))
+            ToSi(field.Values[q], field.Bounds[q], Exponents[q], IsZeroField || IsProvedZero(q)))
             .ToImmutableArray());
     }
 

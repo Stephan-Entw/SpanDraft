@@ -100,7 +100,9 @@ internal static class BendingReactions
                     continue;
                 }
                 // Proved by statics from the net loads: the reaction opposes the station load exactly.
-                if (system.Net is { } net && (net.IsZeroBending || net.IsZeroShear && direction == RestrainedDirections.W))
+                if (system.Net is { } net && (net.IsZeroBending ||
+                    net.IsZeroShear && direction == RestrainedDirections.W ||
+                    net.IsZeroMoment && direction == RestrainedDirections.Theta))
                 {
                     StationBendingLoads load = system.Loads.Stations[i];
                     (double opposed, double error) = Opposed(direction == RestrainedDirections.W ? load.Force : load.Moment);

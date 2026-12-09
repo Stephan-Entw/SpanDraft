@@ -1594,18 +1594,26 @@ planar reference solver keeps summing the individual loads and is unchanged.
 This section supersedes the load preparation, excitation and load range rules
 of sections 5 to 8 and 11 for the global paths.
 
-The zero-shear proof also accepts a mechanically symmetric stable beam with no
-net line load, rigid transverse restraints only at both ends, equal end
-rotational conditions and no internal transverse or rotational restraint or
-moment release. Net point forces must act only at the ends, and exact net
-moments must be antisymmetric about the centre. The stiffness distribution must
-be symmetric on the common original and reflected section partition. Geometric
-compliances use exact cross-products of their numerators and denominators;
-manual-compatible sections compare exact E I products. Positions, moments and
-spring stiffnesses are compared exactly, without rounding reflected positions.
-Uniqueness gives symmetric displacement and antisymmetric shear; with no inner
-forces or line load each shear is constant, hence zero. The existing zero-shear
-path supplies fields, bounds, reactions and resultant pieces.
+For stable models, exact feasibility proves global zero moment or shear without
+replacing the verified numerical solution. Zero moment implies zero curvature:
+the proof propagates vertical displacement and slope, imposing station and
+spring conditions and freeing slope at releases. Zero shear implies constant
+moment between events: the proof propagates displacement, slope and moment,
+including exact section compliance and all event jumps. Manual-compatible input
+uses three vertical states; geometric input uses six coupled states. Affine-set
+intersection and free-coordinate operations preserve feasibility exactly.
+Nonzero line load or force away from transverse restraint rules out either proof.
+
+Each proof is bounded to 100,000 checked operations, 8,192 bits per reduced
+numerator or denominator and a binary exponent magnitude of 16,384. Exhaustion
+means unknown, never zero. On shear proof exhaustion the earlier symmetric
+zero-shear proof remains a fallback, comparing original and reflected section
+partitions by a linear merge. Cheap static proofs remain independent of this
+budget. These caps are initial engineering limits, not completeness guarantees.
+Proved moment and shear components and their bounds are exact zero; displacement
+and slopes still use the verified solve. Proved zero reactions oppose the exact
+corresponding station loads. The unloaded and full-zero-deformation shortcuts
+remain distinct from these field proofs.
 
 ### 14.1 Net data
 

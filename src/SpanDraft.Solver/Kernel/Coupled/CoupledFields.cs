@@ -44,17 +44,21 @@ internal sealed record CoupledFields(ImmutableArray<MechanicalStation> Stations,
 
     /// <summary>Both shear components are proved zero everywhere and published as exact zeros without a bound.</summary>
     internal bool IsZeroShear { get; init; }
+    internal bool IsZeroMoment { get; init; }
+    private bool IsProvedZero(int c) => IsZeroMoment && c >= (int)CoupledComponent.Mz ||
+        IsZeroShear && c >= (int)CoupledComponent.Vy;
 
     /// <summary>As <see cref="BendingFields.From"/>, with the shear components Vy and Vz.</summary>
     internal static CoupledFields From(VerifiedCoupledState state)
     {
         NetLoads net = state.System.Preparation.Scaling.Loads;
-        ImmutableArray<double> Shear(ImmutableArray<double> full) => net.IsZeroShear
-            ? [.. full.Select((value, i) => i % Components >= (int)CoupledComponent.Vy ? 0 : value)] : full;
+        ImmutableArray<double> Project(ImmutableArray<double> full) => net.IsZeroMoment || net.IsZeroShear
+            ? [.. full.Select((value, i) => (net.IsZeroMoment && i % Components >= (int)CoupledComponent.Mz ||
+                net.IsZeroShear && i % Components >= (int)CoupledComponent.Vy) ? 0d : value)] : full;
         return new(state.System.Stations, state.System.EventStations.Select(s => s.Position).ToImmutableArray(),
-            state.System.Preparation, Shear(state.FullState), Shear(state.FullStateBound),
+            state.System.Preparation, Project(state.FullState), Project(state.FullStateBound),
             state.IsUnloaded || net.IsZeroBending)
-        { IsZeroShear = net.IsZeroShear };
+        { IsZeroShear = net.IsZeroShear, IsZeroMoment = net.IsZeroMoment };
     }
 
     internal int EL => Preparation.EL;
@@ -161,8 +165,12 @@ internal sealed record CoupledFields(ImmutableArray<MechanicalStation> Stations,
                     throw new KernelFailureException(KernelFailureCause.InternalInconsistency,
                         "The moment My left of a release is not enclosed by its bound around zero.");
                 values.Add(0);
-                bounds.Add(field[c].Error);
+                bounds.Add(IsZeroMoment ? 0d : field[c].Error);
                 continue;
+            }
+            if (IsProvedZero(c))
+            {
+                values.Add(0); bounds.Add(0); continue;
             }
             // Both sides share the verified station kinematics bitwise, value and bound, including exact restrained
             // zeros; psiZ jumps at a release and keeps the left piece's value there. The exact kinematics are continuous,
@@ -181,7 +189,7 @@ internal sealed record CoupledFields(ImmutableArray<MechanicalStation> Stations,
         FieldSide physical = ExactOrder.Equal(x, 0) ? FieldSide.Right : ExactOrder.Equal(x, Length) ? FieldSide.Left : side;
         return new(x, physical, Enumerable.Range(0, Components).Select(c =>
             BendingFields.ToSi(field.Values[c], field.Bounds[c], Exponent(c),
-                IsZeroField || IsZeroShear && c >= (int)CoupledComponent.Vy)).ToImmutableArray());
+                IsZeroField || IsProvedZero(c))).ToImmutableArray());
     }
 
     /// <summary>

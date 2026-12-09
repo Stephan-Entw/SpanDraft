@@ -65,7 +65,9 @@ their magnitude properties are the corresponding resultant values.
 
 For exact tau = 1/100000000, a nonzero global resultant value v with outward
 bounds L and U requires L > 0 and max(|v-L|, |U-v|) <= tau L. Exact zero
-requires U = v = 0. This is a relative guarantee against the physical reference
+requires U = v = 0. Global field feasibility proofs can establish exact zero;
+see [the solver design](COUPLED_SOLVER_DESIGN.md#14-exact-net-loads-of-the-global-path).
+This is a relative guarantee against the physical reference
 maximum, not a promise of correctly rounded display decimals.
 
 For each segment, signed tension [Lt, Ut] and compression [Lc, Uc] give
