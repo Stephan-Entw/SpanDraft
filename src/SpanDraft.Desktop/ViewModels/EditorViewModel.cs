@@ -123,7 +123,6 @@ public sealed partial class EditorViewModel : ObservableObject
             if (Enum.IsDefined(value) && (CanSwitchPlane || value == ResultPlane.Xz) && Set(ref _resultPlane, value))
             {
                 Notify(nameof(ResultPlaneIndex));
-                Notify(nameof(ShowComponentDiagrams));
                 if (IsResultProbeTool) RefreshResultProbe();
             }
         }
@@ -131,9 +130,6 @@ public sealed partial class EditorViewModel : ObservableObject
 
     /// <summary>True when the current result is installed; only then the plane switcher is offered.</summary>
     public bool CanSwitchPlane => Presentation.IsSuccess && Document.BendingMode == BendingMode.InstalledGeometry;
-
-    /// <summary>Shear and moment diagrams are shown for the component planes; hidden for the resultant plane.</summary>
-    public bool ShowComponentDiagrams => ResultPlane != ResultPlane.Resultant;
 
     public IReadOnlyList<string> ResultPlanes { get; } = [Strings.ResultPlaneXz, Strings.ResultPlaneXy, Strings.ResultPlaneResultant];
     public int ResultPlaneIndex { get => (int)ResultPlane; set => ResultPlane = (ResultPlane)value; }
@@ -604,7 +600,6 @@ public sealed partial class EditorViewModel : ObservableObject
                 _resultPlane = ResultPlane.Xz;
                 Notify(nameof(ResultPlane));
                 Notify(nameof(ResultPlaneIndex));
-                Notify(nameof(ShowComponentDiagrams));
             }
             DimensionLength.Refresh(preserveError: ConstraintConflict is not null);
         }

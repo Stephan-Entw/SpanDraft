@@ -40,7 +40,7 @@ public sealed class DesktopResultProbeControlTests
         Assert.Contains(editor.ResultProbeRows, row => row.Label == "wy");
         Assert.Contains(editor.ResultProbeRows, row => row.Label == "Mz");
         editor.ResultPlane = ResultPlane.Resultant;
-        Assert.Equal(new[] { "x", "wres" }, editor.ResultProbeRows.Select(row => row.Label));
+        Assert.Equal(new[] { "x", "|w|", "|V|", "|M|" }, editor.ResultProbeRows.Select(row => row.Label));
         Assert.Equal(document.Length, editor.ResultProbePosition);
         Assert.True(editor.IsResultProbeFixed);
     }

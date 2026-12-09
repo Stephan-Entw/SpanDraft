@@ -229,9 +229,9 @@
   <data name="AxisConfiguration" xml:space="preserve"><value>Axis configuration</value></data>
   <data name="BendingAxis" xml:space="preserve"><value>Bending axis</value></data>
   <data name="ResultPlane" xml:space="preserve"><value>Result plane</value></data>
-  <data name="ResultPlaneXz" xml:space="preserve"><value>Plane x-z</value></data>
-  <data name="ResultPlaneXy" xml:space="preserve"><value>Plane x-y</value></data>
-  <data name="ResultPlaneResultant" xml:space="preserve"><value>Resultant</value></data>
+  <data name="ResultPlaneXz" xml:space="preserve"><value>Vertical (x-z)</value></data>
+  <data name="ResultPlaneXy" xml:space="preserve"><value>Lateral (x-y)</value></data>
+  <data name="ResultPlaneResultant" xml:space="preserve"><value>Combined</value></data>
   <data name="SectionProperties" xml:space="preserve"><value>Cross-section properties</value></data>
   <data name="ShapeRectangle" xml:space="preserve"><value>Rectangle</value></data>
   <data name="ShapeRectangularHollow" xml:space="preserve"><value>Rectangular hollow section</value></data>

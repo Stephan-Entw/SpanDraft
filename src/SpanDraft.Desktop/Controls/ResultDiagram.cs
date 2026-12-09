@@ -43,8 +43,8 @@ public sealed class ResultDiagram : Control
     internal IReadOnlyList<ResultDiagramRegion> Regions { get; private set; } = [];
     private double SecondarySize => AppTypography.Size("SecondarySize");
     private double BodySize => AppTypography.Size("BodySize");
-    private IEnumerable<Point> MarkerPoints => Plane == ResultPlane.Resultant ? []
-        : (Projection?.Markers.Select(m => m.Screen) ?? []).Concat(Regions.Select(r => r.Extremum.Screen)).Distinct();
+    private IEnumerable<Point> MarkerPoints => (Projection?.Markers.Select(m => m.Screen) ?? [])
+        .Concat(Regions.Select(r => r.Extremum.Screen)).Distinct();
     private ResultPresentationOptions Options => Presentation?.Options ?? ResultPresentationOptions.Default;
     public string Title => TitleText.PlainText;
     public TechnicalText TitleText
@@ -57,7 +57,23 @@ public sealed class ResultDiagram : Control
                 ResultDiagramKind.ShearForce => Strings.ShearDiagram + " " + TechnicalSymbols.Function(TechnicalSymbols.Shear),
                 _ => Strings.BendingDiagram + " " + TechnicalSymbols.Function(TechnicalSymbols.Moment)
             };
-            if (Presentation?.Result?.Solution.BendingMode == BendingMode.InstalledGeometry)
+            if (Plane == ResultPlane.Resultant)
+            {
+                TechnicalText symbol = Kind switch
+                {
+                    ResultDiagramKind.TransverseDisplacement => TechnicalSymbols.Displacement,
+                    ResultDiagramKind.ShearForce => TechnicalSymbols.Shear,
+                    _ => TechnicalSymbols.Moment
+                };
+                string caption = Kind switch
+                {
+                    ResultDiagramKind.TransverseDisplacement => Strings.DeflectionDiagram,
+                    ResultDiagramKind.ShearForce => Strings.ShearDiagram,
+                    _ => Strings.BendingDiagram
+                };
+                title = (TechnicalText)(caption + " |") + TechnicalSymbols.Function(symbol) + "|";
+            }
+            else if (Presentation?.Result?.Solution.BendingMode == BendingMode.InstalledGeometry)
                 title = Kind switch
                 {
                     ResultDiagramKind.TransverseDisplacement => Strings.DeflectionDiagram + " " + Component(
@@ -99,11 +115,10 @@ public sealed class ResultDiagram : Control
             if (!textOnly)
                 Projection = Presentation?.Result is { } result && StationLayout is { } layout
                     && Bounds.Width > 0 && Bounds.Height > 48
-                    && (Plane != ResultPlane.Resultant || Kind == ResultDiagramKind.TransverseDisplacement)
                     && (Plane == ResultPlane.Xz || result.Solution.BendingMode == BendingMode.InstalledGeometry)
                     ? ResultDiagramProjection.Create(result.Solution, Kind, layout, 36, Bounds.Height - 48,
-                        Options.Profile, Plane, result.Engineering.ResultantDisplacement) : null;
-            Regions = Projection is { } p ? p.Sections.SelectMany(section => ResultDiagramRegions.Create(section, p.Scale.ZeroY)).ToArray() : [];
+                        Options.Profile, Plane, result.Engineering.Resultants) : null;
+            Regions = Plane != ResultPlane.Resultant && Projection is { } p ? p.Sections.SelectMany(section => ResultDiagramRegions.Create(section, p.Scale.ZeroY)).ToArray() : [];
             _projectedPresentation = Presentation;
             MarkerLabels = Projection is { } projection ? PlaceMarkerLabels(projection) : [];
             InvalidateVisual();
