@@ -67,6 +67,33 @@ public sealed class SolverResultantSearchTests
     }
 
     [Fact]
+    public void EachQuantityUsesItsOwnPolynomialForBoundsAndWitness()
+    {
+        ResultantPiece displacement = Different();
+        ResultantPiece shear = Piece(P(1), P(0, 4, -4));
+        ResultantPiece moment = Piece(P(1), P(0, 1, 0, -1));
+        ResultantPiece piece = displacement with { Shear = shear.Displacement, Moment = moment.Displacement };
+        ResultantCertificate w = ResultantSearch.Find([piece], Q(1, 100_000_000), 4096);
+        ResultantCertificate v = ResultantSearch.Find([piece], Q(1, 100_000_000), 4096, quantity: ResultantQuantity.ShearForce);
+        ResultantCertificate m = ResultantSearch.Find([piece], Q(1, 100_000_000), 4096, quantity: ResultantQuantity.BendingMoment);
+        Assert.Equal(0, CandidateFraction.Compare(w.LowerSquared, Q(1, 32)));
+        Assert.Equal(0, CandidateFraction.Compare(v.LowerSquared, Q(2)));
+        Assert.True(CandidateFraction.Compare(m.LowerSquared, Q(31, 27)) <= 0);
+        Assert.True(CandidateFraction.Compare(m.UpperSquared, Q(31, 27)) >= 0);
+        foreach (var (quantity, result) in new[] { (ResultantQuantity.Displacement, w), (ResultantQuantity.ShearForce, v), (ResultantQuantity.BendingMoment, m) })
+        {
+            CandidateFraction atWitness = ExactVector.Polynomial(piece.Coefficients(quantity), CandidateFraction.From(result.Position)).LowerNormSquared();
+            Assert.Equal(0, CandidateFraction.Compare(atWitness, result.LowerSquared));
+        }
+        // Negative control: either other field gives a different witness value for shear.
+        Assert.NotEqual(0, CandidateFraction.Compare(ExactVector.Polynomial(piece.Displacement, Q(1, 2)).LowerNormSquared(), v.LowerSquared));
+        Assert.NotEqual(0, CandidateFraction.Compare(ExactVector.Polynomial(piece.Moment, Q(1, 2)).LowerNormSquared(), v.LowerSquared));
+        AssertRefused(() => ResultantSearch.Find([piece], Q(1, 100_000_000), 0, quantity: ResultantQuantity.BendingMoment));
+        ResultantPiece uncertain = Piece(P(1), P(0), yError: [Q(1, 1000)]);
+        AssertRefused(() => ResultantSearch.Find([piece with { Shear = uncertain.Displacement }], Q(1, 100_000_000), 32, quantity: ResultantQuantity.ShearForce));
+    }
+
+    [Fact]
     public void ConceptPolynomialsAreEnclosed()
     {
         Assert.Equal(13, Check(Q(1), Piece([Q(0), Q(1, 3), Q(-2), Q(3), Q(-2), Q(2, 3)], P(0, -1, 3, -4, 3, -1))).Splits);

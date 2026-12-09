@@ -32,6 +32,42 @@ public sealed class CertifiedResultantDisplacement
     public Displacement AbsoluteErrorBound { get; }
 }
 
+/// <summary>A certified resultant maximum, with its unit-typed witness value and bounds.</summary>
+public sealed class CertifiedResultantMaximum<T>
+{
+    internal CertifiedResultantMaximum(ResultantMaximum maximum, Func<double, T> fromSi)
+    {
+        Position = Length.FromMeters(maximum.Position);
+        Side = InstalledBendingAssessment.Side(maximum.Side);
+        Value = fromSi(maximum.Value);
+        LowerBound = fromSi(maximum.LowerBound);
+        UpperBound = fromSi(maximum.UpperBound);
+        AbsoluteErrorBound = fromSi(maximum.AbsoluteErrorBound);
+    }
+
+    public Length Position { get; }
+    public EvaluationSide? Side { get; }
+    public T Value { get; }
+    public T LowerBound { get; }
+    public T UpperBound { get; }
+    public T AbsoluteErrorBound { get; }
+}
+
+/// <summary>The three continuous resultant maxima of the same installed solution.</summary>
+public sealed class CertifiedResultantMaxima
+{
+    internal CertifiedResultantMaxima(ResultantMaxima maxima)
+    {
+        Displacement = new(maxima.Displacement);
+        ShearForce = new(maxima.ShearForce, Force.FromNewtons);
+        BendingMoment = new(maxima.BendingMoment, Moment.FromNewtonMeters);
+    }
+
+    public CertifiedResultantDisplacement Displacement { get; }
+    public CertifiedResultantMaximum<Force> ShearForce { get; }
+    public CertifiedResultantMaximum<Moment> BendingMoment { get; }
+}
+
 /// <summary>The outer-contour fibre of a stress witness. The exact descriptor is kept; no rounded point is formed.</summary>
 public sealed class BendingStressFiber
 {

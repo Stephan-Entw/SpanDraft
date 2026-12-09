@@ -46,8 +46,8 @@ buckling, fatigue and code-based design checks are outside this assessment.
 
 ### Installed geometry
 
-An installed solution is assessed from two certificates, each requested
-once: the [resultant displacement](COUPLED_SOLVER_DESIGN.md#12-certified-maximum-of-the-resultant-displacement)
+An installed solution is assessed from shared event pieces, with three
+[resultant certificates](COUPLED_SOLVER_DESIGN.md#12-certified-maximum-of-the-resultant-displacement)
 and the [signed bending stresses per segment](COUPLED_SOLVER_DESIGN.md#13-certified-combined-bending-stress).
 No scalar section property is read for a geometric section. A manual segment
 uses its selected directed W; its witness is a section side without contour
@@ -56,10 +56,12 @@ The assessment is complete or fails: a
 refused certificate raises `BeamSolverException`, with no partial result, no
 planar substitute and no changed tolerance.
 
-The result adds `ResultantDisplacement` and, per segment,
-`InstalledStress`; both are null for planar beams. They keep every value,
-signed bound, error bound, position, side and contour fibre of the
-certificates. The guarantees are those of the numerical reference model, not
+The result exposes `Resultants` with typed displacement, shear force and bending
+moment maxima. `ResultantDisplacement` aliases its displacement; the aggregate
+and per-segment `InstalledStress` are null for planar beams. Final relative
+accuracy of single values and revised stress and safety semantics remain Block 2C.
+The results preserve the values, bounds, positions, sides and contour fibres
+of the certificates. The guarantees are those of the numerical reference model, not
 a normative strength check. A nominal value can lie outside its certificate,
 and a zero value proves no zero response: with large cancelling loads a
 nominal zero can come with a very wide interval. No threshold on the relative

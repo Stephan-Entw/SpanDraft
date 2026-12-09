@@ -50,9 +50,12 @@ internal static class ResultantSearch
     }
 
     internal static ResultantCertificate Find(IReadOnlyList<ResultantPiece> pieces, CandidateFraction tolerance,
-        int maximumSplits, int maximumDepth = MaximumDepth)
+        int maximumSplits, int maximumDepth = MaximumDepth,
+        ResultantQuantity quantity = ResultantQuantity.Displacement)
     {
         KernelFailureException.Require(pieces.Count > 0 && tolerance.Sign >= 0);
+        foreach (ResultantPiece piece in pieces)
+            KernelFailureException.Require(!piece.Coefficients(quantity).IsDefaultOrEmpty);
         var offered = new HashSet<(int Piece, long Position)>();
         ResultantCertificate? best = null;
         var leaves = new SortedSet<Leaf>(new LeafOrder());
@@ -65,7 +68,7 @@ internal static class ResultantSearch
             Offer(i, Half);
         }
         for (int i = 0; i < pieces.Count; i++)
-            Add(i, CandidateFraction.Zero, CandidateFraction.Units(1, 0), Bernstein(pieces[i].Displacement), 0);
+            Add(i, CandidateFraction.Zero, CandidateFraction.Units(1, 0), Bernstein(pieces[i].Coefficients(quantity)), 0);
 
         int splits = 0;
         while (leaves.Count > 0 && !GapClosed(Upper(), best!.LowerSquared, tolerance))
@@ -73,7 +76,7 @@ internal static class ResultantSearch
             Leaf leaf = leaves.Min!;
             if (splits >= maximumSplits || leaf.Depth >= maximumDepth)
                 throw new KernelFailureException(KernelFailureCause.Gate,
-                    "The resultant displacement maximum cannot be certified: " +
+                    $"The resultant {quantity} maximum cannot be certified: " +
                     $"{(splits >= maximumSplits ? "split budget" : "depth limit")} reached after {splits} split(s) in the piece " +
                     $"[{pieces[leaf.Piece].Start:R}, {pieces[leaf.Piece].End:R}] at depth {leaf.Depth}.");
             leaves.Remove(leaf);
@@ -116,7 +119,7 @@ internal static class ResultantSearch
             if (!offered.Add((index, ExactOrder.Key(x))))
                 return;
             CandidateFraction lower = ExactVector
-                .Polynomial(piece.Displacement, (CandidateFraction.From(x) - a) / h).LowerNormSquared();
+                .Polynomial(piece.Coefficients(quantity), (CandidateFraction.From(x) - a) / h).LowerNormSquared();
             FieldSide side = ExactOrder.Equal(x, piece.Start) ? FieldSide.Right
                 : ExactOrder.Equal(x, piece.End) ? FieldSide.Left : FieldSide.Interior;
             if (best is not null)

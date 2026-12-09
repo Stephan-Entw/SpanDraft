@@ -12,9 +12,9 @@ public sealed class BeamEngineeringResult
 {
     internal BeamEngineeringResult(BeamExtremum<Displacement> displacement,
         BeamExtremum<Moment> moment, IReadOnlyList<BeamSegmentAssessment> segments, int governingSegmentIndex,
-        CertifiedResultantDisplacement? resultantDisplacement = null)
+        CertifiedResultantMaxima? resultants = null)
     {
-        ResultantDisplacement = resultantDisplacement;
+        Resultants = resultants;
         CriticalTransverseDisplacement = displacement;
         TransverseDisplacementMagnitude = Displacement.FromMeters(Math.Abs(displacement.Value.Meters));
         CriticalBendingMoment = moment;
@@ -25,7 +25,9 @@ public sealed class BeamEngineeringResult
     }
 
     /// <summary>The certified resultant displacement of an installed beam; null for a planar beam.</summary>
-    public CertifiedResultantDisplacement? ResultantDisplacement { get; }
+    public CertifiedResultantDisplacement? ResultantDisplacement => Resultants?.Displacement;
+    /// <summary>The three continuous norm maxima; null for a planar reference result.</summary>
+    public CertifiedResultantMaxima? Resultants { get; }
     /// <summary>Original signed extremum; Side is null at an interior analytical extremum.</summary>
     public BeamExtremum<Displacement> CriticalTransverseDisplacement { get; }
     public Displacement TransverseDisplacementMagnitude { get; }

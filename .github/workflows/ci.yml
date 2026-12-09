@@ -118,13 +118,14 @@ jobs:
       - name: Build product solution
         run: dotnet build SpanDraft.sln --configuration Release --no-restore
       # DEV-96 E8 on x86-64: the managed floating-point mode tests run in every Windows build, including a Numerics
-      # marker hit, with a minimum of executed cases (2 facts and 18 theories over gradual, DAZ, FTZ and DAZ+FTZ).
+      # marker hit, with a minimum of executed cases (2 facts and 19 theories over gradual, DAZ, FTZ and DAZ+FTZ).
       - name: Run x86-64 floating-point mode (E8) Numerics tests
         run: >-
           dotnet test --project tests/SpanDraft.Numerics.Tests/SpanDraft.Numerics.Tests.csproj
           --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
           -- --filter-method 'SpanDraft.Tests.SolverCoupledFloatingPointModeTests.*'
-          --minimum-expected-tests 74
+          --filter-method 'SpanDraft.Tests.SolverNetLoadFloatingPointModeTests.*'
+          --minimum-expected-tests 78
       # The safety factor of the complete analysis under the same modes (3 cases over 4 modes).
       - name: Run x86-64 floating-point mode (E8) Product tests
         run: >-
@@ -205,7 +206,7 @@ jobs:
       - name: Verify solver source hash
         shell: bash
         run: |
-          expected_hash='ca38b5b9c1ebab7c8c42b4f5e250393416339f9d691681e811f5d9de82b99bc2'
+          expected_hash='8f61ddaf5903a15a9d6a17e3a866e1425a07c65606e44fadf882c2b12ca314b9'
           actual_hash=$(jq -er '.solverSourceSha256' \
             "${RUNNER_TEMP}/spandraft-validation-report.json")
 
@@ -298,7 +299,8 @@ jobs:
           dotnet test --project tests/SpanDraft.Numerics.Tests/SpanDraft.Numerics.Tests.csproj
           --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
           -- --filter-method 'SpanDraft.Tests.SolverCoupledFloatingPointModeTests.*'
-          --minimum-expected-tests 38
+          --filter-method 'SpanDraft.Tests.SolverNetLoadFloatingPointModeTests.*'
+          --minimum-expected-tests 40
       - name: Run macOS shortcut Desktop tests
         run: >-
           dotnet test --project tests/SpanDraft.Desktop.Tests/SpanDraft.Desktop.Tests.csproj

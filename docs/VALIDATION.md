@@ -1249,4 +1249,11 @@ pending. Reports for global bending stay unavailable.
 8944ed979a2c79f56fe0d3212da28a207df3572b1ca812232caff1bdbd1303b4
 ```
 
-This hash is the new CI baseline in [ci.yml](../.github/workflows/ci.yml).
+This hash was the CI baseline after the compatibility correction.
+
+**DEV-96 Block 2B resultant certificates.** The fresh independent comparison
+[acceptance report](../validation/results/acceptance-dev-96-block-2b.json) passes
+40 cases, 5088 external and 3137 analytical comparisons and 228 metamorphic
+checks. Its verified solver source SHA-256, pinned in CI, is
+`8f61ddaf5903a15a9d6a17e3a866e1425a07c65606e44fadf882c2b12ca314b9`.
+The new resultant postprocessing is covered separately by Numerics and Product tests.

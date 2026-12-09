@@ -51,7 +51,11 @@ internal static class InstalledBendingStress
 
     /// <param name="geometry">One entry per section; null exactly for a manual section.</param>
     internal static ImmutableArray<SegmentBendingStress> Find(InstalledResult result,
-        ImmutableArray<StressSectionGeometry?> geometry, int? maximumSplits = null)
+        ImmutableArray<StressSectionGeometry?> geometry, int? maximumSplits = null) =>
+        Find(result, geometry, result.IsUnloaded ? [] : ResultantPieces.Of(result), maximumSplits);
+
+    internal static ImmutableArray<SegmentBendingStress> Find(InstalledResult result,
+        ImmutableArray<StressSectionGeometry?> geometry, ImmutableArray<ResultantPiece> pieces, int? maximumSplits = null)
     {
         RegularInput input = result.Snapshot;
         ImmutableArray<SectionSpan> spans = input.Spans;
@@ -60,7 +64,7 @@ internal static class InstalledBendingStress
         if (result.IsUnloaded)
             return [.. spans.Select((section, i) => Unloaded(i, section, geometry[i]))];
 
-        var pieces = ResultantPieces.Of(result);
+        KernelFailureException.Require(!pieces.IsDefaultOrEmpty);
         var found = ImmutableArray.CreateBuilder<SegmentBendingStress>(spans.Length);
         for (int i = 0; i < spans.Length; i++)
         {

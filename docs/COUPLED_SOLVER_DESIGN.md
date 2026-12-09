@@ -1344,6 +1344,20 @@ has no resultant (null, not a fabricated lateral zero). The
 default application gate for installed beams stays closed
 ([ANALYSIS.md](ANALYSIS.md)).
 
+### Block 2B: three resultant certificates
+
+The same event pieces and search also certify the continuous norms of shear
+`(Vy, Vz)` and bending moment `(Mz, My)`. Shear coefficients in normalized
+piece coordinates are `[V0, e_z h q0, e_z h dq / 2]`. Each quantity uses its
+own polynomial for both the Bernstein bound and the witness, and its own
+corresponding lower SI scales for the existing scale-based tolerance. Both
+inward sides of every event participate. The published value is the
+nearest-even norm of the stored components at that quantity's witness, not
+the certificate upper bound. An unloaded solution returns three exact zeros.
+Engineering builds the pieces once and shares them with the existing stress
+assessment. Final single-value relative accuracy and changes to stress and
+safety semantics remain Block 2C; this block preserves the existing bounds.
+
 ### 12.1 Result
 
 For the exact solution of the stored mechanical snapshot let
