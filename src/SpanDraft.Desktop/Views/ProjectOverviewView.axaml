@@ -312,7 +312,7 @@
               <TextBlock Text="{Binding Overview.Analysis.StressLabel}" Classes="propertyLabel" TextWrapping="Wrap" />
               <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.Stress}" Classes="number bodyStrong" TextWrapping="Wrap" />
             </Grid>
-            <Grid x:Name="GoverningSegmentRow" Classes="overviewRow" ColumnDefinitions="*,Auto" IsVisible="{Binding Overview.ShowGoverningSegment}">
+            <Grid x:Name="GoverningSegmentRow" Classes="overviewRow" ColumnDefinitions="*,Auto" IsVisible="{Binding Overview.HasSeveralSegments}">
               <TextBlock Text="{x:Static resources:Strings.ReportGoverningSegment}" Classes="propertyLabel" />
               <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.GoverningSegment}" Classes="number bodyStrong" />
             </Grid>

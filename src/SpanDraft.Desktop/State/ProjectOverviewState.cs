@@ -145,7 +145,6 @@ public sealed class ProjectOverviewState
     public bool HasReactionMoments { get; }
     public IReadOnlyList<ProjectOverviewSegment> Segments { get; }
     public bool HasSeveralSegments => Segments.Count > 1;
-    public bool ShowGoverningSegment => IsInstalled || HasSeveralSegments;
     public string Section { get; }
     public string Material { get; }
     public string Length { get; }
