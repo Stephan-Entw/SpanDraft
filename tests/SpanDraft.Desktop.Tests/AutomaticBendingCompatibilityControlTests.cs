@@ -69,7 +69,8 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
         var field = model.InstallationInput!;
         var expected = SpanDraft.Desktop.Presentation.QuantityFormatter.Input(exact.Radians, SpanDraft.Desktop.Presentation.UnitCatalog.Degree, model.Presentation).Number;
         Assert.Equal(expected, field.PendingText);
-        Assert.True(field.IsApproximateDisplay);
+        var inputControl = view.FindControl<ContentControl>("InstallationAngleInput")!;
+        Assert.DoesNotContain(inputControl.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "≈");
         Assert.False(field.IsPending);
         ArrangeSection(window, 1100, 650);
         if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
