@@ -94,6 +94,22 @@ public sealed class SolverResultantSearchTests
     }
 
     [Fact]
+    public void AlternativeAcceptanceIsIndependentAndContinuesWithinTheSameBudget()
+    {
+        int calls = 0;
+        var piece = Different();
+        var certificate = ResultantSearch.Find([piece], Q(0), 100, accept: _ => false,
+            alternativeAccept: c => { calls++; return c.Splits >= 2; });
+        Assert.Equal(2, certificate.Splits);
+        Assert.Equal(3, calls);
+        AssertRefused(() => ResultantSearch.Find([piece], Q(0), 1, accept: _ => false,
+            alternativeAccept: c => c.Splits >= 2));
+        var constant = Piece(P(1), P(0), yError: [Q(1, 1000)]);
+        AssertRefused(() => ResultantSearch.Find([constant], Q(0), 10, accept: _ => false,
+            alternativeAccept: _ => false));
+    }
+
+    [Fact]
     public void ConceptPolynomialsAreEnclosed()
     {
         Assert.Equal(13, Check(Q(1), Piece([Q(0), Q(1, 3), Q(-2), Q(3), Q(-2), Q(2, 3)], P(0, -1, 3, -4, 3, -1))).Splits);

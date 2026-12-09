@@ -21,6 +21,52 @@ public sealed class SolverNetLoadTests
     private static ManualCompatibleInput Manual(InstalledTestCase test) => new(test.Length,
         [new ManualSection(0, test.Length, 1, 4, 1, 1)], test.Primitives());
 
+    [Fact]
+    public void EffectiveExcitationUsesExactNetLoadsAndTheMatchingRigidDirection()
+    {
+        CandidateFraction Effective(InstalledTestCase test)
+        {
+            var input = test.Snapshot();
+            var stations = input.Stations();
+            return NetLoads.Create(stations, input.Primitives, input).EffectiveExcitation(input.Length, stations);
+        }
+        void Equal(CandidateFraction actual, long numerator, long denominator = 1) =>
+            Assert.Equal(0, CandidateFraction.Compare(actual, CandidateFraction.Quotient(numerator, denominator, 0)));
+
+        Equal(Effective(Principal().Fixed(0).Force(2, 1)), 1);
+        Equal(Effective(Principal().Fixed(0).Force(2, 1).Force(0, Large).Moment(0, Large)), 1);
+        Equal(Effective(Principal().Fixed(0).Force(0, Large).Moment(0, Large)), 0);
+        Equal(Effective(Principal().Spring(0, 1, 1).Force(0, 3).Moment(0, 4)), 5);
+        Equal(Effective(Principal().Spring(0, 0, 1, true).Force(0, 3).Moment(0, 4)), 2);
+        Equal(Effective(Principal().Fixed(0).Force(2, Large).Force(2, -Large).Force(2, 1)), 1);
+        Equal(Effective(Principal().Fixed(0).Line(0, 2, -1, 1)), 1);
+        Equal(Effective(Principal().Fixed(0).Line(0, 2, 2).Line(1, 2, -2)), 2);
+    }
+
+    [Fact]
+    public void ResultantScalesUseExactActiveMaximumStiffness()
+    {
+        var test = new InstalledTestCase(2, new InstalledSection(0, 1, 2, 2, 1, 1, 0),
+            new InstalledSection(1, 2, 3, 5, 1, 1, 0)).Fixed(0).Force(2, 1);
+        var geometric = InstalledSolver.Solve(test.Snapshot());
+        var scales = ResultantAccuracyScales.Create(geometric);
+        Assert.Equal(0, CandidateFraction.Compare(scales.Shear, CandidateFraction.Units(1, 0)));
+        Assert.Equal(0, CandidateFraction.Compare(scales.Moment, CandidateFraction.Units(2, 0)));
+        Assert.Equal(0, CandidateFraction.Compare(scales.Displacement, CandidateFraction.Quotient(8, 15, 0)));
+        var manual = InstalledSolver.Solve(new ManualCompatibleInput(2,
+            [new ManualSection(0, 1, 2, 2, 1, 1), new ManualSection(1, 2, 3, 5, 1, 1)], test.Primitives()));
+        Assert.Equal(0, CandidateFraction.Compare(ResultantAccuracyScales.Create(manual).Displacement,
+            CandidateFraction.Quotient(8, 15, 0)));
+        var coupled = new InstalledTestCase(2, new InstalledSection(0, 1, 2, 2, 1, .6, .8),
+            new InstalledSection(1, 2, 3, 5, 1, .6, .8)).Fixed(0).Force(2, 1);
+        Assert.Equal(0, CandidateFraction.Compare(ResultantAccuracyScales.Create(InstalledSolver.Solve(coupled.Snapshot())).Displacement,
+            CandidateFraction.Quotient(8, 15, 0)));
+        var scaled = new InstalledTestCase(2, new InstalledSection(0, 1, 2, 2, 1, 1, 0),
+            new InstalledSection(1, 2, 3, 5, 1, 1, 0)).Fixed(0).Force(2, 8);
+        Assert.Equal(0, CandidateFraction.Compare(ResultantAccuracyScales.Create(InstalledSolver.Solve(scaled.Snapshot())).Displacement,
+            scales.Displacement * CandidateFraction.Units(8, 0)));
+    }
+
     // ----- exact integrals, uniform bounds and normalization -------------------------------------------------------
 
     private static SolverExactNumber Power(SolverExactNumber value, int exponent)

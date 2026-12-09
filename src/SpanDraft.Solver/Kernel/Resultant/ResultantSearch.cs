@@ -52,7 +52,7 @@ internal static class ResultantSearch
     internal static ResultantCertificate Find(IReadOnlyList<ResultantPiece> pieces, CandidateFraction tolerance,
         int maximumSplits, int maximumDepth = MaximumDepth,
         ResultantQuantity quantity = ResultantQuantity.Displacement,
-        Func<ResultantCertificate, bool>? accept = null)
+        Func<ResultantCertificate, bool>? accept = null, Func<ResultantCertificate, bool>? alternativeAccept = null)
     {
         KernelFailureException.Require(pieces.Count > 0 && tolerance.Sign >= 0);
         foreach (ResultantPiece piece in pieces)
@@ -77,7 +77,8 @@ internal static class ResultantSearch
         while (true)
         {
             var current = best! with { UpperSquared = Upper(), Splits = splits };
-            if (GapClosed(current.UpperSquared, current.LowerSquared, tolerance) && (accept is null || accept(current)))
+            if (GapClosed(current.UpperSquared, current.LowerSquared, tolerance) && (accept is null || accept(current)) ||
+                alternativeAccept?.Invoke(current) == true)
                 return current;
             if (leaves.Count == 0)
                 throw new KernelFailureException(KernelFailureCause.Gate, "The resultant value cannot meet the engineering accuracy contract.");

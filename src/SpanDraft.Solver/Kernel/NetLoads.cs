@@ -195,8 +195,25 @@ internal sealed class NetLoads
     {
         if (IsZero)
             return default;
-        CandidateFraction sum = forces.Values.Aggregate(CandidateFraction.Zero, (s, f) => s + f.Abs());
-        CandidateFraction couples = moments.Values.Aggregate(CandidateFraction.Zero, (s, c) => s + c.Abs());
+        CandidateFraction sum = ExcitationExact(length, null);
+        long exponent = ExactExponent(sum.Numerator, sum.Denominator) + sum.Exponent;
+        if (exponent is < int.MinValue / 4 or > int.MaxValue / 4)
+            throw new NumericalRangeException("The excitation exponent exceeds the integer range.");
+        CandidateFraction mantissa = sum with { Exponent = sum.Exponent - exponent };
+        double upper = ExactBounds.RoundUp(mantissa);
+        double lower = CandidateFraction.Compare(CandidateFraction.From(upper), mantissa) == 0
+            ? upper : Math.BitDecrement(upper);
+        return new((int)exponent, lower, upper);
+    }
+    internal CandidateFraction EffectiveExcitation(double length, StationModel model) => ExcitationExact(length, model);
+
+    private CandidateFraction ExcitationExact(double length, StationModel? model)
+    {
+        var supports = model?.MechanicalStations.ToDictionary(s => s.Position, ExactPositionComparer.Instance);
+        CandidateFraction sum = forces.Where(p => supports is null || !supports.TryGetValue(p.Key, out var station) || !station.RigidW)
+            .Aggregate(CandidateFraction.Zero, (s, p) => s + p.Value.Abs());
+        CandidateFraction couples = moments.Where(p => supports is null || !supports.TryGetValue(p.Key, out var station) || !station.RigidTheta)
+            .Aggregate(CandidateFraction.Zero, (s, p) => s + p.Value.Abs());
         if (!couples.IsZero)
             sum += couples / CandidateFraction.From(length);
         foreach (var (a, b) in LinePieces)
@@ -208,15 +225,9 @@ internal sealed class NetLoads
                 ? width * (q.Start.Abs() + q.End.Abs()) / 2
                 : width * (q.Start * q.Start + q.End * q.End) / (q.Start.Abs() + q.End.Abs()) / 2;
         }
-        long exponent = ExactExponent(sum.Numerator, sum.Denominator) + sum.Exponent;
-        if (exponent is < int.MinValue / 4 or > int.MaxValue / 4)
-            throw new NumericalRangeException("The excitation exponent exceeds the integer range.");
-        CandidateFraction mantissa = sum with { Exponent = sum.Exponent - exponent };
-        double upper = ExactBounds.RoundUp(mantissa);
-        double lower = CandidateFraction.Compare(CandidateFraction.From(upper), mantissa) == 0
-            ? upper : Math.BitDecrement(upper);
-        return new((int)exponent, lower, upper);
+        return sum;
     }
+
 }
 
 internal static class ExactBounds

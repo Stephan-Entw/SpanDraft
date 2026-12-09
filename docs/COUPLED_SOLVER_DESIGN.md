@@ -1445,6 +1445,32 @@ mode enters a decision.
 
 Evidence: [stage4-block1](../validation/investigations/coupled-solver-design/stage4-block1/README.md).
 
+### 12.4 Engineering resultant accuracy
+
+The Engineering entry point accepts either its existing relative witness and
+published-value checks or a mixed check. With outward bounds L and U, actual
+stored-field witness norm v, tau = 1/100000000 and scale S, the mixed check
+requires U-L <= tau max(L,S) and max(|v-L|, |U-v|) <= tau max(L,S).
+A positive upper bound requires v > 0. Exact zero retains its existing proof.
+The mixed guarantee bounds absolute numerical error against an excitation
+scale; it does not establish that a small physical result is insignificant.
+
+The effective excitation P is the sum of absolute exact net forces except at
+rigid vertical translations, absolute exact net couples except at rigid
+vertical rotations divided by beam length L, and the integral of the absolute
+net affine line intensity. A spring does not exclude its load. Loads remain
+in the mechanical model and the existing excitation and solver gates.
+The exact rational scales are S_V = P, S_M = P L and S_w = P L³ / Kmax.
+Kmax is the maximum exact product E I over the two principal moments for
+coupled input, the active vertical moment for scalar geometry, or the known
+vertical moment for manual-compatible input.
+
+A single search tries the original acceptance and the mixed alternative.
+The alternative uses an exact squared-norm gap prefilter and then checks the
+actual published norm and outward-rounded bounds. It neither changes the
+search budget nor bypasses the state, field, reaction, stress or safety gates.
+A zero effective excitation supplies no mixed budget.
+
 ## 13. Certified combined bending stress
 
 Stage 4, block 2. This section is the contract of `InstalledBendingStress`. It

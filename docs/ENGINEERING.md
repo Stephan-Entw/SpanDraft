@@ -58,17 +58,22 @@ planar substitute and no changed tolerance.
 
 The result exposes `Resultants` with typed displacement, shear force and bending
 moment maxima. `ResultantDisplacement` aliases its displacement; the aggregate
-and per-segment `InstalledStress` are null for planar beams. For each resultant,
-the actual stored-field norm at its witness must meet the relative accuracy
-contract below. Signed critical displacement and moment remain vertical indicators;
-their magnitude properties are the corresponding resultant values.
+and per-segment `InstalledStress` are null for planar beams. For each resultant, the actual stored-field norm at its witness must meet
+either the original relative contract or the mixed contract below. Signed
+critical displacement and moment remain vertical indicators; their magnitude
+properties are the corresponding resultant values.
 
 For exact tau = 1/100000000, a nonzero global resultant value v with outward
-bounds L and U requires L > 0 and max(|v-L|, |U-v|) <= tau L. Exact zero
-requires U = v = 0. Global field feasibility proofs can establish exact zero;
-see [the solver design](COUPLED_SOLVER_DESIGN.md#14-exact-net-loads-of-the-global-path).
-This is a relative guarantee against the physical reference
-maximum, not a promise of correctly rounded display decimals.
+bounds L and U meets the relative contract when L > 0 and
+max(|v-L|, |U-v|) <= tau L. The mixed contract additionally accepts v > 0
+when both U-L and max(|v-L|, |U-v|) are at most tau max(L, S), where S is
+the quantity-specific mechanical excitation scale defined in
+[the solver design](COUPLED_SOLVER_DESIGN.md#124-engineering-resultant-accuracy).
+Exact zero requires U = v = 0 and an exact zero certificate. A positive nominal
+value with L = 0 does not prove a positive physical maximum. The mixed guarantee
+bounds absolute numerical error relative to a mechanical scale; it does not
+establish that a small physical response is technically insignificant.
+The stress, utilization and safety guarantees below remain independent.
 
 For each segment, signed tension [Lt, Ut] and compression [Lc, Uc] give
 Lj = max(0, Lt, -Uc) and Uj = max(0, Ut, -Lc). The witness is selected by

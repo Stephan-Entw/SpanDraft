@@ -1,3 +1,4 @@
+using SpanDraft.Analysis;
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Loads;
 using SpanDraft.Core.Materials;
@@ -115,6 +116,90 @@ public sealed class InstalledResultantBridgeTests
             Assert.Equal(0, result.Resultants.ShearForce.UpperBound.Newtons);
             Assert.Equal(displacement, result.TransverseDisplacementMagnitude.Meters, 1e-12);
             Assert.True(result.SafetyFactor > 0);
+        }
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(20)]
+    [InlineData(30)]
+    [InlineData(40)]
+    [InlineData(52)]
+    public void NearZeroFamiliesPreserveAnalyticalCertificatesAndStressGate(int exponent)
+    {
+        double d = Math.ScaleB(1, -exponent);
+        var material = new Material("Test", Pressure.FromPascals(Math.ScaleB(1, 37)),
+            Pressure.FromPascals(235e6), MaterialStrengthType.Re);
+        var section = new ManualSectionDefinition(Area.FromSquareMeters(.002),
+            new ManualSectionAxis(SectionAxisDesignation.Y, SecondMomentOfArea.FromMetersToTheFourth(Math.ScaleB(1, -24)),
+                SectionModulus.FromCubicMeters(Math.ScaleB(1, -20))));
+        Support Rotation(double x, double k) => Support.CreateSpring(M(x), null,
+            RotationalStiffness.FromNewtonMetersPerRadian(k), rigidTranslation: true);
+        Support Translation(double x) => Support.CreateSpring(M(x),
+            TranslationalStiffness.FromNewtonsPerMeter(Math.ScaleB(1, 20)), null);
+        var segment = new BeamSegment(default, M(2), material, section, SectionAxisDesignation.Y);
+        var shearBeam = new BeamModel(BeamMechanics.GlobalBending, M(2), [segment],
+            [Rotation(0, 8192), Rotation(2, 8192 * (1 + d))],
+            [new PointMoment(M(0), Moment.FromNewtonMeters(-16)), new PointMoment(M(2), Moment.FromNewtonMeters(16))]);
+        var outcome = BeamAnalysis.Analyze(shearBeam, allowInstalledGeometry: true);
+        Assert.True(outcome.IsSuccess, outcome.Failure?.TechnicalMessage);
+        var result = outcome.Result!;
+        var v = result.Engineering.Resultants!.ShearForce;
+        var exact = CandidateFraction.Units(24, 0) * CandidateFraction.From(d) /
+            (CandidateFraction.Units(8, 0) + CandidateFraction.Units(3, 0) * CandidateFraction.From(d));
+        Assert.True(CandidateFraction.Compare(CandidateFraction.From(v.LowerBound.Newtons), exact) <= 0);
+        Assert.True(CandidateFraction.Compare(exact, CandidateFraction.From(v.UpperBound.Newtons)) <= 0);
+        var field = result.Solution.EvaluateAt(v.Position, v.Side ?? EvaluationSide.Left);
+        Assert.Equal(Math.Abs(field.ShearForceZ!.Value.Newtons), v.Value.Newtons);
+        Assert.True(v.Value.Newtons > 0);
+        var scale = CandidateFraction.Units(16, 0);
+        Assert.True(EngineeringAccuracy.RelativeMaximum(v.Value.Newtons, v.LowerBound.Newtons, v.UpperBound.Newtons) ||
+            EngineeringAccuracy.MixedMaximum(v.Value.Newtons, v.LowerBound.Newtons, v.UpperBound.Newtons, scale));
+        var maxima = result.Engineering.Resultants!;
+        var m = maxima.BendingMoment;
+        var exactMoment = CandidateFraction.Units(8, 0) +
+            CandidateFraction.Units(8, 0) * CandidateFraction.From(d) /
+            (CandidateFraction.Units(8, 0) + CandidateFraction.Units(3, 0) * CandidateFraction.From(d));
+        Assert.True(CandidateFraction.Compare(CandidateFraction.From(m.LowerBound.NewtonMeters), exactMoment) <= 0);
+        Assert.True(CandidateFraction.Compare(exactMoment, CandidateFraction.From(m.UpperBound.NewtonMeters)) <= 0);
+        Assert.Equal(Math.Abs(result.Solution.EvaluateAt(m.Position, m.Side ?? EvaluationSide.Left).BendingMomentY!.Value.NewtonMeters),
+            m.Value.NewtonMeters);
+        var w = maxima.Displacement;
+        Assert.Equal(Math.Abs(result.Solution.EvaluateAt(w.Position, w.Side ?? EvaluationSide.Left).DisplacementZ!.Value.Meters),
+            w.Value.Meters);
+        Assert.True(EngineeringAccuracy.RelativeMaximum(m.Value.NewtonMeters, m.LowerBound.NewtonMeters, m.UpperBound.NewtonMeters) ||
+            EngineeringAccuracy.MixedMaximum(m.Value.NewtonMeters, m.LowerBound.NewtonMeters, m.UpperBound.NewtonMeters,
+                CandidateFraction.Units(32, 0)));
+        Assert.True(EngineeringAccuracy.RelativeMaximum(w.Value.Meters, w.LowerBound.Meters, w.UpperBound.Meters) ||
+            EngineeringAccuracy.MixedMaximum(w.Value.Meters, w.LowerBound.Meters, w.UpperBound.Meters,
+                CandidateFraction.Units(1, -6)));
+        Assert.True(result.Engineering.SafetyFactor > 0);
+
+        var momentBeam = new BeamModel(BeamMechanics.GlobalBending, M(2), [segment],
+            [Translation(0), Translation(1), Translation(2)],
+            [new PointForce(M(0), Force.FromNewtons(-1024)), new PointForce(M(1), Force.FromNewtons(-2048)),
+                new PointForce(M(2), Force.FromNewtons(-3072 + 2048 * d))]);
+        var moment = BeamAnalysis.Analyze(momentBeam, allowInstalledGeometry: true);
+        Assert.Equal(exponent <= 20, moment.IsSuccess);
+        if (!moment.IsSuccess) Assert.Equal(BeamAnalysisFailureCode.IllConditionedSystem, moment.Failure!.Code);
+        else
+        {
+            var solution = moment.Result!.Solution;
+            var resultants = moment.Result.Engineering.Resultants!;
+            var reference = CandidateFraction.Quotient(3, 137, 10 - exponent);
+            var shear = resultants.ShearForce;
+            var bending = resultants.BendingMoment;
+            Assert.True(CandidateFraction.Compare(CandidateFraction.From(shear.LowerBound.Newtons), reference) <= 0);
+            Assert.True(CandidateFraction.Compare(reference, CandidateFraction.From(shear.UpperBound.Newtons)) <= 0);
+            Assert.True(CandidateFraction.Compare(CandidateFraction.From(bending.LowerBound.NewtonMeters), reference) <= 0);
+            Assert.True(CandidateFraction.Compare(reference, CandidateFraction.From(bending.UpperBound.NewtonMeters)) <= 0);
+            Assert.Equal(Math.Abs(solution.EvaluateAt(shear.Position, shear.Side ?? EvaluationSide.Left).ShearForceZ!.Value.Newtons),
+                shear.Value.Newtons);
+            Assert.Equal(Math.Abs(solution.EvaluateAt(bending.Position, bending.Side ?? EvaluationSide.Left).BendingMomentY!.Value.NewtonMeters),
+                bending.Value.NewtonMeters);
+            var displacement = resultants.Displacement;
+            Assert.Equal(Math.Abs(solution.EvaluateAt(displacement.Position, displacement.Side ?? EvaluationSide.Left).DisplacementZ!.Value.Meters),
+                displacement.Value.Meters);
         }
     }
 

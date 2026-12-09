@@ -26,6 +26,17 @@ internal static class EngineeringAccuracy
         return u.IsZero ? v.IsZero : l.Sign > 0 && Le(Error(v, l, u), Tau * l);
     }
 
+    internal static bool MixedMaximum(double value, double lower, double upper, CandidateFraction scale)
+    {
+        if (!Binary64.IsFinite(value) || !Binary64.IsFinite(lower) || !Binary64.IsFinite(upper)) return false;
+        var v = Q(value); var l = Q(lower); var u = Q(upper);
+        if (v.Sign < 0 || l.Sign < 0 || !Le(l, u) || scale.Sign < 0) return false;
+        if (u.IsZero) return v.IsZero;
+        if (v.IsZero) return false;
+        var budget = Tau * Max(l, scale);
+        return Le(u - l, budget) && Le(Error(v, l, u), budget);
+    }
+
     // sqrt(U2) <= (1 + tau) sqrt(L2), including the exact-zero case.
     internal static bool RelativeWitness(ResultantCertificate c) =>
         Le(c.UpperSquared, c.LowerSquared * (One + Tau) * (One + Tau));

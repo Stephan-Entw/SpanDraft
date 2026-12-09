@@ -30,10 +30,10 @@ checkout rules. A change to those inputs requires fresh acceptance and an
 explicit baseline update. Routine runs write local output and leave reviewed
 reports untouched.
 
-[The latest source report](../validation/results/acceptance-dev-96-radial-reuse.json)
-records the baseline used by the current CI configuration. The radial arithmetic reuse change passed 469 independent
+[The latest source report](../validation/results/acceptance-dev-96-mixed-resultants.json)
+records the baseline used by the current CI configuration. The mixed resultant contract passed 469 independent
 validation tests and a fresh comparison with source SHA-256
-`c95d5c2c9d518244bf65e90858b289e4bcd5fe2c60a2611c1b86b55dd7bf8e67`. Consult each dated
+`6999308a4742f8e8c0d25f403116fb44247b022e8e7490ae89b41ab80131ab1c`. Consult each dated
 report for its exact inputs, version, run environment and comparison outcomes.
 The [solver contract](SOLVER.md) defines what the current product computes.
 Validation of these cases supplies no evidence of actual component safety

@@ -31,23 +31,48 @@ internal static class ResultantDisplacement
 
     internal static ResultantMaxima FindAll(InstalledResult result, ImmutableArray<ResultantPiece> pieces,
         bool engineeringAccuracy = false) =>
-        result.IsUnloaded ? new(Zero, Zero, Zero) : new(
-            Find(result, pieces, ResultantQuantity.Displacement, engineeringAccuracy: engineeringAccuracy),
-            Find(result, pieces, ResultantQuantity.ShearForce, engineeringAccuracy: engineeringAccuracy),
-            Find(result, pieces, ResultantQuantity.BendingMoment, engineeringAccuracy: engineeringAccuracy));
+        result.IsUnloaded ? new(Zero, Zero, Zero) : FindAllLoaded(result, pieces, engineeringAccuracy);
+
+    private static ResultantMaxima FindAllLoaded(InstalledResult result, ImmutableArray<ResultantPiece> pieces, bool engineeringAccuracy)
+    {
+        var scales = engineeringAccuracy ? ResultantAccuracyScales.Create(result) : default;
+        return new(
+            Find(result, pieces, ResultantQuantity.Displacement, engineeringAccuracy: engineeringAccuracy, scale: scales.Displacement),
+            Find(result, pieces, ResultantQuantity.ShearForce, engineeringAccuracy: engineeringAccuracy, scale: scales.Shear),
+            Find(result, pieces, ResultantQuantity.BendingMoment, engineeringAccuracy: engineeringAccuracy, scale: scales.Moment));
+    }
 
     internal static ResultantMaximum Find(InstalledResult result, ImmutableArray<ResultantPiece> pieces,
-        ResultantQuantity quantity, int? maximumSplits = null, bool engineeringAccuracy = false)
+        ResultantQuantity quantity, int? maximumSplits = null, bool engineeringAccuracy = false, CandidateFraction scale = default)
     {
         if (result.IsUnloaded) return Zero;
         if (!engineeringAccuracy) return Publish(result, Certify(result, pieces, quantity, maximumSplits), quantity);
-        ResultantMaximum? accepted = null;
+        ResultantMaximum? accepted = null, published = null;
+        ResultantCertificate? last = null;
+        ResultantMaximum PublishOnce(ResultantCertificate certificate)
+        {
+            if (last != certificate) { published = Publish(result, certificate, quantity); last = certificate; }
+            return published!;
+        }
         ResultantSearch.Find(pieces, Tolerance(result, quantity), maximumSplits ?? ResultantSearch.SplitBudget(pieces.Length),
             quantity: quantity, accept: certificate =>
             {
                 if (!EngineeringAccuracy.RelativeWitness(certificate)) return false;
-                ResultantMaximum candidate = Publish(result, certificate, quantity);
+                ResultantMaximum candidate = PublishOnce(certificate);
                 if (!EngineeringAccuracy.RelativeMaximum(candidate.Value, candidate.LowerBound, candidate.UpperBound)) return false;
+                accepted = candidate;
+                return true;
+            }, alternativeAccept: certificate =>
+            {
+                if (scale.Sign <= 0 ||
+                    !(EngineeringAccuracy.RelativeWitness(certificate) ||
+                      ResultantSearch.GapClosed(certificate.UpperSquared, certificate.LowerSquared, EngineeringAccuracy.Tau * scale)))
+                    return false;
+                var max = CandidateFraction.From(double.MaxValue);
+                if (CandidateFraction.Compare(certificate.UpperSquared, max * max) > 0) return false;
+                ResultantMaximum candidate = PublishOnce(certificate);
+                if (!EngineeringAccuracy.MixedMaximum(candidate.Value, candidate.LowerBound, candidate.UpperBound, scale))
+                    return false;
                 accepted = candidate;
                 return true;
             });
