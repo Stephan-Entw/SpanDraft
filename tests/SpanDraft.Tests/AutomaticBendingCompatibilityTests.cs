@@ -11,6 +11,7 @@ using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.Resources;
+using SpanDraft.Desktop.Sections;
 using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.ViewModels;
 using SpanDraft.Solver;
@@ -458,6 +459,85 @@ public sealed class AutomaticBendingCompatibilityTests
     }
 
     private static void Type(SectionDefinitionInput input, string text) { input.PendingText = text; input.Commit(); }
+
+    [Theory]
+    [InlineData("invalid", true)]
+    [InlineData("invalid", false)]
+    [InlineData("37", false)]
+    public async Task HiddenAngleInputDoesNotChangeTheExactInstalledState(string input, bool commit)
+    {
+        var exact = SectionInstallation.FromParts(1, .123456789012345);
+        var model = new SectionDefinitionViewModel(initialState: new(Rectangle, new SegmentBending.InstalledGeometry(exact)), otherSections: []);
+        model.InstallationInput!.PendingText = input;
+        if (commit) model.InstallationInput.Commit();
+        model.SelectForm(SectionEditorType.Circle);
+        Type(model.Parameters.Single(p => p.Key == "d"), "60");
+        Assert.False(model.ShowInstallationControls);
+        Assert.True(model.CanConfirm);
+        SectionDefinitionResult? result = null;
+        model.CloseRequested += value => result = value;
+        Assert.True(await model.ConfirmAsync());
+        Assert.Equal(exact, Assert.IsType<SegmentBending.InstalledGeometry>(result!.Bending).Installation);
+    }
+
+    [Fact]
+    public void SliderGestureUsesOneHistoryEntryAndRestoresExactInstallation()
+    {
+        var exact = SectionInstallation.FromParts(1, .123456789012345);
+        var model = new SectionDefinitionViewModel(initialState: new(Rectangle, new SegmentBending.InstalledGeometry(exact)), otherSections: []);
+        model.BeginInstallationGesture();
+        model.MoveInstallation(10);
+        model.MoveInstallation(20);
+        model.EndInstallationGesture();
+        var end = model.PreviewInstallation;
+        Assert.True(model.Undo());
+        Assert.Equal(exact, model.PreviewInstallation);
+        Assert.False(model.CanUndo);
+        Assert.True(model.Redo());
+        Assert.Equal(end, model.PreviewInstallation);
+        model.BeginInstallationGesture();
+        model.MoveInstallation(25);
+        model.EndInstallationGesture();
+        model.EndInstallationGesture();
+        Assert.True(model.Undo());
+        Assert.Equal(end, model.PreviewInstallation);
+    }
+
+    [Fact]
+    public void ContinuousCompatibilityUsesTheAuthoritativeCriterion()
+    {
+        var square = new SectionDefinitionViewModel(initialState: new(Square, Turned(.3)), otherSections: [ManualDescription]);
+        Assert.False(square.DiscreteInstallation);
+        square.MoveInstallation(43.2);
+        Assert.True(square.CanConfirm);
+        var rectangle = new SectionDefinitionViewModel(initialState: new(Rectangle, Turned(0)), otherSections: [ManualDescription]);
+        Assert.True(rectangle.DiscreteInstallation);
+        rectangle.MoveInstallation(87);
+        Assert.Equal(SectionInstallation.QuarterTurn, rectangle.PreviewInstallation);
+        Assert.True(rectangle.CanConfirm);
+        var nearSquare = new RectangleSectionGeometry(M(.05), M(Math.BitIncrement(.05)));
+        var tensor = InstalledSectionTensor.For(nearSquare, SectionInstallation.Zero);
+        Assert.NotEqual(tensor.I1, tensor.I2);
+        Assert.True(InstalledSectionTensor.IsRoundoffCoupling(tensor.I1.MetersToTheFourth, tensor.I2.MetersToTheFourth, 1, 1));
+        var near = new SectionDefinitionViewModel(initialState: new(nearSquare, Turned(.3)), otherSections: [ManualDescription]);
+        Assert.False(near.DiscreteInstallation);
+    }
+
+    [Fact]
+    public void CompatibleNoncanonicalChoiceIsKeptAndDimensionChangesNeverRealign()
+    {
+        var existing = SectionInstallation.FromParts(0, double.Epsilon);
+        var model = new SectionDefinitionViewModel(initialState: new(Rectangle, new SegmentBending.InstalledGeometry(existing)), otherSections: [ManualDescription]);
+        Assert.Contains(model.OrientationChoices, c => c.Installation == existing);
+        Assert.True(model.CanConfirm);
+
+        var angle = SectionInstallation.FromRadians(.3);
+        var square = new SectionDefinitionViewModel(initialState: new(Square, new SegmentBending.InstalledGeometry(angle)), otherSections: [ManualDescription]);
+        Type(square.Parameters.Single(p => p.Key == "h"), "80");
+        Assert.True(square.DiscreteInstallation);
+        Assert.Equal(angle, square.PreviewInstallation);
+        Assert.False(square.CanConfirm);
+    }
 
     [Fact]
     public async Task NextToAManualSectionOnlyDecoupledOrientationsCanBeConfirmed()

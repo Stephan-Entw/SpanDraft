@@ -1,6 +1,7 @@
 using static SpanDraft.Tests.DesktopControlEnvironment;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using SpanDraft.Core.Beams;
@@ -35,6 +36,89 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
     }
 
     [Fact]
+    public void CaptureLossEndsTheSliderGestureWithoutMergingTheNextEdit()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var exact = SectionInstallation.FromParts(1, .123456789012345);
+        var model = new SectionDefinitionViewModel(initialState: new(Rectangle, new SegmentBending.InstalledGeometry(exact)));
+        var (view, window) = Show(model);
+        var slider = view.FindControl<Slider>("InstallationSlider")!;
+        var pointer = new Pointer(73, PointerType.Mouse, true);
+        var point = slider.TranslatePoint(new Point(slider.Bounds.Width / 2, slider.Bounds.Height / 2), window)!.Value;
+        slider.RaiseEvent(new PointerPressedEventArgs(slider, pointer, window, point, 0,
+            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, 1));
+        pointer.Capture(slider);
+        slider.Value = 20;
+        slider.Value = 25;
+        pointer.Capture(null);
+        var first = model.PreviewInstallation;
+        slider.Value = 40;
+        Assert.True(model.Undo());
+        Assert.Equal(first, model.PreviewInstallation);
+        Assert.True(model.Undo());
+        Assert.Equal(exact, model.PreviewInstallation);
+        window.Close();
+    }
+
+    [Fact]
+    public void RestrictedSliderKeyboardStepsBetweenExactCompatibleChoices()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var model = new SectionDefinitionViewModel(initialState: new(Rectangle, new SegmentBending.InstalledGeometry(SectionInstallation.Zero)),
+            otherSections: [new SectionDescription(Manual, new SegmentBending.PlanarAxis(SectionAxisDesignation.Y))]);
+        var (view, window) = Show(model);
+        var slider = view.FindControl<Slider>("InstallationSlider")!;
+        slider.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Right });
+        Assert.Equal(SectionInstallation.QuarterTurn, model.PreviewInstallation);
+        Assert.True(model.Undo());
+        Assert.Equal(SectionInstallation.Zero, model.PreviewInstallation);
+        window.Close();
+    }
+
+    [Theory]
+    [InlineData("de-DE", "free", 1100)]
+    [InlineData("en-US", "free", 1250)]
+    [InlineData("de-DE", "restricted", 1100)]
+    [InlineData("en-US", "circle", 1100)]
+    [InlineData("de-DE", "manual", 1100)]
+    public void InstallationControlsFollowTheSectionAndFitTheExistingDialog(string language, string scenario, int width)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope(language);
+        ISectionDefinition section = scenario switch
+        {
+            "circle" => new CircleSectionGeometry(M(.06)),
+            "manual" => Manual,
+            _ => new AngleSectionGeometry(M(.1), M(.06), M(.008), M(.01))
+        };
+        SegmentBending bending = scenario == "manual" ? new SegmentBending.PlanarAxis(SectionAxisDesignation.Y)
+            : new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(.3));
+        var others = scenario == "restricted" ? new[] { new SectionDescription(Manual, new SegmentBending.PlanarAxis(SectionAxisDesignation.Y)) } : [];
+        var model = new SectionDefinitionViewModel(initialState: new(section, bending), otherSections: others);
+        var (view, window) = Show(model);
+        ArrangeSection(window, width, 650);
+        var controls = view.FindControl<StackPanel>("InstallationControls")!;
+        Assert.Equal(scenario is "free" or "restricted", controls.IsEffectivelyVisible);
+        Assert.Equal(scenario == "restricted", model.DiscreteInstallation);
+        var definition = view.FindControl<SpanDraft.Desktop.Controls.SectionPreviewControl>("SectionPreview")!;
+        if (scenario != "manual") { Assert.True(definition.HideAxes); Assert.Null(definition.Installation); }
+        if (controls.IsEffectivelyVisible)
+        {
+            var preview = view.FindControl<SpanDraft.Desktop.Controls.SectionPreviewControl>("OrientationPreview")!;
+            Assert.Same(definition.Geometry, preview.Geometry);
+            Assert.True(preview.Bounds.Width >= 80 && preview.Bounds.Height >= 80);
+        }
+        if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
+        {
+            Directory.CreateDirectory(directory);
+            using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(width, 650), new Vector(96, 96));
+            bitmap.Render(view);
+            bitmap.Save(Path.Combine(directory, $"{scenario}-{language}-{width}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+        window.Close();
+    }
+
+    [Fact]
     public void ACoupledAngleNextToManualValuesShowsTheReasonAndSelectableOrientations()
     {
         using var environment = new DesktopControlEnvironment();
@@ -55,13 +139,11 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
         Assert.False(confirm.IsEffectivelyEnabled);
         Assert.True(hint.IsEffectivelyVisible);
         Assert.Equal(Strings.OrientationCoupled, hint.Text);
-        var list = view.FindControl<ItemsControl>("OrientationChoiceList")!;
-        var choices = list.GetVisualDescendants().OfType<Button>().ToArray();
-        Assert.Equal(model.OrientationChoices.Count, choices.Length);
-        Assert.NotEmpty(choices);
-        Assert.All(choices, button => Assert.True(button.IsEffectivelyVisible && button.Bounds.Width > 0));
-        var quarter = choices.Single(button => ((InstallationChoice)button.DataContext!).Installation.Radians == Math.PI / 2);
-        quarter.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var slider = view.FindControl<Slider>("InstallationSlider")!;
+        Assert.True(slider.IsEffectivelyVisible);
+        Assert.True(model.DiscreteInstallation);
+        Assert.Contains(model.OrientationChoices, choice => choice.Installation == SectionInstallation.QuarterTurn);
+        slider.Value = 90;
         ArrangeSection(window, 1100, 650);
         Assert.Equal(SectionInstallation.QuarterTurn, model.PreviewInstallation);
         Assert.True(confirm.IsEffectivelyEnabled);

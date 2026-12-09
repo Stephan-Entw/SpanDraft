@@ -93,12 +93,12 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             new(ManualAxisConfiguration.U, "u-u"), new(ManualAxisConfiguration.V, "v-v"),
             new(ManualAxisConfiguration.YZ, "y-y / z-z"), new(ManualAxisConfiguration.UV, "u-u / v-v")
         };
-        ChangeFormCommand = new(() => { if (CommitName()) { _choosing = true; Refresh(); } }, () => !IsBusy);
+        ChangeFormCommand = new(() => { EndInstallationGesture(); if (CommitName()) { _choosing = true; Refresh(); } }, () => !IsBusy);
         EditNameCommand = new(BeginNameEdit, () => HasDefinition && !IsBusy);
         ResetNameCommand = new(ResetName, () => HasDefinition && !IsBusy);
         SaveLibraryCommand = new(SaveLibraryAsync, () => CanSaveLibrary);
         ConfirmCommand = new(ConfirmAsync, CanApply);
-        CancelCommand = new(() => CloseRequested?.Invoke(null), () => !IsBusy);
+        CancelCommand = new(() => { EndInstallationGesture(); CloseRequested?.Invoke(null); }, () => !IsBusy);
         installation = (initialState?.Bending as SegmentBending.InstalledGeometry)?.Installation ?? installation;
         if (installation is { } installed)
         {
@@ -253,10 +253,20 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         if (before is not null) RecordHistory(before);
     }
     public bool IsInstalled => InstallationInput is not null && !IsManual;
+    public bool ShowLegacyAxisValues => !IsManual && !IsInstalled;
+    public bool ShowInstallationControls => IsInstalled && _type is not (SectionEditorType.Circle or SectionEditorType.CircularHollow);
+    public bool DiscreteInstallation => ShowInstallationControls && _othersManual && _draftSection is IGeometricSectionDefinition section
+        && !ContinuouslyCompatible(section);
+    private static bool ContinuouslyCompatible(IGeometricSectionDefinition section)
+    {
+        var tensor = InstalledSectionTensor.For(section, SectionInstallation.Zero);
+        // The normalized coupling is largest at equal direction components.
+        return InstalledSectionTensor.IsRoundoffCoupling(tensor.I1.MetersToTheFourth, tensor.I2.MetersToTheFourth, 1, 1);
+    }
     // The angle input while it describes the current form.
     private SectionDefinitionInput? ActiveInstallation => IsInstalled ? InstallationInput : null;
     public SectionInstallation? PreviewInstallation => ActiveInstallation is { } input
-        ? input.IsPending && input.TryParsePendingValue(out var pending)
+        ? ShowInstallationControls && input.IsPending && input.TryParsePendingValue(out var pending)
             ? SectionInstallation.FromRadians(pending) : _confirmedInstallation
         : null;
 
@@ -280,14 +290,16 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     {
         IReadOnlyList<InstallationChoice> choices = [];
         string? message = null;
-        if (HasDefinition && _othersManual && IsInstalled && _draftSection is IGeometricSectionDefinition geometric)
+        if (HasDefinition && DiscreteInstallation && _draftSection is IGeometricSectionDefinition geometric)
         {
             var bases = geometric.Axes.Select(a => SectionInstallation.FromPlanarAxis(geometric, a.AxisDesignation))
                 .Prepend(SectionInstallation.Zero);
-            choices = bases.SelectMany(angle => Enumerable.Range(0, 4).Select(angle.AddQuarterTurns))
+            choices = (PreviewInstallation is { } current ? new[] { current } : [])
+                .Concat(bases.SelectMany(angle => Enumerable.Range(0, 4).Select(angle.AddQuarterTurns)))
                 .Distinct()
                 .Where(installation => Fits(geometric, new SegmentBending.InstalledGeometry(installation)))
                 .OrderBy(installation => installation.Radians)
+                .DistinctBy(installation => installation.Radians)
                 .Select(installation => new InstallationChoice(installation,
                     QuantityFormatter.FormatInput(installation.Radians, UnitCatalog.Degree, Presentation)))
                 .ToArray();
@@ -303,6 +315,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     public void ChooseOrientation(InstallationChoice choice)
     {
         if (IsBusy || !IsInstalled || !OrientationChoices.Contains(choice)) return;
+        EndInstallationGesture();
         var before = CaptureHistory();
         _confirmedInstallation = choice.Installation;
         InstallationInput!.Load(choice.Installation.Radians);
@@ -310,9 +323,9 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         RecordHistory(before);
     }
     public InstalledSectionProjection? InstalledProjection { get; private set; }
-    public TechnicalText InstalledIyLabel => TechnicalSymbols.Inertia("y");
-    public TechnicalText InstalledIzLabel => TechnicalSymbols.Inertia("z");
-    public TechnicalText InstalledIyzLabel => TechnicalSymbols.Inertia()
+    public TechnicalText InstalledIyLabel => Strings.SectionDefinitionInertia + " " + TechnicalSymbols.Inertia("y");
+    public TechnicalText InstalledIzLabel => Strings.SectionDefinitionInertia + " " + TechnicalSymbols.Inertia("z");
+    public TechnicalText InstalledIyzLabel => Strings.SectionDefinitionProductInertia + " " + TechnicalSymbols.Inertia()
         + new TechnicalText(new TechnicalRun("yz", TechnicalPosition.Subscript, TechnicalRole.Variable));
     public string InstalledIy => InstalledProjection is { } p ? Format(p.Iy.MetersToTheFourth, QuantityKind.SecondMomentOfArea) : "—";
     public string InstalledIz => InstalledProjection is { } p ? Format(p.Iz.MetersToTheFourth, QuantityKind.SecondMomentOfArea) : "—";
@@ -405,6 +418,9 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     public void SelectForm(SectionEditorType type)
     {
         if (IsBusy || !Enum.IsDefined(type) || type == SectionEditorType.Manual && !CanChooseManual || !CommitName()) return;
+        EndInstallationGesture();
+        if (type is SectionEditorType.Circle or SectionEditorType.CircularHollow && InstallationInput is { } hidden && _confirmedInstallation is { } last)
+            hidden.Load(last.Radians);
         // A typed angle is settled before its field disappears with the geometric form.
         if (type == SectionEditorType.Manual && ActiveInstallation?.IsPending == true) InstallationInput!.Commit();
         var before = CaptureHistory();
@@ -601,6 +617,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     }
     public Task<bool> ConfirmAsync()
     {
+        EndInstallationGesture();
         if (!CanApply() || !CommitPendingInput() || ActiveInstallation?.Commit() == false) return Task.FromResult(false);
         if (!CanConfirm || _section is not { } section) return Task.FromResult(false);
         SegmentBending bending = ActiveInstallation is not null && _confirmedInstallation is { } angle
@@ -722,7 +739,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             nameof(Area), nameof(CanConfirm), nameof(LayoutState), nameof(ShowPreview), nameof(ShowValues),
             nameof(ShowConfirm), nameof(IsLibraryEmpty),
             nameof(HasCustomName), nameof(ShowResetName), nameof(HeaderTitle), nameof(AxesEquivalent), nameof(RequiresAxisSelection),
-            nameof(IsInstalled), nameof(CanChooseManual), nameof(IsManualBlocked), nameof(ShowManualIdealization),
+            nameof(IsInstalled), nameof(ShowLegacyAxisValues), nameof(ShowInstallationControls), nameof(DiscreteInstallation), nameof(CanChooseManual), nameof(IsManualBlocked), nameof(ShowManualIdealization),
             nameof(PreviewInstallation), nameof(InstalledProjection), nameof(InstalledIy), nameof(InstalledIz), nameof(InstalledIyz) }) Notify(property);
         ChangeFormCommand.Refresh(); EditNameCommand.Refresh(); ResetNameCommand.Refresh();
         RefreshLibraryAction(); ConfirmCommand.Refresh(); CancelCommand.Refresh();

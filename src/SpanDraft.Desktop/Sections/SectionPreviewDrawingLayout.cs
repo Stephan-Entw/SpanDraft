@@ -79,7 +79,7 @@ public sealed class SectionPreviewDrawingLayout
     }
 
     public static SectionPreviewDrawingLayout Create(SectionPreviewGeometry geometry, Size size, UnitDefinition unit, Func<TechnicalText, Size> measure, bool compact = false,
-        ResultPresentationOptions? presentation = null)
+        ResultPresentationOptions? presentation = null, bool orientationPreview = false)
     {
         presentation ??= ResultPresentationOptions.Default;
         TechnicalText Label(PreviewDimension dimension) => (dimension.Key is "d" or "D" ? TechnicalSymbols.Diameter : TechnicalSymbols.SectionInput(dimension.Key))
@@ -103,6 +103,7 @@ public sealed class SectionPreviewDrawingLayout
             left += transfer; right -= transfer;
         }
         double top = compact ? CompactMetrics.Top : 52, bottom = compact ? CompactMetrics.Bottom : 90;
+        if (orientationPreview) { left = 38; right = 38; top = 40; bottom = 32; }
         double width = Math.Max(1, size.Width - left - right), height = Math.Max(1, size.Height - top - bottom);
         // Match the reference's generous drawing space without enlarging the physical profile indefinitely.
         double scale = Math.Min(Math.Min(width / geometry.Width, height / geometry.Height),

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -18,6 +19,7 @@ public partial class SectionDefinitionView : UserControl
     private bool _observedEditingName;
     private int _nameEditRevision;
     private bool _preserveLibraryInputs;
+    private bool _updatingInstallationSlider;
     public SectionDefinitionView()
     {
         InitializeComponent();
@@ -25,26 +27,45 @@ public partial class SectionDefinitionView : UserControl
         AttachedToVisualTree += (_,_) => Observe();
         DetachedFromVisualTree += (_,_) =>
         {
+            _model?.EndInstallationGesture();
             if (_model is not null) _model.PropertyChanged -= ModelChanged;
             _model = null;
         };
         AddHandler(KeyDownEvent, ViewKeyDown, RoutingStrategies.Bubble);
         AddHandler(PointerPressedEvent, PresetPointerPressed, RoutingStrategies.Tunnel);
         NameEditor.AddHandler(LostFocusEvent, NameLostFocus, RoutingStrategies.Bubble);
+        InstallationSlider.AddHandler(PointerPressedEvent, (_, _) => _model?.BeginInstallationGesture(), RoutingStrategies.Tunnel);
+        InstallationSlider.AddHandler(PointerReleasedEvent, (_, _) => _model?.EndInstallationGesture(), RoutingStrategies.Bubble);
+        InstallationSlider.PointerCaptureLost += (_, _) => _model?.EndInstallationGesture();
+        InstallationSlider.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (_model?.DiscreteInstallation != true) return;
+            int direction = e.Key is Key.Right or Key.Up ? 1 : e.Key is Key.Left or Key.Down ? -1 : 0;
+            if (direction == 0) return;
+            _model.StepInstallation(direction);
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+        InstallationSlider.ValueChanged += (_, e) =>
+        {
+            if (!_updatingInstallationSlider) _model?.MoveInstallation(e.NewValue);
+        };
     }
     private void Observe()
     {
+        _model?.EndInstallationGesture();
         if (_model is not null) _model.PropertyChanged -= ModelChanged;
         _model = DataContext as SectionDefinitionViewModel;
         _nameEditRevision++;
         _observedEditingName = false;
         if (_model is null) return;
         _model.PropertyChanged += ModelChanged;
-        _layoutState = null; BuildConfigurationOptions(); Reflow();
+        _layoutState = null; BuildConfigurationOptions(); Reflow(); SyncInstallationSlider();
     }
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (_model is null) return;
+        if (e.PropertyName == nameof(SectionDefinitionViewModel.IsBusy) && _model.IsBusy) _model.EndInstallationGesture();
+        if (e.PropertyName is nameof(SectionDefinitionViewModel.PreviewInstallation) or nameof(SectionDefinitionViewModel.DiscreteInstallation) or nameof(SectionDefinitionViewModel.OrientationChoices)) SyncInstallationSlider();
         if (e.PropertyName == nameof(SectionDefinitionViewModel.LayoutState)) Reflow();
         if (e.PropertyName == nameof(SectionDefinitionViewModel.Configuration))
             foreach (var radio in ConfigurationOptions.Children.OfType<RadioButton>()) radio.IsChecked = Equals(radio.Tag,_model.Configuration.Value);
@@ -58,6 +79,19 @@ public partial class SectionDefinitionView : UserControl
                     if (_model?.IsEditingName == true && revision == _nameEditRevision) { NameInput.Focus(); NameInput.SelectAll(); }
                 });
         }
+    }
+    private void SyncInstallationSlider()
+    {
+        if (_model?.PreviewInstallation is not { } installation) return;
+        _updatingInstallationSlider = true;
+        try
+        {
+            InstallationSlider.Ticks = new AvaloniaList<double>(_model.DiscreteInstallation
+                ? _model.OrientationChoices.Select(c => c.Installation.Radians * 180 / Math.PI) : []);
+            InstallationSlider.TickPlacement = _model.DiscreteInstallation ? TickPlacement.BottomRight : TickPlacement.None;
+            InstallationSlider.Value = installation.Radians * 180 / Math.PI;
+        }
+        finally { _updatingInstallationSlider = false; }
     }
     protected override Avalonia.Size MeasureOverride(Avalonia.Size availableSize)
     {
@@ -119,8 +153,6 @@ public partial class SectionDefinitionView : UserControl
         Dispatcher.UIThread.Post(() => _preserveLibraryInputs = false);
     }
     private void SelectManual(object? sender,RoutedEventArgs e) => _model?.SelectForm(SectionEditorType.Manual);
-    private void ChooseOrientation(object? sender,RoutedEventArgs e)
-    { if ((sender as Control)?.DataContext is InstallationChoice choice) _model?.ChooseOrientation(choice); }
     private void InputKeyDown(object? sender,KeyEventArgs e)
     {
         if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && sender is TextBox { DataContext: SectionDefinitionInput input })
