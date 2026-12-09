@@ -1,0 +1,13 @@
+--- Program.cs
++++ Program.cs
+@@ -174,7 +174,9 @@
+         // Separate one-off diagnostic. Not necessarily the branch executed by Prepare (fast paths can skip it).
+         var m=ZeroFieldProof.Moment(st,forces,moments,line);
+         var v=ZeroFieldProof.Shear(st,input,forces,moments,line);
+-        return new {net.IsZeroBending,net.IsZeroMoment,net.IsZeroShear,diagnosticMoment=m.ToString(),diagnosticShear=v.ToString()};
++        var timer=Stopwatch.StartNew(); for(int i=0;i<10;i++) ZeroFieldProof.Moment(st,forces,moments,line); double momentMs=timer.Elapsed.TotalMilliseconds/10;
++        timer.Restart(); for(int i=0;i<10;i++) ZeroFieldProof.Shear(st,input,forces,moments,line); double shearMs=timer.Elapsed.TotalMilliseconds/10;
++        return new {net.IsZeroBending,net.IsZeroMoment,net.IsZeroShear,diagnosticMoment=m.ToString(),diagnosticShear=v.ToString(),momentMs,shearMs};
+ #else
+         return null;
+ #endif

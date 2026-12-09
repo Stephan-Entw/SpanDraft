@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Isolated investigative probe, using an existing Solver friend identity.
+         Never add this project to the product or test solution. -->
+    <AssemblyName>SpanDraft.Numerics.Tests</AssemblyName>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../src/SpanDraft.Core/SpanDraft.Core.csproj" />
+    <ProjectReference Include="../src/SpanDraft.Solver/SpanDraft.Solver.csproj" />
+    <ProjectReference Include="../src/SpanDraft.Engineering/SpanDraft.Engineering.csproj" />
+    <ProjectReference Include="../src/SpanDraft.Analysis/SpanDraft.Analysis.csproj" />
+  </ItemGroup>
+</Project>
