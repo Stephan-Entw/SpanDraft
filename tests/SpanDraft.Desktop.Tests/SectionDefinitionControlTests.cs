@@ -47,7 +47,7 @@ public sealed class SectionDefinitionControlTests : SectionDefinitionPrototypeTe
     }
 
     [Fact]
-    public async Task InstalledAngleEditorUsesDegreesRotatesThePreviewAndKeepsConfirmedRadians()
+    public async Task InstalledAngleEditorUsesDegreesAndRotatesOnlyTheOrientationPreview()
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
@@ -60,8 +60,12 @@ public sealed class SectionDefinitionControlTests : SectionDefinitionPrototypeTe
         ArrangeSection(window, 1100, 650);
         var box = Assert.Single(view.GetVisualDescendants().OfType<TextBox>(),
             box => ReferenceEquals(box.DataContext, model.InstallationInput));
-        var preview = view.FindControl<SectionPreviewControl>("SectionPreview")!;
+        var definition = view.FindControl<SectionPreviewControl>("SectionPreview")!;
+        var preview = view.FindControl<SectionPreviewControl>("OrientationPreview")!;
         Assert.True(box.IsEffectivelyVisible);
+        Assert.Null(definition.Installation);
+        Assert.True(definition.HideAxes);
+        Assert.Same(definition.Geometry, preview.Geometry);
         Assert.Equal(original, preview.Installation);
         Assert.False(model.CanChooseManual);
         SectionInstallation? accepted = null;

@@ -17,6 +17,43 @@ public sealed partial class SectionDefinitionViewModel
     private readonly Func<bool>? _preserveInputs;
     private bool _restoringHistory;
     private HistoryState? _beforeInputChange;
+    private HistoryState? _installationGesture;
+    public void BeginInstallationGesture()
+    {
+        if (!IsBusy && ShowInstallationControls) _installationGesture ??= CaptureHistory();
+    }
+    public void EndInstallationGesture()
+    {
+        var before = _installationGesture;
+        _installationGesture = null;
+        if (before is not null) RecordHistory(before);
+    }
+    public void MoveInstallation(double degrees)
+    {
+        if (IsBusy || !ShowInstallationControls || InstallationInput is null) return;
+        SectionInstallation next;
+        if (DiscreteInstallation)
+        {
+            if (OrientationChoices.Count == 0) return;
+            next = OrientationChoices.MinBy(c => Math.Abs(Math.IEEERemainder(c.Installation.Radians * 180 / Math.PI - degrees, 360)))!.Installation;
+        }
+        else next = SectionInstallation.FromRadians(degrees * Math.PI / 180);
+        if (_confirmedInstallation == next && !InstallationInput.IsPending && !InstallationInput.HasError) return;
+        var before = _installationGesture is null ? CaptureHistory() : null;
+        _confirmedInstallation = next;
+        InstallationInput.Load(next.Radians);
+        Refresh(refreshLibraryEntries: false);
+        if (before is not null) RecordHistory(before);
+    }
+    public void StepInstallation(int direction)
+    {
+        if (IsBusy || !DiscreteInstallation || OrientationChoices.Count == 0) return;
+        double current = PreviewInstallation?.Radians ?? 0;
+        var choices = OrientationChoices;
+        var next = direction > 0 ? choices.FirstOrDefault(c => c.Installation.Radians > current) ?? choices[0]
+            : choices.LastOrDefault(c => c.Installation.Radians < current) ?? choices[^1];
+        ChooseOrientation(next);
+    }
     internal bool PreserveInputs => _restoringHistory || IsBusy || _preserveInputs?.Invoke() == true;
     private bool CanUseHistory => !_restoringHistory && !IsBusy && !IsEditingName
         && ActiveInstallation?.IsPending != true
@@ -49,8 +86,8 @@ public sealed partial class SectionDefinitionViewModel
         if (stack.Count > ProjectSession.HistoryLimit) stack.RemoveAt(0);
     }
 
-    public bool Undo() => CanUndo && MoveHistory(_undo, _redo);
-    public bool Redo() => CanRedo && MoveHistory(_redo, _undo);
+    public bool Undo() { EndInstallationGesture(); return CanUndo && MoveHistory(_undo, _redo); }
+    public bool Redo() { EndInstallationGesture(); return CanRedo && MoveHistory(_redo, _undo); }
 
     private bool MoveHistory(List<HistoryState> source, List<HistoryState> target)
     {

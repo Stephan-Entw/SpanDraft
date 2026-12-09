@@ -297,6 +297,7 @@
   <data name="SectionDefinitionShapeI" xml:space="preserve"><value>I/H-Profil</value></data>
   <data name="SectionDefinitionArea" xml:space="preserve"><value>Querschnittsfläche</value></data>
   <data name="SectionDefinitionInertia" xml:space="preserve"><value>Flächenträgheitsmoment</value></data>
+  <data name="SectionDefinitionProductInertia" xml:space="preserve"><value>Deviationsmoment</value></data>
   <data name="SectionDefinitionModulus" xml:space="preserve"><value>Widerstandsmoment</value></data>
   <data name="SectionDefinitionHeight" xml:space="preserve"><value>Höhe</value></data>
   <data name="SectionDefinitionWidth" xml:space="preserve"><value>Breite</value></data>

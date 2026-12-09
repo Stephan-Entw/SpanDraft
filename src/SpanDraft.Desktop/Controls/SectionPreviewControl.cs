@@ -15,6 +15,10 @@ public sealed class SectionPreviewControl : Control
 {
     public static readonly StyledProperty<bool> CompactProperty = AvaloniaProperty.Register<SectionPreviewControl, bool>(nameof(Compact));
     public bool Compact { get => GetValue(CompactProperty); set => SetValue(CompactProperty, value); }
+    public static readonly StyledProperty<bool> HideAxesProperty = AvaloniaProperty.Register<SectionPreviewControl, bool>(nameof(HideAxes));
+    public static readonly StyledProperty<bool> OrientationPreviewProperty = AvaloniaProperty.Register<SectionPreviewControl, bool>(nameof(OrientationPreview));
+    public bool HideAxes { get => GetValue(HideAxesProperty); set => SetValue(HideAxesProperty, value); }
+    public bool OrientationPreview { get => GetValue(OrientationPreviewProperty); set => SetValue(OrientationPreviewProperty, value); }
     public const double AxisDashLength = 20, AxisDashGap = 4, AxisDotLength = 1.6;
     public const double AxisSolidEndLength = 26;
     public static readonly StyledProperty<bool> ShowCanvasBoundsProperty = AvaloniaProperty.Register<SectionPreviewControl, bool>(nameof(ShowCanvasBounds));
@@ -25,7 +29,7 @@ public sealed class SectionPreviewControl : Control
     public static readonly StyledProperty<SectionInstallation?> InstallationProperty =
         AvaloniaProperty.Register<SectionPreviewControl, SectionInstallation?>(nameof(Installation));
     public SectionInstallation? Installation { get => GetValue(InstallationProperty); set => SetValue(InstallationProperty, value); }
-    static SectionPreviewControl() => AffectsRender<SectionPreviewControl>(GeometryProperty, SelectedAxisProperty, HighlightedParameterProperty, PresentationProperty, ShowCanvasBoundsProperty, CompactProperty, InstallationProperty);
+    static SectionPreviewControl() => AffectsRender<SectionPreviewControl>(GeometryProperty, SelectedAxisProperty, HighlightedParameterProperty, PresentationProperty, ShowCanvasBoundsProperty, CompactProperty, InstallationProperty, HideAxesProperty, OrientationPreviewProperty);
     public bool ShowCanvasBounds { get => GetValue(ShowCanvasBoundsProperty); set => SetValue(ShowCanvasBoundsProperty, value); }
     public SectionPreviewGeometry? Geometry { get => GetValue(GeometryProperty); set => SetValue(GeometryProperty, value); }
     public SectionAxisDesignation? SelectedAxis { get => GetValue(SelectedAxisProperty); set => SetValue(SelectedAxisProperty, value); }
@@ -40,7 +44,7 @@ public sealed class SectionPreviewControl : Control
         if (ShowCanvasBounds && Bounds.Width > 1 && Bounds.Height > 1)
             context.DrawRectangle(null, new Pen(Brush("TextSecondary", Brushes.Gray), 1),
                 new Rect(.5, .5, Bounds.Width - 1, Bounds.Height - 1));
-        if (Geometry is not { } geometry || Bounds.Width < 180 || Bounds.Height < 180) return;
+        if (Geometry is not { } geometry || Bounds.Width < (OrientationPreview ? 80 : 180) || Bounds.Height < (OrientationPreview ? 80 : 180)) return;
         var foreground = Brush("TextPrimary", Brushes.DarkSlateGray);
         var secondary = Brush("TextSecondary", Brushes.Gray);
         var accent = Brush("Accent", Brushes.SteelBlue);
@@ -52,7 +56,7 @@ public sealed class SectionPreviewControl : Control
         {
             using var formatted = SchematicText.Format(text, AppTypography.Typeface, AppTypography.Size("SecondarySize"), foreground);
             return new Size(formatted.Width, formatted.Height);
-        }, Compact, Presentation);
+        }, Compact, Presentation, OrientationPreview);
         double scale = layout.Scale;
         Point Project(Point p) => layout.Project(orient(p));
         var path = new StreamGeometry();
@@ -93,7 +97,7 @@ public sealed class SectionPreviewControl : Control
             }
             else Text(context, dimension.Content, dimension.TextBounds.TopLeft, brush);
         }
-        foreach (var axis in layout.Axes)
+        foreach (var axis in HideAxes ? [] : layout.Axes)
         {
             bool selected = !axis.IsReference && axis.Axis == SelectedAxis;
             var brush = selected ? accent : secondary;

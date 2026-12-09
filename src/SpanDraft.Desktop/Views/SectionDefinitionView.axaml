@@ -19,6 +19,22 @@
         <controls:TechnicalTextBlock Grid.Column="2" MinWidth="24" Text="{Binding Unit.Symbol}" VerticalAlignment="Center" Classes="definitionLabel" />
       </Grid>
     </DataTemplate>
+    <DataTemplate x:Key="InstallationInputTemplate" x:DataType="vm:SectionDefinitionInput">
+      <Grid Classes="definitionInputRow" ColumnDefinitions="*,180,Auto" ColumnSpacing="8" MinHeight="{DynamicResource StandardControl}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" VerticalAlignment="Center" HorizontalAlignment="Left">
+          <TextBlock controls:TechnicalTextPresenter.Content="{Binding DisplayText}" Classes="definitionLabel" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <controls:SectionInputHint Grid.Column="1" Classes="inputHint" IsVisible="{Binding HasRadiusHint}"
+              Message="{x:Static resources:Strings.SectionDefinitionRadiusHint}">
+            <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Info}" Foreground="{DynamicResource TextSecondary}" />
+          </controls:SectionInputHint>
+        </Grid>
+        <TextBox Grid.Column="1" Width="180" Height="{DynamicResource StandardControl}" FontSize="{DynamicResource BodySize}" Classes.error="{Binding HasError}"
+            Classes="numeric inlineValidation" Foreground="{DynamicResource TextPrimary}"
+            Text="{Binding PendingText, Mode=TwoWay}" KeyDown="InputKeyDown" LostFocus="InputLostFocus" GotFocus="InputGotFocus"
+            ToolTip.Tip="{Binding Error}" AutomationProperties.HelpText="{Binding Error}" AutomationProperties.Name="{Binding Label}" />
+        <controls:TechnicalTextBlock Grid.Column="2" MinWidth="24" Text="{Binding Unit.Symbol}" VerticalAlignment="Center" Classes="definitionLabel" />
+      </Grid>
+    </DataTemplate>
   </UserControl.Resources>
   <UserControl.Styles>
     <Style Selector="Button#ProfileCard:not(:pointerover):not(:pressed):not(:disabled)">
@@ -138,21 +154,7 @@
               <StackPanel Classes="dimensionsPanel" IsVisible="{Binding !IsManual}">
                 <TextBlock Text="{x:Static resources:Strings.SectionDefinitionDimensions}" FontSize="{DynamicResource SubtitleSize}" FontWeight="SemiBold" />
                  <ItemsControl x:Name="GeometryInputList" ItemsSource="{Binding GeometryInputs}" ItemTemplate="{StaticResource DefinitionInput}" />
-                 <ContentControl x:Name="InstallationAngleInput" IsVisible="{Binding IsInstalled}"
-                     Content="{Binding InstallationInput}" ContentTemplate="{StaticResource DefinitionInput}"
-                     ToolTip.Tip="{x:Static resources:Strings.InstallationAngleHint}" />
-                 <StackPanel x:Name="OrientationOptions" Spacing="8" IsVisible="{Binding ShowOrientationChoices}">
-                   <TextBlock Text="{x:Static resources:Strings.CompatibleOrientations}" Classes="caption" TextWrapping="Wrap" />
-                   <ItemsControl x:Name="OrientationChoiceList" ItemsSource="{Binding OrientationChoices}">
-                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                     <ItemsControl.ItemTemplate>
-                       <DataTemplate x:DataType="vm:InstallationChoice">
-                         <Button Content="{Binding Label}" Click="ChooseOrientation" Classes="secondary" Margin="0,0,8,8"
-                             Height="{DynamicResource StandardControl}" AutomationProperties.Name="{Binding Label}" />
-                       </DataTemplate>
-                     </ItemsControl.ItemTemplate>
-                   </ItemsControl>
-                 </StackPanel>
+
               </StackPanel>
               <TextBlock x:Name="ManualIdealizationHint" Text="{x:Static resources:Strings.ManualIdealization}" IsVisible="{Binding ShowManualIdealization}"
                   Classes="caption" TextWrapping="Wrap" />
@@ -228,7 +230,7 @@
           </Border>
           <Border Grid.RowSpan="2" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0" IsHitTestVisible="False" />
           <controls:SectionPreviewControl x:Name="SectionPreview" Grid.Row="1" Margin="16" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
-               Geometry="{Binding Preview}" SelectedAxis="{Binding SelectedAxis}" Installation="{Binding PreviewInstallation}"
+               Geometry="{Binding Preview}" SelectedAxis="{Binding SelectedAxis}" HideAxes="True"
                HighlightedParameter="{Binding HighlightedParameter}" Presentation="{Binding Presentation}"
               AutomationProperties.Name="{x:Static resources:Strings.SectionDefinitionSketch}" />
         </Grid>
@@ -236,10 +238,18 @@
           <controls:TechnicalTextBlock Text="{Binding ValuesTitle}" Classes="sectionTitle" TextWrapping="Wrap" Margin="12,0,12,0" />
           <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" IsEnabled="{Binding !IsBusy}">
             <StackPanel Spacing="16">
+              <StackPanel x:Name="InstallationControls" IsVisible="{Binding ShowInstallationControls}" Spacing="8" Margin="12,0,12,0">
+                <controls:SectionPreviewControl x:Name="OrientationPreview" Geometry="{Binding Preview}" Installation="{Binding PreviewInstallation}"
+                    Presentation="{Binding Presentation}" OrientationPreview="True" Height="160" HorizontalAlignment="Stretch" />
+                <Slider x:Name="InstallationSlider" Minimum="-180" Maximum="180" SmallChange="1" LargeChange="10"
+                    AutomationProperties.Name="{x:Static resources:Strings.InstallationAngle}" />
+                <ContentControl x:Name="InstallationAngleInput" Content="{Binding InstallationInput}" ContentTemplate="{StaticResource InstallationInputTemplate}"
+                    ToolTip.Tip="{x:Static resources:Strings.InstallationAngleHint}" />
+              </StackPanel>
               <controls:SectionPropertyRow x:Name="CalculatedValues" IsVisible="{Binding !IsManual}" Label="{Binding AreaLabel}" Value="{Binding Area}" Margin="12,0,12,0" />
               <ItemsControl x:Name="ManualAreaInputList" ItemsSource="{Binding ManualAreaInputs}" ItemTemplate="{StaticResource DefinitionInput}" IsVisible="{Binding IsManual}" Margin="12,0,12,0" />
               <TextBlock x:Name="AxisSelectionHint" Text="{x:Static resources:Strings.SectionDefinitionSelectAxis}" IsVisible="{Binding RequiresAxisSelection}" Classes="caption" TextWrapping="Wrap" Margin="12,0,12,0" />
-               <ItemsControl x:Name="AxisValueList" ItemsSource="{Binding AxisValues}" IsVisible="{Binding !IsManual}">
+               <ItemsControl x:Name="AxisValueList" ItemsSource="{Binding AxisValues}" IsVisible="{Binding ShowLegacyAxisValues}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:SectionDefinitionAxisValue">
                     <controls:SectionAxisBlock IsSelected="{Binding IsSelected}" IsSelectable="{Binding IsSelectable}" Selected="AxisBlockSelected" AutomationProperties.Name="{Binding Label}">

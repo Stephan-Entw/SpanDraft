@@ -64,6 +64,7 @@ public static class Strings
     public static string SectionDefinitionShapeI => Get(nameof(SectionDefinitionShapeI));
     public static string SectionDefinitionArea => Get(nameof(SectionDefinitionArea));
     public static string SectionDefinitionInertia => Get(nameof(SectionDefinitionInertia));
+    public static string SectionDefinitionProductInertia => Get(nameof(SectionDefinitionProductInertia));
     public static string SectionDefinitionModulus => Get(nameof(SectionDefinitionModulus));
     public static string SectionDefinitionHeight => Get(nameof(SectionDefinitionHeight));
     public static string SectionDefinitionWidth => Get(nameof(SectionDefinitionWidth));
