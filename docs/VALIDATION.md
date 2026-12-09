@@ -30,10 +30,10 @@ checkout rules. A change to those inputs requires fresh acceptance and an
 explicit baseline update. Routine runs write local output and leave reviewed
 reports untouched.
 
-[The latest source report](../validation/results/acceptance-dev-96-block-2d-zero.json)
-records the baseline used by the current CI configuration. Block 2D.1 passed 469 independent
+[The latest source report](../validation/results/acceptance-dev-96-radial-pruning.json)
+records the baseline used by the current CI configuration. The radial contour optimization passed 469 independent
 validation tests and a fresh comparison with source SHA-256
-`3dba69802452e9f2ce32fe71cd732200a2fa19797805e484c6d9acf702abccf4`. Consult each dated
+`9d57998bd37c2d3b940b464f267c4ad44ea77081466021fa383556d203616d26`. Consult each dated
 report for its exact inputs, version, run environment and comparison outcomes.
 The [solver contract](SOLVER.md) defines what the current product computes.
 Validation of these cases supplies no evidence of actual component safety

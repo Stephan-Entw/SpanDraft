@@ -11,6 +11,24 @@ internal static class AlgebraicBracket
 {
     private const int Precision = 96;
 
+    internal static CandidateFraction UpperRejectionThreshold(CandidateFraction bound)
+    {
+        var one = CandidateFraction.Units(1, 0);
+        var epsilon = CandidateFraction.Units(1, -Precision);
+        return bound / (bound.Sign < 0 ? one - epsilon : one + epsilon);
+    }
+
+    // Decide a + sign * sqrt(squareNumerator / squareDenominator) <= threshold without a root.
+    internal static bool AtMost(CandidateFraction a, CandidateFraction squareNumerator,
+        CandidateFraction squareDenominator, int sign, CandidateFraction threshold)
+    {
+        CandidateFraction delta = threshold - a;
+        if (sign > 0 && delta.Sign < 0) return false;
+        if (sign < 0 && delta.Sign >= 0) return true;
+        int order = CandidateFraction.Compare(squareNumerator, delta * delta * squareDenominator);
+        return sign > 0 ? order <= 0 : order >= 0;
+    }
+
     internal static ExactInterval Of(CandidateFraction a, CandidateFraction q, int sign)
     {
         KernelFailureException.Require(q.Sign >= 0 && sign is 1 or -1);
