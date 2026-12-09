@@ -134,6 +134,9 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
 
         void Capture(string name)
         {
+            var labels = diagrams.SelectMany(diagram => diagram.MarkerLabels).ToArray();
+            Assert.NotEmpty(labels);
+            Assert.All(labels, label => { Assert.Contains("=", label.Text); Assert.DoesNotContain("≈", label.Text); });
             if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is not { Length: > 0 } directory) return;
             Directory.CreateDirectory(directory);
             using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(1100, 800), new Vector(96, 96));
