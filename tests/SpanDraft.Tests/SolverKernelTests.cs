@@ -68,7 +68,7 @@ public sealed class SolverKernelTests
         [
             "BeamExtrema", "BeamExtremum`1", "BeamModelAdapter", "BeamNodeResult", "BeamSectionResult", "BeamSolution",
             "BeamSolverException", "Displacement", "EulerBernoulliBeamSolver", "EvaluationSide", "InstalledBeamModelAdapter",
-            "NumericalGuard", "PolynomialRoots", "SolverErrorCode"
+            "InstalledEngineeringExtrema", "NumericalGuard", "PolynomialRoots", "SolverErrorCode"
         ];
         Type[] types = Solver.GetTypes().Where(t => !t.IsNested &&
             t.GetCustomAttribute<CompilerGeneratedAttribute>() is null).ToArray();
