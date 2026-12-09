@@ -181,6 +181,53 @@ public sealed class SolverStressPrimitiveTests
     }
 
     [Fact]
+    public void RadialRejectionPreservesTheExhaustiveCertificate()
+    {
+        ContourSupport contour = Shape(Arc((1, 0), (0, 1)), Arc((0, -1), (-1, 0)));
+        var piece = Piece(contour, P(3, -2, 1), P(-4, 2), yError: Q(1, 1, -35));
+        var exhaustive = piece with { Support = new ExhaustiveSupport(contour) };
+        foreach (int sign in new[] { -1, 1 })
+            Assert.Equal(Find(sign, exhaustive), Find(sign, piece));
+    }
+
+    private sealed class ExhaustiveSupport(ContourSupport contour) : IStressSupport
+    {
+        private static IEnumerable<ExactPoint> Corners(ExactVector box) =>
+            from y in new[] { box.Y.Low, box.Y.High }
+            from z in new[] { box.Z.Low, box.Z.High }
+            select new ExactPoint(y, z);
+
+        public CandidateFraction Upper(ExactVector box) =>
+            Corners(box).SelectMany(g => contour.Candidates(g).Select(f => f.At(g).High))
+                .Aggregate(EngineeringAccuracy.Max);
+
+        public (CandidateFraction Lower, StressWitness Witness) LowerWitness(ExactVector box)
+        {
+            var candidates = contour.Candidates(new(box.Y.Midpoint, box.Z.Midpoint))
+                .Select(f => (Lower: Corners(box).Select(g => f.At(g).Low).Aggregate(EngineeringAccuracy.Min), Fiber: f));
+            var winner = candidates.Aggregate((first, next) => AtMostF(next.Lower, first.Lower) ? first : next);
+            return (winner.Lower, winner.Fiber);
+        }
+    }
+
+    [Fact]
+    public void RadialRejectionRespectsSignCancellationAndBracketMargin()
+    {
+        var huge = Q(1, 1, 900);
+        var tiny = Q(1, 1, -900);
+        Assert.True(AlgebraicBracket.AtMost(huge, huge * huge + Q(1), Q(1), -1, Q(0)));
+        Assert.False(AlgebraicBracket.AtMost(-huge, huge * huge + Q(1), Q(1), 1, Q(0)));
+        Assert.True(AlgebraicBracket.AtMost(Q(0), tiny * tiny, Q(1), 1, tiny));
+        Assert.False(AlgebraicBracket.AtMost(Q(0), tiny * tiny, Q(1), -1, -tiny - tiny));
+
+        // At the exact root, a positive upper bound may still be exceeded by the old bracket.
+        var root = Q(2, 3);
+        Assert.False(AlgebraicBracket.AtMost(Q(0), Q(4), Q(9), 1, AlgebraicBracket.UpperRejectionThreshold(root)));
+        Assert.False(AlgebraicBracket.AtMost(Q(0), Q(4), Q(9), -1, AlgebraicBracket.UpperRejectionThreshold(-root)));
+        Assert.True(AlgebraicBracket.AtMost(Q(0), Q(4), Q(9), -1, -root));
+    }
+
+    [Fact]
     public void IntegerSquareRootAndBinaryLogarithmAreExact()
     {
         BigInteger large = BigInteger.One << 2000, square = BigInteger.Pow(10, 60);

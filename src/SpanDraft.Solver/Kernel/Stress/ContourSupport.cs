@@ -46,11 +46,21 @@ internal sealed record StressFiber(int Element, ExactPoint Point, CandidateFract
     /// <summary>The enclosure of Point . gradient for this fibre; exact for a fixed fibre.</summary>
     internal ExactInterval At(ExactPoint gradient)
     {
+        return AtUnlessBelow(gradient, null)!.Value;
+    }
+
+    internal ExactInterval? AtUnlessBelow(ExactPoint gradient, CandidateFraction? threshold)
+    {
         CandidateFraction a = Point.Dot(gradient);
         if (!IsRadial)
             return ExactInterval.Point(a);
         CandidateFraction v = Direction.Dot(gradient);
-        return AlgebraicBracket.Of(a, RadiusSquared * v * v / Direction.Dot(Direction), v.Sign < 0 ? -1 : 1);
+        CandidateFraction numerator = RadiusSquared * v * v;
+        CandidateFraction denominator = Direction.Dot(Direction);
+        int sign = v.Sign < 0 ? -1 : 1;
+        if (threshold is { } limit && AlgebraicBracket.AtMost(a, numerator, denominator, sign, limit))
+            return null;
+        return AlgebraicBracket.Of(a, numerator / denominator, sign);
     }
 }
 
@@ -197,11 +207,17 @@ internal sealed class ContourSupport : IStressSupport
     internal CandidateFraction Upper(ExactPoint gradient)
     {
         CandidateFraction? best = null;
+        CandidateFraction? threshold = null;
         foreach (StressFiber fibre in Candidates(gradient))
         {
-            CandidateFraction high = fibre.At(gradient).High;
-            if (best is not { } current || CandidateFraction.Compare(high, current) > 0)
-                best = high;
+            if (fibre.AtUnlessBelow(gradient, threshold) is not { } enclosure)
+                continue;
+            if (best is not { } current || CandidateFraction.Compare(enclosure.High, current) > 0)
+            {
+                best = enclosure.High;
+                // The old bracket can exceed the exact value by up to epsilon times its magnitude.
+                threshold = AlgebraicBracket.UpperRejectionThreshold(enclosure.High);
+            }
         }
         return best!.Value;
     }
@@ -233,11 +249,15 @@ internal sealed class ContourSupport : IStressSupport
             CandidateFraction? lower = null;
             foreach (ExactPoint corner in corners)
             {
-                CandidateFraction next = fibre.At(corner).Low;
-                if (lower is not { } smallest || CandidateFraction.Compare(next, smallest) < 0)
-                    lower = next;
+                if (fibre.AtUnlessBelow(corner, best) is not { } enclosure)
+                {
+                    lower = null;
+                    break; // This fibre cannot improve the first witness on a tie.
+                }
+                if (lower is not { } smallest || CandidateFraction.Compare(enclosure.Low, smallest) < 0)
+                    lower = enclosure.Low;
             }
-            if (best is not { } current || CandidateFraction.Compare(lower!.Value, current) > 0)
+            if (lower is { } candidate && (best is not { } current || CandidateFraction.Compare(candidate, current) > 0))
                 (best, chosen) = (lower, fibre);
         }
         return (best!.Value, chosen!);
