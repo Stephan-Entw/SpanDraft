@@ -1,0 +1,136 @@
+{
+  "mode": "perf",
+  "warm": 2,
+  "count": 5,
+  "environment": {
+    "runtime": ".NET 10.0.14",
+    "architecture": "Arm64",
+    "os": "macOS 27.2.1",
+    "processors": 10,
+    "serverGc": false
+  },
+  "rows": [
+    {
+      "id": "ordinary-4-coupled",
+      "kind": "ordinary",
+      "path": "Coupled",
+      "prepareOnly": false,
+      "preparationFailure": null,
+      "success": true,
+      "oneShotMs": 383.30375,
+      "failure": null,
+      "message": null,
+      "result": {
+        "w": {
+          "value": 0.0008030766428641665,
+          "lower": 0.0008030766428641232,
+          "upper": 0.0008030766481078618,
+          "position": 10.62249755859375,
+          "side": null
+        },
+        "v": {
+          "value": 11446.579068529843,
+          "lower": 11446.579068529813,
+          "upper": 11446.579068529874,
+          "position": 9,
+          "side": "Right"
+        },
+        "m": {
+          "value": 8307.094552534723,
+          "lower": 8307.0945525346,
+          "upper": 8307.094552534852,
+          "position": 10.5,
+          "side": "Left"
+        },
+        "stress": [
+          {
+            "index": 0,
+            "value": 36021689.99509301,
+            "lower": 36021689.995092385,
+            "upper": 36021689.995093636,
+            "strength": 235000000
+          },
+          {
+            "index": 1,
+            "value": 34355870.81530945,
+            "lower": 34355870.815308884,
+            "upper": 34355870.815310016,
+            "strength": 235000000
+          },
+          {
+            "index": 2,
+            "value": 41062644.101673715,
+            "lower": 41062644.10167064,
+            "upper": 41062644.101676814,
+            "strength": 235000000
+          },
+          {
+            "index": 3,
+            "value": 39820120.97464159,
+            "lower": 39820120.974640325,
+            "upper": 39820120.974642895,
+            "strength": 235000000
+          }
+        ],
+        "maximumStress": 41062644.101673715,
+        "maximumStressIndex": 2,
+        "governing": 2,
+        "safety": "5.722963173489445"
+      },
+      "proof": null,
+      "samples": [
+        {
+          "prepareMs": 0.205959,
+          "prepareBytes": 119552,
+          "solveMs": 4.073958,
+          "solveBytes": 3060304,
+          "engineeringMs": 264.426625,
+          "engineeringBytes": 95538656,
+          "totalMs": 268.500583,
+          "totalBytes": 98598960
+        },
+        {
+          "prepareMs": 0.199458,
+          "prepareBytes": 117904,
+          "solveMs": 1.897791,
+          "solveBytes": 3027712,
+          "engineeringMs": 262.688584,
+          "engineeringBytes": 95533728,
+          "totalMs": 264.586375,
+          "totalBytes": 98561440
+        },
+        {
+          "prepareMs": 0.2205,
+          "prepareBytes": 117904,
+          "solveMs": 1.891042,
+          "solveBytes": 3027712,
+          "engineeringMs": 262.941958,
+          "engineeringBytes": 95533472,
+          "totalMs": 264.833,
+          "totalBytes": 98561184
+        },
+        {
+          "prepareMs": 0.186375,
+          "prepareBytes": 117904,
+          "solveMs": 1.940292,
+          "solveBytes": 3021480,
+          "engineeringMs": 261.141958,
+          "engineeringBytes": 95549352,
+          "totalMs": 263.08225,
+          "totalBytes": 98570832
+        },
+        {
+          "prepareMs": 0.19175,
+          "prepareBytes": 117904,
+          "solveMs": 2.036583,
+          "solveBytes": 3021480,
+          "engineeringMs": 261.99675,
+          "engineeringBytes": 95553960,
+          "totalMs": 264.033333,
+          "totalBytes": 98575440
+        }
+      ],
+      "prep": []
+    }
+  ]
+}
