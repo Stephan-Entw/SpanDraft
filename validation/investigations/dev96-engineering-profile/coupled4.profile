@@ -1,0 +1,11 @@
+PROFILE contour_lower count=864 ms=809,084028 bytes=286495744
+PROFILE contour_upper count=1152 ms=1086,778024 bytes=374940992
+PROFILE geometry count=8 ms=0,528375 bytes=27072
+PROFILE pieces count=8 ms=21,337458 bytes=6101752
+PROFILE resultant_m count=8 ms=3,794832 bytes=3942264
+PROFILE resultant_v count=8 ms=2,141457 bytes=2746112
+PROFILE resultant_w count=8 ms=76,905583 bytes=24606920
+PROFILE resultants count=8 ms=83,068334 bytes=31297832
+PROFILE stress_advance count=64 ms=0,457463 bytes=112128
+PROFILE stress_start count=64 ms=1914,557042 bytes=667962696
+PROFILE stress_total count=8 ms=2082,812874 bytes=727175776

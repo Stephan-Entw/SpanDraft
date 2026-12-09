@@ -1,0 +1,206 @@
+{
+  "mode": "perf",
+  "warm": 2,
+  "count": 5,
+  "environment": {
+    "runtime": ".NET 10.0.14",
+    "architecture": "Arm64",
+    "os": "macOS 27.2.1",
+    "processors": 10,
+    "serverGc": false
+  },
+  "rows": [
+    {
+      "id": "ordinary-14-scalar",
+      "kind": "ordinary",
+      "path": "ScalarFastPath",
+      "prepareOnly": false,
+      "preparationFailure": null,
+      "success": true,
+      "oneShotMs": 183.88325,
+      "failure": null,
+      "message": null,
+      "result": {
+        "w": {
+          "value": 0.0005952316352092472,
+          "lower": 0.0005952316352092189,
+          "upper": 0.0005952316400483649,
+          "position": 13.537353515625,
+          "side": null
+        },
+        "v": {
+          "value": 15014.071907898178,
+          "lower": 15014.071907898135,
+          "upper": 15014.071907898226,
+          "position": 13,
+          "side": "Right"
+        },
+        "m": {
+          "value": 4183.979671050912,
+          "lower": 4183.97967105085,
+          "upper": 4183.979671050975,
+          "position": 13.5,
+          "side": "Left"
+        },
+        "stress": [
+          {
+            "index": 0,
+            "value": 70667008.66358925,
+            "lower": 70667008.66358867,
+            "upper": 70667008.66358984,
+            "strength": 235000000
+          },
+          {
+            "index": 1,
+            "value": 53845265.19717614,
+            "lower": 53845265.19717576,
+            "upper": 53845265.19717652,
+            "strength": 235000000
+          },
+          {
+            "index": 2,
+            "value": 60497628.87971702,
+            "lower": 60497628.87971412,
+            "upper": 60497628.87971995,
+            "strength": 235000000
+          },
+          {
+            "index": 3,
+            "value": 61451422.429005496,
+            "lower": 61451422.4290039,
+            "upper": 61451422.42900712,
+            "strength": 235000000
+          },
+          {
+            "index": 4,
+            "value": 63986662.93866654,
+            "lower": 63986662.93866325,
+            "upper": 63986662.93866982,
+            "strength": 235000000
+          },
+          {
+            "index": 5,
+            "value": 65006944.44420403,
+            "lower": 65006944.444202274,
+            "upper": 65006944.44420583,
+            "strength": 235000000
+          },
+          {
+            "index": 6,
+            "value": 68418580.10584873,
+            "lower": 68418580.10584511,
+            "upper": 68418580.10585237,
+            "strength": 235000000
+          },
+          {
+            "index": 7,
+            "value": 68288795.82939667,
+            "lower": 68288795.82939479,
+            "upper": 68288795.82939859,
+            "strength": 235000000
+          },
+          {
+            "index": 8,
+            "value": 72986054.37342167,
+            "lower": 72986054.37341788,
+            "upper": 72986054.37342547,
+            "strength": 235000000
+          },
+          {
+            "index": 9,
+            "value": 71650231.59769605,
+            "lower": 71650231.59769405,
+            "upper": 71650231.59769809,
+            "strength": 235000000
+          },
+          {
+            "index": 10,
+            "value": 78593787.12010226,
+            "lower": 78593787.12009832,
+            "upper": 78593787.12010624,
+            "strength": 235000000
+          },
+          {
+            "index": 11,
+            "value": 76449623.00495163,
+            "lower": 76449623.00494957,
+            "upper": 76449623.00495371,
+            "strength": 235000000
+          },
+          {
+            "index": 12,
+            "value": 99284493.15361942,
+            "lower": 99284493.1536156,
+            "upper": 99284493.15362325,
+            "strength": 235000000
+          },
+          {
+            "index": 13,
+            "value": 102206097.3828827,
+            "lower": 102206097.3828812,
+            "upper": 102206097.38288425,
+            "strength": 235000000
+          }
+        ],
+        "maximumStress": 102206097.3828827,
+        "maximumStressIndex": 13,
+        "governing": 13,
+        "safety": "2.2992757381161275"
+      },
+      "proof": null,
+      "samples": [
+        {
+          "prepareMs": 0.655208,
+          "prepareBytes": 361216,
+          "solveMs": 16.701875,
+          "solveBytes": 7597216,
+          "engineeringMs": 114.418042,
+          "engineeringBytes": 57823696,
+          "totalMs": 131.119917,
+          "totalBytes": 65420912
+        },
+        {
+          "prepareMs": 0.834459,
+          "prepareBytes": 362848,
+          "solveMs": 15.136125,
+          "solveBytes": 7616808,
+          "engineeringMs": 86.747125,
+          "engineeringBytes": 57822112,
+          "totalMs": 101.88325,
+          "totalBytes": 65438920
+        },
+        {
+          "prepareMs": 0.687625,
+          "prepareBytes": 361216,
+          "solveMs": 7.452208,
+          "solveBytes": 7597216,
+          "engineeringMs": 83.607542,
+          "engineeringBytes": 57822112,
+          "totalMs": 91.05975,
+          "totalBytes": 65419328
+        },
+        {
+          "prepareMs": 0.516583,
+          "prepareBytes": 361216,
+          "solveMs": 6.68,
+          "solveBytes": 7597216,
+          "engineeringMs": 68.087542,
+          "engineeringBytes": 57686752,
+          "totalMs": 74.767542,
+          "totalBytes": 65283968
+        },
+        {
+          "prepareMs": 0.51825,
+          "prepareBytes": 357616,
+          "solveMs": 6.621834,
+          "solveBytes": 7578504,
+          "engineeringMs": 67.012958,
+          "engineeringBytes": 57648456,
+          "totalMs": 73.634792,
+          "totalBytes": 65226960
+        }
+      ],
+      "prep": []
+    }
+  ]
+}
