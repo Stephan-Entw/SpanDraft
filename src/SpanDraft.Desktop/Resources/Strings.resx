@@ -37,9 +37,12 @@
   <data name="OverviewPosition" xml:space="preserve"><value>Position [{0}]</value></data>
   <data name="Supports" xml:space="preserve"><value>Supports</value></data>
   <data name="Loads" xml:space="preserve"><value>Loads</value></data>
+  <data name="ReactionForces" xml:space="preserve"><value>Reaction forces</value></data>
+  <data name="ReactionMoments" xml:space="preserve"><value>Reaction moments</value></data>
   <data name="Reactions" xml:space="preserve"><value>Reactions</value></data>
   <data name="Indicators" xml:space="preserve"><value>Key results</value></data>
   <data name="MaximumDeflection" xml:space="preserve"><value>Maximum deflection</value></data>
+  <data name="MaximumBendingMoment" xml:space="preserve"><value>Maximum bending moment</value></data>
   <data name="GoverningMoment" xml:space="preserve"><value>Governing moment</value></data>
   <data name="MaximumBendingStress" xml:space="preserve"><value>Maximum bending stress</value></data>
   <data name="SafetyFactorLabel" xml:space="preserve"><value>Safety factor</value></data>

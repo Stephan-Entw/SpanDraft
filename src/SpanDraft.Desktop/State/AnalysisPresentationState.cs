@@ -56,9 +56,9 @@ public sealed record AnalysisPresentationState
 
     public bool IsSuccess => Result is not null;
     public bool IsInstalled => Result?.Engineering.ResultantDisplacement is not null;
-    public string DisplacementLabel => IsInstalled ? Strings.CertifiedDeflection : Strings.MaximumDeflection;
-    public string StressLabel => IsInstalled ? Strings.CertifiedStress : Strings.MaximumBendingStress;
-    public string SafetyFactorLabel => IsInstalled ? Strings.ConservativeSafetyFactor : Strings.SafetyFactorLabel;
+    public string DisplacementLabel => Strings.MaximumDeflection;
+    public string StressLabel => Strings.MaximumBendingStress;
+    public string SafetyFactorLabel => Strings.SafetyFactorLabel;
     public string StatusTitle => Kind switch
     {
         AnalysisPresentationKind.Success => Strings.CalculationComplete,
@@ -79,26 +79,15 @@ public sealed record AnalysisPresentationState
     };
 
     public string Displacement => Result is { } r
-        ? r.Engineering.ResultantDisplacement is { } certified
-            ? Interval(certified.LowerBound.Meters, certified.UpperBound.Meters, QuantityKind.TransverseDisplacement)
-            : Format(r.Engineering.TransverseDisplacementMagnitude.Meters, QuantityKind.TransverseDisplacement) : "";
+        ? Format(r.Engineering.TransverseDisplacementMagnitude.Meters, QuantityKind.TransverseDisplacement) : "";
     public string Moment => Result is { } r
         ? Format(r.Engineering.BendingMomentMagnitude.NewtonMeters, QuantityKind.Moment) : "";
-    // Stress and safety factor describe the same, governing segment: a larger stress elsewhere may carry a larger reserve.
     public string Stress => Result is { } r
-        ? IsInstalled && r.Engineering.SegmentAssessments[r.Engineering.GoverningSegmentIndex].InstalledStress is { } governing
-            ? Interval(governing.MagnitudeLowerBound.Pascals, governing.MagnitudeUpperBound.Pascals, QuantityKind.Stress)
-            : Format(r.Engineering.MaximumBendingStress.Pascals, QuantityKind.Stress) : "";
-    /// <summary>The one-based number of the governing segment; stress and safety factor refer to it.</summary>
+        ? Format(r.Engineering.MaximumBendingStress.Pascals, QuantityKind.Stress) : "";
+    /// <summary>The one-based number of the segment governing the safety factor.</summary>
     public string GoverningSegment => Result is { } r ? (r.Engineering.GoverningSegmentIndex + 1).ToString(CultureInfo.CurrentUICulture) : "";
-    public string SafetyFactor => Result is { } r
-        ? IsInstalled ? QuantityFormatter.FormatBound(r.Engineering.SafetyFactor, QuantityKind.SafetyFactor, Options, upper: false)
-            : Format(r.Engineering.SafetyFactor, QuantityKind.SafetyFactor) : "";
+    public string SafetyFactor => Result is { } r ? Format(r.Engineering.SafetyFactor, QuantityKind.SafetyFactor) : "";
 
-    private string Interval(double lower, double upper, QuantityKind kind) =>
-        "[" + QuantityFormatter.FormatBound(lower, kind, Options, upper: false, includeUnit: false)
-        + "; " + QuantityFormatter.FormatBound(upper, kind, Options, upper: true, includeUnit: false)
-        + "] " + Options.Profile[kind].Symbol;
     private string Format(double siValue, QuantityKind kind) =>
         QuantityFormatter.FormatResult(siValue, kind, Options);
 }

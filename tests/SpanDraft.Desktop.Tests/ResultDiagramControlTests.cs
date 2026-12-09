@@ -4,11 +4,13 @@ using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
 using SpanDraft.Analysis;
 using SpanDraft.Core.Beams;
+using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Controls;
 using SpanDraft.Desktop.Persistence;
+using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.ViewModels;
 using SpanDraft.Desktop.Views;
@@ -40,12 +42,28 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         bool dirty = editor.Session.IsDirty;
         var analysis = editor.Presentation;
         Assert.True(analysis.IsInstalled, analysis.StatusText);
+        var originalDocument = editor.Document;
+        var originalReactions = editor.Overview.Reactions.ToArray();
+        var engineering = analysis.Result!.Engineering;
+        Assert.Equal(QuantityFormatter.FormatResult(engineering.TransverseDisplacementMagnitude.Meters, QuantityKind.TransverseDisplacement), analysis.Displacement);
+        Assert.Equal(QuantityFormatter.FormatResult(engineering.BendingMomentMagnitude.NewtonMeters, QuantityKind.Moment), analysis.Moment);
+        Assert.Equal(QuantityFormatter.FormatResult(engineering.MaximumBendingStress.Pascals, QuantityKind.Stress), analysis.Stress);
+        Assert.Equal(QuantityFormatter.FormatResult(engineering.SafetyFactor, QuantityKind.SafetyFactor), analysis.SafetyFactor);
+        var reaction = Assert.Single(originalReactions);
+        var node = analysis.Result.Solution.Nodes.Single(n => n.Position == default);
+        Assert.Equal(QuantityFormatter.FormatResultNumber(node.ReactionForceY!.Value.Newtons, QuantityKind.TransverseForce), reaction.Ry);
+        Assert.Equal(QuantityFormatter.FormatResultNumber(node.ReactionForceZ!.Value.Newtons, QuantityKind.TransverseForce), reaction.Rz);
+        Assert.Equal(QuantityFormatter.FormatResultNumber(node.ReactionMomentY!.Value.NewtonMeters, QuantityKind.Moment), reaction.My);
+        Assert.Equal(QuantityFormatter.FormatResultNumber(node.ReactionMomentZ!.Value.NewtonMeters, QuantityKind.Moment), reaction.Mz);
+        Assert.True(editor.Overview.HasReactionMoments);
         var view = new EditorView { DataContext = editor };
         var window = new Window { Content = view };
         Arrange(window, 1100, 800);
         var selector = view.FindControl<ComboBox>("ResultPlaneSelector")!;
         var diagrams = Diagrams(view);
         Assert.True(selector.IsVisible);
+        Assert.True(view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<Grid>("MaximumMomentRow")!.IsVisible);
+        Assert.True(view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<StackPanel>("ReactionMomentsSection")!.IsVisible);
         Assert.Equal(0, selector.SelectedIndex);
         Assert.All(diagrams, diagram => Assert.True(diagram.IsVisible));
         selector.SelectedIndex = 1;
@@ -69,6 +87,8 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         Assert.Same(revision, editor.Session.CurrentRevision);
         Assert.Same(analysis, editor.Overview.Analysis);
         Assert.Equal(dirty, editor.Session.IsDirty);
+        Assert.Same(originalDocument, editor.Document);
+        Assert.Equal(originalReactions, editor.Overview.Reactions);
         Assert.Empty(editor.Session.UndoHistory);
         Assert.Equal(1, solves);
         Capture("resultant");
@@ -80,6 +100,70 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
             using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(1100, 800), new Vector(96, 96));
             bitmap.Render(view);
             bitmap.Save(Path.Combine(directory, $"installed-{name}-de.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+    }
+
+    [Fact]
+    public void InstalledMaximumStressAndSafetyGoverningSegmentCanDiffer()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var section = new RectangleSectionGeometry(Length.FromMeters(.08), Length.FromMeters(.16));
+        var strong = new Material("Strong", Pressure.FromPascals(210e9), Pressure.FromPascals(900e6), MaterialStrengthType.Re);
+        var weak = new Material("Weak", Pressure.FromPascals(210e9), Pressure.FromPascals(235e6), MaterialStrengthType.Re);
+        var bending = new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(.6));
+        var segments = new[] { new EditorSegment(strong, section, bending) { Length = Length.FromMeters(1) },
+            new EditorSegment(weak, section, bending) { Length = Length.FromMeters(1) } };
+        var document = new EditorDocument(segments, [new(Guid.NewGuid(), default, SupportType.Fixed, "A")],
+            [EditorPointLoad.Create(Guid.NewGuid(), Length.FromMeters(2), PointLoadKind.Force, -1000, "F")]);
+        var editor = new EditorViewModel(document, () => { }, beam => BeamAnalysis.Analyze(beam, allowInstalledGeometry: true));
+        var engineering = editor.Presentation.Result!.Engineering;
+        Assert.Equal(1, engineering.GoverningSegmentIndex);
+        Assert.True(engineering.SegmentAssessments[0].MaximumBendingStress.Pascals > engineering.SegmentAssessments[1].MaximumBendingStress.Pascals);
+        Assert.Equal("2", editor.Presentation.GoverningSegment);
+        Assert.Equal(QuantityFormatter.FormatResult(engineering.SegmentAssessments[0].MaximumBendingStress.Pascals, QuantityKind.Stress), editor.Presentation.Stress);
+        Assert.NotEqual(QuantityFormatter.FormatResult(engineering.SegmentAssessments[1].MaximumBendingStress.Pascals, QuantityKind.Stress), editor.Presentation.Stress);
+    }
+
+    [Theory]
+    [InlineData(SupportType.Fixed, true)]
+    [InlineData(SupportType.Pinned, false)]
+    public void InstalledZeroReactionsDistinguishFreeDirectionsAndMomentAvailability(SupportType first, bool moments)
+    {
+        using var environment = new DesktopControlEnvironment();
+        var length = Length.FromMeters(2);
+        var section = new RectangleSectionGeometry(Length.FromMeters(.08), Length.FromMeters(.16));
+        var segment = new EditorSegment(ProjectTemplates.Material, section,
+            new SegmentBending.InstalledGeometry(SectionInstallation.Zero)) { Length = length };
+        var supports = first == SupportType.Fixed
+            ? new[] { new EditorSupport(Guid.NewGuid(), default, first, "A") }
+            : new[] { new EditorSupport(Guid.NewGuid(), default, first, "A"), new EditorSupport(Guid.NewGuid(), length, SupportType.Roller, "B") };
+        var editor = new EditorViewModel(new EditorDocument([segment], supports, []), () => { },
+            beam => BeamAnalysis.Analyze(beam, allowInstalledGeometry: true));
+        Assert.True(editor.Presentation.IsSuccess, editor.Presentation.StatusText);
+        Assert.Equal(moments, editor.Overview.HasReactionMoments);
+        var row = editor.Overview.Reactions[0];
+        Assert.Equal("0", row.Ry);
+        Assert.Equal("0", row.Rz);
+        Assert.Equal(moments ? "0" : "—", row.My);
+        Assert.Equal(moments ? "0" : "—", row.Mz);
+        var view = new EditorView { DataContext = editor };
+        var window = new Window { Content = view };
+        Arrange(window, 1100, 800);
+        Assert.Equal(moments, view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<StackPanel>("ReactionMomentsSection")!.IsVisible);
+        if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
+        {
+            var overview = new ProjectOverviewView { DataContext = editor, Width = 340 };
+            var preview = new Window { Content = overview, Width = 340, Height = 800 };
+            preview.Show();
+            for (int pass = 0; pass < 3; pass++) { preview.Measure(new Size(340, 800)); preview.Arrange(new Rect(0, 0, 340, 800)); preview.UpdateLayout(); }
+            var scroll = overview.FindControl<ScrollViewer>("OverviewScroll")!;
+            scroll.Offset = new Vector(0, scroll.Extent.Height);
+            preview.UpdateLayout();
+            Directory.CreateDirectory(directory);
+            using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(340, 800), new Vector(96, 96));
+            bitmap.Render(overview);
+            bitmap.Save(Path.Combine(directory, moments ? "overview-with-moments.png" : "overview-without-moments.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+            preview.Close();
         }
     }
 
