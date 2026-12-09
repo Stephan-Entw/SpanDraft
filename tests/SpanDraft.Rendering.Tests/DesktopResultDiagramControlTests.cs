@@ -458,14 +458,28 @@ public sealed class DesktopResultDiagramControlTests : DesktopResultDiagramContr
     [Theory]
     [InlineData("de-DE")]
     [InlineData("en-US")]
-    public void ConstantZeroLabelsCombineMinimumAndMaximumInAllDiagrams(string culture)
+    public void ConstantZeroLabelsCombineMinimumAndMaximumOnlyInDrawnDiagrams(string culture)
     {
         using var environment = new DesktopControlEnvironment();
         using var scope = new UiCultureScope(culture);
         var editor = new EditorViewModel(Document().WithLoads([]), () => { });
         var view = new EditorView { DataContext = editor };
         var window = new Window { Content = view }; Arrange(window);
-        foreach (var diagram in Diagrams(view))
+        var diagrams = Diagrams(view);
+        // Compact zero diagrams show only a message; without a drawn curve they carry no extremum label or dot.
+        var compact = diagrams.Where(d => d.IsCompactZero).ToArray();
+        Assert.NotEmpty(compact);
+        foreach (var diagram in compact)
+        {
+            Assert.Empty(diagram.MarkerLabels);
+            Assert.Empty(diagram.Regions);
+            var drawing = new DrawingGroup();
+            using (var context = drawing.Open()) diagram.Render(context);
+            Assert.DoesNotContain(drawing.Children.OfType<GeometryDrawing>(), d => d.Geometry?.Bounds.Size == new Size(6, 6));
+        }
+        var drawn = diagrams.Where(d => !d.IsCompactZero).ToArray();
+        Assert.NotEmpty(drawn);
+        foreach (var diagram in drawn)
         {
             AssertReadableMarkers(diagram);
             var label = Assert.Single(diagram.MarkerLabels);

@@ -349,7 +349,7 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
     }
 
     [Fact]
-    public void InstalledMaximumStressAndSafetyGoverningSegmentCanDiffer()
+    public void InstalledStressSummaryFollowsTheSafetyGoverningSegment()
     {
         using var environment = new DesktopControlEnvironment();
         var section = new RectangleSectionGeometry(Length.FromMeters(.08), Length.FromMeters(.16));
@@ -372,8 +372,9 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         Assert.True(row.IsVisible);
         Assert.Equal("2", row.GetVisualDescendants().OfType<SpanDraft.Desktop.Controls.TechnicalTextBlock>().Single().Text);
         Assert.NotEmpty(editor.Presentation.SafetyFactor);
-        Assert.Equal(QuantityFormatter.FormatResult(engineering.SegmentAssessments[0].MaximumBendingStress.Pascals, QuantityKind.Stress), editor.Presentation.Stress);
-        Assert.NotEqual(QuantityFormatter.FormatResult(engineering.SegmentAssessments[1].MaximumBendingStress.Pascals, QuantityKind.Stress), editor.Presentation.Stress);
+        // Stress and safety factor describe the same, governing segment, not the larger stress of the first one.
+        Assert.Equal(QuantityFormatter.FormatResult(engineering.SegmentAssessments[1].MaximumBendingStress.Pascals, QuantityKind.Stress), editor.Presentation.Stress);
+        Assert.NotEqual(QuantityFormatter.FormatResult(engineering.SegmentAssessments[0].MaximumBendingStress.Pascals, QuantityKind.Stress), editor.Presentation.Stress);
     }
 
     [Theory]
