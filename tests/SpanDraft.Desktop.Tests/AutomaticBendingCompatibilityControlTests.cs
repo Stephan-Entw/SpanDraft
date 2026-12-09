@@ -51,6 +51,36 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
         window.Close();
     }
 
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public void ExactQuarterTurnTickLabelsAreExactAndIncludeBothEnds(string language)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope(language);
+        var model = new SectionDefinitionViewModel(initialState: new(Rectangle, new SegmentBending.InstalledGeometry(SectionInstallation.Zero)),
+            otherSections: [new SectionDescription(Manual, new SegmentBending.PlanarAxis(SectionAxisDesignation.Y))]);
+        var (view, window) = Show(model);
+        var labels = view.FindControl<Canvas>("InstallationTickLabels")!.Children.OfType<TextBlock>().Select(t => t.Text).ToArray();
+        Assert.Equal(new[] { "-180°", "-90°", "0°", "90°", "180°" }, labels);
+        var slider = view.FindControl<Slider>("InstallationSlider")!;
+        slider.Value = -180;
+        Assert.Equal(SectionInstallation.HalfTurn, model.PreviewInstallation);
+        Assert.Equal(-180, slider.Value);
+        slider.Value = 180;
+        Assert.Equal(180, slider.Value);
+        Assert.Equal(SectionInstallation.HalfTurn, model.PreviewInstallation);
+        ArrangeSection(window, 1100, 650);
+        if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
+        {
+            Directory.CreateDirectory(directory);
+            using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(1100, 650), new Vector(96, 96));
+            bitmap.Render(view);
+            bitmap.Save(Path.Combine(directory, $"quarter-turns-{language}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+        window.Close();
+    }
+
     [Fact]
     public void FreeSliderMagnetizesOnlyDuringPointerGesture()
     {

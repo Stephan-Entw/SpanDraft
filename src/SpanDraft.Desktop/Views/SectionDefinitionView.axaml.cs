@@ -7,6 +7,7 @@ using Avalonia;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using SpanDraft.Core.Beams;
 using SpanDraft.Desktop.Controls;
 using SpanDraft.Desktop.ViewModels;
 
@@ -23,6 +24,7 @@ public partial class SectionDefinitionView : UserControl
     private bool _preserveLibraryInputs;
     private bool _updatingInstallationSlider;
     private bool _installationPointerActive;
+    private bool _negativeHalfTurn;
     private double _labelWidth = double.NaN;
     private static readonly double[] MainAngles = [-180, -90, 0, 90, 180];
     public SectionDefinitionView()
@@ -56,6 +58,7 @@ public partial class SectionDefinitionView : UserControl
         {
             if (_updatingInstallationSlider || _model is null) return;
             double value = e.NewValue;
+            _negativeHalfTurn = value < 0;
             if (_installationPointerActive && !_model.DiscreteInstallation)
             {
                 double width = InstallationTrackWidth();
@@ -111,7 +114,8 @@ public partial class SectionDefinitionView : UserControl
             InstallationSlider.Ticks = new AvaloniaList<double>(_model.DiscreteInstallation
                 ? _model.OrientationChoices.Select(c => c.Installation.Radians * 180 / Math.PI) : MainAngles);
             InstallationSlider.TickPlacement = TickPlacement.None;
-            InstallationSlider.Value = installation.Radians * 180 / Math.PI;
+            InstallationSlider.Value = _negativeHalfTurn && installation == SectionInstallation.HalfTurn
+                ? -180 : installation.Radians * 180 / Math.PI;
         }
         finally { _updatingInstallationSlider = false; }
         UpdateInstallationLabels();
@@ -128,9 +132,13 @@ public partial class SectionDefinitionView : UserControl
         InstallationTickLabels.Children.Clear();
         double width = _labelWidth, track = InstallationTrackWidth();
         if (width <= 0 || track <= 0) return;
+        static string Degrees(double value) => value.ToString(System.Globalization.CultureInfo.CurrentCulture) + "°";
         var positions = _model.DiscreteInstallation
-            ? _model.OrientationChoices.Select(c => (Angle: c.Installation.Radians * 180 / Math.PI, Label: c.Label))
-            : MainAngles.Select(a => (Angle: a, Label: a.ToString(System.Globalization.CultureInfo.CurrentCulture) + "°"));
+            ? _model.OrientationChoices.Select(c => (Angle: c.Installation.Radians * 180 / Math.PI,
+                Label: c.Installation.OffsetRadians == 0 ? Degrees(c.Installation.QuarterTurns switch { 0 => 0, 1 => 90, 2 => 180, _ => -90 }) : c.Label))
+            : MainAngles.Select(a => (Angle: a, Label: Degrees(a)));
+        if (_model.DiscreteInstallation && _model.OrientationChoices.Any(c => c.Installation.OffsetRadians == 0 && c.Installation.QuarterTurns == 2))
+            positions = positions.Append((-180, Degrees(-180)));
         double lastRight = -4;
         foreach (var (angle, label) in positions.OrderBy(p => p.Angle))
         {
