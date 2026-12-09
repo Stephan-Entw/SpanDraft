@@ -55,17 +55,37 @@ internal static class InstalledBendingStress
         Find(result, geometry, result.IsUnloaded ? [] : ResultantPieces.Of(result), maximumSplits);
 
     internal static ImmutableArray<SegmentBendingStress> Find(InstalledResult result,
-        ImmutableArray<StressSectionGeometry?> geometry, ImmutableArray<ResultantPiece> pieces, int? maximumSplits = null)
+        ImmutableArray<StressSectionGeometry?> geometry, ImmutableArray<ResultantPiece> pieces, int? maximumSplits = null) =>
+        FindCore(result, geometry, pieces, null, maximumSplits, out _);
+
+    internal static (ImmutableArray<SegmentBendingStress> Stresses, EngineeringAccuracy.StressQuality Quality) FindForEngineering(
+        InstalledResult result, ImmutableArray<StressSectionGeometry?> geometry, ImmutableArray<ResultantPiece> pieces,
+        IReadOnlyList<double> strengths)
     {
+        var stresses = FindCore(result, geometry, pieces, strengths, null, out var quality);
+        return (stresses, quality ?? throw new KernelFailureException(KernelFailureCause.InternalInconsistency, "Missing stress assessment."));
+    }
+
+    private sealed record PreparedSearch(Segment Segment, CandidateFraction Tolerance,
+        StressSearch.SearchState Tension, StressSearch.SearchState Compression);
+
+    private static ImmutableArray<SegmentBendingStress> FindCore(InstalledResult result,
+        ImmutableArray<StressSectionGeometry?> geometry, ImmutableArray<ResultantPiece> pieces,
+        IReadOnlyList<double>? strengths, int? maximumSplits, out EngineeringAccuracy.StressQuality? quality)
+    {
+        quality = null;
         RegularInput input = result.Snapshot;
         ImmutableArray<SectionSpan> spans = input.Spans;
         KernelFailureException.Require(geometry.Length == spans.Length);
-        // The exact zero of an unloaded beam needs neither a tolerance, a rotation nor a stress range.
         if (result.IsUnloaded)
-            return [.. spans.Select((section, i) => Unloaded(i, section, geometry[i]))];
-
+        {
+            ImmutableArray<SegmentBendingStress> zeros = [.. spans.Select((section, i) => Unloaded(i, section, geometry[i]))];
+            if (strengths is not null) quality = EngineeringAccuracy.Assess(zeros, strengths);
+            return zeros;
+        }
         KernelFailureException.Require(!pieces.IsDefaultOrEmpty);
-        var found = ImmutableArray.CreateBuilder<SegmentBendingStress>(spans.Length);
+        var found = new SegmentBendingStress[spans.Length];
+        var searches = strengths is null ? null : new PreparedSearch[spans.Length];
         for (int i = 0; i < spans.Length; i++)
         {
             Segment segment = SegmentOf(input, i, geometry[i]);
@@ -74,23 +94,85 @@ internal static class InstalledBendingStress
                 ? Tolerance(result, geometric.Frame, geometric.Contour)
                 : Tolerance(result, (ManualSegment)segment);
             int budget = maximumSplits ?? ResultantSearch.SplitBudget(own.Length);
-            StressCertificate tension = Search(own, 1), compression = Search(own, -1);
-            found.Add(new(i, Publish(result, segment, tension, 1), Publish(result, segment, compression, -1), tolerance,
-                tension.Splits, compression.Splits));
-
-            StressCertificate Search(ImmutableArray<StressPiece> search, int sign)
+            try
             {
-                try
-                {
-                    return StressSearch.Find(search, sign, tolerance, budget);
-                }
-                catch (KernelFailureException failure) when (failure.Cause == KernelFailureCause.Gate)
-                {
-                    throw new KernelFailureException(KernelFailureCause.Gate, $"Segment {i}: {failure.Message}");
-                }
+                var tension = StressSearch.Start(own, 1, budget);
+                var t = tension.Advance(tolerance);
+                var compression = StressSearch.Start(own, -1, budget);
+                var c = compression.Advance(tolerance);
+                found[i] = new(i, Publish(result, segment, t, 1), Publish(result, segment, c, -1), tolerance, t.Splits, c.Splits);
+                if (searches is not null) searches[i] = new(segment, tolerance, tension, compression);
+            }
+            catch (KernelFailureException failure) when (failure.Cause == KernelFailureCause.Gate)
+            {
+                throw new KernelFailureException(KernelFailureCause.Gate, $"Segment {i}: {failure.Message}");
             }
         }
-        return found.MoveToImmutable();
+        if (strengths is null) return [.. found];
+
+        // Ordinary cases pass without refinement. In difficult cases continue the existing searches, one split at a time.
+        // The global gate, rather than a fixed quarter-tolerance, is the actual stopping rule.
+        quality = EngineeringAccuracy.Assess(found, strengths);
+        while (!quality.Accepted)
+        {
+            int chosen = -1, sign = 1;
+            CandidateFraction priority = CandidateFraction.Zero;
+            CandidateFraction stressScale = quality.StressLower.Sign > 0 ? quality.StressLower : quality.StressUpper;
+            CandidateFraction utilizationScale = quality.UtilizationLower.Sign > 0 ? quality.UtilizationLower : quality.UtilizationUpper;
+            CandidateFraction rawStressLower = CandidateFraction.Zero, rawStressUpper = CandidateFraction.Zero;
+            CandidateFraction rawUtilizationLower = CandidateFraction.Zero, rawUtilizationUpper = CandidateFraction.Zero;
+            for (int i = 0; i < found.Length; i++)
+            {
+                var search = searches![i];
+                var t = search.Tension.Current(); var c = search.Compression.Current();
+                var l = EngineeringAccuracy.Max(CandidateFraction.Zero, EngineeringAccuracy.Max(t.Lower, c.Lower));
+                var u = EngineeringAccuracy.Max(CandidateFraction.Zero, EngineeringAccuracy.Max(t.Upper, c.Upper));
+                rawStressLower = EngineeringAccuracy.Max(rawStressLower, l);
+                rawStressUpper = EngineeringAccuracy.Max(rawStressUpper, u);
+                rawUtilizationLower = EngineeringAccuracy.Max(rawUtilizationLower, l / EngineeringAccuracy.Q(strengths[i]));
+                rawUtilizationUpper = EngineeringAccuracy.Max(rawUtilizationUpper, u / EngineeringAccuracy.Q(strengths[i]));
+                CandidateFraction scale = EngineeringAccuracy.Min(stressScale, EngineeringAccuracy.Q(strengths[i]) * utilizationScale);
+                if (scale.Sign <= 0) continue;
+                // A sign proved smaller than the other sign cannot determine the segment magnitude or its witness.
+                Consider(i, 1, search.Tension, t, c, scale);
+                Consider(i, -1, search.Compression, c, t, scale);
+            }
+            // Exact raw bounds can prove that no representable value can pass, without burning the split budget.
+            var tiny = EngineeringAccuracy.Q(double.Epsilon);
+            if ((rawStressLower.Sign > 0 && CandidateFraction.Compare((EngineeringAccuracy.One + EngineeringAccuracy.Tau) * rawStressUpper, tiny) < 0) ||
+                CandidateFraction.Compare(tiny * rawUtilizationLower, EngineeringAccuracy.One) > 0 ||
+                (rawUtilizationUpper.Sign > 0 && CandidateFraction.Compare(EngineeringAccuracy.Q(double.MaxValue) * rawUtilizationUpper,
+                    EngineeringAccuracy.OneMinusTau) < 0))
+                throw new KernelFailureException(KernelFailureCause.Gate, "The positive stress or safety value cannot be represented at the required accuracy.");
+            if (chosen < 0)
+                throw new KernelFailureException(KernelFailureCause.Gate, "The stress or safety value cannot meet the engineering accuracy contract within the existing search budgets.");
+            var selected = searches![chosen];
+            var state = sign > 0 ? selected.Tension : selected.Compression;
+            var previous = state.Current();
+            state.SplitOnce();
+            var next = state.Current();
+            // Avoid another field evaluation or global assessment if only the split counter changed.
+            if ((next with { Splits = previous.Splits }) == previous) continue;
+            var old = found[chosen];
+            BendingStressExtremum published = Publish(result, selected.Segment, next, sign);
+            found[chosen] = sign > 0 ? old with { MaximumTensileStress = published, MaximumSplits = next.Splits }
+                : old with { MinimumCompressiveStress = published, MinimumSplits = next.Splits };
+            quality = EngineeringAccuracy.Assess(found, strengths);
+
+            void Consider(int i, int candidateSign, StressSearch.SearchState candidate,
+                StressCertificate current, StressCertificate other, CandidateFraction scale)
+            {
+                if (!candidate.CanSplit() || CandidateFraction.Compare(current.Upper, other.Lower) < 0) return;
+                CandidateFraction score = (current.Upper - current.Lower) / scale;
+                if (CandidateFraction.Compare(score, priority) <= 0) return;
+                chosen = i; sign = candidateSign; priority = score;
+            }
+        }
+        // Diagnostics retain actual cumulative split counts even when the last split did not change the certificate.
+        for (int i = 0; i < found.Length; i++)
+            found[i] = found[i] with { MaximumSplits = searches![i].Tension.Current().Splits,
+                MinimumSplits = searches[i].Compression.Current().Splits };
+        return [.. found];
     }
 
     private static Segment SegmentOf(RegularInput input, int index, StressSectionGeometry? geometry)

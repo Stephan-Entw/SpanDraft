@@ -51,7 +51,7 @@ public sealed class InstalledEngineeringTests
                 -stress.MinimumCompressiveStress.LowerBound.Pascals)), upper);
             Assert.Equal(Math.Max(0, Math.Max(stress.MaximumTensileStress.LowerBound.Pascals,
                 -stress.MinimumCompressiveStress.UpperBound.Pascals)), stress.MagnitudeLowerBound.Pascals);
-            Assert.Equal(upper, assessment.MaximumBendingStress.Pascals);
+            Assert.Equal(Math.Abs(stress.GoverningWitness.Value.Pascals), assessment.MaximumBendingStress.Pascals);
             if (upper == 0)
                 Assert.Equal(double.PositiveInfinity, assessment.SafetyFactor);
             else
@@ -65,6 +65,38 @@ public sealed class InstalledEngineeringTests
             .First();
         Assert.Equal(governing, result.GoverningSegmentIndex);
         Assert.Equal(result.SegmentAssessments.Min(a => a.SafetyFactor), result.SafetyFactor);
+        var all = result.SegmentAssessments;
+        int maximum = Enumerable.Range(0, all.Count).OrderByDescending(i => all[i].MaximumBendingStress.Pascals).First();
+        Assert.Equal(maximum, result.MaximumStressSegmentIndex);
+        Assert.Equal(all[maximum].MaximumBendingStress, result.MaximumBendingStress);
+        Assert.Equal(all[maximum].InstalledStress!.GoverningWitness.Position, result.BendingStressPosition);
+        Assert.Equal(all[maximum].InstalledStress!.GoverningWitness.Side, result.BendingStressSide);
+        Q tau = new(1, 100_000_000), one = new(1, 1);
+        Q ls = Q.Zero, us = Q.Zero, lu = Q.Zero, uu = Q.Zero;
+        foreach (var a in all)
+        {
+            var st = a.InstalledStress!;
+            Q l = ExactTensorOracle.Exact(st.MagnitudeLowerBound.Pascals), u = ExactTensorOracle.Exact(st.MagnitudeUpperBound.Pascals);
+            Q strength = ExactTensorOracle.Exact(ratios[a.SegmentIndex].Strength);
+            if (l.CompareTo(ls) > 0) ls = l;
+            if (u.CompareTo(us) > 0) us = u;
+            if ((l / strength).CompareTo(lu) > 0) lu = l / strength;
+            if ((u / strength).CompareTo(uu) > 0) uu = u / strength;
+        }
+        if (us.IsZero) { Assert.All(all, a => Assert.Equal(0, a.MaximumBendingStress.Pascals)); Assert.True(double.IsPositiveInfinity(result.SafetyFactor)); return; }
+        Assert.True(ls.Sign > 0 && lu.Sign > 0);
+        foreach (var a in all)
+        {
+            var st = a.InstalledStress!;
+            Q l = ExactTensorOracle.Exact(st.MagnitudeLowerBound.Pascals), u = ExactTensorOracle.Exact(st.MagnitudeUpperBound.Pascals);
+            Q v = ExactTensorOracle.Exact(a.MaximumBendingStress.Pascals), strength = ExactTensorOracle.Exact(ratios[a.SegmentIndex].Strength);
+            Q scale = (strength * lu).CompareTo(ls) < 0 ? strength * lu : ls;
+            Assert.True((v-l).Abs().CompareTo(tau * scale) <= 0 && (u-v).Abs().CompareTo(tau * scale) <= 0);
+        }
+        Assert.True(ExactTensorOracle.Exact(all[maximum].InstalledStress!.MagnitudeLowerBound.Pascals).CompareTo((one-tau)*us) >= 0);
+        Assert.True((ExactTensorOracle.Exact(all[governing].InstalledStress!.MagnitudeLowerBound.Pascals) / ExactTensorOracle.Exact(ratios[governing].Strength)).CompareTo((one-tau)*uu) >= 0);
+        Q safety = ExactTensorOracle.Exact(result.SafetyFactor);
+        Assert.True(safety.Sign > 0 && (safety*uu).CompareTo(one) <= 0 && (safety*lu).CompareTo(one-tau) >= 0);
     }
 
     private static (BeamSolution Solution, BeamEngineeringResult Result) Checked(BeamModel beam)
@@ -98,7 +130,8 @@ public sealed class InstalledEngineeringTests
         Assert.Equal(norm, displacement.Value.Meters, norm * 1e-12);
         Assert.Equal((M(length), (EvaluationSide?)EvaluationSide.Left), (displacement.Position, displacement.Side));
         // The historical members stay the vertical component.
-        Assert.True(result.TransverseDisplacementMagnitude.Meters < displacement.LowerBound.Meters);
+        Assert.Equal(displacement.Value.Meters, result.TransverseDisplacementMagnitude.Meters);
+        Assert.True(Math.Abs(result.CriticalTransverseDisplacement.Value.Meters) < displacement.LowerBound.Meters);
     }
 
     [Fact]
@@ -107,6 +140,9 @@ public sealed class InstalledEngineeringTests
         BeamModel Angle(double radians) => Cantilever(1, new AngleSectionGeometry(M(2), M(2), M(1), M(0)), radians,
             Couple(1, -1));
         var upright = Checked(Angle(0)).Result;
+        Assert.Equal(0, upright.Resultants!.ShearForce.UpperBound.Newtons);
+        Assert.True(upright.Resultants.BendingMoment.Value.NewtonMeters > 0);
+        Assert.True(upright.MaximumBendingStress.Pascals > 0);
         var turned = Checked(Angle(Math.PI)).Result;
         InstalledSegmentStress a = upright.GoverningSegment.InstalledStress!, b = turned.GoverningSegment.InstalledStress!;
 
@@ -154,11 +190,12 @@ public sealed class InstalledEngineeringTests
             [SupportAt(0, SupportType.Fixed)], [Point(2, -1000)]));
 
         Assert.Equal(1, result.GoverningSegmentIndex);
-        Assert.True(result.SegmentAssessments[0].MaximumBendingStress.Pascals >
-            1.9 * result.MaximumBendingStress.Pascals);
+        Assert.Equal(0, result.MaximumStressSegmentIndex);
+        Assert.True(result.MaximumBendingStress.Pascals > 1.9 * result.GoverningSegment.MaximumBendingStress.Pascals);
         Assert.Equal(M(0), result.CriticalBendingMoment.Position);
         Assert.Equal((M(1), (EvaluationSide?)EvaluationSide.Right),
-            (result.BendingStressPosition, result.BendingStressSide));
+            (result.GoverningSegment.InstalledStress!.GoverningWitness.Position, result.GoverningSegment.InstalledStress.GoverningWitness.Side));
+        Assert.Equal((M(0), (EvaluationSide?)EvaluationSide.Right), (result.BendingStressPosition, result.BendingStressSide));
     }
 
     [Fact]
@@ -203,29 +240,35 @@ public sealed class InstalledEngineeringTests
     }
 
     [Fact]
-    public void CancellingLoadsKeepAFiniteSafetyDespiteAZeroNominalValue()
+    public void CancellingLoadsPreserveTheNetLinearLoad()
     {
         double large = Math.ScaleB(1, 55);
         BeamSolution solution = Solved(Cantilever(2, Bar, 0.6, Uniform(0, 2, -large), Uniform(0, 2, large),
             Linear(0, 2, -1, 1)));
-        BeamEngineeringResult result;
-        try
-        {
-            result = BeamEngineeringAnalysis.Analyze(solution);
-        }
-        catch (BeamSolverException refusal)
-        {
-            Assert.Equal(SolverErrorCode.IllConditionedSystem, refusal.Code);
-            return;
-        }
+        BeamEngineeringResult result = BeamEngineeringAnalysis.Analyze(solution);
         CheckConservative(solution, result);
         InstalledSegmentStress stress = result.GoverningSegment.InstalledStress!;
         Assert.False(stress.IsZeroStressProven);
         Assert.True(double.IsFinite(result.SafetyFactor));
         // The analytical maximum of the net load: q = -1 + x on [0, 2] gives |M(0)| = 2/3 N m.
         double analytical = 2d / 3 * (Math.Cos(0.6) * 6 / (0.04 * 0.08 * 0.08) + Math.Sin(0.6) * 6 / (0.08 * 0.04 * 0.04));
-        Assert.True(analytical <= stress.MagnitudeUpperBound.Pascals);
+        Assert.Equal(analytical, result.MaximumBendingStress.Pascals, analytical * 1.000001e-8);
+        Assert.Equal(0.5, result.Resultants!.ShearForce.Value.Newtons, 0.5 * 1.000001e-8);
+        Assert.Equal(2d / 3, result.Resultants.BendingMoment.Value.NewtonMeters, 2d / 3 * 1.000001e-8);
+        double strong = Math.Cos(0.6) / (210e9 * (0.04 * Math.Pow(0.08, 3) / 12));
+        double weak = Math.Sin(0.6) / (210e9 * (0.08 * Math.Pow(0.04, 3) / 12));
+        double displacement = 14d / 15 * Math.Sqrt(strong * strong + weak * weak);
+        Assert.Equal(displacement, result.ResultantDisplacement!.Value.Meters, displacement * 1.000001e-8);
         Assert.True(result.SafetyFactor < 235e6 / analytical);
+    }
+
+    [Fact]
+    public void LoadedFreeEndSegmentUsesTheGlobalStressScale()
+    {
+        var (_, result) = Checked(new BeamModel(M(2), [Segment(0, 1, Bar, 0.6), Segment(1, 2, Bar, 0.6)],
+            [SupportAt(0, SupportType.Fixed)], [Point(1, -1000)]));
+        var end = result.SegmentAssessments[1];
+        Assert.True(end.InstalledStress!.MagnitudeUpperBound.Pascals <= result.MaximumBendingStress.Pascals * 1e-8);
     }
 
     // Two directions, interior extremes, a release and springs.
@@ -242,8 +285,9 @@ public sealed class InstalledEngineeringTests
     public void EveryCertificateFieldIsPreservedInSegmentOrderWithoutASecondSolve()
     {
         BeamSolution solution = Solved(Mixed());
-        ResultantMaximum resultant = solution.FindInstalledResultantMaximum()!;
-        var certificates = solution.FindInstalledBendingStress()!.Value;
+        var aggregate = solution.FindInstalledEngineeringExtrema()!;
+        ResultantMaximum resultant = aggregate.Resultants.Displacement;
+        var certificates = aggregate.Stresses;
         var entries = InstalledSolverDiagnostics.PathEntries;
         BeamEngineeringResult result = BeamEngineeringAnalysis.Analyze(solution);
         Assert.Equal(entries, InstalledSolverDiagnostics.PathEntries);
@@ -304,6 +348,8 @@ public sealed class InstalledEngineeringTests
             solution.Extrema.MaximumTransverseDisplacement, v => v.Meters), result.CriticalTransverseDisplacement);
         Assert.Equal(BeamEngineeringAnalysis.SelectMaximumAbsolute(solution.Extrema.MinimumBendingMoment,
             solution.Extrema.MaximumBendingMoment, v => v.NewtonMeters), result.CriticalBendingMoment);
+        Assert.Equal(result.Resultants!.Displacement.Value.Meters, result.TransverseDisplacementMagnitude.Meters);
+        Assert.Equal(result.Resultants.BendingMoment.Value.NewtonMeters, result.BendingMomentMagnitude.NewtonMeters);
         Assert.Equal(only.InstalledStress.GoverningWitness.Position, result.BendingStressPosition);
         Assert.Equal(only.InstalledStress.GoverningWitness.Side, result.BendingStressSide);
     }

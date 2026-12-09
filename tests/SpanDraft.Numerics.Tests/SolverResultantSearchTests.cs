@@ -202,6 +202,19 @@ public sealed class SolverResultantSearchTests
         Assert.Throws<OverflowException>(() => ResultantSearch.SplitBudget(int.MaxValue / 2));
     }
 
+    [Fact]
+    public void AcceptanceCallbackContinuesTheSameSearchAndHonorsItsBudget()
+    {
+        var piece = Different();
+        int calls = 0;
+        ResultantCertificate refined = ResultantSearch.Find([piece], Q(1), 4096,
+            accept: c => { calls++; return c.Splits >= 3; });
+        Assert.Equal(3, refined.Splits);
+        Assert.True(calls > 1);
+        AssertRefused(() => ResultantSearch.Find([piece], Q(1), 2, accept: c => c.Splits >= 3));
+        AssertRefused(() => ResultantSearch.Find([Piece(P(1), P(0))], Q(1), 32, accept: _ => false));
+    }
+
     private static void AssertRefused(Func<ResultantCertificate> search) =>
         Assert.Equal(KernelFailureCause.Gate, Assert.Throws<KernelFailureException>(() => search()).Cause);
 

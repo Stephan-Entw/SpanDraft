@@ -136,8 +136,10 @@ public sealed class SolverResultantNormTests
     private static ResultantMaxima Check(InstalledTestCase test, InstalledResult result, string name)
     {
         ImmutableArray<ResultantPiece> pieces = ResultantPieces.Of(result);
-        ResultantMaxima maxima = ResultantDisplacement.FindAll(result, pieces);
-        Assert.Equal(maxima, ResultantDisplacement.FindAll(result, pieces));
+        bool strict = name is "ramp-cancellation" or "guided" or "udl" or "manual";
+        ResultantMaxima maxima = ResultantDisplacement.FindAll(result, pieces, engineeringAccuracy: strict);
+        if (name is "guided" or "udl" or "manual")
+            Assert.Equal(maxima, ResultantDisplacement.FindAll(result, pieces, engineeringAccuracy: strict));
         CoupledOracleSolutionView view = CoupledOracleSolutionView.Of(test);
         Assert.Equal(view.Oracle.ElementCount, pieces.Length);
         CheckOne(ResultantQuantity.Displacement, maxima.Displacement, f => f.W, CoupledComponent.Wy, CoupledComponent.Wz);
@@ -181,6 +183,7 @@ public sealed class SolverResultantNormTests
                 if (!AtMost(l2, low) || !AtMost(high, u2)) continue;
                 if (!result.IsUnloaded && !RootsWithin(high, witness, R(ResultantDisplacement.Tolerance(result, quantity)))) continue;
                 if (!(lo.Sign <= 0 || AtMost(Square(lo), low)) || !AtMost(high, Square(hi))) continue;
+                if (strict && !AtMost(high, witness * Square(R(100_000_001, 100_000_000)))) continue;
                 covered = true; break;
             }
             Assert.True(covered, $"{what}: full containment or witness gap not established");

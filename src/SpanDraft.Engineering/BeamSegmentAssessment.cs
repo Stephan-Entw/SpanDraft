@@ -27,13 +27,13 @@ public sealed class BeamSegmentAssessment
 
     /// <summary>
     /// Non-negative |M|/W of the segment in pascals, with the smaller of its two section moduli; for an installed beam
-    /// the certified upper bound of the stress magnitude.
+    /// the absolute nominal stress at the selected signed witness.
     /// </summary>
     public Pressure MaximumBendingStress { get; }
 
     /// <summary>
-    /// The segment material's strength divided by <see cref="MaximumBendingStress"/>; infinite at zero stress. For an
-    /// installed beam rounded downwards.
+    /// For a planar beam, strength divided by the nominal stress; for an installed beam, strength divided by the
+    /// certified upper magnitude bound, rounded downward. Infinity requires proved zero for installed beams.
     /// </summary>
     public double SafetyFactor { get; }
 

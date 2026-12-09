@@ -40,10 +40,29 @@ internal static class StressSearch
         }
     }
 
-    internal static StressCertificate Find(IReadOnlyList<StressPiece> pieces, int sign, CandidateFraction tolerance,
-        int maximumSplits, int maximumDepth = ResultantSearch.MaximumDepth)
+    // A continuation owns the original leaves, offered positions and cumulative budgets.
+    internal sealed record SearchState(Func<StressCertificate> Current, Func<bool> CanSplit, Action SplitOnce)
     {
-        KernelFailureException.Require(pieces.Count > 0 && sign is 1 or -1 && tolerance.Sign >= 0);
+        internal StressCertificate Advance(CandidateFraction tolerance)
+        {
+            KernelFailureException.Require(tolerance.Sign >= 0);
+            while (true)
+            {
+                var c = Current();
+                if (CandidateFraction.Compare(c.Upper - c.Lower, tolerance) <= 0) return c;
+                SplitOnce();
+            }
+        }
+    }
+
+    internal static StressCertificate Find(IReadOnlyList<StressPiece> pieces, int sign, CandidateFraction tolerance,
+        int maximumSplits, int maximumDepth = ResultantSearch.MaximumDepth) =>
+        Start(pieces, sign, maximumSplits, maximumDepth).Advance(tolerance);
+
+    internal static SearchState Start(IReadOnlyList<StressPiece> pieces, int sign, int maximumSplits,
+        int maximumDepth = ResultantSearch.MaximumDepth)
+    {
+        KernelFailureException.Require(pieces.Count > 0 && sign is 1 or -1);
         ImmutableArray<ImmutableArray<ExactVector>> gradients = [.. pieces.Select(p => sign > 0 ? p.Gradient
             : [.. p.Gradient.Select(c => c.Scale(CandidateFraction.Units(-1, 0)))])];
         var offered = new HashSet<(int Piece, long Position)>();
@@ -61,15 +80,21 @@ internal static class StressSearch
             Add(i, CandidateFraction.Zero, CandidateFraction.Units(1, 0), Bernstein(gradients[i]), 0);
 
         int splits = 0;
-        while (leaves.Count > 0 && CandidateFraction.Compare(Upper() - best!.Lower, tolerance) > 0)
+        return new(Current, CanSplit, SplitOnce);
+
+        StressCertificate Current() => best! with { Upper = Upper(), Splits = splits };
+        bool CanSplit() => leaves.Count > 0 && splits < maximumSplits && leaves.Min!.Depth < maximumDepth;
+        void SplitOnce()
         {
+            if (leaves.Count == 0)
+                throw new KernelFailureException(KernelFailureCause.Gate, "No remaining stress search leaves.");
             Leaf leaf = leaves.Min!;
             if (splits >= maximumSplits || leaf.Depth >= maximumDepth)
                 throw new KernelFailureException(KernelFailureCause.Gate,
                     $"The {(sign > 0 ? "tensile maximum" : "compressive minimum")} of the bending stress cannot be certified: " +
                     $"{(splits >= maximumSplits ? "split budget" : "depth limit")} reached after {splits} split(s) in the piece " +
                     $"[{pieces[leaf.Piece].Start:R}, {pieces[leaf.Piece].End:R}] at depth {leaf.Depth}, bounds " +
-                    $"[{best.Lower.Round():R}, {Upper().Round():R}] Pa, tolerance {tolerance.Round():R} Pa.");
+                    $"[{best!.Lower.Round():R}, {Upper().Round():R}] Pa.");
             leaves.Remove(leaf);
             CandidateFraction middle = (leaf.From + leaf.To) * Half;
             Offer(leaf.Piece, middle);
@@ -78,7 +103,6 @@ internal static class StressSearch
             Add(leaf.Piece, middle, leaf.To, right, leaf.Depth + 1);
             splits++;
         }
-        return best! with { Upper = Upper(), Splits = splits };
 
         // Every unresolved leaf stays in the global upper bound; discarded ones do not exceed the lower bound.
         CandidateFraction Upper() => leaves.Count > 0 && CandidateFraction.Compare(leaves.Min!.Upper, best!.Lower) > 0
