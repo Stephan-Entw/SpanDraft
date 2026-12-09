@@ -105,7 +105,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             InstallationInput = new("installation", UnitCatalog.Degree, InstallationChanged,
                 displayLabel: Strings.InstallationAngle, isBusy: () => IsBusy)
             { Normalize = radians => SectionInstallation.FromRadians(radians).Radians,
-              FormatValue = radians => InputQuantityFormatter.FormatAngle(radians) };
+              FormatValue = radians => FormatInstallationAngle(radians) };
             _confirmedInstallation = installed;
             InstallationInput.CommittingValidEdit += radians =>
             {
@@ -115,6 +115,13 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             InstallationInput.Load(installed.Radians);
         }
         if (initialState is not null) Initialize(initialState);
+    }
+
+    private string FormatInstallationAngle(double radians)
+    {
+        string number = QuantityFormatter.Input(radians, UnitCatalog.Degree, Presentation).Number;
+        return InputQuantityFormatter.TryParse(number, UnitCatalog.Degree, out _) ? number
+            : InputQuantityFormatter.FormatAngle(radians);
     }
 
     private void Initialize(SectionDefinitionInitialState initial)
@@ -146,6 +153,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     internal void ApplyResultPresentation(ResultPresentationOptions options)
     {
         _presentation = options;
+        InstallationInput?.RefreshFormattedValue();
         if (_type is not null)
             UpdateAutomaticName(Parameters.Where(p => p.ConfirmedValue is not null).ToDictionary(p => p.Key, p => p.ConfirmedValue!.Value));
         UpdateDraft(); Notify(nameof(Presentation)); Refresh();

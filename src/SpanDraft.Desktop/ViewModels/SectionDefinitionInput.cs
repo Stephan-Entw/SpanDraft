@@ -32,10 +32,18 @@ public sealed class SectionDefinitionInput : ObservableObject
     public string PendingText
     {
         get => _pendingText;
-        set { if (_isBusy?.Invoke() != true && Set(ref _pendingText, value)) { Notify(nameof(IsPending)); _changed(this, false); } }
+        set { if (_isBusy?.Invoke() != true && Set(ref _pendingText, value)) { Notify(nameof(IsPending)); Notify(nameof(IsApproximateDisplay)); _changed(this, false); } }
     }
     public double? ConfirmedValue { get; private set; }
     public bool IsPending => PendingText != _committedText;
+    public bool IsApproximateDisplay => FormatValue is not null && !IsPending && ConfirmedValue is { } value
+        && InputQuantityFormatter.TryParse(PendingText, Unit, out var displayed) && displayed != value;
+    internal void RefreshFormattedValue()
+    {
+        if (IsPending || HasError || ConfirmedValue is not { } value) return;
+        _pendingText = _committedText = Format(value);
+        Notify(nameof(PendingText)); Notify(nameof(IsApproximateDisplay));
+    }
     public bool HasInteracted { get; private set; }
     public bool HasParseError => _parseError;
     public string? Error => _error;
@@ -51,7 +59,7 @@ public sealed class SectionDefinitionInput : ObservableObject
         _parseError = false;
         LastCommitChangedValue = false;
         SetError(null);
-        Notify(nameof(PendingText)); Notify(nameof(ConfirmedValue)); Notify(nameof(IsPending)); Notify(nameof(HasInteracted));
+        Notify(nameof(PendingText)); Notify(nameof(ConfirmedValue)); Notify(nameof(IsPending)); Notify(nameof(IsApproximateDisplay)); Notify(nameof(HasInteracted));
     }
     // Loading a preset keeps the original SI value; display-unit round trips must not alter it.
     internal void Load(double value)
@@ -62,7 +70,7 @@ public sealed class SectionDefinitionInput : ObservableObject
         _parseError = false;
         HasInteracted = true;
         SetError(null);
-        Notify(nameof(PendingText)); Notify(nameof(ConfirmedValue)); Notify(nameof(IsPending));
+        Notify(nameof(PendingText)); Notify(nameof(ConfirmedValue)); Notify(nameof(IsPending)); Notify(nameof(IsApproximateDisplay));
     }
     public bool Commit()
     {
@@ -88,7 +96,7 @@ public sealed class SectionDefinitionInput : ObservableObject
             if (Normalize is not null)
             {
                 _pendingText = _committedText = Format(value);
-                Notify(nameof(PendingText));
+                Notify(nameof(PendingText)); Notify(nameof(IsApproximateDisplay));
             }
             SetError(null);
         }
