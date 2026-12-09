@@ -74,6 +74,11 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
         Assert.DoesNotContain(inputControl.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "≈");
         Assert.False(field.IsPending);
         ArrangeSection(window, 1100, 650);
+        // Installation angles carry no approximation mark anywhere, also not in the slider's tick labels.
+        Assert.All(model.OrientationChoices, c => Assert.DoesNotContain("≈", c.Label));
+        var ticks = view.FindControl<Canvas>("InstallationTickLabels")!.GetVisualDescendants().OfType<TextBlock>().ToArray();
+        Assert.Contains(ticks, t => t.Text == choice.Label.Replace(" °", "°") || t.Text == choice.Label);
+        Assert.All(ticks, t => Assert.DoesNotContain("≈", t.Text));
         if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
         {
             Directory.CreateDirectory(directory);

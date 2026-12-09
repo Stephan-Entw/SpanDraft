@@ -33,13 +33,19 @@ and keeps manual sections. Applying setup commits it as one project revision.
 There is no way back except undo.
 
 The editor opts into [installed analysis](ANALYSIS.md). The diagram selector
-changes the projection of the current solve and probe only. It defaults to
-x–z, also offers x–y, and shows only displacement for the resultant. The
-overview keeps the certified maximum resultant displacement and maximum
-combined stress magnitude intervals and conservative safety factor independent
-of selection. The stress magnitude belongs to the governing segment. A witness
-is not shown as a certified extremum. Report generation is unavailable for
-global bending, manual-only projects included.
+changes the projection of the current solve and probe only. It is offered only
+when the solution has a lateral response; otherwise the view stays on x–z. It
+defaults to x–z, also offers x–y, and shows the resultant magnitudes of
+displacement, shear force and bending moment. A shear or moment diagram that is
+zero in the selected plane is replaced by a compact message without extremum
+labels. Independent of selection, the overview shows one conservative value per
+quantity without interval notation: the certified upper bounds of resultant
+displacement, resultant moment and combined stress magnitude and the
+conservative safety factor, rounded like any result. Result rounding keeps a
+nonzero bound nonzero and rounds the safety factor toward zero. Stress and safety factor belong
+to the governing segment, which is named only for beams with several segments.
+Report generation is unavailable for global bending, manual-only projects
+included.
 
 ## Local data area
 

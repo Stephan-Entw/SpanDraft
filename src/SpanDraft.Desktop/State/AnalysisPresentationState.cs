@@ -78,13 +78,21 @@ public sealed record AnalysisPresentationState
         _ => Strings.CalculationNotPossible
     };
 
+    // An installed result shows one value per quantity: the certified upper bound, rounded like any result. Result
+    // rounding keeps a nonzero value nonzero and rounds the (already conservative) safety factor toward zero.
     public string Displacement => Result is { } r
-        ? Format(r.Engineering.TransverseDisplacementMagnitude.Meters, QuantityKind.TransverseDisplacement) : "";
+        ? r.Engineering.Resultants is { } resultants
+            ? Format(resultants.Displacement.UpperBound.Meters, QuantityKind.TransverseDisplacement)
+            : Format(r.Engineering.TransverseDisplacementMagnitude.Meters, QuantityKind.TransverseDisplacement) : "";
     public string Moment => Result is { } r
-        ? Format(r.Engineering.BendingMomentMagnitude.NewtonMeters, QuantityKind.Moment) : "";
+        ? r.Engineering.Resultants is { } resultants
+            ? Format(resultants.BendingMoment.UpperBound.NewtonMeters, QuantityKind.Moment)
+            : Format(r.Engineering.BendingMomentMagnitude.NewtonMeters, QuantityKind.Moment) : "";
     // Stress and safety factor describe the same, governing segment: a larger stress elsewhere may carry a larger reserve.
     public string Stress => Result is { } r
-        ? Format(r.Engineering.GoverningSegment.MaximumBendingStress.Pascals, QuantityKind.Stress) : "";
+        ? r.Engineering.GoverningSegment.InstalledStress is { } installed
+            ? Format(installed.MagnitudeUpperBound.Pascals, QuantityKind.Stress)
+            : Format(r.Engineering.GoverningSegment.MaximumBendingStress.Pascals, QuantityKind.Stress) : "";
     /// <summary>The one-based number of the governing segment; stress and safety factor refer to it.</summary>
     public string GoverningSegment => Result is { } r ? (r.Engineering.GoverningSegmentIndex + 1).ToString(CultureInfo.CurrentUICulture) : "";
     public string SafetyFactor => Result is { } r ? Format(r.Engineering.SafetyFactor, QuantityKind.SafetyFactor) : "";

@@ -43,7 +43,6 @@
   <data name="Indicators" xml:space="preserve"><value>Kennwerte</value></data>
   <data name="MaximumDeflection" xml:space="preserve"><value>Maximale Durchbiegung</value></data>
   <data name="MaximumBendingMoment" xml:space="preserve"><value>Maximales Biegemoment</value></data>
-  <data name="GoverningMoment" xml:space="preserve"><value>Maßgebendes Moment</value></data>
   <data name="MaximumBendingStress" xml:space="preserve"><value>Maximale Biegespannung</value></data>
   <data name="SafetyFactorLabel" xml:space="preserve"><value>Sicherheitsfaktor</value></data>
   <data name="OverviewName" xml:space="preserve"><value>Name</value></data>
@@ -321,9 +320,6 @@
   <data name="OrientationCoupled" xml:space="preserve"><value>Diese Ausrichtung koppelt die vertikale und seitliche Richtung. Die manuellen Segmente verlangen eine entkoppelte Ausrichtung.</value></data>
   <data name="NoCompatibleOrientation" xml:space="preserve"><value>Keine verträgliche Ausrichtung verfügbar. Wählen Sie einen anderen Querschnitt oder entfernen Sie das manuelle Segment.</value></data>
   <data name="GlobalAxesNote" xml:space="preserve"><value>Globale Achsen: x längs des Balkens, z vertikal, y seitlich. Gelenkige und verschiebliche Lager wirken in y und z.</value></data>
-  <data name="CertifiedDeflection" xml:space="preserve"><value>Max. resultierende Durchbiegung (zertifiziert)</value></data>
-  <data name="CertifiedStress" xml:space="preserve"><value>Max. Betrag der kombinierten Biegespannung (zertifiziert)</value></data>
-  <data name="ConservativeSafetyFactor" xml:space="preserve"><value>Konservativer Sicherheitsfaktor</value></data>
   <data name="SectionDefinitionEquivalent" xml:space="preserve"><value>gleichwertig</value></data>
   <data name="SectionDefinitionStrongAxis" xml:space="preserve"><value>starke Achse</value></data>
   <data name="SectionDefinitionWeakAxis" xml:space="preserve"><value>schwache Achse</value></data>

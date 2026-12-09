@@ -43,7 +43,6 @@
   <data name="Indicators" xml:space="preserve"><value>Key results</value></data>
   <data name="MaximumDeflection" xml:space="preserve"><value>Maximum deflection</value></data>
   <data name="MaximumBendingMoment" xml:space="preserve"><value>Maximum bending moment</value></data>
-  <data name="GoverningMoment" xml:space="preserve"><value>Governing moment</value></data>
   <data name="MaximumBendingStress" xml:space="preserve"><value>Maximum bending stress</value></data>
   <data name="SafetyFactorLabel" xml:space="preserve"><value>Safety factor</value></data>
   <data name="OverviewName" xml:space="preserve"><value>Name</value></data>
@@ -321,9 +320,6 @@
   <data name="OrientationCoupled" xml:space="preserve"><value>This orientation couples the vertical and lateral directions. The manual segments require a decoupled orientation.</value></data>
   <data name="NoCompatibleOrientation" xml:space="preserve"><value>No compatible orientation is available. Choose another section or remove the manual segment.</value></data>
   <data name="GlobalAxesNote" xml:space="preserve"><value>Global axes: x along the beam, z vertical, y lateral. Pinned and roller supports act in y and z.</value></data>
-  <data name="CertifiedDeflection" xml:space="preserve"><value>Maximum resultant deflection (certified)</value></data>
-  <data name="CertifiedStress" xml:space="preserve"><value>Maximum combined bending stress magnitude (certified)</value></data>
-  <data name="ConservativeSafetyFactor" xml:space="preserve"><value>Conservative safety factor</value></data>
   <data name="SectionDefinitionEquivalent" xml:space="preserve"><value>equivalent</value></data>
   <data name="SectionDefinitionStrongAxis" xml:space="preserve"><value>strong axis</value></data>
   <data name="SectionDefinitionWeakAxis" xml:space="preserve"><value>weak axis</value></data>

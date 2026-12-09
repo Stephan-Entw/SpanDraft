@@ -88,9 +88,6 @@ public static class Strings
     public static string OrientationCoupled => Get(nameof(OrientationCoupled));
     public static string NoCompatibleOrientation => Get(nameof(NoCompatibleOrientation));
     public static string GlobalAxesNote => Get(nameof(GlobalAxesNote));
-    public static string CertifiedDeflection => Get(nameof(CertifiedDeflection));
-    public static string CertifiedStress => Get(nameof(CertifiedStress));
-    public static string ConservativeSafetyFactor => Get(nameof(ConservativeSafetyFactor));
     public static string SectionDefinitionEquivalent => Get(nameof(SectionDefinitionEquivalent));
     public static string SectionDefinitionStrongAxis => Get(nameof(SectionDefinitionStrongAxis));
     public static string SectionDefinitionWeakAxis => Get(nameof(SectionDefinitionWeakAxis));
@@ -263,7 +260,6 @@ public static class Strings
     public static string ReactionMoments => Get(nameof(ReactionMoments));
     public static string Indicators => Get(nameof(Indicators));
     public static string MaximumDeflection => Get(nameof(MaximumDeflection));
-    public static string GoverningMoment => Get(nameof(GoverningMoment));
     public static string MaximumBendingMoment => Get(nameof(MaximumBendingMoment));
     public static string MaximumBendingStress => Get(nameof(MaximumBendingStress));
     public static string SafetyFactorLabel => Get(nameof(SafetyFactorLabel));
