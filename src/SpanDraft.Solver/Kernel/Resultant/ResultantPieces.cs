@@ -3,12 +3,23 @@ using static SpanDraft.Solver.Kernel.Binary64;
 
 namespace SpanDraft.Solver.Kernel;
 
+internal enum ResultantQuantity { Displacement, ShearForce, BendingMoment }
+
 /// <summary>
 /// The enclosure of one open event piece [Start, End] of one section in t = (x - Start) / (End - Start): ascending power
-/// coefficient boxes of the displacement (wy, wz), degree at most 5, and of the moment (Mz, My), degree at most 3.
+/// coefficient boxes of displacement (wy, wz), shear (Vy, Vz), and moment (Mz, My), of degree at most 5, 2 and 3.
 /// </summary>
 internal sealed record ResultantPiece(double Start, double End, int Section, ImmutableArray<ExactVector> Displacement,
-    ImmutableArray<ExactVector> Moment);
+    ImmutableArray<ExactVector> Moment, ImmutableArray<ExactVector> Shear = default)
+{
+    internal ImmutableArray<ExactVector> Coefficients(ResultantQuantity quantity) => quantity switch
+    {
+        ResultantQuantity.Displacement => Displacement,
+        ResultantQuantity.ShearForce => Shear,
+        ResultantQuantity.BendingMoment => Moment,
+        _ => throw new ArgumentOutOfRangeException(nameof(quantity))
+    };
+}
 
 /// <summary>
 /// The analytic pieces of an installed result (docs/COUPLED_SOLVER_DESIGN.md, section 12.2), from the certified right-side
@@ -109,6 +120,8 @@ internal static class ResultantPieces
         ];
         ImmutableArray<ExactVector> moments =
             [moment, shear.Scale(h), LoadMoment(hh * q / 2), LoadMoment(hh * change / 6)];
-        return new(a, b, section, displacement, moments);
+        ImmutableArray<ExactVector> shears =
+            [shear, LoadMoment(h * q), LoadMoment(h * change / 2)];
+        return new(a, b, section, displacement, moments, shears);
     }
 }

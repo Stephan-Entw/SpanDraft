@@ -428,9 +428,15 @@ public sealed class SolverNetLoadFloatingPointModeTests
         List<ulong> Solve() => [.. inputs.SelectMany(input =>
         {
             InstalledResult result = InstalledSolver.Solve(input);
+            ResultantMaxima maxima = ResultantDisplacement.FindAll(result, ResultantPieces.Of(result));
+            ulong[] Certificate(ResultantMaximum m) => [DoubleToUInt64Bits(m.Position), (ulong)m.Side,
+                DoubleToUInt64Bits(m.Value), DoubleToUInt64Bits(m.LowerBound), DoubleToUInt64Bits(m.UpperBound),
+                DoubleToUInt64Bits(m.AbsoluteErrorBound)];
             return result.Stations.SelectMany(s => new[] { s.Left, s.Right }).OfType<CoupledOutputField>()
                 .SelectMany(f => f.Components).Concat(result.Reactions.Select(r => r.Output))
-                .SelectMany(o => new[] { DoubleToUInt64Bits(o.Value), DoubleToUInt64Bits(o.VerifiedOutputBound) });
+                .SelectMany(o => new[] { DoubleToUInt64Bits(o.Value), DoubleToUInt64Bits(o.VerifiedOutputBound) })
+                .Concat(Certificate(maxima.Displacement)).Concat(Certificate(maxima.ShearForce))
+                .Concat(Certificate(maxima.BendingMoment));
         })];
         List<ulong> gradual = Solve(), flushed;
         using (var scope = new FloatingPointModeScope(mode))

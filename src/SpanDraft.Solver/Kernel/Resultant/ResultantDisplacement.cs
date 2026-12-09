@@ -1,16 +1,20 @@
+using System.Collections.Immutable;
 using static System.BitConverter;
 using static SpanDraft.Solver.Kernel.Binary64;
 
 namespace SpanDraft.Solver.Kernel;
 
 /// <summary>
-/// The certified maximum of the resultant displacement of an installed beam. <see cref="Value"/> is the nearest-even norm
-/// of the stored displacement components at the witness; [LowerBound, UpperBound] contains the exact global maximum, and
+/// The certified maximum of a resultant quantity of an installed beam. <see cref="Value"/> is the nearest-even norm
+/// of the corresponding stored components at the witness; [LowerBound, UpperBound] contains the exact global maximum, and
 /// <see cref="AbsoluteErrorBound"/> bounds the distance of Value from it and from the exact norm at the witness. The
 /// witness is a reproducible near-maximizing position, not a claim about the exact argmax.
 /// </summary>
 internal sealed record ResultantMaximum(double Position, FieldSide Side, double Value, double LowerBound,
     double UpperBound, double AbsoluteErrorBound);
+
+internal sealed record ResultantMaxima(ResultantMaximum Displacement, ResultantMaximum ShearForce,
+    ResultantMaximum BendingMoment);
 
 /// <summary>
 /// Postprocessing of an accepted installed result (docs/COUPLED_SOLVER_DESIGN.md, section 12), evaluated on request only:
@@ -19,37 +23,62 @@ internal sealed record ResultantMaximum(double Position, FieldSide Side, double 
 /// </summary>
 internal static class ResultantDisplacement
 {
+    private static readonly ResultantMaximum Zero = new(0, FieldSide.Right, 0, 0, 0, 0);
+
+    // Keep the displacement-only entry points for the existing targeted tests and facade.
     internal static ResultantMaximum Find(InstalledResult result, int? maximumSplits = null) =>
-        // The exact zero of an unloaded beam needs no tolerance; it is never inferred from rounded zero fields.
-        result.IsUnloaded ? new(0, FieldSide.Right, 0, 0, 0, 0) : Publish(result, Certify(result, maximumSplits));
+        result.IsUnloaded ? Zero : Find(result, ResultantPieces.Of(result), ResultantQuantity.Displacement, maximumSplits);
 
-    /// <summary>The exact search certificate of a loaded beam, with the tolerance <see cref="Tolerance"/>.</summary>
-    internal static ResultantCertificate Certify(InstalledResult result, int? maximumSplits = null)
-    {
-        var pieces = ResultantPieces.Of(result);
-        return ResultantSearch.Find(pieces, Tolerance(result), maximumSplits ?? ResultantSearch.SplitBudget(pieces.Length));
-    }
+    internal static ResultantMaxima FindAll(InstalledResult result, ImmutableArray<ResultantPiece> pieces) =>
+        result.IsUnloaded ? new(Zero, Zero, Zero) : new(
+            Find(result, pieces, ResultantQuantity.Displacement),
+            Find(result, pieces, ResultantQuantity.ShearForce),
+            Find(result, pieces, ResultantQuantity.BendingMoment));
 
-    /// <summary>
-    /// T = (S_wy + S_wz) / 10^8 from the certified lower SI displacement scales of the solve, summed exactly; the lateral
-    /// scale of the scalar fast path is zero. The output gate keeps the scale of a loaded solve positive.
-    /// </summary>
-    internal static CandidateFraction Tolerance(InstalledResult result)
+    internal static ResultantMaximum Find(InstalledResult result, ImmutableArray<ResultantPiece> pieces,
+        ResultantQuantity quantity, int? maximumSplits = null) =>
+        result.IsUnloaded ? Zero : Publish(result, Certify(result, pieces, quantity, maximumSplits), quantity);
+
+    /// <summary>The exact search certificate of a loaded beam, with the quantity-specific SI tolerance.</summary>
+    internal static ResultantCertificate Certify(InstalledResult result, int? maximumSplits = null) =>
+        Certify(result, ResultantPieces.Of(result), ResultantQuantity.Displacement, maximumSplits);
+
+    internal static ResultantCertificate Certify(InstalledResult result, ImmutableArray<ResultantPiece> pieces,
+        ResultantQuantity quantity, int? maximumSplits = null) =>
+        ResultantSearch.Find(pieces, Tolerance(result, quantity), maximumSplits ?? ResultantSearch.SplitBudget(pieces.Length),
+            quantity: quantity);
+
+    private static (CoupledComponent Y, CoupledComponent Z, int Scalar) Components(ResultantQuantity quantity) =>
+        quantity switch
+        {
+            ResultantQuantity.Displacement => (CoupledComponent.Wy, CoupledComponent.Wz, 0),
+            ResultantQuantity.ShearForce => (CoupledComponent.Vy, CoupledComponent.Vz, 3),
+            ResultantQuantity.BendingMoment => (CoupledComponent.Mz, CoupledComponent.My, 2),
+            _ => throw new ArgumentOutOfRangeException(nameof(quantity))
+        };
+
+    /// <summary>The sum of the corresponding certified lower SI scales divided by 10^8.
+    /// The scalar fast path has no lateral scale. The relative-to-maximum gate belongs to block 2C.</summary>
+    internal static CandidateFraction Tolerance(InstalledResult result,
+        ResultantQuantity quantity = ResultantQuantity.Displacement)
     {
+        var (y, z, scalar) = Components(quantity);
         CandidateFraction scale = result.Coupled is { } coupled
-            ? CandidateFraction.From(coupled.Quality.ScalesLowSI[(int)CoupledComponent.Wy]) +
-              CandidateFraction.From(coupled.Quality.ScalesLowSI[(int)CoupledComponent.Wz])
-            : CandidateFraction.From(result.Scalar!.Quality.ScalesLowSI[0]);
+            ? CandidateFraction.From(coupled.Quality.ScalesLowSI[(int)y]) +
+              CandidateFraction.From(coupled.Quality.ScalesLowSI[(int)z])
+            : CandidateFraction.From(result.Scalar!.Quality.ScalesLowSI[scalar]);
         KernelFailureException.Require(scale.Sign > 0);
         return scale / TauDenominator;
     }
 
-    private static ResultantMaximum Publish(InstalledResult result, ResultantCertificate certificate)
+    private static ResultantMaximum Publish(InstalledResult result, ResultantCertificate certificate,
+        ResultantQuantity quantity)
     {
         CoupledOutputField field = result.EvaluateAt(certificate.Position,
             certificate.Side == FieldSide.Interior ? FieldSide.Left : certificate.Side);
-        CandidateFraction y = CandidateFraction.From(field[CoupledComponent.Wy].Value);
-        CandidateFraction z = CandidateFraction.From(field[CoupledComponent.Wz].Value);
+        var (cy, cz, _) = Components(quantity);
+        CandidateFraction y = CandidateFraction.From(field[cy].Value);
+        CandidateFraction z = CandidateFraction.From(field[cz].Value);
         double value = NearestRoot(y * y + z * z);
         double lower = Roots(certificate.LowerSquared).Floor;
         double upper = Roots(certificate.UpperSquared).Ceiling;

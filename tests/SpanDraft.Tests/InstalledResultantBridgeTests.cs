@@ -5,6 +5,7 @@ using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
+using SpanDraft.Engineering;
 using SpanDraft.Solver;
 using SpanDraft.Solver.Kernel;
 using Xunit;
@@ -40,6 +41,54 @@ public sealed class InstalledResultantBridgeTests
             [new Support(default, SupportType.Fixed)], [new PointForce(M(1.5), Force.FromNewtons(-1000))]));
         Assert.Equal(BendingMode.PlanarAxis, planar.BendingMode);
         Assert.Null(planar.FindInstalledResultantMaximum());
+        Assert.Null(BeamEngineeringAnalysis.Analyze(planar).Resultants);
+    }
+
+    private static void NearestNorm(double value, double y, double z)
+    {
+        CandidateFraction norm2 = CandidateFraction.From(y) * CandidateFraction.From(y) + CandidateFraction.From(z) * CandidateFraction.From(z);
+        if (value == 0) { Assert.True(norm2.IsZero); return; }
+        CandidateFraction lower = (CandidateFraction.From(Math.BitDecrement(value)) + CandidateFraction.From(value)) / 2;
+        CandidateFraction upper = (CandidateFraction.From(Math.BitIncrement(value)) + CandidateFraction.From(value)) / 2;
+        int low = CandidateFraction.Compare(norm2, lower * lower), high = CandidateFraction.Compare(norm2, upper * upper);
+        Assert.True(low >= 0 && high <= 0);
+        if (low == 0 || high == 0) Assert.Equal(0UL, BitConverter.DoubleToUInt64Bits(value) & 1UL);
+    }
+
+    [Fact]
+    public void EngineeringAggregatePublishesEachWitnessAndPreservesStress()
+    {
+        BeamSolution solution = Solve(new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(0.6)));
+        var before = solution.FindInstalledBendingStress();
+        BeamEngineeringResult result = BeamEngineeringAnalysis.Analyze(solution);
+        CertifiedResultantMaxima maxima = Assert.IsType<CertifiedResultantMaxima>(result.Resultants);
+        Assert.Same(maxima.Displacement, result.ResultantDisplacement);
+        BeamSectionResult w = solution.EvaluateAt(maxima.Displacement.Position, maxima.Displacement.Side ?? EvaluationSide.Left);
+        BeamSectionResult v = solution.EvaluateAt(maxima.ShearForce.Position, maxima.ShearForce.Side ?? EvaluationSide.Left);
+        BeamSectionResult m = solution.EvaluateAt(maxima.BendingMoment.Position, maxima.BendingMoment.Side ?? EvaluationSide.Left);
+        NearestNorm(maxima.Displacement.Value.Meters, w.DisplacementY!.Value.Meters, w.DisplacementZ!.Value.Meters);
+        NearestNorm(maxima.ShearForce.Value.Newtons, v.ShearForceY!.Value.Newtons, v.ShearForceZ!.Value.Newtons);
+        NearestNorm(maxima.BendingMoment.Value.NewtonMeters, m.BendingMomentZ!.Value.NewtonMeters, m.BendingMomentY!.Value.NewtonMeters);
+        Assert.Equal(before, solution.FindInstalledBendingStress());
+        Assert.Equal(Math.Max(0, Math.Max(before!.Value[0].MaximumTensileStress.UpperBound, -before.Value[0].MinimumCompressiveStress.LowerBound)), result.SegmentAssessments[0].MaximumBendingStress.Pascals);
+    }
+
+    [Fact]
+    public void ManualCompatibleBeamPublishesTheAggregate()
+    {
+        var material = new Material("Test", Pressure.FromPascals(1), Pressure.FromPascals(100), MaterialStrengthType.Re);
+        var section = new ManualSectionDefinition(Area.FromSquareMeters(1), new ManualSectionAxis(SectionAxisDesignation.Y,
+            SecondMomentOfArea.FromMetersToTheFourth(1), SectionModulus.FromCubicMeters(1)));
+        var beam = new BeamModel(BeamMechanics.GlobalBending, M(1),
+            [new BeamSegment(default, M(1), material, section, SectionAxisDesignation.Y)],
+            [new Support(default, SupportType.Fixed)], [new PointForce(M(1), Force.FromNewtons(-3))]);
+        BeamSolution solution = new EulerBernoulliBeamSolver().Solve(beam);
+        var result = BeamEngineeringAnalysis.Analyze(solution);
+        var maxima = Assert.IsType<CertifiedResultantMaxima>(result.Resultants);
+        Assert.Same(maxima.Displacement, result.ResultantDisplacement);
+        Assert.Equal(3, maxima.ShearForce.Value.Newtons);
+        Assert.Equal(3, maxima.BendingMoment.Value.NewtonMeters);
+        Assert.Equal(1, maxima.Displacement.Value.Meters);
     }
 
     [Fact]

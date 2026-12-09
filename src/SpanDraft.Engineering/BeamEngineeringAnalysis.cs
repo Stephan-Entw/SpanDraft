@@ -53,10 +53,9 @@ public static class BeamEngineeringAnalysis
     // the certificates alone.
     private static BeamEngineeringResult AnalyzeInstalled(BeamSolution solution)
     {
-        ResultantMaximum resultant = solution.FindInstalledResultantMaximum()
-            ?? throw new InvalidOperationException("An installed solution has no resultant displacement.");
-        ImmutableArray<SegmentBendingStress> stresses = solution.FindInstalledBendingStress()
-            ?? throw new InvalidOperationException("An installed solution has no bending stress.");
+        InstalledEngineeringExtrema extrema = solution.FindInstalledEngineeringExtrema()
+            ?? throw new InvalidOperationException("An installed solution has no engineering extrema.");
+        ImmutableArray<SegmentBendingStress> stresses = extrema.Stresses;
         IReadOnlyList<BeamSegment> segments = solution.Beam.Segments;
         if (stresses.Length != segments.Count)
             throw new InvalidOperationException("Every beam segment needs its own stress certificates.");
@@ -83,7 +82,7 @@ public static class BeamEngineeringAnalysis
         }
 
         return new BeamEngineeringResult(displacement, moment, assessments,
-            InstalledBendingAssessment.Governing(ratios), new CertifiedResultantDisplacement(resultant));
+            InstalledBendingAssessment.Governing(ratios), new CertifiedResultantMaxima(extrema.Resultants));
     }
 
     private static int Governing(BeamSegmentAssessment[] assessments)

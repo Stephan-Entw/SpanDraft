@@ -5,6 +5,8 @@ using SpanDraft.Solver.Kernel;
 
 namespace SpanDraft.Solver;
 
+internal sealed record InstalledEngineeringExtrema(ResultantMaxima Resultants, ImmutableArray<SegmentBendingStress> Stresses);
+
 /// <summary>
 /// Immutable nodal and analytical, piecewise continuous results for the original beam. For
 /// <see cref="BeamMechanics.LegacyPlanar"/> (<see cref="BendingMode.PlanarAxis"/>) the scalar members describe the single
@@ -123,6 +125,29 @@ public sealed class BeamSolution
         try
         {
             return ResultantDisplacement.Find(installed);
+        }
+        catch (NumericalRangeException range)
+        {
+            throw BeamSolverException.Rejected(range.Cause, range);
+        }
+        catch (KernelFailureException failure)
+        {
+            throw BeamSolverException.Rejected(failure.Cause, failure);
+        }
+    }
+
+    /// <summary>One postprocessing pass for all global norms and segment stresses, sharing the exact event pieces.</summary>
+    internal InstalledEngineeringExtrema? FindInstalledEngineeringExtrema()
+    {
+        if (installed is null)
+            return null;
+        try
+        {
+            ImmutableArray<ResultantPiece> pieces = installed.IsUnloaded ? [] : ResultantPieces.Of(installed);
+            ResultantMaxima resultants = ResultantDisplacement.FindAll(installed, pieces);
+            ImmutableArray<SegmentBendingStress> stresses = InstalledBendingStress.Find(installed,
+                InstalledBeamModelAdapter.AdaptStressGeometry(Beam), pieces);
+            return new(resultants, stresses);
         }
         catch (NumericalRangeException range)
         {
