@@ -1,0 +1,26 @@
+--- Program.cs
++++ Program.cs
+@@ -203,6 +203,23 @@
+     }
+     public static int Main(string[] args)
+     {
++        if (args[0] == "diagnostic") {
++            var rows2 = new List<object>();
++            foreach(var scenario in Cases().Where(x => x.Kind == "boundary")) {
++              try {
++                var input=Adapt(scenario.Beam);
++                var result = input switch { InstalledMechanicalInput g => InstalledSolver.Solve(g), ManualCompatibleInput manual => InstalledSolver.Solve(manual), _ => throw new InvalidOperationException() };
++                var pieces=ResultantPieces.Of(result);
++                var w=ResultantDisplacement.Find(result,pieces,ResultantQuantity.Displacement);
++                var v=ResultantDisplacement.Find(result,pieces,ResultantQuantity.ShearForce);
++                var m=ResultantDisplacement.Find(result,pieces,ResultantQuantity.BendingMoment);
++                var stresses=InstalledBendingStress.Find(result,InstalledBeamModelAdapter.AdaptStressGeometry(scenario.Beam),pieces);
++                var quality=EngineeringAccuracy.Assess(stresses,scenario.Beam.Segments.Select(x=>x.Material.YieldStrength.Pascals).ToArray());
++                rows2.Add(new {scenario.Id,w,v,m,stress=stresses.Select(x=>new {x.MaximumTensileStress,x.MinimumCompressiveStress}), scales=result.Scalar!.Quality.ScalesLowSI,quality.Accepted, quality.GoverningIndex});
++              } catch(Exception e) {rows2.Add(new {scenario.Id,error=e.ToString()});}
++            }
++            using var file=new FileStream(args[1],FileMode.CreateNew,FileAccess.Write); JsonSerializer.Serialize(file,rows2,Json); return 0;
++        }
+         // One result file per invocation. 'perf' runs only measured fixtures; 'accept' only one analysis per fixture.
+         string mode=args[0], output=args[1]; int warm=int.Parse(args[2]), count=int.Parse(args[3]); string filter=args[4];
+         if(mode is not ("perf" or "accept") || warm<0 || count<1) throw new ArgumentException("Invalid arguments");
