@@ -61,7 +61,7 @@ public sealed class ProjectOverviewState
                 segment.Bending is SegmentBending.PlanarAxis planar ? planar.Axis.ToString().ToLowerInvariant() : "—")
             {
                 Installation = segment.Bending is SegmentBending.InstalledGeometry installed
-                    ? QuantityFormatter.FormatInput(installed.Installation.Radians, UnitCatalog.Degree, analysis.Options) : null
+                    ? QuantityFormatter.FormatInstallationAngle(installed.Installation.Radians, analysis.Options) : null
             };
         }).ToArray());
         // The single-segment summary; a beam of several segments is described by Segments only.

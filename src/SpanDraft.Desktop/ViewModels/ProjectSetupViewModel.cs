@@ -478,7 +478,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
                 + (section.Axes.Count == 2 && SectionDefinitionViewModel.HaveEquivalentProperties(section.Axes[0], section.Axes[1])
                     ? " · " + Strings.SectionDefinitionEquivalent : ""),
             SegmentBending.InstalledGeometry installed => Strings.InstallationAngle + " "
-                + QuantityFormatter.FormatInput(installed.Installation.Radians, UnitCatalog.Degree, presentation),
+                + QuantityFormatter.FormatInstallationAngle(installed.Installation.Radians, presentation),
             _ => ""
         };
     public SectionEditorType SectionType => SectionTypeOf(SelectedSection);
