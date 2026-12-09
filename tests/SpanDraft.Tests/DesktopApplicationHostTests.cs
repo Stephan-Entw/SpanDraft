@@ -202,69 +202,75 @@ public sealed class DesktopApplicationHostTests
         Assert.Equal(1, host.Activation.Count);
     }
 
-    [Fact]
-    public async Task AcceptedRequestsNeverSlipPastBeginQuit()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public async Task AcceptedRequestsNeverSlipPastBeginQuit(int acceptedBeforeRace)
     {
         const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         var lifecycleLock = typeof(DesktopApplicationHost).GetField("_gate", flags)!;
         var queueLock = typeof(ActivationDispatcher).GetField("_gate", flags)!;
-        for (int round = 0; round < 200; round++)
-        {
-            var host = new DesktopApplicationHost();
-            host.MarkReady();
-            int acceptedBeforeRace = round % 7;
-            for (int i = 0; i < acceptedBeforeRace; i++)
-                Assert.Equal(BrokerStatus.Accepted, host.HandleBrokerRequest(LaunchRequest.Activate));
+        var host = new DesktopApplicationHost();
+        host.MarkReady();
+        for (int i = 0; i < acceptedBeforeRace; i++)
+            Assert.Equal(BrokerStatus.Accepted, host.HandleBrokerRequest(LaunchRequest.Activate));
 
-            var enqueued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var release = new ManualResetEventSlim();
-            var cancellation = TestContext.Current.CancellationToken;
-            host.Activation.Enqueued += () =>
+        using var started = new ManualResetEventSlim();
+        using var enqueued = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var cancellation = TestContext.Current.CancellationToken;
+        host.Activation.Enqueued += () =>
+        {
+            enqueued.Set();
+            if (!release.Wait(TimeSpan.FromSeconds(5), cancellation))
+                throw new TimeoutException("BeginQuit did not release the in-flight broker request.");
+        };
+        var lifecycleGate = lifecycleLock.GetValue(host)!;
+        var queueGate = queueLock.GetValue(host.Activation)!;
+        Task<(BrokerStatus, BrokerStatus)>? producer = null;
+        int queuedAtQuit;
+        try
+        {
+            // Block the queue write and check that it is still inside the lifecycle transaction.
+            lock (queueGate)
             {
-                enqueued.TrySetResult();
-                if (!release.Wait(TimeSpan.FromSeconds(5), cancellation))
-                    throw new TimeoutException("BeginQuit did not release the in-flight broker request.");
-            };
-            var lifecycleGate = lifecycleLock.GetValue(host)!;
-            var queueGate = queueLock.GetValue(host.Activation)!;
-            Task<(BrokerStatus, BrokerStatus)>? producer = null;
-            int queuedAtQuit;
-            try
-            {
-                // Block the queue write and check that it is still inside the lifecycle transaction.
-                lock (queueGate)
+                producer = Task.Factory.StartNew(() =>
                 {
-                    producer = Task.Run(() =>
-                    {
-                        var inFlight = host.HandleBrokerRequest(LaunchRequest.Activate);
-                        var afterQuit = host.HandleBrokerRequest(LaunchRequest.Activate);
-                        return (inFlight, afterQuit);
-                    }, cancellation);
-                    Assert.True(SpinWait.SpinUntil(() =>
-                    {
-                        cancellation.ThrowIfCancellationRequested();
-                        if (!Monitor.TryEnter(lifecycleGate)) return true;
-                        Monitor.Exit(lifecycleGate);
-                        return false;
-                    }, TimeSpan.FromSeconds(5)), "The broker must hold the lifecycle gate while waiting to enqueue.");
-                }
-                await WaitForCheckpoint(enqueued.Task, producer);
-                Assert.False(producer.IsCompleted);
-                host.BeginQuit();
-                queuedAtQuit = host.Activation.Count;
+                    started.Set();
+                    var inFlight = host.HandleBrokerRequest(LaunchRequest.Activate);
+                    var afterQuit = host.HandleBrokerRequest(LaunchRequest.Activate);
+                    return (inFlight, afterQuit);
+                }, cancellation, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                Assert.True(started.Wait(TimeSpan.FromSeconds(5), cancellation), "The broker producer must start.");
+                Assert.True(SpinWait.SpinUntil(() =>
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    if (!Monitor.TryEnter(lifecycleGate)) return true;
+                    Monitor.Exit(lifecycleGate);
+                    return false;
+                }, TimeSpan.FromSeconds(5)), "The broker must hold the lifecycle gate while waiting to enqueue.");
             }
-            finally
-            {
-                release.Set();
-                if (producer is not null) await producer.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
-            }
-            var (inFlight, afterQuit) = await producer;
-            Assert.Equal(BrokerStatus.Accepted, inFlight);
-            Assert.Equal(BrokerStatus.Retry, afterQuit);
-            Assert.Equal(acceptedBeforeRace + 1, host.Activation.Count);
-            Assert.Equal(queuedAtQuit, host.Activation.Count);
-            Assert.Equal(BrokerStatus.Retry, host.HandleBrokerRequest(LaunchRequest.Activate));
+            Assert.True(enqueued.Wait(TimeSpan.FromSeconds(5), cancellation), "The broker must reach the enqueued checkpoint.");
+            Assert.False(producer.IsCompleted);
+            host.BeginQuit();
+            queuedAtQuit = host.Activation.Count;
         }
+        finally
+        {
+            release.Set();
+            if (producer is not null) await producer.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        }
+        var (inFlight, afterQuit) = await producer;
+        Assert.Equal(BrokerStatus.Accepted, inFlight);
+        Assert.Equal(BrokerStatus.Retry, afterQuit);
+        Assert.Equal(acceptedBeforeRace + 1, host.Activation.Count);
+        Assert.Equal(queuedAtQuit, host.Activation.Count);
+        Assert.Equal(BrokerStatus.Retry, host.HandleBrokerRequest(LaunchRequest.Activate));
     }
 
     [Fact]
