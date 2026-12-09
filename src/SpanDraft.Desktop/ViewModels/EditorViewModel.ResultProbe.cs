@@ -1,5 +1,6 @@
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Presentation;
+using SpanDraft.Desktop.Controls;
 using SpanDraft.Solver;
 
 namespace SpanDraft.Desktop.ViewModels;
@@ -95,8 +96,9 @@ public sealed partial class EditorViewModel
                     Add("Mz", QuantityKind.Moment, left.BendingMomentZ!.Value.NewtonMeters, primary.BendingMomentZ!.Value.NewtonMeters);
                     break;
                 case ResultPlane.Resultant:
-                    double norm = double.Hypot(primary.DisplacementY!.Value.Meters, primary.TransverseDisplacement.Meters);
-                    Add("wres", QuantityKind.TransverseDisplacement, norm, norm);
+                    Add("|w|", QuantityKind.TransverseDisplacement, ResultantValue(left, ResultDiagramKind.TransverseDisplacement), ResultantValue(primary, ResultDiagramKind.TransverseDisplacement));
+                    Add("|V|", QuantityKind.TransverseForce, ResultantValue(left, ResultDiagramKind.ShearForce), ResultantValue(primary, ResultDiagramKind.ShearForce));
+                    Add("|M|", QuantityKind.Moment, ResultantValue(left, ResultDiagramKind.BendingMoment), ResultantValue(primary, ResultDiagramKind.BendingMoment));
                     break;
             }
         }
@@ -111,6 +113,14 @@ public sealed partial class EditorViewModel
             else { rows.Add(new(label + "−", a)); rows.Add(new(label + "+", b)); }
         }
     }
+
+    internal static double ResultantValue(BeamSectionResult result, ResultDiagramKind kind) => kind switch
+    {
+        ResultDiagramKind.TransverseDisplacement => double.Hypot(result.DisplacementY!.Value.Meters, result.TransverseDisplacement.Meters),
+        ResultDiagramKind.ShearForce => double.Hypot(result.ShearForceY!.Value.Newtons, result.ShearForce.Newtons),
+        ResultDiagramKind.BendingMoment => double.Hypot(result.BendingMomentZ!.Value.NewtonMeters, result.BendingMoment.NewtonMeters),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
 
     private void RefreshResultProbeAvailability()
     {

@@ -229,9 +229,9 @@
   <data name="AxisConfiguration" xml:space="preserve"><value>Achskonfiguration</value></data>
   <data name="BendingAxis" xml:space="preserve"><value>Biegeachse</value></data>
   <data name="ResultPlane" xml:space="preserve"><value>Ergebnisebene</value></data>
-  <data name="ResultPlaneXz" xml:space="preserve"><value>Ebene x-z</value></data>
-  <data name="ResultPlaneXy" xml:space="preserve"><value>Ebene x-y</value></data>
-  <data name="ResultPlaneResultant" xml:space="preserve"><value>Resultierend</value></data>
+  <data name="ResultPlaneXz" xml:space="preserve"><value>Vertikal (x-z)</value></data>
+  <data name="ResultPlaneXy" xml:space="preserve"><value>Seitlich (x-y)</value></data>
+  <data name="ResultPlaneResultant" xml:space="preserve"><value>Kombiniert</value></data>
   <data name="SectionProperties" xml:space="preserve"><value>Querschnittskennwerte</value></data>
   <data name="ShapeRectangle" xml:space="preserve"><value>Rechteck</value></data>
   <data name="ShapeRectangularHollow" xml:space="preserve"><value>Rechteckrohr</value></data>

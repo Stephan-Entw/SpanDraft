@@ -22,7 +22,7 @@ namespace SpanDraft.Tests;
 public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestSupport
 {
     [Fact]
-    public void InstalledSelectorKeepsTheSameSolveAndUsesOnlyTheResultantDiagram()
+    public void InstalledSelectorKeepsTheSameSolveAndShowsThreeResultantDiagrams()
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
@@ -59,13 +59,14 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         var view = new EditorView { DataContext = editor };
         var window = new Window { Content = view };
         Arrange(window, 1100, 800);
-        var selector = view.FindControl<ComboBox>("ResultPlaneSelector")!;
+        var selector = view.FindControl<TabStrip>("ResultPlaneSelector")!;
         var diagrams = Diagrams(view);
         Assert.True(selector.IsVisible);
         Assert.True(view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<Grid>("MaximumMomentRow")!.IsVisible);
         Assert.True(view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<StackPanel>("ReactionMomentsSection")!.IsVisible);
         Assert.Equal(0, selector.SelectedIndex);
         Assert.All(diagrams, diagram => Assert.True(diagram.IsVisible));
+        Capture("vertical");
         selector.SelectedIndex = 1;
         Arrange(window, 1100, 800);
         Assert.Equal(ResultPlane.Xy, editor.ResultPlane);
@@ -77,10 +78,40 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
 
         selector.SelectedIndex = 2;
         Arrange(window, 1100, 800);
-        Assert.False(diagrams[1].IsVisible);
-        Assert.False(diagrams[2].IsVisible);
+        Assert.True(diagrams[1].IsVisible);
+        Assert.True(diagrams[2].IsVisible);
         var plot = diagrams[0].Projection!;
-        Assert.Empty(plot.Markers);
+        Assert.Single(plot.Markers);
+        var maxima = engineering.Resultants!;
+        var expected = new[] { (maxima.Displacement.Value.Meters, maxima.Displacement.Position, maxima.Displacement.Side),
+            (maxima.ShearForce.Value.Newtons, maxima.ShearForce.Position, maxima.ShearForce.Side),
+            (maxima.BendingMoment.Value.NewtonMeters, maxima.BendingMoment.Position, maxima.BendingMoment.Side) };
+        for (int i = 0; i < diagrams.Length; i++)
+        {
+            var diagram = diagrams[i];
+            var projected = diagram.Projection!;
+            var marker = Assert.Single(projected.Markers);
+            Assert.Equal(expected[i].Item1, marker.SiValue);
+            Assert.Equal(expected[i].Item2, marker.Position);
+            Assert.Equal(expected[i].Item3, marker.Side);
+            Assert.Empty(diagram.Regions);
+            Assert.Contains("|", diagram.Title);
+            Assert.Contains(projected.Sections.SelectMany(section => section), point =>
+                point.Position == marker.Position && (marker.Side is null || point.Side == marker.Side)
+                && Math.Abs(point.SiValue - marker.SiValue) <= Math.Max(1e-12, marker.SiValue * 1e-10));
+            foreach (var point in projected.Sections.SelectMany(section => section))
+            {
+                var field = solution.EvaluateAt(point.Position, point.Side);
+                double expectedValue = i switch
+                {
+                    0 => double.Hypot(field.DisplacementY!.Value.Meters, field.TransverseDisplacement.Meters),
+                    1 => double.Hypot(field.ShearForceY!.Value.Newtons, field.ShearForce.Newtons),
+                    _ => double.Hypot(field.BendingMomentZ!.Value.NewtonMeters, field.BendingMoment.NewtonMeters)
+                };
+                Assert.Equal(expectedValue, point.SiValue);
+            }
+            Assert.All(projected.Sections.SelectMany(section => section), point => Assert.True(point.SiValue >= 0));
+        }
         var tip = solution.EvaluateAt(length, SpanDraft.Solver.EvaluationSide.Left);
         Assert.Equal(double.Hypot(tip.DisplacementY!.Value.Meters, tip.DisplacementZ!.Value.Meters),
             plot.Sections[^1][^1].SiValue);
@@ -101,6 +132,49 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
             bitmap.Render(view);
             bitmap.Save(Path.Combine(directory, $"installed-{name}-de.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         }
+    }
+
+    [Theory]
+    [InlineData("de-DE", "Durchbiegung |w(x)|", "Querkraft |V(x)|", "Biegemoment |M(x)|")]
+    [InlineData("en-US", "Deflection |w(x)|", "Shear force |V(x)|", "Bending moment |M(x)|")]
+    public void ResultantTitlesUseLocalizedMagnitudeNotation(string cultureName, string displacement, string shear, string moment)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope(cultureName);
+        var expected = new[] { displacement, shear, moment };
+        var kinds = new[] { ResultDiagramKind.TransverseDisplacement, ResultDiagramKind.ShearForce, ResultDiagramKind.BendingMoment };
+        for (int i = 0; i < kinds.Length; i++)
+        {
+            var diagram = new ResultDiagram { Kind = kinds[i], Plane = ResultPlane.Resultant };
+            Assert.StartsWith(expected[i], diagram.Title);
+        }
+    }
+
+    [Fact]
+    public void ResultantShearJumpAndProbeUseMatchingOneSidedValues()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var length = Length.FromMeters(2);
+        var middle = Length.FromMeters(1);
+        var section = new RectangleSectionGeometry(Length.FromMeters(.08), Length.FromMeters(.16));
+        var segment = new EditorSegment(ProjectTemplates.Material, section,
+            new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(.6))) { Length = length };
+        var document = new EditorDocument([segment], [new(Guid.NewGuid(), default, SupportType.Fixed, "A")],
+            [EditorPointLoad.Create(Guid.NewGuid(), middle, PointLoadKind.Force, -1000, "F")]);
+        var editor = new EditorViewModel(document, () => { });
+        var view = new EditorView { DataContext = editor };
+        var window = new Window { Content = view };
+        editor.ResultPlane = ResultPlane.Resultant;
+        Arrange(window, 1100, 800);
+        var shear = Diagrams(view)[1].Projection!;
+        var jump = Assert.Single(shear.Jumps);
+        Assert.Equal(middle, jump.Left.Position);
+        Assert.Equal(SpanDraft.Solver.EvaluationSide.Left, jump.Left.Side);
+        Assert.Equal(SpanDraft.Solver.EvaluationSide.Right, jump.Right.Side);
+        editor.ToggleResultProbeTool();
+        editor.ToggleResultProbeFixed(middle, true);
+        Assert.Contains(editor.ResultProbeRows, row => row.Label == "|V|−" && row.Value == QuantityFormatter.FormatResult(jump.Left.SiValue, QuantityKind.TransverseForce, editor.ResultPresentation));
+        Assert.Contains(editor.ResultProbeRows, row => row.Label == "|V|+" && row.Value == QuantityFormatter.FormatResult(jump.Right.SiValue, QuantityKind.TransverseForce, editor.ResultPresentation));
     }
 
     [Fact]
@@ -150,6 +224,15 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         var window = new Window { Content = view };
         Arrange(window, 1100, 800);
         Assert.Equal(moments, view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<StackPanel>("ReactionMomentsSection")!.IsVisible);
+        editor.ResultPlane = ResultPlane.Resultant;
+        Arrange(window, 1100, 800);
+        foreach (var diagram in Diagrams(view))
+        {
+            var projection = diagram.Projection!;
+            Assert.Equal(0, Assert.Single(projection.Markers).SiValue);
+            Assert.All(projection.Sections.SelectMany(section => section), point => Assert.Equal(0, point.SiValue));
+            Assert.Equal(diagram.Bounds.Height - 12, projection.Scale.ZeroY);
+        }
         if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
         {
             var overview = new ProjectOverviewView { DataContext = editor, Width = 340 };
