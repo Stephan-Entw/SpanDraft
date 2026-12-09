@@ -10,6 +10,8 @@ using SpanDraft.Engineering;
 using SpanDraft.Solver;
 using SpanDraft.Solver.Kernel;
 using Xunit;
+using System.Numerics;
+using static SpanDraft.Tests.ExactTensorOracle;
 
 namespace SpanDraft.Tests;
 
@@ -20,6 +22,28 @@ namespace SpanDraft.Tests;
 public sealed class InstalledResultantBridgeTests
 {
     private static Length M(double meters) => Length.FromMeters(meters);
+
+    private static void CheckStressAndSafety(BeamEngineeringResult result, Q reference)
+    {
+        var stress = result.MaximumStressSegment.InstalledStress!;
+        Q lower = Exact(stress.MagnitudeLowerBound.Pascals);
+        Q upper = Exact(stress.MagnitudeUpperBound.Pascals);
+        Assert.True(lower.CompareTo(reference) <= 0 && reference.CompareTo(upper) <= 0);
+        var tension = stress.MaximumTensileStress;
+        var compression = stress.MinimumCompressiveStress;
+        Assert.True(Exact(tension.LowerBound.Pascals).CompareTo(reference) <= 0 &&
+            reference.CompareTo(Exact(tension.UpperBound.Pascals)) <= 0);
+        Assert.True(Exact(compression.LowerBound.Pascals).CompareTo(-reference) <= 0 &&
+            (-reference).CompareTo(Exact(compression.UpperBound.Pascals)) <= 0);
+        Q safety = Exact(result.SafetyFactor);
+        Q strength = new(235_000_000, 1);
+        Q tau = new(1, 100_000_000);
+        Assert.True(safety.Sign > 0);
+        Assert.True((safety * upper).CompareTo(strength) <= 0);
+        Assert.True((safety * lower).CompareTo((new Q(1, 1) - tau) * strength) >= 0);
+        // A factor doubled from the published value must fail the conservative bound.
+        Assert.True((safety * new Q(2, 1) * upper).CompareTo(strength) > 0);
+    }
 
     private static BeamSolution Solve(SegmentBending bending)
     {
@@ -173,7 +197,10 @@ public sealed class InstalledResultantBridgeTests
         Assert.True(EngineeringAccuracy.RelativeMaximum(w.Value.Meters, w.LowerBound.Meters, w.UpperBound.Meters) ||
             EngineeringAccuracy.MixedMaximum(w.Value.Meters, w.LowerBound.Meters, w.UpperBound.Meters,
                 CandidateFraction.Units(1, -6)));
-        Assert.True(result.Engineering.SafetyFactor > 0);
+        Q exactDelta = new(BigInteger.One, BigInteger.One << exponent);
+        Q exactStress = (new Q(8, 1) + new Q(8, 1) * exactDelta /
+            (new Q(8, 1) + new Q(3, 1) * exactDelta)) * new Q(1 << 20, 1);
+        CheckStressAndSafety(result.Engineering, exactStress);
 
         var momentBeam = new BeamModel(BeamMechanics.GlobalBending, M(2), [segment],
             [Translation(0), Translation(1), Translation(2)],
@@ -184,6 +211,8 @@ public sealed class InstalledResultantBridgeTests
         if (!moment.IsSuccess) Assert.Equal(BeamAnalysisFailureCode.IllConditionedSystem, moment.Failure!.Code);
         else
         {
+            CheckStressAndSafety(moment.Result!.Engineering,
+                new Q(3 * (BigInteger.One << 30), 137 * (BigInteger.One << exponent)));
             var solution = moment.Result!.Solution;
             var resultants = moment.Result.Engineering.Resultants!;
             var reference = CandidateFraction.Quotient(3, 137, 10 - exponent);
