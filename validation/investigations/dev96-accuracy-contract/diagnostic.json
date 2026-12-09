@@ -1,0 +1,572 @@
+[
+  {
+    "id": "near-shear-10",
+    "w": {
+      "position": 1,
+      "side": 2,
+      "value": 0.00048816208435021355,
+      "lowerBound": 0.0004881620843502115,
+      "upperBound": 0.00048816217744837955,
+      "absoluteErrorBound": 9.309816600359261E-11
+    },
+    "v": {
+      "position": 0,
+      "side": 1,
+      "value": 0.002928615009152533,
+      "lowerBound": 0.0029286150091388696,
+      "upperBound": 0.0029286150091661967,
+      "absoluteErrorBound": 1.3663549458531321E-14
+    },
+    "m": {
+      "position": 0,
+      "side": 1,
+      "value": 8.00097620500305,
+      "lowerBound": 8.00097620500304,
+      "upperBound": 8.000976205003061,
+      "absoluteErrorBound": 1.0658141036401503E-14
+    },
+    "stress": [
+      {
+        "maximumTensileStress": {
+          "position": 0,
+          "side": 1,
+          "witness": {},
+          "value": 8389631.625137279,
+          "lowerBound": 8389631.625137268,
+          "upperBound": 8389631.62513729,
+          "absoluteErrorBound": 1.1175870895385742E-08
+        },
+        "minimumCompressiveStress": {
+          "position": 0,
+          "side": 1,
+          "witness": {},
+          "value": -8389631.625137279,
+          "lowerBound": -8389631.62513729,
+          "upperBound": -8389631.625137268,
+          "absoluteErrorBound": 1.1175870895385742E-08
+        }
+      }
+    ],
+    "scales": [
+      0.015624999999999981,
+      0.007812499999999992,
+      31.999999999999993,
+      16
+    ],
+    "accepted": true,
+    "governingIndex": 0
+  },
+  {
+    "id": "near-moment-10",
+    "w": {
+      "position": 2,
+      "side": 0,
+      "value": 0.002927801034746379,
+      "lowerBound": 0.002927801034746371,
+      "upperBound": 0.002927801034746387,
+      "absoluteErrorBound": 8.239936510889834E-18
+    },
+    "v": {
+      "position": 0,
+      "side": 1,
+      "value": 0.02189781021897825,
+      "lowerBound": 0.021897810218915528,
+      "upperBound": 0.021897810219040977,
+      "absoluteErrorBound": 6.272760089132134E-14
+    },
+    "m": {
+      "position": 1,
+      "side": 1,
+      "value": 0.02189781021897825,
+      "lowerBound": 0.021897810218915528,
+      "upperBound": 0.02189781021904097,
+      "absoluteErrorBound": 6.272066199741744E-14
+    },
+    "stress": [
+      {
+        "maximumTensileStress": {
+          "position": 1,
+          "side": 1,
+          "witness": {},
+          "value": 22961.518248175336,
+          "lowerBound": 22961.51824810957,
+          "upperBound": 22961.518248241104,
+          "absoluteErrorBound": 6.576738087460399E-08
+        },
+        "minimumCompressiveStress": {
+          "position": 1,
+          "side": 1,
+          "witness": {},
+          "value": -22961.518248175336,
+          "lowerBound": -22961.518248241104,
+          "upperBound": -22961.51824810957,
+          "absoluteErrorBound": 6.576738087460399E-08
+        }
+      }
+    ],
+    "scales": [
+      5.998046874999991,
+      2.9990234374999964,
+      12283.999999999996,
+      6142
+    ],
+    "accepted": true,
+    "governingIndex": 0
+  },
+  {
+    "id": "near-shear-20",
+    "w": {
+      "position": 1,
+      "side": 2,
+      "value": 0.0004882811335847198,
+      "lowerBound": 0.00048828113358471775,
+      "upperBound": 0.00048828114522624924,
+      "absoluteErrorBound": 1.1641529428819963E-11
+    },
+    "v": {
+      "position": 0,
+      "side": 1,
+      "value": 2.861021926703342E-06,
+      "lowerBound": 2.8610219130475914E-06,
+      "upperBound": 2.861021940359093E-06,
+      "absoluteErrorBound": 1.365575082618595E-14
+    },
+    "m": {
+      "position": 0,
+      "side": 1,
+      "value": 8.000000953673975,
+      "lowerBound": 8.000000953673965,
+      "upperBound": 8.000000953673986,
+      "absoluteErrorBound": 1.0658141036401503E-14
+    },
+    "stress": [
+      {
+        "maximumTensileStress": {
+          "position": 0,
+          "side": 1,
+          "witness": {},
+          "value": 8388608.999999642,
+          "lowerBound": 8388608.999999631,
+          "upperBound": 8388608.999999654,
+          "absoluteErrorBound": 1.1175870895385742E-08
+        },
+        "minimumCompressiveStress": {
+          "position": 0,
+          "side": 1,
+          "witness": {},
+          "value": -8388608.999999642,
+          "lowerBound": -8388608.999999654,
+          "upperBound": -8388608.999999631,
+          "absoluteErrorBound": 1.1175870895385742E-08
+        }
+      }
+    ],
+    "scales": [
+      0.015624999999999981,
+      0.007812499999999992,
+      31.999999999999993,
+      16
+    ],
+    "accepted": true,
+    "governingIndex": 0
+  },
+  {
+    "id": "near-moment-20",
+    "w": {
+      "position": 2,
+      "side": 0,
+      "value": 0.0029296856577487756,
+      "lowerBound": 0.0029296856577487665,
+      "upperBound": 0.002929685657748785,
+      "absoluteErrorBound": 9.540979117872439E-18
+    },
+    "v": {
+      "position": 0,
+      "side": 1,
+      "value": 2.1384580291036293E-05,
+      "lowerBound": 2.1384580219391773E-05,
+      "upperBound": 2.1384580362680823E-05,
+      "absoluteErrorBound": 7.164453017937007E-14
+    },
+    "m": {
+      "position": 1,
+      "side": 1,
+      "value": 2.1384580291036293E-05,
+      "lowerBound": 2.1384580219391773E-05,
+      "upperBound": 2.1384580362680813E-05,
+      "absoluteErrorBound": 7.16445200149747E-14
+    },
+    "stress": [
+      {
+        "maximumTensileStress": {
+          "position": 1,
+          "side": 1,
+          "witness": {},
+          "value": 22.42335766325367,
+          "lowerBound": 22.423357588128948,
+          "upperBound": 22.423357738378396,
+          "absoluteErrorBound": 7.512472421922212E-08
+        },
+        "minimumCompressiveStress": {
+          "position": 1,
+          "side": 1,
+          "witness": {},
+          "value": -22.42335766325367,
+          "lowerBound": -22.423357738378396,
+          "upperBound": -22.423357588128948,
+          "absoluteErrorBound": 7.512472421922212E-08
+        }
+      }
+    ],
+    "scales": [
+      5.999998092651358,
+      2.99999904632568,
+      12287.996093749996,
+      6143.998046875
+    ],
+    "accepted": true,
+    "governingIndex": 0
+  },
+  {
+    "id": "near-shear-30",
+    "w": {
+      "position": 1,
+      "side": 2,
+      "value": 0.00048828124988631316,
+      "lowerBound": 0.00048828124988631105,
+      "upperBound": 0.0004882812498976833,
+      "absoluteErrorBound": 1.1370136603072734E-14
+    },
+    "v": {
+      "position": 0,
+      "side": 1,
+      "value": 2.793967057712619E-09,
+      "lowerBound": 2.7939530689024993E-09,
+      "upperBound": 2.793981046522739E-09,
+      "absoluteErrorBound": 1.398881011978955E-14
+    },
+    "m": {
+      "position": 0,
+      "side": 1,
+      "value": 8.000000000931323,
+      "lowerBound": 8.000000000931312,
+      "upperBound": 8.000000000931333,
+      "absoluteErrorBound": 1.0658141036401503E-14
+    },
+    "stress": [
+      {
+        "maximumTensileStress": {
+          "position": 0,
+          "side": 1,
+          "witness": {},
+          "value": 8388608.000976562,
+          "lowerBound": 8388608.000976551,
+          "upperBound": 8388608.000976574,
+          "absoluteErrorBound": 1.1175870895385742E-08
+        },
+        "minimumCompressiveStress": {
+          "position": 0,
+          "side": 1,
+          "witness": {},
+          "value": -8388608.000976562,
+          "lowerBound": -8388608.000976574,
+          "upperBound": -8388608.000976551,
+          "absoluteErrorBound": 1.1175870895385742E-08
+        }
+      }
+    ],
+    "scales": [
+      0.015624999999999981,
+      0.007812499999999992,
+      31.999999999999993,
+      16
+    ],
+    "accepted": true,
+    "governingIndex": 0
+  },
+  {
+    "id": "near-moment-30",
+    "w": {
+      "position": 2,
+      "side": 0,
+      "value": 0.0029296874982009265,
+      "lowerBound": 0.0029296874982009183,
+      "upperBound": 0.0029296874982009343,
+      "absoluteErrorBound": 8.239936510889834E-18
+    },
+    "v": {
+      "position": 0,
+      "side": 1,
+      "value": 2.0883379456217392E-08,
+      "lowerBound": 2.0883316665053928E-08,
+      "upperBound": 2.0883442247380864E-08,
+      "absoluteErrorBound": 6.279116347121934E-14
+    },
+    "m": {
+      "position": 1,
+      "side": 1,
+      "value": 2.0883379456217392E-08,
+      "lowerBound": 2.0883316665053928E-08,
+      "upperBound": 2.0883442247380857E-08,
+      "absoluteErrorBound": 6.279116346460189E-14
+    },
+    "stress": [
+      {
+        "maximumTensileStress": {
+          "position": 1,
+          "side": 1,
+          "witness": {},
+          "value": 0.02189781049668261,
+          "lowerBound": 0.021897744655375587,
+          "upperBound": 0.02189787633798963,
+          "absoluteErrorBound": 6.584130702105839E-08
+        },
+        "minimumCompressiveStress": {
+          "position": 1,
+          "side": 1,
+          "witness": {},
+          "value": -0.02189781049668261,
+          "lowerBound": -0.02189787633798963,
+          "upperBound": -0.021897744655375587,
+          "absoluteErrorBound": 6.584130702105839E-08
+        }
+      }
+    ],
+    "scales": [
+      5.999999998137346,
+      2.999999999068674,
+      12287.9999961853,
+      6143.999998092651
+    ],
+    "accepted": false,
+    "governingIndex": 0
+  },
+  {
+    "id": "near-shear-40",
+    "w": {
+      "position": 1,
+      "side": 2,
+      "value": 0.000488281249999889,
+      "lowerBound": 0.00048828124999988686,
+      "upperBound": 0.0004882812499999015,
+      "absoluteErrorBound": 1.2522535092207576E-17
+    },
+    "v": {
+      "position": 0,
+      "side": 1,
+      "value": 2.727817971504008E-12,
+      "lowerBound": 2.7138291613937213E-12,
+      "upperBound": 2.7418067816142947E-12,
+      "absoluteErrorBound": 1.3988810110286666E-14
+    },
+    "m": {
+      "position": 0,
+      "side": 1,
+      "value": 8.00000000000091,
+      "lowerBound": 8.000000000000899,
+      "upperBound": 8.00000000000092,
+      "absoluteErrorBound": 1.0658141036401503E-14
+    },
+    "stress": [
+      {
+        "maximumTensileStress": {
+          "position": 0,
+          "side": 1,
+          "witness": {},
+          "value": 8388608.000000954,
+          "lowerBound": 8388608.000000942,
+          "upperBound": 8388608.000000965,
+          "absoluteErrorBound": 1.1175870895385742E-08
+        },
+        "minimumCompressiveStress": {
+          "position": 0,
+          "side": 1,
+          "witness": {},
+          "value": -8388608.000000954,
+          "lowerBound": -8388608.000000965,
+          "upperBound": -8388608.000000942,
+          "absoluteErrorBound": 1.1175870895385742E-08
+        }
+      }
+    ],
+    "scales": [
+      0.015624999999999981,
+      0.007812499999999992,
+      31.999999999999993,
+      16
+    ],
+    "accepted": true,
+    "governingIndex": 0
+  },
+  {
+    "id": "near-moment-40",
+    "w": {
+      "position": 2,
+      "side": 0,
+      "value": 0.002929687499998243,
+      "lowerBound": 0.0029296874999982336,
+      "upperBound": 0.0029296874999982523,
+      "absoluteErrorBound": 9.540979117872439E-18
+    },
+    "v": {
+      "position": 0,
+      "side": 1,
+      "value": 2.0397492760132104E-11,
+      "lowerBound": 2.0326021608036153E-11,
+      "upperBound": 2.0468963912228063E-11,
+      "absoluteErrorBound": 7.147115209595991E-14
+    },
+    "m": {
+      "position": 1,
+      "side": 1,
+      "value": 2.0397492760132104E-11,
+      "lowerBound": 2.0326021608036153E-11,
+      "upperBound": 2.0468963912228054E-11,
+      "absoluteErrorBound": 7.147115209595022E-14
+    },
+    "stress": [
+      {
+        "maximumTensileStress": {
+          "position": 1,
+          "side": 1,
+          "witness": {},
+          "value": 2.138832136844828E-05,
+          "lowerBound": 2.1313378433668118E-05,
+          "upperBound": 2.1463264303228444E-05,
+          "absoluteErrorBound": 7.49429347801631E-08
+        },
+        "minimumCompressiveStress": {
+          "position": 1,
+          "side": 1,
+          "witness": {},
+          "value": -2.138832136844828E-05,
+          "lowerBound": -2.1463264303228444E-05,
+          "upperBound": -2.1313378433668118E-05,
+          "absoluteErrorBound": 7.49429347801631E-08
+        }
+      }
+    ],
+    "scales": [
+      5.999999999998172,
+      2.999999999999087,
+      12287.999999996271,
+      6143.999999998137
+    ],
+    "accepted": false,
+    "governingIndex": 0
+  },
+  {
+    "id": "near-shear-52",
+    "w": {
+      "position": 1,
+      "side": 2,
+      "value": 0.00048828125,
+      "lowerBound": 0.00048828124999999783,
+      "upperBound": 0.0004882812500000029,
+      "absoluteErrorBound": 2.927345865710862E-18
+    },
+    "v": {
+      "position": 0,
+      "side": 1,
+      "value": 1.3322676295501875E-15,
+      "lowerBound": 0,
+      "upperBound": 1.565414464721479E-14,
+      "absoluteErrorBound": 1.4321877017664605E-14
+    },
+    "m": {
+      "position": 0,
+      "side": 1,
+      "value": 8,
+      "lowerBound": 7.999999999999989,
+      "upperBound": 8.000000000000037,
+      "absoluteErrorBound": 3.730349362740526E-14
+    },
+    "stress": [
+      {
+        "maximumTensileStress": {
+          "position": 0,
+          "side": 1,
+          "witness": {},
+          "value": 8388608,
+          "lowerBound": 8388607.999999989,
+          "upperBound": 8388608.00000004,
+          "absoluteErrorBound": 3.91155481338501E-08
+        },
+        "minimumCompressiveStress": {
+          "position": 0,
+          "side": 1,
+          "witness": {},
+          "value": -8388608,
+          "lowerBound": -8388608.00000004,
+          "upperBound": -8388607.999999989,
+          "absoluteErrorBound": 3.91155481338501E-08
+        }
+      }
+    ],
+    "scales": [
+      0.015624999999999981,
+      0.007812499999999992,
+      31.999999999999993,
+      16
+    ],
+    "accepted": true,
+    "governingIndex": 0
+  },
+  {
+    "id": "near-moment-52",
+    "w": {
+      "position": 2,
+      "side": 0,
+      "value": 0.0029296874999999996,
+      "lowerBound": 0.0029296874999999913,
+      "upperBound": 0.002929687500000008,
+      "absoluteErrorBound": 8.239936510889834E-18
+    },
+    "v": {
+      "position": 0,
+      "side": 1,
+      "value": 6.011860264670019E-15,
+      "lowerBound": 0,
+      "upperBound": 6.969139644638313E-14,
+      "absoluteErrorBound": 6.367953618171312E-14
+    },
+    "m": {
+      "position": 0,
+      "side": 1,
+      "value": 0,
+      "lowerBound": 0,
+      "upperBound": 1.2735907236342614E-13,
+      "absoluteErrorBound": 1.2735907236342614E-13
+    },
+    "stress": [
+      {
+        "maximumTensileStress": {
+          "position": 0,
+          "side": 1,
+          "witness": {},
+          "value": 0,
+          "lowerBound": -8.902094761649872E-67,
+          "upperBound": 1.3354566666255193E-07,
+          "absoluteErrorBound": 1.3354566666255193E-07
+        },
+        "minimumCompressiveStress": {
+          "position": 0,
+          "side": 1,
+          "witness": {},
+          "value": 0,
+          "lowerBound": -1.3354566666255193E-07,
+          "upperBound": 8.902094761649872E-67,
+          "absoluteErrorBound": 1.3354566666255193E-07
+        }
+      }
+    ],
+    "scales": [
+      5.99999999999999,
+      2.999999999999996,
+      12287.999999999995,
+      6143.999999999999
+    ],
+    "accepted": false,
+    "governingIndex": 0
+  }
+]
