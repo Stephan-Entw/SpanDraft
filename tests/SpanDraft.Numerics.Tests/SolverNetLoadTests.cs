@@ -57,6 +57,15 @@ public sealed class SolverNetLoadTests
             [new ManualSection(0, 1, 2, 2, 1, 1), new ManualSection(1, 2, 3, 5, 1, 1)], test.Primitives()));
         Assert.Equal(0, CandidateFraction.Compare(ResultantAccuracyScales.Create(manual).Displacement,
             CandidateFraction.Quotient(8, 15, 0)));
+        // Principal axis 1 along z makes the much smaller I2 the active vertical moment.
+        var verticalI2 = new InstalledTestCase(2, new InstalledSection(0, 2, 2, 1000, 1, 0, 1))
+            .Fixed(0).Force(2, 1);
+        var verticalResult = InstalledSolver.Solve(verticalI2.Snapshot());
+        Assert.Equal(InstalledPath.ScalarFastPath, verticalResult.Path);
+        Assert.Equal(0, CandidateFraction.Compare(ResultantAccuracyScales.Create(verticalResult).Displacement,
+            CandidateFraction.Units(4, 0)));
+        Assert.NotEqual(0, CandidateFraction.Compare(ResultantAccuracyScales.Create(verticalResult).Displacement,
+            CandidateFraction.Quotient(1, 250, 0))); // The result for the inactive EI1.
         var coupled = new InstalledTestCase(2, new InstalledSection(0, 1, 2, 2, 1, .6, .8),
             new InstalledSection(1, 2, 3, 5, 1, .6, .8)).Fixed(0).Force(2, 1);
         Assert.Equal(0, CandidateFraction.Compare(ResultantAccuracyScales.Create(InstalledSolver.Solve(coupled.Snapshot())).Displacement,
