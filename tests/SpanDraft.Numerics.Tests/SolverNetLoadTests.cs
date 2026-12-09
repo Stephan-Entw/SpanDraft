@@ -381,6 +381,64 @@ public sealed class SolverNetLoadTests
         }
     }
 
+    [Fact]
+    public void SymmetricEndSpringsProveZeroShearAcrossSolverPaths()
+    {
+        InstalledTestCase Setup(InstalledTestCase t) => t.Spring(0, 0, 1, true).Spring(2, 0, 1, true)
+            .Moment(0, -2).Moment(2, 2);
+        var scalar = Setup(InstalledTestCase.Uniform(2, 1, 1, 1, 1, 0));
+        var coupled = Setup(InstalledTestCase.Uniform(2, 1, 2, 1, 0.6, 0.8));
+        var manual = new ManualCompatibleInput(2, [new ManualSection(0, 2, 1, 1, 1, 1)], scalar.Primitives());
+        var results = new[] { InstalledSolver.Solve(scalar.Snapshot()), InstalledSolver.Solve(coupled.Snapshot()),
+            InstalledSolver.Solve(manual) };
+        foreach (var result in results)
+        {
+            Assert.True(result.Loads.IsZeroShear);
+            Assert.All(Queries(result), f => { ExactZero(f[CoupledComponent.Vy]); ExactZero(f[CoupledComponent.Vz]); });
+            Assert.All(result.Reactions.Where(r => r.Kind is CoupledReactionKind.ForceY or CoupledReactionKind.ForceZ),
+                r => ExactZero(r.Output));
+            var pieces = ResultantPieces.Of(result);
+            Assert.All(pieces, p => Assert.All(p.Shear, c =>
+                Assert.True(c.Y.Low.IsZero && c.Y.High.IsZero && c.Z.Low.IsZero && c.Z.High.IsZero)));
+            var maxima = ResultantDisplacement.FindAll(result, pieces, engineeringAccuracy: true);
+            Assert.Equal(0, maxima.ShearForce.UpperBound);
+            if (ReferenceEquals(result, results[2]))
+            {
+                Assert.Equal(1, maxima.BendingMoment.Value, 1e-12);
+                Assert.Equal(0.5, maxima.Displacement.Value, 1e-12);
+            }
+        }
+
+        var asymmetric = InstalledTestCase.Uniform(2, 1, 1, 1, 1, 0).Spring(0, 0, 1, true).Spring(2, 0, 2, true)
+            .Moment(0, -2).Moment(2, 2);
+        var other = InstalledSolver.Solve(asymmetric.Snapshot());
+        Assert.False(other.Loads.IsZeroShear);
+        var otherMax = ResultantDisplacement.FindAll(other, ResultantPieces.Of(other), engineeringAccuracy: true);
+        Assert.Equal(3d / 11, otherMax.ShearForce.Value, 1e-12);
+        Assert.Equal(12d / 11, otherMax.BendingMoment.Value, 1e-12);
+    }
+
+    [Fact]
+    public void SymmetryProofUsesExactLoadsAndCommonStiffnessPartition()
+    {
+        var t = new InstalledTestCase(2, new InstalledSection(0, 0.5, 1, 2, 1, 0.6, 0.8),
+            new InstalledSection(0.5, 2, 1, 2, 1, 0.6, 0.8)).Spring(0, 0, 1, true)
+            .Spring(2, 0, 1, true).Moment(0.5, -2).Moment(1.5, 2);
+        bool Proved(RegularInput input) => NetLoads.Create(input.Stations(), input.Primitives, input).IsZeroShear;
+        Assert.True(Proved(t.Snapshot()));
+        var unequal = new InstalledMechanicalInput(2, [t.Sections[0], t.Sections[1] with { E = 2 }], t.Primitives());
+        Assert.False(Proved(unequal));
+        var wrongMoments = new InstalledTestCase(2, [.. t.Sections]).Spring(0, 0, 1, true).Spring(2, 0, 1, true)
+            .Moment(0.5, -2).Moment(1.5, 3).Snapshot();
+        Assert.False(Proved(wrongMoments));
+        var manual = new ManualCompatibleInput(2, [new ManualSection(0, 0.5, 2, 1, 1, 1),
+            new ManualSection(0.5, 2, 1, 2, 1, 1)], t.Primitives());
+        Assert.True(Proved(manual));
+        var different = new ManualCompatibleInput(2, [new ManualSection(0, 0.5, 2, 1, 1, 1),
+            new ManualSection(0.5, 2, 1, 1, 1, 1)], t.Primitives());
+        Assert.False(Proved(different));
+    }
+
     [Theory]
     [InlineData("unbalanced couples on two supports")]
     [InlineData("opposite couples on a propped cantilever")]

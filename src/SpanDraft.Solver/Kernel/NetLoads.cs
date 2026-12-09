@@ -55,9 +55,8 @@ internal sealed class NetLoads
     internal bool IsZeroBending { get; private init; }
 
     /// <summary>
-    /// True when statics alone proves both shear components zero everywhere: no line load, every force on a transverse
-    /// restraint, and either one such station, or two of them without any rotational restraint and couples that sum to
-    /// zero. The force reactions then oppose the forces of their station exactly.
+    /// True when statics or exact mechanical symmetry proves both shear components zero everywhere. The force
+    /// reactions then oppose the forces of their station exactly.
     /// </summary>
     internal bool IsZeroShear { get; private init; }
 
@@ -69,7 +68,7 @@ internal sealed class NetLoads
     internal NetLinePiece Line(double start) =>
         lines.GetValueOrDefault(start, new(CandidateFraction.Zero, CandidateFraction.Zero));
 
-    internal static NetLoads Create(StationModel model, MechanicalPrimitives primitives)
+    internal static NetLoads Create(StationModel model, MechanicalPrimitives primitives, RegularInput? input = null)
     {
         ExactPositionComparer exact = ExactPositionComparer.Instance;
         var forces = new Dictionary<double, CandidateFraction>(exact);
@@ -108,6 +107,7 @@ internal sealed class NetLoads
             forces.Keys.All(x => supports.TryGetValue(x, out MechanicalStation s) && s.ConstrainsW) &&
             (transverse == 1 || transverse == 2 && !model.MechanicalStations.Any(s => s.ConstrainsTheta) &&
                 moments.Values.Aggregate(CandidateFraction.Zero, (sum, c) => sum + c).IsZero);
+        zeroShear |= loaded && input is not null && SymmetricZeroShear(model, input, forces, moments, lines);
         return new(primitives, forces, moments, lines, linePieces.ToImmutable())
         {
             IsZeroBending = zeroBending,
@@ -120,6 +120,49 @@ internal sealed class NetLoads
             if (!sum.IsZero)
                 sums.Add(position, sum);
         }
+    }
+
+    // Symmetry and equilibrium prove constant shear to be zero, without rounding reflected positions.
+    private static bool SymmetricZeroShear(StationModel model, RegularInput input,
+        Dictionary<double, CandidateFraction> forces, Dictionary<double, CandidateFraction> moments,
+        Dictionary<double, NetLinePiece> lines)
+    {
+        if (lines.Count != 0 || input.Primitives.MomentReleases.Length != 0) return false;
+        var stations = model.MechanicalStations;
+        var left = stations[0]; var right = stations[^1];
+        if (!left.RigidW || !right.RigidW || stations.Count(s => s.ConstrainsW) != 2 ||
+            left.RigidTheta != right.RigidTheta || !ExactOrder.Equal(left.Springs.Rotational, right.Springs.Rotational) ||
+            stations.Skip(1).SkipLast(1).Any(s => s.ConstrainsW || s.ConstrainsTheta || s.Release)) return false;
+        BigInteger length = ExactUnits(input.Length);
+        if (forces.Keys.Any(x => !ExactUnits(x).IsZero && ExactUnits(x) != length)) return false;
+        var exactMoments = moments.ToDictionary(pair => ExactUnits(pair.Key), pair => pair.Value);
+        foreach (var (position, value) in exactMoments)
+            if (!(value + exactMoments.GetValueOrDefault(length - position, CandidateFraction.Zero)).IsZero) return false;
+
+        var spans = input.Spans;
+        // Every positive overlap is one cell of the common original/reflected partition.
+        for (int i = 0; i < spans.Length; i++)
+            for (int j = 0; j < spans.Length; j++)
+            {
+                BigInteger start = BigInteger.Max(ExactUnits(spans[i].Start), length - ExactUnits(spans[j].End));
+                BigInteger end = BigInteger.Min(ExactUnits(spans[i].End), length - ExactUnits(spans[j].Start));
+                if (start < end && !SameStiffness(input, i, j)) return false;
+            }
+        return true;
+    }
+
+    private static bool SameStiffness(RegularInput input, int i, int j)
+    {
+        if (input is InstalledMechanicalInput geometric)
+        {
+            var a = CoupledCompliance.Exact(geometric.Sections[i]);
+            var b = CoupledCompliance.Exact(geometric.Sections[j]);
+            return a.Nyy * b.D == b.Nyy * a.D && a.Nyz * b.D == b.Nyz * a.D &&
+                a.Nzz * b.D == b.Nzz * a.D;
+        }
+        var sections = ((ManualCompatibleInput)input).Sections;
+        return ExactUnits(sections[i].E) * ExactUnits(sections[i].VerticalSecondMoment) ==
+            ExactUnits(sections[j].E) * ExactUnits(sections[j].VerticalSecondMoment);
     }
 
     /// <summary>

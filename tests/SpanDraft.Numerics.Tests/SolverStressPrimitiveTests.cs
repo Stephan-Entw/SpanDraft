@@ -372,7 +372,18 @@ public sealed class SolverStressPrimitiveTests
         Assert.True(AtMostF(small.Lower, Q(3, 4) - error) && AtMostF(Q(3, 4) + error, small.Upper));
 
         StressPiece wide = Piece(Square, P(1), P(0), yError: Q(1, 1000));
+        var constant = StressSearch.Start([wide], 1, 32);
+        Assert.False(constant.CanSplit());
+        Assert.Equal(0, constant.Current().Splits);
+        AssertRefused(() => constant.Advance(Tolerance));
         AssertRefused(() => StressSearch.Find([wide], 1, Tolerance, 32));
+        var mixed = StressSearch.Start([wide, Piece(Square, P(0, 4, -4), P(0))], 1, 32);
+        Assert.True(mixed.CanSplit());
+        mixed.SplitOnce();
+        Assert.Equal(1, mixed.Current().Splits);
+        Assert.True(Same(mixed.Current().Upper, Q(1001, 1000)));
+        Assert.False(mixed.CanSplit());
+        AssertRefused(() => mixed.Advance(Tolerance));
         // Negative controls: the midpoint gradient alone bounds too low, the largest corner support is no witness.
         ExactVector box = wide.Gradient[0];
         Assert.False(AtMostF(Q(1001, 1000), Square.Upper(new ExactPoint(box.Y.Midpoint, box.Z.Midpoint))));

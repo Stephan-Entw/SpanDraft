@@ -91,6 +91,32 @@ public sealed class InstalledResultantBridgeTests
         Assert.Equal(1, maxima.Displacement.Value.Meters);
     }
 
+    [Theory]
+    [InlineData(1, 0, 1, 0.5)]
+    [InlineData(2, 3d / 11, 12d / 11, 0)]
+    public void EndRotationalSpringsProduceAccurateEngineeringResult(double rightSpring, double shear, double moment,
+        double displacement)
+    {
+        var material = new Material("Test", Pressure.FromPascals(1), Pressure.FromPascals(100), MaterialStrengthType.Re);
+        var section = new ManualSectionDefinition(Area.FromSquareMeters(1), new ManualSectionAxis(SectionAxisDesignation.Y,
+            SecondMomentOfArea.FromMetersToTheFourth(1), SectionModulus.FromCubicMeters(1)));
+        Support End(double x, double k) => Support.CreateSpring(M(x), null,
+            RotationalStiffness.FromNewtonMetersPerRadian(k), rigidTranslation: true);
+        var beam = new BeamModel(BeamMechanics.GlobalBending, M(2),
+            [new BeamSegment(default, M(2), material, section, SectionAxisDesignation.Y)],
+            [End(0, 1), End(2, rightSpring)],
+            [new PointMoment(M(0), Moment.FromNewtonMeters(-2)), new PointMoment(M(2), Moment.FromNewtonMeters(2))]);
+        BeamEngineeringResult result = BeamEngineeringAnalysis.Analyze(new EulerBernoulliBeamSolver().Solve(beam));
+        Assert.Equal(shear, result.Resultants!.ShearForce.Value.Newtons, 1e-12);
+        Assert.Equal(moment, result.Resultants.BendingMoment.Value.NewtonMeters, 1e-12);
+        if (rightSpring == 1)
+        {
+            Assert.Equal(0, result.Resultants.ShearForce.UpperBound.Newtons);
+            Assert.Equal(displacement, result.TransverseDisplacementMagnitude.Meters, 1e-12);
+            Assert.True(result.SafetyFactor > 0);
+        }
+    }
+
     [Fact]
     public void InstalledSolutionReportsItsResultantOnRequest()
     {

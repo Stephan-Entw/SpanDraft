@@ -117,7 +117,7 @@ internal static class InstalledRange
         int l = PowerOfTwoExponent(input.Length);
         if (input.Length < ScaleByPowerOfTwo(1, -968))
             throw new NumericalRangeException("Beam length is below the contract range.");
-        NetLoads net = NetLoads.Create(stations, primitives);
+        NetLoads net = NetLoads.Create(stations, primitives, input);
         bool unloaded = net.IsZero;
         ExcitationBounds excitation = net.Excitation(input.Length);
         InstalledScaling scaling;
