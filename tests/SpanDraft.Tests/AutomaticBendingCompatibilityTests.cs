@@ -10,6 +10,7 @@ using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Persistence;
+using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Desktop.Sections;
 using SpanDraft.Desktop.State;
@@ -217,6 +218,36 @@ public sealed class AutomaticBendingCompatibilityTests
     }
 
     [Fact]
+    public void TheInstalledSummaryShowsCertifiedSingleValues()
+    {
+        // A rotated rectangle couples both planes: the summary shows the certified upper bounds, not nominal witnesses.
+        var beam = new BeamModel(BeamMechanics.GlobalBending, M(2), [Segment(0, 2, Installed(Rectangle, .6))],
+            [new Support(M(0), SupportType.Fixed)], [new PointForce(M(2), Force.FromNewtons(-1234.5))]);
+        var result = Analyze(beam);
+        var state = new AnalysisPresentationState(AnalysisPresentationKind.Success, result);
+        var resultants = result.Engineering.Resultants!;
+        var stress = result.Engineering.GoverningSegment.InstalledStress!;
+        Assert.Equal(QuantityFormatter.FormatResult(resultants.Displacement.UpperBound.Meters, QuantityKind.TransverseDisplacement, state.Options), state.Displacement);
+        Assert.Equal(QuantityFormatter.FormatResult(resultants.BendingMoment.UpperBound.NewtonMeters, QuantityKind.Moment, state.Options), state.Moment);
+        Assert.Equal(QuantityFormatter.FormatResult(stress.MagnitudeUpperBound.Pascals, QuantityKind.Stress, state.Options), state.Stress);
+        // The certified factor 2.0776… is rounded toward zero, never up to 2.08.
+        Assert.InRange(result.Engineering.SafetyFactor, 2.075, 2.08);
+        Assert.Equal(2.07.ToString(System.Globalization.CultureInfo.CurrentCulture), state.SafetyFactor);
+        Assert.DoesNotContain("[", state.Displacement + state.Stress + state.SafetyFactor);
+    }
+
+    [Theory]
+    [InlineData(EngineeringNotation.Off)]
+    [InlineData(EngineeringNotation.Automatic)]
+    public void ATinyCertifiedBoundIsNotShownAsZero(EngineeringNotation notation)
+    {
+        // The summary relies on result rounding keeping a nonzero bound nonzero.
+        var options = new ResultPresentationOptions(significantDigits: 3, notation: notation);
+        Assert.NotEqual("0", QuantityFormatter.FormatResultNumber(1e-3, QuantityKind.Stress, options));
+        Assert.NotEqual("0", QuantityFormatter.FormatResultNumber(1e-12, QuantityKind.TransverseDisplacement, options));
+    }
+
+    [Fact]
     public void TheStressSummaryBelongsToTheGoverningSegmentNotToTheLargestStress()
     {
         var strong = new Material("Strong", Steel.YoungsModulus, Pressure.FromPascals(2000e6), MaterialStrengthType.Re);
@@ -230,6 +261,7 @@ public sealed class AutomaticBendingCompatibilityTests
         // The first segment reaches 20 MPa, the governing second one 10 MPa.
         Assert.InRange(result.Engineering.SegmentAssessments[0].InstalledStress!.MagnitudeLowerBound.Pascals, 19.9e6, 20.1e6);
         Assert.InRange(result.Engineering.GoverningSegment.MaximumBendingStress.Pascals, 9.9e6, 10.1e6);
+        // The governing segment's certified upper bound, not the first segment's 20 MPa.
         Assert.StartsWith("10 ", state.Stress);
         Assert.DoesNotContain("20", state.Stress);
         Assert.Equal("2", state.GoverningSegment);

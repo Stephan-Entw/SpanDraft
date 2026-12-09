@@ -291,7 +291,6 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     /// quarter-turn candidates are re-evaluated by their actual tensor; none is applied without being chosen.
     /// </summary>
     public IReadOnlyList<InstallationChoice> OrientationChoices { get; private set; } = [];
-    public bool ShowOrientationChoices => OrientationChoices.Count > 0;
     public string? CompatibilityMessage { get; private set; }
     public bool HasCompatibilityMessage => CompatibilityMessage is not null;
 
@@ -310,7 +309,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
                 .OrderBy(installation => installation.Radians)
                 .DistinctBy(installation => installation.Radians)
                 .Select(installation => new InstallationChoice(installation,
-                    QuantityFormatter.FormatInput(installation.Radians, UnitCatalog.Degree, Presentation)))
+                    QuantityFormatter.FormatInstallationAngle(installation.Radians, Presentation)))
                 .ToArray();
         }
         if (HasDefinition && !IsPendingCompatible)
@@ -318,7 +317,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
                 : choices.Count > 0 ? Strings.OrientationCoupled : Strings.NoCompatibleOrientation;
         if (!OrientationChoices.SequenceEqual(choices)) { OrientationChoices = choices; Notify(nameof(OrientationChoices)); }
         CompatibilityMessage = message;
-        foreach (var name in new[] { nameof(ShowOrientationChoices), nameof(CompatibilityMessage), nameof(HasCompatibilityMessage) }) Notify(name);
+        foreach (var name in new[] { nameof(CompatibilityMessage), nameof(HasCompatibilityMessage) }) Notify(name);
     }
 
     public void ChooseOrientation(InstallationChoice choice)
