@@ -1,20 +1,23 @@
 # Beam solver
 
 `EulerBernoulliBeamSolver.Solve(BeamModel)` is the product solver entry point
-for both bending modes. It validates the [Core model](DOMAIN.md), adapts it to
-the state solver and returns an immutable `BeamSolution` referencing the
-original model. Planar beams use the scalar solver described here. Installed
-beams take the [installed dispatch](#installed-geometry).
+for both beam contracts. It validates the [Core model](DOMAIN.md), adapts it
+to the state solver and returns an immutable `BeamSolution` referencing the
+original model. Regular projects use `GlobalBending`; the solver automatically
+chooses a vertical scalar fast path or a coupled state-transfer path after
+full stability checks. `LegacyPlanar` is a historical scalar reference, not a
+regular product mode. See [dispatch](#installed-geometry) and
+[NUMERICS.md](NUMERICS.md) for proof and range requirements.
 
 ## Mechanical formulation
 
-The solver uses planar, linear-elastic Euler–Bernoulli bending with small
-displacements and rotations. Plane sections remain normal to the deflected
-axis. Each segment uses constant EI from its material's Young's modulus and
-the second moment of area of its selected planar axis. A beam with installed
-geometry ([segment bending](DOMAIN.md#segment-bending)) is never projected
-onto a planar axis. Geometry follows the
-[domain coordinate convention](DOMAIN.md#coordinates-and-units).
+The regular model uses linear-elastic Euler–Bernoulli bending in two
+transverse directions with small displacements and rotations and piecewise
+constant section stiffness. The [global equations and signs](COUPLED_BENDING.md)
+define the vector generalization of the scalar formulas below. A geometric
+section is never replaced by a planar approximation. The following scalar
+formulas describe the legacy kernel and the exact decoupled vertical reduction,
+except where the global net-load contract supersedes legacy load preparation.
 
 With displacement w, rotation θ, bending moment M, shear V and distributed
 load intensity q, the open-interval equations are θ = w′, EI θ′ = M,
@@ -67,6 +70,11 @@ stations.
 | Roller | w |
 | Spring | u, and w for rigid transverse translation |
 
+In global mechanics each vertical rigid or elastic displacement restraint
+also imposes rigid lateral translation; each vertical rigid or elastic slope
+restraint imposes rigid lateral slope. No lateral spring is introduced. A
+rotational spring alone does not impose lateral translation. See the
+[global restraint table](COUPLED_BENDING.md#supports-and-directional-features).
 Coincident rigid supports take the union of restraints. The solver returns
 one reaction per station and effective direction, including a zero reaction
 where applicable. Free directions have absent reactions.
@@ -88,7 +96,9 @@ verified bounds. Their difference must fit the sum of the bounds. A violation
 is an internal inconsistency. The smaller bound determines the reported
 reaction, with the jump selected on a tie.
 
-A hinge prescribes zero M on both sides and allows θ to jump. The moment
+A hinge prescribes zero M (My) on both sides and allows θ (psi_z) to jump.
+In global mechanics wy, psi_y, Mz and Vy remain continuous, except for the
+ordinary applicable event jumps; the hinge itself introduces no lateral release. The moment
 condition replaces rotational continuity. Transverse displacement is
 continuous and shear follows the usual jump law, including a coincident force
 or reaction. A computed hinge moment outside its propagated zero bound is an
@@ -106,8 +116,10 @@ rotational restraint. Springs count in their effective directions regardless
 of their stiffness. A stiffness boundary adds no restraint. Full rank binds
 all `2 × (hinge count + 1)` bending modes. Without a hinge, this needs a
 transverse and rotational restraint or transverse restraints at two distinct
-positions. The check runs for unloaded models and takes precedence over
-numerical range failures, including an out-of-range adapter EI product.
+positions. For global beams the lateral affine field must also be fully restrained,
+including manual-compatible models. The check runs for unloaded models and
+takes precedence over numerical range failures, including an out-of-range
+adapter EI product.
 
 The solver forms a reduced linear system from the transfer and station
 conditions. Power-of-two normalization and Ruiz equilibration precede dense
@@ -126,10 +138,15 @@ The proof and bounds are internal. A stable model may still fail range
 checks or the proof. Close positions alone do not imply a mechanism and
 receive no snapping, grouping or regularization.
 
-After validation, stability and numerical setup, the solver can return exact
-zeros without factorization if every stored load primitive is exactly zero.
-Cancellation of nonzero loads or a zero assembled right-hand side still
-requires the loaded path. A rejection returns no partial solution.
+After validation, stability and numerical setup, the legacy reference can
+return exact zeros without factorization when every primitive is zero. Its
+nonzero cancelling primitives retain the loaded path. Global beams instead
+use exact net loads: complete cancellation is unloaded. Loads on rigid
+restraints can prove zero deformation with nonzero reactions; separate exact
+proofs can establish zero moment or shear without zero deformation. A nominal
+zero or zero rounded right-hand side proves none of these states. See
+[net loads and zero proofs](NUMERICS.md#exact-net-loads-and-zero-proofs).
+A rejection returns no partial solution.
 
 ## Public errors
 
@@ -177,8 +194,11 @@ prefer the smallest global position, then Left before Right. Two zeros
 also tie.
 There is no absolute SI tie tolerance. Each result can be reproduced by
 `EvaluateAt` at its published position and side. The output bound covers
-the value there. Position error and completeness of the candidate set have
-separate independent checks.
+the value there, not a general bound on the missed continuous component
+maximum or on the exact extremum position. Candidate completeness has
+separate independent tests; the legacy root-candidate limitation is tracked
+separately. Global resultant and stress maxima use continuous certificates
+rather than assuming completeness of these component candidates.
 
 `SegmentExtrema` restricts the same calculation to each segment's pieces.
 At a shared boundary, each segment uses its own interior side. The
@@ -190,7 +210,7 @@ An installed beam bends in global y and z with the authoritative principal
 representation of each segment: E, the principal moments I1 ≥ I2 and the
 stored direction of principal axis 1, never the rounded projection.
 [COUPLED_BENDING.md](COUPLED_BENDING.md) defines the mechanics and signs and
-[COUPLED_SOLVER_DESIGN.md](COUPLED_SOLVER_DESIGN.md) the numerical contract.
+[NUMERICS.md](NUMERICS.md) the numerical contract.
 Dispatch validates the model, builds the immutable input, checks full
 stability (axial, lateral and vertical), classifies coupling by stored bits,
 and runs the numerical range checks for the selected path before solving.
@@ -198,7 +218,7 @@ When every section is decoupled, the scalar kernel uses only active vertical
 EI products. This includes mixed and manual beams. Every geometric
 principal moment must still be positive and finite and its direction valid.
 The coupled path checks both principal products of every geometric section.
-See the [range contract](COUPLED_SOLVER_DESIGN.md#3-dispatch-and-exact-reference).
+See the [range contract](NUMERICS.md#normalization-and-range).
 
 There is no
 local principal-axis solve, segmentwise fallback or threshold on a projected
@@ -219,25 +239,35 @@ directions: `DisplacementY/Z`, `SlopeY/Z`, `ShearForceY/Z`,
 a bound direction; the axial reaction and every lateral reaction of a
 decoupled beam are +0. `Extrema` and `SegmentExtrema` are vertical (wz, Vz,
 My); `LateralExtrema` and `LateralSegmentExtrema` describe wy, Vy and Mz.
-The maximum of the resultant displacement (wy, wz) is not a public member;
-its certified internal postprocessing is
-[section 12](COUPLED_SOLVER_DESIGN.md#12-certified-maximum-of-the-resultant-displacement)
-of the coupled solver design. The combined bending stress of both directions
-is likewise an internal postprocessing only
-([section 13](COUPLED_SOLVER_DESIGN.md#13-certified-combined-bending-stress)).
-Global bending beams are solved from their exact net loads, with their own
-excitation, load range rule and proved zeros
-([section 14](COUPLED_SOLVER_DESIGN.md#14-exact-net-loads-of-the-global-path));
-planar beams keep the individual loads.
+The continuous norms of displacement, shear and moment and signed segment
+stresses are certified by internal postprocessing of the accepted solution
+and exposed through [Engineering](ENGINEERING.md#installed-geometry), not by
+combining separate component extrema. Global bending uses
+[exact net loads](NUMERICS.md#exact-net-loads-and-zero-proofs); the legacy
+reference keeps individual loads.
 For a planar beam every directional member is null: its other direction is
 not modeled, which differs from the exact +0 of a decoupled installed beam.
 
+## Migration comparison
+
+Historical projects are converted by the [project reader](PROJECT_FORMAT.md#bending-representation).
+The contract preserves the represented mechanical inputs and side conventions,
+not the legacy accumulation order or numerical acceptance decisions. Exact net
+loads and distinct proof gates can change whether a model is accepted. For two
+successful solutions of the same exact reference, a corresponding node value
+satisfies `|legacy - global| <= B_legacy + B_global` using the respective
+certified bounds; no extra comparison tolerance is necessary. A mechanically
+equivalent decoupled global model has exact zero lateral fields. Historical
+fixture tests additionally require the observed success/failure status and code
+to agree; that evidence is not a universal equivalence theorem.
+
 ## Limits and evidence
 
-The model supports planar bending with piecewise-constant stiffness. Loaded
-axial mechanics, axial or shear releases, spring hinges, support movement,
-shear deformation, nonlinear mechanics and simultaneous biaxial or 3D
-response are outside its scope. Torsion, nonlinear distributed-load profiles
+The model supports coupled bending of a straight beam with piecewise-constant
+stiffness and externally applied vertical loads and generalized My couples.
+Loaded axial mechanics, arbitrary lateral loads, axial or shear releases,
+spring hinges, support movement, shear deformation, nonlinear mechanics and
+general spatial structures are outside its scope. Torsion, nonlinear distributed-load profiles
 and continuously varying stiffness are also outside the model. Dense
 matrices require quadratic storage and cubic solve and verification work in
 the number of unknowns. The solver has no general size or latency guarantee.

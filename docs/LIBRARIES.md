@@ -11,8 +11,8 @@ An entry has no persistent technical ID. Its trimmed, nonblank name is
 unique within its library using ordinal case-insensitive comparison.
 Renaming an entry changes its key. Replacement preserves its list position.
 The project takes an independent snapshot. A section preset can also supply
-the initial section display name. Its selected bending axis belongs to
-the project. See the [project format](PROJECT_FORMAT.md#project-snapshots)
+the initial section display name. Its selected manual bending axis or geometric installation belongs to
+the project, not the original section geometry stored in the preset. See the [project format](PROJECT_FORMAT.md#project-snapshots)
 for snapshot persistence and the [domain model](DOMAIN.md#cross-section-definitions-and-axis-selection)
 for section and axis properties.
 

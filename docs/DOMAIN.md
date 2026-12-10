@@ -8,8 +8,11 @@ formulation and its numerical limits.
 ## Coordinates and units
 
 The beam axis x runs from left to right, with the origin at the left end.
-Positive transverse displacement, point force and distributed load point up.
-Positive rotation and applied moment are counterclockwise. Positions are
+The right-handed global system has +z upward and +y into the vertical sketch.
+External point forces and distributed loads act along z; positive values point
+up. Positive vertical slope and applied generalized moment are counterclockwise
+in that sketch. Slopes are derivatives of transverse displacement, not rotation
+vector components. See [mechanics and signs](COUPLED_BENDING.md#axes-and-state). Positions are
 distances from the beam origin and may include both ends unless a specific
 object requires an interior position.
 
@@ -73,7 +76,7 @@ radius defines the arc, endpoints stay fixed, and reversal preserves the
 radius and sweep magnitude. The original start point is kept through
 reversals: its exact distance from the center is the radius of the represented
 circle where an exact boundary is needed
-([bending stress](COUPLED_SOLVER_DESIGN.md#133-represented-geometry-and-support)).
+([represented geometry and stress](NUMERICS.md#represented-geometry-and-support)).
 The computed properties likewise keep the centroid relative to the
 integration origin, since the absolute centroid in meters can round away the
 lever arms of a far translated contour.
@@ -154,8 +157,8 @@ Each beam segment has exactly one bending definition:
   defines bending in the common plane. The sketch's upward direction does not
   imply that every section is installed along its geometric +z direction.
 - `InstalledGeometry` installs a geometric section about global x with a
-  `SectionInstallation`. That is a finite angle, normalized to (−π, π]
-  without negative zero. The segment resolves the installed centroidal
+  `SectionInstallation`. Its exact representation is a quarter-turn count and a dyadic
+  offset; the display angle is in (−π, π] without negative zero. The segment resolves the installed centroidal
   tensor once. The stored geometry is never rotated. See the
   [coupled bending contract](COUPLED_BENDING.md#installation-rotation).
 
@@ -186,14 +189,31 @@ A beam states its contract in `Mechanics`. `LegacyPlanar` takes planar axes
 only. `GlobalBending` takes installed geometric sections and, as planar axes,
 manual sections that are idealized as decoupled; next to a manual section
 every geometric section must be decoupled. `BendingCompatibility` is the one
-rule for models, documents and dialogs, and the
-[compatibility contract](AUTOMATIC_BENDING_COMPATIBILITY.md) defines it with
-its assumptions. `BendingMode` names the result representation: installed
+rule for models, documents and dialogs. `BendingMode` names the result representation: installed
 geometry for every `GlobalBending` beam. The constructors without an explicit
 contract accept homogeneous chains only. The solver solves both contracts
 ([installed geometry](SOLVER.md#installed-geometry)); the application
 analyzes `GlobalBending` beams only on explicit request
-([ANALYSIS.md](ANALYSIS.md)).
+([ANALYSIS.md](ANALYSIS.md)); Desktop supplies that request, with no user mode picker.
+
+| Beam contract and section mix | Valid | Numerical route |
+| --- | --- | --- |
+| LegacyPlanar, planar axes only | Yes | Historical scalar reference |
+| GlobalBending, geometric, all decoupled | Yes | Vertical scalar fast path |
+| GlobalBending, geometric, at least one coupled | Yes | Global coupled path |
+| GlobalBending, manual only or mixed with decoupled geometry | Yes | Manual-compatible vertical scalar fast path |
+| GlobalBending, manual plus coupled geometry | No | Rejected before solving |
+
+A manual section assumes its selected tabulated axis is principal and mapped to
+vertical bending, with its positive side along +z. Lateral stiffness is assumed
+finite and positive, but no lateral inertia, compliance or contour is invented.
+The unused tabulated axis does not establish a full tensor. A free geometric
+rotation of manual data is not supported. The compatibility decision uses the
+structural `InstalledSectionTensor.IsDecoupled` state, never a rounded projected
+Iyz or load-dependent behavior. It is independent of segment order, loads,
+restraints and numerical range. A partial setup checks confirmed descriptions;
+an empty partial chain is unconstrained, not a valid complete beam. Explicit
+mechanics is required for mixed chains and regular manual-only construction.
 
 ## Segments and position references
 

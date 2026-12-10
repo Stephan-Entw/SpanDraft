@@ -116,7 +116,7 @@ zero). Each manual segment states an available `bendingAxis`. These choices
 are mutually exclusive. The V8 document and its segments reject historical
 `mechanics` and `installationAngleRadians` fields. The installed angle
 and compatibility rules are defined in [COUPLED_BENDING.md](COUPLED_BENDING.md)
-and [AUTOMATIC_BENDING_COMPATIBILITY.md](AUTOMATIC_BENDING_COMPATIBILITY.md).
+and [DOMAIN.md](DOMAIN.md#segment-bending).
 
 Historical files are validated according to their original versions before
 migration. V1–V5 describe planar axes. V6 has one representation per
@@ -128,7 +128,11 @@ that aligns its positive transverse side with global +z. The reader
 preserves the selected inertia bits within the same representation; a
 historical profile normalized to contour geometry follows the existing
 [geometry contract](DOMAIN.md#cross-section-geometry). The entire converted
-chain is validated before it enters the editor.
+chain is validated before it enters the editor. Mechanical equivalence does
+not imply bitwise identical numerical results or identical acceptance decisions
+between legacy and global paths. See [migration comparison](SOLVER.md#migration-comparison).
+The exact parts, not the rounded angle display, enter content and mechanical
+comparison, history and recovery.
 
 ## Project information
 

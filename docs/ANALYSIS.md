@@ -11,8 +11,8 @@ The immutable `BeamAnalysisOutcome` contains either a result or a failure.
 original `BeamSolution` and its `BeamEngineeringResult`. Its `Beam` refers
 to the original input model.
 
-Only `BeamSolverException` from the solve call becomes a
-`BeamAnalysisFailure`. The solver's four public codes carry over as
+Expected `BeamSolverException` from the solve call, and from global
+engineering postprocessing, becomes a `BeamAnalysisFailure`. The solver's four public codes carry over as
 `InvalidModel`, `UnstableModel`, `IllConditionedSystem` and `NumericalFailure`.
 An unknown code raises `ArgumentOutOfRangeException`. The original validation
 errors retain their codes, paths, messages and order. `TechnicalMessage`
@@ -26,7 +26,9 @@ installed beam returns `InvalidModel` with its original validation errors and
 the solver's message. Every Core-valid installed beam, whether stable or in
 range or not, returns `InvalidModel` with empty validation errors and the
 technical message "Installed bending engineering assessment is not available
-yet." The gate uses the existing failure code. A direct solver call still performs its complete
+yet." The message is a retained API access-gate diagnostic, not a statement that
+Desktop lacks global assessment. New regular consumers must explicitly opt in;
+there is no user-selectable mechanics mode. A direct solver call still performs its complete
 validation, stability and numerical sequence.
 
 `allowInstalledGeometry: true` analyzes an installed beam with one solve and
