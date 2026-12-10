@@ -21,6 +21,15 @@ public static class Strings
     public static string ReportContinuation => Get(nameof(ReportContinuation));
     public static string ReportPage => Get(nameof(ReportPage));
     public static string ReportNotes => Get(nameof(ReportNotes));
+    public static string ReportResultantDeflection => Get(nameof(ReportResultantDeflection));
+    public static string ReportResultantMoment => Get(nameof(ReportResultantMoment));
+    public static string ReportSegmentResults => Get(nameof(ReportSegmentResults));
+    public static string ReportSegmentColumn => Get(nameof(ReportSegmentColumn));
+    public static string ReportGlobalTheory => Get(nameof(ReportGlobalTheory));
+    public static string ReportGlobalSpringTheory => Get(nameof(ReportGlobalSpringTheory));
+    public static string ReportGlobalReleaseTheory => Get(nameof(ReportGlobalReleaseTheory));
+    public static string ReportStressBound => Get(nameof(ReportStressBound));
+    public static string ReportSafetyBound => Get(nameof(ReportSafetyBound));
     public static string ReportTheory => Get(nameof(ReportTheory));
     public static string ReportSpringTheory => Get(nameof(ReportSpringTheory));
     public static string ReportRounding => Get(nameof(ReportRounding));

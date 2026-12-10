@@ -98,7 +98,8 @@ accuracy; they may saturate or underflow. Unrepresentable positive global
 values or unresolved accuracy fail with `IllConditionedSystem`, without a
 partial result. In particular, Product E8 now refuses underflowing global
 stress and a zero global safety factor in every required floating-point mode;
-a representable subnormal factor remains accepted.
+a representable subnormal factor remains accepted. Its display follows the
+[Desktop and PDF presentation rules](DESKTOP.md#installed-geometry).
 
 The guarantees concern the numerical reference model, not a normative strength
 check. Display formatting remains unchanged; the current Desktop presentation

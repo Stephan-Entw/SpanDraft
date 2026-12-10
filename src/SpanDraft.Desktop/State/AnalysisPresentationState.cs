@@ -92,7 +92,7 @@ public sealed record AnalysisPresentationState
         bool stressBound = assessment.InstalledStress is { IsZeroStressProven: false }
             && !assessment.HasLocalRelativeAccuracy;
         bool safetyBound = assessment.InstalledStress is not null
-            && (stressBound || assessment.SafetyFactor == double.MaxValue);
+            && (stressBound || double.IsSubnormal(assessment.SafetyFactor) || assessment.SafetyFactor == double.MaxValue);
         string stress = stressBound
             ? "≤ " + QuantityFormatter.FormatBound(assessment.InstalledStress!.MagnitudeUpperBound.Pascals,
                 QuantityKind.Stress, Options, upper: true)

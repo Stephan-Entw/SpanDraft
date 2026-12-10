@@ -53,7 +53,7 @@ public sealed partial class WorkspaceWindowManagerTests
     }
 
     [Fact]
-    public void AnOpenedProjectOffersFileAndHistoryActionsWithReportingDisabled()
+    public void AnOpenedProjectOffersFileHistoryAndReportActions()
     {
         using var environment = new DesktopControlEnvironment();
         WithUiContext(() =>
@@ -66,8 +66,8 @@ public sealed partial class WorkspaceWindowManagerTests
                 AssertEnabled(window, "NewMenuItem", "OpenMenuItem", "SaveMenuItem", "SaveAsMenuItem",
                     "CloseProjectMenuItem", "QuitMenuItem");
                 AssertMenu(window, "UndoMenuItem", false);
-                AssertMenu(window, "ReportMenuItem", false);
-                AssertButton(Toolbar(window, "ReportToolbarButton"), false);
+                AssertMenu(window, "ReportMenuItem", true);
+                AssertButton(Toolbar(window, "ReportToolbarButton"), true);
             }
             EditPointForce(a.Model!.Editor!, -2500); Flush();
             AssertMenu(a.Window, "UndoMenuItem", true);
@@ -150,7 +150,7 @@ public sealed partial class WorkspaceWindowManagerTests
             Assert.Equal(DesktopApplicationState.Ready, host.State);
             AssertEnabled(b.Window, "NewMenuItem", "OpenMenuItem", "SaveMenuItem", "CloseProjectMenuItem",
                 "UndoMenuItem", "QuitMenuItem");
-            AssertButton(Toolbar(b.Window, "ReportToolbarButton"), false);
+            AssertButton(Toolbar(b.Window, "ReportToolbarButton"), true);
             PressKey(b.Window, Key.S, Primary);
             Assert.False(b.Model.Session!.IsDirty);
         });
@@ -188,7 +188,7 @@ public sealed partial class WorkspaceWindowManagerTests
             write.SetResult(); Flush();
             Assert.Equal(SettingsApplyOutcome.Applied, Run(() => applying).Outcome);
             AssertStartUsable(start.Window);
-            AssertButton(Toolbar(editor.Window, "ReportToolbarButton"), false);
+            AssertButton(Toolbar(editor.Window, "ReportToolbarButton"), true);
             AssertEnabled(editor.Window, "NewMenuItem", "OpenMenuItem", "SaveMenuItem", "CloseProjectMenuItem");
             ClickButton(StartButton(start.Window, "NewProjectButton"));
             Assert.Equal(MainViewMode.ProjectSetup, start.Model!.Mode);
@@ -214,7 +214,7 @@ public sealed partial class WorkspaceWindowManagerTests
 
             write.SetResult(); Flush(); Flush();
             Assert.False(editor.Model.Session.IsDirty);
-            AssertButton(Toolbar(editor.Window, "ReportToolbarButton"), false);
+            AssertButton(Toolbar(editor.Window, "ReportToolbarButton"), true);
             AssertEnabled(editor.Window, "SaveMenuItem", "CloseProjectMenuItem", "QuitMenuItem");
             AssertStartUsable(start.Window);
         });

@@ -12,10 +12,10 @@ internal sealed partial class ReportDocument
     private readonly record struct TableToken(int Start, int End, bool KeepTogether);
     private sealed record TableParagraph(TechnicalText Text, TableToken[] Tokens);
 
-    private ReportTableLayout LayoutTable(ReportTable table)
+    private ReportTableLayout LayoutTable(ReportTable table, float tableWidth)
     {
         int count = table.Rows[0].Count;
-        float contentBudget = RightWidth - MinimumColumnGap * (count - 1);
+        float contentBudget = tableWidth - MinimumColumnGap * (count - 1);
         var headers = table.Headers.Select(h => TableParagraphs(h, ReportCellWrap.Text, header: true)).ToArray();
         var rows = table.Rows.Select(row => row.Select((text, column) =>
             TableParagraphs(text, table.CellWrap?[column] ?? ReportCellWrap.Text, section: table.StrongFirstLine)).ToArray()).ToArray();
@@ -61,7 +61,7 @@ internal sealed partial class ReportDocument
                 float natural = rows.Max(row => row[i].Select((p, line) =>
                     Width(p.Text, ValueSize, i == 0 && (!table.StrongFirstLine || line == 0))).Max());
                 // Bound the influence of user-defined names in multi-column tables.
-                if (i == 0 && count > 1) natural = Math.Min(natural, RightWidth / 3);
+                if (i == 0 && count > 1) natural = Math.Min(natural, tableWidth / 3);
                 return Math.Max(natural, minimum);
             }).ToArray();
 
@@ -71,7 +71,7 @@ internal sealed partial class ReportDocument
                 widths[i] = growth <= available ? preferred[i] : minima[i] + (preferred[i] - minima[i]) * (available / growth);
         }
 
-        if (count == 1) widths[0] = RightWidth;
+        if (count == 1) widths[0] = tableWidth;
         var wrappedRows = rows.Select(row => row.Select((paragraphs, i) => WrapCell(paragraphs,
             widths[i], sizes[i], i == 0, table.StrongFirstLine).Select(line => line.PlainText).ToArray()).ToArray()).ToArray();
         if (count > 1)
@@ -83,7 +83,7 @@ internal sealed partial class ReportDocument
                     Width(line, sizes[column], column == 0 && (!table.StrongFirstLine || index == 0))).Max()));
             }
 
-        float gap = count == 1 ? 0 : (RightWidth - widths.Sum()) / (count - 1);
+        float gap = count == 1 ? 0 : (tableWidth - widths.Sum()) / (count - 1);
         var naturalHeaders = headers.Select((paragraphs, i) =>
             paragraphs.Max(p => Width(p.Text, TableHeaderSize, i == 0))).ToArray();
         float left = 0;
@@ -105,8 +105,8 @@ internal sealed partial class ReportDocument
                 ? WrapCell(headers[i], headerRoom, TableHeaderSize, i == 0).ToArray() : []);
             left += widths[i] + gap;
         }
-        var title = Wrap(table.Title, RightWidth, 10, true);
-        var continuationTitle = Wrap(table.Title + " · " + Data.Labels.Continuation, RightWidth, 10, true);
+        var title = Wrap(table.Title, tableWidth, 10, true);
+        var continuationTitle = Wrap(table.Title + " · " + Data.Labels.Continuation, tableWidth, 10, true);
         float headerHeight = columns.Max(c => c.Header.Length) * LineHeight + 8;
         return new(columns, wrappedRows, wrappedRows.Select(r => r.Max(c => c.Length)).ToArray(),
             title, continuationTitle, title.Length * LineHeight + headerHeight, continuationTitle.Length * LineHeight + headerHeight);

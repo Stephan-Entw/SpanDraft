@@ -22,6 +22,7 @@ internal sealed partial class ReportDocument : IDisposable
     private readonly List<IDisposable> ownedGraphics = [];
     private readonly SegmentDetail[] details;
     private readonly ReportTableLayout?[] tableLayouts;
+    private readonly ReportTable[] tables;
     private readonly float summaryHeight, notesHeight, embeddedNotesHeight;
     private readonly List<(string Text, SKRect Bounds)> textRuns = [];
     private readonly (IReadOnlyList<HeaderLine> Lines, float BodyTop) projectHeader;
@@ -45,9 +46,8 @@ internal sealed partial class ReportDocument : IDisposable
                 MaterialProperties = s.MaterialProperties.ToArray() }).ToArray(),
             Indicators = data.Indicators.ToArray(),
             Labels = data.Labels with { Assumptions = data.Labels.Assumptions.ToArray() },
-            Tables = data.Tables.Select(t => t with { Headers = t.Headers.ToArray(),
-                CellWrap = t.CellWrap?.ToArray(),
-                Rows = t.Rows.Select(r => (IReadOnlyList<string>)r.ToArray()).ToArray() }).ToArray()
+            Tables = data.Tables.Select(FreezeTable).ToArray(),
+            SegmentAssessments = data.SegmentAssessments is { } assessments ? FreezeTable(assessments) : null
         };
         this.graphics = graphics;
         details = Data.Segments.Select(Detail).ToArray();
@@ -55,9 +55,22 @@ internal sealed partial class ReportDocument : IDisposable
         summaryHeight = 19 + SummaryRows().Sum(row => row.Max(cell => cell.Label.Length * LineHeight + 4));
         notesHeight = 20 + Data.Labels.Assumptions.Sum(n => Wrap(n, PageWidth - 2 * Margin, 8).Length * LineHeight);
         embeddedNotesHeight = 20 + Data.Labels.Assumptions.Sum(n => Wrap(n, EmbeddedNotesWidth, 8).Length * LineHeight);
-        tableLayouts = Data.Tables.Select(table => table.Rows.Count == 0 ? null : LayoutTable(table)).ToArray();
+        // The assessment table shares fragment indices with the model tables, but starts in the lower page flow.
+        tables = Data.SegmentAssessments is { } lower ? [.. Data.Tables, lower] : Data.Tables.ToArray();
+        tableLayouts = tables.Select((table, i) => table.Rows.Count == 0 ? null
+            : LayoutTable(table, i < Data.Tables.Count ? RightWidth : PageWidth - 2 * Margin)).ToArray();
         Pages = Compose();
     }
+
+    private static ReportTable FreezeTable(ReportTable table) => table with
+    {
+        Headers = table.Headers.ToArray(),
+        CellWrap = table.CellWrap?.ToArray(),
+        Rows = table.Rows.Select(row => (IReadOnlyList<string>)row.ToArray()).ToArray()
+    };
+
+    private static float DetailSketchHeight(ReportSegment segment) =>
+        segment.HasOrientation ? 2 * SketchHeight : SketchHeight;
 
     private SegmentDetail Detail(ReportSegment segment)
     {
@@ -70,7 +83,7 @@ internal sealed partial class ReportDocument : IDisposable
         float right = LineHeight + material.Length * LineHeight + 2 + materialValues.Length * LineHeight;
         float content = Math.Max(middle, right);
         return new(section, sectionValues, material, materialValues, content,
-            HeadingHeight + Math.Max(SketchHeight, content) + 2);
+            HeadingHeight + Math.Max(DetailSketchHeight(segment), content) + 2);
     }
 
     /// <summary>Protects quantity/unit spaces and complete radius clauses from line breaks.</summary>
@@ -162,25 +175,47 @@ internal sealed partial class ReportDocument : IDisposable
             firstPage = false;
         }
 
-        // The page flow below the tables: the key figures, every segment's details, then the notes. A block that does
-        // not fit completely moves to the next page; no block depends on a page number or on a number of segments.
-        var flow = new List<(ReportBlockKind Kind, int Index, float Height)> { (ReportBlockKind.Summary, 0, summaryHeight) };
-        flow.AddRange(details.Select((d, i) => (ReportBlockKind.Segment, i, d.Height)));
-        flow.Add((ReportBlockKind.Notes, 0, notesHeight));
         float y = flowTop;
-        foreach (var (kind, index, height) in flow)
+        AddBlock(ReportBlockKind.Summary, 0, summaryHeight);
+        if (Data.SegmentAssessments is not null)
         {
-            if (y + height > bottom)
+            var assessmentCursor = new TableCursor(Data.Tables.Count);
+            while (assessmentCursor.TableIndex < tables.Length)
             {
-                current = new(ContinuationTop, false);
-                pages.Add(current);
-                y = ContinuationTop;
-                if (y + height > bottom)
-                    throw new InvalidOperationException("A report block cannot fit on a continuation page.");
+                var region = new SKRect(Margin, y, PageWidth - Margin, bottom);
+                var filled = FillRegion(region, assessmentCursor, bottom - ContinuationTop, lowerTable: true);
+                if (filled.Fragments.Count > 0)
+                {
+                    current.Tables.AddRange(filled.Fragments);
+                    y = filled.Fragments[^1].Bounds.Bottom + BlockGap;
+                }
+                if (filled.Cursor.TableIndex == tables.Length) break;
+                if (filled.Cursor == assessmentCursor && y == ContinuationTop)
+                    throw new InvalidOperationException("The segment assessment table cannot fit on a continuation page.");
+                assessmentCursor = filled.Cursor;
+                ContinuePage();
             }
+        }
+        for (int i = 0; i < details.Length; i++)
+            AddBlock(ReportBlockKind.Segment, i, details[i].Height);
+        AddBlock(ReportBlockKind.Notes, 0, notesHeight);
+
+        void ContinuePage()
+        {
+            current = new(ContinuationTop, false);
+            pages.Add(current);
+            y = ContinuationTop;
+        }
+
+        void AddBlock(ReportBlockKind kind, int index, float height)
+        {
+            if (y + height > bottom) ContinuePage();
+            if (y + height > bottom)
+                throw new InvalidOperationException("A report block cannot fit on a continuation page.");
             current.Blocks.Add(new(kind, index, y, height));
             y += height + BlockGap;
         }
+
         EmbedNotesIfItKeepsTheReportOnOnePage(pages);
         return pages.Select(p => new ReportPage(p.BodyTop, p.HasGraphics, p.UpperBottom, p.Tables.ToArray(), p.Metadata,
             p.Blocks.ToArray())).ToArray();
@@ -198,7 +233,7 @@ internal sealed partial class ReportDocument : IDisposable
         var last = pages[0].Blocks.LastOrDefault();
         if (last is not { Kind: ReportBlockKind.Segment } segment) return;
         // The block keeps its height: the notes use only room that is free beside the sketch anyway.
-        if (details[segment.Index].Content + EmbeddedNotesGap + embeddedNotesHeight > SketchHeight) return;
+        if (details[segment.Index].Content + EmbeddedNotesGap + embeddedNotesHeight > DetailSketchHeight(Data.Segments[segment.Index])) return;
         float top = segment.Top + HeadingHeight + details[segment.Index].Content + EmbeddedNotesGap;
         pages[0].Blocks.Add(new(ReportBlockKind.Notes, 0, top, embeddedNotesHeight, Embedded: true));
         pages.RemoveAt(1);
@@ -253,11 +288,11 @@ internal sealed partial class ReportDocument : IDisposable
     }
 
     private (List<ReportTableFragment> Fragments, TableCursor Cursor) FillRegion(
-        SKRect region, TableCursor cursor, float freshHeight, bool firstPage = false)
+        SKRect region, TableCursor cursor, float freshHeight, bool firstPage = false, bool lowerTable = false)
     {
         var fragments = new List<ReportTableFragment>();
         float y = region.Top;
-        while (cursor.TableIndex < Data.Tables.Count)
+        while (cursor.TableIndex < (lowerTable ? tables.Length : Data.Tables.Count))
         {
             var layout = tableLayouts[cursor.TableIndex];
             if (layout is null) { cursor = new(cursor.TableIndex + 1); continue; }
@@ -293,7 +328,7 @@ internal sealed partial class ReportDocument : IDisposable
                 cursor = cursor with { RowIndex = cursor.RowIndex + 1, RowLineOffset = 0 };
             }
             if (slices.Count == 0) break;
-            fragments.Add(new(table, new(region.Left, y, region.Left + RightWidth, rowTop), heading, slices.ToArray(), layout));
+            fragments.Add(new(table, new(region.Left, y, lowerTable ? region.Right : region.Left + RightWidth, rowTop), heading, slices.ToArray(), layout));
             if (cursor.RowIndex != layout.Rows.Count) break;
             cursor = new(table + 1);
             y = rowTop + BlockGap;
@@ -406,14 +441,14 @@ internal sealed partial class ReportDocument : IDisposable
         Line(canvas, Margin, headerBottom, PageWidth - Margin, headerBottom, Rule, .6f);
         if (page.HasGraphics)
             foreach (var area in TechnicalAreas(index)) graphics.Draw(canvas, area.Kind, 0, area.Bounds);
-        foreach (var fragment in page.Tables) DrawTable(canvas, fragment);
+        foreach (var fragment in page.Tables.Where(f => f.Table < Data.Tables.Count)) DrawTable(canvas, fragment);
+        if (page.SummaryTop is { } summaryTop) DrawSummary(canvas, summaryTop);
+        foreach (var fragment in page.Tables.Where(f => f.Table == Data.Tables.Count)) DrawTable(canvas, fragment);
         foreach (var block in page.Blocks)
-            switch (block.Kind)
-            {
-                case ReportBlockKind.Summary: DrawSummary(canvas, block.Top); break;
-                case ReportBlockKind.Segment: DrawSegment(canvas, block); break;
-                default: DrawNotes(canvas, block); break;
-            }
+        {
+            if (block.Kind == ReportBlockKind.Segment) DrawSegment(canvas, block);
+            if (block.Kind == ReportBlockKind.Notes) DrawNotes(canvas, block);
+        }
         Line(canvas, Margin, FooterTop, PageWidth - Margin, FooterTop, Rule, .6f);
         using var footer = new ReportTextLayout("SpanDraft " + Data.Version + Data.Date
             + string.Format(CultureInfo.InvariantCulture, Data.Labels.PageFormat, index + 1, Pages.Count), 7.5f);
@@ -493,7 +528,7 @@ internal sealed partial class ReportDocument : IDisposable
 
     private void DrawTable(SKCanvas canvas, ReportTableFragment fragment)
     {
-        var table = Data.Tables[fragment.Table]; var bounds = fragment.Bounds;
+        var table = tables[fragment.Table]; var bounds = fragment.Bounds;
         var layout = fragment.Layout;
         bool continued = fragment.Rows[0].Row > 0 || fragment.Rows[0].FirstLine > 0;
         var title = continued ? layout.ContinuationTitle : layout.Title;
@@ -608,6 +643,9 @@ internal sealed partial class ReportDocument : IDisposable
         Heading(canvas, segment.Title, Margin, block.Top, PageWidth - 2 * Margin);
         float top = block.Top + HeadingHeight;
         graphics.Draw(canvas, ReportGraphic.Section, block.Index, new(Margin, top, Margin + SketchWidth, top + SketchHeight));
+        if (segment.HasOrientation)
+            graphics.Draw(canvas, ReportGraphic.Orientation, block.Index,
+                new(Margin, top + SketchHeight, Margin + SketchWidth, top + 2 * SketchHeight));
         float x = Margin + SketchWidth + DetailGap;
         Text(canvas, Data.Labels.Section, x, top, 7.5f, color: Secondary);
         float y = top + LineHeight;

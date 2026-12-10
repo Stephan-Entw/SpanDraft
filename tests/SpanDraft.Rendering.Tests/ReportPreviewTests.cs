@@ -29,6 +29,26 @@ public sealed class ReportPreviewTests : ProjectReportTestSupport
 {
 
     [Fact]
+    public void GlobalPreviewExportsTheFrozenResultWithoutASecondAnalysisOrProjectEdit()
+    {
+        var state = ReportTestProjects.GlobalCantilever(.6);
+        int analyses = 0;
+        var (main, files) = Open(state, analyzed: () => analyses++);
+        var revision = main.Session!.CurrentRevision;
+        Assert.True(main.ReportAsync().GetAwaiter().GetResult());
+        var preview = main.ReportPreview!;
+        Assert.NotNull(preview.Report.Data.SegmentAssessments);
+        var destination = Path.GetFullPath("global.pdf");
+        preview.SavePdfAsync(destination).GetAwaiter().GetResult();
+        Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(files.Data[destination].AsSpan(0, 5)));
+        Assert.True(main.CloseReport());
+        Assert.Same(revision, main.Session.CurrentRevision);
+        Assert.False(main.Session.IsDirty);
+        Assert.False(main.CanUndo);
+        Assert.Equal(1, analyses);
+    }
+
+    [Fact]
     public void ShellReportWorkspacePreservesSnapshotDirtyStateAndDraftsWithoutStayingBusy()
     {
         var state = ReportTestProjects.Create(); int analyses = 0;

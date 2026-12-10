@@ -26,6 +26,46 @@ public sealed class ReportGraphicsTests : ProjectReportTestSupport
 {
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GlobalReportKeepsThreeVerticalPlotsRegardlessOfEditorPlane(bool loaded)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+        var state = ReportTestProjects.GlobalCantilever(.6, loaded);
+        var (main, _) = Open(state);
+        var editor = main.Editor!;
+        using var first = ProjectReport.Capture(editor, Now);
+        editor.ResultPlane = ResultPlane.Xy;
+        Assert.Equal(ResultPlane.Xy, editor.ResultPlane);
+        using var report = ProjectReport.Capture(editor, Now);
+        var visuals = new ReportVisuals(state, editor.Presentation, report.Data);
+        Assert.Equal(3, visuals.Diagrams.Length);
+        Assert.Equal(new[] { "z", "z", "y" }, visuals.Diagrams.Select(d => d.TitleText.Runs
+            .Single(run => run.Position == TechnicalPosition.Subscript).Text));
+        Assert.All(visuals.Diagrams, diagram =>
+        {
+            Assert.Equal(ResultPlane.Xz, diagram.Plane);
+            Assert.Same(visuals.Diagrams[0].Projection!.StationLayout, diagram.Projection!.StationLayout);
+            Assert.False(diagram.IsCompactZero);
+            if (!loaded) Assert.True(diagram.Projection.Scale.IsZero);
+        });
+        var orientation = Assert.Single(visuals.Orientations)!;
+        Assert.True(orientation.OrientationPreview);
+        Assert.False(orientation.HideAxes);
+        Assert.Equal(.6, orientation.Installation!.Value.Radians);
+        using var xz = new MemoryStream(); using var xy = new MemoryStream();
+        first.WritePng(xz, 0); report.WritePng(xy, 0);
+        Assert.Equal(xz.ToArray(), xy.ToArray());
+        if (loaded)
+        {
+            string directory = Path.Combine(RepositoryRoot(), "output", "pdf", "production");
+            Directory.CreateDirectory(directory);
+            using var pdf = File.Create(Path.Combine(directory, "dev96-global-coupled-en.pdf"));
+            report.WritePdf(pdf);
+        }
+    }
+
+    [Theory]
     [InlineData("de-DE", false)] [InlineData("en-US", false)]
     [InlineData("de-DE", true)] [InlineData("en-US", true)]
     public void ISectionReportProducesSquareVectorReviewArtifacts(string culture, bool compactProfile)

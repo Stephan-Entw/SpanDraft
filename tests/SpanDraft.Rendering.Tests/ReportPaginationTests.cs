@@ -8,6 +8,36 @@ public sealed class ReportPaginationTests : ProjectReportTestSupport
     public ReportPaginationTests() : base(controls: false) { }
 
 
+    [Fact]
+    public void LongAssessmentTableRepeatsHeadersBetweenSummaryAndSegmentDetails()
+    {
+        var source = SyntheticReportData.Create();
+        var rows = Enumerable.Range(1, 140).Select(i => (IReadOnlyList<string>)
+            new[] { "Segment " + i, "≤ 12.5 MPa", "≥ 2.71" }).ToArray();
+        using var report = new ReportDocument(source with
+        {
+            SegmentAssessments = new("Segment results", ["Segment", "Maximum stress", "Safety factor"], rows)
+        }, new(130, 60, (_, _, _, _) => { }));
+        var fragments = report.Pages.SelectMany((page, index) => page.Tables
+            .Where(f => f.Table == source.Tables.Count).Select(f => (Page: index, Fragment: f))).ToArray();
+        Assert.True(fragments.Length > 2);
+        Assert.Equal(Enumerable.Range(0, rows.Length), fragments.SelectMany(f => f.Fragment.Rows).Select(r => r.Row));
+        for (int i = 0; i < fragments.Length; i++)
+        {
+            var (pageIndex, fragment) = fragments[i];
+            var page = report.Pages[pageIndex];
+            Assert.True(fragment.Bounds.Bottom < ReportDocument.FooterTop);
+            if (page.SummaryTop is not null)
+                Assert.True(page.Blocks.Single(b => b.Kind == ReportBlockKind.Summary).Top
+                    + page.Blocks.Single(b => b.Kind == ReportBlockKind.Summary).Height < fragment.Bounds.Top);
+            Assert.All(page.Blocks.Where(b => b.Kind != ReportBlockKind.Summary), b => Assert.True(b.Top > fragment.Bounds.Bottom));
+            using var bitmap = report.RenderPage(pageIndex);
+            Assert.Contains(report.TextRuns, run => run.Text == "Maximum stress");
+            Assert.Contains(report.TextRuns, run => run.Text == (i == 0 ? "Segment results" : "Segment results · " + source.Labels.Continuation));
+            AssertTextContained(report);
+        }
+    }
+
     [Theory]
     [InlineData(1)] [InlineData(25)] [InlineData(90)] [InlineData(250)]
     public void TablesFlowAcrossColumnsAndSummaryFollowsEveryRow(int count)

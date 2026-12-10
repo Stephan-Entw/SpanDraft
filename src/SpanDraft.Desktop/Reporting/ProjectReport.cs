@@ -1,3 +1,5 @@
+using SpanDraft.Core.Beams;
+using SpanDraft.Core.Sections;
 using SpanDraft.Core.Supports;
 using System.Globalization;
 using Avalonia.Threading;
@@ -18,14 +20,13 @@ internal static class ProjectReport
         Dispatcher.UIThread.VerifyAccess();
         if (!editor.Presentation.IsSuccess) throw new InvalidOperationException(Strings.CalculationUnavailable);
         var state = editor.Session.CurrentRevision.State;
-        // Global bending, manual sections included, has no report layout yet.
-        if (state.Document.Mechanics != SpanDraft.Core.Beams.BeamMechanics.LegacyPlanar)
-            throw new InvalidOperationException(Strings.CalculationUnavailable);
         if (state.Document.Segments.Any(segment => segment.Material.StrengthType is null))
             throw new InvalidOperationException(Strings.MaterialStrengthResolve);
         var presentation = editor.Presentation;
         var overview = ProjectOverviewState.From(state.Document, presentation);
         var analysis = presentation.Result!;
+        var resultants = analysis.Engineering.Resultants;
+        bool global = resultants is not null;
         // The stress indicators describe the governing segment, which is the only one for a beam of one segment.
         // Every segment, the governing one included, gets the same detail block.
         bool several = state.Document.HasSeveralSegments;
@@ -51,30 +52,53 @@ internal static class ProjectReport
         }
         var segments = state.Document.Segments.Select((segment, index) =>
         {
-            // The values of the bending axis the segment is calculated with; unsymmetrical sections show both moduli.
-            var axis = analysis.Beam.Segments[index].BendingAxisProperties;
-            string axisName = segment.BendingAxis.ToString().ToLowerInvariant();
-            bool givenSection = SectionDefinitionCompatibility.Normalize(segment.Section) is SpanDraft.Core.Sections.ManualSectionDefinition;
-            string SectionProperty(double si, QuantityKind kind) => SectionDisplay.Property(givenSection, si, kind, presentation.Options);
+            var resolved = analysis.Beam.Segments[index];
+            bool manual = SectionDefinitionCompatibility.Normalize(segment.Section) is ManualSectionDefinition;
+            bool orientation = segment.Bending is SegmentBending.InstalledGeometry
+                && SectionDefinitionViewModel.FormOf(segment.Section) is not (SectionEditorType.Circle or SectionEditorType.CircularHollow);
+            string SectionProperty(double si, QuantityKind kind) => SectionDisplay.Property(manual, si, kind, presentation.Options);
             TechnicalText SectionValue(TechnicalText label, double si, QuantityKind kind) =>
-                givenSection ? Given(label, si, kind) : label + " = " + SectionProperty(si, kind);
-            var sectionProperties = new List<TechnicalText>
-            { SectionValue(TechnicalSymbols.Inertia(axisName), axis.SecondMomentOfArea.MetersToTheFourth, QuantityKind.SecondMomentOfArea) };
-            if (SectionProperty(axis.PositiveSectionModulus.CubicMeters, QuantityKind.SectionModulus)
-                == SectionProperty(axis.NegativeSectionModulus.CubicMeters, QuantityKind.SectionModulus))
-                sectionProperties.Add(SectionValue(TechnicalSymbols.Modulus(axisName), axis.PositiveSectionModulus.CubicMeters, QuantityKind.SectionModulus));
+                manual ? Given(label, si, kind) : label + " = " + SectionProperty(si, kind);
+            var sectionProperties = new List<TechnicalText>();
+            if (global)
+                sectionProperties.Add(SectionValue(TechnicalSymbols.Area, segment.Section.Area.SquareMeters, QuantityKind.Area));
+            if (segment.Bending is SegmentBending.InstalledGeometry installed)
+            {
+                var tensor = resolved.InstalledTensor.Projection;
+                if (orientation)
+                    sectionProperties.Add(Strings.InstallationAngle + " = "
+                        + QuantityFormatter.FormatInstallationAngle(installed.Installation.Radians, presentation.Options));
+                sectionProperties.Add(SectionValue(TechnicalSymbols.Inertia("y"), tensor.Iy.MetersToTheFourth, QuantityKind.SecondMomentOfArea));
+                sectionProperties.Add(SectionValue(TechnicalSymbols.Inertia("z"), tensor.Iz.MetersToTheFourth, QuantityKind.SecondMomentOfArea));
+                sectionProperties.Add(SectionValue(TechnicalSymbols.Inertia() + new TechnicalText(new TechnicalRun("yz", TechnicalPosition.Subscript, TechnicalRole.Variable)), tensor.Iyz.MetersToTheFourth, QuantityKind.SecondMomentOfArea));
+            }
             else
             {
-                sectionProperties.Add(SectionValue(TechnicalSymbols.Modulus(axisName, 1), axis.PositiveSectionModulus.CubicMeters, QuantityKind.SectionModulus));
-                sectionProperties.Add(SectionValue(TechnicalSymbols.Modulus(axisName, -1), axis.NegativeSectionModulus.CubicMeters, QuantityKind.SectionModulus));
+                var axis = resolved.BendingAxisProperties;
+                string axisName = segment.BendingAxis.ToString().ToLowerInvariant();
+                sectionProperties.Add(SectionValue(TechnicalSymbols.Inertia(axisName), axis.SecondMomentOfArea.MetersToTheFourth, QuantityKind.SecondMomentOfArea));
+                if (SectionProperty(axis.PositiveSectionModulus.CubicMeters, QuantityKind.SectionModulus)
+                    == SectionProperty(axis.NegativeSectionModulus.CubicMeters, QuantityKind.SectionModulus))
+                    sectionProperties.Add(SectionValue(TechnicalSymbols.Modulus(axisName), axis.PositiveSectionModulus.CubicMeters, QuantityKind.SectionModulus));
+                else
+                {
+                    sectionProperties.Add(SectionValue(TechnicalSymbols.Modulus(axisName, 1), axis.PositiveSectionModulus.CubicMeters, QuantityKind.SectionModulus));
+                    sectionProperties.Add(SectionValue(TechnicalSymbols.Modulus(axisName, -1), axis.NegativeSectionModulus.CubicMeters, QuantityKind.SectionModulus));
+                }
             }
             return new ReportSegment(overview.Segments[index].Title, overview.Segments[index].Section, sectionProperties,
                 overview.Segments[index].Material,
                 [Given(Strings.MaterialYoungsModulus + " " + TechnicalSymbols.YoungsModulus, segment.Material.YoungsModulus.Pascals, QuantityKind.YoungsModulus),
-                 Given(MaterialStrengthDisplay.LabelText(segment.Material.StrengthType), segment.Material.YieldStrength.Pascals, QuantityKind.MaterialStrength)]);
+                 Given(MaterialStrengthDisplay.LabelText(segment.Material.StrengthType), segment.Material.YieldStrength.Pascals, QuantityKind.MaterialStrength)], orientation);
         }).ToArray();
         var engineering = analysis.Engineering;
-        var indicators = new List<ReportIndicator>
+        var indicators = resultants is not null ? new List<ReportIndicator>
+        {
+            new(Strings.ReportResultantDeflection, presentation.Displacement,
+                Location(resultants.Displacement.Position.Meters, resultants.Displacement.Side)),
+            new(Strings.ReportResultantMoment, presentation.Moment,
+                Location(resultants.BendingMoment.Position.Meters, resultants.BendingMoment.Side))
+        } : new List<ReportIndicator>
         {
                 new(Strings.ReportDeflection + " " + TechnicalSymbols.MaximumDisplacement, presentation.Displacement,
                     Location(engineering.CriticalTransverseDisplacement.Position.Meters, engineering.CriticalTransverseDisplacement.Side)),
@@ -84,8 +108,15 @@ internal static class ProjectReport
                     several ? Location(engineering.BendingStressPosition.Meters, engineering.BendingStressSide) : null),
                 new(Strings.ReportSafety + " " + TechnicalSymbols.SafetyFactor + " = " + strengthSymbol + " / " + TechnicalSymbols.MaximumStress, presentation.SafetyFactor, null)
         };
-        if (several)
+        if (!global && several)
             indicators.Add(new(Strings.ReportGoverningSegment, (governing + 1).ToString(CultureInfo.CurrentUICulture), null));
+        ReportTable? assessments = global ? new(Strings.ReportSegmentResults,
+            [Strings.ReportSegmentColumn, Strings.OverviewMaximumBendingStress, Strings.SafetyFactorLabel],
+            overview.SegmentAssessments.Select((a, i) => (IReadOnlyList<string>)
+            [
+                overview.Segments[i].Title + (a.IsGoverning ? " (" + Strings.OverviewGoverning + ")" : ""),
+                a.Stress, a.SafetyFactor
+            ]).ToArray(), CellWrap: [Text, Quantity, Quantity]) : null;
         var timestamp = createdAt ?? DateTimeOffset.Now;
         var positionHeader = TechnicalSymbols.Axis("x") + " [" + profile[QuantityKind.BeamLength].Symbol + "]";
         var data = new ReportData(state.Info?.CalculationTitle ?? Strings.ReportHeading, state.Info?.Author ?? "",
@@ -93,7 +124,7 @@ internal static class ProjectReport
             segments,
             new ReportTable?[]
             {
-                SegmentOverview(overview),
+                SegmentOverview(overview, segments),
                 new(Strings.Supports, [Strings.OverviewName, Strings.OverviewType, positionHeader],
                     overview.Supports.Select(s => (IReadOnlyList<string>)new[] { s.Name, s.Description, s.Position }).ToArray(),
                     LeftAlignedColumn: 1, CellWrap: [Text, SupportDescription, Quantity]),
@@ -109,10 +140,18 @@ internal static class ProjectReport
                 new(Strings.DistributedLoads, [Strings.OverviewName, Strings.OverviewValue, positionHeader],
                     overview.DistributedLoads.Select(l => (IReadOnlyList<string>)new[] { l.Name, l.Value, l.Position }).ToArray(),
                     CellWrap: [Text, QuantityRange, QuantityRange]),
-                new(Strings.Reactions, [Strings.Support, overview.ReactionXHeaderText, overview.ReactionYHeaderText, overview.ReactionMomentHeaderText],
+                global ? new(Strings.ReactionForces,
+                    [Strings.Support, overview.ReactionXHeaderText, overview.ReactionYHeaderText, overview.ReactionZHeaderText],
+                    overview.Reactions.Select(r => (IReadOnlyList<string>)new[] { r.Name, r.Rx, r.Ry, r.Rz }).ToArray(),
+                    CellWrap: [SharedSupportName, Quantity, Quantity, Quantity])
+                : new(Strings.Reactions, [Strings.Support, overview.ReactionXHeaderText, overview.ReactionYHeaderText, overview.ReactionMomentHeaderText],
                     overview.Reactions.Select(r => (IReadOnlyList<string>)new[]
                     { r.Name, Missing(r.Rx), Missing(r.Ry), Missing(r.Moment) }).ToArray(),
                     CellWrap: [SharedSupportName, Quantity, Quantity, Quantity]),
+                overview.HasReactionMoments ? new(Strings.ReactionMoments,
+                    [Strings.Support, overview.ReactionMyHeaderText, overview.ReactionMzHeaderText],
+                    overview.Reactions.Select(r => (IReadOnlyList<string>)new[] { r.Name, r.My, r.Mz }).ToArray(),
+                    CellWrap: [SharedSupportName, Quantity, Quantity]) : null,
                 new(Strings.MomentReleaseResults,
                     [Strings.MomentRelease, overview.RotationLeftHeaderText, overview.RotationRightHeaderText, overview.ReleaseShearHeaderText],
                     overview.MomentReleaseResults.Select(r =>
@@ -121,10 +160,26 @@ internal static class ProjectReport
             }.Where(t => t is { Rows.Count: > 0 }).Select(t => t!).ToArray(),
             indicators.ToArray(), new(Strings.ReportHeading.ToUpperInvariant(), Strings.ReportContinuation, Strings.ReportPage,
                 Strings.Section, Strings.ReportMaterial,
-                Strings.ReportSummary, Strings.ReportNotes, [(several ? Strings.ReportSegmentTheory : Strings.ReportTheory) + (state.Document.Supports.Any(s => s.Type == SupportType.Spring) ? " " + Strings.ReportSpringTheory : "")
-                    + (state.Document.MomentReleases.Count > 0 ? " " + Strings.ReportMomentReleaseTheory : "")
-                    + " " + RoundingSentence(presentation.Options.SignificantDigits)],
-                Strings.CalculationTitle, Strings.Project, Strings.Reference, Strings.Author));
+                Strings.ReportSummary, Strings.ReportNotes, [Assumptions()],
+                Strings.CalculationTitle, Strings.Project, Strings.Reference, Strings.Author), assessments);
+
+        string Assumptions()
+        {
+            var notes = new List<string> { global ? Strings.ReportGlobalTheory : several ? Strings.ReportSegmentTheory : Strings.ReportTheory };
+            if (state.Document.Supports.Any(s => s.Type == SupportType.Spring))
+                notes.Add(global ? Strings.ReportGlobalSpringTheory : Strings.ReportSpringTheory);
+            if (state.Document.MomentReleases.Count > 0)
+                notes.Add(global ? Strings.ReportGlobalReleaseTheory : Strings.ReportMomentReleaseTheory);
+            if (global && state.Document.Segments.Any(s => SectionDefinitionCompatibility.Normalize(s.Section) is ManualSectionDefinition))
+                notes.Add(Strings.ManualIdealization);
+            if (global && overview.SegmentAssessments.Any(a => a.HasStressBound))
+                notes.Add(Strings.ReportStressBound);
+            if (global && overview.SegmentAssessments.Any(a => a.HasSafetyBound))
+                notes.Add(Strings.ReportSafetyBound);
+            notes.Add(RoundingSentence(presentation.Options.SignificantDigits));
+            return string.Join(" ", notes);
+        }
+
         var visuals = new ReportVisuals(state, presentation, data);
         var report = new ReportDocument(data, visuals.Graphics);
         try { visuals.Freeze(report); return report; }
@@ -133,9 +188,12 @@ internal static class ProjectReport
 
     // The overview of the beam model as in the project overview: every segment, also a single one, with its heading and the
     // complete description, wrapping instead of shortening. No positions; those belong to the beam drawing.
-    private static ReportTable SegmentOverview(ProjectOverviewState overview) => new(Strings.SetupSegments, [],
-        overview.Segments.Select(segment => (IReadOnlyList<string>)new[] { segment.Title + "\n" + segment.Description }).ToArray(),
-        LeftAlignedColumn: 0, StrongFirstLine: true);
+    private static ReportTable SegmentOverview(ProjectOverviewState overview, IReadOnlyList<ReportSegment> segments) =>
+        new(Strings.SetupSegments, [], overview.Segments.Select((segment, i) =>
+        {
+            var display = segments[i].HasOrientation ? segment : segment with { Installation = null };
+            return (IReadOnlyList<string>)new[] { display.Title + "\n" + display.Description };
+        }).ToArray(), LeftAlignedColumn: 0, StrongFirstLine: true);
 
     private static string Missing(string value) => value.Length == 0 ? "-" : value;
 

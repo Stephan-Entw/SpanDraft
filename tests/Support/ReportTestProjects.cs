@@ -1,3 +1,4 @@
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
@@ -30,6 +31,21 @@ internal static class ReportTestProjects
         return new(document, new EditorPresentationState().WithOffset(loads[0].Id, new(18, 12)),
             new(overflow ? "Mehrfach gelagerter Balken" : "Einfach gelagerter Balken",
                 "Neutrales Beispiel", "BEISPIEL-01", "Technik"));
+    }
+
+    internal static ProjectState GlobalCantilever(double angle, bool loaded = true)
+    {
+        var seed = Create();
+        var section = new RectangleSectionGeometry(Mm(40), Mm(100));
+        var segment = new EditorSegment(seed.Document.Material, section,
+            new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(angle))) { Length = M(2) };
+        return seed with
+        {
+            Document = new([segment], [new EditorSupport(Id(1), M(0), SupportType.Fixed, "A")],
+                loaded ? [Force(1, 2, -1000)] : []),
+            Presentation = new(),
+            Info = null
+        };
     }
 
     private static Guid Id(int value) => new(value, 0, 0, new byte[8]);

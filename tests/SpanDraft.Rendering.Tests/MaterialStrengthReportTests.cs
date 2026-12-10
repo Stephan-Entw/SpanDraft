@@ -54,8 +54,14 @@ public sealed class MaterialStrengthReportTests : MaterialStrengthTestSupport
         Assert.True(app.Main.SaveAsync().GetAwaiter().GetResult());
         Assert.Equal(MaterialStrengthType.Rp02, ProjectFileCodec.Deserialize(app.Files.Data[path]).Document.Material.StrengthType);
         Assert.NotEqual(original, app.Files.Data[path]);
-        Assert.False(app.Main.ReportAsync().GetAwaiter().GetResult());
-        Assert.Throws<InvalidOperationException>(() => ProjectReport.Capture(app.Main.Editor));
+        var revision = app.Main.Session.CurrentRevision;
+        Assert.True(app.Main.ReportAsync().GetAwaiter().GetResult());
+        var installedReport = app.Main.ReportPreview!.Report;
+        Assert.NotNull(installedReport.Data.SegmentAssessments);
+        Assert.Contains("Rp0,2", installedReport.Data.Segments[0].MaterialProperties[1].PlainText);
+        Assert.True(app.Main.CloseReport());
+        Assert.Same(revision, app.Main.Session.CurrentRevision);
+        Assert.False(app.Main.Session.IsDirty);
         var legacy = ProjectFileCodec.ReadHistorical(original);
         using var reportMain = new MainWindowViewModel();
         var confirmed = legacy with { Document = legacy.Document with { Material = app.Main.Editor.Document.Material } };

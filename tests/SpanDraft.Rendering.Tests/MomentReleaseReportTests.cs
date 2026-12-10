@@ -27,6 +27,22 @@ public sealed class MomentReleaseReportTests : ProjectReportTestSupport
         return ProjectReport.Capture(editor, Now);
     }
 
+    [Fact]
+    public void GlobalHingeReportNamesTheReleasedDirectionAndKeepsTheTransmittedShear()
+    {
+        using var scope = new UiCultureScope("en-US");
+        var state = SpanDraft.Desktop.Persistence.ProjectFileCodec.MigrateToCurrent(new(Document(true), new()));
+        using var report = Capture(state.Document, out var editor);
+        var results = report.Data.Tables.Single(t => t.Title == Strings.MomentReleaseResults);
+        Assert.Equal(new[] { "Hinge", "ψz− [rad]", "ψz+ [rad]", "Vz [N]" }, results.Headers.Select(h => h.PlainText));
+        Assert.DoesNotContain("/", Assert.Single(results.Rows)[3]);
+        Assert.Contains(Strings.ReportGlobalReleaseTheory, Assert.Single(report.Data.Labels.Assumptions));
+        Assert.DoesNotContain(Strings.ReportMomentReleaseTheory, Assert.Single(report.Data.Labels.Assumptions));
+        Assert.False(editor.Overview.HasReactionMoments);
+        Assert.DoesNotContain(report.Data.Tables, table => table.Title == Strings.ReactionMoments);
+        Assert.Contains(report.Data.Tables.Single(t => t.Title == Strings.ReactionForces).Rows, row => row[1] == "—");
+    }
+
     [Theory]
     [InlineData("de-DE", "Gelenke", "Gelenkgrößen", "Gelenk", "Typ")]
     [InlineData("en-US", "Hinges", "Hinge results", "Hinge", "Type")]

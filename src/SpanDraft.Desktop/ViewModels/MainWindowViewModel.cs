@@ -344,8 +344,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     public bool CanSaveProject => !IsWorkspaceBusy && Session is not null
         && (Workspace == MainWorkspaceKind.BeamEditor || _recovery?.Fault == RecoveryFault.Project);
     public bool CanCloseProject => !IsWorkspaceBusy && Workspace == MainWorkspaceKind.BeamEditor && Session is not null;
-    public bool CanReport => !IsWorkspaceBusy && Workspace == MainWorkspaceKind.BeamEditor && Editor?.Presentation.IsSuccess == true
-        && Editor.Document.Mechanics == BeamMechanics.LegacyPlanar;
+    public bool CanReport => !IsWorkspaceBusy && Workspace == MainWorkspaceKind.BeamEditor && Editor?.Presentation.IsSuccess == true;
     public Task<bool> ReportAsync() => !CanReport ? Task.FromResult(false) : RunOperationAsync(async () =>
     {
         var editor = Editor!;

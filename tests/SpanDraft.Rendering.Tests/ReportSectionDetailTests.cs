@@ -60,18 +60,104 @@ public sealed class ReportSectionDetailTests : ProjectReportTestSupport
         { using var png = File.Create(Path.Combine(directory, $"{name}-{i + 1}.png")); report.WritePng(png, i); }
     }
 
-    // docs/AUTOMATIC_BENDING_COMPATIBILITY.md: global bending has no report layout yet, manual-only beams included.
     [Fact]
-    public void AGlobalBendingBeamOfManualSectionsCannotBeCaptured()
+    public void UnloadedGlobalManualSectionShowsEnteredPropertiesAndNoOrientation()
     {
         var manual = new ManualSectionDefinition(Area.FromSquareMeters(.003), new ManualSectionAxis(SectionAxisDesignation.Y,
             SecondMomentOfArea.FromMetersToTheFourth(1e-5), SectionModulus.FromCubicMeters(1e-4)));
         var planar = new EditorDocument([new EditorSegment(Steel("S235", 235e6), manual,
             new SegmentBending.PlanarAxis(SectionAxisDesignation.Y)) { Length = M(1) }],
             [new(Guid.NewGuid(), M(0), SupportType.Fixed, "A")]);
-        using var report = Capture(planar, out _, out _);
+        using var legacy = Capture(planar, out _, out _);
         var global = new EditorDocument(planar.Segments, planar.Supports, mechanics: BeamMechanics.GlobalBending);
-        Assert.Throws<InvalidOperationException>(() => Capture(global, out _, out _).Dispose());
+        using var report = Capture(global, out _, out _);
+        var segment = Assert.Single(report.Data.Segments);
+        Assert.False(segment.HasOrientation);
+        Assert.Equal(legacy.Data.Segments[0].SectionProperties.Select(x => x.PlainText),
+            segment.SectionProperties.Skip(1).Select(x => x.PlainText));
+        Assert.StartsWith("A", segment.SectionProperties[0].PlainText);
+        var row = Assert.Single(report.Data.SegmentAssessments!.Rows);
+        Assert.Equal(new[] { segment.Title, "0 MPa", "∞" }, row);
+        for (int page = 0; page < report.Pages.Count; page++)
+        {
+            using var bitmap = report.RenderPage(page);
+            AssertTextContained(report);
+        }
+    }
+
+    [Fact]
+    public void MixedReportKeepsStressWithItsOwnSafetyFactorAndMarksTheSafetyGoverningSegment()
+    {
+        var manual = new ManualSectionDefinition(Area.FromSquareMeters(.003), new ManualSectionAxis(SectionAxisDesignation.Y,
+            SecondMomentOfArea.FromMetersToTheFourth(1e-5), SectionModulus.FromCubicMeters(1e-5)));
+        var rectangle = new RectangleSectionGeometry(Mm(40), Mm(100));
+        var document = new EditorDocument(
+            [
+                new EditorSegment(Steel("S235", 235e6), manual, SectionAxisDesignation.Y) { Length = M(1) },
+                new EditorSegment(Steel("Low-strength reference material with a long laboratory designation", 10e6), rectangle,
+                    new SegmentBending.InstalledGeometry(SectionInstallation.Zero), "Rectangular reference section with a long library designation") { Length = M(1) }
+            ],
+            [new(Guid.NewGuid(), M(0), SupportType.Fixed, "A")],
+            [new EditorPointForce(Guid.NewGuid(), M(2), Force.FromNewtons(-1000), "F1")],
+            mechanics: BeamMechanics.GlobalBending);
+        using var report = Capture(document, out var editor, out _);
+        var assessment = report.Data.SegmentAssessments!;
+        Assert.Equal(0, editor.Presentation.Result!.Engineering.MaximumStressSegmentIndex);
+        Assert.Equal(1, editor.Presentation.Result!.Engineering.GoverningSegmentIndex);
+        Assert.Equal(new[] { "Abschnitt 1", "200 MPa", "1,17" }, assessment.Rows[0]);
+        Assert.Equal(new[] { "Abschnitt 2 (Maßgebend)", "15 MPa", "0,666" }, assessment.Rows[1]);
+        Assert.Equal(new[] { false, true }, report.Data.Segments.Select(s => s.HasOrientation));
+        Assert.Contains(SpanDraft.Desktop.Resources.Strings.ManualIdealization, Assert.Single(report.Data.Labels.Assumptions));
+        Export(report, "dev96-global-mixed-de");
+        for (int page = 0; page < report.Pages.Count; page++)
+        {
+            using var bitmap = report.RenderPage(page);
+            AssertTextContained(report);
+        }
+    }
+
+    [Fact]
+    public void ALongGlobalReportCarriesEveryAssessmentAndDetailAcrossPages()
+    {
+        const int count = 52;
+        var section = new CircleSectionGeometry(Mm(50));
+        var material = Steel("S235", 235e6);
+        var document = new EditorDocument(Enumerable.Range(0, count).Select(_ => new EditorSegment(material, section,
+            new SegmentBending.InstalledGeometry(SectionInstallation.Zero)) { Length = M(1) }),
+            [new(Guid.NewGuid(), M(0), SupportType.Fixed, "A")]);
+        using var report = Capture(document, out _, out _);
+        var lower = report.Pages.SelectMany((page, index) => page.Tables
+            .Where(f => f.Table == report.Data.Tables.Count).Select(f => (Page: index, Fragment: f))).ToArray();
+        Assert.True(lower.Length >= 2);
+        Assert.Equal(Enumerable.Range(0, count), lower.SelectMany(pair => pair.Fragment.Rows).Select(r => r.Row));
+        Assert.Equal(Enumerable.Range(0, count), report.SketchAreas().Select(sketch => sketch.Segment));
+        Assert.All(report.Data.Segments, segment => Assert.False(segment.HasOrientation));
+        Assert.All(report.Data.SegmentAssessments!.Rows, row => Assert.Equal(new[] { "0 MPa", "∞" }, row.Skip(1)));
+        string directory = Path.Combine(RepositoryRoot(), "output", "pdf", "production");
+        Directory.CreateDirectory(directory);
+        for (int i = 0; i < lower.Length; i++)
+        {
+            using var png = File.Create(Path.Combine(directory, $"dev96-global-assessments-de-{i + 1}.png"));
+            report.WritePng(png, lower[i].Page);
+            AssertTextContained(report);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RotatedSquareNeedsAnOrientationSketchButConcentricTubeDoesNot(bool square)
+    {
+        ISectionDefinition section = square ? new RectangleSectionGeometry(Mm(50), Mm(50))
+            : new CircularHollowSectionGeometry(Mm(50), Mm(4));
+        var state = ReportTestProjects.GlobalCantilever(0, loaded: false);
+        var segment = new EditorSegment(state.Document.Material, section,
+            new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(.6))) { Length = M(2) };
+        using var report = Capture(new([segment], state.Document.Supports), out _, out _);
+        var detail = Assert.Single(report.Data.Segments);
+        Assert.Equal(square, detail.HasOrientation);
+        Assert.Equal(square, Assert.Single(Assert.Single(report.Data.Tables[0].Rows)).Contains("°", StringComparison.Ordinal));
+        Assert.Equal(square, detail.SectionProperties.Any(p => p.PlainText.StartsWith("Einbauwinkel", StringComparison.Ordinal)));
     }
 
     [Theory]
