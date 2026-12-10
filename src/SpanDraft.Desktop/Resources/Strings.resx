@@ -537,5 +537,14 @@ Remove the entry from Recent projects?</value></data>
   <data name="OverviewGoverning" xml:space="preserve"><value>Governing</value></data>
   <data name="OverviewMaximumBendingStress" xml:space="preserve"><value>Max. bending stress</value></data>
   <data name="OverviewStressBound" xml:space="preserve"><value>The segment does not meet local relative accuracy. The certified upper stress limit is shown.</value></data>
-  <data name="OverviewSafetyBound" xml:space="preserve"><value>The factor is shown as a conservative lower limit when local stress accuracy is insufficient or the factor reaches the numeric limit.</value></data>
+  <data name="OverviewSafetyBound" xml:space="preserve"><value>The factor is shown as a conservative lower limit when local stress accuracy is insufficient or the factor is saturated or subnormal.</value></data>
+  <data name="ReportResultantDeflection" xml:space="preserve"><value>Max. resultant deflection</value></data>
+  <data name="ReportResultantMoment" xml:space="preserve"><value>Max. resultant bending moment</value></data>
+  <data name="ReportSegmentResults" xml:space="preserve"><value>Segment results</value></data>
+  <data name="ReportSegmentColumn" xml:space="preserve"><value>Segment</value></data>
+  <data name="ReportGlobalTheory" xml:space="preserve"><value>Euler–Bernoulli beam theory assumes linear-elastic behavior, small deformations and constant material and section properties within each segment. Shear deformation, notch effects and local stresses at segment boundaries are neglected. The calculation uses global bending with the actual section orientation and accounts for coupling. Diagrams show the vertical x–z plane. The deflection and moment maxima are resultants. Stress and safety factor refer to individual segments. Loads act through the shear center in the idealized model. Torsion is omitted. Fixed, pinned and roller supports restrain lateral translation. Fixed supports also restrain lateral bending rotation.</value></data>
+  <data name="ReportGlobalSpringTheory" xml:space="preserve"><value>Spring supports restrain axial displacement. Springs act vertically, with rigid lateral guidance for the corresponding displacement or rotation.</value></data>
+  <data name="ReportGlobalReleaseTheory" xml:space="preserve"><value>Moment releases release My and allow a jump in the associated rotation about y.</value></data>
+  <data name="ReportStressBound" xml:space="preserve"><value>≤ marks a certified upper stress limit where local accuracy is insufficient.</value></data>
+  <data name="ReportSafetyBound" xml:space="preserve"><value>≥ marks a conservative lower limit for the safety factor.</value></data>
 </root>

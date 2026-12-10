@@ -1,4 +1,5 @@
 using System.Globalization;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Supports;
@@ -19,6 +20,88 @@ namespace SpanDraft.Tests;
 [Collection("Avalonia")]
 public sealed class ReportCaptureTests : ProjectReportTestSupport
 {
+
+    [Fact]
+    public void GlobalSummaryUsesTheResultantWitnessWhenItDiffersFromTheVerticalExtremum()
+    {
+        using var culture = new UiCultureScope("en-US");
+        var seed = ReportTestProjects.Create();
+        var section = new RectangleSectionGeometry(Length.FromMillimeters(25), Length.FromMillimeters(100));
+        EditorSegment Segment(double length, double angle) => new(seed.Document.Material, section,
+            new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(angle))) { Length = Length.FromMeters(length) };
+        var document = new EditorDocument([Segment(.7, .7), Segment(1.3, -.35)], seed.Document.Supports, seed.Document.Loads);
+        var options = new ResultPresentationOptions(UnitProfile.StructuralEngineering, significantDigits: 5);
+        var (main, _) = Open(seed with { Document = document }, options);
+        var editor = main.Editor!;
+        using var report = ProjectReport.Capture(editor, Now);
+        var engineering = editor.Presentation.Result!.Engineering;
+        var resultant = engineering.Resultants!.Displacement;
+        Assert.True(Math.Abs(resultant.Position.Meters - engineering.CriticalTransverseDisplacement.Position.Meters) > .001,
+            $"Resultant x={resultant.Position.Meters}; vertical x={engineering.CriticalTransverseDisplacement.Position.Meters}");
+        Assert.Contains(QuantityFormatter.FormatResultNumber(resultant.Position.Meters, QuantityKind.BeamLength, options),
+            report.Data.Indicators[0].Position);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GlobalReportExplainsASafetyOnlyBound(bool saturated)
+    {
+        var seed = ReportTestProjects.GlobalCantilever(0);
+        var material = new SpanDraft.Core.Materials.Material("Safety bound fixture", seed.Document.Material.YoungsModulus,
+            Pressure.FromPascals(saturated ? double.MaxValue : Math.ScaleB(1, -1022)), SpanDraft.Core.Materials.MaterialStrengthType.Re);
+        var document = seed.Document with { Material = material };
+        if (saturated)
+        {
+            // Only the second segment saturates. The first keeps the global safety factor representable.
+            var source = seed.Document.Segments[0];
+            var half = Length.FromMeters(1);
+            document = new(
+                [
+                    source with { Length = half },
+                    new EditorSegment(material, source.Section, source.Bending) { Length = half }
+                ],
+                seed.Document.Supports,
+                [new EditorPointForce(Guid.NewGuid(), seed.Document.Length, Force.FromNewtons(-1e-8), "F1")]);
+        }
+        var (main, _) = Open(seed with { Document = document });
+        using var report = ProjectReport.Capture(main.Editor!, Now);
+        double factor = main.Editor!.Presentation.Result!.Engineering.SegmentAssessments[^1].SafetyFactor;
+        if (saturated) Assert.Equal(double.MaxValue, factor);
+        else Assert.True(double.IsSubnormal(factor));
+        var row = report.Data.SegmentAssessments!.Rows[^1];
+        if (!saturated) Assert.Equal("30 MPa", row[1]);
+        Assert.DoesNotContain("≤", row[1]);
+        Assert.StartsWith("≥ ", row[2]);
+        var notes = Assert.Single(report.Data.Labels.Assumptions);
+        Assert.Contains(Strings.ReportSafetyBound, notes);
+        Assert.DoesNotContain(Strings.ReportStressBound, notes);
+    }
+
+    [Theory]
+    [InlineData("de-DE", 0)]
+    [InlineData("en-US", 0.6)]
+    public void GlobalCantileverReportsResultantMaximaAndSignedReactionComponents(string locale, double angle)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(locale);
+        var (main, _) = Open(ReportTestProjects.GlobalCantilever(angle));
+        using var report = ProjectReport.Capture(main.Editor!, Now);
+        const double iStrong = .04 * .1 * .1 * .1 / 12;
+        const double iWeak = .1 * .04 * .04 * .04 / 12;
+        // The global tip force projects onto the two principal directions of a rotated rectangular cantilever.
+        double deflection = 1000 * 8 / (3 * 210e9)
+            * Math.Sqrt(Math.Pow(Math.Cos(angle) / iStrong, 2) + Math.Pow(Math.Sin(angle) / iWeak, 2));
+        string displayedDeflection = (angle == 0 ? 3.81 : 13.8).ToString(CultureInfo.CurrentCulture) + " mm";
+        Assert.Equal(displayedDeflection, report.Data.Indicators[0].Value);
+        Assert.InRange(main.Editor!.Presentation.Result!.Engineering.Resultants!.Displacement.Value.Meters, deflection - 1e-8, deflection + 1e-8);
+        Assert.Equal(2, report.Data.Indicators.Count);
+        Assert.Equal("2\u202f000 N·m", report.Data.Indicators[1].Value);
+        var force = Assert.Single(report.Data.Tables.Single(t => t.Title == Strings.ReactionForces).Rows);
+        Assert.Equal(new[] { "A", "0", "0", "1\u202f000" }, force);
+        var moment = Assert.Single(report.Data.Tables.Single(t => t.Title == Strings.ReactionMoments).Rows);
+        Assert.Equal(new[] { "A", "2\u202f000", "0" }, moment);
+        Assert.Single(report.Data.SegmentAssessments!.Rows);
+    }
 
     [Theory]
     [InlineData("de-DE", "en-US")] [InlineData("en-US", "de-DE")]
@@ -331,8 +414,10 @@ public sealed class ReportCaptureTests : ProjectReportTestSupport
         }
     }
 
-    [Fact]
-    public void ATranslationalAndARotationalSpringAtOneStationReportOneCommonReactionRow()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ATranslationalAndARotationalSpringAtOneStationReportOneCommonReactionRow(bool global)
     {
         // The two springs are supports of their own and are listed as such; the solver reports one reaction for the
         // station, so the report shows it once under both names, never once per support.
@@ -344,24 +429,37 @@ public sealed class ReportCaptureTests : ProjectReportTestSupport
             new(Guid.NewGuid(), middle, SupportType.Spring, "C", new(TranslationalStiffness.FromNewtonsPerMeter(5e5), null)),
             new(Guid.NewGuid(), middle, SupportType.Spring, "D", new(null, RotationalStiffness.FromNewtonMetersPerRadian(2e4))),
             supports[1]]) };
+        if (global) state = ProjectFileCodec.MigrateToCurrent(state);
         var editor = EditorViewModel.ForSession(ProjectSession.Create(state), () => { });
         using var report = ProjectReport.Capture(editor, Now);
         var solution = editor.Presentation.Result!.Solution;
         var node = solution.Nodes.Single(n => n.Position == middle);
         Assert.Equal(4, report.Data.Tables.Single(t => t.Title == Strings.Supports).Rows.Count);
-        var reactions = report.Data.Tables.Single(t => t.Title == Strings.Reactions).Rows;
+        var reactions = report.Data.Tables.Single(t => t.Title == (global ? Strings.ReactionForces : Strings.Reactions)).Rows;
         Assert.Equal(new[] { supports[0].Name, "C + D", supports[1].Name }, reactions.Select(r => r[0]));
         string Number(double value, QuantityKind kind) => QuantityFormatter.FormatResultNumber(value, kind, editor.ResultPresentation);
-        Assert.Equal(new[] { Number(node.ReactionX!.Value.Newtons, QuantityKind.AxialForce),
-            Number(node.ReactionY!.Value.Newtons, QuantityKind.TransverseForce),
-            Number(node.ReactionMoment!.Value.NewtonMeters, QuantityKind.Moment) }, reactions[1].Skip(1));
-        // Summing the reported rows reproduces the applied load; nothing is counted twice.
-        double applied = state.Document.Loads.Sum(l => l.Value) + state.Document.DistributedLoads.Sum(q =>
-            q.StartIntensity.NewtonsPerMeter * (q.EndPosition.Meters - q.StartPosition.Meters));
-        Assert.Equal(-applied, solution.Nodes.Sum(n => n.ReactionY?.Newtons ?? 0), 6);
-        Assert.Equal(editor.Overview.Reactions.Select(r => r.Ry), reactions.Select(r => r[2]));
-        using var bitmap = report.RenderPage(0, 96); AssertTextContained(report);
-        using var pdf = new MemoryStream(); report.WritePdf(pdf); Assert.True(pdf.Length > 0);
+        var axial = Number(node.ReactionX!.Value.Newtons, QuantityKind.AxialForce);
+        if (global)
+        {
+            Assert.Equal(new[] { axial, Number(node.ReactionForceY!.Value.Newtons, QuantityKind.TransverseForce),
+                Number(node.ReactionForceZ!.Value.Newtons, QuantityKind.TransverseForce) }, reactions[1].Skip(1));
+            var moments = report.Data.Tables.Single(t => t.Title == Strings.ReactionMoments).Rows;
+            Assert.Equal(new[] { "C + D", Number(node.ReactionMomentY!.Value.NewtonMeters, QuantityKind.Moment),
+                Number(node.ReactionMomentZ!.Value.NewtonMeters, QuantityKind.Moment) }, moments[1]);
+            Assert.Contains(Strings.ReportGlobalSpringTheory, Assert.Single(report.Data.Labels.Assumptions));
+        }
+        else
+        {
+            Assert.Equal(new[] { axial, Number(node.ReactionY!.Value.Newtons, QuantityKind.TransverseForce),
+                Number(node.ReactionMoment!.Value.NewtonMeters, QuantityKind.Moment) }, reactions[1].Skip(1));
+            // Summing the reported rows reproduces the applied load; nothing is counted twice.
+            double applied = state.Document.Loads.Sum(l => l.Value) + state.Document.DistributedLoads.Sum(q =>
+                q.StartIntensity.NewtonsPerMeter * (q.EndPosition.Meters - q.StartPosition.Meters));
+            Assert.Equal(-applied, solution.Nodes.Sum(n => n.ReactionY?.Newtons ?? 0), 6);
+            Assert.Equal(editor.Overview.Reactions.Select(r => r.Ry), reactions.Select(r => r[2]));
+            using var bitmap = report.RenderPage(0, 96); AssertTextContained(report);
+            using var pdf = new MemoryStream(); report.WritePdf(pdf); Assert.True(pdf.Length > 0);
+        }
     }
 
     [Theory]

@@ -489,7 +489,9 @@ public sealed class DesktopIsolatedStartupTests
             Assert.NotNull(main.Setup.Definition);
             main.Setup.Definition!.CancelCommand.Execute(null);
             Assert.True(await main.CancelSetupAsync());
-            Assert.False(await main.ReportAsync());
+            Assert.True(await main.ReportAsync());
+            Assert.Equal(MainWorkspaceKind.ReportPreview, main.Workspace);
+            Assert.True(main.CloseReport());
             Assert.Equal(MainWorkspaceKind.BeamEditor, main.Workspace);
             Assert.False(main.Session!.IsDirty);
             main.EditProject(); main.Setup.ShowMaterials();

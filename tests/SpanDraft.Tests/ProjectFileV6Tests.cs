@@ -289,10 +289,10 @@ public sealed class ProjectFileV6Tests
         var document = main.Session.CurrentRevision.State.Document;
         Assert.Equal(BendingMode.InstalledGeometry, document.BendingMode);
         Assert.True(main.Editor!.Presentation.IsSuccess);
-        Assert.False(main.ReportCommand.CanExecute(null));
-        Assert.False(await main.ReportAsync());
+        Assert.True(main.ReportCommand.CanExecute(null));
         main.EditProject();
         Assert.Equal(MainViewMode.ProjectSetup, main.Mode);
+        Assert.False(main.ReportCommand.CanExecute(null));
         main.Setup.ShowSections();
         Assert.NotNull(main.Setup.Definition!.InstallationInput);
         Assert.True(await main.Setup.Definition.ConfirmAsync());
@@ -326,7 +326,7 @@ public sealed class ProjectFileV6Tests
         Assert.True(await reopened.OpenAsync(path));
         Assert.False(reopened.Session!.IsDirty);
         Assert.True(reopened.Editor!.Presentation.IsSuccess);
-        Assert.False(reopened.ReportCommand.CanExecute(null));
+        Assert.True(reopened.ReportCommand.CanExecute(null));
         Assert.Equal(current, ProjectFileCodec.Serialize(reopened.Session.CurrentRevision.State));
     }
 

@@ -366,7 +366,7 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
     }
 
     [Fact]
-    public async Task AManualOnlyRegularProjectShowsTheGlobalAxesNoteAndOffersNoReport()
+    public async Task AManualOnlyRegularProjectShowsTheGlobalAxesNote()
     {
         using var environment = new DesktopControlEnvironment();
         var main = new MainWindowViewModel();
@@ -398,6 +398,5 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
         }
         Assert.True(global.Presentation.IsSuccess);
         Assert.Equal(BeamMechanics.GlobalBending, editor.Document.Mechanics);
-        Assert.False(main.CanReport);
     }
 }

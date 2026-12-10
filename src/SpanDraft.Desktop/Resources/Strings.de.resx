@@ -537,5 +537,14 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="OverviewGoverning" xml:space="preserve"><value>Maßgebend</value></data>
   <data name="OverviewMaximumBendingStress" xml:space="preserve"><value>Max. Biegespannung</value></data>
   <data name="OverviewStressBound" xml:space="preserve"><value>Der Abschnitt erfüllt die lokale relative Genauigkeit nicht. Angezeigt wird die zertifizierte obere Spannungsgrenze.</value></data>
-  <data name="OverviewSafetyBound" xml:space="preserve"><value>Bei unzureichender lokaler Spannungsgenauigkeit oder Erreichen der numerischen Obergrenze wird der Faktor als konservative Untergrenze angezeigt.</value></data>
+  <data name="OverviewSafetyBound" xml:space="preserve"><value>Der Sicherheitsfaktor erscheint als konservative Untergrenze, wenn die lokale Spannungsgenauigkeit unzureichend ist oder der Faktor saturiert oder subnormal ist.</value></data>
+  <data name="ReportResultantDeflection" xml:space="preserve"><value>Max. Durchbiegung (resultierend)</value></data>
+  <data name="ReportResultantMoment" xml:space="preserve"><value>Max. Biegemoment (resultierend)</value></data>
+  <data name="ReportSegmentResults" xml:space="preserve"><value>Abschnittsergebnisse</value></data>
+  <data name="ReportSegmentColumn" xml:space="preserve"><value>Abschnitt</value></data>
+  <data name="ReportGlobalTheory" xml:space="preserve"><value>Die Euler–Bernoulli-Balkentheorie setzt linear-elastisches Verhalten, kleine Verformungen sowie konstante Material- und Querschnittswerte je Abschnitt voraus. Schubverformungen, Kerbwirkungen und lokale Spannungen an Abschnittsübergängen bleiben unberücksichtigt. Die Berechnung erfasst globale Biegung mit tatsächlicher Einbaulage und Kopplung. Die Diagramme zeigen die vertikale x–z-Ebene. Die Maxima von Durchbiegung und Moment sind Resultierende. Spannung und Sicherheitsfaktor gelten je Abschnitt. Lasten greifen idealisiert im Schubmittelpunkt an. Torsion bleibt unberücksichtigt. Einspannungen, Fest- und Loslager sperren die seitliche Verschiebung. Einspannungen sperren zusätzlich die seitliche Biegerotation.</value></data>
+  <data name="ReportGlobalSpringTheory" xml:space="preserve"><value>Federlager sperren die axiale Verschiebung. Federn wirken vertikal mit starrer seitlicher Führung der zugehörigen Verschiebung oder Rotation.</value></data>
+  <data name="ReportGlobalReleaseTheory" xml:space="preserve"><value>Momentenfreigaben lösen My und erlauben einen Sprung der zugehörigen Rotation um y.</value></data>
+  <data name="ReportStressBound" xml:space="preserve"><value>≤ kennzeichnet bei unzureichender lokaler Genauigkeit eine zertifizierte Spannungsobergrenze.</value></data>
+  <data name="ReportSafetyBound" xml:space="preserve"><value>≥ kennzeichnet eine konservative Untergrenze des Sicherheitsfaktors.</value></data>
 </root>

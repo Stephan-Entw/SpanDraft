@@ -43,11 +43,13 @@ public sealed class ResultDiagram : Control
         ? result.Solution.Beam.Segments.Skip(1).Select(s => projection.StationLayout.Transform.PhysicalToScreen(s.Start.Meters)).ToArray() : [];
     public IReadOnlyList<ResultDiagramMarkerLabel> MarkerLabels { get; private set; } = [];
     internal IReadOnlyList<ResultDiagramRegion> Regions { get; private set; } = [];
+    internal bool CompactZeroEnabled { get; init; } = true;
+
     internal bool IsCompactZero
     {
         get
         {
-            if (Presentation?.Result?.Engineering is not { Resultants: { } resultants } engineering)
+            if (!CompactZeroEnabled || Presentation?.Result?.Engineering is not { Resultants: { } resultants } engineering)
                 return false;
 
             return Kind switch

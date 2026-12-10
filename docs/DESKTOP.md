@@ -26,11 +26,11 @@ selection allows only choices that are
 never rotates a section on its own. Section presets contain the original
 geometry.
 
-Opening a planar project never converts it. Its setup offers an explicit
-beam-wide upgrade, which converts geometric sections by the
-[planar conversion rule](COUPLED_BENDING.md#planar-compatibility-and-axis-conversion)
-and keeps manual sections. Applying setup commits it as one project revision.
-There is no way back except undo.
+Opening a historical planar project automatically migrates its geometric
+sections to the global model using the
+[planar conversion rule](COUPLED_BENDING.md#planar-compatibility-and-axis-conversion).
+Manual sections retain their selected tabulated axis. The planar reference
+path is internal.
 
 After a successful [global bending analysis](ANALYSIS.md), the result selector
 offers vertical (x–z), lateral (x–y) and resultant diagrams. Vertical is the
@@ -51,11 +51,17 @@ the safety-governing segment when stress is present. A proved stress-free
 segment shows zero stress and infinite safety factor. With sufficient local
 relative accuracy the rows show nominal stress and the conservative factor.
 With insufficient local accuracy the rows show the certified stress upper
-limit (≤) and safety lower limit (≥), rounded outward. A saturated finite
+limit (≤) and safety lower limit (≥), rounded outward. A saturated or subnormal finite
 factor also appears as a lower limit. The limit rows have localized tooltips.
 See [ENGINEERING.md](ENGINEERING.md) for the numerical and display rules.
-Report generation is unavailable for global bending, including manual-only
-projects.
+After a successful analysis with confirmed material strength types, the PDF
+report freezes the current analysis and display settings. It shows the three vertical x–z diagrams regardless of
+the selected editor tab, nominal resultant maxima with their witness
+positions, and a paginated table with each segment's stress and safety factor
+as shown in the overview. The report lists signed reaction components and
+shows installed section properties and orientation for geometric profiles
+where the orientation matters. Preview, export and printing use the same
+snapshot without solving again or modifying the project.
 
 ## Local data area
 

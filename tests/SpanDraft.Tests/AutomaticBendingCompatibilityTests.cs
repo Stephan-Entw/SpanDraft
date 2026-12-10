@@ -295,6 +295,11 @@ public sealed class AutomaticBendingCompatibilityTests
         Assert.False(saturated.HasStressBound);
         Assert.Equal("≥ 179" + "\u00a0·\u00a010³⁰⁶", saturated.SafetyFactor);
         Assert.NotEmpty(saturated.SafetyToolTip!);
+
+        var subnormal = Row(1, 1, 1, double.Epsilon);
+        Assert.False(subnormal.HasStressBound);
+        Assert.Equal((locale == "de-DE" ? "≥ 4,94" : "≥ 4.94") + " · 10⁻³²⁴", subnormal.SafetyFactor);
+        Assert.False(Row(1, 1, 1, Math.ScaleB(1, -1022)).HasSafetyBound);
     }
 
     [Theory]

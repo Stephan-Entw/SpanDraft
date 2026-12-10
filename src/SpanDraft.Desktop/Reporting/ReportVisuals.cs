@@ -13,6 +13,7 @@ using SpanDraft.Reporting;
 using SpanDraft.Desktop.Sections;
 using SpanDraft.Desktop.ViewModels;
 using SpanDraft.Desktop.Resources;
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Reporting.Notation;
@@ -40,24 +41,34 @@ internal sealed class ReportVisuals
     internal int MeasurementPasses { get; private set; }
 
     private readonly SectionPreviewControl?[] sections;
+    internal SectionPreviewControl?[] Orientations { get; }
     private readonly Dictionary<(ReportGraphic, int), SKPicture> pictures = [];
     internal SegmentRowPane SegmentRow { get; }
 
     internal ReportVisuals(ProjectState state, AnalysisPresentationState presentation, ReportData data)
     {
         var inputs = new Inputs(state.Document, presentation, state.Presentation, data);
-        // One section sketch per segment; the governing segment has no special place.
-        sections = state.Document.Segments.Select(segment =>
+        sections = state.Document.Segments.Select(segment => CreateSketch(segment, orientation: false)).ToArray();
+        Orientations = state.Document.Segments.Select((segment, i) => data.Segments[i].HasOrientation
+            ? CreateSketch(segment, orientation: true) : null).ToArray();
+
+        SectionPreviewControl? CreateSketch(EditorSegment segment, bool orientation)
         {
             if (SectionDefinitionCompatibility.Normalize(segment.Section) is not IParametricSectionDefinition parametric) return null;
             var type = SectionDefinitionViewModel.FormOf(parametric);
-            var control = new SectionPreviewControl { Geometry = SectionPreviewGeometryResolver.FromSection(type,
-                SectionDefinitionViewModel.PresetValues(parametric), parametric), SelectedAxis = segment.BendingAxis,
-                Presentation = presentation.Options, IsHitTestVisible = false, Compact = true };
+            var installed = segment.Bending as SegmentBending.InstalledGeometry;
+            var control = new SectionPreviewControl
+            {
+                Geometry = SectionPreviewGeometryResolver.FromSection(type, SectionDefinitionViewModel.PresetValues(parametric), parametric),
+                SelectedAxis = installed is null ? segment.BendingAxis : null,
+                HideAxes = installed is not null && !orientation,
+                Installation = orientation ? installed?.Installation : null, OrientationPreview = orientation,
+                Presentation = presentation.Options, IsHitTestVisible = false, Compact = true
+            };
             foreach (string key in new[] { "CanvasBackground", "AppBackground", "SurfacePressed", "TextSecondary", "TextPrimary", "Accent" })
                 control.Resources.Add(key, Brush(key));
             return control;
-        }).ToArray();
+        }
         double width = ReportDocument.LeftWidth / PointsPerDip;
         Beam = new()
         {
@@ -79,7 +90,7 @@ internal sealed class ReportVisuals
             .Select(kind =>
             {
                 var diagram = new ResultDiagram { UseLayoutRounding = false, Kind = kind, MarkerFontSize = 11,
-                    Presentation = inputs.Presentation };
+                    Presentation = inputs.Presentation, Plane = ResultPlane.Xz, CompactZeroEnabled = false };
                 foreach (string key in new[] { "CanvasBackground", "TextSecondary", "TextPrimary", "Border", "AxisStroke", "DiagramStroke", "DiagramHatch", "DiagramExtremum" })
                     diagram.Resources.Add(key, Brush(key));
                 return diagram;
@@ -169,8 +180,12 @@ internal sealed class ReportVisuals
     {
         int graphicPage = report.Pages.Select((p, i) => (p, i)).First(p => p.p.HasGraphics).i;
         foreach (var area in report.TechnicalAreas(graphicPage)) Record(report, area.Kind, 0, area.Bounds);
-        // Every segment's sketch has the same size; each is frozen with its own geometry and bending axis.
-        foreach (var sketch in report.SketchAreas()) Record(report, ReportGraphic.Section, sketch.Segment, sketch.Bounds);
+        foreach (var sketch in report.SketchAreas())
+        {
+            Record(report, ReportGraphic.Section, sketch.Segment, sketch.Bounds);
+            if (Orientations[sketch.Segment] is not null)
+                Record(report, ReportGraphic.Orientation, sketch.Segment, sketch.Bounds);
+        }
     }
 
     private void Record(ReportDocument report, ReportGraphic kind, int index, SKRect area)
@@ -197,11 +212,11 @@ internal sealed class ReportVisuals
     private void DrawLive(SKCanvas canvas, ReportGraphic kind, int index, SKRect bounds)
     {
         Dispatcher.UIThread.VerifyAccess();
-        Control visual = kind == ReportGraphic.Section
+        Control visual = kind == ReportGraphic.Orientation ? Orientations[index]! : kind == ReportGraphic.Section
             ? sections[index] ?? (Control)new TextBlock { Text = Strings.ReportManualSection, TextWrapping = TextWrapping.Wrap,
                 Foreground = Brush("TextSecondary"), FontFamily = AppTypography.Family, FontSize = AppTypography.Size("SecondarySize") }
             : kind == ReportGraphic.Beam ? beamRoot : Diagrams[(int)kind - 1];
-        double scale = kind == ReportGraphic.Section ? PointsPerDip : drawingScale;
+        double scale = kind is ReportGraphic.Section or ReportGraphic.Orientation ? PointsPerDip : drawingScale;
         Arrange(visual, new(bounds.Width / scale, bounds.Height / scale));
         var current = canvas.TotalMatrix;
         var pageTransform = new Matrix(current.ScaleX, current.SkewY, current.SkewX, current.ScaleY, current.TransX, current.TransY);
