@@ -547,4 +547,6 @@ Remove the entry from Recent projects?</value></data>
   <data name="ReportGlobalReleaseTheory" xml:space="preserve"><value>Moment releases release My and allow a jump in the associated rotation about y.</value></data>
   <data name="ReportStressBound" xml:space="preserve"><value>≤ marks a certified upper stress limit where local accuracy is insufficient.</value></data>
   <data name="ReportSafetyBound" xml:space="preserve"><value>≥ marks a conservative lower limit for the safety factor.</value></data>
+  <data name="ReportDimensions" xml:space="preserve"><value>Dimensions</value></data>
+  <data name="ReportOrientation" xml:space="preserve"><value>Installed orientation</value></data>
 </root>

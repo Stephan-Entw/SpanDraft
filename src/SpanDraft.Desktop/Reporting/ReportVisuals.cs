@@ -63,6 +63,7 @@ internal sealed class ReportVisuals
                 SelectedAxis = installed is null ? segment.BendingAxis : null,
                 HideAxes = installed is not null && !orientation,
                 Installation = orientation ? installed?.Installation : null, OrientationPreview = orientation,
+                AlignOrientationTopLeft = orientation,
                 Presentation = presentation.Options, IsHitTestVisible = false, Compact = true
             };
             foreach (string key in new[] { "CanvasBackground", "AppBackground", "SurfacePressed", "TextSecondary", "TextPrimary", "Accent" })
@@ -184,7 +185,7 @@ internal sealed class ReportVisuals
         {
             Record(report, ReportGraphic.Section, sketch.Segment, sketch.Bounds);
             if (Orientations[sketch.Segment] is not null)
-                Record(report, ReportGraphic.Orientation, sketch.Segment, sketch.Bounds);
+                Record(report, ReportGraphic.Orientation, sketch.Segment, report.OrientationArea(sketch.Bounds));
         }
     }
 
@@ -207,6 +208,7 @@ internal sealed class ReportVisuals
         using var restore = new SKAutoCanvasRestore(canvas);
         canvas.Translate(bounds.Left, bounds.Top);
         canvas.DrawPicture(picture);
+
     }
 
     private void DrawLive(SKCanvas canvas, ReportGraphic kind, int index, SKRect bounds)

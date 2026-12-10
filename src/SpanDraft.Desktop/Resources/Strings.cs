@@ -45,6 +45,8 @@ public static class Strings
     public static string ReportNext => Get(nameof(ReportNext));
     public static string ReportError => Get(nameof(ReportError));
     public static string ReportProjectTarget => Get(nameof(ReportProjectTarget));
+    public static string ReportDimensions => Get(nameof(ReportDimensions));
+    public static string ReportOrientation => Get(nameof(ReportOrientation));
     public static string ReportManualSection => Get(nameof(ReportManualSection));
 
     public static string ProjectInformation => Get(nameof(ProjectInformation));

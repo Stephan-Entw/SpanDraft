@@ -30,6 +30,7 @@ public sealed class SectionPreviewControl : Control
         AvaloniaProperty.Register<SectionPreviewControl, SectionInstallation?>(nameof(Installation));
     public SectionInstallation? Installation { get => GetValue(InstallationProperty); set => SetValue(InstallationProperty, value); }
     static SectionPreviewControl() => AffectsRender<SectionPreviewControl>(GeometryProperty, SelectedAxisProperty, HighlightedParameterProperty, PresentationProperty, ShowCanvasBoundsProperty, CompactProperty, InstallationProperty, HideAxesProperty, OrientationPreviewProperty);
+    internal bool AlignOrientationTopLeft { get; init; }
     public bool ShowCanvasBounds { get => GetValue(ShowCanvasBoundsProperty); set => SetValue(ShowCanvasBoundsProperty, value); }
     public SectionPreviewGeometry? Geometry { get => GetValue(GeometryProperty); set => SetValue(GeometryProperty, value); }
     public SectionAxisDesignation? SelectedAxis { get => GetValue(SelectedAxisProperty); set => SetValue(SelectedAxisProperty, value); }
@@ -56,7 +57,7 @@ public sealed class SectionPreviewControl : Control
         {
             using var formatted = SchematicText.Format(text, AppTypography.Typeface, AppTypography.Size("SecondarySize"), foreground);
             return new Size(formatted.Width, formatted.Height);
-        }, Compact, Presentation, OrientationPreview);
+        }, Compact, Presentation, OrientationPreview, AlignOrientationTopLeft);
         double scale = layout.Scale;
         Point Project(Point p) => layout.Project(orient(p));
         var path = new StreamGeometry();

@@ -547,4 +547,6 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="ReportGlobalReleaseTheory" xml:space="preserve"><value>Momentenfreigaben lösen My und erlauben einen Sprung der zugehörigen Rotation um y.</value></data>
   <data name="ReportStressBound" xml:space="preserve"><value>≤ kennzeichnet bei unzureichender lokaler Genauigkeit eine zertifizierte Spannungsobergrenze.</value></data>
   <data name="ReportSafetyBound" xml:space="preserve"><value>≥ kennzeichnet eine konservative Untergrenze des Sicherheitsfaktors.</value></data>
+  <data name="ReportDimensions" xml:space="preserve"><value>Abmessungen</value></data>
+  <data name="ReportOrientation" xml:space="preserve"><value>Einbaulage</value></data>
 </root>
