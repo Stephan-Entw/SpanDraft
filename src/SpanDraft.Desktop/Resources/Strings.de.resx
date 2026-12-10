@@ -534,4 +534,8 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="ExampleLinkInvalid" xml:space="preserve"><value>Der SpanDraft-Link ist ungültig und kann nicht geöffnet werden.</value></data>
   <data name="ExampleUnknown" xml:space="preserve"><value>Das angeforderte Beispiel ist dieser SpanDraft-Version nicht bekannt.</value></data>
   <data name="ExampleOpenError" xml:space="preserve"><value>Das Beispiel „{0}“ konnte nicht geöffnet werden.</value></data>
+  <data name="OverviewGoverning" xml:space="preserve"><value>Maßgebend</value></data>
+  <data name="OverviewMaximumBendingStress" xml:space="preserve"><value>Max. Biegespannung</value></data>
+  <data name="OverviewStressBound" xml:space="preserve"><value>Der Abschnitt erfüllt die lokale relative Genauigkeit nicht. Angezeigt wird die zertifizierte obere Spannungsgrenze.</value></data>
+  <data name="OverviewSafetyBound" xml:space="preserve"><value>Bei unzureichender lokaler Spannungsgenauigkeit oder Erreichen der numerischen Obergrenze wird der Faktor als konservative Untergrenze angezeigt.</value></data>
 </root>

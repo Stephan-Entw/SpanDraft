@@ -105,6 +105,21 @@ public sealed class EngineeringAccuracyTests
     }
 
     [Fact]
+    public void AnAcceptedNonzeroAssessmentCannotContainAnUnderflowedLocalFactor()
+    {
+        double large = Math.ScaleB(1, 54);
+        var stresses = new[] { Segment(0, large, large, large), Segment(1, large, large, large) };
+        double normal = Math.ScaleB(1, -1022);
+        var accepted = EngineeringAccuracy.Assess(stresses, [1, Math.ScaleB(normal, 4)]);
+        Assert.True(accepted.Accepted);
+        Assert.All(accepted.Segments, segment => Assert.True(segment.Safety > 0));
+        var underflow = EngineeringAccuracy.Assess(stresses, [1, normal]);
+        Assert.Equal(0, underflow.Segments[1].Safety);
+        Assert.Equal(1, underflow.GoverningIndex);
+        Assert.False(underflow.Accepted);
+    }
+
+    [Fact]
     public void SelectWitnessByProvedLowerNotLargerUpper()
     {
         Assert.True(EngineeringAccuracy.PreferTension(99, -1, 1, FieldSide.Right, 0, FieldSide.Left));

@@ -161,6 +161,72 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
         window.Close();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SliderPointerDragSnapsAndMakesOneUndoableEdit(bool discrete)
+    {
+        using var environment = new DesktopControlEnvironment();
+        var model = new SectionDefinitionViewModel(
+            initialState: new(Rectangle, new SegmentBending.InstalledGeometry(SectionInstallation.Zero)),
+            otherSections: discrete ? [new SectionDescription(Manual, new SegmentBending.PlanarAxis(SectionAxisDesignation.Y))] : []);
+        var (view, window) = Show(model);
+        var slider = view.FindControl<Slider>("InstallationSlider")!;
+        var thumb = Assert.Single(slider.GetVisualDescendants().OfType<Thumb>());
+        var pointer = new Pointer(75, PointerType.Mouse, true);
+        var start = thumb.TranslatePoint(new Point(thumb.Bounds.Width / 2, thumb.Bounds.Height / 2), window)!.Value;
+        double track = slider.Bounds.Width - thumb.Bounds.Width;
+        var end = start + new Vector(track / 4, 0);
+        pointer.Capture(thumb);
+        thumb.RaiseEvent(new PointerPressedEventArgs(thumb, pointer, window, start, 0,
+            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, 1));
+        Assert.Same(thumb, pointer.Captured);
+        foreach (var point in new[] { start + new Vector(track / 6, 0), end })
+            thumb.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, thumb, pointer, window, point, 1,
+                new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.Other), KeyModifiers.None));
+        thumb.RaiseEvent(new PointerReleasedEventArgs(thumb, pointer, window, end, 2,
+            new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased), KeyModifiers.None, MouseButton.Left));
+
+        Assert.Equal(SectionInstallation.QuarterTurn, model.PreviewInstallation);
+        var later = discrete ? SectionInstallation.Zero : SectionInstallation.FromRadians(Math.PI / 3);
+        model.MoveInstallation(later.Radians * 180 / Math.PI);
+        Assert.True(model.Undo());
+        Assert.Equal(SectionInstallation.QuarterTurn, model.PreviewInstallation);
+        Assert.True(model.Undo());
+        Assert.Equal(SectionInstallation.Zero, model.PreviewInstallation);
+        Assert.False(model.Undo());
+        Assert.True(model.Redo());
+        Assert.Equal(SectionInstallation.QuarterTurn, model.PreviewInstallation);
+        model.ApplyResultPresentation(new(SpanDraft.Desktop.Presentation.UnitProfile.UnitedStates, 5));
+        Assert.Equal(90, slider.Value);
+        pointer.Capture(null);
+        window.Close();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DefinitionSketchAxesFollowInstallationAcrossFormChanges(bool installed)
+    {
+        using var environment = new DesktopControlEnvironment();
+        SegmentBending bending = installed ? new SegmentBending.InstalledGeometry(SectionInstallation.Zero)
+            : new SegmentBending.PlanarAxis(SectionAxisDesignation.Y);
+        var model = new SectionDefinitionViewModel(initialState: new(Rectangle, bending), otherSections: installed ? [] : null);
+        var (view, window) = Show(model);
+        var sketch = view.FindControl<SpanDraft.Desktop.Controls.SectionPreviewControl>("SectionPreview")!;
+        var orientation = view.FindControl<SpanDraft.Desktop.Controls.SectionPreviewControl>("OrientationPreview")!;
+        Assert.Equal(installed, sketch.HideAxes);
+        Assert.Equal(installed, orientation.IsEffectivelyVisible);
+        model.SelectForm(SectionEditorType.Manual);
+        ArrangeSection(window, 1100, 650);
+        Assert.True(model.IsManual);
+        Assert.False(sketch.HideAxes);
+        Assert.True(model.Undo());
+        ArrangeSection(window, 1100, 650);
+        Assert.Equal(installed, sketch.HideAxes);
+        window.Close();
+    }
+
     [Fact]
     public void CaptureLossEndsTheSliderGestureWithoutMergingTheNextEdit()
     {
@@ -325,7 +391,7 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
             Assert.Equal(shown, note.IsEffectivelyVisible);
             if (shown)
             {
-                Assert.False(view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
+                Assert.True(view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
                 Assert.True(note.Bounds.Top >= 0);
             }
             window.Close();

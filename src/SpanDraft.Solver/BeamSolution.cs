@@ -6,7 +6,11 @@ using SpanDraft.Solver.Kernel;
 namespace SpanDraft.Solver;
 
 internal sealed record InstalledEngineeringExtrema(ResultantMaxima Resultants, ImmutableArray<SegmentBendingStress> Stresses,
-    EngineeringAccuracy.StressQuality StressQuality);
+    EngineeringAccuracy.StressQuality StressQuality, InstalledEngineeringExtrema.DirectionalZeroFields ZeroFields)
+{
+    /// <summary>Exact zero proofs for the four directional shear and moment fields.</summary>
+    internal readonly record struct DirectionalZeroFields(bool ShearY, bool ShearZ, bool MomentY, bool MomentZ);
+}
 
 /// <summary>
 /// Immutable nodal and analytical, piecewise continuous results for the original beam. For
@@ -151,7 +155,17 @@ public sealed class BeamSolution
                 Beam.Segments.Select(s => s.Material.YieldStrength.Pascals).ToArray());
             if (!quality.Accepted)
                 throw new KernelFailureException(KernelFailureCause.Gate, "The engineering stress assessment is not accurate enough.");
-            return new(resultants, stresses, quality);
+            bool ProvesZero(ResultantQuantity quantity, bool first) => pieces.All(piece =>
+                piece.Coefficients(quantity).All(coefficient =>
+                {
+                    var interval = first ? coefficient.Y : coefficient.Z;
+                    return interval.Low.IsZero && interval.High.IsZero;
+                }));
+            // The empty piece array denotes the verified unloaded solution. Moment pieces are ordered Mz, My.
+            var zeroFields = new InstalledEngineeringExtrema.DirectionalZeroFields(
+                ProvesZero(ResultantQuantity.ShearForce, true), ProvesZero(ResultantQuantity.ShearForce, false),
+                ProvesZero(ResultantQuantity.BendingMoment, false), ProvesZero(ResultantQuantity.BendingMoment, true));
+            return new(resultants, stresses, quality, zeroFields);
         }
         catch (NumericalRangeException range)
         {

@@ -230,7 +230,7 @@
           </Border>
           <Border Grid.RowSpan="2" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0" IsHitTestVisible="False" />
           <controls:SectionPreviewControl x:Name="SectionPreview" Grid.Row="1" Margin="16" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
-               Geometry="{Binding Preview}" SelectedAxis="{Binding SelectedAxis}" HideAxes="True"
+               Geometry="{Binding Preview}" SelectedAxis="{Binding SelectedAxis}" HideAxes="{Binding IsInstalled}"
                HighlightedParameter="{Binding HighlightedParameter}" Presentation="{Binding Presentation}"
               AutomationProperties.Name="{x:Static resources:Strings.SectionDefinitionSketch}" />
         </Grid>

@@ -16,6 +16,8 @@ using SpanDraft.Desktop.Sections;
 using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.ViewModels;
 using SpanDraft.Solver;
+using SpanDraft.Solver.Kernel;
+using SpanDraft.Engineering;
 using Xunit;
 using static SpanDraft.Tests.ProjectTestSupport;
 
@@ -218,22 +220,108 @@ public sealed class AutomaticBendingCompatibilityTests
     }
 
     [Fact]
-    public void TheInstalledSummaryShowsCertifiedSingleValues()
+    public void TheInstalledSummaryShowsNominalMaximaAndCertifiedSafety()
     {
-        // A rotated rectangle couples both planes: the summary shows the certified upper bounds, not nominal witnesses.
+        // A rotated rectangle couples both planes.
         var beam = new BeamModel(BeamMechanics.GlobalBending, M(2), [Segment(0, 2, Installed(Rectangle, .6))],
             [new Support(M(0), SupportType.Fixed)], [new PointForce(M(2), Force.FromNewtons(-1234.5))]);
         var result = Analyze(beam);
         var state = new AnalysisPresentationState(AnalysisPresentationKind.Success, result);
-        var resultants = result.Engineering.Resultants!;
-        var stress = result.Engineering.GoverningSegment.InstalledStress!;
-        Assert.Equal(QuantityFormatter.FormatResult(resultants.Displacement.UpperBound.Meters, QuantityKind.TransverseDisplacement, state.Options), state.Displacement);
-        Assert.Equal(QuantityFormatter.FormatResult(resultants.BendingMoment.UpperBound.NewtonMeters, QuantityKind.Moment, state.Options), state.Moment);
-        Assert.Equal(QuantityFormatter.FormatResult(stress.MagnitudeUpperBound.Pascals, QuantityKind.Stress, state.Options), state.Stress);
-        // The certified factor 2.0776… is rounded toward zero, never up to 2.08.
+        var assessment = result.Engineering.GoverningSegment;
+        var row = state.FormatAssessment(assessment, showHeading: false);
+        Assert.Equal(QuantityFormatter.FormatResult(result.Engineering.TransverseDisplacementMagnitude.Meters, QuantityKind.TransverseDisplacement, state.Options), state.Displacement);
+        Assert.Equal(QuantityFormatter.FormatResult(result.Engineering.BendingMomentMagnitude.NewtonMeters, QuantityKind.Moment, state.Options), state.Moment);
+        Assert.Equal(QuantityFormatter.FormatResult(assessment.MaximumBendingStress.Pascals, QuantityKind.Stress, state.Options), row.Stress);
         Assert.InRange(result.Engineering.SafetyFactor, 2.075, 2.08);
-        Assert.Equal(2.07.ToString(System.Globalization.CultureInfo.CurrentCulture), state.SafetyFactor);
-        Assert.DoesNotContain("[", state.Displacement + state.Stress + state.SafetyFactor);
+        Assert.Equal(2.07.ToString(System.Globalization.CultureInfo.CurrentCulture), row.SafetyFactor);
+        Assert.Null(row.StressToolTip);
+        Assert.Null(row.SafetyToolTip);
+    }
+
+    [Fact]
+    public void NominalMaximaRemainOnTheirSideOfADisplayRoundingBoundary()
+    {
+        var beam = new BeamModel(BeamMechanics.GlobalBending, M(1), [Segment(0, 1, Installed(Rectangle, 0))],
+            [new Support(M(0), SupportType.Fixed)], []);
+        var result = Analyze(beam);
+        var original = result.Engineering;
+        // The narrow certificate straddles the three-digit rounding boundary in mm and N·m.
+        var displacement = new ResultantMaximum(1, FieldSide.Left, .001234999999, .001234999999, .001235000001, 2e-12);
+        var moment = new ResultantMaximum(1, FieldSide.Left, 1.234999999, 1.234999999, 1.235000001, 2e-9);
+        var maxima = new CertifiedResultantMaxima(new(displacement, moment, moment));
+        var engineering = new BeamEngineeringResult(original.CriticalTransverseDisplacement, original.CriticalBendingMoment,
+            original.SegmentAssessments, 0, maxima);
+        using var culture = new UiCultureScope("en-US");
+        var state = new AnalysisPresentationState(AnalysisPresentationKind.Success, new(result.Solution, engineering));
+        Assert.Equal("1.23 mm", state.Displacement);
+        Assert.Equal("1.23 N·m", state.Moment);
+        Assert.Equal("1.24 mm", QuantityFormatter.FormatResult(displacement.UpperBound, QuantityKind.TransverseDisplacement, state.Options));
+        Assert.Equal("1.24 N·m", QuantityFormatter.FormatResult(moment.UpperBound, QuantityKind.Moment, state.Options));
+    }
+
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("de-DE")]
+    public void InstalledSegmentRowsDistinguishProofLocalAccuracyAndSaturation(string locale)
+    {
+        using var culture = new UiCultureScope(locale);
+        var state = new AnalysisPresentationState(AnalysisPresentationKind.Success, null,
+            new(UnitProfile.UnitedStates, 3));
+        ProjectOverviewSegmentAssessment Row(double value, double lower, double upper, double factor)
+        {
+            var tension = new BendingStressExtremum(0, FieldSide.Right,
+                new StressWitness.Manual(ManualStressSide.Positive), value, lower, upper, upper - lower);
+            var compression = new BendingStressExtremum(0, FieldSide.Right,
+                new StressWitness.Manual(ManualStressSide.Negative), -value, -upper, -lower, upper - lower);
+            var stress = new InstalledSegmentStress(new(tension), new(compression));
+            return state.FormatAssessment(new(0, new(Moment.FromNewtonMeters(0), M(0), EvaluationSide.Right), Pressure.FromPascals(value), factor, stress), false);
+        }
+
+        string unit = state.Options.Profile[QuantityKind.Stress].Symbol;
+        var zero = Row(0, 0, 0, double.PositiveInfinity);
+        Assert.Equal("0 " + unit, zero.Stress);
+        Assert.Equal("∞", zero.SafetyFactor);
+        Assert.Null(zero.StressToolTip);
+        Assert.Null(zero.SafetyToolTip);
+
+        var unproved = Row(0, 0, 1.23, 1.2);
+        Assert.Equal("≤ " + QuantityFormatter.FormatBound(1.23, QuantityKind.Stress, state.Options, upper: true), unproved.Stress);
+        Assert.Equal(locale == "de-DE" ? "≥ 1,19" : "≥ 1.19", unproved.SafetyFactor);
+        Assert.Contains(locale == "de-DE" ? "Spannungsgrenze" : "stress limit", unproved.StressToolTip!);
+        Assert.NotEmpty(unproved.SafetyToolTip!);
+        Assert.True(Row(1, 1, 1.01, 1).HasStressBound);
+
+        var saturated = Row(1, 1, 1, double.MaxValue);
+        Assert.False(saturated.HasStressBound);
+        Assert.Equal("≥ 179" + "\u00a0·\u00a010³⁰⁶", saturated.SafetyFactor);
+        Assert.NotEmpty(saturated.SafetyToolTip!);
+    }
+
+    [Theory]
+    [InlineData(EngineeringNotation.Automatic)]
+    [InlineData(EngineeringNotation.Off)]
+    public void CertifiedSafetyDigitsStayBelowTheStoredBinary64Value(EngineeringNotation notation)
+    {
+        using var culture = new UiCultureScope("en-US");
+        for (int digits = 1; digits <= 5; digits++)
+        {
+            var options = new ResultPresentationOptions(significantDigits: digits, notation: notation);
+            foreach (double value in new[] { 1.2, double.Epsilon, double.MaxValue })
+            {
+                string text = QuantityFormatter.FormatCertifiedSafetyFactor(value, options);
+                string[] parts = text.Replace("\u202f", "").Split("\u00a0·\u00a010");
+                int exponent = parts.Length == 1 ? 0 : value == double.Epsilon ? -324 : 306;
+                if (parts.Length > 1)
+                    Assert.Equal(value == double.Epsilon ? "⁻³²⁴" : "³⁰⁶", parts[1]);
+                Assert.Equal(notation == EngineeringNotation.Automatic && value != 1.2, parts.Length == 2);
+                var shown = PresentationNumber.Parse(parts[0]) * PresentationNumber.PowerOfTen(exponent);
+                Assert.False(shown.IsZero);
+                Assert.True(shown.CompareTo(PresentationNumber.FromBinary64(value)) <= 0, text);
+            }
+        }
+        var normal = new ResultPresentationOptions(significantDigits: 2);
+        Assert.Equal("1.1", QuantityFormatter.FormatCertifiedSafetyFactor(1.2, normal));
+        Assert.Equal("1.2", QuantityFormatter.FormatResult(1.2, QuantityKind.SafetyFactor, normal));
     }
 
     [Theory]
@@ -248,7 +336,7 @@ public sealed class AutomaticBendingCompatibilityTests
     }
 
     [Fact]
-    public void TheStressSummaryBelongsToTheGoverningSegmentNotToTheLargestStress()
+    public void SegmentAssessmentsSeparateLargestStressFromGoverningSafety()
     {
         var strong = new Material("Strong", Steel.YoungsModulus, Pressure.FromPascals(2000e6), MaterialStrengthType.Re);
         // The cantilever moment is larger in the first segment; its reserve is nevertheless larger than the second's.
@@ -261,10 +349,12 @@ public sealed class AutomaticBendingCompatibilityTests
         // The first segment reaches 20 MPa, the governing second one 10 MPa.
         Assert.InRange(result.Engineering.SegmentAssessments[0].InstalledStress!.MagnitudeLowerBound.Pascals, 19.9e6, 20.1e6);
         Assert.InRange(result.Engineering.GoverningSegment.MaximumBendingStress.Pascals, 9.9e6, 10.1e6);
-        // The governing segment's certified upper bound, not the first segment's 20 MPa.
-        Assert.StartsWith("10 ", state.Stress);
-        Assert.DoesNotContain("20", state.Stress);
-        Assert.Equal("2", state.GoverningSegment);
+        var first = state.FormatAssessment(result.Engineering.SegmentAssessments[0], showHeading: true);
+        var second = state.FormatAssessment(result.Engineering.SegmentAssessments[1], showHeading: true);
+        Assert.StartsWith("20 ", first.Stress);
+        Assert.StartsWith("10 ", second.Stress);
+        Assert.False(first.IsGoverning);
+        Assert.True(second.IsGoverning);
     }
 
     [Fact]
@@ -281,7 +371,7 @@ public sealed class AutomaticBendingCompatibilityTests
         Assert.False(stress.IsZeroStressProven);
         Assert.InRange(1d / 6, stress.MagnitudeLowerBound.Pascals, stress.MagnitudeUpperBound.Pascals);
         Assert.InRange(7d / 120, result.Engineering.ResultantDisplacement!.LowerBound.Meters, result.Engineering.ResultantDisplacement.UpperBound.Meters);
-        Assert.NotEqual("[0; 0] MPa", state.Stress);
+        Assert.NotEqual("[0; 0] MPa", state.FormatAssessment(result.Engineering.GoverningSegment, false).Stress);
         Assert.True(double.IsFinite(result.Engineering.SafetyFactor));
     }
 
@@ -687,8 +777,7 @@ public sealed class AutomaticBendingCompatibilityTests
         Assert.Equal(document.Segments[0].Bending, editor.Document.Segments[0].Bending);
         Assert.Equal(document.Segments[0].Section.GetAxis(SectionAxisDesignation.Y), editor.Document.Segments[0].Section.GetAxis(SectionAxisDesignation.Y));
         Assert.Empty(editor.Session.UndoHistory);
-        // An unloaded manual project has no lateral response, so only the vertical plane is offered.
-        Assert.False(editor.CanSwitchPlane);
+        Assert.True(editor.CanSwitchPlane);
     }
 
     [Fact]
@@ -728,24 +817,40 @@ public sealed class AutomaticBendingCompatibilityTests
 
     // ---- Results of a regular project ------------------------------------------------------------------------------
 
-    [Fact]
-    public void AManualProjectWithoutLateralResponseKeepsTheVerticalPlaneWithoutSolvingOrDirtying()
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public void ManualCompatibleProjectsOfferAllPlanesWithoutSolvingOrDirtying(bool mixed, bool loaded)
     {
         int calls = 0;
-        var document = new EditorDocument([Piece(Manual(), Y)], [new EditorSupport(Guid.NewGuid(), M(0), SupportType.Fixed, "A")],
-            [EditorPointLoad.Create(Guid.NewGuid(), M(1), PointLoadKind.Force, -1000, "F1")], mechanics: BeamMechanics.GlobalBending);
+        var initial = mixed ? Mixed() : Global(Piece(Manual(), Y));
+        var document = initial.WithLoads(loaded
+            ? [EditorPointLoad.Create(Guid.NewGuid(), initial.Length, PointLoadKind.Force, -1000, "F1")] : []);
         var editor = new EditorViewModel(document, () => { }, beam => { calls++; return BeamAnalysis.Analyze(beam, allowInstalledGeometry: true); });
-        // A manual section bends only about its y axis: without a lateral response the other planes are not offered.
-        Assert.False(editor.CanSwitchPlane);
+        Assert.True(editor.CanSwitchPlane);
+        Assert.Equal(ResultPlane.Xz, editor.ResultPlane);
         bool dirty = editor.Session.IsDirty;
+        var rows = editor.Overview.SegmentAssessments;
+        Assert.Equal(document.Segments.Count, rows.Count);
+        Assert.All(rows, row => Assert.Equal(mixed, row.HasHeading));
+        Assert.Equal(mixed && loaded ? 1 : 0, rows.Count(row => row.IsGoverning));
+        if (!loaded)
+            Assert.All(rows, row => Assert.Equal("∞", row.SafetyFactor));
         foreach (var plane in new[] { ResultPlane.Xy, ResultPlane.Resultant })
         {
             editor.ResultPlane = plane;
-            Assert.Equal(ResultPlane.Xz, editor.ResultPlane);
+            Assert.Equal(plane, editor.ResultPlane);
+            Assert.Same(rows, editor.Overview.SegmentAssessments);
         }
         Assert.Equal(1, calls);
         Assert.Equal(dirty, editor.Session.IsDirty);
         Assert.Empty(editor.Session.UndoHistory);
-        Assert.All(editor.Presentation.Result!.Solution.Nodes, node => Assert.Equal(0d, node.DisplacementY!.Value.Meters));
+        var result = editor.Presentation.Result!;
+        Assert.All(result.Solution.Nodes, node => Assert.Equal(0d, node.DisplacementY!.Value.Meters));
+        Assert.True(result.Engineering.IsShearYZeroProven);
+        Assert.True(result.Engineering.IsMomentZZeroProven);
+        Assert.Equal(!loaded, result.Engineering.IsShearZZeroProven);
+        Assert.Equal(!loaded, result.Engineering.IsMomentYZeroProven);
     }
 }

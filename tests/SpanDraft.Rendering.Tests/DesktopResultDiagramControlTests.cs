@@ -4,6 +4,9 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using SpanDraft.Analysis;
+using SpanDraft.Core.Beams;
+using SpanDraft.Core.Sections.Geometry;
+using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Controls;
@@ -456,19 +459,28 @@ public sealed class DesktopResultDiagramControlTests : DesktopResultDiagramContr
     }
 
     [Theory]
-    [InlineData("de-DE")]
-    [InlineData("en-US")]
-    public void ConstantZeroLabelsCombineMinimumAndMaximumOnlyInDrawnDiagrams(string culture)
+    [InlineData("de-DE", false)]
+    [InlineData("en-US", false)]
+    [InlineData("de-DE", true)]
+    [InlineData("en-US", true)]
+    public void ConstantZeroLabelsCombineMinimumAndMaximumOnlyInDrawnDiagrams(string culture, bool installed)
     {
         using var environment = new DesktopControlEnvironment();
         using var scope = new UiCultureScope(culture);
-        var editor = new EditorViewModel(Document().WithLoads([]), () => { });
+        var document = Document().WithLoads([]);
+        if (installed)
+        {
+            var section = new RectangleSectionGeometry(Length.FromMeters(.08), Length.FromMeters(.16));
+            document = new EditorDocument([new EditorSegment(ProjectTemplates.Material, section,
+                new SegmentBending.InstalledGeometry(SectionInstallation.Zero)) { Length = document.Length }], document.Supports);
+        }
+        var editor = new EditorViewModel(document, () => { });
         var view = new EditorView { DataContext = editor };
         var window = new Window { Content = view }; Arrange(window);
         var diagrams = Diagrams(view);
         // Compact zero diagrams show only a message; without a drawn curve they carry no extremum label or dot.
         var compact = diagrams.Where(d => d.IsCompactZero).ToArray();
-        Assert.NotEmpty(compact);
+        Assert.Equal(installed ? 2 : 0, compact.Length);
         foreach (var diagram in compact)
         {
             Assert.Empty(diagram.MarkerLabels);
@@ -487,7 +499,7 @@ public sealed class DesktopResultDiagramControlTests : DesktopResultDiagramContr
             Assert.Equal(ResultDiagramExtremumKind.MinimumAndMaximum, label.Marker.Kind);
             Assert.Equal(EvaluationSide.Right, label.Marker.Side);
         }
-        Snapshot(view, $"zero-markers-{culture}");
+        Snapshot(view, $"zero-markers-{culture}-{installed}");
     }
 
     [Theory]

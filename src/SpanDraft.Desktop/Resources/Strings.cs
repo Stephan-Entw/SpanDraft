@@ -261,6 +261,10 @@ public static class Strings
     public static string Indicators => Get(nameof(Indicators));
     public static string MaximumDeflection => Get(nameof(MaximumDeflection));
     public static string MaximumBendingMoment => Get(nameof(MaximumBendingMoment));
+    public static string OverviewGoverning => Get(nameof(OverviewGoverning));
+    public static string OverviewMaximumBendingStress => Get(nameof(OverviewMaximumBendingStress));
+    public static string OverviewStressBound => Get(nameof(OverviewStressBound));
+    public static string OverviewSafetyBound => Get(nameof(OverviewSafetyBound));
     public static string MaximumBendingStress => Get(nameof(MaximumBendingStress));
     public static string SafetyFactorLabel => Get(nameof(SafetyFactorLabel));
     public static string OverviewName => Get(nameof(OverviewName));

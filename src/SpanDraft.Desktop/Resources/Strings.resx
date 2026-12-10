@@ -534,4 +534,8 @@ Remove the entry from Recent projects?</value></data>
   <data name="ExampleLinkInvalid" xml:space="preserve"><value>The SpanDraft link is not valid and cannot be opened.</value></data>
   <data name="ExampleUnknown" xml:space="preserve"><value>The requested example is not known to this version of SpanDraft.</value></data>
   <data name="ExampleOpenError" xml:space="preserve"><value>The example “{0}” could not be opened.</value></data>
+  <data name="OverviewGoverning" xml:space="preserve"><value>Governing</value></data>
+  <data name="OverviewMaximumBendingStress" xml:space="preserve"><value>Max. bending stress</value></data>
+  <data name="OverviewStressBound" xml:space="preserve"><value>The segment does not meet local relative accuracy. The certified upper stress limit is shown.</value></data>
+  <data name="OverviewSafetyBound" xml:space="preserve"><value>The factor is shown as a conservative lower limit when local stress accuracy is insufficient or the factor reaches the numeric limit.</value></data>
 </root>

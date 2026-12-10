@@ -32,20 +32,30 @@ beam-wide upgrade, which converts geometric sections by the
 and keeps manual sections. Applying setup commits it as one project revision.
 There is no way back except undo.
 
-The editor opts into [installed analysis](ANALYSIS.md). The diagram selector
-changes the projection of the current solve and probe only. It is offered only
-when the solution has a lateral response; otherwise the view stays on x–z. It
-defaults to x–z, also offers x–y, and shows the resultant magnitudes of
-displacement, shear force and bending moment. A shear or moment diagram that is
-zero in the selected plane is replaced by a compact message without extremum
-labels. Independent of selection, the overview shows one conservative value per
-quantity without interval notation: the certified upper bounds of resultant
-displacement, resultant moment and combined stress magnitude and the
-conservative safety factor, rounded like any result. Result rounding keeps a
-nonzero bound nonzero and rounds the safety factor toward zero. Stress and safety factor belong
-to the governing segment, which is named only for beams with several segments.
-Report generation is unavailable for global bending, manual-only projects
-included.
+After a successful [global bending analysis](ANALYSIS.md), the result selector
+offers vertical (x–z), lateral (x–y) and resultant diagrams. Vertical is the
+default. Switching changes the diagram and probe presentation without solving
+again, dirtying the project or adding history. The internal planar analysis
+keeps the vertical view.
+
+A shear or moment diagram uses a compact message without extremum labels when
+the corresponding resultant certificate has a zero upper bound, or when all
+coefficient intervals of the selected directional field are exactly zero in
+every event piece. Otherwise the ordinary diagram and marker rules apply even
+if the nominal field vanishes.
+
+The overview is independent of the selected diagram. It shows the nominal
+global resultant maxima for deflection and moment, followed by a stress and
+safety factor pair for every segment. In a multi-segment beam the heading marks
+the safety-governing segment when stress is present. A proved stress-free
+segment shows zero stress and infinite safety factor. With sufficient local
+relative accuracy the rows show nominal stress and the conservative factor.
+With insufficient local accuracy the rows show the certified stress upper
+limit (≤) and safety lower limit (≥), rounded outward. A saturated finite
+factor also appears as a lower limit. The limit rows have localized tooltips.
+See [ENGINEERING.md](ENGINEERING.md) for the numerical and display rules.
+Report generation is unavailable for global bending, including manual-only
+projects.
 
 ## Local data area
 
