@@ -56,7 +56,10 @@ failure is a technical error, not an opportunity to generate substitute numbers.
 reference) projects. Fixed identities, modest stiffness contrasts and ordinary
 loads avoid random data and pathological numerical cases. Tests freeze the
 reference content and verify successful analyses before and after the actions.
-Changing the references, actions, reset sequence or fixed UI settings requires a
+These protocol-v1 references use unrotated rectangular tubes; they exercise
+the global scalar fast path, not coupled bending. Do not extrapolate their
+latency to coupled or mixed manual/geometry scenarios. Changing the references,
+actions, reset sequence or fixed UI settings requires a
 new protocol version; do not silently reuse the IDs with different inputs.
 
 The actions change a point-force value, the first segment length through project

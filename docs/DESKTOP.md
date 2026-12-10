@@ -22,9 +22,23 @@ New projects use global bending. The type of each section decides its
 representation: geometric sections have a segment-specific angle in degrees
 with global y/z properties, manual sections a tabulated axis. The section
 selection allows only choices that are
-[compatible](AUTOMATIC_BENDING_COMPATIBILITY.md) with the other segments and
+[compatible](DOMAIN.md#segment-bending) with the other segments and
 never rotates a section on its own. Section presets contain the original
-geometry.
+geometry. The section dialog shows a dimensioned unrotated definition and,
+for geometric profiles with relevant orientation, a separate undimensioned
+installed preview with fixed global axes through the centroid. Round bars
+and concentric round tubes omit the orientation controls; squares retain them.
+Manual profiles keep their tabulated axis and no fictitious geometry.
+
+Compatibility is evaluated against the other confirmed segments, including
+partial setup. An incompatible manual choice cannot be confirmed beside coupled
+geometry. With manual sections present, the angle editor offers compatible
+orientations for anisotropic shapes and allows confirmation only of a compatible
+candidate. Isotropic canonical tensors allow free rotation. Existing compatible
+orientations are preserved, including exact installation parts, when no angle
+edit was made. A complete angle-slider interaction is one local history edit;
+confirmation applies the section atomically. Replacement, undo and redo evaluate
+the prospective chain rather than retaining stale compatibility flags.
 
 Opening a historical planar project automatically migrates its geometric
 sections to the global model using the
@@ -54,13 +68,27 @@ With insufficient local accuracy the rows show the certified stress upper
 limit (≤) and safety lower limit (≥), rounded outward. A saturated or subnormal finite
 factor also appears as a lower limit. The limit rows have localized tooltips.
 See [ENGINEERING.md](ENGINEERING.md) for the numerical and display rules.
+Reactions are grouped by station with signed Rx/Ry/Rz and My/Mz, distinguishing
+absent from present zero. The moment table is conditional on modeled moment
+reaction capability. No shared station reaction is allocated to individual
+coincident supports.
+
+### PDF report
+
 After a successful analysis with confirmed material strength types, the PDF
 report freezes the current analysis and display settings. It shows the three vertical x–z diagrams regardless of
 the selected editor tab, nominal resultant maxima with their witness
 positions, and a paginated table with each segment's stress and safety factor
 as shown in the overview. The report lists signed reaction components and
-shows installed section properties and orientation for geometric profiles
-where the orientation matters. Preview, export and printing use the same
+shows installed A, Iy, Iz and Iyz, with a dimensioned definition sketch and
+an additional installed orientation sketch where orientation matters. Manual
+sections retain their selected I and W and have no fictitious drawing. The
+three report diagram areas remain even for exact zero fields; they do not
+use the editor's compact zero message. The segment table can span pages with
+repeated headings; section details do not repeat its stress/safety pairs.
+Localized model notes explain the vertical-only diagrams, resultant indicators,
+manual idealization and applicable boundary assumptions and marked limits.
+Preview, export and Windows printing use the same
 snapshot without solving again or modifying the project.
 
 ## Local data area

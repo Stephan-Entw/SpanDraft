@@ -83,8 +83,8 @@ operation being tested. Pin or version external solvers, tools and input
 data. The former finite-element solver and solver-rework prototype are
 frozen test-only comparisons in `tests/SpanDraft.Numerics.Tests/SolverReference`.
 The same folder holds the exact coupled y/z bending oracle of the
-[DEV-96 development contract](COUPLED_BENDING.md#reference-oracle).
-Production code must not depend on them.
+[global mechanics reference](COUPLED_BENDING.md#reference-oracle).
+Production code must not depend on them. The [global bending evidence matrix](VALIDATION.md#global-bending-evidence) maps the current contracts to their complementary checks.
 
 Use exact equality for discrete and exactly representable contracts.
 Justify absolute and relative numerical tolerances using the quantity,

@@ -23,7 +23,7 @@ after that release.
   for [coupled bending](docs/DESKTOP.md#installed-geometry), and combine
   decoupled ones with manual section values.
 - Combine fixed, pinned, roller and spring supports with internal hinges.
-  Apply transverse point forces, point moments, constant or linearly varying
+  Apply vertical point forces, bending moments, constant or linearly varying
   distributed loads and optional self-weight.
 - Place loads and supports in the sketch, edit positions numerically and
   attach them to a segment. Undo or redo confirmed edits and see updated
@@ -33,7 +33,9 @@ after that release.
   after a crash, including unfinished project setup.
 - Open prepared examples from the offline help. Use the bundled example file
   when no application handler is registered.
-- For historical planar projects, preview a calculation report, export it to PDF or print on Windows.
+- Preview a calculation report, export it to PDF or print on Windows.
+  Reports include vertical diagrams, global resultant maxima and per-segment
+  bending assessments.
   Use the German or English interface with separately configured regional
   formatting, units and precision.
 
@@ -41,7 +43,7 @@ SpanDraft uses linear-elastic Euler–Bernoulli bending with small
 displacements and rotations. Its scope excludes loaded axial analysis,
 shear deformation, 2D or 3D structures, nonlinear response, buckling,
 fatigue and code-based design verification. Stress and safety factor are
-elastic bending estimates. Built-in materials are curated reference
+elastic bending assessments of the mathematical reference model, not design-code safety checks. Built-in materials are curated reference
 values. Use the applicable specifications or certificates for actual
 material properties. See the [solver contract](docs/SOLVER.md) and
 [independent validation](docs/VALIDATION.md).
@@ -65,8 +67,9 @@ On macOS agent environments, follow [AGENTS.md](AGENTS.md). See
 | Reference | Responsibility |
 | --- | --- |
 | [Domain](docs/DOMAIN.md) | Mechanical model and conventions |
-| [Solver](docs/SOLVER.md) | Formulation, numerical guarantees and result fields |
-| [Coupled bending](docs/COUPLED_BENDING.md) | DEV-96 frozen development contract, Stage 2 [design](docs/COUPLED_SOLVER_DESIGN.md) and [verification](docs/COUPLED_SOLVER_VERIFICATION.md), [automatic compatibility](docs/AUTOMATIC_BENDING_COMPATIBILITY.md) |
+| [Solver](docs/SOLVER.md) | Dispatch, solution and public result contract |
+| [Coupled bending](docs/COUPLED_BENDING.md) | Equations, signs, stability and reference fixtures |
+| [Numerics](docs/NUMERICS.md) | Authoritative reference, range, verification and continuous certificates |
 | [Engineering](docs/ENGINEERING.md) | Assessment and number presentation |
 | [Analysis](docs/ANALYSIS.md) | Application-facing analysis API |
 | [Desktop](docs/DESKTOP.md) | Workspace ownership, activation and interaction |

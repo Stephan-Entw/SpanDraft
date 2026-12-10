@@ -3,7 +3,10 @@
 See [VALIDATION.md](../docs/VALIDATION.md) for the comparison contract and
 reviewed evidence. The standalone .NET validation solution and the
 product solution build independently. Only reference regeneration
-requires Python or the external solvers.
+requires Python or the external solvers. This catalog primarily validates
+historical scalar mechanics; the independent rational coupled oracle and
+global certification tests are part of the product Numerics and Product
+modules. See the [global bending evidence matrix](../docs/VALIDATION.md#global-bending-evidence).
 
 ## Acceptance against checked-in references
 

@@ -244,7 +244,9 @@ The materials motif uses the real browser, the built-in library and selected
 `S355JR (1.0045)`, scrolled into view with an empty search. Selection is not applied
 to the project and no user-library entries are created. UI language changes
 between workers; metric units and German regional number formatting stay the
-same. Report capture is unavailable while the desktop report gate is closed.
+same. Report capture depends on the selected motif and a successful analysis
+with resolved material strength types; global projects are no longer excluded
+by the report gate.
 
 Builds stay in the shared `build/` directory, independent of ordinary Desktop
 output. Tooling and fixtures are excluded from the normal Desktop publish and

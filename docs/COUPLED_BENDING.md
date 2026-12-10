@@ -1,14 +1,9 @@
-# Coupled y/z bending (DEV-96 development contract)
+# Global coupled bending mechanics
 
-> **Status: frozen DEV-96 mechanics contract.**
-> See [Desktop](DESKTOP.md#installed-geometry) for the application behavior
-> and [Solver](SOLVER.md) for the numerical contract. This document fixes the
-> mechanics, signs and reference fixtures. A change to a frozen equation, sign or fixture value is a contract
-> change and needs explicit approval.
-
-The proposed Stage 2 [solver design](COUPLED_SOLVER_DESIGN.md) and
-[verification specification](COUPLED_SOLVER_VERIFICATION.md) build on this
-frozen contract. They are subject to independent review before implementation.
+This reference defines the mechanical equations, signs and frozen analytical
+fixtures for the global beam model. Changes to the equations, signs or fixture
+values require explicit approval. See [Domain](DOMAIN.md#segment-bending),
+[Solver](SOLVER.md), [Numerics](NUMERICS.md) and [Validation](VALIDATION.md).
 
 ## Scope
 
@@ -17,7 +12,7 @@ two transverse directions with small displacements and rotations. Each
 segment has constant E and a constant centroidal section tensor. All
 transverse force resultants are bending-only idealizations acting through
 the shear center. Torsion, warping, shear deformation, axial–bending
-interaction and shear-center eccentricity are outside DEV-96.
+interaction and shear-center eccentricity are outside the supported model.
 
 ## Axes and state
 
@@ -37,8 +32,13 @@ J   = [[Iz, Iyz], [Iyz, Iy]]   centroidal section tensor
 
 `J` is the tensor `∫ [Y Z]ᵀ [Y Z] dA` in centroidal coordinates. Its
 entries follow the [section conventions](DOMAIN.md#cross-section-geometry).
-`psi_z` reproduces today's scalar rotation Θ. `My` reproduces today's
-positive-sagging scalar moment M.
+`psi_z` reproduces the historical scalar rotation Θ; `My` reproduces the
+positive-sagging scalar moment M. These are generalized work-conjugate
+components, not the Cartesian components of a spatial rotation vector. For
+infinitesimal bending the rotation vector is (0, −psi_z, psi_y), so a physical
+applied torque about +y has the opposite sign of the generalized couple Cy;
+about +z it has the same sign as Cz. The model's labels and reaction signs
+follow the generalized convention. No additional moment direction is exposed.
 
 ## Equations
 
@@ -168,9 +168,8 @@ failures.
 
 ## Planar compatibility and axis conversion
 
-Each segment has exactly one mechanical bending state. Which states a beam
-combines follows from its contract in the
-[compatibility rule](AUTOMATIC_BENDING_COMPATIBILITY.md):
+Each segment has exactly one mechanical bending description, subject to the
+[beam-level compatibility rule](DOMAIN.md#segment-bending):
 
 - `PlanarAxis` is scalar bending about one selected axis. It is valid for
   every section definition. It is the permanent state of manual sections and
@@ -222,12 +221,25 @@ directional features stay directional. In particular, no spring acts in y.
 The full kinematic check runs before solver dispatch. Rigid lateral guides
 preserve the stability classification of the scalar model, including
 unloaded models. A moment release still affects only vertical bending.
-See the [exact rank proof](COUPLED_SOLVER_DESIGN.md#5-supports-releases-and-exact-stability).
+See the [stability contract](SOLVER.md#stability-and-verified-output).
 
-The full y/z stability check applies to `InstalledGeometry`. `PlanarAxis`
-deliberately retains the planar 2D stability semantics for backward
-compatibility. The `Pinned + z-spring` case is the reason why the two
-states cannot be merged.
+Full axial, lateral and vertical stability applies to every `GlobalBending`
+beam, including manual-only and mixed compatible beams. Only the internal
+`LegacyPlanar` reference omits lateral mechanics. Lateral rigid-body motion
+has two coefficients wy = a + bx throughout the beam: releases do not free
+psi_y. A rigid lateral translation imposes a + bx = 0, and a rigid lateral
+rotation imposes b = 0. Rank two eliminates both coefficients. Vertical rank
+uses a separate affine field per part between releases and continuity of wz
+at releases. Springs constrain their effective directions regardless of
+stiffness magnitude.
+
+For decoupled global beams the lateral problem has no external work. Testing
+the homogeneous equilibrium by its own displacement gives
+`integral E Iz (wy'')² dx = 0`. The assumed finite positive lateral stiffness
+then implies zero curvature; continuity and rank two imply wy = psi_y =
+Mz = Vy = 0. This proof includes manual sections without assigning them a
+numerical lateral stiffness. Reactions are zero only in actually bound
+directions; free reactions are absent.
 
 ## Frozen fixtures
 
@@ -286,14 +298,17 @@ and review guard the implementation.
 
 Coverage and limits:
 
-- Loads are nodal forces and moments and uniform distributed loads in y
-  and z. Supports are fixed, pinned and roller, a z-only translational
-  spring and a psi_z rotational spring.
+- The test oracle supports nodal forces and moments and constant or affine
+  distributed loads in both directions. Its independently specified restraints
+  include fixed, pinned and roller supports and vertical springs; the fixtures
+  impose lateral guides and rigid translation separately. These test inputs
+  are not additional product load capabilities.
 - Axial U is decoupled and not modeled. Axial restraints, including the
   axial restraint of spring supports, are outside the oracle.
-- Nodal w and psi are exact for point loads and for uniform loads with
-  consistent nodal loads. Element `E J kappa` equals the moment field only
-  without distributed loads, because the oracle has no load bubble. The
-  oracle refuses that query under a distributed load.
-- The moment-release degree-of-freedom split and the rigid-translation
-  option are not yet modeled.
+- Nodal w and psi are exact for the supported loads. `FieldAt` adds the exact
+  load bubble to the cubic Hermite solution for interior w, psi, m and v.
+  `ElementEndMoment` deliberately refuses distributed loads because that
+  older query does not include the bubble.
+- A release splits only the psi_z degree of freedom. Fixtures declare releases
+  before loads and incompatible rotational restraints; lateral continuity is
+  preserved. See the [verification evidence](VALIDATION.md#global-bending-evidence).

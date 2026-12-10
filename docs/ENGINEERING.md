@@ -47,11 +47,11 @@ buckling, fatigue and code-based design checks are outside this assessment.
 ### Installed geometry
 
 An installed solution is assessed from shared event pieces, with three
-[resultant certificates](COUPLED_SOLVER_DESIGN.md#12-certified-maximum-of-the-resultant-displacement)
-and the [signed bending stresses per segment](COUPLED_SOLVER_DESIGN.md#13-certified-combined-bending-stress).
+[resultant certificates](NUMERICS.md#continuous-resultant-certificates)
+and the [signed bending stresses per segment](NUMERICS.md#continuous-stress-certificates).
 No scalar section property is read for a geometric section. A manual segment
 uses its selected directed W; its witness is a section side without contour
-coordinates ([contract](AUTOMATIC_BENDING_COMPATIBILITY.md#5-continuous-certified-postprocessing)).
+coordinates ([contract](NUMERICS.md#manual-section-stress)).
 The assessment is complete or fails: a
 refused certificate raises `BeamSolverException`, with no partial result, no
 planar substitute and no changed tolerance.
@@ -61,14 +61,20 @@ moment maxima. `ResultantDisplacement` aliases its displacement; the aggregate
 and per-segment `InstalledStress` are null for planar beams. For each resultant, the actual stored-field norm at its witness must meet
 either the original relative contract or the mixed contract below. Signed
 critical displacement and moment remain vertical indicators; their magnitude
-properties are the corresponding resultant values.
+properties are the corresponding resultant values. For each of w, V and M,
+maximize the Euclidean norm of its two components at the same x and side,
+not the norm of their separately attained maxima. The certificate encloses
+the exact continuous maximum; the nominal value and position describe a
+reproducible near-maximizing witness, not necessarily the exact or earliest
+argmax. The nominal value may lie outside the interval.
 
 For exact tau = 1/100000000, a nonzero global resultant value v with outward
 bounds L and U meets the relative contract when L > 0 and
 max(|v-L|, |U-v|) <= tau L. The mixed contract additionally accepts v > 0
 when both U-L and max(|v-L|, |U-v|) are at most tau max(L, S), where S is
 the quantity-specific mechanical excitation scale defined in
-[the solver design](COUPLED_SOLVER_DESIGN.md#124-engineering-resultant-accuracy).
+[the numerical reference](NUMERICS.md#engineering-resultant-accuracy).
+The relative search also requires its exact squared witness-gap test.
 Exact zero requires U = v = 0 and an exact zero certificate. A positive nominal
 value with L = 0 does not prove a positive physical maximum. The mixed guarantee
 bounds absolute numerical error relative to a mechanical scale; it does not
@@ -94,16 +100,23 @@ near-governing choice, not a unique physical index.
 Global safety is the largest finite binary64 s <= 1/Uu, additionally requiring
 s > 0 and s Lu >= 1-tau. Infinity is permitted only for proved global zero.
 Local safety factors are conservative diagnostics and need not have relative
-accuracy; they may saturate or underflow. Unrepresentable positive global
-values or unresolved accuracy fail with `IllConditionedSystem`, without a
-partial result. In particular, Product E8 now refuses underflowing global
-stress and a zero global safety factor in every required floating-point mode;
-a representable subnormal factor remains accepted. Its display follows the
+accuracy; they may saturate or be positive subnormals. An accepted nonzero
+global assessment cannot contain a local finite factor rounded down to zero:
+the global governing factor is positive and every exact local quotient is
+at least its governing quotient. Monotone downward rounding preserves that
+order. Zero stress proved by Uj = 0 alone permits infinity. An unresolved
+accuracy gate fails with `IllConditionedSystem`; a nonfinite required value
+can fail with `NumericalFailure`. No partial assessment is returned.
+Managed E8 tests exercise these decisions across floating-point modes. Display follows the
 [Desktop and PDF presentation rules](DESKTOP.md#installed-geometry).
 
-The guarantees concern the numerical reference model, not a normative strength
-check. Display formatting remains unchanged; the current Desktop presentation
-continues to use certificate intervals until the subsequent presentation work.
+The guarantees concern the stored numerical reference model and represented
+geometry, not accuracy of the real material, manufactured shape or normative
+strength verification. The global maximum-stress index and conservative
+safety-governing index are independent. Both remain available in the API;
+Desktop and PDF display the pair for each section rather than pairing two
+unrelated global extrema. A global near-governing guarantee is not a local
+relative accuracy guarantee for every segment.
 
 ## Number presentation
 
@@ -132,8 +145,13 @@ have no approximation marker.
   stored Binary64 value. The planar factor keeps its historical rounding.
   Use the existing relative maximum criterion on the local stress interval
   for display classification only. The global acceptance gate is independent
-  of this classification. Convert certified limits to the display unit before
-  rounding the stress limit upward or the safety limit downward.
+  of this classification. An unproved local zero or insufficient relative
+  accuracy is shown as ≤ stress and ≥ safety. A saturated or subnormal finite
+  safety factor also carries ≥ even if the stress is sufficiently accurate.
+  Infinity for global mechanics requires proved zero stress. Convert certified
+  limits exactly to display units before rounding the stress limit upward or
+  the safety limit downward; the conservative factor is never recomputed from
+  displayed stress. PDF explains the limits when used; the editor has tooltips.
 - Group integer digits in threes with U+202F and use U+2212 for the minus
   sign. Use the selected regional decimal separator independently of the
   interface language. Keep number groups and the spacing around `·` intact

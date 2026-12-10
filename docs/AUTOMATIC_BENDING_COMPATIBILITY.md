@@ -1,152 +1,20 @@
-# DEV-96 — Automatic bending compatibility
+# Automatic bending compatibility
 
-Status: technical design for the correction between stages 5 and 6, 8 December 2026.
-Baseline: `43fb8ef6f9ed7112b7faed24f80aa4600c12f92d` on `feat/coupled-bending`.
-Authority: [DEV-96 revised target](https://linear.app/stephan-projects/issue/DEV-96/reale-querschnittseinbaulage-mit-gekoppelter-biegung).
-This document supersedes the homogeneous segment-mode invariant and the regular-project activation UX in the earlier design. All other mechanical, numerical, geometric and acceptance requirements of stages 0–4 remain in force. It is not a new solver design or an implementation acceptance report.
+See the [beam contract and compatibility rule](DOMAIN.md#segment-bending), [lateral zero proof](COUPLED_BENDING.md#stability), [dispatch](SOLVER.md#installed-geometry), [numerical certificates](NUMERICS.md), [migration](PROJECT_FORMAT.md#bending-representation) and [Desktop](DESKTOP.md#installed-geometry).
 
-Reference investigation: [automatic-bending-compatibility](../validation/investigations/automatic-bending-compatibility/README.md).
+The completed development plan is available in the [historical revision](https://github.com/Stephan-Entw/SpanDraft/blob/72ed168ef068ae86d4948e257802a4ba8e93dc8f/docs/AUTOMATIC_BENDING_COMPATIBILITY.md). This path is retained for existing source and historical references; it is not an active specification.
 
-## 1. Decisions and scope
-
-For regular projects, the beam always has the same global x/y/z bending mechanics, support semantics, release semantics and stability requirements. A manual section is an explicitly idealized decoupled section: its selected tabulated axis is mapped to global y for vertical bending, its positive transverse side to +z; its lateral stiffness is assumed finite and strictly positive, not assigned a numerical value. The selected axis is assumed principal. The guarantee is conditional on this idealization and the supplied A/I/W values. The existing ManualSectionAxis stores one W per tabulated axis and maps it to W+ = W- in SectionAxisProperties. Preserve that input and wire contract; do not add asymmetric manual moduli to this correction. The general directed-W certificate formulas below operate on the resolved properties, and apply to the existing manual type with W+ = W-. An unused second tabulated axis is neither a missing geometry nor permission to infer a full tensor or combined stress. A user can select either available tabulated axis, but cannot apply a free geometric rotation to manual data. The manual-section UI and report must explain the assumption. This does not claim torsion, buckling, general lateral loads or lateral stiffness are evaluated.
-
-| Model | Valid | Numerical route |
-|---|---|---|
-| Legacy planar, all explicit planar axes | yes | exactly the existing legacy route |
-| Regular, only geometric, all canonical tensors decoupled | yes | existing installed scalar fast path |
-| Regular, only geometric, any coupled tensor | yes | existing installed coupled route |
-| Regular, at least one manual, all other sections decoupled | yes | additional scalar-with-manual adapter |
-| Regular, manual plus any coupled geometry | no | incompatible input, no solve |
-
-Use the authoritative canonical `InstalledSectionTensor.IsDecoupled` (structural bit zero), never the rounded global projection or a new tolerance. The rule is whole-beam, independent of order, loads, current support configuration, and whether a previous solve happened to produce zero lateral fields. A manual section is not a license to suppress actual coupling elsewhere. Even a statically determinate beam could have nonzero lateral bending kinematics; the general coupled case lacks information required for a full model and stress certificate. Geometry and manual data preserve their representations in analysis. Range or verification refusals are terminal.
-
-Retain both existing kernels, verified linear algebra, geometry integration, angle/tensor representation, arc support, and geometric certificates. No DEV-97 candidate-root redesign, global window redesign, new load directions or additional feature. Update stage 6 report/hilfe afterward. Historical projects migrate automatically when read.
-
-## 2. Mechanical proof and zero lifting
-
-The existing contract is m = E J w'', m' = v, v' = q, with components (y,z) for w/psi/v and (Mz,My) for m. In a regular scalar-with-manual model every section has a positive diagonal stiffness (the unknown diagonal is existential, not a stored number). Lateral loads, lateral springs and applied lateral moments are absent. At every boundary lateral displacement and slope are continuous, including vertical moment releases. Work of lateral reactions at the constrained DOFs is zero. Testing the homogeneous lateral equilibrium with its own displacement gives
-
-    integral_0^L E I_z(x) (w_y''(x))^2 dx = 0.
-
-Each lateral curvature therefore vanishes; continuity gives one global affine field w_y = a + b x. The existing lateral rank test eliminates both coefficients, so w_y = psi_y = Mz = Vy = 0 identically and all present lateral reactions are exactly zero. Unknown lateral stiffness does not enter the vertical equilibrium or stress because the canonical off-diagonal is zero. This argument also holds for variable E/I, multiple supports, vertical springs, point moments, and vertical releases. Positive stiffness and rank 2 are essential; do not label a free DOF reaction zero (absent versus present zero). Axial restraint and vertical stability are still required. The rigid lateral guides of vertical springs preserve the legacy kinematic stability classification. See the [stability proof](COUPLED_SOLVER_DESIGN.md#5-supports-releases-and-exact-stability).
-
-## 3. Domain and persistence
-
-### 3.1 Explicit beam contract, not inferred solve mode
-
-Add `BeamMechanics { LegacyPlanar, GlobalBending }` in Core. `BeamModel.Mechanics` is authoritative, immutable and passed explicitly by regular creation and current-format readers. Keep `SegmentBending.PlanarAxis` and `InstalledGeometry` as mutually exclusive per-section descriptions; do not store axis and angle for one section. The former means a selected scalar axis for a historical segment, or a tabulated principal axis for a manual regular segment. The latter always requires `IGeometricSectionDefinition`. Normalize old Desktop section types via the existing `SectionDefinitionCompatibility.Normalize`; do not reinterpret a geometric legacy section as a manual section. Regular axis-only data must be genuinely manual (including the normalized CustomSection), not an arbitrary geometric axis-only description. Unknown types fail explicitly.
-
-Add explicit mechanics-taking constructors in `Core/Beams/BeamModel.cs`; preserve existing constructor behavior for historical API/test callers (axis-only chains infer LegacyPlanar, installed-only infer GlobalBending; mixed input requires the explicit contract). Constructor validation uses the centralized compatibility result below. Existing `BendingMode` at beam/solution level may remain a derived compatibility alias (PlanarAxis for LegacyPlanar, InstalledGeometry for GlobalBending); it is not a second source of truth, and is not the segment's mode. Prefer the explicit Mechanics property or result capability in new/changed consumers. Keep existing segment getters guarded. Do not relax the historical homogeneous invariant for legacy beams.
-
-Add a small pure Core helper `BendingCompatibility` in Core/Beams. Input is the ordered list of section descriptions (section and bending; use the authoritative installed tensor computed in the same way as BeamSegment), plus Mechanics. Return structured invalid reasons and indices and flags HasManual/HasCoupled; derive regular path from those flags. Reject missing/unsupported axes or unsupported section/bending pairs, invalid enum, coupled+manual, legacy installed. For partial setup evaluate only confirmed section descriptions, excluding the segment being replaced. Empty partial chain is unconstrained, not a valid BeamModel. Confirmed edits are checked against the prospective complete chain; no permanent flags based on the first segment. Do not run solve, stability or numerical range checks to decide whether a profile picker choice is compatible. Structural validation in BeamModel/BeamModelValidator and persistence must enforce the same rule; do not rely on UI alone. Keep existing validation/error ordering for old models.
-
-`BeamSegment.cs`: retain discriminant and installed tensor, use selected I and W for manual. Add a shared helper to get the actual vertical principal moment of a decoupled tensor: I1 if Axis1Z is structural zero, I2 otherwise. The existing `InstalledClassification.VerticalSecondMoment` must agree bit-for-bit (reuse one definition or test agreement, no projected Iy). It is invalid on coupled sections. No artificial geometric tensor for manual segments.
-
-### 3.2 Persistence and editor state
-
-Project files and setup recovery follow the [format contract](PROJECT_FORMAT.md).
-The product opens validated historical projects as global bending. The
-legacy scalar model and kernel remain available for independent reference
-checks. Migration starts a clean editor history; opening leaves the file
-untouched. Exact installation parts are included in mechanical and content
-equality, preview, duplication and undo/redo.
-
-## 4. Scalar-with-manual adapter and existing kernels
-
-Files: `Solver/BeamModelAdapter.cs`, `EulerBernoulliBeamSolver.cs`, `Kernel/Coupled/InstalledSolver.cs`, `InstalledMechanicalInput.cs`, `InstalledRange.cs`, `InstalledSection.cs`.
-
-Keep the legacy dispatch and all-geometric installed dispatch exactly as before. After model validation, choose GlobalBending with HasManual only when the compatibility result is valid. Add an immutable `ManualCompatibleInput` snapshot: Length, ordered section spans, original MechanicalPrimitives (shared BeamModelAdapter.AdaptPrimitives), per-section discriminated stored SI data:
-- geometric: existing InstalledSection (E, I1, I2, authoritative direction), required decoupled;
-- manual: start/end, E, selected I, resolved W+, W- (equal for the current ManualSectionDefinition; derived from its single stored W).
-No stored or computed placeholder lateral I/EI. Do not build an artificial planar BeamModel, use the scalar mechanical input directly. Keep section boundaries and original SI loads, including self weight from area/density and point/line event ordering.
-
-Order: Core validation -> StationModel.Create(length, spans, primitives) -> InstalledStability.Require -> numerical range -> scalar kernel. Use existing StationModel.Create overload which does not read stiffness, and existing rank test for both directions and axial. No rounding of E*I or range failure before the stability check. Preserve invalid/unstable/range/gate failure precedence and expected typed mapping in EulerBernoulliBeamSolver.
-
-For mixed and manual beams the scalar path checks and normalizes active
-vertical EI products under the [solver range contract](COUPLED_SOLVER_DESIGN.md#3-dispatch-and-exact-reference).
-Geometric inputs retain the stored moment and direction validity checks.
-
-The vertical scalar input has one StiffnessSection per original section, with EI = RoundExact(ExactUnits(E)*ExactUnits(Ivertical), 1, 2*UnitExponent). For a decoupled geometry get Ivertical from the authoritative principal representation, not rounded projection; for manual use selected stored I. Share InstalledSolver.VerticalStiffness exact-product implementation (factor common E,I helper). Input product must be in exact normal range, rounded once RN-even, and stay normal. The scalar BendingPreparation already accounts for one rounding of EI with RoundCounted(...,1); normalized power-of-two scaling and existing gates are unchanged. In particular do not replace exact stored E*I with rounded EI when reconstructing the continuous reference polynomials later. Use existing SolverKernel.Solve once; no new transfer matrix, LU, refinement, error budget or numerical root candidate routine. Existing range/gate refusals remain refusals even on unloaded inputs.
-
-### 4.1 Common regular result, no fake tensor
-
-Generalize InstalledResult's input ownership only: one discriminated snapshot (geometric InstalledMechanicalInput or ManualCompatibleInput), with common Spans and Primitives. Preserve geometric input as-is for coupled solves; do not pass the mixed input into CoupledKernel/Compliance. Keep an explicitly geometry-only accessor for existing internal tests if needed, not a fabricated default. Reuse FromScalar lifting, zero extrema and ScalarReactions from InstalledSolver.cs by taking common spans and the already checked StationModel; original pure geometry overload delegates. Lateral fields are exact +0 with bound +0; lateral reactions present only for bound DOFs. Vertical data and bounds identical to accepted BendingResult; left/right semantics unchanged, releases only psiZ jump. Unloaded is from primitives, not nominal values. Preserve original Beam identity, segment order and old vertical aliases. `BeamSolution` regular constructor serves all global routes; LegacyPlanar uses unchanged constructor and nullable unmodeled lateral properties. Resultant and stress bridge use common snapshot (no repeated solve). No public fake geometry, no new solver path option.
-
-`Analysis/BeamAnalysis.cs`: explicit regular analysis permission covers all GlobalBending beams, including manual-only. Preserve existing default/legacy error precedence and expected postprocessing exception mapping. Production Desktop enables it only after consumers are adapted. No partial engineering result on refusal.
-
-## 5. Continuous certified postprocessing
-
-Current `ResultantPieces.Of(InstalledResult)` is tied to a full spectral input. Factor it minimally to use the common spans and original line loads. Keep its exact full-tensor code for geometric snapshots (existing reference checks). For ManualCompatibleInput use a scalar specialization; no 2x2 diagonal with invented Hyy. It can reuse the same polynomial assembly by supplying the application of exact vertical compliance to a vertical-only interval (assert structural zero y coefficients). Do not compute a lateral compliance, even zero as a claimed physical compliance.
-
-Let h=b-a, t=(x-a)/h on each open event piece in one section. Let B_w,B_psi,B_M,B_V be exact rational boxes from accepted SI start fields (right side, value +/- VerifiedOutputBound). Let H=1/(exact stored E times Ivertical). Compute q0 and dq exactly from original SI distributed loads over the piece using the existing CoupledPiece.ExactIntensity (including clipped/overlapping ramps), q(t)=q0+dq*t. Then
-
-    w_z(t) = B_w + h B_psi t + h^2 H B_M t^2/2 + h^3 H B_V t^3/6
-             + h^4 H q0 t^4/24 + h^4 H dq t^5/120
-    M_y(t) = B_M + h B_V t + h^2 q0 t^2/2 + h^2 dq t^3/6.
-
-Here the equality denotes interval polynomial enclosure, not independent exact coefficients; boxes may be conservative. Lateral coefficients exactly zero. Derivation by integrating V'=q, M'=V, psi'=H M, w'=psi. Use CandidateFraction and ExactInterval without intermediate Binary64 rounding. Include all event pieces and both inward limits at jumps, identical piece/section ownership as original. The start field bounds already account for EI rounding; exact H reconstructs the true reference model from enclosed start states. Never take scalar nominal extrema as certified complete, and never reconstruct from rounded/clipped load sums. This explicitly avoids the cancellation issue tracked separately in DEV-97.
-
-ResultantDisplacement.cs and ResultantSearch.cs: reuse existing Bernstein search for vector (0,wz), tolerance S_wz/10^8 from accepted scalar Quality.ScalesLowSI[0], exact squared gap test, representable witness handling, finite outward publication, existing split/depth budgets and gate refusal. No additional search algorithm, no claim of exact argmax. The exact zero of an unloaded beam remains a direct result. Keep existing geometric resultant and stress regressions intact.
-
-### 5.1 Stress support abstraction: two real cases, one search
-
-For manual W+ and W- as stored positive directed moduli (positive and negative transverse side), sigma+ = -My/W+, sigma- = My/W-. Hence for exact Mmin,Mmax on the segment,
-
-    max sigma = max(-Mmin/W+, Mmax/W-)
-    min sigma = min(-Mmax/W+, Mmin/W-).
-
-Different moduli and moment sign matter for the general arithmetic: M range [-2,3], W+=1,W-=2 yields tensile maximum 2, compressive minimum -3. This unequal-W example is a synthetic internal arithmetic test, not a newly supported manual input. With current W+=W-=W the two signed extrema are opposite and their magnitude equals max |My|/W, but the certified search is still required. Test general directed-W arithmetic independently and the current equal-W domain end-to-end. No abs(M)/W shortcut for signed values. The magnitude max is the greater of tensile and absolute compressive extrema. For geometric segments in mixed beams, use the existing complete contour support and exact local frame (from retained InstalledSection, centroid and actual angle); even an isotropic square rotated 45 degrees has a different W despite equal I. Do not substitute old axis W, rounded GeometryProjection or bounding-box approximations. The exact lateral moment coefficient is zero.
-
-Minimal extension of `Kernel/Stress/StressSearch.cs` and `ContourSupport.cs`: abstract only the two support operations already needed by the search, Upper(box) and Witness(box)->(lower, witness). Introduce discriminated StressWitness (Contour(existing StressFiber) or ManualSide(Positive/Negative)). Wrap the existing ContourSupport methods, preserving contour candidate order and exact arithmetic unchanged. A manual StressPiece uses the same two-component ExactVector storage, but components are *two stresses*, not geometric gradient coordinates:
-    component 1 = moment coefficient scaled by -1/W+
-    component 2 = moment coefficient scaled by +1/W-.
-Manual support Upper = max(box.Y.High, box.Z.High); Witness chooses the greater lower endpoint (positive side first on exact tie), returns the corresponding fixed side. The support function max(sigma+,sigma-) is convex, hence the existing Bernstein hull upper argument applies; fixed side lower bound remains valid for every coefficient-box member at the representable witness. StressSearch's existing sign multiplies both components, so compression is the negative of the max of -sigma. Keep deterministic leaf ordering, exact de Casteljau halving, budget, depth, and refusal; no general optimizer/refactoring. If using generic typed support rather than a discriminated wrapper, keep exactly this contract and preserve geometric tie behavior. No fictitious StressFiber (coordinates or contour index) for a manual section.
-
-Extend `InstalledBendingStress.Find` to dispatch by actual segment data, with geometry snapshot only for geometric sections (adapt in InstalledBeamModelAdapter.AdaptStressGeometry or new shared adapter). Geometric frame and tolerance unchanged. Manual tolerance T = S_My * max(1/W+,1/W-)/10^8, using scalar Quality.ScalesLowSI[2], formed exactly. Unloaded exact zero: use Positive manual side, deterministic existing contour fibre for geometric; no range/rotation arithmetic for zero stress. Loaded zero nominal or load cancellation is not unloaded. Publish nominal manual stress from exact stored My at the witness, selected directed W, nearest-even once. For max(-sigma) invert signs and endpoints. Round bound endpoints outward with existing exact routines, reject nonfinite results, compute absolute error from published endpoints covering exact extreme and exact witness. Zero can be asserted only if certified magnitude upper bound is zero. Keep current representable-position and inward-side rule. No partial result when a search cannot certify.
-
-Proof: exact polynomials enclosed by Bernstein control boxes; each stress is linear in moment for fixed side, and max of the two is convex. Every leaf upper bounds the true max for its entire closed interval. At a representable x, one chosen side's lower bound is <= true max and <= true stress at that witness. Refinement partitions leaves; global U=max(best L, outstanding uppers). Terminate only U-L<=T with exact arithmetic, or refuse. Thus [L,U] contains the true signed extreme and the chosen actual witness; compression inversion preserves enclosure. This is the same proof already used for the contour support search, specialized to a two-sided tabulated section.
-
-### 5.2 Engineering result contract
-
-`Engineering/InstalledBendingResults.cs` retains distinct contour and manual-side witnesses. The global single-value, stress selection and safety contracts are defined in [ENGINEERING.md](ENGINEERING.md#installed-geometry); the certified searches are defined in [the solver design](COUPLED_SOLVER_DESIGN.md#13-certified-combined-bending-stress). Legacy M/W postprocessing remains unchanged.
-
-## 6. Desktop integration and state
-
-Files: `ViewModels/ProjectSetupViewModel.cs`, `SectionDefinitionViewModel.cs` and .History.cs, `Sections/SectionDefinitionResult.cs` and related initial-state records, `State/ProjectSetupDraft.cs`, `Views/ProjectSetupView.axaml`, `Views/SectionDefinitionView.axaml`, `State/AnalysisPresentationState.cs`, editor result/overview/probe/report availability and localizations.
-
-- Regular new-project factory starts GlobalBending, section type determines its representation. New geometric sections default to installation 0 (unless user chose a preset with a valid explicit orientation); manual selection uses an existing provided axis. In an edit, keep the confirmed angle/axis until explicitly changed. No rewriting stored geometry for orientation. A candidate replacement is a new selection, not an automatic rotation of existing geometry.
-- Pass context of the *other confirmed segments* to the section-definition session, including new/create incomplete drafts; use same Core helper to evaluate pending profile+orientation. Manual choice disabled with readable reason if another segment coupled. Geometry form choices not blanket-disabled: a nonsymmetric L can align to a principal axis, an isotropic section can rotate freely. When manual exists elsewhere, show only compatible committed orientations; for anisotropic geometry restrict confirmation of typed angle to IsDecoupled and offer validated principal/cardinal choices. Generate candidates using SectionInstallation.FromPlanarAxis and cardinal/half-turn values, deduplicate canonical bits, re-evaluate actual tensor. Retain any already compatible angle not in offered list. Do not promise every mathematical principal direction has an exactly representable angle: V conversion and extreme anisotropy can fail canonicalization. If none of the proposed orientations pass, explain that the user must change profile or remove the other manual segment; no UI snap to a different mechanical state, no independent epsilon. For isotropic canonical tensor any angle is compatible. Pending incompatible angle may be previewed, but Confirm is disabled and it cannot enter document/history/recovery.
-- Selection changes, replacement of sole manual or coupled segment, add/delete/duplicate, cancel, undo/redo and preset selection recompute compatibility from actual current other sections. Do not persist stale flags or reject a replacement based on the segment being replaced. Multi-segment Apply rechecks complete prospective chain atomically (including missing data separately); failures leave old state unchanged.
-- Remove regular InstallGeometryButton and its old homogeneous-mode behavior (including mode locks in selected section setter, Bending setter and chain validators).  Preserve section dialog layout, preview angle and existing diagram selector. Do not redesign windows/toolbars or add a new mode picker.
-- Use the result selector and segment assessment rules in [DESKTOP.md](DESKTOP.md). The concise note on manual idealization belongs to the section dialog. The report follows the [Desktop report contract](DESKTOP.md#installed-geometry).
-- Keep existing localization conventions DE/EN. No extra screenshots/GUI automation needed for logic; targeted rendered-control tests for compatibility and the existing layouts, visual acceptance separately if available.
-
-## 7. Implementation map and bounded acceptance gate
-
-One coherent correction; do not reopen earlier numerics or subdivide into new research stages. Use the existing branch and worktree, local commit/no push by implementing agent. The map below is implementation order, not multiple new release gates.
-
-| Change area | Main existing files | Required new/changed evidence |
-|---|---|---|
-| Domain and model semantics | Core/Beams/BeamModel, BeamSegment, SegmentBending, InstalledSectionTensor; Core/Validation/BeamModelValidator | truth table, explicit regular/legacy contract, same classification, no invented data |
-| Document / wire / state | Desktop/State/EditorDocument, ProjectState, ProjectSetupDraft, BeamModelMechanicalComparer; Persistence/ProjectFileCodec, V8, ProjectSetupRecovery | exact V8/Recovery5 round trips, old versions, malformed, mixed, equality, history |
-| Adapter | Solver/BeamModelAdapter, EulerBernoulliBeamSolver, Kernel/Coupled/InstalledSolver, InstalledRange, InstalledSection, new ManualCompatibleInput | exact mixed EI, stability/range precedence, scalar lift, no fallback; existing geometry/legacy tests |
-| Certificates | Kernel/Resultant/ResultantPieces, ResultantDisplacement, Kernel/Stress/InstalledBendingStress, StressSearch, ContourSupport; BeamSolution; Engineering/InstalledBendingResults, BeamEngineeringAnalysis, Analysis/BeamAnalysis | continuous certified extrema, manual-side witnesses, conservative factor, typed refusals, exact geometry regressions |
-| Desktop | ProjectSetupVM, SectionDefinitionVM/History, EditorDocument, AnalysisPresentationState, ProjectOverview/ResultPlane, views/resources/report guards | dynamic availability, atomic replacement and removal, angle validity, zero/interval presentation |
-
-Mandatory targeted acceptance (use current test project organization and existing exact reference helpers rather than porting the standalone JS oracle into product code):
-
-1. Domain truth table including reversed ordering; empty partial setup; manual+rectangle 0/90 allowed, 30-degree nonsquare rejected; square 45, arbitrary circle, principal-aligned unequal L and unaligned L; very anisotropic/near-cardinal cases from existing tensor tests (classification never based on rounded Iyz). Manual selected alternate axis/W changes mechanical comparison. Unsupported/missing representations rejected. Pure geometry and legacy constructors retain behavior.
-2. Actual regular solver and Engineering: mixed two-section cantilever from investigation (wL=-3/2, slopeL=-5/4, support force +1 and moment +2 in abstract SI); mixed fixed-fixed ramp, all-manual simply supported, mixed springs and mixed hinge (see result.json for exact end fields/reactions and verify.mjs for full input and interior oracle). Use real geometric definitions and choose E such that given vertical EI is obtained, account for actual stored bits in reference. Check interior fields and both station limits against independent exact reference, verify all zero lateral fields/bounds and present/absent reactions, no extra solve. Both pure geometric dispatches and previous numerical fixtures stay unchanged. Side stability negative (pin + z spring/rotation), positive fixed and two distinct radial supports; axial and vertical mechanisms; invalid model before mechanism, mechanism before numerical range even when EI outside normal; no dispatch after rejection.
-3. Stress/resultant certificates: synthetic unequal-W support arithmetic plus end-to-end current equal-W manual sections, both moment signs, extremum at interior, jumps at point moment and segment boundaries, square rotated 45 degrees (W=a^3/(6 sqrt(2)) not old W=a^3/6), geometry/arc stress from actual contour, different materials/governing segments. For a fixed cantilever length=E=I=1, net q=2x-1 from overlapping -2^55,+2^55 and 2x-1 loads, M=1/6-x^2/2+x^3/3, w(1)=7/120, slope=1/12; with the existing manual W=1 both signed stress magnitudes are 1/6. A synthetic unequal-W arithmetic test with W+=1,W-=2 gives maximum tension 1/12, minimum compression -1/6. Any accepted certificate must enclose reference; nominal cancellation cannot imply zero or infinite safety. Preserve existing budget refusal test, add manual stress overflow/underflow and boundary E*I probes (exact product outside normal even if native rounding normal); unloaded exact zero with valid setup. Assert stress factor is <= exact factor with correct governing tie and witness kind. No old scalar root candidate completeness claims; DEV-97 unchanged.
-4. Historical projects migrate with no dirty load. Compare raw scalar and
-   migrated vertical results at the codec boundary (agreement criterion:
-   [coupled solver design, section 14.2](COUPLED_SOLVER_DESIGN.md)). Test the V8 exact parts
-   and mixed/manual sections, V6 mixed rejection, and Recovery 1–5 including
-   incomplete drafts and exact principal V orientation.
-5. Desktop: new project starts regular regardless first profile, no normal activation button; both input orders, replace sole manual/coupled, last restriction removed, invalid candidate never confirmed, incomplete drafts and preset/library selection, no silent rotation, exact unchanged angle bits on confirm. Regular lateral/resultant selector and probe work for manual/mixed, selector never solves/marks dirty, radial supports same as pure geometric, legacy unchanged. Stress and safety pair per segment with a safety-governing marker, certified zero presentation and report guard everywhere. Preserve original targeted Etappe-5 tests or update only expectations superseded by this specification, never weaken unrelated assertions.
-6. Run targeted Product/Desktop/Numerics tests, then full repository checks, exact existing legacy and installed acceptance suites, FP mode tests on supported platforms, generated-current help fixture checks if format changed. Existing CI pins may change because Product source changes: follow existing explicit acceptance re-pin procedure only after independent verification and complete expected comparison, never suppress hash check or change reference tolerances. Full Windows CI and existing macOS contracts green before gate. No new performance threshold; report representative mixed/manual postprocessing overhead and do not duplicate solves. Full final release regression/performance remains stage 7.
-
-### Verification status and limits
-
-The independent investigation verifies exact reference mechanics, sign conventions, sample interval hull checks, and arithmetic identities. It does not execute C#, validate the actual implementation, test UI, exercise native FTZ/DAZ, or prove that all models certify within the existing finite budget. The above proof establishes containment conditional on accepted field enclosures and the specified exact construction; actual integration, range ordering, representation invariants and certification termination/refusals must pass the targeted gate. Do not claim product acceptance from the prototype alone. No product code or existing test baselines have been altered in this design commit.
+<!-- Compatibility anchors for existing deep links. The original sections live at the historical revision above. -->
+<a id="1-decisions-and-scope"></a>
+<a id="2-mechanical-proof-and-zero-lifting"></a>
+<a id="3-domain-and-persistence"></a>
+<a id="31-explicit-beam-contract-not-inferred-solve-mode"></a>
+<a id="32-persistence-and-editor-state"></a>
+<a id="4-scalar-with-manual-adapter-and-existing-kernels"></a>
+<a id="41-common-regular-result-no-fake-tensor"></a>
+<a id="5-continuous-certified-postprocessing"></a>
+<a id="51-stress-support-abstraction-two-real-cases-one-search"></a>
+<a id="52-engineering-result-contract"></a>
+<a id="6-desktop-integration-and-state"></a>
+<a id="7-implementation-map-and-bounded-acceptance-gate"></a>
+<a id="verification-status-and-limits"></a>
