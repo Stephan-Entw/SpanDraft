@@ -1,3 +1,7 @@
+using System.Reflection;
+using SpanDraft.Core.Beams;
+using SpanDraft.Core.Sections;
+using SpanDraft.Solver;
 using System.Text;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -70,8 +74,10 @@ public sealed class PerformanceRunnerTests
         Assert.True(BeamAnalysis.Analyze(doc.ToBeamModel(), allowInstalledGeometry: true).IsSuccess);
     }
 
+    public static IEnumerable<object[]> Scenarios() => ReferenceScenarios.Ids.Select(id => new object[] { id });
+
     [Theory]
-    [InlineData("small")] [InlineData("typical")] [InlineData("large")]
+    [MemberData(nameof(Scenarios))]
     public async Task EveryReferenceActionAndUndoRestoreTheSameStateAndBoundedHistory(string scenario)
     {
         var reference = ReferenceScenarios.Create(scenario);
@@ -79,7 +85,7 @@ public sealed class PerformanceRunnerTests
         var main = new MainWindowViewModel(files: files, performance: recorder, projectIdentities: ProjectTestSupport.Identities);
         string path = Path.Combine(Path.GetTempPath(), "SpanDraft-performance-test.spandraft");
         await files.WriteAtomicAsync(path, ProjectFileCodec.Serialize(reference), TestContext.Current.CancellationToken);
-        foreach (string action in ReferenceActions.Ids)
+        foreach (var (_, action) in ReferenceProtocol.Select(2, scenario))
         {
             Assert.True(await main.OpenAsync(path));
             ReferenceActions.AssertReference(main, reference, false);
@@ -90,11 +96,25 @@ public sealed class PerformanceRunnerTests
                 int terminal = 0; InteractionPerformanceEntry? sample = null;
                 void Finished(InteractionPerformanceEntry? entry) { terminal++; sample = entry; }
                 recorder.MeasurementFinished += Finished;
-                Assert.True(await ReferenceActions.Prepare(main, action)());
+                var commit = await ReferenceActions.Prepare(main, action);
+                Assert.True(reference.ContentEquals(main.Session!.CurrentRevision.State));
+                Assert.Empty(main.Session.UndoHistory);
+                Assert.True(await commit());
                 recorder.MeasurementFinished -= Finished;
                 Assert.Equal(1, terminal); Assert.NotNull(sample); Assert.Equal(ReferenceActions.Kind(action), sample.Action);
                 Assert.Single(main.Session!.UndoHistory); Assert.Empty(main.Session.RedoHistory);
                 Assert.True(main.Editor!.Presentation.IsSuccess);
+                Assert.False(BeamModelMechanicalComparer.AreEquivalent(reference.Document.ToBeamModel(),
+                    main.Session.CurrentRevision.State.Document.ToBeamModel()));
+                Assert.Equal(scenario.EndsWith("-coupled", StringComparison.Ordinal) || action == ReferenceProtocol.Angle,
+                    HasLateralDisplacement(main.Editor.Presentation.Result!.Solution));
+                if (action == ReferenceProtocol.Angle)
+                {
+                    var editorSegment = main.Session.CurrentRevision.State.Document.Segments[0];
+                    var installed = Assert.IsType<SegmentBending.InstalledGeometry>(editorSegment.Bending);
+                    double radians = scenario.EndsWith("-coupled", StringComparison.Ordinal) ? Math.PI / 4 : Math.PI / 6;
+                    Assert.Equal(SectionInstallation.FromRadians(radians), installed.Installation);
+                }
                 if (changed is null) changed = main.Session.CurrentRevision.State;
                 else Assert.True(changed.ContentEquals(main.Session.CurrentRevision.State));
                 Assert.Equal(reference.Document.Loads.Count, changed.Document.Loads.Count);
@@ -106,6 +126,92 @@ public sealed class PerformanceRunnerTests
             }
             Assert.True(await main.CloseProjectAsync());
         }
+    }
+
+    [Theory]
+    [InlineData("small-coupled")] [InlineData("typical-coupled")] [InlineData("large-coupled")]
+    [InlineData("small-manual")] [InlineData("typical-mixed")] [InlineData("large-mixed")]
+    public void VariantsPreserveInputsAndUseTheExpectedMechanicalPath(string scenario)
+    {
+        var original = ReferenceScenarios.Create(scenario.Split('-')[0]);
+        var variant = ReferenceScenarios.Create(scenario);
+        Assert.Equal(ProjectFileCodec.Serialize(variant), ProjectFileCodec.Serialize(ReferenceScenarios.Create(scenario)));
+        var doc = variant.Document;
+        Assert.Equal(BeamMechanics.GlobalBending, doc.Mechanics);
+        Assert.Equal(original.Document.Supports.ToArray(), doc.Supports.ToArray());
+        Assert.Equal(original.Document.Loads.ToArray(), doc.Loads.ToArray());
+        Assert.Equal(original.Document.DistributedLoads.ToArray(), doc.DistributedLoads.ToArray());
+        Assert.Equal(original.Document.Segments.Count, doc.Segments.Count);
+        bool coupled = scenario.EndsWith("-coupled", StringComparison.Ordinal);
+        for (int i = 0; i < doc.Segments.Count; i++)
+        {
+            var source = original.Document.Segments[i];
+            var segment = doc.Segments[i];
+            Assert.Equal((source.Id, source.Length), (segment.Id, segment.Length));
+            Assert.True(ProjectState.MaterialContentEquals(source.Material, segment.Material));
+            if (!coupled && i % 2 == 0)
+            {
+                var manual = Assert.IsType<ManualSectionDefinition>(segment.Section);
+                Assert.Equal(source.Section.Area, manual.Area);
+                var expectedAxis = source.Section.GetAxis(SectionAxisDesignation.Y);
+                var actualAxis = Assert.Single(manual.Axes);
+                Assert.Equal(expectedAxis.SecondMomentOfArea, actualAxis.SecondMomentOfArea);
+                Assert.Equal(expectedAxis.PositiveSectionModulus, actualAxis.PositiveSectionModulus);
+                Assert.Equal(actualAxis.PositiveSectionModulus, actualAxis.NegativeSectionModulus);
+                Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Y), segment.Bending);
+            }
+            else
+            {
+                var geometry = Assert.IsAssignableFrom<IGeometricSectionDefinition>(segment.Section);
+                Assert.True(ProjectState.SectionContentEquals(source.Section, segment.Section));
+                var installed = Assert.IsType<SegmentBending.InstalledGeometry>(segment.Bending);
+                Assert.Equal(coupled ? SectionInstallation.FromRadians(.4 + .05 * (i % 3)) : SectionInstallation.Zero,
+                    installed.Installation);
+                Assert.Equal(!coupled, InstalledSectionTensor.For(geometry, installed.Installation).IsDecoupled);
+            }
+        }
+
+        // Reuse the solver's existing test hook without exposing it through the production API.
+        var diagnostics = typeof(BeamSolution).Assembly.GetType("SpanDraft.Solver.Kernel.InstalledSolverDiagnostics")!;
+        var entries = diagnostics.GetProperty("PathEntries", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var before = ((int Scalar, int Coupled))entries.GetValue(null)!;
+        var analysis = BeamAnalysis.Analyze(doc.ToBeamModel(), allowInstalledGeometry: true);
+        Assert.True(analysis.IsSuccess);
+        Assert.Equal(coupled ? (before.Scalar, before.Coupled + 1) : (before.Scalar + 1, before.Coupled),
+            ((int, int))entries.GetValue(null)!);
+        var solution = analysis.Result!.Solution;
+        Assert.Equal(coupled, HasLateralDisplacement(solution));
+        if (coupled) return;
+
+        var baseline = new EulerBernoulliBeamSolver().Solve(original.Document.ToBeamModel());
+        Assert.Equal(baseline.Nodes.Count, solution.Nodes.Count);
+        foreach (var (expected, actual) in baseline.Nodes.Zip(solution.Nodes))
+        {
+            Assert.Equal(expected.Position, actual.Position);
+            Assert.Equal(expected.DisplacementZ, actual.DisplacementZ);
+            Assert.Equal(expected.SlopeZ, actual.SlopeZ);
+            Assert.Equal(expected.ReactionForceZ, actual.ReactionForceZ);
+            Assert.Equal(0d, actual.DisplacementY!.Value.Meters);
+            Assert.Equal(0d, actual.SlopeY!.Value);
+            foreach (var side in new[] { EvaluationSide.Left, EvaluationSide.Right })
+            {
+                if ((actual.Position.Meters == 0 && side == EvaluationSide.Left)
+                    || (actual.Position == doc.Length && side == EvaluationSide.Right)) continue;
+                var field = solution.EvaluateAt(actual.Position, side);
+                var originalField = baseline.EvaluateAt(actual.Position, side);
+                Assert.Equal(originalField.ShearForceZ, field.ShearForceZ);
+                Assert.Equal(originalField.BendingMomentY, field.BendingMomentY);
+                Assert.Equal(0d, field.ShearForceY!.Value.Newtons);
+                Assert.Equal(0d, field.BendingMomentZ!.Value.NewtonMeters);
+            }
+        }
+    }
+
+    private static bool HasLateralDisplacement(BeamSolution result)
+    {
+        var lateral = result.LateralExtrema!;
+        return lateral.MinimumTransverseDisplacement.Value.Meters != 0
+            || lateral.MaximumTransverseDisplacement.Value.Meters != 0;
     }
 
     [Fact]
@@ -195,7 +301,7 @@ public sealed class PerformanceRunnerTests
         switch (invalid)
         {
             case "schema": node["schemaVersion"] = 2; break;
-            case "protocol": node["protocolVersion"] = 2; break;
+            case "protocol": node["protocolVersion"] = 3; break;
             case "missing": node.AsObject().Remove("startedAtUtc"); break;
             case "nullEnvironment": node["environment"] = null; break;
             case "counts": node["results"]![0]!["validSampleCount"] = 50; break;
@@ -211,6 +317,38 @@ public sealed class PerformanceRunnerTests
         }
         var error = Record.Exception(() => RunFiles.Deserialize(Encoding.UTF8.GetBytes(node.ToJsonString())));
         Assert.True(error is JsonException or InvalidDataException, error?.ToString() ?? "Invalid file was accepted.");
+    }
+
+    [Fact]
+    public void ProtocolTwoValidatesItsExactCatalogAndComparesOnlySharedReferences()
+    {
+        var original = Run();
+        var result = original.Results[0];
+        var current = original with
+        {
+            ProtocolVersion = 2,
+            Configuration = original.Configuration with { Scenario = "all" },
+            Results = ReferenceProtocol.Select(2, "all").Select(pair =>
+                result with { ScenarioId = pair.Scenario, ActionId = pair.Action }).ToArray()
+        };
+        Assert.Equal(31, current.Results.Length);
+        Assert.Equal(4, current.Results.Count(r => r.ActionId == ReferenceProtocol.Angle));
+        Assert.Equal(31, RunFiles.Deserialize(RunFiles.Serialize(current)).Results.Length);
+        Assert.Throws<InvalidDataException>(() => RunFiles.Validate(current with { Results = current.Results[..^1] }));
+        Assert.Throws<InvalidDataException>(() => RunFiles.Validate(current with { Results = [..current.Results[..^1],
+            result with { ScenarioId = "large-coupled", ActionId = ReferenceProtocol.Angle }] }));
+        var filtered = current with
+        {
+            Configuration = current.Configuration with { Action = ReferenceProtocol.Angle },
+            Results = current.Results.Where(r => r.ActionId == ReferenceProtocol.Angle).ToArray()
+        };
+        Assert.Equal(4, RunFiles.Deserialize(RunFiles.Serialize(filtered)).Results.Length);
+        using var output = new StringWriter();
+        Comparison.Write(original, current, output);
+        Assert.Contains("Measurement protocol differs (1 -> 2)", output.ToString());
+        Assert.Contains("small/point-force-value Total |", output.ToString());
+        Assert.Contains("small/section-installation-angle: present in only one run", output.ToString());
+        Assert.DoesNotContain("small/section-installation-angle Total |", output.ToString());
     }
 
     [Fact]
@@ -248,7 +386,7 @@ public sealed class PerformanceRunnerTests
         using var output = new StringWriter(); Comparison.Write(Run(), discarded, output);
         Assert.Contains("discarded 0 -> 1", output.ToString()); Assert.Contains("10 n/a n/a n/a", output.ToString());
         var all = Run() with { Configuration = Run().Configuration with { Scenario = "all" },
-            Results = ReferenceScenarios.Ids.SelectMany(s => Run().Results.Select(r => r with { ScenarioId = s })).ToArray() };
+            Results = ReferenceScenarios.Select("all", 1).SelectMany(s => Run().Results.Select(r => r with { ScenarioId = s })).ToArray() };
         output.GetStringBuilder().Clear(); Comparison.Write(Run(), all, output);
         Assert.Contains("present in only one run", output.ToString()); Assert.Contains("small/point-force-value Total", output.ToString());
     }

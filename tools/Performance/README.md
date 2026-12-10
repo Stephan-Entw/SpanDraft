@@ -32,8 +32,9 @@ dotnet run --project tools/Performance/SpanDraft.Performance.csproj -c Release -
 dotnet run --project tools/Performance/SpanDraft.Performance.csproj -c Release --no-build -- compare baseline.json current.json
 ```
 
-`--scenario` accepts `small`, `typical`, `large` or `all` (default). Warm-up defaults
-to 10 and measured attempts to 50 **per scenario/action combination**. Warm-up may
+`--scenario` accepts a single ID, a comma-separated list in run order, or `all`
+(default). An optional `--action` selects a native action where it is supported.
+Warm-up defaults to 10 and measured attempts to 50 **per scenario/action combination**. Warm-up may
 be zero; iterations must be positive. `--output` is required and must not already
 exist. The optional environment ID is a neutral label of at most 64 ASCII letters,
 digits, dots, underscores or hyphens. Do not use personal identifiers.
@@ -41,7 +42,7 @@ digits, dots, underscores or hyphens. Do not use personal identifiers.
 A short **functional native acceptance run**, not a performance baseline:
 
 ```sh
-dotnet run --project tools/Performance/SpanDraft.Performance.csproj -c Release -- measure --scenario typical --warmup 2 --iterations 5 --output artifacts/performance/smoke.json
+dotnet run --project tools/Performance/SpanDraft.Performance.csproj -c Release -- measure --scenario typical,typical-coupled,typical-mixed --warmup 2 --iterations 5 --output artifacts/performance/smoke.json
 ```
 
 Each successful sample proves native window → confirmed product action → DEV-75
@@ -49,25 +50,30 @@ measurement → rendered frame → runner sample. A desktop startup or preparati
 failure is a technical error, not an opportunity to generate substitute numbers.
 `compare` does not initialize Avalonia and needs no graphical session.
 
-## Measurement protocol v1
+## Measurement protocol v2
 
-`ReferenceScenarios.cs` defines deterministic Small (simple beam), Typical
-(multi-section beam; primary reference) and Large (extended multi-span report
-reference) projects. Fixed identities, modest stiffness contrasts and ordinary
-loads avoid random data and pathological numerical cases. Tests freeze the
-reference content and verify successful analyses before and after the actions.
-These protocol-v1 references use unrotated rectangular tubes; they exercise
-the global scalar fast path, not coupled bending. Do not extrapolate their
-latency to coupled or mixed manual/geometry scenarios. Changing the references,
-actions, reset sequence or fixed UI settings requires a
-new protocol version; do not silently reuse the IDs with different inputs.
+| Sections | Unrotated geometry | Coupled geometry | Manual-compatible |
+| --- | --- | --- | --- |
+| 1 | `small` | `small-coupled` | `small-manual` |
+| 4 | `typical` | `typical-coupled` | `typical-mixed` |
+| 14 | `large` | `large-coupled` | `large-mixed` |
 
-The actions change a point-force value, the first segment length through project
-setup, and a uniform distributed-load intensity. Draft preparation precedes the
-existing product confirmation; parsing and validation within that confirmation
-remain in DEV-75 Preparation. Geometry measurements include setup's return to the
-editor. All durations come from the existing recorder without changing its phase
-boundaries or two-second frame abandonment rule.
+The coupled variants rotate each original section by `0.4 + 0.05 * (index % 3)`
+radians. The manual-compatible variants replace the even-indexed sections with
+their exact original area and vertical I/W under global bending. Identities,
+supports, loads and lengths are shared with the matching original reference.
+
+All scenarios support `point-force-value`, `first-segment-length` and
+`distributed-load-intensity`. Additionally, `small`, `typical`,
+`small-coupled` and `typical-coupled` support `section-installation-angle`.
+The section editor confirms a draft angle of 30° or 45° respectively for
+unrotated or rotated sections. Only final project setup confirmation is measured.
+Geometry measurements include setup's return to the editor. All durations use the
+existing DEV-75 phase boundaries and two-second frame abandonment rule.
+
+The nine original scenario/action pairs retain the v1 measurement contract.
+Changes to reference inputs, actions, reset behavior or fixed UI settings
+require a distinct protocol version and an explicit compatibility decision.
 
 The window is fixed at 1300 × 800 DIP. UI and formatting culture are `en-US`, with
 Structural Engineering units. Actual client dimensions, cultures and unit profile
@@ -95,7 +101,25 @@ count separately. `warmupDiscardedCount` counts excluded warm-up attempts;
 Rejected actions, unexpected history changes or missing completion notifications
 are technical errors. The runner publishes the JSON only after completing the run.
 
-## JSON schema v1
+## Numerical diagnosis
+
+```sh
+dotnet run --project tools/Performance/SpanDraft.Performance.csproj -c Release --no-build -- numerical --scenario all --warmup 10 --iterations 50 --output artifacts/performance/numerical.json
+dotnet run --project tools/Performance/SpanDraft.Performance.csproj -c Release --no-build -- numerical --scenario typical-coupled,typical --output artifacts/performance/numerical-repeat.json
+```
+
+The numerical command runs synchronously without Avalonia initialization. It uses
+the same project inputs and measures the full production Solve call followed by
+Engineering on its fresh solution. Editor-to-Core model creation is outside the
+timer. Total spans both calls and the intervening measurement bookkeeping. The
+separate JSON contains raw milliseconds, calling-thread allocations per call,
+the same median/p95/extrema statistics, and process-wide GC collection deltas
+by generation over the measured series. These counters do not measure GC pause
+time or retained/peak memory. Rejections are recorded separately and return
+a nonzero exit code. This format measures computation and is read separately
+from native interaction JSON.
+
+## Native JSON schema v1
 
 The root contains `schemaVersion`, independent `protocolVersion`, `durationUnit`,
 `spanDraftVersion`, `build`, `startedAtUtc`, `environment`, `configuration` and
@@ -128,6 +152,9 @@ For every shared scenario/action, `compare` prints sample counts and all phases'
 median and p95: baseline, current, signed absolute delta and relative percentage.
 The baseline is the denominator. Zero to zero is 0%; zero to a positive current
 value has no defined percentage (`n/a`). Missing samples remain unavailable.
+Native protocol v1 and v2 files are accepted. The optional v2
+`configuration.action` limits the expected set of pairs. Cross-protocol comparisons
+label the version difference and report deltas only for shared v1 pairs.
 Combinations present in only one run are listed explicitly.
 
 OS, architecture, .NET, scaling, window/display dimensions, available refresh rate,

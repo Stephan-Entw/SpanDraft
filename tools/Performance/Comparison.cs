@@ -23,6 +23,8 @@ internal static class Comparison
         Check("unit profile", a.UnitProfile, b.UnitProfile);
         foreach (string difference in differences) output.WriteLine("Environment mismatch: " + difference);
         if (differences.Count > 0) output.WriteLine("UI/E2E values are not directly equivalent across these environments; comparison continues.");
+        if (baseline.ProtocolVersion != current.ProtocolVersion)
+            output.WriteLine($"Measurement protocol differs ({baseline.ProtocolVersion} -> {current.ProtocolVersion}); shared v1 references retain the same measurement contract.");
         if (baseline.Configuration != current.Configuration) output.WriteLine("Measurement configuration differs between runs.");
         foreach (var pair in new[] { ("Baseline", baseline), ("Current", current) })
         {

@@ -89,8 +89,7 @@ internal sealed class PerformanceApplication(MeasureOptions options, MemoryProje
                 Console.WriteLine("Native desktop window ready; measuring confirmed product actions through DEV-75.");
                 var started = DateTimeOffset.UtcNow;
                 var results = new List<ActionResult>();
-                foreach (var scenario in ReferenceScenarios.Select(options.Scenario))
-                foreach (var action in ReferenceActions.Ids)
+                foreach (var (scenario, action) in ReferenceProtocol.Select(ReferenceProtocol.Current, options.Scenario, options.Action))
                 {
                     _cancel.Token.ThrowIfCancellationRequested();
                     var reference = ReferenceScenarios.Create(scenario);
@@ -105,7 +104,7 @@ internal sealed class PerformanceApplication(MeasureOptions options, MemoryProje
                         {
                             ReferenceActions.AssertReference(_main, reference, primed);
                             CheckEnvironment();
-                            var confirm = ReferenceActions.Prepare(_main, action);
+                            var confirm = await ReferenceActions.Prepare(_main, action);
                             await Stabilize();
                             var entry = await Observe(confirm, ReferenceActions.Kind(action));
                             if (_main.Session!.UndoHistory.Count != 1 || _main.Session.RedoHistory.Count != 0
@@ -127,8 +126,8 @@ internal sealed class PerformanceApplication(MeasureOptions options, MemoryProje
                     if (!await _main.CloseProjectAsync()) throw new InvalidOperationException("Could not close the synthetic reference.");
                 }
                 var version = typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "unavailable";
-                var run = new RunFile(1, 1, "milliseconds", version, BuildSource.Read(typeof(Program).Assembly), started,
-                    _environment, new(options.Scenario, options.Warmup, options.Iterations, "undo-to-reference"), results.ToArray());
+                var run = new RunFile(1, ReferenceProtocol.Current, "milliseconds", version, BuildSource.Read(typeof(Program).Assembly), started,
+                    _environment, new(options.Scenario, options.Warmup, options.Iterations, "undo-to-reference", options.Action), results.ToArray());
                 byte[] bytes = RunFiles.Serialize(run);
                 Directory.CreateDirectory(Path.GetDirectoryName(options.Output)!);
                 string temporary = options.Output + ".tmp-" + Guid.NewGuid().ToString("N");
