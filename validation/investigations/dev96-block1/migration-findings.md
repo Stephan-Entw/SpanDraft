@@ -35,7 +35,7 @@ Before the path-specific range change, the migrated project opened and
 roundtripped as V8, but global analysis returned `NumericalFailure` with
 the inner message “An exact principal stiffness is outside the normal
 range.” The full-principal check rejected the inactive stiffness. Under the
-[revised range contract](../../../docs/COUPLED_SOLVER_DESIGN.md#3-dispatch-and-exact-reference),
+[revised range contract](https://github.com/Stephan-Entw/SpanDraft/blob/72ed168ef068ae86d4948e257802a4ba8e93dc8f/docs/COUPLED_SOLVER_DESIGN.md#3-dispatch-and-exact-reference),
 the same V8 model solves on the scalar path with a tip deflection of -4 m
 and completes the engineering assessment. The full-principal check still
 applies on the coupled path.

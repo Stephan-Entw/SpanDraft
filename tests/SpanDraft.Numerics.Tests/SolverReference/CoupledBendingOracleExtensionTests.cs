@@ -5,7 +5,7 @@ using static SpanDraft.Tests.SolverReference.ExactRational;
 namespace SpanDraft.Tests.SolverReference;
 
 /// <summary>
-/// Validates the Stage 2 oracle extensions (docs/COUPLED_SOLVER_VERIFICATION.md 1.1) before they serve as reference:
+/// Validates the Stage 2 oracle extensions (docs/COUPLED_BENDING.md#reference-oracle) before they serve as reference:
 /// exact interior fields with the load bubble, linear loads with a sign change, the psi_z release, z-only springs,
 /// rigid z translation with a rotational spring and reactions, against closed forms, statics literals and identities
 /// that do not use the oracle's own consistent loads or field recovery.

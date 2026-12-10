@@ -15,7 +15,7 @@ namespace SpanDraft.Solver.Kernel;
 /// and dq of <see cref="ExactIntensity"/>, accumulated from the authoritative line load primitives, never from clipped or
 /// interpolated intensities. dq is the slope times the piece length (R4), and its coefficients enter only when it is not
 /// exactly zero. The search is not certified: it proposes positions; every published value comes from the certified
-/// <see cref="CoupledFields.EvaluateAt"/> (docs/COUPLED_SOLVER_DESIGN.md, section 11.10).
+/// <see cref="CoupledFields.EvaluateAt"/> (docs/NUMERICS.md#output-scales-and-continuous-verification).
 /// </summary>
 internal sealed record CoupledPiece(double Start, double End, int Interval, ImmutableArray<double> PsiY,
     ImmutableArray<double> PsiZ, ImmutableArray<double> ShearY, ImmutableArray<double> ShearZ, double Intensity,

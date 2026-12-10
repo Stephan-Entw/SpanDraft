@@ -4,7 +4,7 @@ using static SpanDraft.Tests.SolverReference.ExactRational;
 namespace SpanDraft.Tests.SolverReference;
 
 /// <summary>
-/// The exact reduced transfer system of an installed beam (docs/COUPLED_SOLVER_VERIFICATION.md, section 1.1, reference R2),
+/// The exact reduced transfer system of an installed beam (https://github.com/Stephan-Entw/SpanDraft/blob/72ed168ef068ae86d4948e257802a4ba8e93dc8f/docs/COUPLED_SOLVER_VERIFICATION.md#11-complete-the-reference-oracle, reference R2),
 /// assembled in SI units from exact rationals of the model, independently of the production station model, compliance,
 /// load integrals and rounding. A component is c = 2 q + j for the quantity q (0 w, 1 psi, 2 m, 3 v) and the direction j
 /// (0 y, 1 z); an equation is (station, direction, quantity). The unknowns are the right-side states; prescribed are rigid

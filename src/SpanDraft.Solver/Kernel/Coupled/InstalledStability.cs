@@ -3,7 +3,7 @@ using System.Numerics;
 namespace SpanDraft.Solver.Kernel;
 
 /// <summary>
-/// Exact stability of an installed beam (docs/COUPLED_SOLVER_DESIGN.md, section 5), decided from the restraints and
+/// Exact stability of an installed beam (docs/COUPLED_BENDING.md#stability), decided from the restraints and
 /// releases alone in the order axial, lateral, vertical. Axial: at least one axial restraint, springs included. Lateral:
 /// the affine field wy = a + b x is global across every release. Each vertical restraint imposes the corresponding
 /// rigid lateral guide; the lateral rank must be 2. Vertical: the scalar

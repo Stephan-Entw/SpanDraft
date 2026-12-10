@@ -6,7 +6,7 @@ using static SpanDraft.Tests.SolverReference.ExactRational;
 namespace SpanDraft.Tests;
 
 /// <summary>
-/// Mathematical invariants of docs/COUPLED_SOLVER_VERIFICATION.md, section 3, on certified outputs of the coupled kernel:
+/// Mathematical invariants of certified coupled outputs (docs/VALIDATION.md#global-bending-evidence):
 /// two solves of exactly related models must agree within the sum of their reported bounds (y reflection, half turn,
 /// load and elastic scaling, subdivision, zero load event, equivalent load decomposition, reciprocity); the sorted inputs
 /// make a permutation bit-identical; the external work encloses twice the exact elastic energy.

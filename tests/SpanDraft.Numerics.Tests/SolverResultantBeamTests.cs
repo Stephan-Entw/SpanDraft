@@ -20,7 +20,7 @@ namespace SpanDraft.Tests;
 /// <summary>
 /// The resultant displacement of accepted installed solutions against the exact Hermite oracle of the same stored bits:
 /// coefficient enclosure of every piece, and separately the enclosure of the global maximum, the gap at the actual witness
-/// and the published error bound (docs/COUPLED_SOLVER_DESIGN.md, section 12).
+/// and the published error bound (docs/NUMERICS.md#continuous-resultant-certificates).
 /// </summary>
 public sealed class SolverResultantBeamTests
 {

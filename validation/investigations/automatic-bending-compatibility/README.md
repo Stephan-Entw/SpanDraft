@@ -1,6 +1,6 @@
 # DEV-96 automatic bending compatibility — independent design investigation
 
-Baseline `43fb8ef6f9ed7112b7faed24f80aa4600c12f92d`; technical contract: [design](../../../docs/AUTOMATIC_BENDING_COMPATIBILITY.md).
+Baseline `43fb8ef6f9ed7112b7faed24f80aa4600c12f92d`; technical contract: [design](https://github.com/Stephan-Entw/SpanDraft/blob/72ed168ef068ae86d4948e257802a4ba8e93dc8f/docs/AUTOMATIC_BENDING_COMPATIBILITY.md).
 
 Run with a recent Node.js (no dependencies):
 

@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 namespace SpanDraft.Solver.Kernel;
 
 /// <summary>
-/// The eight state components of a station in the order of docs/COUPLED_SOLVER_DESIGN.md, section 4: component 2 q + j
+/// The eight state components of a station in the order of docs/COUPLED_BENDING.md#axes-and-state: component 2 q + j
 /// holds the quantity q (w, psi, m, v) of the direction j (0: y, 1: z), where m_y = Mz, m_z = My, v_y = Vy and v_z = Vz.
 /// </summary>
 internal enum CoupledComponent { Wy, Wz, PsiY, PsiZ, Mz, My, Vy, Vz }
@@ -50,7 +50,7 @@ internal sealed record CoupledSystem(int Dimension, ImmutableArray<double> A, Im
 }
 
 /// <summary>
-/// Assembles the reduced coupled system (docs/COUPLED_SOLVER_DESIGN.md, section 7; DEV-96 plan, sections 4.3 and 5.5). Per
+/// Assembles the reduced coupled system (docs/NUMERICS.md#reduced-system-and-verified-solution). Per
 /// station i the rows follow q = w, psi, m, v and within q the directions y, z:
 /// <list type="bullet">
 /// <item>w_j continuity (i &gt; 0): w_j - w_j' - t psi_j' - sum_k (C2_jk m_k' + C3_jk v_k') = H_jz P4;</item>

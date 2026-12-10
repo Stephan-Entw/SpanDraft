@@ -7,7 +7,7 @@ using static SpanDraft.Tests.SolverReference.ExactRational;
 namespace SpanDraft.Tests;
 
 /// <summary>
-/// The exact net loads of the global bending path (DEV-96 block 2A; docs/COUPLED_SOLVER_DESIGN.md, section 13). The
+/// The exact net loads of the global bending path (DEV-96 block 2A; docs/NUMERICS.md#exact-net-loads-and-zero-proofs). The
 /// reference for the integrals is the direct convolution of the original loads, which shares neither a recurrence nor
 /// event pieces with the kernel.
 /// </summary>

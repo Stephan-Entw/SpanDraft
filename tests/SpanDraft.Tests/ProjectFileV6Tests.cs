@@ -99,7 +99,7 @@ public sealed class ProjectFileV6Tests
         Assert.Equal(saved, ProjectFileCodec.SerializeRecovery(ProjectFileCodec.Deserialize(saved)));
     }
 
-    // The planar reference path and the global path round differently (docs/COUPLED_SOLVER_DESIGN.md, section 14.2).
+    // The planar reference path and the global path round differently (docs/SOLVER.md#migration-comparison).
     // Each certifies |value - exact| <= B for the same exact solution, so the two values differ by at most the sum of
     // their own bounds. The comparison is exact; there is no further tolerance.
     private static void AssertNodeValuesAgreeWithinBounds(BeamSolution original, BeamSolution migrated)

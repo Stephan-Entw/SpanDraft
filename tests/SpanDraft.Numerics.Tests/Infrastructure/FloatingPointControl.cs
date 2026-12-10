@@ -4,7 +4,7 @@ using static System.BitConverter;
 
 namespace SpanDraft.Tests;
 
-/// <summary>Floating-point modes of the managed E8 tests (docs/COUPLED_SOLVER_VERIFICATION.md, E8).</summary>
+/// <summary>Floating-point modes of the managed E8 tests (docs/TESTING.md#managed-floating-point-modes).</summary>
 public enum FloatingPointMode { Gradual, Daz, Ftz, DazFtz, FlushToZero }
 
 /// <summary>

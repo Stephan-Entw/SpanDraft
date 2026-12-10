@@ -8,7 +8,7 @@ using Rational = SpanDraft.Tests.SolverExactRootOracle.Rational;
 namespace SpanDraft.Tests;
 
 /// <summary>
-/// The primitives of the combined bending stress (docs/COUPLED_SOLVER_DESIGN.md, section 13): contour support, algebraic
+/// The primitives of the combined bending stress (docs/NUMERICS.md#continuous-stress-certificates): contour support, algebraic
 /// bracket, compliance and rotation signs, directed rounding and the signed search, with the concept fixtures of
 /// validation/investigations/coupled-solver-design/stage4-block2 and targeted negative controls. The contours and
 /// gradient pieces are synthetic.

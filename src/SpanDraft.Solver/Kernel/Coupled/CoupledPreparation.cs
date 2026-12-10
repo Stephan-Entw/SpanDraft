@@ -7,7 +7,7 @@ namespace SpanDraft.Solver.Kernel;
 /// <summary>
 /// The setup of the coupled solver after stability and the shared range check: the exact compliance of every section,
 /// its normalized compliance K* H_jk and the transfer coefficients t, C1, C2, C3 of every mechanical interval, each
-/// rounded once from its exact value under the coefficient range rule (docs/COUPLED_SOLVER_DESIGN.md, section 6), and the
+/// rounded once from its exact value under the coefficient range rule (docs/NUMERICS.md#normalization-and-range), and the
 /// normalized z loads. An interval takes the section of its left station. An unloaded beam is set up completely, so a
 /// range failure of an unloaded beam is reported like that of a loaded one. <see cref="Stiffnesses"/> holds the normalized
 /// principal stiffnesses K1 / K* and K2 / K* of every section, each rounded once. The loads are the exact net loads of

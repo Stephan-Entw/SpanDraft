@@ -18,7 +18,7 @@ internal sealed record StressCertificate(double Position, FieldSide Side, int Pi
 
 /// <summary>
 /// The global branch and bound search of max sign * g(x) . p over the pieces and the support of their sections
-/// (docs/COUPLED_SOLVER_DESIGN.md, section 13.4). The Bernstein control boxes of the gradient bound a leaf by the support
+/// (docs/NUMERICS.md#stress-search-and-acceptance). The Bernstein control boxes of the gradient bound a leaf by the support
 /// of their corners; representable positions with one fixed fibre give the lower bound. It closes U - L &lt;= T exactly or
 /// refuses.
 /// </summary>

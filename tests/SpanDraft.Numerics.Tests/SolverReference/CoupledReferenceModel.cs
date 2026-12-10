@@ -37,7 +37,7 @@ internal sealed record ReferenceLineLoad(SolverExactNumber Start, SolverExactNum
 }
 
 /// <summary>
-/// An installed beam as exact rationals (docs/COUPLED_SOLVER_VERIFICATION.md, section 1, level 2): radial rigid supports,
+/// An installed beam as exact rationals (docs/COUPLED_BENDING.md#reference-oracle): radial rigid supports,
 /// z springs, psi_z releases, z point forces Pz, point moments Cy (conjugate to psi_z) and z line loads. It builds the
 /// Hermite oracle on a mesh through every station and event; the exact reduced transfer reference reads it as well.
 /// </summary>

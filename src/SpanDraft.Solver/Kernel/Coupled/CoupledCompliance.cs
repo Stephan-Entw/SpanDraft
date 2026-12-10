@@ -4,7 +4,7 @@ using static SpanDraft.Solver.Kernel.Binary64;
 namespace SpanDraft.Solver.Kernel;
 
 /// <summary>
-/// Exact compliance numerators of one section in units of 2^-1074 (docs/COUPLED_SOLVER_DESIGN.md, section 6.1):
+/// Exact compliance numerators of one section in units of 2^-1074 (docs/NUMERICS.md#compliance):
 /// with e = E, a = I1, b = I2, y = dy, z = dz and n = y^2 + z^2, H_jk = N_jk / D * 2^2148 for
 /// N_yy = a y^2 + b z^2, N_yz = (a - b) y z, N_zz = a z^2 + b y^2 and D = e a b n &gt; 0.
 /// </summary>

@@ -48,7 +48,7 @@ internal static class InstalledSolverDiagnostics
 }
 
 /// <summary>
-/// The installed dispatch (docs/COUPLED_SOLVER_DESIGN.md, section 3; DEV-96 plan, section 6.4): station model, exact
+/// The installed dispatch (docs/SOLVER.md#installed-geometry): station model, exact
 /// stability (axial, lateral, vertical), bit classification, the range check of the selected path, then either the scalar
 /// fast path for a beam whose every section is decoupled or the coupled kernel for the whole beam. No local principal-axis
 /// solve, segmentwise fallback or threshold on a projected product moment.
@@ -77,7 +77,7 @@ internal static class InstalledSolver
     }
 
     /// <summary>
-    /// A beam with manual sections (docs/AUTOMATIC_BENDING_COMPATIBILITY.md, section 4): station model, exact stability,
+    /// A beam with manual sections (docs/SOLVER.md#installed-geometry): station model, exact stability,
     /// known-data range check, then one scalar solve. A coupled section is an internal inconsistency here.
     /// </summary>
     internal static ManualPlan Prepare(ManualCompatibleInput input)
