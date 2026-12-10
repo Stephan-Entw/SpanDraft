@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 namespace SpanDraft.Solver.Kernel;
 
 /// <summary>
-/// One section of a beam with at least one manual section (docs/AUTOMATIC_BENDING_COMPATIBILITY.md, section 4). Only its
+/// One section of a beam with at least one manual section (docs/SOLVER.md#installed-geometry). Only its
 /// vertical bending stiffness is a number; there is no stored or computed lateral stiffness. Every value is a stored
 /// Binary64 value.
 /// </summary>

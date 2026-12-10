@@ -3,7 +3,7 @@ using static SpanDraft.Solver.Kernel.Directed;
 namespace SpanDraft.Solver.Kernel;
 
 /// <summary>
-/// The lower reference scales of one bending direction of the coupled solver (docs/COUPLED_SOLVER_DESIGN.md, section 8.1),
+/// The lower reference scales of one bending direction of the coupled solver (docs/NUMERICS.md#output-scales-and-continuous-verification),
 /// in normalized units and the component order [w, psi, m, v]. The arithmetic is the legacy scalar lower scale, with the
 /// stiffest section in place of the largest EI: the rotation and deflection scales divide by an upper bound of the
 /// largest principal stiffness of all sections, never by the smallest. Each direction has its own scales.

@@ -120,7 +120,7 @@ public sealed class BeamSolution
 
     /// <summary>
     /// The certified maximum of the resultant displacement (wy, wz) of an installed beam, computed on request from the
-    /// accepted solution (docs/COUPLED_SOLVER_DESIGN.md, section 12); null for a planar beam, whose lateral direction is
+    /// accepted solution (docs/SOLVER.md#result-fields-and-extrema); null for a planar beam, whose lateral direction is
     /// not modeled. A certificate that cannot be established is a <see cref="BeamSolverException"/>.
     /// </summary>
     internal ResultantMaximum? FindInstalledResultantMaximum()
@@ -179,7 +179,7 @@ public sealed class BeamSolution
 
     /// <summary>
     /// The certified signed bending stress extremes of every segment of an installed beam, computed on request; null for
-    /// planar bending (docs/COUPLED_SOLVER_DESIGN.md, section 13). A refusal gives no partial result.
+    /// planar bending (docs/SOLVER.md#result-fields-and-extrema). A refusal gives no partial result.
     /// </summary>
     internal ImmutableArray<SegmentBendingStress>? FindInstalledBendingStress()
     {

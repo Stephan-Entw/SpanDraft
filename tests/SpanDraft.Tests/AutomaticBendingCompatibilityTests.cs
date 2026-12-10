@@ -24,7 +24,7 @@ using static SpanDraft.Tests.ProjectTestSupport;
 namespace SpanDraft.Tests;
 
 /// <summary>
-/// docs/AUTOMATIC_BENDING_COMPATIBILITY.md, section 7: the compatibility rule, the explicit beam contract in model,
+/// docs/DOMAIN.md#segment-bending: the compatibility rule, the explicit beam contract in model,
 /// document, project and recovery formats, the setup and section dialog, the legacy upgrade and the result summary.
 /// The mechanical reference values of the solver are checked in SpanDraft.Numerics.Tests.
 /// </summary>

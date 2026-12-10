@@ -10,7 +10,7 @@ internal sealed record ResultantCertificate(double Position, FieldSide Side, int
     CandidateFraction UpperSquared, int Splits);
 
 /// <summary>
-/// The global branch and bound search of the maximum norm (docs/COUPLED_SOLVER_DESIGN.md, section 12.3): the Bernstein
+/// The global branch and bound search of the maximum norm (docs/NUMERICS.md#continuous-resultant-certificates): the Bernstein
 /// control boxes of a piece bound its curve by their convex hull, exact de Casteljau halving tightens the bound, and the
 /// lower bound comes from representable positions. Every decision is exact. It either closes the gap
 /// sqrt(U2) - sqrt(L2) &lt;= T or refuses; there is no approximate result.

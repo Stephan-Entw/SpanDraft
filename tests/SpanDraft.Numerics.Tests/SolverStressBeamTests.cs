@@ -21,7 +21,7 @@ namespace SpanDraft.Tests;
 
 /// <summary>
 /// The combined bending stress of accepted installed solutions of actual section geometries against the exact Hermite
-/// oracle of the same stored bits (docs/COUPLED_SOLVER_DESIGN.md, section 13). For straight-sided contours every vertex
+/// oracle of the same stored bits (docs/NUMERICS.md#continuous-stress-certificates). For straight-sided contours every vertex
 /// gives a stress polynomial per element; for arc profiles a constant moment direction allows the closed-form support at
 /// the clamp. Containment of the extreme, the gap at the actual witness and the error bound are checked separately. The
 /// reference geometry is the stored contour about the retained computed centroid.

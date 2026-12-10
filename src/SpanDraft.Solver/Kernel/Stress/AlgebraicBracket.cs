@@ -4,7 +4,7 @@ namespace SpanDraft.Solver.Kernel;
 
 /// <summary>
 /// A directed enclosure of a + s sqrt(q) with exact rationals and an integer square root
-/// (docs/COUPLED_SOLVER_DESIGN.md, section 13.3). Its width is at most 2^-96 of the magnitude of the value, also when
+/// (docs/NUMERICS.md#represented-geometry-and-support). Its width is at most 2^-96 of the magnitude of the value, also when
 /// the two terms nearly cancel; an exact value gives a point.
 /// </summary>
 internal static class AlgebraicBracket

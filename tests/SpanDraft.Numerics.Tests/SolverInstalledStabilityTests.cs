@@ -6,7 +6,7 @@ using static SpanDraft.Tests.SolverReference.ExactRational;
 namespace SpanDraft.Tests;
 
 /// <summary>
-/// Exact installed stability (docs/COUPLED_SOLVER_VERIFICATION.md, B1-B12): axial, lateral rank 2 and vertical rank
+/// Exact installed stability (docs/COUPLED_BENDING.md#stability): axial, lateral rank 2 and vertical rank
 /// 2 (h + 1), decided from exact stored coordinates before every range check, also for unloaded beams.
 /// </summary>
 public sealed class SolverInstalledStabilityTests

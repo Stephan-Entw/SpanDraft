@@ -22,7 +22,7 @@ internal sealed record VerifiedCoupledState(CoupledSystem System, bool IsUnloade
 }
 
 /// <summary>
-/// The verified solution of the reduced coupled system (docs/COUPLED_SOLVER_DESIGN.md, section 7). It reuses the
+/// The verified solution of the reduced coupled system (docs/NUMERICS.md#reduced-system-and-verified-solution). It reuses the
 /// dimension-independent proof of the scalar solver unchanged: Ruiz equilibration, GEPP, primary refinement, the
 /// certified residual with the matrix and RHS data terms, adjoint refinement and the directed contraction proof, then the
 /// generic unscaling with back-scaling loss. The only coupled parts are the state layout and the contraction weights,

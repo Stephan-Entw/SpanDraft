@@ -5,7 +5,7 @@ namespace SpanDraft.Solver.Kernel;
 
 /// <summary>
 /// Rational enclosures of the dyadic offset using Taylor polynomials with Lagrange remainders, followed by
-/// the exact quarter-turn permutation (docs/COUPLED_SOLVER_DESIGN.md, section 13.2).
+/// the exact quarter-turn permutation (docs/NUMERICS.md#represented-geometry-and-support).
 /// </summary>
 internal static class InstallationRotationEnclosure
 {

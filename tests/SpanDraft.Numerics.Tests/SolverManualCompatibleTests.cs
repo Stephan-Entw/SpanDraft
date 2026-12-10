@@ -17,7 +17,7 @@ using Rational = SpanDraft.Tests.SolverExactRootOracle.Rational;
 namespace SpanDraft.Tests;
 
 /// <summary>
-/// Global bending with manual sections (docs/AUTOMATIC_BENDING_COMPATIBILITY.md, sections 4, 5 and 7). The reference
+/// Global bending with manual sections (docs/SOLVER.md#installed-geometry). The reference
 /// beams and their abstract SI values come from validation/investigations/automatic-bending-compatibility. Solver values
 /// are checked against their certified intervals; the reference is the exact Hermite oracle of the values stored in the
 /// domain model, built without the product adapter.

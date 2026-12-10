@@ -22,7 +22,7 @@ internal sealed record ResultantPiece(double Start, double End, int Section, Imm
 }
 
 /// <summary>
-/// The analytic pieces of an installed result (docs/COUPLED_SOLVER_DESIGN.md, section 12.2), from the certified right-side
+/// The analytic pieces of an installed result (docs/NUMERICS.md#continuous-resultant-certificates), from the certified right-side
 /// fields at the piece start, the exact compliance of the stored principal values and the exact net intensity of the
 /// solve. Rounded candidate data, projections and clipped intensities do not enter.
 /// </summary>

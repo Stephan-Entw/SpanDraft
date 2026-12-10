@@ -4,7 +4,7 @@ using static SpanDraft.Solver.Kernel.Binary64;
 namespace SpanDraft.Solver.Kernel;
 
 /// <summary>
-/// The normal-coefficient range rule of the coupled solver (docs/COUPLED_SOLVER_DESIGN.md, section 6.2) for an exact value
+/// The normal-coefficient range rule of the coupled solver (docs/NUMERICS.md#normalization-and-range) for an exact value
 /// numerator / denominator * 2^exponent: lambda &lt; |exact| &lt;= MaxDouble before rounding, and the once-rounded value
 /// finite with |rounded| &gt; lambda. A rounded value of exactly lambda is rejected although its exact value is larger.
 /// </summary>

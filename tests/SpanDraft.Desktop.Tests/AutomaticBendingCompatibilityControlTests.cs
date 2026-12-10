@@ -19,7 +19,7 @@ using static SpanDraft.Tests.ProjectTestSupport;
 
 namespace SpanDraft.Tests;
 
-/// <summary>The controls of docs/AUTOMATIC_BENDING_COMPATIBILITY.md, section 6.</summary>
+/// <summary>Section compatibility controls (docs/DESKTOP.md#installed-geometry).</summary>
 [Collection("Avalonia")]
 public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitionPrototypeTestSupport
 {

@@ -9,7 +9,7 @@ using Xunit;
 namespace SpanDraft.Tests;
 
 /// <summary>
-/// Exact coefficient formation of the coupled solver (C1-C6 of docs/COUPLED_SOLVER_VERIFICATION.md, DEV-96 plan 5.3/5.4).
+/// Exact coefficient formation of the coupled solver (docs/NUMERICS.md#compliance).
 /// The expectation inverts the exact, unrounded tensor J = (I2 d d^T + I1 d_perp d_perp^T) / |d|^2 of the stored bits
 /// in test-only rational arithmetic; neither the rounded projection nor the production formula is the reference.
 /// </summary>

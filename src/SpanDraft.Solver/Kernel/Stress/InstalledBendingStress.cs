@@ -21,10 +21,10 @@ internal sealed record SegmentBendingStress(int Segment, BendingStressExtremum M
     BendingStressExtremum MinimumCompressiveStress, CandidateFraction Tolerance, int MaximumSplits, int MinimumSplits);
 
 /// <summary>
-/// Postprocessing of an accepted installed result (docs/COUPLED_SOLVER_DESIGN.md, section 13), evaluated on request only:
+/// Postprocessing of an accepted installed result (docs/NUMERICS.md#continuous-stress-certificates), evaluated on request only:
 /// no further solve and no change of the solver outcome. The stress of a geometric segment is sigma = p . g(x) with the
 /// local, centroid-relative fibre p and g = -R^T J^-1 (Mz, My); that of a manual segment is -My / W+ on the positive and
-/// My / W- on the negative side (docs/AUTOMATIC_BENDING_COMPATIBILITY.md, section 5.1). A certificate that cannot be established within the search
+/// My / W- on the negative side (docs/NUMERICS.md#manual-section-stress). A certificate that cannot be established within the search
 /// bounds is a <see cref="KernelFailureCause.Gate"/> refusal without partial results.
 /// </summary>
 internal static class InstalledBendingStress

@@ -1,7 +1,7 @@
 namespace SpanDraft.Core.Beams;
 
 /// <summary>
-/// The mechanical contract of a beam (docs/AUTOMATIC_BENDING_COMPATIBILITY.md, section 3.1). It is authoritative and
+/// The mechanical contract of a beam (docs/DOMAIN.md#segment-bending). It is authoritative and
 /// immutable; it is never inferred from a solve or from a single segment.
 /// </summary>
 public enum BeamMechanics

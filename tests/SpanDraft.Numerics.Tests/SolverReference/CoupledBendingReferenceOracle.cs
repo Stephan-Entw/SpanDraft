@@ -304,7 +304,7 @@ internal sealed class CoupledBendingReferenceOracle
     }
 
     /// <summary>
-    /// The exact interior field (w, psi, m, v) at local coordinate s of an element (docs/COUPLED_SOLVER_VERIFICATION.md 1.1):
+    /// The exact interior field (w, psi, m, v) at local coordinate s of an element (docs/COUPLED_BENDING.md#reference-oracle):
     /// the cubic Hermite interpolant of the exact nodal solution plus the load bubble. For q(s) = q0 + q1 s the particular
     /// solution wp = H (q0 s^4/24 + q1 s^5/120) minus its own Hermite interpolant has zero end values and slopes, so the sum
     /// solves E J w'''' = q on the element. Then psi = w', m = E J w'' and v = m'.

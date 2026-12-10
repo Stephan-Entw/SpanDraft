@@ -5,8 +5,7 @@ using static System.BitConverter;
 namespace SpanDraft.Tests;
 
 /// <summary>
-/// SI output gate of the coupled solver (DEV-96 plan, section 5.11 and revision 3, R2) and the isolated gate witnesses
-/// M21-M23 of docs/COUPLED_SOLVER_VERIFICATION.md. These are gate-input fixtures, not beam solutions.
+/// SI output gate of the coupled solver (docs/NUMERICS.md#output-scales-and-continuous-verification) and its isolated gate-input fixtures.
 /// </summary>
 public sealed class SolverCoupledOutputGateTests
 {

@@ -27,8 +27,8 @@ internal sealed record CoupledQuality(bool IsUnloaded, bool GatePassed, Immutabl
     CoupledGateCheck? FirstFailure, double? Mu, int StationChecks, int ReactionChecks, int PieceChecks, int TraceNodes);
 
 /// <summary>
-/// The continuous output gate of the coupled solver (docs/COUPLED_SOLVER_DESIGN.md, section 8; DEV-96 plan, sections
-/// 5.8-5.11). Per direction the lower reference scales follow the scalar formula with the stiffest section (no Kmin, no
+/// The continuous output gate of the coupled solver (docs/NUMERICS.md#output-scales-and-continuous-verification).
+/// Per direction the lower reference scales follow the scalar formula with the stiffest section (no Kmin, no
 /// local M/V improvement, decision D3); the upper scales only check the SI range. Every event side and every reaction is
 /// checked on its own; every open piece is checked with the uniform majorant of its interior expression at the piece end
 /// (L2, with all intermediates finite) against the same lower scale, and its value majorant max(physical, Magnitude) must

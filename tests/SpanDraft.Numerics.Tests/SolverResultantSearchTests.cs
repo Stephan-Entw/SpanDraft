@@ -8,7 +8,7 @@ using Rational = SpanDraft.Tests.SolverExactRootOracle.Rational;
 namespace SpanDraft.Tests;
 
 /// <summary>
-/// The resultant displacement search on exact analytic pieces (docs/COUPLED_SOLVER_DESIGN.md, section 12): the concept
+/// The resultant displacement search on exact analytic pieces (docs/NUMERICS.md#continuous-resultant-certificates): the concept
 /// fixtures of validation/investigations/coupled-solver-design/stage4-block1, the exact stop rule, the directed roots and
 /// the targeted negative controls. The refusal pieces are synthetic; no accepted beam with such fields is claimed.
 /// </summary>

@@ -111,7 +111,7 @@ internal sealed class ManualSupport : IStressSupport
 }
 
 /// <summary>
-/// The support function of the represented outer contour (docs/COUPLED_SOLVER_DESIGN.md, section 13.3): every point of
+/// The support function of the represented outer contour (docs/NUMERICS.md#represented-geometry-and-support): every point of
 /// a line element is a convex combination of its stored endpoints; an arc is the closed directed circular sector between
 /// the rays to its stored endpoints with the exact radius of its anchor. Holes cannot change an extremum of a linear
 /// function and are not represented.

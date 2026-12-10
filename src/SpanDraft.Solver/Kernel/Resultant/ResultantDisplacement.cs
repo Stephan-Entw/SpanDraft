@@ -17,7 +17,7 @@ internal sealed record ResultantMaxima(ResultantMaximum Displacement, ResultantM
     ResultantMaximum BendingMoment);
 
 /// <summary>
-/// Postprocessing of an accepted installed result (docs/COUPLED_SOLVER_DESIGN.md, section 12), evaluated on request only:
+/// Postprocessing of an accepted installed result (docs/NUMERICS.md#continuous-resultant-certificates), evaluated on request only:
 /// no further solve, no change of the solver outcome. A certificate that cannot be established within the search bounds
 /// is a <see cref="KernelFailureCause.Gate"/> refusal.
 /// </summary>

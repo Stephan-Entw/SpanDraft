@@ -12,7 +12,7 @@ internal readonly record struct NetLinePiece(CandidateFraction Start, CandidateF
 }
 
 /// <summary>
-/// The exact net load description of a global bending beam in SI units (docs/COUPLED_SOLVER_DESIGN.md, section 14): the
+/// The exact net load description of a global bending beam in SI units (docs/NUMERICS.md#exact-net-loads-and-zero-proofs): the
 /// point forces and couples summed per position, and per open event piece the sum of the affine intensities of every
 /// original line load that covers it. Nothing is rounded and the saved loads are not changed; event positions and
 /// identities are those of the original model. It also holds the two zero proofs that follow from these data and the

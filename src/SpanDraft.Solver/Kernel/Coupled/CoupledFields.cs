@@ -23,8 +23,8 @@ internal sealed record CoupledOutputField(double Position, FieldSide Side, Immut
 internal sealed record CoupledPieceMajorant(ImmutableArray<double> Magnitudes, ImmutableArray<double> Errors, int Nodes);
 
 /// <summary>
-/// Direct field evaluation of the verified coupled state (docs/COUPLED_SOLVER_DESIGN.md, sections 4 and 8; DEV-96 plan,
-/// section 5.7). An interior query of interval j at x evaluates one fixed Bounded expression from the right state of
+/// Direct field evaluation of the verified coupled state (docs/NUMERICS.md#output-scales-and-continuous-verification).
+/// An interior query of interval j at x evaluates one fixed Bounded expression from the right state of
 /// station j with the distance s = x - x_j, the bounded compliance Hb of the interval and the z load integrals P_p(x):
 /// <code>
 /// V_a   = X_v,a + [a = z] P1

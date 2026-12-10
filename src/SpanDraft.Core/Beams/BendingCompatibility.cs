@@ -25,7 +25,7 @@ public enum BendingIncompatibility
 public readonly record struct BendingIssue(BendingIncompatibility Reason, int Index);
 
 /// <summary>
-/// The single compatibility rule of a beam contract (docs/AUTOMATIC_BENDING_COMPATIBILITY.md, sections 1 and 3.1),
+/// The single compatibility rule of a beam contract (docs/DOMAIN.md#segment-bending),
 /// shared by the domain, persistence and the editor. It reads only the confirmed section descriptions: no loads,
 /// supports, solve or numerical range. The coupling of a geometric section is the structural state of its authoritative
 /// installed tensor, never a projected product moment or a tolerance. An empty chain is unconstrained.
