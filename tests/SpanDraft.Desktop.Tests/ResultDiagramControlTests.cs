@@ -49,8 +49,8 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         var engineering = analysis.Result!.Engineering;
         Assert.Equal(QuantityFormatter.FormatResult(engineering.TransverseDisplacementMagnitude.Meters, QuantityKind.TransverseDisplacement), analysis.Displacement);
         Assert.Equal(QuantityFormatter.FormatResult(engineering.BendingMomentMagnitude.NewtonMeters, QuantityKind.Moment), analysis.Moment);
-        Assert.Equal(QuantityFormatter.FormatResult(engineering.MaximumBendingStress.Pascals, QuantityKind.Stress), analysis.Stress);
-        Assert.Equal(QuantityFormatter.FormatResult(engineering.SafetyFactor, QuantityKind.SafetyFactor), analysis.SafetyFactor);
+        Assert.Equal(QuantityFormatter.FormatResult(engineering.MaximumBendingStress.Pascals, QuantityKind.Stress), editor.Overview.SegmentAssessments.Single().Stress);
+        Assert.Equal(QuantityFormatter.FormatCertifiedSafetyFactor(engineering.SafetyFactor, analysis.Options), editor.Overview.SegmentAssessments.Single().SafetyFactor);
         var reaction = Assert.Single(originalReactions);
         var node = analysis.Result.Solution.Nodes.Single(n => n.Position == default);
         Assert.Equal(QuantityFormatter.FormatResultNumber(node.ReactionForceY!.Value.Newtons, QuantityKind.TransverseForce), reaction.Ry);
@@ -66,8 +66,8 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         Assert.True(selector.IsVisible);
         Assert.True(view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<Grid>("MaximumMomentRow")!.IsVisible);
         var overview = view.GetVisualDescendants().OfType<ProjectOverviewView>().Single();
-        Assert.False(overview.FindControl<Grid>("GoverningSegmentRow")!.IsVisible);
-        Assert.NotEmpty(editor.Presentation.SafetyFactor);
+        Assert.NotNull(overview.FindControl<ItemsControl>("SegmentAssessmentList"));
+        Assert.False(Assert.Single(editor.Overview.SegmentAssessments).HasHeading);
         Assert.True(view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<StackPanel>("ReactionMomentsSection")!.IsVisible);
         Assert.Equal(0, selector.SelectedIndex);
         Assert.All(diagrams, diagram => Assert.True(diagram.IsVisible));
@@ -79,7 +79,10 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         Assert.Equal(solution.LateralExtrema!.MaximumTransverseDisplacement.Value.Meters,
             diagrams[0].Projection!.Markers.Max(marker => marker.SiValue));
         Assert.StartsWith("Ry", editor.Overview.ReactionYHeader);
-        Assert.True(diagrams[1].IsCompactZero);
+        Assert.Equal(0, solution.LateralExtrema!.MinimumShearForce.Value.Newtons);
+        Assert.Equal(0, solution.LateralExtrema.MaximumShearForce.Value.Newtons);
+        Assert.False(diagrams[1].IsCompactZero);
+        Assert.NotEmpty(diagrams[1].Projection!.Markers);
         Capture("lateral");
 
         selector.SelectedIndex = 2;
@@ -148,7 +151,7 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
     [Theory]
     [InlineData(ResultPlane.Xy)]
     [InlineData(ResultPlane.Resultant)]
-    public void PlaneSelectorTracksLateralResponseAcrossModelChangesAndHistory(ResultPlane selected)
+    public void PlaneSelectorTracksSuccessfulGlobalAnalysisAcrossModelChangesAndHistory(ResultPlane selected)
     {
         using var environment = new DesktopControlEnvironment();
         var length = Length.FromMeters(2);
@@ -171,23 +174,23 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         Assert.Equal(selected, editor.ResultPlane);
         editor.Session.Commit(editor.Session.CurrentRevision.State with { Document = unloaded });
         Arrange(window, 1100, 800);
-        Assert.False(editor.CanSwitchPlane);
-        Assert.Equal(ResultPlane.Xz, editor.ResultPlane);
-        Assert.False(view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
-        Assert.All(Diagrams(view), diagram => { Assert.True(diagram.IsVisible); Assert.Equal(ResultPlane.Xz, diagram.Plane); });
+        Assert.True(editor.CanSwitchPlane);
+        Assert.Equal(selected, editor.ResultPlane);
+        Assert.True(view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
+        Assert.All(Diagrams(view), diagram => { Assert.True(diagram.IsVisible); Assert.Equal(selected, diagram.Plane); });
         if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
         {
             Directory.CreateDirectory(directory);
             using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(1100, 800), new Vector(96, 96));
             bitmap.Render(view);
-            bitmap.Save(Path.Combine(directory, "no-lateral-response.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+            bitmap.Save(Path.Combine(directory, "unloaded-plane.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         }
         Assert.True(editor.Undo());
         Assert.True(editor.CanSwitchPlane);
-        Assert.Equal(ResultPlane.Xz, editor.ResultPlane);
+        Assert.Equal(selected, editor.ResultPlane);
         Assert.True(editor.Redo());
-        Assert.False(editor.CanSwitchPlane);
-        Assert.Equal(ResultPlane.Xz, editor.ResultPlane);
+        Assert.True(editor.CanSwitchPlane);
+        Assert.Equal(selected, editor.ResultPlane);
         var invalid = new EditorDocument(coupled.Segments, [], coupled.Loads);
         editor.Session.Commit(editor.Session.CurrentRevision.State with { Document = invalid });
         Arrange(window, 1100, 800);
@@ -198,7 +201,7 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
     }
 
     [Theory]
-    [InlineData(0, -1000, false)]
+    [InlineData(0, -1000, true)]
     [InlineData(.6, -1e-12, true)]
     public void PlaneSelectorDoesNotUseDisplayedPrecision(double angle, double force, bool expected)
     {
@@ -221,16 +224,24 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         Arrange(window, 1100, 800);
         Assert.False(Diagrams(view)[1].IsCompactZero);
         Assert.False(Diagrams(view)[2].IsCompactZero);
+        editor.ResultPlane = ResultPlane.Xy;
+        Arrange(window, 1100, 800);
+        Assert.Equal(angle == 0, Diagrams(view)[1].IsCompactZero);
+        Assert.Equal(angle == 0, Diagrams(view)[2].IsCompactZero);
     }
 
-    [Theory]
-    [InlineData(0, 0, 0, 0, false)]
-    [InlineData(-1e-20, 0, 0, 0, true)]
-    [InlineData(0, 1e-20, 0, 0, true)]
-    [InlineData(0, 0, -1e-20, 0, true)]
-    [InlineData(0, 0, 0, 1e-20, true)]
-    public void LateralForcesAndMomentsKeepSelectorWithoutDisplacement(double vmin, double vmax, double mmin, double mmax, bool expected)
-        => Assert.Equal(expected, EditorViewModel.HasLateralResponse(0, 0, vmin, vmax, mmin, mmax));
+    [Fact]
+    public void NominalZeroInAPlanarResultKeepsTheRegularDiagram()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var document = new EditorDocument(Length.FromMeters(2), ProjectTemplates.Material, ProjectTemplates.Section,
+            [new(Guid.NewGuid(), default, SupportType.Fixed, "A")]);
+        var editor = new EditorViewModel(document, () => { });
+        Assert.True(editor.Presentation.IsSuccess);
+        Assert.False(editor.CanSwitchPlane);
+        foreach (var kind in new[] { ResultDiagramKind.ShearForce, ResultDiagramKind.BendingMoment })
+            Assert.False(new ResultDiagram { Presentation = editor.Presentation, Kind = kind }.IsCompactZero);
+    }
 
     [Theory]
     [InlineData("de-DE", false, 1100)]
@@ -364,17 +375,21 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         var engineering = editor.Presentation.Result!.Engineering;
         Assert.Equal(1, engineering.GoverningSegmentIndex);
         Assert.True(engineering.SegmentAssessments[0].MaximumBendingStress.Pascals > engineering.SegmentAssessments[1].MaximumBendingStress.Pascals);
-        Assert.Equal("2", editor.Presentation.GoverningSegment);
         var view = new EditorView { DataContext = editor };
         var window = new Window { Content = view };
         Arrange(window, 1100, 800);
-        var row = view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<Grid>("GoverningSegmentRow")!;
-        Assert.True(row.IsVisible);
-        Assert.Equal("2", row.GetVisualDescendants().OfType<SpanDraft.Desktop.Controls.TechnicalTextBlock>().Single().Text);
-        Assert.NotEmpty(editor.Presentation.SafetyFactor);
-        // Stress and safety factor describe the same, governing segment, not the larger stress of the first one.
-        Assert.Equal(QuantityFormatter.FormatResult(engineering.SegmentAssessments[1].MaximumBendingStress.Pascals, QuantityKind.Stress), editor.Presentation.Stress);
-        Assert.NotEqual(QuantityFormatter.FormatResult(engineering.SegmentAssessments[0].MaximumBendingStress.Pascals, QuantityKind.Stress), editor.Presentation.Stress);
+        var list = view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<ItemsControl>("SegmentAssessmentList")!;
+        Assert.True(list.IsVisible);
+        Assert.Equal(2, list.ItemCount);
+        for (int i = 0; i < 2; i++)
+        {
+            var assessment = engineering.SegmentAssessments[i];
+            var row = editor.Overview.SegmentAssessments[i];
+            Assert.True(row.HasHeading);
+            Assert.Equal(i == 1, row.IsGoverning);
+            Assert.Equal(QuantityFormatter.FormatResult(assessment.MaximumBendingStress.Pascals, QuantityKind.Stress), row.Stress);
+            Assert.Equal(QuantityFormatter.FormatCertifiedSafetyFactor(assessment.SafetyFactor, editor.ResultPresentation), row.SafetyFactor);
+        }
     }
 
     [Theory]
@@ -403,8 +418,8 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         var window = new Window { Content = view };
         Arrange(window, 1100, 800);
         Assert.Equal(moments, view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<StackPanel>("ReactionMomentsSection")!.IsVisible);
-        Assert.False(editor.CanSwitchPlane);
-        Assert.False(view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
+        Assert.True(editor.CanSwitchPlane);
+        Assert.True(view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
         foreach (var diagram in Diagrams(view))
         {
             diagram.Plane = ResultPlane.Resultant;

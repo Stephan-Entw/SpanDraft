@@ -82,7 +82,7 @@ public static class BeamEngineeringAnalysis
         }
 
         return new BeamEngineeringResult(displacement, moment, assessments,
-            quality.GoverningIndex, new CertifiedResultantMaxima(extrema.Resultants), quality.MaximumStressIndex);
+            quality.GoverningIndex, new CertifiedResultantMaxima(extrema.Resultants), quality.MaximumStressIndex, extrema.ZeroFields);
     }
 
     private static int Governing(BeamSegmentAssessment[] assessments)

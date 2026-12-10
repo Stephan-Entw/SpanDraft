@@ -99,6 +99,11 @@ public static class QuantityFormatter
     public static string FormatResultNumber(double siValue, QuantityKind kind, ResultPresentationOptions options,
         CultureInfo? culture = null) => FormatResultNumber(siValue, kind, options.Profile, options.SignificantDigits, options.Notation, culture);
 
+    internal static string FormatCertifiedSafetyFactor(double value, ResultPresentationOptions options) =>
+        double.IsPositiveInfinity(value) ? "∞" : Format(NumericRounding.Round(
+            PresentationNumber.FromBinary64(value) / options.Profile[QuantityKind.SafetyFactor].Scale,
+            options.SignificantDigits, options.Notation, towardZero: true));
+
     internal static string FormatBound(double siValue, QuantityKind kind, ResultPresentationOptions options, bool upper,
         bool includeUnit = true)
     {

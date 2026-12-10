@@ -47,16 +47,15 @@ public sealed class ResultDiagram : Control
     {
         get
         {
-            if (Kind == ResultDiagramKind.TransverseDisplacement || Presentation?.Result?.Solution is not { } solution)
+            if (Presentation?.Result?.Engineering is not { Resultants: { } resultants } engineering)
                 return false;
-            bool Zero(SpanDraft.Solver.BeamExtrema extrema) => Kind == ResultDiagramKind.ShearForce
-                ? extrema.MinimumShearForce.Value.Newtons == 0 && extrema.MaximumShearForce.Value.Newtons == 0
-                : extrema.MinimumBendingMoment.Value.NewtonMeters == 0 && extrema.MaximumBendingMoment.Value.NewtonMeters == 0;
-            return Plane switch
+
+            return Kind switch
             {
-                ResultPlane.Xz => Zero(solution.Extrema),
-                ResultPlane.Xy => solution.LateralExtrema is { } lateral && Zero(lateral),
-                ResultPlane.Resultant => solution.LateralExtrema is { } lateral && Zero(lateral) && Zero(solution.Extrema),
+                ResultDiagramKind.ShearForce => resultants.ShearForce.UpperBound.Newtons == 0
+                    || Plane == ResultPlane.Xz && engineering.IsShearZZeroProven || Plane == ResultPlane.Xy && engineering.IsShearYZeroProven,
+                ResultDiagramKind.BendingMoment => resultants.BendingMoment.UpperBound.NewtonMeters == 0
+                    || Plane == ResultPlane.Xz && engineering.IsMomentYZeroProven || Plane == ResultPlane.Xy && engineering.IsMomentZZeroProven,
                 _ => false
             };
         }

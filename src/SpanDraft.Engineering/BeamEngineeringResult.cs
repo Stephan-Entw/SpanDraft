@@ -12,9 +12,11 @@ public sealed class BeamEngineeringResult
 {
     internal BeamEngineeringResult(BeamExtremum<Displacement> displacement,
         BeamExtremum<Moment> moment, IReadOnlyList<BeamSegmentAssessment> segments, int governingSegmentIndex,
-        CertifiedResultantMaxima? resultants = null, int? maximumStressIndex = null)
+        CertifiedResultantMaxima? resultants = null, int? maximumStressIndex = null,
+        InstalledEngineeringExtrema.DirectionalZeroFields zeroFields = default)
     {
         Resultants = resultants;
+        ZeroFields = zeroFields;
         CriticalTransverseDisplacement = displacement;
         TransverseDisplacementMagnitude = resultants?.Displacement.Value ?? Displacement.FromMeters(Math.Abs(displacement.Value.Meters));
         CriticalBendingMoment = moment;
@@ -29,6 +31,11 @@ public sealed class BeamEngineeringResult
     public CertifiedResultantDisplacement? ResultantDisplacement => Resultants?.Displacement;
     /// <summary>The three continuous norm maxima; null for a planar reference result.</summary>
     public CertifiedResultantMaxima? Resultants { get; }
+    private InstalledEngineeringExtrema.DirectionalZeroFields ZeroFields { get; }
+    public bool IsShearYZeroProven => ZeroFields.ShearY;
+    public bool IsShearZZeroProven => ZeroFields.ShearZ;
+    public bool IsMomentYZeroProven => ZeroFields.MomentY;
+    public bool IsMomentZZeroProven => ZeroFields.MomentZ;
     /// <summary>Original signed extremum; Side is null at an interior analytical extremum.</summary>
     public BeamExtremum<Displacement> CriticalTransverseDisplacement { get; }
     public Displacement TransverseDisplacementMagnitude { get; }

@@ -39,4 +39,9 @@ public sealed class BeamSegmentAssessment
 
     /// <summary>The signed stress certificates of an installed segment; null for a planar beam.</summary>
     public InstalledSegmentStress? InstalledStress { get; }
+
+    /// <summary>Whether the installed segment meets relative accuracy on its own stress scale.</summary>
+    public bool HasLocalRelativeAccuracy => InstalledStress is { } stress &&
+        Solver.Kernel.EngineeringAccuracy.RelativeMaximum(MaximumBendingStress.Pascals,
+            stress.MagnitudeLowerBound.Pascals, stress.MagnitudeUpperBound.Pascals);
 }

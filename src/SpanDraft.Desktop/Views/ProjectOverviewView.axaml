@@ -308,18 +308,29 @@
               <TextBlock Text="{x:Static resources:Strings.MaximumBendingMoment}" Classes="propertyLabel" />
               <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.Moment}" Classes="number bodyStrong" />
             </Grid>
-            <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
-              <TextBlock Text="{Binding Overview.Analysis.StressLabel}" Classes="propertyLabel" TextWrapping="Wrap" />
-              <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.Stress}" Classes="number bodyStrong" TextWrapping="Wrap" />
-            </Grid>
-            <Grid x:Name="GoverningSegmentRow" Classes="overviewRow" ColumnDefinitions="*,Auto" IsVisible="{Binding Overview.HasSeveralSegments}">
-              <TextBlock Text="{x:Static resources:Strings.ReportGoverningSegment}" Classes="propertyLabel" />
-              <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.GoverningSegment}" Classes="number bodyStrong" />
-            </Grid>
-            <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
-              <TextBlock Text="{Binding Overview.Analysis.SafetyFactorLabel}" Classes="propertyLabel" TextWrapping="Wrap" />
-              <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.SafetyFactor}" Classes="number bodyStrong" />
-            </Grid>
+            <ItemsControl x:Name="SegmentAssessmentList" ItemsSource="{Binding Overview.SegmentAssessments}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="state:ProjectOverviewSegmentAssessment">
+                  <StackPanel>
+                    <Grid Classes="overviewRow" ColumnDefinitions="*,Auto" IsVisible="{Binding HasHeading}">
+                      <TextBlock Text="{Binding Heading}" Classes="bodyStrong" />
+                      <TextBlock Grid.Column="1" Text="{x:Static resources:Strings.OverviewGoverning}"
+                                 Classes="propertyLabel" IsVisible="{Binding IsGoverning}" />
+                    </Grid>
+                    <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{x:Static resources:Strings.OverviewMaximumBendingStress}" Classes="propertyLabel" TextWrapping="Wrap" />
+                      <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Stress}" Classes="number bodyStrong"
+                                                   TextWrapping="Wrap" ToolTip.Tip="{Binding StressToolTip}" />
+                    </Grid>
+                    <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{x:Static resources:Strings.SafetyFactorLabel}" Classes="propertyLabel" TextWrapping="Wrap" />
+                      <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding SafetyFactor}" Classes="number bodyStrong"
+                                                   ToolTip.Tip="{Binding SafetyToolTip}" />
+                    </Grid>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
           </StackPanel>
         </StackPanel>
       </StackPanel>

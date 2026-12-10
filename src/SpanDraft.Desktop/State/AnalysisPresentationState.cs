@@ -1,7 +1,7 @@
-using System.Globalization;
 using SpanDraft.Analysis;
 using SpanDraft.Core.Validation;
 using SpanDraft.Desktop.Presentation;
+using SpanDraft.Engineering;
 using SpanDraft.Desktop.Resources;
 
 namespace SpanDraft.Desktop.State;
@@ -57,6 +57,10 @@ public sealed record AnalysisPresentationState
     public bool IsSuccess => Result is not null;
     public bool IsInstalled => Result?.Engineering.ResultantDisplacement is not null;
     public string DisplacementLabel => Strings.MaximumDeflection;
+    // The historical planar report consumes the governing assessment.
+    internal string Stress => Result is { } r
+        ? Format(r.Engineering.GoverningSegment.MaximumBendingStress.Pascals, QuantityKind.Stress) : "";
+    internal string SafetyFactor => Result is { } r ? Format(r.Engineering.SafetyFactor, QuantityKind.SafetyFactor) : "";
     public string StressLabel => Strings.MaximumBendingStress;
     public string SafetyFactorLabel => Strings.SafetyFactorLabel;
     public string StatusTitle => Kind switch
@@ -78,24 +82,33 @@ public sealed record AnalysisPresentationState
         _ => Strings.CalculationNotPossible
     };
 
-    // An installed result shows one value per quantity: the certified upper bound, rounded like any result. Result
-    // rounding keeps a nonzero value nonzero and rounds the (already conservative) safety factor toward zero.
     public string Displacement => Result is { } r
-        ? r.Engineering.Resultants is { } resultants
-            ? Format(resultants.Displacement.UpperBound.Meters, QuantityKind.TransverseDisplacement)
-            : Format(r.Engineering.TransverseDisplacementMagnitude.Meters, QuantityKind.TransverseDisplacement) : "";
+        ? Format(r.Engineering.TransverseDisplacementMagnitude.Meters, QuantityKind.TransverseDisplacement) : "";
     public string Moment => Result is { } r
-        ? r.Engineering.Resultants is { } resultants
-            ? Format(resultants.BendingMoment.UpperBound.NewtonMeters, QuantityKind.Moment)
-            : Format(r.Engineering.BendingMomentMagnitude.NewtonMeters, QuantityKind.Moment) : "";
-    // Stress and safety factor describe the same, governing segment: a larger stress elsewhere may carry a larger reserve.
-    public string Stress => Result is { } r
-        ? r.Engineering.GoverningSegment.InstalledStress is { } installed
-            ? Format(installed.MagnitudeUpperBound.Pascals, QuantityKind.Stress)
-            : Format(r.Engineering.GoverningSegment.MaximumBendingStress.Pascals, QuantityKind.Stress) : "";
-    /// <summary>The one-based number of the governing segment; stress and safety factor refer to it.</summary>
-    public string GoverningSegment => Result is { } r ? (r.Engineering.GoverningSegmentIndex + 1).ToString(CultureInfo.CurrentUICulture) : "";
-    public string SafetyFactor => Result is { } r ? Format(r.Engineering.SafetyFactor, QuantityKind.SafetyFactor) : "";
+        ? Format(r.Engineering.BendingMomentMagnitude.NewtonMeters, QuantityKind.Moment) : "";
+
+    internal ProjectOverviewSegmentAssessment FormatAssessment(BeamSegmentAssessment assessment, bool showHeading)
+    {
+        bool stressBound = assessment.InstalledStress is { IsZeroStressProven: false }
+            && !assessment.HasLocalRelativeAccuracy;
+        bool safetyBound = assessment.InstalledStress is not null
+            && (stressBound || assessment.SafetyFactor == double.MaxValue);
+        string stress = stressBound
+            ? "≤ " + QuantityFormatter.FormatBound(assessment.InstalledStress!.MagnitudeUpperBound.Pascals,
+                QuantityKind.Stress, Options, upper: true)
+            : Format(assessment.MaximumBendingStress.Pascals, QuantityKind.Stress);
+        string safety = safetyBound
+            ? "≥ " + QuantityFormatter.FormatBound(assessment.SafetyFactor, QuantityKind.SafetyFactor, Options, upper: false)
+            : assessment.InstalledStress is not null
+                ? QuantityFormatter.FormatCertifiedSafetyFactor(assessment.SafetyFactor, Options)
+                : Format(assessment.SafetyFactor, QuantityKind.SafetyFactor);
+        bool governing = showHeading && assessment.SegmentIndex == Result!.Engineering.GoverningSegmentIndex
+            && (assessment.InstalledStress is not null
+                ? !double.IsPositiveInfinity(Result.Engineering.SafetyFactor)
+                : assessment.MaximumBendingStress.Pascals != 0);
+        return new(showHeading ? SegmentLabels.Title(assessment.SegmentIndex + 1) : null,
+            governing, stress, safety, stressBound, safetyBound);
+    }
 
     private string Format(double siValue, QuantityKind kind) =>
         QuantityFormatter.FormatResult(siValue, kind, Options);

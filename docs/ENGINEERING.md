@@ -127,6 +127,12 @@ have no approximation marker.
 - Round the safety factor down to n significant digits. Display exact zero
   as `0` and a positive infinite safety factor as `∞`. A finite nonzero
   value remains visible. The report records the selected significant digits.
+- For a certified factor, apply downward decimal rounding to the exact
+  stored Binary64 value. The planar factor keeps its historical rounding.
+  Use the existing relative maximum criterion on the local stress interval
+  for display classification only. The global acceptance gate is independent
+  of this classification. Convert certified limits to the display unit before
+  rounding the stress limit upward or the safety limit downward.
 - Group integer digits in threes with U+202F and use U+2212 for the minus
   sign. Use the selected regional decimal separator independently of the
   interface language. Keep number groups and the spacing around `·` intact

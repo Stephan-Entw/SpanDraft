@@ -265,11 +265,12 @@ public sealed class DesktopSegmentSetupControlTests
         var overview = view.GetVisualDescendants().OfType<ProjectOverviewView>().Single();
         var table = overview.FindControl<ItemsControl>("SegmentTable")!;
         var block = overview.FindControl<Grid>("ProjectBlock")!;
-        var row = overview.FindControl<Grid>("GoverningSegmentRow")!;
+        var assessments = overview.FindControl<ItemsControl>("SegmentAssessmentList")!;
 
         // Every segment is a block, a single one included; only the governing indicator belongs to several.
         Assert.True(table.IsEffectivelyVisible);
-        Assert.Equal(segments > 1, row.IsEffectivelyVisible);
+        Assert.Equal(segments, assessments.ItemCount);
+        Assert.Equal(segments > 1 ? 1 : 0, editor.Overview.SegmentAssessments.Count(row => row.IsGoverning));
         Assert.Equal(segments, editor.Overview.Segments.Count);
         var blocks = table.GetVisualDescendants().OfType<StackPanel>().Where(p => p.DataContext is ProjectOverviewSegment).ToArray();
         Assert.Equal(segments, blocks.Length);
@@ -283,8 +284,11 @@ public sealed class DesktopSegmentSetupControlTests
         Assert.All(blocks, b => Assert.True(b.Bounds.Right <= block.Bounds.Width + 0.5));
         if (segments > 1)
         {
-            Assert.Equal((editor.Presentation.Result!.Engineering.GoverningSegmentIndex + 1).ToString(),
-                row.GetVisualDescendants().OfType<TextBlock>().Last().Text);
+            var governing = Assert.Single(editor.Overview.SegmentAssessments, assessment => assessment.IsGoverning);
+            Assert.Equal(editor.Overview.Segments[editor.Presentation.Result!.Engineering.GoverningSegmentIndex].Title,
+                governing.Heading);
+            Assert.Contains(assessments.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.IsEffectivelyVisible && text.Text == SpanDraft.Desktop.Resources.Strings.OverviewGoverning);
         }
         window.Close();
     }

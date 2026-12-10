@@ -21,6 +21,14 @@ public sealed record ProjectOverviewSegment(int Number, string Range, string Sec
     public string? Installation { get; init; }
 }
 
+public sealed record ProjectOverviewSegmentAssessment(string? Heading, bool IsGoverning, string Stress, string SafetyFactor,
+    bool HasStressBound, bool HasSafetyBound)
+{
+    public bool HasHeading => Heading is not null;
+    public string? StressToolTip => HasStressBound ? Strings.OverviewStressBound : null;
+    public string? SafetyToolTip => HasSafetyBound ? Strings.OverviewSafetyBound : null;
+}
+
 public sealed record ProjectOverviewItem(Guid Id, string Name, string Type, string Value, string Position)
 {
     /// <summary>Secondary lines below the one-line type, such as the stiffnesses of a spring.</summary>
@@ -50,6 +58,9 @@ public sealed class ProjectOverviewState
     private ProjectOverviewState(EditorDocument document, AnalysisPresentationState analysis)
     {
         Analysis = analysis;
+        SegmentAssessments = Array.AsReadOnly(analysis.Result?.Engineering.SegmentAssessments
+            .OrderBy(assessment => assessment.SegmentIndex)
+            .Select(assessment => analysis.FormatAssessment(assessment, document.Segments.Count > 1)).ToArray() ?? []);
         IsInstalled = document.BendingMode == BendingMode.InstalledGeometry;
         Segments = Array.AsReadOnly(document.Segments.Select((segment, index) =>
         {
@@ -156,6 +167,7 @@ public sealed class ProjectOverviewState
     public IReadOnlyList<ProjectOverviewItem> MomentReleases { get; }
     public IReadOnlyList<ProjectOverviewReleaseResult> MomentReleaseResults { get; }
     public AnalysisPresentationState Analysis { get; }
+    public IReadOnlyList<ProjectOverviewSegmentAssessment> SegmentAssessments { get; }
     public bool HasSupports => Supports.Count > 0;
     public bool HasForces => Forces.Count > 0;
     public bool HasMoments => Moments.Count > 0;

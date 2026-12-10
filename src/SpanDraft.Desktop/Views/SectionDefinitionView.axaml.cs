@@ -43,7 +43,9 @@ public partial class SectionDefinitionView : UserControl
         AddHandler(PointerPressedEvent, PresetPointerPressed, RoutingStrategies.Tunnel);
         NameEditor.AddHandler(LostFocusEvent, NameLostFocus, RoutingStrategies.Bubble);
         InstallationSlider.AddHandler(PointerPressedEvent, (_, _) => { _installationPointerActive = true; _model?.BeginInstallationGesture(); }, RoutingStrategies.Tunnel);
-        InstallationSlider.AddHandler(PointerReleasedEvent, (_, _) => { _installationPointerActive = false; _model?.EndInstallationGesture(); }, RoutingStrategies.Bubble);
+        // The thumb handles its release while completing the drag.
+        InstallationSlider.AddHandler(PointerReleasedEvent, (_, _) => { _installationPointerActive = false; _model?.EndInstallationGesture(); },
+            RoutingStrategies.Bubble, handledEventsToo: true);
         InstallationSlider.PointerCaptureLost += (_, _) => { _installationPointerActive = false; _model?.EndInstallationGesture(); };
         InstallationSlider.LayoutUpdated += (_, _) => { if (_labelWidth != InstallationSlider.Bounds.Width) UpdateInstallationLabels(); };
         InstallationSlider.AddHandler(KeyDownEvent, (_, e) =>
