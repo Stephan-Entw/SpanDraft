@@ -63,7 +63,8 @@ internal sealed record RunEnvironment(string OperatingSystem, string Architectur
     double RenderScaling, double WindowWidth, double WindowHeight, int? DisplayWidth, int? DisplayHeight,
     double? RefreshRateHz, string? EnvironmentId, string UiCulture, string FormattingCulture, string UnitProfile);
 
-internal sealed record RunConfiguration(string Scenario, int Warmup, int Iterations, string ResetStrategy);
+internal sealed record RunConfiguration(string Scenario, int Warmup, int Iterations, string ResetStrategy,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Action = null);
 internal sealed record RunFile(int SchemaVersion, int ProtocolVersion, string DurationUnit, string SpanDraftVersion,
     BuildSource Build, DateTimeOffset StartedAtUtc, RunEnvironment Environment, RunConfiguration Configuration, ActionResult[] Results);
 
@@ -85,7 +86,7 @@ internal static class RunFiles
 
     public static void Validate(RunFile run)
     {
-        Require(run.SchemaVersion == 1 && run.ProtocolVersion == 1, "Unsupported schema or measurement protocol version.");
+        Require(run.SchemaVersion == 1 && (run.ProtocolVersion is 1 or ReferenceProtocol.Current), "Unsupported schema or measurement protocol version.");
         Require(run.DurationUnit == "milliseconds", "Unsupported duration unit.");
         Require(!string.IsNullOrWhiteSpace(run.SpanDraftVersion) && run.Build is not null, "Missing build metadata.");
         Require(run.Build!.Revision is null || BuildSource.IsRevision(run.Build.Revision), "Invalid source revision.");
@@ -103,13 +104,11 @@ internal static class RunFiles
         var config = run.Configuration;
         Require(config is not null, "Missing configuration.");
         Require(config!.Warmup >= 0 && config.Iterations > 0 && config.ResetStrategy == "undo-to-reference", "Invalid iteration configuration.");
-        var scenarios = ReferenceScenarios.Select(config.Scenario);
-        Require(run.Results is not null && run.Results.Length == scenarios.Length * ReferenceActions.Ids.Length, "Incomplete scenario/action results.");
-        var seen = new HashSet<(string, string)>();
+        var expected = ReferenceProtocol.Select(run.ProtocolVersion, config.Scenario, config.Action).ToHashSet();
+        Require(run.Results is not null && run.Results.Length == expected.Count, "Incomplete scenario/action results.");
         foreach (var result in run.Results!)
         {
-            Require(result is not null && scenarios.Contains(result.ScenarioId) && ReferenceActions.Ids.Contains(result.ActionId)
-                && seen.Add((result.ScenarioId, result.ActionId)), "Unknown or duplicate scenario/action.");
+            Require(result is not null && expected.Remove((result.ScenarioId, result.ActionId)), "Unknown or duplicate scenario/action.");
             Require(result!.Samples is not null && result.Statistics is not null, "Missing samples or statistics.");
             Require(result.ValidSampleCount == result.Samples!.Length && result.DiscardedSampleCount >= 0
                 && (long)result.ValidSampleCount + result.DiscardedSampleCount == config.Iterations

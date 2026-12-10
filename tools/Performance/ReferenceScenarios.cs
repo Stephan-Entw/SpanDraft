@@ -13,15 +13,40 @@ namespace SpanDraft.Performance;
 
 internal static class ReferenceScenarios
 {
-    public static readonly string[] Ids = ["small", "typical", "large"];
-    public static string[] Select(string id) => id == "all" ? Ids : Ids.Contains(id) ? [id]
-        : throw new ArgumentException("Scenario must be small, typical, large or all.");
+    private static readonly string[] OriginalIds = ["small", "typical", "large"];
+    public static readonly string[] Ids = [.. OriginalIds, "small-coupled", "typical-coupled", "large-coupled",
+        "small-manual", "typical-mixed", "large-mixed"];
+
+    public static string[] Select(string selection, int protocol = ReferenceProtocol.Current)
+    {
+        var available = protocol == 1 ? OriginalIds : Ids;
+        if (string.IsNullOrEmpty(selection)) throw new InvalidDataException("A scenario selection is required.");
+        if (selection == "all") return available;
+        var ids = selection.Split(',');
+        if ((protocol == 1 && ids.Length != 1) || ids.Distinct().Count() != ids.Length
+            || ids.Any(id => !available.Contains(id)))
+            throw new InvalidDataException("Unknown or duplicate scenario selection.");
+        return ids;
+    }
     private static Guid Id(int value) => new(value, 0, 0, new byte[8]);
     private static Length M(double value) => Length.FromMeters(value);
 
     public static ProjectState Create(string id)
     {
         if (!Ids.Contains(id)) throw new ArgumentException("Unknown reference scenario.");
+        int separator = id.IndexOf('-');
+        if (separator >= 0)
+        {
+            var reference = Create(id[..separator]);
+            var doc = reference.Document;
+            bool coupled = id.EndsWith("-coupled", StringComparison.Ordinal);
+            var variants = doc.Segments.Select((segment, i) => coupled
+                ? segment.WithBending(new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(0.4 + 0.05 * (i % 3))))
+                : i % 2 == 0 ? AsManual(segment) : segment);
+            return reference with { Document = new EditorDocument(variants, doc.Supports, doc.Loads, doc.NamingState,
+                doc.DistributedLoads, doc.SelfWeight, doc.MomentReleases, BeamMechanics.GlobalBending) };
+        }
+
         bool large = id == "large";
         int segments = id == "small" ? 1 : large ? 14 : 4;
         double span = id == "small" ? 6 : large ? 1 : 3;
@@ -74,6 +99,35 @@ internal static class ReferenceScenarios
         return new(new EditorDocument(chain, supports, loads, naming, distributed), new(),
             new("DEV-75 reference", "Synthetic reference", "DEV-75", "Reference"));
     }
+    private static EditorSegment AsManual(EditorSegment segment)
+    {
+        var axis = segment.Section.GetAxis(SectionAxisDesignation.Y);
+        // The contour projection can differ by a few ulps between its symmetric faces.
+        var section = new ManualSectionDefinition(segment.Section.Area,
+            new ManualSectionAxis(axis.AxisDesignation, axis.SecondMomentOfArea, axis.PositiveSectionModulus));
+        return segment.WithSection(section, axis.AxisDesignation, segment.SectionDisplayName);
+    }
+}
+
+internal static class ReferenceProtocol
+{
+    public const int Current = 2;
+    public const string Angle = "section-installation-angle";
+
+    public static (string Scenario, string Action)[] Select(int version, string selection, string? action = null)
+    {
+        if (version == 1 && action is not null) throw new InvalidDataException("Action selection requires protocol v2.");
+        var pairs = (from scenario in ReferenceScenarios.Select(selection, version)
+            from candidate in Actions(version, scenario)
+            where action is null || candidate == action
+            select (scenario, candidate)).ToArray();
+        if (pairs.Length == 0) throw new InvalidDataException("No permitted scenario/action combinations match.");
+        return pairs;
+    }
+
+    private static string[] Actions(int version, string scenario) =>
+        version == 2 && scenario is "small" or "typical" or "small-coupled" or "typical-coupled"
+            ? [.. ReferenceActions.Ids, Angle] : ReferenceActions.Ids;
 }
 
 internal static class ReferenceActions
@@ -81,11 +135,11 @@ internal static class ReferenceActions
     public static readonly string[] Ids = ["point-force-value", "first-segment-length", "distributed-load-intensity"];
     public static InteractionAction Kind(string action) => action switch
     {
-        "point-force-value" => InteractionAction.PointForce, "first-segment-length" => InteractionAction.ProjectSetup,
+        "point-force-value" => InteractionAction.PointForce, "first-segment-length" or ReferenceProtocol.Angle => InteractionAction.ProjectSetup,
         "distributed-load-intensity" => InteractionAction.DistributedLoad, _ => throw new ArgumentException("Unknown reference action.")
     };
 
-    public static Func<Task<bool>> Prepare(MainWindowViewModel main, string action)
+    public static async Task<Func<Task<bool>>> Prepare(MainWindowViewModel main, string action)
     {
         var editor = main.Editor ?? throw new InvalidOperationException("Missing reference editor.");
         string Input(double value, QuantityKind quantity) => InputQuantityFormatter.FormatExact(value, editor.ResultPresentation.Profile[quantity]);
@@ -101,6 +155,16 @@ internal static class ReferenceActions
                 var input = main.Setup.Cards[0].LengthInput;
                 input.Begin(); input.Text = Input(editor.Document.Segments[0].Length.Meters + .1, QuantityKind.BeamLength);
                 if (!input.Confirm()) throw new InvalidOperationException("Reference length draft was rejected.");
+                return main.Setup.ConfirmAsync;
+            case ReferenceProtocol.Angle:
+                main.EditProject();
+                main.Setup.SelectedSegmentIndex = 0;
+                main.Setup.ShowSections();
+                var angle = main.Setup.Definition?.InstallationInput
+                    ?? throw new InvalidOperationException("The section has no installation input.");
+                angle.PendingText = angle.ConfirmedValue == 0 ? "30" : "45";
+                if (!angle.Commit() || !await main.Setup.ConfirmAsync() || !main.Setup.IsOverview)
+                    throw new InvalidOperationException("Reference installation draft was rejected.");
                 return main.Setup.ConfirmAsync;
             case "distributed-load-intensity":
                 if (!editor.EditDistributedLoad(editor.Document.DistributedLoads[0].Id))
