@@ -16,6 +16,9 @@ internal sealed partial class ReportDocument : IDisposable
     // A segment's detail block: sketch, section values and material values side by side.
     internal const float SketchWidth = 50 * Mm, SketchHeight = 42 * Mm, DetailGap = 6 * Mm,
         DetailMiddleWidth = 60 * Mm, DetailRightWidth = PageWidth - 2 * Margin - SketchWidth - DetailMiddleWidth - 2 * DetailGap;
+    private const float BodyWidth = PageWidth - 2 * Margin, CompactDetailGap = 4 * Mm,
+        OrientationWidth = 26 * Mm, InstalledSectionWidth = 52 * Mm,
+        ManualWidth = (BodyWidth - DetailGap) / 2, ManualColumnWidth = (ManualWidth - CompactDetailGap) / 2;
     private static readonly SKColor Ink = SKColor.Parse("#202631"), Secondary = SKColor.Parse("#5E6878"),
         Rule = SKColor.Parse("#C5CDD8");
     private readonly ReportTechnicalGraphics graphics;
@@ -31,7 +34,7 @@ internal sealed partial class ReportDocument : IDisposable
     internal IReadOnlyList<(string Text, SKRect Bounds)> TextRuns => textRuns;
 
     private sealed record SegmentDetail(string[] SectionLines, TechnicalText[] SectionProperties,
-        string[] MaterialLines, TechnicalText[] MaterialProperties, float Content, float Height);
+        string[] MaterialLines, TechnicalText[] MaterialProperties, string[] ManualNote, float Content, float Height);
 
     // The room beside a sketch that can hold the notes of a one-page report: the columns of the detail block after the sketch.
     private const float EmbeddedNotesWidth = DetailMiddleWidth + DetailGap + DetailRightWidth, EmbeddedNotesGap = 8;
@@ -69,21 +72,30 @@ internal sealed partial class ReportDocument : IDisposable
         Rows = table.Rows.Select(row => (IReadOnlyList<string>)row.ToArray()).ToArray()
     };
 
-    private static float DetailSketchHeight(ReportSegment segment) =>
-        segment.HasOrientation ? 2 * SketchHeight : SketchHeight;
+    private float DetailSketchHeight(ReportSegment segment) => segment.ManualNote is not null ? 0
+        : SketchHeight + (Data.Labels.Dimensions is null ? 0 : LineHeight);
+
+    private static (float Section, float Material, float Gap) DetailWidths(ReportSegment segment) =>
+        segment.ManualNote is not null ? (ManualColumnWidth, ManualColumnWidth, CompactDetailGap)
+        : segment.HasOrientation ? (InstalledSectionWidth, BodyWidth - SketchWidth - OrientationWidth
+            - InstalledSectionWidth - 3 * CompactDetailGap, CompactDetailGap)
+        : (DetailMiddleWidth, DetailRightWidth, DetailGap);
 
     private SegmentDetail Detail(ReportSegment segment)
     {
+        var widths = DetailWidths(segment);
         // Names are never shortened: they wrap inside their column and the block grows with them.
-        var section = Wrap(segment.Section, DetailMiddleWidth, 8.5f, protectedSpaces: ProtectedSpaces(segment.Section));
-        var sectionValues = PropertyLines(segment.SectionProperties, DetailMiddleWidth);
-        var material = Wrap(segment.Material, DetailRightWidth, 8.5f, true);
-        var materialValues = PropertyLines(segment.MaterialProperties, DetailRightWidth);
+        var section = Wrap(segment.Section, widths.Section, 8.5f, protectedSpaces: ProtectedSpaces(segment.Section));
+        var sectionValues = PropertyLines(segment.SectionProperties, widths.Section);
+        var material = Wrap(segment.Material, widths.Material, 8.5f, true);
+        var materialValues = PropertyLines(segment.MaterialProperties, widths.Material);
+        var note = segment.ManualNote is { } text ? Wrap(text, ManualWidth, 7.5f) : [];
         float middle = LineHeight + section.Length * LineHeight + 2 + sectionValues.Length * LineHeight;
         float right = LineHeight + material.Length * LineHeight + 2 + materialValues.Length * LineHeight;
         float content = Math.Max(middle, right);
-        return new(section, sectionValues, material, materialValues, content,
-            HeadingHeight + Math.Max(DetailSketchHeight(segment), content) + 2);
+        return new(section, sectionValues, material, materialValues, note, content,
+            HeadingHeight + Math.Max(DetailSketchHeight(segment), content) + 2
+            + (note.Length > 0 ? 2 + note.Length * LineHeight : 0));
     }
 
     /// <summary>Protects quantity/unit spaces and complete radius clauses from line breaks.</summary>
@@ -97,8 +109,30 @@ internal sealed partial class ReportDocument : IDisposable
     private TechnicalText[] PropertyLines(IReadOnlyList<TechnicalText> properties, float width)
     {
         var joined = TechnicalText.Join("    ", properties);
-        return Width(joined, 8.5f) <= width ? [joined]
-            : properties.SelectMany(p => Wrap(p, width, 8.5f)).ToArray();
+        return Width(joined, 8.5f) <= width ? [joined] : properties.SelectMany(WrapProperty).ToArray();
+
+        TechnicalText[] WrapProperty(TechnicalText property)
+        {
+            if (Width(property, 8.5f) <= width) return [property];
+            // The right side of a property equation is one value, including any exponent and unit.
+            int separator = property.PlainText.LastIndexOfAny(['=', '≈']);
+            if (separator <= 0 || separator + 2 >= property.PlainText.Length
+                || property.PlainText[separator + 1] != ' ') return Wrap(property, width, 8.5f);
+            int value = separator + 2;
+            return [.. Wrap(property.Slice(0, separator + 1), width, 8.5f),
+                property.Slice(value, property.PlainText.Length - value)];
+        }
+    }
+
+    private void DrawPropertyLines(SKCanvas canvas, TechnicalText[] lines, SKRect column, float y)
+    {
+        foreach (var line in lines)
+        {
+            float naturalWidth = Width(line, 8.5f);
+            float size = naturalWidth > column.Width ? 8.5f * column.Width / naturalWidth : 8.5f;
+            Text(canvas, line, column.Left, y, size);
+            y += LineHeight;
+        }
     }
 
     private sealed class PageBuilder(float bodyTop, bool hasGraphics)
@@ -197,7 +231,17 @@ internal sealed partial class ReportDocument : IDisposable
             }
         }
         for (int i = 0; i < details.Length; i++)
-            AddBlock(ReportBlockKind.Segment, i, details[i].Height);
+        {
+            if (i + 1 < details.Length && Data.Segments[i].ManualNote is not null && Data.Segments[i + 1].ManualNote is not null)
+            {
+                float height = Math.Max(details[i].Height, details[i + 1].Height);
+                AddBlock(ReportBlockKind.Segment, i, height);
+                var left = current.Blocks[^1];
+                current.Blocks.Add(left with { Index = ++i, SecondColumn = true });
+            }
+            else
+                AddBlock(ReportBlockKind.Segment, i, details[i].Height);
+        }
         AddBlock(ReportBlockKind.Notes, 0, notesHeight);
 
         void ContinuePage()
@@ -232,6 +276,7 @@ internal sealed partial class ReportDocument : IDisposable
         if (pages[1].Blocks.Count != 1 || pages[1].Blocks[0].Kind != ReportBlockKind.Notes) return;
         var last = pages[0].Blocks.LastOrDefault();
         if (last is not { Kind: ReportBlockKind.Segment } segment) return;
+        if (Data.Segments[segment.Index] is { HasOrientation: true } or { ManualNote: not null }) return;
         // The block keeps its height: the notes use only room that is free beside the sketch anyway.
         if (details[segment.Index].Content + EmbeddedNotesGap + embeddedNotesHeight > DetailSketchHeight(Data.Segments[segment.Index])) return;
         float top = segment.Top + HeadingHeight + details[segment.Index].Content + EmbeddedNotesGap;
@@ -353,20 +398,34 @@ internal sealed partial class ReportDocument : IDisposable
         return areas;
     }
 
-    /// <summary>The three columns of a segment's detail block: sketch, section values and material values.</summary>
+    private static float SegmentLeft(ReportBlock block) =>
+        Margin + (block.SecondColumn ? ManualWidth + DetailGap : 0);
+
     internal (SKRect Sketch, SKRect Section, SKRect Material) DetailColumns(ReportBlock block)
     {
-        float top = block.Top + HeadingHeight, bottom = block.Top + block.Height;
-        float section = Margin + SketchWidth + DetailGap, material = section + DetailMiddleWidth + DetailGap;
-        return (new(Margin, top, Margin + SketchWidth, top + SketchHeight), new(section, top, section + DetailMiddleWidth, bottom),
-            new(material, top, material + DetailRightWidth, bottom));
+        var segment = Data.Segments[block.Index];
+        var widths = DetailWidths(segment);
+        float left = SegmentLeft(block), top = block.Top + HeadingHeight, bottom = block.Top + block.Height;
+        float section = left;
+        SKRect sketch = default;
+        if (segment.ManualNote is null)
+        {
+            float sketchTop = top + (Data.Labels.Dimensions is null ? 0 : LineHeight);
+            sketch = new(left, sketchTop, left + SketchWidth, sketchTop + SketchHeight);
+            section += SketchWidth + widths.Gap;
+            if (segment.HasOrientation) section += OrientationWidth + widths.Gap;
+        }
+        float material = section + widths.Section + widths.Gap;
+        return (sketch, new(section, top, section + widths.Section, bottom),
+            new(material, top, material + widths.Material, bottom));
     }
 
-    /// <summary>The section sketch of every segment, with the page its detail block lies on.</summary>
+    internal SKRect OrientationArea(SKRect sketch) =>
+        new(sketch.Right + CompactDetailGap, sketch.Top, sketch.Right + CompactDetailGap + OrientationWidth, sketch.Bottom);
+
     internal IReadOnlyList<(int Page, int Segment, SKRect Bounds)> SketchAreas() =>
-        Pages.SelectMany((page, index) => page.Blocks.Where(b => b.Kind == ReportBlockKind.Segment)
-            .Select(b => (index, b.Index, new SKRect(Margin, b.Top + HeadingHeight, Margin + SketchWidth,
-                b.Top + HeadingHeight + SketchHeight)))).ToArray();
+        Pages.SelectMany((page, index) => page.Blocks.Where(b => b.Kind == ReportBlockKind.Segment && Data.Segments[b.Index].ManualNote is null)
+            .Select(b => (index, b.Index, DetailColumns(b).Sketch))).ToArray();
 
     internal void WritePdf(Stream output)
     {
@@ -640,22 +699,33 @@ internal sealed partial class ReportDocument : IDisposable
     {
         var segment = Data.Segments[block.Index];
         var detail = details[block.Index];
-        Heading(canvas, segment.Title, Margin, block.Top, PageWidth - 2 * Margin);
-        float top = block.Top + HeadingHeight;
-        graphics.Draw(canvas, ReportGraphic.Section, block.Index, new(Margin, top, Margin + SketchWidth, top + SketchHeight));
-        if (segment.HasOrientation)
-            graphics.Draw(canvas, ReportGraphic.Orientation, block.Index,
-                new(Margin, top + SketchHeight, Margin + SketchWidth, top + 2 * SketchHeight));
-        float x = Margin + SketchWidth + DetailGap;
-        Text(canvas, Data.Labels.Section, x, top, 7.5f, color: Secondary);
+        var (sketch, section, material) = DetailColumns(block);
+        float left = SegmentLeft(block), top = section.Top;
+        Heading(canvas, segment.Title, left, block.Top, segment.ManualNote is null ? BodyWidth : ManualWidth);
+        if (segment.ManualNote is null)
+        {
+            if (Data.Labels.Dimensions is { } dimensions)
+                Text(canvas, dimensions, sketch.Left, top, 7.5f, color: Secondary);
+            graphics.Draw(canvas, ReportGraphic.Section, block.Index, sketch);
+            if (segment.HasOrientation)
+            {
+                var orientation = OrientationArea(sketch);
+                if (Data.Labels.Orientation is { } label)
+                    Text(canvas, label, orientation.Left, top, 7.5f, color: Secondary);
+                graphics.Draw(canvas, ReportGraphic.Orientation, block.Index, orientation);
+            }
+        }
+        Text(canvas, Data.Labels.Section, section.Left, top, 7.5f, color: Secondary);
         float y = top + LineHeight;
-        Lines(canvas, detail.SectionLines, x, y); y += detail.SectionLines.Length * LineHeight + 2;
-        Lines(canvas, detail.SectionProperties, x, y);
-        x += DetailMiddleWidth + DetailGap;
-        Text(canvas, Data.Labels.Material, x, top, 7.5f, color: Secondary);
+        Lines(canvas, detail.SectionLines, section.Left, y);
+        y += detail.SectionLines.Length * LineHeight + 2;
+        DrawPropertyLines(canvas, detail.SectionProperties, section, y);
+        Text(canvas, Data.Labels.Material, material.Left, top, 7.5f, color: Secondary);
         y = top + LineHeight;
-        Lines(canvas, detail.MaterialLines, x, y, strong: true); y += detail.MaterialLines.Length * LineHeight + 2;
-        Lines(canvas, detail.MaterialProperties, x, y);
+        Lines(canvas, detail.MaterialLines, material.Left, y, strong: true);
+        y += detail.MaterialLines.Length * LineHeight + 2;
+        DrawPropertyLines(canvas, detail.MaterialProperties, material, y);
+        Lines(canvas, detail.ManualNote, left, top + detail.Content + 2, 7.5f, color: Secondary);
     }
 
     private void Lines(SKCanvas canvas, IEnumerable<string> lines, float x, float y, float size = 8.5f,

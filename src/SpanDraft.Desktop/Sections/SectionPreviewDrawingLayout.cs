@@ -79,7 +79,7 @@ public sealed class SectionPreviewDrawingLayout
     }
 
     public static SectionPreviewDrawingLayout Create(SectionPreviewGeometry geometry, Size size, UnitDefinition unit, Func<TechnicalText, Size> measure, bool compact = false,
-        ResultPresentationOptions? presentation = null, bool orientationPreview = false)
+        ResultPresentationOptions? presentation = null, bool orientationPreview = false, bool alignOrientationTopLeft = false)
     {
         presentation ??= ResultPresentationOptions.Default;
         TechnicalText Label(PreviewDimension dimension) => (dimension.Key is "d" or "D" ? TechnicalSymbols.Diameter : TechnicalSymbols.SectionInput(dimension.Key))
@@ -104,12 +104,20 @@ public sealed class SectionPreviewDrawingLayout
         }
         double top = compact ? CompactMetrics.Top : 52, bottom = compact ? CompactMetrics.Bottom : 90;
         if (orientationPreview) { left = 38; right = 38; top = 40; bottom = 32; }
+        bool topLeft = orientationPreview && alignOrientationTopLeft;
+        if (topLeft)
+        {
+            // Reserve room for the negative axis stub and its stroke at the two canvas edges.
+            right += left - (AxisStartOverhang + 2);
+            left = AxisStartOverhang + 2;
+        }
         double width = Math.Max(1, size.Width - left - right), height = Math.Max(1, size.Height - top - bottom);
         // Match the reference's generous drawing space without enlarging the physical profile indefinitely.
         double scale = Math.Min(Math.Min(width / geometry.Width, height / geometry.Height),
             310 / Math.Max(geometry.Width, geometry.Height));
-        var bounds = new Rect(left + (width - geometry.Width * scale) / 2, top + (height - geometry.Height * scale) / 2,
-            geometry.Width * scale, geometry.Height * scale);
+        double profileLeft = topLeft ? left : left + (width - geometry.Width * scale) / 2;
+        double profileTop = topLeft ? top : top + (height - geometry.Height * scale) / 2;
+        var bounds = new Rect(profileLeft, profileTop, geometry.Width * scale, geometry.Height * scale);
         var layout = new SectionPreviewDrawingLayout(scale, bounds, geometry.Height);
         var dimensions = new List<PreviewDrawingDimension>();
         Point Project(Point point) => layout.Project(point);

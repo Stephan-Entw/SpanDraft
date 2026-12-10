@@ -117,6 +117,70 @@ public sealed class ReportSectionDetailTests : ProjectReportTestSupport
     }
 
     [Fact]
+    public void WrappedSectionAndMaterialPropertiesKeepValuesAndUnitsTogether()
+    {
+        var source = SyntheticReportData.Create();
+        var segment = source.Segments[0] with
+        {
+            HasOrientation = true,
+            SectionProperties = ["Flächenträgheitsmoment der eingebauten Profilgeometrie I = 1,23 · 10⁶ mm⁴"],
+            MaterialProperties = ["Elastizitätsmodul der eingebauten Profilgeometrie E ≈ 210 GPa"]
+        };
+        using var report = new ReportDocument(source with { Segments = [segment] }, new(80, 60, (_, _, _, _) => { }));
+        var (page, _, _) = Assert.Single(report.SketchAreas());
+        using var bitmap = report.RenderPage(page);
+        Assert.Contains(report.TextRuns, run => run.Text == "1,23 · 10⁶ mm⁴");
+        Assert.Contains(report.TextRuns, run => run.Text == "210 GPa");
+        AssertTextContained(report);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public void GlobalSegmentDetailsUseOnlyTheRequiredColumnsAndPairConsecutiveManualSections(string locale)
+    {
+        using var culture = new UiCultureScope(locale);
+        var manual = new ManualSectionDefinition(Area.FromSquareMeters(.003), new ManualSectionAxis(SectionAxisDesignation.Y,
+            SecondMomentOfArea.FromMetersToTheFourth(1e-5), SectionModulus.FromCubicMeters(1e-5)));
+        var material = Steel("S235", 235e6);
+        EditorSegment Manual(string name) => new(Steel(name, 235e6), manual, SectionAxisDesignation.Y) { Length = M(1) };
+        EditorSegment Geometric(ISectionDefinition section) => new(material, section,
+            new SegmentBending.InstalledGeometry(SectionInstallation.Zero)) { Length = M(1) };
+        var document = new EditorDocument(
+            [
+                Manual("S235"), Manual("S355 with a long laboratory material designation"),
+                Geometric(new ISectionGeometry(Mm(200), Mm(120), Mm(5), Mm(12), Mm(8))),
+                Manual("S235"), Geometric(new CircleSectionGeometry(Mm(50)))
+            ],
+            [new(Guid.NewGuid(), M(0), SupportType.Fixed, "A")], mechanics: BeamMechanics.GlobalBending);
+        using var report = Capture(document, out _, out _);
+        var blocks = report.Pages.SelectMany(p => p.Blocks.Where(b => b.Kind == ReportBlockKind.Segment)).ToArray();
+        Assert.Equal(Enumerable.Range(0, 5), blocks.Select(b => b.Index));
+        Assert.Equal(blocks[0].Top, blocks[1].Top);
+        Assert.Equal(blocks[0].Height, blocks[1].Height);
+        Assert.True(blocks[1].SecondColumn);
+        Assert.False(blocks[3].SecondColumn);
+        Assert.Contains(report.Pages, p => p.Blocks.Contains(blocks[0]) && p.Blocks.Contains(blocks[1]));
+        Assert.True(report.DetailColumns(blocks[0]).Material.Right < report.DetailColumns(blocks[1]).Section.Left);
+        Assert.Equal(ReportDocument.Margin, report.DetailColumns(blocks[3]).Section.Left);
+        Assert.Equal(new[] { 2, 4 }, report.SketchAreas().Select(area => area.Segment));
+        var (definition, section, _) = report.DetailColumns(blocks[2]);
+        var orientation = report.OrientationArea(definition);
+        Assert.Equal(definition.Top, orientation.Top);
+        Assert.True(definition.Right < orientation.Left && orientation.Right < section.Left);
+        Assert.True(report.DetailColumns(blocks[4]).Section.Left < section.Left);
+        for (int page = 0; page < report.Pages.Count; page++)
+        {
+            using var bitmap = report.RenderPage(page);
+            AssertTextContained(report);
+            var indices = report.Pages[page].Blocks.Where(b => b.Kind == ReportBlockKind.Segment).Select(b => b.Index).ToArray();
+            Assert.Equal(indices.Count(i => i is 2 or 4), report.TextRuns.Count(r => r.Text == report.Data.Labels.Dimensions));
+            Assert.Equal(indices.Count(i => i == 2), report.TextRuns.Count(r => r.Text == report.Data.Labels.Orientation));
+        }
+        Export(report, "dev96-segment-layouts-" + locale);
+    }
+
+    [Fact]
     public void ALongGlobalReportCarriesEveryAssessmentAndDetailAcrossPages()
     {
         const int count = 52;

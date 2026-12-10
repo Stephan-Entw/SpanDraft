@@ -9,10 +9,10 @@ internal sealed record ReportData(string Title, string Author, string Version, D
     IReadOnlyList<ReportTable> Tables, IReadOnlyList<ReportIndicator> Indicators, ReportLabels Labels, ReportTable? SegmentAssessments = null);
 /// <summary>One segment's detail block: its heading, section and material with the values used for the calculation.</summary>
 internal sealed record ReportSegment(string Title, string Section, IReadOnlyList<TechnicalText> SectionProperties,
-    string Material, IReadOnlyList<TechnicalText> MaterialProperties, bool HasOrientation = false);
+    string Material, IReadOnlyList<TechnicalText> MaterialProperties, bool HasOrientation = false, string? ManualNote = null);
 internal sealed record ReportLabels(string Heading, string Continuation, string PageFormat,
     string Section, string Material, string Summary, string Notes, IReadOnlyList<string> Assumptions,
-    string Title, string Project, string Reference, string Author);
+    string Title, string Project, string Reference, string Author, string? Dimensions = null, string? Orientation = null);
 /// <param name="StrongFirstLine">Each row is a heading line followed by a description that wraps without being shortened.</param>
 internal sealed record ReportTable(string Title, IReadOnlyList<TechnicalText> Headers,
     IReadOnlyList<IReadOnlyList<string>> Rows, int? LeftAlignedColumn = null,
@@ -40,7 +40,7 @@ internal sealed record ReportTableFragment(int Table, SKRect Bounds, float Headi
 internal enum ReportBlockKind { Summary, Segment, Notes }
 /// <summary>A block of the page flow below the graphics and model tables; it always lies completely on one page.</summary>
 /// <param name="Embedded">The notes sit in the free room beside the sketch of the last segment block instead of below it.</param>
-internal sealed record ReportBlock(ReportBlockKind Kind, int Index, float Top, float Height, bool Embedded = false);
+internal sealed record ReportBlock(ReportBlockKind Kind, int Index, float Top, float Height, bool Embedded = false, bool SecondColumn = false);
 /// <param name="UpperBottom">Where the upper two-column region ends; the diagrams of the first graphic page fill down to it.</param>
 internal sealed record ReportPage(float BodyTop, bool HasGraphics, float UpperBottom,
     IReadOnlyList<ReportTableFragment> Tables, IReadOnlyList<(string Label, string Value)> Metadata,

@@ -89,7 +89,7 @@ internal static class ProjectReport
             return new ReportSegment(overview.Segments[index].Title, overview.Segments[index].Section, sectionProperties,
                 overview.Segments[index].Material,
                 [Given(Strings.MaterialYoungsModulus + " " + TechnicalSymbols.YoungsModulus, segment.Material.YoungsModulus.Pascals, QuantityKind.YoungsModulus),
-                 Given(MaterialStrengthDisplay.LabelText(segment.Material.StrengthType), segment.Material.YieldStrength.Pascals, QuantityKind.MaterialStrength)], orientation);
+                 Given(MaterialStrengthDisplay.LabelText(segment.Material.StrengthType), segment.Material.YieldStrength.Pascals, QuantityKind.MaterialStrength)], orientation, global && manual ? Strings.ReportManualSection : null);
         }).ToArray();
         var engineering = analysis.Engineering;
         var indicators = resultants is not null ? new List<ReportIndicator>
@@ -161,7 +161,8 @@ internal static class ProjectReport
             indicators.ToArray(), new(Strings.ReportHeading.ToUpperInvariant(), Strings.ReportContinuation, Strings.ReportPage,
                 Strings.Section, Strings.ReportMaterial,
                 Strings.ReportSummary, Strings.ReportNotes, [Assumptions()],
-                Strings.CalculationTitle, Strings.Project, Strings.Reference, Strings.Author), assessments);
+                Strings.CalculationTitle, Strings.Project, Strings.Reference, Strings.Author,
+                global ? Strings.ReportDimensions : null, global ? Strings.ReportOrientation : null), assessments);
 
         string Assumptions()
         {
