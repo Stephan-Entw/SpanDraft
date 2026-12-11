@@ -25,8 +25,9 @@ readable and are resolved before editing, see
 each existing entity. Incomplete support layouts and unstable models
 remain persistable.
 
-Opening a file leaves it untouched and migration alone leaves the session
-clean. Saving writes V9. An older reader may reject a V9 file. The
+Opening a file leaves it untouched. Automatic format migration alone leaves
+the session clean. Confirmed identifier resolution makes the session dirty
+without creating an Undo entry. Saving writes V9. An older reader may reject a V9 file. The
 document stores unrounded inputs, entity identity and order, naming state,
 project metadata and presentation. Analysis results, savepoint and revision
 history, file path and transient UI state are rebuilt or omitted. Opening
