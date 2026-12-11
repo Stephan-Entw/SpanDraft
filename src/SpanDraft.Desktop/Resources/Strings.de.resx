@@ -391,6 +391,7 @@
   <data name="ReportPosition" xml:space="preserve"><value>x = {0} {1}{2}</value></data>
   <data name="ReportSavePdf" xml:space="preserve"><value>PDF speichern</value></data>
   <data name="ReportIncludeObjectNotes" xml:space="preserve"><value>Objektnotizen ausgeben</value></data>
+  <data name="ReportNoteCharacterSubstitution" xml:space="preserve"><value>Einige Zeichen in Objektnotizen konnten nicht dargestellt werden und wurden durch Unicode-Codepunkte ersetzt.</value></data>
   <data name="ReportPrint" xml:space="preserve"><value>Drucken</value></data>
   <data name="ReportFit" xml:space="preserve"><value>Ganze Seite anzeigen</value></data>
   <data name="ReportPageWidth" xml:space="preserve"><value>An Seitenbreite anpassen</value></data>

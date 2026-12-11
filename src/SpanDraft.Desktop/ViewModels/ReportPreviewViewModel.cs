@@ -36,6 +36,7 @@ public sealed class ReportPreviewViewModel : ObservableObject, IDisposable
     }
     public string? Error { get; private set; }
     public bool HasError => Error is not null;
+    public bool HasNoteCharacterSubstitutions => Report.HasNoteCharacterSubstitutions;
     public bool IsPageFit => fitMode == FitMode.Page;
     public bool IsPageWidthFit => fitMode == FitMode.Width;
     public double Zoom { get; private set; } = 1;
@@ -116,6 +117,7 @@ public sealed class ReportPreviewViewModel : ObservableObject, IDisposable
             Picture = candidatePicture; candidatePicture = null;
             PageIndex = index; includeObjectNotes = value;
             Notify(nameof(Picture)); Notify(nameof(PageIndex)); Notify(nameof(PageLabel)); Notify(nameof(IncludeObjectNotes));
+            Notify(nameof(HasNoteCharacterSubstitutions));
             foreach (var picture in oldPictures.Values) picture.Dispose();
             oldReport.Dispose();
         }

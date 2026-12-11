@@ -23,6 +23,7 @@ internal sealed partial class ReportDocument : IDisposable
         Rule = SKColor.Parse("#C5CDD8");
     private readonly ReportTechnicalGraphics graphics;
     private readonly List<IDisposable> ownedGraphics = [];
+    private readonly ReportNoteFonts noteFonts;
     private readonly SegmentDetail[] details;
     private readonly ReportTableLayout?[] tableLayouts;
     private readonly ReportTable[] tables;
@@ -32,6 +33,7 @@ internal sealed partial class ReportDocument : IDisposable
     internal ReportData Data { get; }
     internal IReadOnlyList<ReportPage> Pages { get; }
     internal IReadOnlyList<(string Text, SKRect Bounds)> TextRuns => textRuns;
+    internal bool HasNoteCharacterSubstitutions { get; private set; }
 
     private sealed record SegmentDetail(string[] SectionLines, TechnicalText[] SectionProperties,
         string[] MaterialLines, TechnicalText[] MaterialProperties, string[] ManualNote, float Content, float Height);
@@ -39,30 +41,35 @@ internal sealed partial class ReportDocument : IDisposable
     // The room beside a sketch that can hold the notes of a one-page report: the columns of the detail block after the sketch.
     private const float EmbeddedNotesWidth = DetailMiddleWidth + DetailGap + DetailRightWidth, EmbeddedNotesGap = 8;
 
-    internal ReportDocument(ReportData data, ReportTechnicalGraphics graphics)
+    internal ReportDocument(ReportData data, ReportTechnicalGraphics graphics, Func<int, SKTypeface?>? noteFontResolver = null)
     {
-        // Copy collection boundaries: a report cannot change after it has been composed.
-        Data = data with
+        noteFonts = new ReportNoteFonts(noteFontResolver);
+        try
         {
-            Metadata = data.Metadata.ToArray(),
-            Segments = data.Segments.Select(s => s with { SectionProperties = s.SectionProperties.ToArray(),
-                MaterialProperties = s.MaterialProperties.ToArray() }).ToArray(),
-            Indicators = data.Indicators.ToArray(),
-            Labels = data.Labels with { Assumptions = data.Labels.Assumptions.ToArray() },
-            Tables = data.Tables.Select(FreezeTable).ToArray(),
-            SegmentAssessments = data.SegmentAssessments is { } assessments ? FreezeTable(assessments) : null
-        };
-        this.graphics = graphics;
-        details = Data.Segments.Select(Detail).ToArray();
-        projectHeader = CreateProjectHeader();
-        summaryHeight = 19 + SummaryRows().Sum(row => row.Max(cell => cell.Label.Length * LineHeight + 4));
-        notesHeight = 20 + Data.Labels.Assumptions.Sum(n => Wrap(n, PageWidth - 2 * Margin, 8).Length * LineHeight);
-        embeddedNotesHeight = 20 + Data.Labels.Assumptions.Sum(n => Wrap(n, EmbeddedNotesWidth, 8).Length * LineHeight);
-        // The assessment table shares fragment indices with the model tables, but starts in the lower page flow.
-        tables = Data.SegmentAssessments is { } lower ? [.. Data.Tables, lower] : Data.Tables.ToArray();
-        tableLayouts = tables.Select((table, i) => table.Rows.Count == 0 ? null
-            : LayoutTable(table, i < Data.Tables.Count ? RightWidth : PageWidth - 2 * Margin)).ToArray();
-        Pages = Compose();
+            // Copy collection boundaries: a report cannot change after it has been composed.
+            Data = data with
+            {
+                Metadata = data.Metadata.ToArray(),
+                Segments = data.Segments.Select(s => s with { SectionProperties = s.SectionProperties.ToArray(),
+                    MaterialProperties = s.MaterialProperties.ToArray() }).ToArray(),
+                Indicators = data.Indicators.ToArray(),
+                Labels = data.Labels with { Assumptions = data.Labels.Assumptions.ToArray() },
+                Tables = data.Tables.Select(FreezeTable).ToArray(),
+                SegmentAssessments = data.SegmentAssessments is { } assessments ? FreezeTable(assessments) : null
+            };
+            this.graphics = graphics;
+            details = Data.Segments.Select(Detail).ToArray();
+            projectHeader = CreateProjectHeader();
+            summaryHeight = 19 + SummaryRows().Sum(row => row.Max(cell => cell.Label.Length * LineHeight + 4));
+            notesHeight = 20 + Data.Labels.Assumptions.Sum(n => Wrap(n, PageWidth - 2 * Margin, 8).Length * LineHeight);
+            embeddedNotesHeight = 20 + Data.Labels.Assumptions.Sum(n => Wrap(n, EmbeddedNotesWidth, 8).Length * LineHeight);
+            // The assessment table shares fragment indices with the model tables, but starts in the lower page flow.
+            tables = Data.SegmentAssessments is { } lower ? [.. Data.Tables, lower] : Data.Tables.ToArray();
+            tableLayouts = tables.Select((table, i) => table.Rows.Count == 0 ? null
+                : LayoutTable(table, i < Data.Tables.Count ? RightWidth : PageWidth - 2 * Margin)).ToArray();
+            Pages = Compose();
+        }
+        catch { noteFonts.Dispose(); throw; }
     }
 
     private static ReportTable FreezeTable(ReportTable table)
@@ -756,7 +763,7 @@ internal sealed partial class ReportDocument : IDisposable
     private float Width(string text, float size, bool strong = false) => Width((TechnicalText)text, size, strong);
     private float Width(TechnicalText text, float size, bool strong = false, bool allowFallback = false)
     {
-        using var layout = new ReportTextLayout(text, size, strong, allowFallback);
+        using var layout = new ReportTextLayout(text, size, strong, allowFallback, allowFallback ? noteFonts : null);
         return layout.Width;
     }
 
@@ -818,7 +825,7 @@ internal sealed partial class ReportDocument : IDisposable
     private SKRect Text(SKCanvas canvas, TechnicalText text, float x, float y, float size = 8.5f,
         bool strong = false, SKTextAlign align = SKTextAlign.Left, SKColor? color = null, bool track = true, bool allowFallback = false)
     {
-        using var layout = new ReportTextLayout(text, size, strong, allowFallback);
+        using var layout = new ReportTextLayout(text, size, strong, allowFallback, allowFallback ? noteFonts : null);
         using var paint = new SKPaint { Color = color ?? Ink, IsAntialias = true };
         float left = x - (align == SKTextAlign.Right ? layout.Width : align == SKTextAlign.Center ? layout.Width / 2 : 0);
         layout.Draw(canvas, left, y, paint);
@@ -838,5 +845,6 @@ internal sealed partial class ReportDocument : IDisposable
     {
         foreach (var graphic in ownedGraphics) graphic.Dispose();
         ownedGraphics.Clear();
+        noteFonts.Dispose();
     }
 }

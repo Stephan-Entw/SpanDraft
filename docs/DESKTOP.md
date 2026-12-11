@@ -98,6 +98,10 @@ Each new report preview includes complete notes by default, independently of
 the tooltip preview limit. The preview option selects the same variant for
 preview, PDF export and Windows printing. Switching variants preserves the
 frozen report snapshot and does not modify the project or recalculate it.
+Object notes use IBM Plex Sans and available system fonts. Characters that
+cannot be displayed are represented by their Unicode code points, and the
+preview shows a non-blocking notice when replacements occur. The stored note
+remains unchanged.
 
 ## Self-weight and reserved names
 
