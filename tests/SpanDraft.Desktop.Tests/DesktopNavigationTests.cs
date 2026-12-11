@@ -774,7 +774,8 @@ public sealed class DesktopNavigationTests
             var item = (ProjectOverviewItem)button.DataContext!;
             var caption = button.GetVisualDescendants().OfType<OverviewEntityName>().Single();
             Assert.Equal(trimmed, Assert.Single(caption.TextLayout.TextLines).HasCollapsed);
-            Assert.Equal(trimmed ? name : null, ToolTip.GetTip(button));
+            Assert.Equal(trimmed ? name : null, (ToolTip.GetTip(button) as EntityToolTipContent)?.Identifier);
+            if (trimmed) Assert.Null(((EntityToolTipContent)ToolTip.GetTip(button)!).Note);
             Assert.Equal(name + ", " + item.Type + ", " + item.Position + " mm", AutomationProperties.GetName(button));
         }
     }

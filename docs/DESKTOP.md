@@ -155,16 +155,34 @@ is committed normalized together with all other changes as one Undo entry.
 A note-only change never updates the mechanical preview or runs an
 analysis.
 
-Notes are shown only on demand, never as rows or labels of their own. A
-model-panel row's tooltip names the entity in full and adds its note;
-assistive technology receives the note as the row's help text. Hovering
-exactly one entity label in the drawing shows the same tooltip, resolved by
-entity ID from the committed document; it ends when the pointer leaves or
-presses, when a flyout or gesture starts, when the note changes or the
-entity disappears, and in the result probe. The model panel's name column
-is as wide as its measured names and heading; only a longer historical name
-that does not fit beside the other columns is shortened, with the full name
-in its tooltip.
+Notes are shown only on demand, never as rows or labels of their own. The
+model panel and the drawing share one passive tooltip presentation: the
+full identifier, then the note, at most 300 DIP wide, wrapping inside long
+words and keeping paragraphs. It previews at most 12 rendered note lines
+and ends in an explicit ellipsis when more follows; the stored note is never
+shortened and is always complete in the entity's flyout. A model-panel row
+has a tooltip when its identifier is clipped or it has a note; assistive
+technology receives the note as the row's help text. Hovering exactly one
+entity label in the drawing shows the same tooltip, resolved by entity ID
+from the committed document. Only a hover opens it. It exists only while the
+editor is neutral and idle, with no probe, gesture, placement, flyout or
+selection open, and it ends when the pointer leaves or presses, the window
+is deactivated (also while drafts are preserved), the editor becomes busy
+or frozen, the drawing is resized, the identifier or note changes, the
+entity disappears, or a new scene no longer places that label alone under
+the pointer.
+
+The overview tables distinguish each column's natural width from its
+minimum content width, the width with every permitted line break; technical
+values break only where `TechnicalLineBreaks` allows. Gaps and the minimum
+widths of value and text columns are reserved first, then a name receives
+its measured width, and a wrapping column wraps before a name is shortened.
+Any name, including a valid short identifier, is shortened only when it
+does not fit beside those minimum widths. When even the minimum widths do
+not fit, all columns share the row in proportion to their needs, gaps
+narrower than the row close, and every cell that cannot be shown complete
+ends in an explicit ellipsis with its complete value in its tooltip; the
+cells return to their own style once the row is wide enough.
 
 ## Local data area
 
