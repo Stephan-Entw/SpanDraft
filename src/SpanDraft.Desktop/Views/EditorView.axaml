@@ -56,7 +56,7 @@
     <Grid x:Name="EditorWorkspace" ColumnDefinitions="Auto,Auto,*,Auto" SizeChanged="ShellSizeChanged">
       <!-- Model panel: the open panel, or its edge strip while collapsed. -->
       <Grid x:Name="ModelPanelHost" Grid.Column="0" Width="{Binding ModelPanelColumnWidth}">
-        <views:ModelPanelView IsVisible="{Binding IsModelPanelOpen}" />
+        <views:ModelPanelView x:Name="ModelPanel" IsVisible="{Binding IsModelPanelOpen}" />
         <Border IsVisible="{Binding !IsModelPanelOpen}" Background="{DynamicResource SurfaceSubtle}"
                 BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0" />
         <Button x:Name="ModelPanelStrip" Classes="ghost panelStrip" Width="30" Height="NaN" Padding="0,13,0,0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"

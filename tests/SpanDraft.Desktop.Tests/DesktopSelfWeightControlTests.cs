@@ -168,7 +168,7 @@ public sealed class DesktopSelfWeightControlTests
         Assert.False(editor.IsSelfWeightFlyoutVisible); Assert.Same(hiddenRevision, editor.Session.CurrentRevision);
         Assert.Same(analysis, editor.Presentation); Layout(window);
         var overview = view;
-        var button = Named<ItemsControl>(overview, "DistributedLoadTable")!.GetVisualDescendants().OfType<Button>()
+        var button = Named<ItemsControl>(overview, "SelfWeightTable")!.GetVisualDescendants().OfType<Button>()
             .Single(b => b.DataContext is ProjectOverviewItem { Name: "g" });
         if (keyboard) button.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
         else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

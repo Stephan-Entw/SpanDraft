@@ -175,7 +175,7 @@ public sealed class DesktopSelfWeightTests
         Assert.True(editor.ToggleSelfWeight());
         Assert.False(EntityNaming.TryNormalize(editor.Document, name, null, out _, out var error));
         Assert.Equal(NameValidationError.Reserved, error);
-        var next = EntityNaming.Peek(editor.Document.WithSupports([], new(nextSupportOrdinal: 7)), AutoNameKind.Support);
+        var next = EntityNaming.Peek(editor.Document.WithSupports([], new(nextSupportOrdinal: 7)), AutoNameKind.Support)!.Value;
         Assert.Equal("H", next.Name); Assert.Equal(8, next.Ordinal);
     }
 

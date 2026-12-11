@@ -18,12 +18,22 @@ public sealed partial class EditorViewModel
     public bool IsSelfWeightVisible => EditorPresentation.SelfWeightVisible;
     public bool IsSelfWeightFlyoutVisible => _selfWeightFlyout && IsSelfWeightEnabled;
     public string SelfWeightVisibilityAction => IsSelfWeightVisible ? Strings.HideSelfWeight : Strings.ShowSelfWeight;
-    // Segments with the same intensity share one label value; otherwise the label lists each intensity in segment order.
-    public string SelfWeightLabel => Document.SelfWeightLoads is { Count: > 0 } loads
-        ? EditorSelfWeight.Symbol + " = " + string.Join("; ", loads.Select(load => load.StartIntensity.NewtonsPerMeter).Distinct()
-            .Select(value => QuantityFormatter.FormatResult(value, QuantityKind.DistributedLoad, ResultPresentation))) : "";
-    public TechnicalText SelfWeightValue => SelfWeightLabel is { Length: > 0 } label
-        ? new TechnicalText(new TechnicalRun(EditorSelfWeight.Symbol, Role: TechnicalRole.Variable)) + label[EditorSelfWeight.Symbol.Length..] : "";
+    // One segment: "g = …". Several segments: each segment's own value under its own name, "g1 = …; g2 = …".
+    public string SelfWeightLabel => SelfWeightValue.PlainText;
+    public TechnicalText SelfWeightValue
+    {
+        get
+        {
+            var loads = Document.SelfWeightLoads;
+            return TechnicalText.Join("; ", loads.Select((load, index) =>
+            {
+                string name = EditorSelfWeight.SegmentName(index, loads.Count);
+                return new TechnicalText(new TechnicalRun(EditorSelfWeight.Symbol, Role: TechnicalRole.Variable))
+                    + (name[EditorSelfWeight.Symbol.Length..] + " = "
+                        + QuantityFormatter.FormatResult(load.StartIntensity.NewtonsPerMeter, QuantityKind.DistributedLoad, ResultPresentation));
+            }));
+        }
+    }
     // The flyout shows the area and density of the first segment; further segments have their own values in Project Setup.
     public TechnicalText SelfWeightArea => TechnicalSymbols.Area + " = "
         + SectionDisplay.Property(Document.Segments[0].Section, Document.Segments[0].Section.Area.SquareMeters, QuantityKind.Area, ResultPresentation);

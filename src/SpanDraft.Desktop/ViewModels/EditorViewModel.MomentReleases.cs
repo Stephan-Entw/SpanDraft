@@ -161,7 +161,7 @@ public sealed partial class EditorViewModel
         else
         {
             releases = [.. releases, new EditorMomentRelease(Guid.NewGuid(), position, draft.NameText) { Reference = draft.Reference.Current }];
-            naming = naming.Consume(draft.AutoCandidate!.Value);
+            if (draft.AutoCandidate is { } candidate) naming = naming.Consume(candidate);
         }
         var document = Document.WithMomentReleases(releases, naming);
         CancelMomentReleaseInteraction();

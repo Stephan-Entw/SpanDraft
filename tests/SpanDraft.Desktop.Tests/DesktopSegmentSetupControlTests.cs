@@ -278,11 +278,12 @@ public sealed class DesktopSegmentSetupControlTests
         Assert.Equal(segments, assessments.ItemCount);
         Assert.Equal(segments > 1 ? 1 : 0, editor.Overview.SegmentAssessments.Count(row => row.IsGoverning));
         Assert.Equal(segments, editor.Overview.Segments.Count);
-        var blocks = table.GetVisualDescendants().OfType<StackPanel>().Where(p => p.DataContext is ProjectOverviewSegment).ToArray();
+        var blocks = table.GetVisualDescendants().OfType<StackPanel>().Where(p => p.Name == "SegmentBlock").ToArray();
         Assert.Equal(segments, blocks.Length);
         Assert.Equal(editor.Overview.Segments.Select(s => s.Title),
             blocks.Select(b => b.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "SegmentBlockTitle").Text));
-        Assert.Equal(editor.Overview.Segments.Select(s => s.Description),
+        // The description wraps between words, never between a number and its unit.
+        Assert.Equal(editor.Overview.Segments.Select(s => SpanDraft.Desktop.Presentation.TechnicalLineBreaks.JoinUnits(s.Description)),
             blocks.Select(b => b.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "SegmentBlockDescription").Text));
         // Blocks stack without overlap and stay inside the overview block.
         for (int i = 1; i < blocks.Length; i++)

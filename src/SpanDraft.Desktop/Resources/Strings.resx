@@ -34,6 +34,8 @@
   <data name="RollerSupport" xml:space="preserve"><value>Roller Support</value></data>
   <data name="BeamModel" xml:space="preserve"><value>Beam model</value></data>
   <data name="OverviewLength" xml:space="preserve"><value>Length {0} {1}</value></data>
+  <data name="BeamTotalLength" xml:space="preserve"><value>Total length</value></data>
+  <data name="PointLoads" xml:space="preserve"><value>Point loads</value></data>
   <data name="OverviewPosition" xml:space="preserve"><value>Position [{0}]</value></data>
   <data name="Supports" xml:space="preserve"><value>Supports</value></data>
   <data name="Loads" xml:space="preserve"><value>Loads</value></data>
@@ -472,8 +474,8 @@ Remove the entry from Recent projects?</value></data>
   <data name="ReportGoverningSegment" xml:space="preserve"><value>Governing segment</value></data>
   <data name="ReportSegmentTheory" xml:space="preserve"><value>Calculation based on Euler-Bernoulli theory, assuming linear-elastic behavior and small deformations. Material and cross-section are constant within each segment and change abruptly at the segment boundaries; notch effects and local stresses at these changes are not assessed. Stress and safety factor refer to the governing segment with the smallest safety factor. Shear deformations are neglected.</value></data>
   <data name="SelfWeightMissingDensity" xml:space="preserve"><value>Self-weight cannot be included. No density is specified for the material.</value></data>
-  <data name="SelfWeightNameConflict" xml:space="preserve"><value>Self-weight cannot be included. Rename the existing entity named g or G first.</value></data>
-  <data name="ReservedEntityName" xml:space="preserve"><value>The name g is reserved for self-weight.</value></data>
+  <data name="SelfWeightNameConflict" xml:space="preserve"><value>Self-weight cannot be included. Rename the existing entity named g, G, g1, g2, … first.</value></data>
+  <data name="ReservedEntityName" xml:space="preserve"><value>The names g, g1, g2, … are reserved for self-weight.</value></data>
   <data name="Close" xml:space="preserve"><value>Close</value></data>
   <data name="ToggleLoadSign" xml:space="preserve"><value>Change sign</value></data>
   <data name="HideSelfWeight" xml:space="preserve"><value>Hide</value></data>

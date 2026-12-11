@@ -68,9 +68,9 @@ public sealed class SegmentReportTests : ProjectReportTestSupport
         Assert.NotNull(report.Data.Indicators.Single(i => i.Label.PlainText.StartsWith(Strings.ReportStress)).Position);
         Assert.Contains(report.Data.Labels.Assumptions, a => a.Contains(Strings.ReportSegmentTheory));
         Assert.DoesNotContain(report.Data.Labels.Assumptions, a => a.StartsWith(Strings.ReportTheory));
-        // Self-weight appears with one row per segment.
+        // Self-weight appears with one row per segment, named g1, g2, g3 as everywhere else.
         var loads = Assert.Single(report.Data.Tables, t => t.Title == Strings.DistributedLoads);
-        Assert.Equal(3, loads.Rows.Count(r => r[0] == EditorSelfWeight.Symbol));
+        Assert.Equal(["g1", "g2", "g3"], loads.Rows.Select(r => r[0]).Where(EditorSelfWeight.IsSelfWeightName));
     }
 
     [Fact]

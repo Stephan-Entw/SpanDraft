@@ -344,6 +344,28 @@ public sealed class DesktopProjectOverviewTests
         Assert.Equal(4, analyses());
     }
 
+    [Fact]
+    public void ModelListsKeepTheDocumentOrderAndShowValuesAndPositionsWithTheirUnits()
+    {
+        var doc = new EditorDocument(Mm(1000), ProjectTemplates.Material, ProjectTemplates.Section,
+            [new(Guid.NewGuid(), Mm(1000), SupportType.Roller, "B"), new(Guid.NewGuid(), Mm(0), SupportType.Pinned, "A")],
+            [new EditorPointForce(Guid.NewGuid(), Mm(700), Force.FromNewtons(-100), "F1")], new(3, 2, 1, 2),
+            [new(Guid.NewGuid(), Mm(100), Mm(400), ForcePerLength.FromNewtonsPerMeter(-100), ForcePerLength.FromNewtonsPerMeter(-300), "q1")]);
+        var overview = Observed(doc, out _).Overview;
+        // The lists keep the document's order.
+        Assert.Equal(["B", "A"], overview.Supports.Select(s => s.Name));
+        // Values carry their units; positions carry the length unit, joined to the number.
+        Assert.Equal("−100 N", overview.Forces[0].Value);
+        Assert.Equal("700\u00A0mm", overview.Forces[0].Located);
+        Assert.Equal("100…400\u00A0mm", overview.UserDistributedLoads[0].Located);
+        Assert.EndsWith("N/m", overview.UserDistributedLoads[0].Value);
+        // A screen reader hears the whole row, with its units.
+        Assert.Equal("A, " + Strings.PinnedSupport + ", 0 mm", overview.Supports[1].Spoken);
+        Assert.Equal("F1, −100 N, 700 mm", overview.Forces[0].Spoken);
+        // A segment's range carries its unit, joined to the number.
+        Assert.Equal("0…1\u202f000\u00A0mm", Assert.Single(overview.Segments).Range);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

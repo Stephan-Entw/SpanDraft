@@ -180,7 +180,7 @@ public sealed partial class EditorViewModel
             loads = [.. loads, new EditorDistributedLoad(Guid.NewGuid(), start, end, ForcePerLength.FromNewtonsPerMeter(startIntensity),
                 ForcePerLength.FromNewtonsPerMeter(endIntensity), draft.NameText)
                 { StartReference = draft.StartReference.Current, EndReference = draft.EndReference.Current }];
-            naming = naming.Consume(draft.AutoCandidate!.Value);
+            if (draft.AutoCandidate is { } candidate) naming = naming.Consume(candidate);
         }
         var document = Document.WithDistributedLoads(loads, naming);
         CancelDistributedLoadInteraction();
