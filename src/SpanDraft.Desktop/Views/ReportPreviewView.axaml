@@ -87,8 +87,12 @@
         </Button>
       </Grid>
     </Border>
-    <controls:TechnicalTextBlock x:Name="ErrorText" Grid.Row="1" Margin="16,8" Classes="validationMessage" TextWrapping="Wrap"
-               IsVisible="{Binding HasError}" Text="{Binding Error}" />
+    <StackPanel Grid.Row="1">
+      <controls:TechnicalTextBlock x:Name="ErrorText" Margin="16,8" Classes="validationMessage" TextWrapping="Wrap"
+                 IsVisible="{Binding HasError}" Text="{Binding Error}" />
+      <controls:TechnicalTextBlock x:Name="NoteSubstitutionNotice" Margin="16,8" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"
+                 IsVisible="{Binding HasNoteCharacterSubstitutions}" Text="{x:Static resources:Strings.ReportNoteCharacterSubstitution}" />
+    </StackPanel>
     <ScrollViewer x:Name="PageScroll" Grid.Row="2" Background="{DynamicResource AppBackground}"
                   HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
       <Border x:Name="Paper" Background="White" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Top">
