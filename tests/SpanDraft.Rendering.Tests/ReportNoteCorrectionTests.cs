@@ -68,6 +68,28 @@ public sealed class ReportNoteCorrectionTests : ProjectReportTestSupport
         Assert.Contains(layout.Runs, run => run.Text.Contains('界') && run.Font.Typeface.FamilyName != "IBM Plex Sans");
     }
 
+    [Theory]
+    [InlineData("WW \u0301XWW", "WW \u0301X", "WW \u0301X", "WW")]
+    [InlineData("WW \u0301X", "WW", "WW", " \u0301X")]
+    [InlineData("WW    \u0301X", "WW ", "WW", " \u0301X")]
+    [InlineData("WW XX", "WW X", "WW", "XX")]
+    public void NoteWrappingConsumesOnlyStandaloneSpaces(string input, string fittingPrefix,
+        string firstLine, string secondLine)
+    {
+        var (main, _) = Open(ReportTestProjects.Create());
+        using var report = ProjectReport.Capture(main.Editor!, Now);
+        float width = Width(fittingPrefix);
+        string[] lines = report.WrapObjectNote(input, width);
+        Assert.Equal(new[] { firstLine, secondLine }, lines);
+        Assert.All(lines, line => Assert.True(Width(line) <= width));
+
+        static float Width(string text)
+        {
+            using var layout = new ReportTextLayout(text, 7.5f, allowFallback: true);
+            return layout.Width;
+        }
+    }
+
     [Fact]
     public void LongSingleParagraphUsesBoundedMeasurementWork()
     {
