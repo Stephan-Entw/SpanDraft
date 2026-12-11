@@ -23,6 +23,12 @@ namespace SpanDraft.Tests;
 [Collection("Avalonia")]
 public sealed class DesktopSegmentSetupControlTests
 {
+
+    // The model and results panels are separate views; this finds a named control in whichever one hosts it.
+    private static T? Named<T>(Visual root, string name) where T : class =>
+        root.GetSelfAndVisualDescendants().OfType<UserControl>().Where(c => c is ModelPanelView or ResultsPanelView)
+            .Select(c => c.FindControl<Control>(name)).OfType<T>().FirstOrDefault();
+
     private static Length M(double value) => Length.FromMeters(value);
     private static Material Steel(string name) => new(name, Pressure.FromPascals(210e9), Pressure.FromPascals(235e6),
         MaterialStrengthType.Re);
@@ -262,10 +268,10 @@ public sealed class DesktopSegmentSetupControlTests
         var window = new Window { Content = view, Width = 1250, Height = 900 };
         window.Show();
         Arrange(window, 1250, 900);
-        var overview = view.GetVisualDescendants().OfType<ProjectOverviewView>().Single();
-        var table = overview.FindControl<ItemsControl>("SegmentTable")!;
-        var block = overview.FindControl<Grid>("ProjectBlock")!;
-        var assessments = overview.FindControl<ItemsControl>("SegmentAssessmentList")!;
+        var overview = view;
+        var table = Named<ItemsControl>(overview, "SegmentTable")!;
+        var block = Named<Grid>(overview, "ProjectBlock")!;
+        var assessments = Named<ItemsControl>(overview, "SegmentAssessmentList")!;
 
         // Every segment is a block, a single one included; only the governing indicator belongs to several.
         Assert.True(table.IsEffectivelyVisible);

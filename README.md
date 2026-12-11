@@ -58,6 +58,7 @@ also works on macOS and Linux. macOS builds create a development
 dotnet build SpanDraft.sln
 dotnet test --solution SpanDraft.sln --no-build --no-restore
 dotnet run --project src/SpanDraft.Desktop
+dotnet watch --project src/SpanDraft.Desktop
 ```
 
 On macOS agent environments, follow [AGENTS.md](AGENTS.md). See

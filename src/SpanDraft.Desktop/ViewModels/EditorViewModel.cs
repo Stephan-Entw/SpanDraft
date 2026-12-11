@@ -68,6 +68,8 @@ public sealed partial class EditorViewModel : ObservableObject
         };
         DimensionLength.EditCancelled += () => UpdateConstraintConflict(null);
         ChangeProjectCommand = new(() => { if (!IsBusy) { CancelEditorInteraction(); changeProject(); } });
+        ToggleModelPanelCommand = new(ToggleModelPanel);
+        ToggleResultsPanelCommand = new(ToggleResultsPanel);
         ForceToolCommand = new(() => ToggleLoadTool(PointLoadKind.Force));
         MomentToolCommand = new(() => ToggleLoadTool(PointLoadKind.Moment));
         ConfirmLoadCommand = new(() => ConfirmLoad());
@@ -157,6 +159,7 @@ public sealed partial class EditorViewModel : ObservableObject
         Notify(nameof(ResultPresentation));
         Notify(nameof(Presentation));
         Notify(nameof(Overview));
+        NotifyStatusBar();
         if (IsSelfWeightEnabled) NotifySelfWeightValues();
         DimensionLength.Refresh(preserveError: DimensionLength.IsEditing);
         Notify(nameof(CoordinateText));
@@ -609,6 +612,7 @@ public sealed partial class EditorViewModel : ObservableObject
         {
             Notify(nameof(Presentation));
             Notify(nameof(CanSwitchPlane));
+            NotifyStatusBar();
             RefreshResultProbeAvailability();
         }
         if (documentChanged)
@@ -616,6 +620,7 @@ public sealed partial class EditorViewModel : ObservableObject
             Notify(nameof(Document));
             Notify(nameof(ShowGlobalAxesNote));
             Notify(nameof(Overview));
+            NotifyStatusBar();
             Notify(nameof(CanEditLength));
             Notify(nameof(LengthTooltip));
         }

@@ -25,6 +25,12 @@ namespace SpanDraft.Tests;
 [Collection("Avalonia")]
 public sealed class DesktopResultDiagramControlTests : DesktopResultDiagramControlTestSupport
 {
+
+    // The model and results panels are separate views; this finds a named control in whichever one hosts it.
+    private static T? Named<T>(Visual root, string name) where T : class =>
+        root.GetSelfAndVisualDescendants().OfType<UserControl>().Where(c => c is ModelPanelView or ResultsPanelView)
+            .Select(c => c.FindControl<Control>(name)).OfType<T>().FirstOrDefault();
+
     [Theory]
     [InlineData("de-DE", ResultDiagramKind.TransverseDisplacement, -1050, 0, "Durchbiegung w(x) [mm]", "0|−0,2|−0,4|−0,6")]
     [InlineData("en-US", ResultDiagramKind.TransverseDisplacement, -1050, 0, "Deflection w(x) [mm]", "0|−0.2|−0.4|−0.6")]
@@ -318,10 +324,10 @@ public sealed class DesktopResultDiagramControlTests : DesktopResultDiagramContr
             AssertReadableMarkers(diagram);
             Snapshot(diagram, $"phase2-{uiCulture}-{profileIndex}-standard-{diagram.Kind}");
         }
-        var overview = Assert.Single(view.GetVisualDescendants().OfType<ProjectOverviewView>());
-        Assert.Equal(editor.Overview.ReactionXHeader, TechnicalTextPresenter.GetContent(overview.FindControl<TextBlock>("ReactionXHeader")!)!.PlainText);
-        Assert.Equal(editor.Overview.ReactionYHeader, TechnicalTextPresenter.GetContent(overview.FindControl<TextBlock>("ReactionYHeader")!)!.PlainText);
-        Assert.Equal(editor.Overview.ReactionMomentHeader, TechnicalTextPresenter.GetContent(overview.FindControl<TextBlock>("ReactionMomentHeader")!)!.PlainText);
+        var overview = view;
+        Assert.Equal(editor.Overview.ReactionXHeader, TechnicalTextPresenter.GetContent(Named<TextBlock>(overview, "ReactionXHeader")!)!.PlainText);
+        Assert.Equal(editor.Overview.ReactionYHeader, TechnicalTextPresenter.GetContent(Named<TextBlock>(overview, "ReactionYHeader")!)!.PlainText);
+        Assert.Equal(editor.Overview.ReactionMomentHeader, TechnicalTextPresenter.GetContent(Named<TextBlock>(overview, "ReactionMomentHeader")!)!.PlainText);
         Snapshot(view, $"phase2-{uiCulture}-{profileIndex}-standard-workspace");
         main.SetResultPresentation(profile, 5);
         Arrange(window, width, 950);

@@ -5,13 +5,12 @@ using SpanDraft.Desktop.ViewModels;
 
 namespace SpanDraft.Desktop.Views;
 
-public partial class ProjectOverviewView : UserControl
+/// <summary>Opens the editor for an entity clicked in a model or results panel table.</summary>
+internal static class OverviewEntityActions
 {
-    public ProjectOverviewView() => InitializeComponent();
-
-    private void EntityNameClicked(object? sender, RoutedEventArgs e)
+    public static void EntityNameClicked(object? dataContext, object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not EditorViewModel editor || editor.PreserveDrafts || sender is not Button button) return;
+        if (dataContext is not EditorViewModel editor || editor.PreserveDrafts || sender is not Button button) return;
         Guid? id = button.DataContext switch
         {
             ProjectOverviewItem item => item.Id,

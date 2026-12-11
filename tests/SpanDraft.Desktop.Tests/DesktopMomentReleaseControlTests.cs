@@ -49,7 +49,7 @@ public sealed class DesktopMomentReleaseControlTests
     [InlineData("de-DE", 1100)]
     [InlineData("en-US", 1100)]
     [InlineData("de-DE", 1600)]
-    public void TheToolbarKeepsEveryToolVisibleAtTheMinimumWidthWithTheHingeToolAfterTheSupports(string culture, int width)
+    public void TheToolRailKeepsEveryToolVisibleAtTheMinimumWidthWithTheHingeToolAfterTheSupports(string culture, int width)
     {
         using var environment = new DesktopControlEnvironment(); using var scope = new UiCultureScope(culture);
         var main = new MainWindowViewModel(files: new Files());
@@ -57,8 +57,8 @@ public sealed class DesktopMomentReleaseControlTests
         var window = new MainWindow { DataContext = main };
         Layout(window, width, 650);
         var view = Assert.Single(window.GetVisualDescendants().OfType<EditorView>());
-        var grid = Assert.IsType<Grid>(view.FindControl<Border>("EditorToolbar")!.Child);
-        var tools = Assert.IsAssignableFrom<StackPanel>(grid.Children[0]);
+        var rail = view.FindControl<Border>("ToolRail")!;
+        var tools = Assert.IsAssignableFrom<StackPanel>(Assert.IsType<ScrollViewer>(rail.Child).Content);
         var hinge = view.FindControl<ToggleButton>("MomentReleaseToolButton")!;
         Assert.Same(main.Editor!.MomentReleaseToolCommand, hinge.Command);
         Assert.Equal(Strings.MomentRelease, Avalonia.Automation.AutomationProperties.GetName(hinge));
@@ -70,15 +70,11 @@ public sealed class DesktopMomentReleaseControlTests
         Assert.Same(view.FindControl<ToggleButton>("ResultProbeToolButton"), tools.Children[index + 2]);
         Assert.Equal(11, tools.Children.OfType<ToggleButton>().Count(b => b.Command is not null));
 
-        // No tool is clipped: the row needs no more width than the toolbar grants it, and the tools follow each other without overlap.
-        Assert.True(tools.DesiredSize.Width <= tools.Bounds.Width + 0.01,
-            $"The toolbar needs {tools.DesiredSize.Width} but only {tools.Bounds.Width} are available.");
+        // No tool is clipped sideways, and the tools of the rail follow each other without overlap.
         var bounds = tools.Children.Where(c => c.IsVisible).Select(c => new Rect(Origin(c, tools), c.Bounds.Size)).ToArray();
         for (int i = 1; i < bounds.Length; i++)
-            Assert.True(bounds[i].Left >= bounds[i - 1].Right - 0.01, $"Tool {i} overlaps its predecessor.");
-        Assert.True(bounds[^1].Right <= tools.Bounds.Width + 0.01);
-        var rightGroup = grid.Children[1];
-        Assert.True(Origin(tools, grid).X + tools.Bounds.Width + grid.ColumnSpacing <= Origin(rightGroup, grid).X + 0.01);
+            Assert.True(bounds[i].Top >= bounds[i - 1].Bottom - 0.01, $"Tool {i} overlaps its predecessor.");
+        Assert.All(bounds, b => Assert.True(b.Right <= rail.Bounds.Width + 0.01));
         window.Close();
     }
 
@@ -152,7 +148,7 @@ public sealed class DesktopMomentReleaseControlTests
         var editor = new EditorViewModel(document, () => { });
         var result = Assert.Single(editor.Overview.MomentReleaseResults);
         if (load == -50) Assert.True(SpanDraft.Reporting.Notation.TechnicalText.HasExponents(result.RotationLeft), result.RotationLeft);
-        var view = new ProjectOverviewView { DataContext = editor, Width = 340 };
+        var view = new ResultsPanelView { DataContext = editor, Width = 340 };
         var window = new Window { Content = view, Width = 340, Height = 800 };
         window.Show(); Layout(window, 340, 800);
         var table = view.FindControl<ItemsControl>("MomentReleaseResultTable")!;

@@ -235,6 +235,12 @@ public static class Strings
     public static string File => Get(nameof(File));
     public static string Edit => Get(nameof(Edit));
     public static string View => Get(nameof(View));
+    public static string ShowPanel => Get(nameof(ShowPanel));
+    public static string CollapsePanel => Get(nameof(CollapsePanel));
+    public static string ModelPanelTitle => Get(nameof(ModelPanelTitle));
+    public static string ResultsPanelTitle => Get(nameof(ResultsPanelTitle));
+    public static string CreateReport => Get(nameof(CreateReport));
+    public static string StatusObjectCounts => Get(nameof(StatusObjectCounts));
     public static string Help => Get(nameof(Help));
     public static string Settings => Get(nameof(Settings));
     public static string NewProject => Get(nameof(NewProject));
@@ -252,12 +258,6 @@ public static class Strings
     public static string FixedSupport => Get(nameof(FixedSupport));
     public static string PinnedSupport => Get(nameof(PinnedSupport));
     public static string RollerSupport => Get(nameof(RollerSupport));
-    public static string ToolbarFixedSupport => Get(nameof(ToolbarFixedSupport));
-    public static string ToolbarPinnedSupport => Get(nameof(ToolbarPinnedSupport));
-    public static string ToolbarRollerSupport => Get(nameof(ToolbarRollerSupport));
-    public static string ToolbarTranslationalSpring => Get(nameof(ToolbarTranslationalSpring));
-    public static string ToolbarRotationalSpring => Get(nameof(ToolbarRotationalSpring));
-    public static string ToolbarSupportsAndHinges => Get(nameof(ToolbarSupportsAndHinges));
     public static string BeamModel => Get(nameof(BeamModel));
     public static string OverviewLength => Get(nameof(OverviewLength));
     public static string OverviewPosition => Get(nameof(OverviewPosition));

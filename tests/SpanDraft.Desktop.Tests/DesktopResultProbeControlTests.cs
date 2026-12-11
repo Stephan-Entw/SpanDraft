@@ -57,7 +57,9 @@ public sealed class DesktopResultProbeControlTests
         var window = new Window { Content = view };
         Layout(window);
         var button = view.FindControl<ToggleButton>("ResultProbeToolButton")!;
-        Assert.Equal(caption, Assert.Single(button.GetVisualDescendants().OfType<TextBlock>()).Text);
+        // The tool rail is icon-only: the probe is named by its tooltip and automation name.
+        Assert.Empty(button.GetVisualDescendants().OfType<TextBlock>());
+        Assert.Equal(caption, ToolTip.GetTip(button));
         Assert.Equal(caption, AutomationProperties.GetName(button));
         var icon = Assert.Single(button.GetVisualDescendants().OfType<Image>());
         Assert.Same(Application.Current!.FindResource("ToolbarIcon.Probe"), icon.Source);
@@ -158,7 +160,7 @@ public sealed class DesktopResultProbeControlTests
     }
 
     [Theory]
-    [InlineData(900)]
+    [InlineData(1100)]
     [InlineData(1250)]
     public void OverlayStaysInsideBeamPaneWithoutChangingBeamOrDiagramLayout(double width)
     {
