@@ -270,12 +270,17 @@ public sealed class OverviewTableRow : Panel
         foreach (var cell in cells)
         {
             int column = Column(cell, n);
-            if (laidOut && GetRow(cell) == 0 && scope.Roles[column] != 'N' && cell is TextBlock block)
-                Shorten(block, scope.IsOverflow && Math.Ceiling(NaturalWidth(block)) > scope.Widths[column]);
+            bool shorten = false;
+            if (laidOut && GetRow(cell) == 0 && cell is TextBlock block && cell is not OverviewEntityName)
+            {
+                shorten = (scope.Roles[column] == 'N' || scope.IsOverflow)
+                    && Math.Ceiling(NaturalWidth(block)) > scope.Widths[column];
+                Shorten(block, shorten);
+            }
             // Cells measure at their column width, so only the wrapping column wraps; headings keep one line unless
             // the table is too narrow even for them. A detail line starts at its column and runs to the row's right
             // edge: it never widens a column and never gets a negative width.
-            double cellWidth = !laidOut || IsHeader && !scope.IsOverflow ? double.PositiveInfinity
+            double cellWidth = !laidOut || IsHeader && !scope.IsOverflow && !shorten ? double.PositiveInfinity
                 : GetRow(cell) == 0 ? scope.Widths[column] : Math.Max(0, width - scope.Lefts[column]);
             cell.Measure(new Size(cellWidth, double.PositiveInfinity));
             if (GetRow(cell) == 0)
@@ -314,7 +319,15 @@ public sealed class OverviewTableRow : Panel
     private static int Column(Control cell, int count) => Math.Clamp(GetColumn(cell), 0, count - 1);
 
     /// <summary>The overrides of a cell this row shortened; disposing them returns the cell to its own style.</summary>
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextBlock, IDisposable[]> Shortened = new();
+    private sealed class Shortening(IDisposable wrapping, IDisposable trimming, IDisposable tooltip, string? text)
+    {
+        public IDisposable Wrapping { get; } = wrapping;
+        public IDisposable Trimming { get; } = trimming;
+        public IDisposable Tooltip { get; set; } = tooltip;
+        public string? Text { get; set; } = text;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextBlock, Shortening> Shortened = new();
 
     private static double NaturalWidth(TextBlock block)
     {
@@ -329,22 +342,29 @@ public sealed class OverviewTableRow : Panel
     /// </summary>
     private static void Shorten(TextBlock block, bool shorten)
     {
-        bool shortened = Shortened.TryGetValue(block, out var overrides);
-        if (shorten == shortened) return;
+        bool shortened = Shortened.TryGetValue(block, out var state);
         if (shorten)
         {
             string? full = Plain(block.Text ?? block.Inlines?.Text);
-            Shortened.Add(block,
-            [
+            if (shortened)
+            {
+                if (state!.Text == full) return;
+                state.Tooltip.Dispose();
+                state.Tooltip = block.SetValue(ToolTip.TipProperty, (object?)full, BindingPriority.Animation)!;
+                state.Text = full;
+                return;
+            }
+            Shortened.Add(block, new Shortening(
                 block.SetValue(TextBlock.TextWrappingProperty, TextWrapping.NoWrap, BindingPriority.Animation)!,
                 block.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis, BindingPriority.Animation)!,
-                block.SetValue(ToolTip.TipProperty, (object?)full, BindingPriority.Animation)!,
-            ]);
+                block.SetValue(ToolTip.TipProperty, (object?)full, BindingPriority.Animation)!, full));
         }
-        else
+        else if (shortened)
         {
             Shortened.Remove(block);
-            foreach (var item in overrides!) item.Dispose();
+            state!.Wrapping.Dispose();
+            state.Trimming.Dispose();
+            state.Tooltip.Dispose();
         }
     }
 
