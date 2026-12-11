@@ -43,10 +43,10 @@
   <SolidColorBrush x:Key="SelfWeightStroke">#666666</SolidColorBrush>
   <SolidColorBrush x:Key="AxisStroke">#697586</SolidColorBrush>
   <!-- result diagrams in a lighter steel step than the Accent, so curves never look like controls.
-       DiagramHatch is the same hue at 35 % opacity for the hatching under the curve.
+       DiagramHatch is the same hue at 25 % opacity for the hatching under the curve.
        DiagramExtremum marks max/min points with a filled dot. -->
   <SolidColorBrush x:Key="DiagramStroke">#3A6DA6</SolidColorBrush>
-  <SolidColorBrush x:Key="DiagramHatch">#593A6DA6</SolidColorBrush>
+  <SolidColorBrush x:Key="DiagramHatch">#403A6DA6</SolidColorBrush>
   <SolidColorBrush x:Key="DiagramExtremum">#2E6098</SolidColorBrush>
 
   <!-- Sizes and spacing -->

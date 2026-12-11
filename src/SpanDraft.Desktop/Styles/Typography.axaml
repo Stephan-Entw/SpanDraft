@@ -21,13 +21,13 @@
   </Style>
   <Style Selector=":is(TextBlock).sectionTitle">
     <Setter Property="FontSize" Value="{DynamicResource SectionTitleSize}" />
-    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontWeight" Value="Medium" />
   </Style>
-  <Style Selector=":is(TextBlock).body, :is(TextBlock).bodyStrong, :is(TextBlock).technicalValue">
+  <Style Selector=":is(TextBlock).body, :is(TextBlock).bodyStrong">
     <Setter Property="FontSize" Value="{DynamicResource BodySize}" />
   </Style>
-  <Style Selector=":is(TextBlock).bodyStrong, :is(TextBlock).technicalValue">
-    <Setter Property="FontWeight" Value="SemiBold" />
+  <Style Selector=":is(TextBlock).bodyStrong">
+    <Setter Property="FontWeight" Value="Medium" />
   </Style>
   <Style Selector=":is(TextBlock).secondary, :is(TextBlock).caption">
     <Setter Property="FontSize" Value="{DynamicResource SecondarySize}" />
@@ -35,9 +35,6 @@
   </Style>
   <Style Selector=":is(TextBlock).propertyLabel">
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
-  </Style>
-  <Style Selector=":is(TextBlock).technicalValue">
-    <Setter Property="HorizontalAlignment" Value="Right" />
   </Style>
   <Style Selector=":is(TextBlock).validationMessage">
     <Setter Property="FontSize" Value="{DynamicResource SecondarySize}" />

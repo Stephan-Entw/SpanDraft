@@ -7,6 +7,7 @@ using Avalonia.Controls.Shapes;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using SpanDraft.Desktop.Controls;
 using Xunit;
 
 namespace SpanDraft.Tests;
@@ -166,6 +167,28 @@ public sealed class GlobalControlStyleTests
         // Unavailable must not look like quiet-but-available secondary text.
         Assert.True(Contrast(TokenColor("TextDisabled"), TokenColor("TextSecondary")) >= 1.8);
         window.Close();
+    }
+
+    [Theory]
+    [InlineData("pageTitle", FontWeight.SemiBold)]
+    [InlineData("sectionTitle", FontWeight.Medium)]
+    [InlineData("bodyStrong", FontWeight.Medium)]
+    public void TypographyClassesUseConceptWeights(string styleClass, FontWeight expected)
+    {
+        using var environment = new DesktopControlEnvironment();
+        var text = new TextBlock { Text = "Gruppe", Classes = { styleClass } };
+        var window = Open(text);
+        Assert.Equal(expected, text.FontWeight);
+        window.Close();
+    }
+
+    [Fact]
+    public void MediumWeightResolvesToBundledPlexFace()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var typeface = new Typeface(AppTypography.Family, FontStyle.Normal, FontWeight.Medium);
+        Assert.True(FontManager.Current.TryGetGlyphTypeface(typeface, out var glyphTypeface));
+        Assert.Equal(FontWeight.Medium, glyphTypeface.Weight);
     }
 
     private static double Contrast(Color a, Color b)

@@ -139,7 +139,7 @@
       <Setter Property="BorderThickness" Value="0,1,0,0" />
     </Style>
     <Style Selector=":is(TextBlock).entityName">
-      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="TextWrapping" Value="NoWrap" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
