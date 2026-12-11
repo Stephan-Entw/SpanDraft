@@ -24,9 +24,15 @@ public sealed class DesktopReservedEntityNamesWindowTests
         Enumerable.Range(1, count).Select(i => (EditorPointLoad)new EditorPointForce(Guid.NewGuid(), M(i * 2.0 / (count + 1)),
             Force.FromNewtons(-100), "g" + i.ToString(CultureInfo.InvariantCulture))));
 
-    private static ReservedEntityNamesViewModel Model(int count) => new(Conflicting(count),
-        ReservedEntityNameResolution.FindConflicts(Conflicting(count)), ResultPresentationOptions.Default,
-        ReservedNameResolutionContext.Open);
+    private static ReservedEntityNamesViewModel Model(int count)
+    {
+        var document = Conflicting(count);
+        return new(
+            document,
+            ReservedEntityNameResolution.FindConflicts(document),
+            ResultPresentationOptions.Default,
+            ReservedNameResolutionContext.Open);
+    }
 
     private static void Arrange(Window window)
     {

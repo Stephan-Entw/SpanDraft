@@ -88,17 +88,23 @@ public static class ReservedEntityNameResolution
             throw new ArgumentException("The replacement names are invalid.", nameof(replacements));
 
         string Name(Guid id, string name) => replacements.TryGetValue(id, out var n) ? n.Trim() : name;
-        // The With* methods keep the naming counters when none is passed; renaming creates no entity.
-        var result = document
-            .WithSupports(document.Supports.Select(s => s with { Name = Name(s.Id, s.Name) }))
-            .WithLoads(document.Loads.Select(l => l switch
+        // One construction of the final document: consecutive With* calls would validate intermediate documents
+        // whose names can collide (g1 -> G2 while g2 -> G1) although the final namespace is valid. Passing the
+        // existing naming state keeps the counters; renaming creates no entity.
+        var result = new EditorDocument(
+            segments: document.Segments,
+            supports: document.Supports.Select(s => s with { Name = Name(s.Id, s.Name) }),
+            loads: document.Loads.Select(l => l switch
             {
                 EditorPointForce f => (EditorPointLoad)(f with { Name = Name(f.Id, f.Name) }),
                 EditorPointMoment m => m with { Name = Name(m.Id, m.Name) },
                 _ => throw new InvalidOperationException("Unknown point load.")
-            }))
-            .WithDistributedLoads(document.DistributedLoads.Select(l => l with { Name = Name(l.Id, l.Name) }))
-            .WithMomentReleases(document.MomentReleases.Select(r => r with { Name = Name(r.Id, r.Name) }));
+            }),
+            namingState: document.NamingState,
+            distributedLoads: document.DistributedLoads.Select(l => l with { Name = Name(l.Id, l.Name) }),
+            selfWeight: document.SelfWeight,
+            momentReleases: document.MomentReleases.Select(r => r with { Name = Name(r.Id, r.Name) }),
+            mechanics: document.Mechanics);
         if (result.NamedEntities.Any(e => EntityNaming.IsReserved(e.Name)))
             throw new InvalidOperationException("Reserved names remain after the resolution.");
         return state with { Document = result };

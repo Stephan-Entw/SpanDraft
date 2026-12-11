@@ -1,4 +1,5 @@
 using SpanDraft.Desktop.Persistence;
+using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.ViewModels;
 
 namespace SpanDraft.Desktop.Workspaces;
@@ -17,13 +18,24 @@ internal sealed class RecoveryRestoreCoordinator(RecoveryCatalog catalog, Worksp
     /// </summary>
     internal async Task<bool> RestoreAsync(Guid candidateId, WorkspaceWindowHandle source)
     {
-        if (!manager.CanAcquireWorkspace) return false;
+        // The origin is captured once: an interactive restore from the Recovery Center, or a direct internal one without
+        // user interaction. It is never re-derived after an await. A finalized handle can keep its view model, so for an
+        // interactive restore a non-null model does not prove the source is still a live, routable Recovery Center; every
+        // await below can outlive it, so each boundary checks it again. A direct restore keeps the original conditions.
+        bool fromRecoveryCenter = source.Model?.Mode == MainViewMode.RecoveryCenter;
+        bool CanContinueFromSource() =>
+            manager.CanAcquireWorkspace
+            && (!fromRecoveryCenter
+                || (manager.CanUseTarget(source) && source.Model is { Mode: MainViewMode.RecoveryCenter }));
+
+        if (!CanContinueFromSource()) return false;
         var claim = await catalog.TryBeginClaimAsync(candidateId);
         if (claim is null) return false;
         WorkspaceWindowHandle? created = null;
         bool restored = false;
         try
         {
+            if (!CanContinueFromSource()) return false;
             // Reserved names are resolved in the source Recovery Center before any target exists, so a cancellation
             // needs no temporary workspace and leaves the candidate and its stored data untouched.
             var candidate = claim.Candidate;
@@ -32,8 +44,12 @@ internal sealed class RecoveryRestoreCoordinator(RecoveryCatalog catalog, Worksp
             if (candidate.Kind == RecoverySlotKind.Project)
             {
                 if (source.Model is not { } owner) return false;
+                // The name dialog opens only from a Recovery Center that is still available; a direct internal restore
+                // with conflicts stops here and the finally block returns the claim.
+                if (!fromRecoveryCenter && ReservedEntityNameResolution.FindConflicts(project!.State.Document).Count > 0)
+                    return false;
                 var resolution = await owner.ResolveReservedEntityNamesAsync(project!.State, ReservedNameResolutionContext.Restore);
-                if (resolution.Cancelled || source.Model is null || !manager.CanAcquireWorkspace) return false;
+                if (resolution.Cancelled || !CanContinueFromSource()) return false;
                 if (resolution.Renamed) { project = project with { State = resolution.State! }; renamed = true; }
             }
             // The last undecided candidate may take over the Recovery Center's own start workspace.
@@ -41,7 +57,7 @@ internal sealed class RecoveryRestoreCoordinator(RecoveryCatalog catalog, Worksp
             if (acquired is not { } destination) return false;
             var (target, isNew) = destination;
             if (isNew) created = target;
-            if (!manager.CanUseTarget(target)) return false;
+            if (!CanContinueFromSource() || !manager.CanUseTarget(target)) return false;
             var model = target.Model!;
             model.LeaveRecoveryCenter();
             if (candidate.Kind == RecoverySlotKind.Project)
