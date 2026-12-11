@@ -234,11 +234,11 @@ public sealed partial class EditorViewModel
         {
             int index = Array.FindIndex(loads, l => l.Id == id);
             if (index < 0) { CancelLoadInteraction(); return false; }
-            loads[index] = EditorPointLoad.Create(id, position, draft.Kind, value, draft.NameText, loads[index].Note) with { Reference = draft.Reference.Current };
+            loads[index] = EditorPointLoad.Create(id, position, draft.Kind, value, draft.NameText, draft.Note) with { Reference = draft.Reference.Current };
         }
         else
         {
-            loads = [.. loads, EditorPointLoad.Create(Guid.NewGuid(), position, draft.Kind, value, draft.NameText) with { Reference = draft.Reference.Current }];
+            loads = [.. loads, EditorPointLoad.Create(Guid.NewGuid(), position, draft.Kind, value, draft.NameText, draft.Note) with { Reference = draft.Reference.Current }];
             if (draft.AutoCandidate is { } candidate) naming = naming.Consume(candidate);
         }
         var document = Document.WithLoads(loads, naming);

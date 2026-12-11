@@ -17,6 +17,7 @@ public sealed class MomentReleaseDraftViewModel : ObservableObject
     private Length _inputPosition;
     private string _positionText;
     private string _nameText;
+    private string _noteText;
     private string? _nameError;
     private string? _positionError;
     private MomentReleasePreview _preview;
@@ -30,6 +31,7 @@ public sealed class MomentReleaseDraftViewModel : ObservableObject
         var document = read();
         AutoCandidate = originalId is null ? EntityNaming.Peek(document, AutoNameKind.MomentRelease) : null;
         _nameText = AutoCandidate?.Name ?? (originalId is null ? "" : document.MomentReleases.First(r => r.Id == originalId).Name);
+        _noteText = originalId is null ? "" : document.MomentReleases.First(r => r.Id == originalId).Note ?? "";
         _preview = new(position);
         var entity = originalId is null ? null : document.MomentReleases.FirstOrDefault(r => r.Id == originalId);
         Reference = new(read, entity?.EffectiveReference, entity?.Position ?? position, _positionUnit, isFrozen);
@@ -57,6 +59,19 @@ public sealed class MomentReleaseDraftViewModel : ObservableObject
     public Guid? OriginalId { get; }
     public bool IsExisting => OriginalId.HasValue;
     public AutoNameCandidate? AutoCandidate { get; }
+    /// <summary>
+    /// The optional note being edited; part of this draft and committed with it. Editing it never changes the
+    /// mechanical preview.
+    /// </summary>
+    public string NoteText
+    {
+        get => _noteText;
+        set { if (_isFrozen?.Invoke() != true) Set(ref _noteText, value ?? ""); }
+    }
+
+    /// <summary>The normalized note to commit; null for an absent note.</summary>
+    public string? Note => EntityNote.Normalize(_noteText);
+
     public string NameText
     {
         get => _nameText;

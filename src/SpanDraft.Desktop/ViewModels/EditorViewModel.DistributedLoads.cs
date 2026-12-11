@@ -173,13 +173,13 @@ public sealed partial class EditorViewModel
             loads[index] = loads[index] with { StartPosition = start, EndPosition = end,
                 StartReference = draft.StartReference.Current, EndReference = draft.EndReference.Current,
                 StartIntensity = ForcePerLength.FromNewtonsPerMeter(startIntensity),
-                EndIntensity = ForcePerLength.FromNewtonsPerMeter(endIntensity), Name = draft.NameText };
+                EndIntensity = ForcePerLength.FromNewtonsPerMeter(endIntensity), Name = draft.NameText, Note = draft.Note };
         }
         else
         {
             loads = [.. loads, new EditorDistributedLoad(Guid.NewGuid(), start, end, ForcePerLength.FromNewtonsPerMeter(startIntensity),
                 ForcePerLength.FromNewtonsPerMeter(endIntensity), draft.NameText)
-                { StartReference = draft.StartReference.Current, EndReference = draft.EndReference.Current }];
+                { StartReference = draft.StartReference.Current, EndReference = draft.EndReference.Current, Note = draft.Note }];
             if (draft.AutoCandidate is { } candidate) naming = naming.Consume(candidate);
         }
         var document = Document.WithDistributedLoads(loads, naming);

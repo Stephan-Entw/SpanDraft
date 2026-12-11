@@ -42,6 +42,7 @@ public sealed class SupportDraftViewModel : ObservableObject
     private Length _inputPosition;
     private string _positionText;
     private string _nameText;
+    private string _noteText;
     private string? _nameError;
     private SupportType _type;
     private string? _errorText;
@@ -78,6 +79,7 @@ public sealed class SupportDraftViewModel : ObservableObject
         var document = read();
         AutoCandidate = originalId is null ? EntityNaming.Peek(document, AutoNameKind.Support) : null;
         _nameText = AutoCandidate?.Name ?? (originalId is null ? "" : document.Supports.First(s => s.Id == originalId).Name);
+        _noteText = originalId is null ? "" : document.Supports.First(s => s.Id == originalId).Note ?? "";
         _type = type;
         _preview = new(position, type, false, null);
         var entity = originalId is null ? null : document.Supports.FirstOrDefault(s => s.Id == originalId);
@@ -117,6 +119,19 @@ public sealed class SupportDraftViewModel : ObservableObject
         : Strings.Position + " " + TechnicalSymbols.Axis("x");
     public bool IsExisting => OriginalId.HasValue;
     public AutoNameCandidate? AutoCandidate { get; }
+    /// <summary>
+    /// The optional note being edited; part of this draft and committed with it. Editing it never changes the
+    /// mechanical preview.
+    /// </summary>
+    public string NoteText
+    {
+        get => _noteText;
+        set { if (_isFrozen?.Invoke() != true) Set(ref _noteText, value ?? ""); }
+    }
+
+    /// <summary>The normalized note to commit; null for an absent note.</summary>
+    public string? Note => EntityNote.Normalize(_noteText);
+
     public string NameText
     {
         get => _nameText;

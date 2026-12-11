@@ -17,6 +17,7 @@ public sealed class DistributedLoadDraftViewModel : ObservableObject
     private readonly double _referenceStartIntensity, _referenceEndIntensity;
     private readonly string _referenceStartIntensityText, _referenceEndIntensityText;
     private string _startText, _endText, _startIntensityText, _endIntensityText, _nameText;
+    private string _noteText;
     private Length _inputStart, _inputEnd;
     private double _inputStartIntensity, _inputEndIntensity;
     private string? _startError, _endError, _startIntensityError, _endIntensityError, _nameError;
@@ -43,6 +44,7 @@ public sealed class DistributedLoadDraftViewModel : ObservableObject
         OriginalId = originalId;
         AutoCandidate = originalId is null ? EntityNaming.Peek(read(), AutoNameKind.DistributedLoad) : null;
         _nameText = AutoCandidate?.Name ?? (originalId is null ? "" : read().DistributedLoads.First(l => l.Id == originalId).Name);
+        _noteText = originalId is null ? "" : read().DistributedLoads.First(l => l.Id == originalId).Note ?? "";
         _referenceStartIntensity = startIntensity;
         _referenceEndIntensity = endIntensity;
         _startIntensityText = _referenceStartIntensityText = InputQuantityFormatter.FormatExact(startIntensity, _intensityUnit);
@@ -100,6 +102,19 @@ public sealed class DistributedLoadDraftViewModel : ObservableObject
     public string IntensityUnit => _intensityUnit.Symbol;
     public bool IsExisting => OriginalId.HasValue;
     public AutoNameCandidate? AutoCandidate { get; }
+    /// <summary>
+    /// The optional note being edited; part of this draft and committed with it. Editing it never changes the
+    /// mechanical preview.
+    /// </summary>
+    public string NoteText
+    {
+        get => _noteText;
+        set { if (_isFrozen?.Invoke() != true) Set(ref _noteText, value ?? ""); }
+    }
+
+    /// <summary>The normalized note to commit; null for an absent note.</summary>
+    public string? Note => EntityNote.Normalize(_noteText);
+
     public string NameText { get => _nameText; set { if (_isFrozen?.Invoke() != true && Set(ref _nameText, value)) Validate(); } }
     public string StartText { get => _startText; set { if (_isFrozen?.Invoke() != true && Set(ref _startText, value)) Validate(); } }
     public string EndText { get => _endText; set { if (_isFrozen?.Invoke() != true && Set(ref _endText, value)) Validate(); } }

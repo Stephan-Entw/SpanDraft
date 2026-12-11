@@ -557,6 +557,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="EntityNamesUpdateAndOpen" xml:space="preserve"><value>Aktualisieren und öffnen</value></data>
   <data name="EntityNamesUpdateAndRestore" xml:space="preserve"><value>Aktualisieren und wiederherstellen</value></data>
   <data name="EntityNameTooLong" xml:space="preserve"><value>Verwenden Sie höchstens drei Zeichen.</value></data>
+  <data name="EntityNoteLabel" xml:space="preserve"><value>Notiz (optional)</value></data>
   <data name="EntityNamesNoteTransfer" xml:space="preserve"><value>Der bisherige Text wird als Notiz übernommen.</value></data>
   <data name="EntityNamesReasonTooLong" xml:space="preserve"><value>Mehr als drei Zeichen</value></data>
   <data name="EntityNamesReasonReserved" xml:space="preserve"><value>Reservierte Bezeichnung</value></data>

@@ -570,6 +570,7 @@ public static class Strings
     public static string EntityNamesUpdateAndOpen => Get(nameof(EntityNamesUpdateAndOpen));
     public static string EntityNamesUpdateAndRestore => Get(nameof(EntityNamesUpdateAndRestore));
     public static string EntityNameTooLong => Get(nameof(EntityNameTooLong));
+    public static string EntityNoteLabel => Get(nameof(EntityNoteLabel));
     public static string EntityNamesReasonReserved => Get(nameof(EntityNamesReasonReserved));
     public static string EntityNamesReasonTooLong => Get(nameof(EntityNamesReasonTooLong));
     public static string EntityNamesNoteTransfer => Get(nameof(EntityNamesNoteTransfer));

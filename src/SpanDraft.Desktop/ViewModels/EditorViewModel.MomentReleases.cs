@@ -156,11 +156,11 @@ public sealed partial class EditorViewModel
         {
             int index = Array.FindIndex(releases, r => r.Id == id);
             if (index < 0) { CancelMomentReleaseInteraction(); return false; }
-            releases[index] = releases[index] with { Position = position, Reference = draft.Reference.Current, Name = draft.NameText };
+            releases[index] = releases[index] with { Position = position, Reference = draft.Reference.Current, Name = draft.NameText, Note = draft.Note };
         }
         else
         {
-            releases = [.. releases, new EditorMomentRelease(Guid.NewGuid(), position, draft.NameText) { Reference = draft.Reference.Current }];
+            releases = [.. releases, new EditorMomentRelease(Guid.NewGuid(), position, draft.NameText) { Reference = draft.Reference.Current, Note = draft.Note }];
             if (draft.AutoCandidate is { } candidate) naming = naming.Consume(candidate);
         }
         var document = Document.WithMomentReleases(releases, naming);

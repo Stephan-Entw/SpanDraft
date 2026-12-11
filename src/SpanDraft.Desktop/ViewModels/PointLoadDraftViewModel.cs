@@ -19,6 +19,7 @@ public sealed class PointLoadDraftViewModel : ObservableObject
     private string _positionText;
     private string _valueText;
     private string _nameText;
+    private string _noteText;
     private string? _nameError;
     private Length _inputPosition;
     private double _inputValue;
@@ -42,6 +43,7 @@ public sealed class PointLoadDraftViewModel : ObservableObject
         AutoCandidate = originalId is null ? EntityNaming.Peek(document,
             kind == PointLoadKind.Force ? AutoNameKind.Force : AutoNameKind.Moment) : null;
         _nameText = AutoCandidate?.Name ?? (originalId is null ? "" : document.Loads.First(l => l.Id == originalId).Name);
+        _noteText = originalId is null ? "" : document.Loads.First(l => l.Id == originalId).Note ?? "";
         _referenceValue = value;
         _valueText = _referenceValueText = InputQuantityFormatter.FormatExact(value, _valueUnit);
         _preview = new(position, kind, value);
@@ -71,6 +73,19 @@ public sealed class PointLoadDraftViewModel : ObservableObject
     public Guid? OriginalId { get; }
     public bool IsExisting => OriginalId.HasValue;
     public AutoNameCandidate? AutoCandidate { get; }
+    /// <summary>
+    /// The optional note being edited; part of this draft and committed with it. Editing it never changes the
+    /// mechanical preview.
+    /// </summary>
+    public string NoteText
+    {
+        get => _noteText;
+        set { if (_isFrozen?.Invoke() != true) Set(ref _noteText, value ?? ""); }
+    }
+
+    /// <summary>The normalized note to commit; null for an absent note.</summary>
+    public string? Note => EntityNote.Normalize(_noteText);
+
     public string NameText
     {
         get => _nameText;
