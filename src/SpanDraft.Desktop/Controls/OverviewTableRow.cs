@@ -8,8 +8,9 @@ namespace SpanDraft.Desktop.Controls;
 /// <summary>
 /// The columns of one overview table. Every column has a role, and the role decides how it behaves:
 /// <list type="bullet">
-/// <item><b>N</b>, the name: narrow, as wide as its names or its heading, and never wider than a three-character name.
-/// A longer name is shortened with an ellipsis.</item>
+/// <item><b>N</b>, the name: as wide as its widest measured name or its heading. Only when the row cannot hold that
+/// width beside the other columns does it shrink to the width they leave; a name is then shortened with an ellipsis and
+/// named in full by its tooltip.</item>
 /// <item><b>T</b>, the text: left-aligned right after the name. It takes all the width the other columns leave, so the
 /// row stays calm however long its words are, and it wraps by words only when the row is too narrow.</item>
 /// <item><b>V</b>, a value: right-aligned. In a table without a text column the values share the free width equally,
@@ -22,14 +23,11 @@ public sealed class OverviewTableScope : AvaloniaObject
 {
     public const double Gap = 12;
 
-    /// <summary>The widest name that is shown in full: three characters of the name's font.</summary>
-    public const string NameProbe = "M88";
-
     public static readonly StyledProperty<string> RolesProperty = AvaloniaProperty.Register<OverviewTableScope, string>(nameof(Roles), "NTV");
     public static readonly StyledProperty<int> WrapColumnProperty = AvaloniaProperty.Register<OverviewTableScope, int>(nameof(WrapColumn), -1);
 
     private readonly HashSet<OverviewTableRow> _rows = [];
-    private readonly Dictionary<OverviewTableRow, (double[] Natural, bool IsHeader, double NameCap, double Wrapped)> _data = [];
+    private readonly Dictionary<OverviewTableRow, (double[] Natural, bool IsHeader, double Wrapped)> _data = [];
 
     /// <summary>One role per column: "N" name, "T" text, "V" value.</summary>
     public string Roles { get => GetValue(RolesProperty); set => SetValue(RolesProperty, value); }
@@ -55,28 +53,35 @@ public sealed class OverviewTableScope : AvaloniaObject
     }
 
     /// <summary>Records a row's natural cell widths and re-lays out the other rows if the columns change.</summary>
-    internal void Report(OverviewTableRow row, double[] natural, bool isHeader, double nameCap, double wrapped, double width)
+    internal void Report(OverviewTableRow row, double[] natural, bool isHeader, double wrapped, double width)
     {
-        _data[row] = (natural, isHeader, nameCap, wrapped);
+        _data[row] = (natural, isHeader, wrapped);
         int n = Count;
         var natur = new double[n];
         // Columns have whole-pixel widths, so every gap stays exactly one gap wide after layout rounding; a natural
         // width rounds up, so no text is cut.
-        foreach (var (cells, _, _, _) in _data.Values)
+        foreach (var (cells, _, _) in _data.Values)
             for (int c = 0; c < n && c < cells.Length; c++) natur[c] = Math.Max(natur[c], Math.Ceiling(cells[c]));
         width = Math.Floor(width);
         var widths = new double[n];
+        double gaps = Gap * (n - 1);
+        double Heading(int c) => _data.Values.Where(d => d.IsHeader).Select(d => d.Natural.Length > c ? d.Natural[c] : 0)
+            .DefaultIfEmpty(0).Max();
+        // What the other columns need beside the names: a value its natural width, a text column only its heading,
+        // because it takes what is left. The names give way first, so values never wrap for a long name.
+        double required = Enumerable.Range(0, n).Where(c => Roles[c] != 'N')
+            .Sum(c => Roles[c] == 'T' ? Math.Ceiling(Heading(c)) : natur[c]);
+        int nameColumns = Roles.Count(r => r == 'N');
         for (int c = 0; c < n; c++)
         {
             if (Roles[c] != 'N') continue;
-            // A name column follows its names up to three characters; its heading may make it wider, never narrower.
-            var data = _data.Values.Where(d => !d.IsHeader).ToArray();
-            double names = data.Select(d => d.Natural.Length > c ? d.Natural[c] : 0).DefaultIfEmpty(0).Max();
-            double cap = data.Select(d => d.NameCap).DefaultIfEmpty(double.PositiveInfinity).Max();
-            double heading = _data.Values.Where(d => d.IsHeader).Select(d => d.Natural.Length > c ? d.Natural[c] : 0).DefaultIfEmpty(0).Max();
-            widths[c] = Math.Ceiling(Math.Max(heading, Math.Min(names, cap)));
+            // A name column follows the measured widths of its names and its heading. Only a row too narrow for
+            // them beside the other columns limits it, never below zero; the names are then shortened.
+            double names = _data.Values.Where(d => !d.IsHeader).Select(d => d.Natural.Length > c ? d.Natural[c] : 0)
+                .DefaultIfEmpty(0).Max();
+            double budget = Math.Max(0, Math.Floor((width - gaps - required) / Math.Max(1, nameColumns)));
+            widths[c] = Math.Min(Math.Ceiling(Math.Max(Heading(c), names)), budget);
         }
-        double gaps = Gap * (n - 1);
         double named = widths.Where((_, c) => Roles[c] == 'N').Sum();
         int text = Roles.IndexOf('T');
         var values = Enumerable.Range(0, n).Where(c => Roles[c] == 'V').ToArray();
@@ -189,7 +194,6 @@ public sealed class OverviewTableRow : Panel
                 int column = Column(cell, n);
                 natural[column] = Math.Max(natural[column], cell.DesiredSize.Width);
             }
-            double cap = IsHeader ? double.PositiveInfinity : NameCap(cells.FirstOrDefault(c => Column(c, n) == 0 && GetRow(c) == 0));
             // The wrapped width depends on the limit, which depends on the other columns; two rounds settle it.
             for (int round = 0; round < 2; round++)
             {
@@ -200,7 +204,7 @@ public sealed class OverviewTableRow : Panel
                         cell.Measure(new Size(limit, double.PositiveInfinity));
                         wrapped = Math.Max(wrapped, cell.DesiredSize.Width);
                     }
-                scope.Report(this, natural, IsHeader, cap, wrapped, width);
+                scope.Report(this, natural, IsHeader, wrapped, width);
                 if (scope.WrapLimit.Equals(limit)) break;
             }
         }
@@ -250,15 +254,4 @@ public sealed class OverviewTableRow : Panel
     }
 
     private static int Column(Control cell, int count) => Math.Clamp(GetColumn(cell), 0, count - 1);
-
-    /// <summary>The widest name shown in full: <see cref="OverviewTableScope.NameProbe"/> in the name's own font.</summary>
-    private static double NameCap(Control? cell)
-    {
-        // A cell that has not applied its template yet has no text block: the default font then measures the cap.
-        var text = cell as TextBlock ?? cell?.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault();
-        var probe = text is null ? new TextBlock() : new TextBlock { FontFamily = text.FontFamily, FontSize = text.FontSize, FontWeight = text.FontWeight, FontStyle = text.FontStyle };
-        probe.Text = OverviewTableScope.NameProbe;
-        probe.Measure(Size.Infinity);
-        return probe.DesiredSize.Width;
-    }
 }

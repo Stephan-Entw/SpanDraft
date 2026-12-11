@@ -12,12 +12,12 @@
          entity whose editor is open is marked as selected. -->
     <DataTemplate x:Key="SupportRowTemplate" x:DataType="state:ProjectOverviewItem">
       <Button Classes="overviewEntityAction" Click="EntityNameClicked" ToolTip.Tip="{Binding #EntityName.NameToolTip}"
-              AutomationProperties.Name="{Binding Spoken}"
+              AutomationProperties.Name="{Binding Spoken}" AutomationProperties.HelpText="{Binding Note}"
               controls:OverviewSelection.EntityId="{Binding Id}"
               controls:OverviewSelection.SelectedId="{Binding $parent[UserControl].((vm:EditorViewModel)DataContext).EditedEntityId}"
               IsEnabled="{Binding !$parent[UserControl].((vm:EditorViewModel)DataContext).IsBusy}">
         <controls:OverviewTableRow Classes="overviewRow">
-          <controls:OverviewEntityName x:Name="EntityName" Text="{Binding Name}" Classes="entityName" />
+          <controls:OverviewEntityName x:Name="EntityName" Text="{Binding Name}" Note="{Binding Note}" Classes="entityName" />
           <controls:TechnicalTextBlock controls:OverviewTableRow.Column="1" Text="{Binding Type}" />
           <controls:TechnicalTextBlock controls:OverviewTableRow.Column="2" Text="{Binding Located, Converter={x:Static presentation:TechnicalLineBreaks.Converter}}" Classes="number position" />
           <!-- Spring details sit below the main text: one line each, from the type's left edge to the row's right edge.
@@ -33,12 +33,12 @@
     </DataTemplate>
     <DataTemplate x:Key="LoadRowTemplate" x:DataType="state:ProjectOverviewItem">
       <Button Classes="overviewEntityAction" Click="EntityNameClicked" ToolTip.Tip="{Binding #EntityName.NameToolTip}"
-              AutomationProperties.Name="{Binding Spoken}"
+              AutomationProperties.Name="{Binding Spoken}" AutomationProperties.HelpText="{Binding Note}"
               controls:OverviewSelection.EntityId="{Binding Id}"
               controls:OverviewSelection.SelectedId="{Binding $parent[UserControl].((vm:EditorViewModel)DataContext).EditedEntityId}"
               IsEnabled="{Binding !$parent[UserControl].((vm:EditorViewModel)DataContext).IsBusy}">
         <controls:OverviewTableRow Classes="overviewRow">
-          <controls:OverviewEntityName x:Name="EntityName" Text="{Binding Name}" Classes="entityName" />
+          <controls:OverviewEntityName x:Name="EntityName" Text="{Binding Name}" Note="{Binding Note}" Classes="entityName" />
           <controls:TechnicalTextBlock controls:OverviewTableRow.Column="1" Text="{Binding Value, Converter={x:Static presentation:TechnicalLineBreaks.Converter}}" Classes="number" />
           <controls:TechnicalTextBlock controls:OverviewTableRow.Column="2" Text="{Binding Located, Converter={x:Static presentation:TechnicalLineBreaks.Converter}}" Classes="number position" />
         </controls:OverviewTableRow>
@@ -46,12 +46,12 @@
     </DataTemplate>
     <DataTemplate x:Key="MomentReleaseRowTemplate" x:DataType="state:ProjectOverviewItem">
       <Button Classes="overviewEntityAction" Click="EntityNameClicked" ToolTip.Tip="{Binding #EntityName.NameToolTip}"
-              AutomationProperties.Name="{Binding Spoken}"
+              AutomationProperties.Name="{Binding Spoken}" AutomationProperties.HelpText="{Binding Note}"
               controls:OverviewSelection.EntityId="{Binding Id}"
               controls:OverviewSelection.SelectedId="{Binding $parent[UserControl].((vm:EditorViewModel)DataContext).EditedEntityId}"
               IsEnabled="{Binding !$parent[UserControl].((vm:EditorViewModel)DataContext).IsBusy}">
         <controls:OverviewTableRow Classes="overviewRow">
-          <controls:OverviewEntityName x:Name="EntityName" Text="{Binding Name}" Classes="entityName" />
+          <controls:OverviewEntityName x:Name="EntityName" Text="{Binding Name}" Note="{Binding Note}" Classes="entityName" />
           <controls:TechnicalTextBlock controls:OverviewTableRow.Column="1" Text="{Binding Type}" Classes="text" />
           <controls:TechnicalTextBlock controls:OverviewTableRow.Column="2" Text="{Binding Located, Converter={x:Static presentation:TechnicalLineBreaks.Converter}}" Classes="number position" />
         </controls:OverviewTableRow>

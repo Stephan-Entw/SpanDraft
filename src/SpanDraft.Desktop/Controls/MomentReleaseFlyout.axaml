@@ -31,6 +31,14 @@
         <controls:TechnicalTextBlock Text="{Binding MomentReleaseFeedback}" IsVisible="{Binding HasMomentReleaseFeedback}"
                    Classes="validationMessage" TextWrapping="Wrap" />
       </StackPanel>
+      <StackPanel Spacing="{StaticResource Space4}">
+        <TextBlock Text="{x:Static resources:Strings.EntityNoteLabel}" Classes="propertyLabel" />
+        <!-- The note takes the form width and never widens the flyout; long text scrolls inside the box. -->
+        <controls:FormWidthPresenter>
+          <TextBox x:Name="NoteInput" Classes="entityNote" Text="{Binding MomentReleaseDraft.NoteText, Mode=TwoWay}"
+                   AutomationProperties.Name="{x:Static resources:Strings.EntityNoteLabel}" />
+        </controls:FormWidthPresenter>
+      </StackPanel>
       <StackPanel x:Name="Footer" Classes="editorFlyoutFooter">
         <Button x:Name="DeleteAction" Content="{x:Static resources:Strings.Delete}" Classes="ghost dangerGhost"
                 IsVisible="{Binding MomentReleaseDraft.IsExisting}" Command="{Binding DeleteMomentReleaseCommand}" />

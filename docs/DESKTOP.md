@@ -144,6 +144,28 @@ before a target workspace is acquired; the restore keeps its claim, path
 ownership and detached semantics and rewrites the adopted slot only after
 the restore is committed.
 
+The support, point-load, distributed-load and moment-release flyouts end
+with an optional multiline note field directly above their actions. It
+starts empty for a new entity and with the stored note for an existing
+one, spans the form without widening the flyout, wraps and scrolls only
+vertically. Enter adds a line break inside the note and confirms the draft
+in every other field; Escape cancels and discards the edited note. The note
+is part of the draft: drags, freezes and reference changes keep it, and it
+is committed normalized together with all other changes as one Undo entry.
+A note-only change never updates the mechanical preview or runs an
+analysis.
+
+Notes are shown only on demand, never as rows or labels of their own. A
+model-panel row's tooltip names the entity in full and adds its note;
+assistive technology receives the note as the row's help text. Hovering
+exactly one entity label in the drawing shows the same tooltip, resolved by
+entity ID from the committed document; it ends when the pointer leaves or
+presses, when a flyout or gesture starts, when the note changes or the
+entity disappears, and in the result probe. The model panel's name column
+is as wide as its measured names and heading; only a longer historical name
+that does not fit beside the other columns is shortened, with the full name
+in its tooltip.
+
 ## Local data area
 
 The exclusive instance lock (`instance.lock`) and stable instance metadata

@@ -477,6 +477,16 @@
   <Style Selector="controls|FlyoutFormRow">
     <Setter Property="ColumnSpacing" Value="{StaticResource Space8}" />
   </Style>
+  <!-- The optional entity note: about three lines high, wrapping, scrolling vertically once the text is longer. -->
+  <Style Selector="TextBox.entityNote">
+    <Setter Property="AcceptsReturn" Value="True" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="MinHeight" Value="64" />
+    <Setter Property="MaxHeight" Value="64" />
+    <Setter Property="VerticalContentAlignment" Value="Top" />
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+  </Style>
   <Style Selector="StackPanel.editorFlyoutFooter">
     <Setter Property="Orientation" Value="Horizontal" />
     <Setter Property="HorizontalAlignment" Value="Right" />

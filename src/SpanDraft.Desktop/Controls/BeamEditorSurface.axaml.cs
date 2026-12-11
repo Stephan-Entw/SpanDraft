@@ -55,6 +55,7 @@ public partial class BeamEditorSurface : UserControl
         AttachedToVisualTree += (_, _) => ObserveEditor();
         DetachedFromVisualTree += (_, _) =>
         {
+            ClearNoteToolTip();
             ObserveTopLevel(null);
             ReleaseGesture();
             if (_editor is not null)
@@ -86,6 +87,7 @@ public partial class BeamEditorSurface : UserControl
     {
         ObserveTopLevel(TopLevel.GetTopLevel(this));
         if (_editor == DataContext) return;
+        ClearNoteToolTip();
         CancelLabelGesture();
         if (_editor is not null)
         {
@@ -181,6 +183,7 @@ public partial class BeamEditorSurface : UserControl
 
     private void EditorChanged(object? sender, PropertyChangedEventArgs e)
     {
+        RefreshNoteToolTip();
         if (e.PropertyName == nameof(EditorViewModel.ResultProbeRows)) SynchronizeResultProbe();
         if (e.PropertyName == nameof(EditorViewModel.IsBusy))
         {
@@ -360,6 +363,10 @@ public partial class BeamEditorSurface : UserControl
             e.Handled = true;
             return;
         }
+        if (_editor.IsEditorNeutral && _labelGesture is null && _gesture is null && _loadGesture is null
+            && _distributedGesture is null && _releaseGesture is null && _placementClick is null && !OverOverlay(e.Source))
+            HoverNoteToolTip(point);
+        else ClearNoteToolTip();
         if (_labelGesture is not null) { UpdateLabelGesture(point); e.Handled = true; return; }
         if (_gesture is not null || _loadGesture is not null || _distributedGesture is not null || _releaseGesture is not null) { UpdateGesture(point); return; }
         if (_placementClick is not null) return;
@@ -400,6 +407,7 @@ public partial class BeamEditorSurface : UserControl
         if (_editor is null || _editor.IsBusy || OverOverlay(e.Source) || OverSupportFlyout(e.Source) || OverLoadFlyout(e.Source) || OverDistributedFlyout(e.Source) || OverSelfWeightFlyout(e.Source)
             || OverReleaseFlyout(e.Source)
             || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        ClearNoteToolTip(); // A press starts a selection, a drag or a flyout: hover help ends.
         var point = e.GetPosition(BeamPane);
         if (_editor.IsResultProbeTool)
         {
@@ -582,6 +590,7 @@ public partial class BeamEditorSurface : UserControl
 
     private void SurfacePointerExited(object? sender, PointerEventArgs e)
     {
+        ClearNoteToolTip();
         _editor?.HoverResultProbe(null);
         if (_gesture is not null || _loadGesture is not null || _distributedGesture is not null || _releaseGesture is not null
             || _labelGesture is not null) return;

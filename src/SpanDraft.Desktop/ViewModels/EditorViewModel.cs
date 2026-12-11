@@ -384,11 +384,11 @@ public sealed partial class EditorViewModel : ObservableObject
         {
             int index = Array.FindIndex(supports, s => s.Id == id);
             if (index < 0) { CancelSupportInteraction(); return false; }
-            supports[index] = supports[index] with { Position = position, Reference = draft.Reference.Current, Type = draft.Type, Name = draft.NameText, Spring = draft.Spring };
+            supports[index] = supports[index] with { Position = position, Reference = draft.Reference.Current, Type = draft.Type, Name = draft.NameText, Spring = draft.Spring, Note = draft.Note };
         }
         else
         {
-            supports = [.. supports, new(Guid.NewGuid(), position, draft.Type, draft.NameText, draft.Spring) { Reference = draft.Reference.Current }];
+            supports = [.. supports, new(Guid.NewGuid(), position, draft.Type, draft.NameText, draft.Spring) { Reference = draft.Reference.Current, Note = draft.Note }];
             if (draft.AutoCandidate is { } candidate) naming = naming.Consume(candidate);
         }
         var document = Document.WithSupports(supports, naming);

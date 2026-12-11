@@ -40,6 +40,11 @@ public sealed record ProjectOverviewItem(Guid Id, string Name, string Type, stri
     /// <summary>Secondary lines below the one-line type, such as the stiffnesses of a spring.</summary>
     public IReadOnlyList<string> Details { get; init; } = [];
     public bool HasDetails => Details.Count > 0;
+    /// <summary>
+    /// The optional note of the user-defined entity, shown only on demand (tooltip, accessibility help), never as a row
+    /// of its own and never part of <see cref="Description"/>. Derived rows such as self-weight have none.
+    /// </summary>
+    public string? Note { get; init; }
     /// <summary>Type and details as one multi-line cell, for outputs without a separate detail row.</summary>
     public string Description => string.Join("\n", Details.Prepend(Type));
 }
@@ -89,15 +94,15 @@ public sealed class ProjectOverviewState
         Length = string.Format(CultureInfo.CurrentUICulture, Strings.OverviewLength, Position(document.Length), lengthUnit);
         LengthValue = Position(document.Length) + " " + lengthUnit;
         Supports = Array.AsReadOnly(document.Supports.Select(s => new ProjectOverviewItem(s.Id, s.Name,
-            SupportTypeName(s), "", Position(s.Position)) { Details = s.Spring is { } spring && s.Type == SupportType.Spring ? SpringDetails(spring) : [] }).ToArray());
+            SupportTypeName(s), "", Position(s.Position)) { Details = s.Spring is { } spring && s.Type == SupportType.Spring ? SpringDetails(spring) : [], Note = s.Note }).ToArray());
         MomentReleases = Array.AsReadOnly(document.MomentReleases.Select(r => new ProjectOverviewItem(r.Id, r.Name,
-            Strings.MomentRelease, "", Position(r.Position))).ToArray());
+            Strings.MomentRelease, "", Position(r.Position)) { Note = r.Note }).ToArray());
         IReadOnlyList<ProjectOverviewItem> PointLoads(PointLoadKind kind) => Array.AsReadOnly(document.Loads
             .Where(l => l.Kind == kind).Select(l =>
             {
                 var unit = analysis.Options.Profile[kind == PointLoadKind.Force ? QuantityKind.TransverseForce : QuantityKind.Moment];
                 return new ProjectOverviewItem(l.Id, l.Name, kind == PointLoadKind.Force ? "F" : "M",
-                    QuantityFormatter.FormatInput(l.Value, unit, analysis.Options), Position(l.Position));
+                    QuantityFormatter.FormatInput(l.Value, unit, analysis.Options), Position(l.Position)) { Note = l.Note };
             }).ToArray());
         Forces = PointLoads(PointLoadKind.Force);
         Moments = PointLoads(PointLoadKind.Moment);
@@ -124,7 +129,7 @@ public sealed class ProjectOverviewState
                 EditorSelfWeight.Symbol, weight.StartIntensity.NewtonsPerMeter, weight.EndIntensity.NewtonsPerMeter, weight.StartPosition,
                 weight.EndPosition, calculated: true)).ToArray());
         UserDistributedLoads = Array.AsReadOnly(document.DistributedLoads.Select(l => Distributed(l.Id, l.Name, "q",
-            l.StartIntensity.NewtonsPerMeter, l.EndIntensity.NewtonsPerMeter, l.StartPosition, l.EndPosition)).ToArray());
+            l.StartIntensity.NewtonsPerMeter, l.EndIntensity.NewtonsPerMeter, l.StartPosition, l.EndPosition) with { Note = l.Note }).ToArray());
         DistributedLoads = Array.AsReadOnly(SelfWeights.Concat(UserDistributedLoads).ToArray());
         // The model panel's lists show each position with its unit, and a screen reader hears the whole row.
         Supports = Described(Supports, s => s.Type);
