@@ -617,7 +617,11 @@ public sealed class RecoveryCenterWorkspaceTests
         string path = TestPath("legacy-names.spandraft");
         var legacy = new ProjectState(SelfWeightTestProjects.ReservedNames(selfWeight: true, segments: 2), new());
         var seeded = SeedState(storage, legacy, path);
+        files.Data[path] = ProjectFileCodec.Serialize(State(9)); // The saved file differs from the recovered state.;
+        var original = files.Data[path].ToArray();
+        var delay = new Delay();
         var host = Host(files, storage);
+        host.RecoveryDelay = delay.Wait; // Before the first workspace, so its recovery context debounces through it.
         var source = Start(host);
         var candidate = Assert.Single(host.Recovery.Undecided); // Readable, not damaged.
         ShowCenter(source);
@@ -635,16 +639,193 @@ public sealed class RecoveryCenterWorkspaceTests
         AssertStillOffered(host, storage, seeded, path);
 
         // Confirming restores the renamed state into the preferred path.
-        var confirmed = BeginRestore(() => center.RestoreAsync(candidate.CandidateId));
-        dialog = Assert.IsType<ReservedEntityNamesWindow>(Assert.Single(source.Window.OwnedWindows));
-        dialog.FindControl<Button>("ConfirmReservedNamesButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Flush(); Flush();
-        Assert.True(Run(() => confirmed));
+        Assert.True(ConfirmRestore(source, center, candidate.CandidateId));
         var session = source.Model.Session!;
         Assert.Equal(path, session.FilePath); Assert.True(session.IsDirty);
         Assert.Empty(ReservedEntityNameResolution.FindConflicts(session.CurrentRevision.State.Document));
         Assert.Equal(ProjectPathState.Open, host.ProjectPaths.StateOf(Identities.Resolve(path)));
-        Assert.True(storage.Data.ContainsKey(seeded.Slot)); // The adopted slot is kept and rewritten, not replaced.
-        Assert.Single(storage.Slots(RecoverySlotKind.Project));
+        Assert.DoesNotContain(host.Recovery.Undecided, c => c.CandidateId == candidate.CandidateId);
+        AssertResolvedSlotRewritten(storage, delay, seeded, session, path);
+        Assert.Equal(original, files.Data[path]); Assert.DoesNotContain(path, files.Writes);
+    }
+
+    [Fact]
+    public void ADetachedVariantWithLegacyNamesRewritesOnlyItsOwnAdoptedSlot()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var files = new Files();
+        var storage = new TestRecoveryStorage();
+        string path = TestPath("legacy-variants.spandraft");
+        var legacy = new ProjectState(SelfWeightTestProjects.ReservedNames(selfWeight: true, segments: 2), new());
+        files.Data[path] = ProjectFileCodec.Serialize(State(9));
+        var original = files.Data[path].ToArray();
+        var preferred = SeedState(storage, State(1), path);
+        var older = RecoverySlot.Project(RecoveryId.New());
+        var olderBytes = ProjectRecovery.Encode(new(legacy, path, Now.AddMinutes(-10)));
+        storage.Put(older, olderBytes);
+        var delay = new Delay();
+        var host = Host(files, storage);
+        host.RecoveryDelay = delay.Wait;
+        var source = Start(host);
+        ShowCenter(source);
+        var center = Center(source);
+        var variant = center.Items.Single(i => i.IsOlderVariant);
+        var identity = Identities.Resolve(path);
+
+        Assert.True(ConfirmRestore(source, center, variant.CandidateId));
+        Flush();
+        var restored = host.Workspaces.Handles.Single(h => h.Kind == WorkspaceKind.Project);
+        var session = restored.Model!.Session!;
+        Assert.Null(session.FilePath);
+        Assert.Equal(path, session.RecoveryOriginPath);
+        Assert.Empty(ReservedEntityNameResolution.FindConflicts(session.CurrentRevision.State.Document));
+        Assert.DoesNotContain(host.Recovery.Undecided, c => c.CandidateId == variant.CandidateId);
+        // The preferred candidate keeps the path and its data.
+        Assert.Equal(ProjectPathState.RecoveryPending, host.ProjectPaths.StateOf(identity));
+        Assert.Contains(host.Recovery.Undecided, c => c.Slot == preferred.Slot);
+        Assert.Equal(preferred.Bytes, storage.Data[preferred.Slot]);
+
+        int scheduled = delay.Waiters.Count;
+        Assert.True(scheduled > 0); // Restoring scheduled the rewrite; nothing forced it.
+        Assert.Equal(olderBytes, storage.Data[older]);
+        delay.ReleaseAll(); Flush();
+        var updated = ProjectRecovery.Decode(storage.Data[older]);
+        Assert.Equal(path, updated.OriginalFilePath);
+        Assert.Equal(ProjectFileCodec.Serialize(session.CurrentRevision.State), ProjectFileCodec.Serialize(updated.State));
+        Assert.Equal(2, storage.Slots(RecoverySlotKind.Project).Count); // Only the two variants; no new slot.
+        Assert.Equal(preferred.Bytes, storage.Data[preferred.Slot]);
+        Assert.Equal(ProjectPathState.RecoveryPending, host.ProjectPaths.StateOf(identity));
+        Assert.Equal(original, files.Data[path]); Assert.DoesNotContain(path, files.Writes);
+    }
+
+    [Fact]
+    public void ASourceThatBecomesUnavailableWhileNamesAreResolvedRestoresNothing()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var (host, storage, source, center, other, legacy, seeded, path) = LegacyBesideAnotherWorkspace();
+        int handles = host.Workspaces.Handles.Count;
+
+        var restoring = BeginRestore(() => center.RestoreAsync(legacy.CandidateId));
+        var dialog = Assert.IsType<ReservedEntityNamesWindow>(Assert.Single(source.Window.OwnedWindows));
+        source.IsClosing = true; // The source stops being routable while the dialog is pending.
+        dialog.FindControl<Button>("ConfirmReservedNamesButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Flush(); Flush();
+        Assert.False(Run(() => restoring));
+        source.IsClosing = false;
+
+        AssertNothingRestored(host, storage, source, center, other, handles, seeded, path);
+        Assert.True(ConfirmRestore(source, center, legacy.CandidateId)); // Still available afterwards.
+    }
+
+    [Fact]
+    public void ASourceThatBecomesUnavailableWhileTheTargetInitializesRestoresNothing()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var (host, storage, source, center, other, legacy, seeded, path) = LegacyBesideAnotherWorkspace();
+        int handles = host.Workspaces.Handles.Count;
+        var known = host.Workspaces.Handles.Select(h => h.Window).ToHashSet();
+        Window? created = null;
+        // The new target's window opens during the target acquisition; the source stops being routable right then.
+        using (Window.WindowOpenedEvent.AddClassHandler<SpanDraft.Desktop.MainWindow>((window, _) =>
+               {
+                   if (known.Contains(window) || created is not null) return;
+                   created = window;
+                   source.IsClosing = true;
+               }))
+        {
+            var restoring = BeginRestore(() => center.RestoreAsync(legacy.CandidateId));
+            var dialog = Assert.IsType<ReservedEntityNamesWindow>(Assert.Single(source.Window.OwnedWindows));
+            dialog.FindControl<Button>("ConfirmReservedNamesButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Flush(); Flush();
+            Assert.False(Run(() => restoring));
+        }
+        Assert.NotNull(created);
+        source.IsClosing = false;
+        Flush();
+
+        Assert.DoesNotContain(host.Workspaces.Handles, h => ReferenceEquals(h.Window, created)); // The unused target is gone.
+        AssertNothingRestored(host, storage, source, center, other, handles, seeded, path);
+        Assert.True(ConfirmRestore(source, center, legacy.CandidateId));
+    }
+
+    [Fact]
+    public void ADirectInternalRestoreWithLegacyNamesOpensNoDialogAndKeepsTheCandidate()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var files = new Files();
+        var storage = new TestRecoveryStorage();
+        string path = TestPath("legacy-direct.spandraft");
+        var seeded = SeedState(storage, new ProjectState(SelfWeightTestProjects.ReservedNames(selfWeight: true, segments: 2), new()), path);
+        var host = Host(files, storage);
+        var source = Start(host); // A start workspace, not a Recovery Center.
+        var candidate = Assert.Single(host.Recovery.Undecided);
+        Assert.NotEqual(MainViewMode.RecoveryCenter, source.Model!.Mode);
+
+        var restoring = BeginRestore(() => host.Workspaces.RestoreRecoveryAsync(candidate.CandidateId, source));
+        Assert.Empty(source.Window.OwnedWindows); // No dialog from an unsuitable workspace.
+        Assert.False(Run(() => restoring));
+        Assert.Same(source, Assert.Single(host.Workspaces.Handles));
+        Assert.Null(source.Model.Session);
+        Assert.Equal(candidate.CandidateId, Assert.Single(host.Recovery.Undecided).CandidateId); // The claim was returned.
+        AssertStillOffered(host, storage, seeded, path);
+    }
+
+    // A Recovery Center beside another restored project workspace, with one legacy candidate and one more plain candidate
+    // left undecided, so restoring the legacy one needs a new target.
+    private static (DesktopApplicationHost Host, TestRecoveryStorage Storage, WorkspaceWindowHandle Source,
+        RecoveryCenterViewModel Center, WorkspaceWindowHandle Other, RecoveryCandidate Legacy, (RecoverySlot Slot, byte[] Bytes) Seeded,
+        string Path) LegacyBesideAnotherWorkspace()
+    {
+        var storage = new TestRecoveryStorage();
+        string path = TestPath("legacy-lifetime.spandraft");
+        string plain = TestPath("plain-lifetime.spandraft");
+        var seeded = SeedState(storage, new ProjectState(SelfWeightTestProjects.ReservedNames(selfWeight: true, segments: 2), new()), path);
+        SeedState(storage, State(2), plain);
+        SeedState(storage, State(3), TestPath("waiting-lifetime.spandraft"));
+        var host = Host(new Files(), storage);
+        var source = Start(host);
+        ShowCenter(source);
+        var center = Center(source);
+        // An ordinary restore succeeds and leaves another valid workspace.
+        Assert.True(Run(() => center.RestoreAsync(CandidateFor(host, plain).CandidateId)));
+        Flush();
+        var other = host.Workspaces.Handles.Single(h => h.Kind == WorkspaceKind.Project);
+        Assert.Equal(plain, other.Model!.Session!.FilePath);
+        return (host, storage, source, center, other, CandidateFor(host, path), seeded, path);
+    }
+
+    private static void AssertNothingRestored(DesktopApplicationHost host, TestRecoveryStorage storage, WorkspaceWindowHandle source,
+        RecoveryCenterViewModel center, WorkspaceWindowHandle other, int handles, (RecoverySlot Slot, byte[] Bytes) seeded, string path)
+    {
+        Assert.Equal(handles, host.Workspaces.Handles.Count);
+        Assert.Same(center, source.Model!.RecoveryCenter); Assert.Null(source.Model.Session);
+        Assert.Equal(MainViewMode.RecoveryCenter, source.Model.Mode);
+        Assert.DoesNotContain(host.Workspaces.Handles, h => h.Model?.Session?.RecoveryOriginPath == path || h.Model?.Session?.FilePath == path);
+        Assert.NotNull(other.Model!.Session); Assert.True(host.Workspaces.CanUseTarget(other));
+        Assert.Contains(host.Recovery.Undecided, c => c.Slot == seeded.Slot); // The claim was returned.
+        AssertStillOffered(host, storage, seeded, path);
+    }
+
+    private static bool ConfirmRestore(WorkspaceWindowHandle source, RecoveryCenterViewModel center, Guid candidateId)
+    {
+        var restoring = BeginRestore(() => center.RestoreAsync(candidateId));
+        var dialog = Assert.IsType<ReservedEntityNamesWindow>(Assert.Single(source.Window.OwnedWindows));
+        dialog.FindControl<Button>("ConfirmReservedNamesButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Flush(); Flush();
+        return Run(() => restoring);
+    }
+
+    // The restore itself scheduled the rewrite of the adopted slot; only the debounce is released here.
+    private static void AssertResolvedSlotRewritten(TestRecoveryStorage storage, Delay delay, (RecoverySlot Slot, byte[] Bytes) seeded,
+        ProjectSession session, string path)
+    {
+        Assert.NotEmpty(delay.Waiters);
+        Assert.Equal(seeded.Bytes, storage.Data[seeded.Slot]); // Not yet written.
+        delay.ReleaseAll(); Flush();
+        Assert.Equal(seeded.Slot, storage.OnlySlot(RecoverySlotKind.Project)); // Same slot and recovery id, no second one.
+        var updated = ProjectRecovery.Decode(storage.Data[seeded.Slot]);
+        Assert.Equal(path, updated.OriginalFilePath);
+        Assert.Empty(ReservedEntityNameResolution.FindConflicts(updated.State.Document));
+        Assert.Equal(ProjectFileCodec.Serialize(session.CurrentRevision.State), ProjectFileCodec.Serialize(updated.State));
     }
 }

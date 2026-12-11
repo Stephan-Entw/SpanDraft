@@ -148,6 +148,53 @@ public sealed class ReservedEntityNameResolutionTests
         Assert.Empty(ReservedEntityNameResolution.FindConflicts(r));
         Assert.True(BeamModelMechanicalComparer.AreEquivalent(document.ToBeamModel(), r.ToBeamModel()));
     }
+
+    /// <summary>
+    /// A mapping that is valid only in the final namespace: the support takes the uppercase form of the force's
+    /// reserved name (and, reciprocally, the force takes the support's). Any sequential application validates an
+    /// intermediate document holding both g2 and G2, so only an atomic application accepts it.
+    /// </summary>
+    internal static Dictionary<Guid, string> Exchanging(EditorDocument document, string supportName, string forceName)
+    {
+        var mapping = ReservedEntityNameResolution.FindConflicts(document).ToDictionary(c => c.Id, c => c.Suggestion!);
+        mapping[SupportG] = supportName;
+        mapping[ForceG] = forceName;
+        mapping[ReleaseG] = "G9";
+        return mapping;
+    }
+
+    [Theory]
+    [InlineData("G2", "F2")] // The support adopts the force's name; the force moves elsewhere.
+    [InlineData("G2", "G1")] // Reciprocal: no application order avoids a temporary duplicate.
+    public void ReplacementsValidOnlyInTheFinalNamespaceAreAppliedAtomically(string supportName, string forceName)
+    {
+        var document = Representative(selfWeight: true, segments: 2);
+        var state = new ProjectState(document, new([new(LoadG, new(5, 6))], false), new ProjectInfo("T", null, null, null));
+        var conflicts = ReservedEntityNameResolution.FindConflicts(document);
+        var mapping = Exchanging(document, supportName, forceName);
+        Assert.All(ReservedEntityNameResolution.Validate(document, conflicts,
+            mapping.ToDictionary(p => p.Key, p => (string?)p.Value)), e => Assert.Equal(ReplacementNameError.None, e));
+
+        var resolved = ReservedEntityNameResolution.Apply(state, mapping);
+        var r = resolved.Document;
+        Assert.Equal([supportName, "Left end"], r.Supports.Select(s => s.Name));
+        Assert.Equal([forceName, "F1", "M1"], r.Loads.Select(l => l.Name));
+        Assert.IsType<EditorPointForce>(r.Loads[0]); Assert.IsType<EditorPointForce>(r.Loads[1]);
+        Assert.IsType<EditorPointMoment>(r.Loads[2]);
+        Assert.Equal(["G9"], r.MomentReleases.Select(m => m.Name));
+        Assert.Equal(document.EntityIds, r.EntityIds);
+        Assert.Equal(document.Supports.Select(s => s with { Name = "x" }), r.Supports.Select(s => s with { Name = "x" }));
+        Assert.Equal(document.Loads.Select(s => s with { Name = "x" }), r.Loads.Select(s => s with { Name = "x" }));
+        Assert.Equal(document.DistributedLoads.Select(s => s with { Name = "x" }), r.DistributedLoads.Select(s => s with { Name = "x" }));
+        Assert.Equal(document.MomentReleases.Select(s => s with { Name = "x" }), r.MomentReleases.Select(s => s with { Name = "x" }));
+        Assert.Equal(document.Segments, r.Segments); Assert.Equal(document.SelfWeight, r.SelfWeight);
+        Assert.Equal(document.Mechanics, r.Mechanics);
+        Assert.Equal(document.NamingState, r.NamingState);
+        Assert.Same(state.Presentation, resolved.Presentation); Assert.Same(state.Info, resolved.Info);
+        Assert.DoesNotContain(r.NamedEntities, e => EntityNaming.IsReserved(e.Name));
+        Assert.Empty(ReservedEntityNameResolution.FindConflicts(r));
+        Assert.True(BeamModelMechanicalComparer.AreEquivalent(document.ToBeamModel(), r.ToBeamModel()));
+    }
 }
 
 /// <summary>The temporary state of the reserved-name dialog.</summary>
@@ -260,9 +307,17 @@ public sealed class ReservedEntityNameOpenTests
         Assert.True(session.IsDirty); Assert.False(session.CanUndo); Assert.False(session.CanRedo);
         Assert.Empty(ReservedEntityNameResolution.FindConflicts(session.CurrentRevision.State.Document));
         Assert.Empty(app.Files.Writes); Assert.Equal(bytes, app.Files.Data[path]);
-        // The renamed project is protected by recovery although no edit was committed.
-        await app.Recovery.FlushAsync(session.CurrentRevision.State, path);
-        Assert.Equal("F2", app.ProjectSnapshot()!.State.Document.Loads[0].Name);
+        // Opening alone schedules recovery for the renamed project: no edit, flush or save prepares it.
+        app.Delay.ReleaseAll();
+        await WaitFor(app.Recovery.DrainAsync());
+        Assert.True(app.HasRecovery);
+        app.Storage.OnlySlot(RecoverySlotKind.Project);
+        var snapshot = app.ProjectSnapshot()!;
+        Assert.Equal(path, snapshot.OriginalFilePath);
+        Assert.Equal(session.CurrentRevision.State.Document.NamedEntities, snapshot.State.Document.NamedEntities);
+        Assert.Equal(ProjectFileCodec.Serialize(session.CurrentRevision.State), ProjectFileCodec.Serialize(snapshot.State));
+        Assert.Equal("F2", snapshot.State.Document.Loads[0].Name);
+        Assert.Empty(app.Files.Writes); Assert.Equal(bytes, app.Files.Data[path]);
         // A later edit is undoable, but Undo never restores the reserved names.
         app.Main.Editor!.ToggleSelfWeightVisibility();
         Assert.True(session.CanUndo);
@@ -278,6 +333,23 @@ public sealed class ReservedEntityNameOpenTests
         reopen.Files.Data[path] = app.Files.Data[path]; reopen.Dialogs.OpenPath = path;
         Assert.True(await reopen.Main.OpenAsync());
         Assert.Empty(reopen.Dialogs.ReservedNameResolutions); Assert.False(reopen.Main.Session!.IsDirty);
+    }
+
+    [Fact]
+    public async Task AReciprocalMappingFromTheDialogOpensTheProject()
+    {
+        var (app, path, bytes, state) = Conflicting();
+        app.Dialogs.ReservedNamesHook = _ => Task.FromResult<IReadOnlyDictionary<Guid, string>?>(
+            ReservedEntityNameResolutionTests.Exchanging(state.Document, "G2", "G1"));
+        Assert.True(await app.Main.OpenAsync());
+        var session = app.Main.Session!;
+        var document = session.CurrentRevision.State.Document;
+        Assert.Equal(path, session.FilePath);
+        Assert.Equal(["G2", "Left end"], document.Supports.Select(s => s.Name));
+        Assert.Equal(["G1", "F1", "M1"], document.Loads.Select(l => l.Name));
+        Assert.Equal(["G9"], document.MomentReleases.Select(m => m.Name));
+        Assert.True(session.IsDirty); Assert.False(session.CanUndo); Assert.False(session.CanRedo);
+        Assert.Empty(app.Files.Writes); Assert.Equal(bytes, app.Files.Data[path]);
     }
 
     [Fact]
