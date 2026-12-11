@@ -52,28 +52,35 @@ internal sealed partial class ReportDocument
                     start++;
                     continue;
                 }
-                int lineStart = elements[start];
-                int lineEnd = start + low == elements.Length ? paragraph.Length : elements[start + low];
-                int space = lineEnd == paragraph.Length ? -1 : paragraph.LastIndexOf(' ', lineEnd - 1, lineEnd - lineStart);
-                if (space > lineStart)
+                int next = start + low;
+                if (next < elements.Length)
                 {
-                    lineEnd = space;
-                    while (start < elements.Length && elements[start] < lineEnd) start++;
+                    for (int i = next - 1; i > start; i--)
+                    {
+                        if (!IsOrdinarySpace(i)) continue;
+                        next = i;
+                        break;
+                    }
                 }
-                else start += low;
-                lines.Add(paragraph[lineStart..lineEnd]);
-                while (start < elements.Length && paragraph[elements[start]] == ' ') start++;
+                lines.Add(paragraph[elements[start]..Boundary(next)]);
+                start = next;
+                while (start < elements.Length && IsOrdinarySpace(start)) start++;
 
                 float Measure(int count)
                 {
                     int begin = elements[start];
-                    int end = start + count == elements.Length ? paragraph.Length : elements[start + count];
+                    int end = Boundary(start + count);
                     measured?.Invoke(end - begin);
                     using var layout = new ReportTextLayout((TechnicalText)paragraph[begin..end], 7.5f,
                         allowFallback: true, noteFonts: noteFonts);
                     return layout.Width;
                 }
             }
+
+            int Boundary(int index) => index == elements.Length ? paragraph.Length : elements[index];
+
+            bool IsOrdinarySpace(int index) =>
+                paragraph[elements[index]] == ' ' && Boundary(index + 1) == elements[index] + 1;
         }
         return lines.ToArray();
     }
