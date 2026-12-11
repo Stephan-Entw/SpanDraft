@@ -16,7 +16,8 @@ internal sealed record ReportLabels(string Heading, string Continuation, string 
 /// <param name="StrongFirstLine">Each row is a heading line followed by a description that wraps without being shortened.</param>
 internal sealed record ReportTable(string Title, IReadOnlyList<TechnicalText> Headers,
     IReadOnlyList<IReadOnlyList<string>> Rows, int? LeftAlignedColumn = null,
-    bool StrongFirstLine = false, IReadOnlyList<ReportCellWrap>? CellWrap = null)
+    bool StrongFirstLine = false, IReadOnlyList<ReportCellWrap>? CellWrap = null,
+    IReadOnlyList<string?>? RowNotes = null)
 {
     internal bool IsLeftAligned(int column) => column == 0 || LeftAlignedColumn == column;
 }
@@ -29,7 +30,8 @@ internal sealed record ReportTechnicalGraphics(float BeamHeight, float MinimumDi
     Action<SKCanvas, ReportGraphic, int, SKRect> Draw);
 internal sealed record ReportRowSlice(int Row, int FirstLine, int LineCount, IReadOnlyList<string[]> Cells);
 internal sealed record ReportTableLayout(IReadOnlyList<ReportTableColumn> Columns,
-    IReadOnlyList<string[][]> Rows, IReadOnlyList<int> RowLineCounts, string[] Title, string[] ContinuationTitle,
+    IReadOnlyList<string[][]> Rows, IReadOnlyList<int> RowLineCounts,
+    IReadOnlyList<int> OrdinaryLineCounts, IReadOnlyList<string[]> NoteLines, string[] Title, string[] ContinuationTitle,
     float HeadingHeight, float ContinuationHeadingHeight);
 internal sealed record ReportTableColumn(float Left, float Width, float ValueSize, TechnicalText[] Header)
 {

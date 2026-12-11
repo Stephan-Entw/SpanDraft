@@ -197,7 +197,8 @@ public sealed class DesktopReportToolbarTests
                 var preview = Assert.Single(window.GetVisualDescendants().OfType<ReportPreviewView>());
                 Assert.Same(preview, window.FocusManager!.GetFocusedElement());
                 var toolbar = preview.FindControl<Border>("ReportToolbar")!;
-                Assert.All(toolbar.GetVisualDescendants().OfType<Button>(), button =>
+                Assert.False(preview.FindControl<CheckBox>("IncludeObjectNotes")!.IsFocused);
+                Assert.All(toolbar.GetVisualDescendants().OfType<Button>().Where(button => button is not CheckBox), button =>
                 {
                     Assert.False(button.IsFocused); Assert.DoesNotContain("selected", button.Classes);
                     Assert.False(Assert.Single(button.GetVisualDescendants().OfType<Border>(), b => b.Name == "FocusRing").IsVisible);

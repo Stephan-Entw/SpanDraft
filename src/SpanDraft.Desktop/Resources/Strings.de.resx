@@ -390,6 +390,7 @@
   <data name="ReportTheory" xml:space="preserve"><value>Berechnung nach Euler-Bernoulli, linear-elastisch und für kleine Verformungen. Werkstoff und Querschnitt sind über die Balkenlänge konstant; Schubverformungen werden vernachlässigt.</value></data>
   <data name="ReportPosition" xml:space="preserve"><value>x = {0} {1}{2}</value></data>
   <data name="ReportSavePdf" xml:space="preserve"><value>PDF speichern</value></data>
+  <data name="ReportIncludeObjectNotes" xml:space="preserve"><value>Objektnotizen ausgeben</value></data>
   <data name="ReportPrint" xml:space="preserve"><value>Drucken</value></data>
   <data name="ReportFit" xml:space="preserve"><value>Ganze Seite anzeigen</value></data>
   <data name="ReportPageWidth" xml:space="preserve"><value>An Seitenbreite anpassen</value></data>

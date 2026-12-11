@@ -7,7 +7,7 @@
   <Grid RowDefinitions="Auto,Auto,*">
     <Border x:Name="ReportToolbar" Padding="{DynamicResource ToolbarPadding}" Background="{DynamicResource Surface}"
             BorderBrush="{DynamicResource Border}" BorderThickness="{DynamicResource BottomBorder}">
-      <Grid ColumnDefinitions="*,Auto,*">
+      <Grid x:Name="ToolbarGrid" ColumnDefinitions="*,Auto,*">
         <StackPanel x:Name="OutputActions" Orientation="Horizontal" HorizontalAlignment="Left" Spacing="{StaticResource Space4}">
           <Button x:Name="SavePdfButton" Classes="toolbar" Click="SavePdf" IsEnabled="{Binding CanOutput}"
                   AutomationProperties.Name="{x:Static resources:Strings.ReportSavePdf}">
@@ -27,8 +27,12 @@
               </controls:ToolbarTextPresenter>
             </StackPanel>
           </Button>
+          <CheckBox x:Name="IncludeObjectNotes" VerticalAlignment="Center"
+                    Content="{x:Static resources:Strings.ReportIncludeObjectNotes}"
+                    IsVisible="{Binding HasObjectNotes}" IsEnabled="{Binding CanChangeObjectNotes}"
+                    IsChecked="{Binding IncludeObjectNotes, Mode=TwoWay}" />
         </StackPanel>
-        <StackPanel x:Name="PreviewControls" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Space24}">
+        <StackPanel x:Name="PreviewControls" Grid.Column="1" HorizontalAlignment="Center" Orientation="Horizontal" Spacing="{StaticResource Space24}">
           <StackPanel x:Name="PageNavigation" Orientation="Horizontal">
             <Button x:Name="PreviousButton" Classes="iconToolbar" Width="24" Padding="0" Command="{Binding PreviousCommand}"
                     ToolTip.Tip="{x:Static resources:Strings.ReportPrevious}" AutomationProperties.Name="{x:Static resources:Strings.ReportPrevious}">

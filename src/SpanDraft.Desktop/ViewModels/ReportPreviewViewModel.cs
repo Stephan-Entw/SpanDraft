@@ -2,6 +2,7 @@ using System.Globalization;
 using SkiaSharp;
 using SpanDraft.Desktop.Controls;
 using SpanDraft.Desktop.Persistence;
+using SpanDraft.Desktop.Reporting;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Reporting;
 
@@ -11,12 +12,14 @@ public sealed class ReportPreviewViewModel : ObservableObject, IDisposable
 {
     private static readonly double[] ZoomSteps = [.25, .5, .75, 1, 1.25, 1.5, 2, 3, 4];
     private readonly IProjectFileStore files;
-    private readonly Dictionary<int, ReportPagePicture> pictures = [];
+    private Dictionary<int, ReportPagePicture> pictures = [];
+    private readonly Func<bool, ReportDocument>? createVariant;
+    private bool includeObjectNotes = true;
     private bool busy, disposed;
     private enum FitMode { Manual, Page, Width }
     private FitMode fitMode = FitMode.Page;
     private double viewportWidth, viewportHeight;
-    internal ReportDocument Report { get; }
+    internal ReportDocument Report { get; private set; }
     internal string? ProjectPath { get; }
     internal ReportPagePicture? Picture { get; private set; }
     public int PageIndex { get; private set; }
@@ -24,6 +27,13 @@ public sealed class ReportPreviewViewModel : ObservableObject, IDisposable
     public bool IsBusy => busy;
     public bool CanOutput => !busy && !disposed;
     public bool CanPrint => CanOutput && OperatingSystem.IsWindows();
+    public bool HasObjectNotes { get; private init; }
+    public bool CanChangeObjectNotes => HasObjectNotes && CanOutput && createVariant is not null;
+    public bool IncludeObjectNotes
+    {
+        get => includeObjectNotes;
+        set => ChangeObjectNotes(value);
+    }
     public string? Error { get; private set; }
     public bool HasError => Error is not null;
     public bool IsPageFit => fitMode == FitMode.Page;
@@ -55,20 +65,72 @@ public sealed class ReportPreviewViewModel : ObservableObject, IDisposable
         ShowPage(0);
     }
 
+    internal ReportPreviewViewModel(ReportDocument report, CapturedProjectReport source, string? projectPath,
+        IProjectFileStore files, Action close) : this(report, source.CreateReport, source.HasObjectNotes, projectPath, files, close)
+    { }
+
+    internal ReportPreviewViewModel(ReportDocument report, Func<bool, ReportDocument> createVariant, bool hasObjectNotes,
+        string? projectPath, IProjectFileStore files, Action close) : this(report, projectPath, files, close)
+    {
+        this.createVariant = createVariant;
+        HasObjectNotes = hasObjectNotes;
+    }
+
     internal void ShowPage(int index)
     {
         if (!CanOutput || index < 0 || index >= Report.Pages.Count) return;
         if (!pictures.TryGetValue(index, out var picture))
         {
-            using var recorder = new SKPictureRecorder();
-            var canvas = recorder.BeginRecording(SKRect.Create(ReportDocument.PageWidth, ReportDocument.PageHeight));
-            Report.DrawPage(canvas, index);
-            picture = new ReportPagePicture(recorder.EndRecording());
+            picture = RecordPage(Report, index);
             pictures.Add(index, picture);
         }
         Picture = picture; PageIndex = index;
         Notify(nameof(Picture)); Notify(nameof(PageIndex)); Notify(nameof(PageLabel));
         RefreshCommands();
+    }
+
+    private static ReportPagePicture RecordPage(ReportDocument report, int index)
+    {
+        using var recorder = new SKPictureRecorder();
+        var canvas = recorder.BeginRecording(SKRect.Create(ReportDocument.PageWidth, ReportDocument.PageHeight));
+        report.DrawPage(canvas, index);
+        return new ReportPagePicture(recorder.EndRecording());
+    }
+
+    private void ChangeObjectNotes(bool value)
+    {
+        if (!CanChangeObjectNotes || value == includeObjectNotes) { Notify(nameof(IncludeObjectNotes)); return; }
+        busy = true; Notify(nameof(IsBusy)); RefreshCommands();
+        ReportDocument? candidate = null;
+        ReportPagePicture? candidatePicture = null;
+        try
+        {
+            Error = null; Notify(nameof(Error)); Notify(nameof(HasError));
+            candidate = createVariant!(value);
+            int index = Math.Min(PageIndex, candidate.Pages.Count - 1);
+            candidatePicture = RecordPage(candidate, index);
+            var oldReport = Report;
+            var oldPictures = pictures;
+            Report = candidate; candidate = null;
+            pictures = new() { [index] = candidatePicture };
+            Picture = candidatePicture; candidatePicture = null;
+            PageIndex = index; includeObjectNotes = value;
+            Notify(nameof(Picture)); Notify(nameof(PageIndex)); Notify(nameof(PageLabel)); Notify(nameof(IncludeObjectNotes));
+            foreach (var picture in oldPictures.Values) picture.Dispose();
+            oldReport.Dispose();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException
+            or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException)
+        {
+            Error = Strings.ReportError + "\n" + error.Message; Notify(nameof(Error)); Notify(nameof(HasError));
+            Notify(nameof(IncludeObjectNotes));
+        }
+        finally
+        {
+            candidatePicture?.Dispose(); candidate?.Dispose();
+            if (value != includeObjectNotes) Notify(nameof(IncludeObjectNotes));
+            busy = false; Notify(nameof(IsBusy)); RefreshCommands();
+        }
     }
 
     internal void UpdateViewport(double width, double height)
@@ -133,7 +195,7 @@ public sealed class ReportPreviewViewModel : ObservableObject, IDisposable
 
     private void RefreshCommands()
     {
-        Notify(nameof(CanOutput)); Notify(nameof(CanPrint));
+        Notify(nameof(CanOutput)); Notify(nameof(CanPrint)); Notify(nameof(CanChangeObjectNotes));
         PreviousCommand.Refresh(); NextCommand.Refresh(); ZoomOutCommand.Refresh(); ZoomInCommand.Refresh();
         PageFitCommand.Refresh(); PageWidthCommand.Refresh(); CloseCommand.Refresh();
     }

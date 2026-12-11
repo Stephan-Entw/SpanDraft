@@ -16,6 +16,9 @@ namespace SpanDraft.Desktop.Reporting;
 internal static class ProjectReport
 {
     internal static ReportDocument Capture(EditorViewModel editor, DateTimeOffset? createdAt = null)
+        => CaptureSource(editor, createdAt).CreateReport(true);
+
+    internal static CapturedProjectReport CaptureSource(EditorViewModel editor, DateTimeOffset? createdAt = null)
     {
         Dispatcher.UIThread.VerifyAccess();
         if (!editor.Presentation.IsSuccess) throw new InvalidOperationException(Strings.CalculationUnavailable);
@@ -127,19 +130,19 @@ internal static class ProjectReport
                 SegmentOverview(overview, segments),
                 new(Strings.Supports, [Strings.OverviewName, Strings.OverviewType, positionHeader],
                     overview.Supports.Select(s => (IReadOnlyList<string>)new[] { s.Name, s.Description, s.Position }).ToArray(),
-                    LeftAlignedColumn: 1, CellWrap: [Text, SupportDescription, Quantity]),
+                    LeftAlignedColumn: 1, CellWrap: [Text, SupportDescription, Quantity], RowNotes: overview.Supports.Select(s => s.Note).ToArray()),
                 new(Strings.MomentReleases, [Strings.OverviewName, Strings.OverviewType, positionHeader],
                     overview.MomentReleases.Select(r => (IReadOnlyList<string>)new[] { r.Name, r.Type, r.Position }).ToArray(),
-                    LeftAlignedColumn: 1, CellWrap: [Text, Text, Quantity]),
+                    LeftAlignedColumn: 1, CellWrap: [Text, Text, Quantity], RowNotes: overview.MomentReleases.Select(r => r.Note).ToArray()),
                 new(Strings.Forces, [Strings.OverviewName, Strings.OverviewValue, positionHeader],
                     overview.Forces.Select(l => (IReadOnlyList<string>)new[] { l.Name, l.Value, l.Position }).ToArray(),
-                    CellWrap: [Text, Quantity, Quantity]),
+                    CellWrap: [Text, Quantity, Quantity], RowNotes: overview.Forces.Select(l => l.Note).ToArray()),
                 new(Strings.Moments, [Strings.OverviewName, Strings.OverviewValue, positionHeader],
                     overview.Moments.Select(l => (IReadOnlyList<string>)new[] { l.Name, l.Value, l.Position }).ToArray(),
-                    CellWrap: [Text, Quantity, Quantity]),
+                    CellWrap: [Text, Quantity, Quantity], RowNotes: overview.Moments.Select(l => l.Note).ToArray()),
                 new(Strings.DistributedLoads, [Strings.OverviewName, Strings.OverviewValue, positionHeader],
                     overview.DistributedLoads.Select(l => (IReadOnlyList<string>)new[] { l.Name, l.Value, l.Position }).ToArray(),
-                    CellWrap: [Text, QuantityRange, QuantityRange]),
+                    CellWrap: [Text, QuantityRange, QuantityRange], RowNotes: overview.DistributedLoads.Select(l => l.Note).ToArray()),
                 global ? new(Strings.ReactionForces,
                     [Strings.Support, overview.ReactionXHeaderText, overview.ReactionYHeaderText, overview.ReactionZHeaderText],
                     overview.Reactions.Select(r => (IReadOnlyList<string>)new[] { r.Name, r.Rx, r.Ry, r.Rz }).ToArray(),
@@ -181,10 +184,7 @@ internal static class ProjectReport
             return string.Join(" ", notes);
         }
 
-        var visuals = new ReportVisuals(state, presentation, data);
-        var report = new ReportDocument(data, visuals.Graphics);
-        try { visuals.Freeze(report); return report; }
-        catch { report.Dispose(); throw; }
+        return new CapturedProjectReport(state, presentation, data, CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
     }
 
     // The overview of the beam model as in the project overview: every segment, also a single one, with its heading and the
@@ -201,4 +201,36 @@ internal static class ProjectReport
     /// <summary>The sentence appended to the calculation-model paragraph that states the display rounding.</summary>
     internal static string RoundingSentence(int significantDigits) =>
         string.Format(CultureInfo.CurrentUICulture, Strings.ReportRounding, significantDigits);
+}
+
+internal sealed class CapturedProjectReport(ProjectState state, AnalysisPresentationState presentation, ReportData data,
+    CultureInfo culture, CultureInfo uiCulture)
+{
+    private readonly CultureInfo culture = CultureInfo.ReadOnly((CultureInfo)culture.Clone());
+    private readonly CultureInfo uiCulture = CultureInfo.ReadOnly((CultureInfo)uiCulture.Clone());
+    internal bool HasObjectNotes => data.Tables.Any(table => table.RowNotes?.Any(note => note is not null) == true);
+
+    internal ReportDocument CreateReport(bool includeObjectNotes)
+    {
+        var oldCulture = CultureInfo.CurrentCulture;
+        var oldUiCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentCulture = culture;
+            CultureInfo.CurrentUICulture = uiCulture;
+            var variant = includeObjectNotes ? data : data with
+            {
+                Tables = data.Tables.Select(table => table with { RowNotes = null }).ToArray()
+            };
+            var visuals = new ReportVisuals(state, presentation, variant);
+            var report = new ReportDocument(variant, visuals.Graphics);
+            try { visuals.Freeze(report); return report; }
+            catch { report.Dispose(); throw; }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = oldCulture;
+            CultureInfo.CurrentUICulture = oldUiCulture;
+        }
+    }
 }

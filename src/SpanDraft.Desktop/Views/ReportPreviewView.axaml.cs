@@ -49,6 +49,7 @@ public partial class ReportPreviewView : UserControl
         if (model is not null) model.PropertyChanged -= ModelChanged;
         model = DataContext as ReportPreviewViewModel;
         if (model is not null) model.PropertyChanged += ModelChanged;
+        ToolbarGrid.ColumnDefinitions = new ColumnDefinitions(model?.HasObjectNotes == true ? "Auto,*,Auto" : "*,Auto,*");
         PageView.Page = model?.Picture;
         UpdateViewport();
     }

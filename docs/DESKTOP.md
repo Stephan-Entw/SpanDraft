@@ -91,6 +91,14 @@ manual idealization and applicable boundary assumptions and marked limits.
 Preview, export and Windows printing use the same
 snapshot without solving again or modifying the project.
 
+Optional object notes appear beneath their model-input rows for supports,
+springs, point forces, point moments, distributed loads and moment releases.
+They use the full table width and continue across columns or pages when needed.
+Each new report preview includes complete notes by default, independently of
+the tooltip preview limit. The preview option selects the same variant for
+preview, PDF export and Windows printing. Switching variants preserves the
+frozen report snapshot and does not modify the project or recalculate it.
+
 ## Self-weight and reserved names
 
 Self-weight is one global persistent entity: its ID, activation,

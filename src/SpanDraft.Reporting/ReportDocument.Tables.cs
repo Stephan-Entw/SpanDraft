@@ -108,7 +108,12 @@ internal sealed partial class ReportDocument
         var title = Wrap(table.Title, tableWidth, 10, true);
         var continuationTitle = Wrap(table.Title + " · " + Data.Labels.Continuation, tableWidth, 10, true);
         float headerHeight = columns.Max(c => c.Header.Length) * LineHeight + 8;
-        return new(columns, wrappedRows, wrappedRows.Select(r => r.Max(c => c.Length)).ToArray(),
+        var ordinaryLineCounts = wrappedRows.Select(r => r.Max(c => c.Length)).ToArray();
+        var noteLines = Enumerable.Range(0, wrappedRows.Length).Select(i => table.RowNotes?[i] is { } note
+            ? Wrap((TechnicalText)note, tableWidth, 7.5f, keepNonbreakingGroup: false, allowFallback: true).Select(line => line.PlainText).ToArray()
+            : []).ToArray();
+        return new(columns, wrappedRows, ordinaryLineCounts.Select((count, i) => count + noteLines[i].Length).ToArray(),
+            ordinaryLineCounts, noteLines,
             title, continuationTitle, title.Length * LineHeight + headerHeight, continuationTitle.Length * LineHeight + headerHeight);
 
         float ColumnMinimum(int column, float size) => Math.Max(headerWidths[column],

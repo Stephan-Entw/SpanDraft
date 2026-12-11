@@ -9,12 +9,13 @@ internal sealed record ReportGlyphRun(string Text, SKFont Font, float X, float B
 internal sealed class ReportTextLayout : IDisposable
 {
     private readonly List<SKFont> fonts = [];
+    private readonly List<SKTypeface> fallbackFaces = [];
     private readonly List<ReportGlyphRun> runs = [];
     internal IReadOnlyList<ReportGlyphRun> Runs => runs;
     internal float Width { get; private set; }
     internal float Height { get; private set; }
 
-    internal ReportTextLayout(TechnicalText text, float size, bool strong = false)
+    internal ReportTextLayout(TechnicalText text, float size, bool strong = false, bool allowFallback = false)
     {
         try
         {
@@ -25,13 +26,26 @@ internal sealed class ReportTextLayout : IDisposable
             {
                 var font = Font(size * (float)TechnicalTypography.FontScale(run), strong, TechnicalTypography.IsItalic(run));
                 var groups = new List<(string Text, SKFont Font)>();
+                var fallbackFonts = new Dictionary<int, SKFont>();
                 foreach (var rune in run.Text.EnumerateRunes())
                 {
                     string character = rune.ToString();
                     var selected = font;
                     if (!font.ContainsGlyphs(character))
                     {
-                        throw new InvalidOperationException($"IBM Plex Sans has no report glyph U+{rune.Value:X4} ({character}).");
+                        if (!allowFallback)
+                            throw new InvalidOperationException($"IBM Plex Sans has no report glyph U+{rune.Value:X4} ({character}).");
+                        if (!fallbackFonts.TryGetValue(rune.Value, out selected!))
+                        {
+                            var face = SKFontManager.Default.MatchCharacter(rune.Value)
+                                ?? throw new InvalidOperationException($"No report font has glyph U+{rune.Value:X4} ({character}).");
+                            fallbackFaces.Add(face);
+                            selected = new SKFont(face, font.Size);
+                            fonts.Add(selected);
+                            if (!selected.ContainsGlyphs(character))
+                                throw new InvalidOperationException($"No report font has glyph U+{rune.Value:X4} ({character}).");
+                            fallbackFonts.Add(rune.Value, selected);
+                        }
                     }
                     if (groups.Count > 0 && ReferenceEquals(groups[^1].Font, selected))
                         groups[^1] = (groups[^1].Text + character, selected);
@@ -77,5 +91,11 @@ internal sealed class ReportTextLayout : IDisposable
         foreach (var run in runs)
             canvas.DrawText(run.Text, x + run.X, y + run.Baseline, SKTextAlign.Left, run.Font, paint);
     }
-    public void Dispose() { foreach (var font in fonts) font.Dispose(); fonts.Clear(); }
+    public void Dispose()
+    {
+        foreach (var font in fonts) font.Dispose();
+        fonts.Clear();
+        foreach (var face in fallbackFaces) face.Dispose();
+        fallbackFaces.Clear();
+    }
 }

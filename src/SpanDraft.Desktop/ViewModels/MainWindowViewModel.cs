@@ -356,8 +356,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         editor.IsReportOpen = true;
         try
         {
-            var report = ProjectReport.Capture(editor);
-            try { _reportPreview = new(report, Session!.FilePath, _files, () => CloseReport()); }
+            var source = ProjectReport.CaptureSource(editor);
+            var report = source.CreateReport(true);
+            try { _reportPreview = new(report, source, Session!.FilePath, _files, () => CloseReport()); }
             catch { report.Dispose(); throw; }
             _reportPreview.PropertyChanged += ReportStateChanged;
             Notify(nameof(ReportPreview)); Navigate(MainViewMode.ReportPreview);
