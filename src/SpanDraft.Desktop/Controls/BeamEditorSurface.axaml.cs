@@ -48,6 +48,7 @@ public partial class BeamEditorSurface : UserControl
         LoadEditor.AddHandler(KeyDownEvent, LabelGestureKeyDown, RoutingStrategies.Tunnel);
         DistributedLoadEditor.AddHandler(KeyDownEvent, LabelGestureKeyDown, RoutingStrategies.Tunnel);
         SelfWeightEditor.AddHandler(KeyDownEvent, LabelGestureKeyDown, RoutingStrategies.Tunnel);
+        ObserveNoteToolTip();
         BeamPane.MinHeight = SpanDraft.Desktop.Layout.SchematicMetrics.MinimumBeamPaneHeight;
         KeepFlyoutsInsideTheDrawing();
         CoordinateAxis.LengthEditStarting += () => { ReleaseGesture(); _editor?.CancelEditorInteraction(); };
@@ -125,6 +126,8 @@ public partial class BeamEditorSurface : UserControl
 
     private void SupportWindowDeactivated(object? sender, EventArgs e)
     {
+        // Hover help ends with the window's activity, whether or not drafts may be cancelled.
+        ClearNoteToolTip();
         if (_editor?.PreserveDrafts == true) return;
         if (CancelLabelGesture()) return;
         if (_editor?.SupportDraft is not null || _editor?.LoadDraft is not null || _editor?.DistributedLoadDraft is not null
@@ -290,6 +293,8 @@ public partial class BeamEditorSurface : UserControl
                 releasePreview: _editor.MomentReleasePreview, hiddenReleaseId: _editor.HiddenMomentReleaseId,
                 releaseName: _editor.MomentReleasePreviewName);
             TechnicalCanvas.Scene = _scene;
+            // New annotation geometry: a shown note stays only if its label is still alone under the pointer.
+            RefreshNoteToolTip();
             CoordinateAxis.SetStationLayout(frame.Layout, frame.Viewport.Width);
             SegmentRow.Update(frame.Layout, _editor.Document, _editor.ResultPresentation);
             SetAndRaise(StationLayoutProperty, ref _stationLayout, frame.Layout);
@@ -342,7 +347,11 @@ public partial class BeamEditorSurface : UserControl
         finally { _synchronizing = false; }
     }
 
-    private void SurfaceSizeChanged(object? sender, SizeChangedEventArgs e) => SynchronizeVisuals();
+    private void SurfaceSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        ClearNoteToolTip();
+        SynchronizeVisuals();
+    }
     private bool OverOverlay(object? source) => source is Control control
         && (control == CoordinateAxis || control.GetVisualAncestors().Contains(CoordinateAxis)
             || control == SegmentRow);
@@ -354,6 +363,7 @@ public partial class BeamEditorSurface : UserControl
 
     private void SurfacePointerMoved(object? sender, PointerEventArgs e)
     {
+        PointerMovedNoteToolTip(e, OverOverlay(e.Source));
         if (_editor is null || _editor.IsBusy) return;
         var point = e.GetPosition(BeamPane);
         if (_editor.IsResultProbeTool)
@@ -363,10 +373,6 @@ public partial class BeamEditorSurface : UserControl
             e.Handled = true;
             return;
         }
-        if (_editor.IsEditorNeutral && _labelGesture is null && _gesture is null && _loadGesture is null
-            && _distributedGesture is null && _releaseGesture is null && _placementClick is null && !OverOverlay(e.Source))
-            HoverNoteToolTip(point);
-        else ClearNoteToolTip();
         if (_labelGesture is not null) { UpdateLabelGesture(point); e.Handled = true; return; }
         if (_gesture is not null || _loadGesture is not null || _distributedGesture is not null || _releaseGesture is not null) { UpdateGesture(point); return; }
         if (_placementClick is not null) return;

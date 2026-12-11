@@ -132,6 +132,7 @@ public partial class BeamEditorSurface
 
     private void ShowEntitySelection(IReadOnlyList<Guid> ids, Point point)
     {
+        ClearNoteToolTip();
         SelectionEntries.Children.Clear();
         if (_editor is null || _scene is null) return;
         // The self-weight of several segments is one entity: one candidate under its global name, not a segment's.

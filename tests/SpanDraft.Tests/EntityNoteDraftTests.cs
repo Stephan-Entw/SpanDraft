@@ -288,4 +288,95 @@ public sealed class EntityNoteDraftTests
         Assert.True(s.Confirm());
         Assert.Equal("typed", s.Note(id));
     }
+
+    // ---- Position references ----
+
+    private static readonly SpanDraft.Core.Materials.Material RefSteel = new("Steel", Pressure.FromPascals(210e9),
+        Pressure.FromPascals(235e6), SpanDraft.Core.Materials.MaterialStrengthType.Re);
+
+    /// <summary>
+    /// Three one-metre segments; every entity has a note and a position measured from the beam start, at a segment
+    /// end where an end binding applies.
+    /// </summary>
+    private static (EditorViewModel Editor, Guid Id) ReferencedEntity(Kind kind)
+    {
+        var segments = Enumerable.Range(0, 3).Select(_ => new EditorSegment(RefSteel,
+            new SpanDraft.Core.Sections.Parametric.RectangleSectionGeometry(Mm(100), Mm(200)),
+            SpanDraft.Core.Sections.SectionAxisDesignation.Y) { Length = Mm(1000), Id = Guid.NewGuid() }).ToArray();
+        var id = Guid.NewGuid();
+        PositionRef Start(double mm) => new PositionRef.FromBeamStart(Mm(mm));
+        var support = new EditorSupport(kind == Kind.Support ? id : Guid.NewGuid(), Mm(kind == Kind.Support ? 2000 : 0),
+            SupportType.Fixed, "A") { Reference = Start(kind == Kind.Support ? 2000 : 0), Note = kind == Kind.Support ? "old" : null };
+        var document = new EditorDocument(segments, [support]);
+        document = kind switch
+        {
+            Kind.Force => document.WithLoads([new EditorPointForce(id, Mm(2000), Force.FromNewtons(-1000), "F1")
+                { Reference = Start(2000), Note = "old" }]),
+            Kind.Distributed => document.WithDistributedLoads([new EditorDistributedLoad(id, Mm(500), Mm(2000),
+                ForcePerLength.FromNewtonsPerMeter(-500), "q1") { StartReference = Start(500), EndReference = Start(2000), Note = "old" }]),
+            Kind.Release => document.WithMomentReleases([new EditorMomentRelease(id, Mm(2000), "G1")
+                { Reference = Start(2000), Note = "old" }]),
+            _ => document,
+        };
+        return (new EditorViewModel(document, () => { }), id);
+    }
+
+    private static void ToSegmentAndEnd(PositionReferenceDraft reference, bool holdEnd)
+    {
+        reference.SelectedOption = reference.Options.First(o => o.Segment is not null);
+        Assert.True(reference.IsSegmentBased);
+        if (!holdEnd) return;
+        Assert.True(reference.CanHoldEnd);
+        reference.HoldEnd = true;
+        Assert.IsType<PositionRef.AtSegmentEnd>(reference.Current);
+    }
+
+    [Theory, MemberData(nameof(Kinds))]
+    public void ChangingThePositionReferenceKeepsTheEditedNote(Kind kind)
+    {
+        var (editor, id) = ReferencedEntity(kind);
+        const string edited = "edited\n\nsecond paragraph";
+        switch (kind)
+        {
+            case Kind.Support:
+                Assert.True(editor.EditSupport(id));
+                editor.SupportDraft!.NoteText = edited;
+                ToSegmentAndEnd(editor.SupportDraft.Reference, holdEnd: true);
+                Assert.Equal(edited, editor.SupportDraft.NoteText);
+                Assert.True(editor.ConfirmSupport());
+                var support = editor.Document.Supports.Single(s => s.Id == id);
+                Assert.Equal((edited, true), (support.Note, support.Reference is PositionRef.AtSegmentEnd));
+                break;
+            case Kind.Force:
+                Assert.True(editor.EditLoad(id));
+                editor.LoadDraft!.NoteText = edited;
+                ToSegmentAndEnd(editor.LoadDraft.Reference, holdEnd: true);
+                Assert.Equal(edited, editor.LoadDraft.NoteText);
+                Assert.True(editor.ConfirmLoad());
+                var load = editor.Document.Loads.Single(l => l.Id == id);
+                Assert.Equal((edited, true), (load.Note, load.Reference is PositionRef.AtSegmentEnd));
+                break;
+            case Kind.Distributed:
+                Assert.True(editor.EditDistributedLoad(id));
+                editor.DistributedLoadDraft!.NoteText = edited;
+                ToSegmentAndEnd(editor.DistributedLoadDraft.StartReference, holdEnd: false);
+                ToSegmentAndEnd(editor.DistributedLoadDraft.EndReference, holdEnd: true);
+                Assert.Equal(edited, editor.DistributedLoadDraft.NoteText);
+                Assert.True(editor.ConfirmDistributedLoad());
+                var distributed = editor.Document.DistributedLoads.Single(l => l.Id == id);
+                Assert.Equal(edited, distributed.Note);
+                Assert.IsType<PositionRef.FromSegmentStart>(distributed.StartReference);
+                Assert.IsType<PositionRef.AtSegmentEnd>(distributed.EndReference);
+                break;
+            default:
+                Assert.True(editor.EditMomentRelease(id));
+                editor.MomentReleaseDraft!.NoteText = edited;
+                ToSegmentAndEnd(editor.MomentReleaseDraft.Reference, holdEnd: true);
+                Assert.Equal(edited, editor.MomentReleaseDraft.NoteText);
+                Assert.True(editor.ConfirmMomentRelease());
+                var release = editor.Document.MomentReleases.Single(r => r.Id == id);
+                Assert.Equal((edited, true), (release.Note, release.Reference is PositionRef.AtSegmentEnd));
+                break;
+        }
+    }
 }
