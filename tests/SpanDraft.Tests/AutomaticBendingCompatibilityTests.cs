@@ -400,7 +400,7 @@ public sealed class AutomaticBendingCompatibilityTests
     {
         var mixed = Mixed();
         var wire = Wire(mixed);
-        Assert.Equal(8, wire["formatVersion"]!.GetValue<int>());
+        Assert.Equal(ProjectFileCodec.Version, wire["formatVersion"]!.GetValue<int>());
         Assert.Null(wire["document"]!["mechanics"]);
         Assert.Equal("y", wire["document"]!["bendingAxis"]!.GetValue<string>());
         Assert.Equal(1, wire["document"]!["furtherSegments"]![0]!["installation"]!["quarterTurns"]!.GetValue<int>());

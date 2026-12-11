@@ -551,12 +551,15 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="ReportSafetyBound" xml:space="preserve"><value>≥ kennzeichnet eine konservative Untergrenze des Sicherheitsfaktors.</value></data>
   <data name="ReportDimensions" xml:space="preserve"><value>Abmessungen</value></data>
   <data name="ReportOrientation" xml:space="preserve"><value>Einbaulage</value></data>
-  <data name="ReservedNamesTitle" xml:space="preserve"><value>Reservierte Bezeichnungen</value></data>
-  <data name="ReservedNamesExplanation" xml:space="preserve"><value>Dieses Projekt enthält Bezeichnungen, die jetzt für das Eigengewicht reserviert sind. Bitte benennen Sie die betroffenen Elemente um.</value></data>
-  <data name="ReservedNamesUnchanged" xml:space="preserve"><value>Berechnungen und alle übrigen Projektdaten bleiben unverändert.</value></data>
-  <data name="ReservedNamesRenameAndOpen" xml:space="preserve"><value>Umbenennen und öffnen</value></data>
-  <data name="ReservedNamesRenameAndRestore" xml:space="preserve"><value>Umbenennen und wiederherstellen</value></data>
-  <data name="ReplacementNameTooLong" xml:space="preserve"><value>Verwenden Sie höchstens drei Zeichen.</value></data>
+  <data name="EntityNamesTitle" xml:space="preserve"><value>Bezeichnungen aktualisieren</value></data>
+  <data name="EntityNamesExplanation" xml:space="preserve"><value>Dieses Projekt enthält Bezeichnungen, die nicht mehr den aktuellen Namensregeln entsprechen. Bitte bestätigen oder ändern Sie die vorgeschlagenen Bezeichnungen.</value></data>
+  <data name="EntityNamesUnchanged" xml:space="preserve"><value>Berechnungen bleiben unverändert.</value></data>
+  <data name="EntityNamesUpdateAndOpen" xml:space="preserve"><value>Aktualisieren und öffnen</value></data>
+  <data name="EntityNamesUpdateAndRestore" xml:space="preserve"><value>Aktualisieren und wiederherstellen</value></data>
+  <data name="EntityNameTooLong" xml:space="preserve"><value>Verwenden Sie höchstens drei Zeichen.</value></data>
+  <data name="EntityNamesNoteTransfer" xml:space="preserve"><value>Der bisherige Text wird als Notiz übernommen.</value></data>
+  <data name="EntityNamesReasonTooLong" xml:space="preserve"><value>Mehr als drei Zeichen</value></data>
+  <data name="EntityNamesReasonReserved" xml:space="preserve"><value>Reservierte Bezeichnung</value></data>
   <data name="ReplacementNameInput" xml:space="preserve"><value>Neue Bezeichnung für {0}</value></data>
   <data name="SelfWeightActionsApplyToBeam" xml:space="preserve"><value>Diese Aktionen gelten für das Eigengewicht des gesamten Trägers.</value></data>
 </root>

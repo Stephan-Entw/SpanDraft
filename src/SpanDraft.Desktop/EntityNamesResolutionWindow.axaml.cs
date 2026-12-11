@@ -10,19 +10,19 @@ namespace SpanDraft.Desktop;
 /// Owned modal dialog that asks for new names of entities whose names are reserved for self-weight. It returns the
 /// validated mapping, or null on Cancel, Escape and the title-bar button.
 /// </summary>
-public partial class ReservedEntityNamesWindow : Window
+public partial class EntityNamesResolutionWindow : Window
 {
     private bool _answered;
 
-    public ReservedEntityNamesWindow() => InitializeComponent();
+    public EntityNamesResolutionWindow() => InitializeComponent();
 
     /// <param name="shutdownAuthorized">True once a system shutdown closes every window: nothing may keep this one open.</param>
-    public ReservedEntityNamesWindow(ReservedEntityNamesViewModel model, Func<bool>? shutdownAuthorized = null) : this()
+    public EntityNamesResolutionWindow(EntityNamesResolutionViewModel model, Func<bool>? shutdownAuthorized = null) : this()
     {
         DataContext = model;
         Model = model;
-        CancelReservedNamesButton.Click += (_, _) => Answer(null);
-        ConfirmReservedNamesButton.Click += (_, _) => { if (model.Confirm() is { } mapping) Answer(mapping); };
+        CancelNameResolutionButton.Click += (_, _) => Answer(null);
+        ConfirmNameResolutionButton.Click += (_, _) => { if (model.Confirm() is { } mapping) Answer(mapping); };
         Opened += (_, _) =>
         {
             if (Screens.ScreenFromWindow(this) is { } screen)
@@ -39,7 +39,7 @@ public partial class ReservedEntityNamesWindow : Window
         };
     }
 
-    public ReservedEntityNamesViewModel? Model { get; }
+    public EntityNamesResolutionViewModel? Model { get; }
 
     private void Answer(IReadOnlyDictionary<Guid, string>? mapping)
     {

@@ -183,7 +183,7 @@ public sealed class DesktopPointLoadTests
     {
         var exactPosition = Length.FromMeters(0.027387593197926163);
         var exactValue = 123.45678901234567;
-        var load = EditorPointLoad.Create(Guid.NewGuid(), exactPosition, kind, exactValue, "Load");
+        var load = EditorPointLoad.Create(Guid.NewGuid(), exactPosition, kind, exactValue, "L");
         var document = new EditorDocument(Mm(1000), ProjectTemplates.Material, ProjectTemplates.Section, loads: [load]);
         int calls = 0;
         var editor = new EditorViewModel(document, () => { }, b => { calls++; return BeamAnalysis.Analyze(b); });

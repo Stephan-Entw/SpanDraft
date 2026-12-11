@@ -9,6 +9,10 @@ public abstract record EditorPointLoad(Guid Id, Length Position, string Name)
     private string _name = EntityNaming.Normalize(Name);
     public string Name { get => _name; init => _name = EntityNaming.Normalize(value); }
 
+    private string? _note;
+    /// <summary>The optional engineering note; normalized by <see cref="EntityNote.Normalize"/>, never mechanical.</summary>
+    public string? Note { get => _note; init => _note = EntityNote.Normalize(value); }
+
     /// <summary>What <see cref="Position"/> is measured from; null means a fixed distance from the beam start.</summary>
     public PositionRef? Reference { get; init; }
     public PositionRef EffectiveReference => Reference ?? new PositionRef.FromBeamStart(Position);
@@ -16,10 +20,11 @@ public abstract record EditorPointLoad(Guid Id, Length Position, string Name)
     public abstract double Value { get; }
     public abstract BeamLoad ToCore();
 
-    public static EditorPointLoad Create(Guid id, Length position, PointLoadKind kind, double value, string name) => kind switch
+    public static EditorPointLoad Create(Guid id, Length position, PointLoadKind kind, double value, string name,
+        string? note = null) => kind switch
     {
-        PointLoadKind.Force => new EditorPointForce(id, position, Force.FromNewtons(value), name),
-        PointLoadKind.Moment => new EditorPointMoment(id, position, Moment.FromNewtonMeters(value), name),
+        PointLoadKind.Force => new EditorPointForce(id, position, Force.FromNewtons(value), name) { Note = note },
+        PointLoadKind.Moment => new EditorPointMoment(id, position, Moment.FromNewtonMeters(value), name) { Note = note },
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 }

@@ -164,9 +164,9 @@ public sealed class DesktopProjectOverviewTests
         Assert.Same(before, editor.Overview);
         Assert.Equal(1, analyses());
         Assert.Equal(0, notifications);
-        Rename(editor, kind, "Committed entity");
+        Rename(editor, kind, "Cmt");
         Assert.True(Confirm(editor, kind));
-        Assert.Contains(Items(editor, kind), i => i.Name == "Committed entity");
+        Assert.Contains(Items(editor, kind), i => i.Name == "Cmt");
         Assert.NotSame(before.Analysis, editor.Overview.Analysis);
         Assert.Same(editor.Presentation, editor.Overview.Analysis);
         Assert.Equal(2, analyses());
@@ -175,7 +175,7 @@ public sealed class DesktopProjectOverviewTests
         Assert.Equal(before.Supports, editor.Overview.Supports);
         Assert.Equal(AllLoads(before), AllLoads(editor.Overview));
         Assert.True(editor.Redo());
-        Assert.Contains(Items(editor, kind), i => i.Name == "Committed entity");
+        Assert.Contains(Items(editor, kind), i => i.Name == "Cmt");
         Assert.Equal(4, analyses());
         Assert.Equal(3, notifications);
     }
@@ -195,7 +195,7 @@ public sealed class DesktopProjectOverviewTests
         else editor.HoverLoad(id);
         Assert.Same(before, editor.Overview);
         Edit(editor, kind, id);
-        Rename(editor, kind, "Draft name");
+        Rename(editor, kind, "Drf");
         if (kind == AutoNameKind.Support)
         {
             editor.SupportDraft!.PositionText = "100";
@@ -226,7 +226,7 @@ public sealed class DesktopProjectOverviewTests
         Assert.Equal(1, analyses());
         Assert.True(Confirm(editor, kind));
         var committed = Assert.Single(Items(editor, kind), i => i.Id == id);
-        Assert.Equal("Draft name", committed.Name);
+        Assert.Equal("Drf", committed.Name);
         Assert.Equal(kind == AutoNameKind.DistributedLoad ? "100…800" : "100", committed.Position);
         Assert.Equal(2, analyses());
     }
@@ -243,16 +243,16 @@ public sealed class DesktopProjectOverviewTests
         var before = editor.Overview;
         string original = Items(editor, kind).Single(i => i.Id == id).Name;
         Edit(editor, kind, id);
-        Rename(editor, kind, "New name");
+        Rename(editor, kind, "New");
         Assert.Same(before, editor.Overview);
         Assert.True(Confirm(editor, kind));
-        Assert.Equal("New name", Items(editor, kind).Single(i => i.Id == id).Name);
-        if (kind == AutoNameKind.Support) Assert.Equal("New name", Assert.Single(editor.Overview.Reactions).Name);
+        Assert.Equal("New", Items(editor, kind).Single(i => i.Id == id).Name);
+        if (kind == AutoNameKind.Support) Assert.Equal("New", Assert.Single(editor.Overview.Reactions).Name);
         Assert.Same(before.Analysis, editor.Overview.Analysis);
         Assert.True(editor.Undo());
         Assert.Equal(original, Items(editor, kind).Single(i => i.Id == id).Name);
         Assert.True(editor.Redo());
-        Assert.Equal("New name", Items(editor, kind).Single(i => i.Id == id).Name);
+        Assert.Equal("New", Items(editor, kind).Single(i => i.Id == id).Name);
         Assert.Equal(1, analyses());
     }
 

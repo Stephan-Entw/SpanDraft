@@ -220,10 +220,10 @@ public sealed class DesktopNavigationTests
         var support = Named<ItemsControl>(overview, "SupportTable")!.GetVisualDescendants().OfType<Button>().First();
         int initialAnalyses = analyses;
         ActivateName(support, window, true);
-        editor.SupportDraft!.NameText = "Renamed support";
+        editor.SupportDraft!.NameText = "Rsp";
         Assert.True(editor.ConfirmSupport());
         Assert.Equal(initialAnalyses, analyses);
-        Assert.Equal("Renamed support", editor.Overview.Reactions.Single(r => r.Id == ProjectTestSupport.SupportId).Name);
+        Assert.Equal("Rsp", editor.Overview.Reactions.Single(r => r.Id == ProjectTestSupport.SupportId).Name);
         Assert.True(editor.Undo());
         Assert.Equal("A", editor.Overview.Supports.Single(s => s.Id == ProjectTestSupport.SupportId).Name);
         Assert.True(editor.Redo());
@@ -232,7 +232,7 @@ public sealed class DesktopNavigationTests
         // The results show the new name; they open no editor.
         var reaction = TableRows(overview, "ReactionTable").Where(r => !r.IsHeader)
             .Single(r => ((ProjectOverviewReaction)r.DataContext!).Id == ProjectTestSupport.SupportId);
-        Assert.Equal("Renamed support", reaction.Children.OfType<OverviewEntityName>().Single().Text);
+        Assert.Equal("Rsp", reaction.Children.OfType<OverviewEntityName>().Single().Text);
         ResultRow(reaction);
         var force = Named<ItemsControl>(overview, "ForceTable")!.GetVisualDescendants().OfType<Button>()
             .Single(b => editor.Document.Loads.Any(l => l.Id == ((ProjectOverviewItem)b.DataContext!).Id && l.Kind == PointLoadKind.Force));

@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels"
-        x:Class="SpanDraft.Desktop.ReservedEntityNamesWindow" x:DataType="vm:ReservedEntityNamesViewModel"
+        x:Class="SpanDraft.Desktop.EntityNamesResolutionWindow" x:DataType="vm:EntityNamesResolutionViewModel"
         Title="{Binding Title}" Width="520" SizeToContent="Height" CanResize="False"
         ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Classes="dialog">
   <!-- A compatibility dialog: explanation, a bounded list of conflicts, a fixed footer. -->
@@ -13,14 +13,19 @@
           <ItemsPanelTemplate><StackPanel Spacing="12" /></ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:ReservedEntityNameRow">
-            <Grid ColumnDefinitions="*,120" RowDefinitions="Auto,Auto,Auto">
-              <TextBlock Text="{Binding Heading}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <DataTemplate x:DataType="vm:EntityNameResolutionRow">
+            <Grid ColumnDefinitions="*,12,120" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+              <!-- A long previous identifier wraps instead of widening the dialog. -->
+              <TextBlock Text="{Binding Heading}" VerticalAlignment="Center" TextWrapping="Wrap" />
               <TextBlock Grid.Row="1" Text="{Binding Position}" Foreground="{DynamicResource TextSecondary}" />
-              <TextBox Grid.Column="1" Grid.RowSpan="2" VerticalAlignment="Center" MaxLength="16"
+              <TextBlock Grid.Row="2" Text="{Binding Reason}" Foreground="{DynamicResource TextSecondary}"
+                         TextWrapping="Wrap" />
+              <TextBlock Grid.Row="3" Text="{Binding NoteTransfer}" IsVisible="{Binding TransfersNameToNote}"
+                         Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" />
+              <TextBox Grid.Column="2" Grid.RowSpan="2" VerticalAlignment="Center" MaxLength="16"
                        Classes="replacementName" Text="{Binding Replacement}"
                        AutomationProperties.Name="{Binding InputName}" />
-              <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding Error}" IsVisible="{Binding HasError}"
+              <TextBlock Grid.Row="4" Grid.ColumnSpan="3" Text="{Binding Error}" IsVisible="{Binding HasError}"
                          TextWrapping="Wrap" Classes="validationMessage" />
             </Grid>
           </DataTemplate>
@@ -31,9 +36,9 @@
                Foreground="{DynamicResource TextSecondary}" />
     <Border Grid.Row="3" Classes="dialogFooter">
       <StackPanel Classes="dialogButtons">
-        <Button x:Name="CancelReservedNamesButton" Content="{Binding CancelLabel}" IsCancel="True" Classes="secondary"
+        <Button x:Name="CancelNameResolutionButton" Content="{Binding CancelLabel}" IsCancel="True" Classes="secondary"
                 AutomationProperties.Name="{Binding CancelLabel}" />
-        <Button x:Name="ConfirmReservedNamesButton" Content="{Binding ConfirmLabel}" IsDefault="True" Classes="primary"
+        <Button x:Name="ConfirmNameResolutionButton" Content="{Binding ConfirmLabel}" IsDefault="True" Classes="primary"
                 IsEnabled="{Binding CanConfirm}" AutomationProperties.Name="{Binding ConfirmLabel}" />
       </StackPanel>
     </Border>

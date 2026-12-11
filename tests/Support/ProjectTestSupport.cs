@@ -236,15 +236,15 @@ internal static class ProjectTestSupport
         { MaterialDeleteDisplayName = displayName; return Task.FromResult(ConfirmLibraryDelete); }
         public Task<bool> ConfirmSectionDeleteAsync(string name) => Task.FromResult(ConfirmLibraryDelete);
         /// <summary>The reserved-name dialogs shown, with their suggestions. The default answer cancels.</summary>
-        public List<ReservedEntityNamesViewModel> ReservedNameResolutions { get; } = [];
+        public List<EntityNamesResolutionViewModel> NameResolutions { get; } = [];
         /// <summary>Answers a reserved-name dialog; null (the default) cancels it.</summary>
-        public Func<ReservedEntityNamesViewModel, Task<IReadOnlyDictionary<Guid, string>?>>? ReservedNamesHook { get; set; }
+        public Func<EntityNamesResolutionViewModel, Task<IReadOnlyDictionary<Guid, string>?>>? NameResolutionHook { get; set; }
         /// <summary>Confirms every reserved-name dialog with its prefilled suggestions.</summary>
-        public void ConfirmReservedNameSuggestions() => ReservedNamesHook = m => Task.FromResult(m.Confirm());
-        public Task<IReadOnlyDictionary<Guid, string>?> ResolveReservedEntityNamesAsync(ReservedEntityNamesViewModel resolution)
+        public void ConfirmNameSuggestions() => NameResolutionHook = m => Task.FromResult(m.Confirm());
+        public Task<IReadOnlyDictionary<Guid, string>?> ResolveEntityNamesAsync(EntityNamesResolutionViewModel resolution)
         {
-            ReservedNameResolutions.Add(resolution);
-            return ReservedNamesHook?.Invoke(resolution) ?? Task.FromResult<IReadOnlyDictionary<Guid, string>?>(null);
+            NameResolutions.Add(resolution);
+            return NameResolutionHook?.Invoke(resolution) ?? Task.FromResult<IReadOnlyDictionary<Guid, string>?>(null);
         }
     }
 

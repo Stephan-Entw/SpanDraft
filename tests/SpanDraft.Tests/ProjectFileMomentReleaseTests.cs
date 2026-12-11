@@ -99,18 +99,25 @@ public sealed class ProjectFileMomentReleaseTests
     }
 
     [Fact]
-    public async Task OpeningTheFixtureNeitherWritesItNorMakesTheProjectDirty()
+    public async Task OpeningTheFixtureNeverWritesItAndResolvesItsLongHingeName()
     {
+        // The V5 fixture names its second hinge "Hinge 2", longer than the current identifier limit: opening resolves it
+        // in the compatibility dialog and keeps the old text as the note. The file itself is never written.
         var app = new App(create: false);
         var path = TestPath("releases.spandraft");
         byte[] original = Fixture("V5", "moment-releases");
         app.Files.Data[path] = original;
         app.Dialogs.OpenPath = path;
+        app.Dialogs.ConfirmNameSuggestions();
         Assert.True(await app.Main.OpenAsync());
         Assert.Empty(app.Files.Writes);
         Assert.Equal(original, app.Files.Data[path]);
-        Assert.False(app.Main.Session!.IsDirty);
-        Assert.Equal(2, app.Main.Session.CurrentRevision.State.Document.MomentReleases.Count);
+        Assert.True(app.Main.Session!.IsDirty);
+        Assert.Empty(app.Main.Session.UndoHistory);
+        var releases = app.Main.Session.CurrentRevision.State.Document.MomentReleases;
+        Assert.Equal(2, releases.Count);
+        Assert.Equal(("G1", (string?)null), (releases[0].Name, releases[0].Note));
+        Assert.Equal(("G3", "Hinge 2"), (releases[1].Name, releases[1].Note));
     }
 
     [Fact]

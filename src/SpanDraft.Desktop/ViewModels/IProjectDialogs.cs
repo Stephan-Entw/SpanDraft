@@ -22,5 +22,5 @@ public interface IProjectDialogs
     /// Asks for new names of entities whose names are reserved for self-weight. Returns the confirmed mapping from
     /// entity ID to name, or null when the user cancels; the context of the model selects the confirmation label.
     /// </summary>
-    Task<IReadOnlyDictionary<Guid, string>?> ResolveReservedEntityNamesAsync(ReservedEntityNamesViewModel resolution);
+    Task<IReadOnlyDictionary<Guid, string>?> ResolveEntityNamesAsync(EntityNamesResolutionViewModel resolution);
 }

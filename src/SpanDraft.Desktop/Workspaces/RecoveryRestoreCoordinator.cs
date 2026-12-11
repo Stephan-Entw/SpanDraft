@@ -36,7 +36,7 @@ internal sealed class RecoveryRestoreCoordinator(RecoveryCatalog catalog, Worksp
         try
         {
             if (!CanContinueFromSource()) return false;
-            // Reserved names are resolved in the source Recovery Center before any target exists, so a cancellation
+            // Identifiers are resolved in the source Recovery Center before any target exists, so a cancellation
             // needs no temporary workspace and leaves the candidate and its stored data untouched.
             var candidate = claim.Candidate;
             var project = candidate.Project;
@@ -46,9 +46,9 @@ internal sealed class RecoveryRestoreCoordinator(RecoveryCatalog catalog, Worksp
                 if (source.Model is not { } owner) return false;
                 // The name dialog opens only from a Recovery Center that is still available; a direct internal restore
                 // with conflicts stops here and the finally block returns the claim.
-                if (!fromRecoveryCenter && ReservedEntityNameResolution.FindConflicts(project!.State.Document).Count > 0)
+                if (!fromRecoveryCenter && EntityNameResolution.FindConflicts(project!.State.Document).Count > 0)
                     return false;
-                var resolution = await owner.ResolveReservedEntityNamesAsync(project!.State, ReservedNameResolutionContext.Restore);
+                var resolution = await owner.ResolveEntityNamesAsync(project!.State, EntityNameResolutionContext.Restore);
                 if (resolution.Cancelled || !CanContinueFromSource()) return false;
                 if (resolution.Renamed) { project = project with { State = resolution.State! }; renamed = true; }
             }

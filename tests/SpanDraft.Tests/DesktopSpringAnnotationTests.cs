@@ -72,34 +72,34 @@ public sealed class DesktopSpringAnnotationTests
         var original = editor.Document;
         var id = editC ? C : B;
         Assert.True(editor.EditSupport(id));
-        editor.SupportDraft!.NameText = "Renamed";
-        Assert.Equal(editC ? "B + Renamed" : "Renamed + C", Assert.Single(Scene(editor).Annotations).Text);
+        editor.SupportDraft!.NameText = "Ren";
+        Assert.Equal(editC ? "B + Ren" : "Ren + C", Assert.Single(Scene(editor).Annotations).Text);
         Assert.True(editor.BeginSupportDrag(id));
         editor.UpdateSupportDrag(Length.FromMeters(.7));
         var separated = Scene(editor);
         Assert.Equal(2, separated.Annotations.Count);
-        Assert.Equal("Renamed", separated.Annotations.Single(a => a.Id == id).Text);
+        Assert.Equal("Ren", separated.Annotations.Single(a => a.Id == id).Text);
         Assert.Equal(editC ? "B" : "C", separated.Annotations.Single(a => a.Id != id).Text);
         Assert.True(editor.EndSupportDrag());
         Assert.Equal(2, Scene(editor).Annotations.Count);
         Assert.True(editor.BeginSupportDrag(id));
         editor.UpdateSupportDrag(Length.FromMeters(.5));
-        Assert.Equal(editC ? "B + Renamed" : "Renamed + C", Assert.Single(Scene(editor).Annotations).Text);
+        Assert.Equal(editC ? "B + Ren" : "Ren + C", Assert.Single(Scene(editor).Annotations).Text);
         Assert.True(editor.EndSupportDrag());
         editor.CancelSupportInteraction();
         Assert.Same(original, editor.Document);
         Assert.Equal("B + C", Assert.Single(Scene(editor).Annotations).Text);
 
         Assert.True(editor.EditSupport(id));
-        editor.SupportDraft!.NameText = "Confirmed";
+        editor.SupportDraft!.NameText = "Cnf";
         Assert.True(editor.ConfirmSupport());
-        Assert.Equal(editC ? "B + Confirmed" : "Confirmed + C", Assert.Single(Scene(editor).Annotations).Text);
+        Assert.Equal(editC ? "B + Cnf" : "Cnf + C", Assert.Single(Scene(editor).Annotations).Text);
         Assert.True(editor.BeginSupportDrag(id));
         editor.UpdateSupportDrag(Length.FromMeters(.7));
         Assert.True(editor.EndSupportDrag());
         Assert.True(editor.ConfirmSupport());
         Assert.Equal(2, Scene(editor).Annotations.Count);
-        Assert.Equal("Confirmed", Scene(editor).Annotations.Single(a => a.Id == id).Text);
+        Assert.Equal("Cnf", Scene(editor).Annotations.Single(a => a.Id == id).Text);
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public sealed class DesktopSpringAnnotationTests
         var initial = manual ? new EditorPresentationState().WithOffset(C, new(12, -8)) : new();
         var editor = EditorViewModel.ForSession(ProjectSession.Create(new(Document(), initial)), () => { });
         Assert.True(editor.EditSupport(C));
-        editor.SupportDraft!.NameText = "Draft";
+        editor.SupportDraft!.NameText = "Dft";
         var draft = editor.SupportDraft;
         var label = Assert.Single(Scene(editor).Annotations);
         var gesture = new LabelDragGesture(label, label.Bounds.Center);
@@ -183,7 +183,7 @@ public sealed class DesktopSpringAnnotationTests
         gesture.Cancel(editor);
         Assert.Same(initial, editor.RenderPresentation);
         Assert.Same(draft, editor.SupportDraft);
-        Assert.Equal("Draft", draft.NameText);
+        Assert.Equal("Dft", draft.NameText);
         Assert.Empty(editor.Session.UndoHistory);
     }
 }

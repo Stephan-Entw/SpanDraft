@@ -94,8 +94,8 @@ public sealed class SelfWeightReportTests
     {
         using var environment = new DesktopControlEnvironment(); using var scope = new UiCultureScope("en-US");
         var legacy = new ProjectState(SelfWeightTestProjects.ReservedNames(selfWeight: true, segments: 2), new());
-        var state = ReservedEntityNameResolution.Apply(legacy,
-            ReservedEntityNameResolution.FindConflicts(legacy.Document).ToDictionary(c => c.Id, c => c.Suggestion!));
+        var state = EntityNameResolution.Apply(legacy,
+            EntityNameResolution.FindConflicts(legacy.Document).ToDictionary(c => c.Id, c => c.Suggestion!));
         var editor = EditorViewModel.ForSession(ProjectSession.Create(state), () => { });
         using var report = ProjectReport.Capture(editor, Now);
         var table = Assert.Single(report.Data.Tables, t => t.Title == Strings.DistributedLoads);

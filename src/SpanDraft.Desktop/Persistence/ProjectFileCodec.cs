@@ -20,7 +20,7 @@ public sealed class ProjectFormatException(string message, Exception? inner = nu
 public static class ProjectFileCodec
 {
     public const string Format = "SpanDraft.Project";
-    public const int Version = 8;
+    public const int Version = 9;
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -43,6 +43,7 @@ public static class ProjectFileCodec
             {
                 >= 1 and <= 7 => MigrateToCurrent(ReadHistorical(root, number)),
                 8 => FromDto(root.Deserialize<ProjectFileV8>(JsonOptions)!),
+                9 => FromDto(root.Deserialize<ProjectFileV9>(JsonOptions)!),
                 _ => throw new ProjectFormatException("Unsupported project format version.", isNewerVersion: number > Version)
             };
         }
@@ -95,7 +96,7 @@ public static class ProjectFileCodec
 
     public static ProjectState FromDto(ProjectFileV1 file) => FromDto(ProjectFileV1Reader.Migrate(file));
 
-    public static ProjectFileV8 ToDto(ProjectState state)
+    public static ProjectFileV9 ToDto(ProjectState state)
     {
         if (state.Document.Supports.Any(s => s.Spring is { Translational: not null, Rotational: not null }))
             throw new ProjectFormatException("Translational and rotational springs must be separate support entities.");
@@ -109,7 +110,7 @@ public static class ProjectFileCodec
     internal static JsonElement RecoveryElement(ProjectState state) =>
         JsonSerializer.SerializeToElement(ToDto(state, allowLegacy: true), JsonOptions);
 
-    private static ProjectFileV8 ToDto(ProjectState state, bool allowLegacy)
+    private static ProjectFileV9 ToDto(ProjectState state, bool allowLegacy)
     {
         if (state.Document.Mechanics != BeamMechanics.GlobalBending)
             state = MigrateToCurrent(state);
@@ -140,7 +141,7 @@ public static class ProjectFileCodec
                     SectionDisplayName = segment.SectionDisplayName
                 }).ToArray() : null,
                 SelfWeight = d.SelfWeight is { } weight ? new() { Id = weight.Id, Enabled = weight.Enabled } : null,
-                Supports = d.Supports.Select(s => new SupportV5 { Id = s.Id, Name = s.Name,
+                Supports = d.Supports.Select(s => new SupportV9 { Id = s.Id, Name = s.Name, Note = s.Note,
                     Type = s.Type switch { SupportType.Fixed => "fixed", SupportType.Pinned => "pinned",
                         SupportType.Roller => "roller", SupportType.Spring => "spring",
                         _ => throw new ProjectFormatException("Unknown support type.") },
@@ -148,19 +149,19 @@ public static class ProjectFileCodec
                     TranslationalStiffness = s.Spring?.Translational?.NewtonsPerMeter,
                     RotationalStiffness = s.Spring?.Rotational?.NewtonMetersPerRadian,
                     RigidTranslation = s.Spring?.RigidTranslation == true ? true : null }).ToArray(),
-                PointLoads = d.Loads.Select(l => new PointLoadV5 { Id = l.Id, Name = l.Name,
+                PointLoads = d.Loads.Select(l => new PointLoadV9 { Id = l.Id, Name = l.Name, Note = l.Note,
                     Type = l.Kind switch { PointLoadKind.Force => "force", PointLoadKind.Moment => "moment",
                         _ => throw new ProjectFormatException("Unknown point load type.") },
                     Position = PositionToWire(l.Position, l.Reference), PositionRef = ReferenceToWire(l.Reference),
                     Value = l.Value }).ToArray(),
-                DistributedLoads = d.DistributedLoads.Select(l => new DistributedLoadV5 { Id = l.Id, Name = l.Name,
+                DistributedLoads = d.DistributedLoads.Select(l => new DistributedLoadV9 { Id = l.Id, Name = l.Name, Note = l.Note,
                     StartPosition = PositionToWire(l.StartPosition, l.StartReference),
                     StartPositionRef = ReferenceToWire(l.StartReference),
                     EndPosition = PositionToWire(l.EndPosition, l.EndReference),
                     EndPositionRef = ReferenceToWire(l.EndReference),
                     StartIntensity = l.StartIntensity.NewtonsPerMeter, EndIntensity = l.EndIntensity.NewtonsPerMeter }).ToArray(),
-                MomentReleases = d.MomentReleases.Count == 0 ? null : d.MomentReleases.Select(r => new MomentReleaseV5
-                    { Id = r.Id, Name = r.Name, Position = PositionToWire(r.Position, r.Reference),
+                MomentReleases = d.MomentReleases.Count == 0 ? null : d.MomentReleases.Select(r => new MomentReleaseV9
+                    { Id = r.Id, Name = r.Name, Note = r.Note, Position = PositionToWire(r.Position, r.Reference),
                         PositionRef = ReferenceToWire(r.Reference) }).ToArray(),
                 NamingState = new() { NextSupportOrdinal = n.NextSupportOrdinal, NextForceNumber = n.NextForceNumber,
                     NextMomentNumber = n.NextMomentNumber, NextDistributedLoadNumber = n.NextDistributedLoadNumber,
@@ -401,24 +402,84 @@ public static class ProjectFileCodec
             if (file.Format != Format || file.FormatVersion != 8)
                 throw new ProjectFormatException("Invalid V8 project format or version.");
             var d = Required(file.Document, "document");
-            RejectOldBendingFields(d.Extensions);
-            var segments = new List<EditorSegment>
-            {
-                MakeSegment(d.SegmentId, d.Length, d.Material, d.Section, d.BendingAxis, d.Installation, d.SectionDisplayName)
-            };
-            foreach (var entry in d.FurtherSegments ?? [])
-            {
-                var x = Required(entry, "segment");
-                RejectOldBendingFields(x.Extensions);
-                segments.Add(MakeSegment(x.Id, x.Length, x.Material, x.Section, x.BendingAxis,
-                    x.Installation, x.SectionDisplayName));
-            }
-            var info = file.Info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
+            var segments = SegmentsFromV8Wire(d.Extensions, d.SegmentId, d.Length, d.Material, d.Section, d.BendingAxis,
+                d.Installation, d.SectionDisplayName, d.FurtherSegments);
             return MapValidated(segments, d.Supports, d.PointLoads, d.NamingState, d.DistributedLoads, d.SelfWeight,
-                d.MomentReleases, file.Presentation, BeamMechanics.GlobalBending) with { Info = info };
+                d.MomentReleases, file.Presentation, BeamMechanics.GlobalBending) with { Info = InfoFromWire(file.Info) };
         }
         catch (Exception e) when (e is ArgumentException or OverflowException)
         { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
+    }
+
+    /// <summary>
+    /// Reads the current format: the V8 contract plus optional entity notes. The entities are adapted to the shared
+    /// mechanical mapping, and the notes are attached by entity ID.
+    /// </summary>
+    public static ProjectState FromDto(ProjectFileV9 file)
+    {
+        try
+        {
+            Required(file, "project");
+            if (file.Format != Format || file.FormatVersion != 9)
+                throw new ProjectFormatException("Invalid V9 project format or version.");
+            var d = Required(file.Document, "document");
+            var segments = SegmentsFromV8Wire(d.Extensions, d.SegmentId, d.Length, d.Material, d.Section, d.BendingAxis,
+                d.Installation, d.SectionDisplayName, d.FurtherSegments);
+            var notes = new Dictionary<Guid, string?>();
+            void Note(Guid id, string? note) { if (note is not null) notes.TryAdd(id, note); }
+            var supports = Required(d.Supports, "supports").Select(entry =>
+            {
+                var x = Required(entry, "support");
+                Note(x.Id, x.Note);
+                return new SupportV5 { Id = x.Id, Name = x.Name, Type = x.Type, Position = x.Position,
+                    PositionRef = x.PositionRef, TranslationalStiffness = x.TranslationalStiffness,
+                    RotationalStiffness = x.RotationalStiffness, RigidTranslation = x.RigidTranslation };
+            }).ToArray();
+            var pointLoads = Required(d.PointLoads, "pointLoads").Select(entry =>
+            {
+                var x = Required(entry, "pointLoad");
+                Note(x.Id, x.Note);
+                return new PointLoadV5 { Id = x.Id, Name = x.Name, Type = x.Type, Position = x.Position,
+                    PositionRef = x.PositionRef, Value = x.Value };
+            }).ToArray();
+            var distributedLoads = Required(d.DistributedLoads, "distributedLoads").Select(entry =>
+            {
+                var x = Required(entry, "distributedLoad");
+                Note(x.Id, x.Note);
+                return new DistributedLoadV5 { Id = x.Id, Name = x.Name, StartPosition = x.StartPosition,
+                    StartPositionRef = x.StartPositionRef, EndPosition = x.EndPosition, EndPositionRef = x.EndPositionRef,
+                    StartIntensity = x.StartIntensity, EndIntensity = x.EndIntensity };
+            }).ToArray();
+            var releases = d.MomentReleases?.Select(entry =>
+            {
+                var x = Required(entry, "momentRelease");
+                Note(x.Id, x.Note);
+                return new MomentReleaseV5 { Id = x.Id, Name = x.Name, Position = x.Position, PositionRef = x.PositionRef };
+            }).ToArray();
+            return MapValidated(segments, supports, pointLoads, d.NamingState, distributedLoads, d.SelfWeight,
+                releases, file.Presentation, BeamMechanics.GlobalBending, notes) with { Info = InfoFromWire(file.Info) };
+        }
+        catch (Exception e) when (e is ArgumentException or OverflowException)
+        { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
+    }
+
+    private static ProjectInfo? InfoFromWire(ProjectInfoV5? info) =>
+        info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
+
+    /// <summary>The segment chain of V8 and V9; obsolete bending fields are rejected in both.</summary>
+    private static List<EditorSegment> SegmentsFromV8Wire(Dictionary<string, JsonElement>? extensions, Guid? segmentId,
+        double length, MaterialV2 material, SectionV2 section, string? axis, InstallationV8? installation,
+        string? displayName, SegmentV8[]? further)
+    {
+        RejectOldBendingFields(extensions);
+        var segments = new List<EditorSegment> { MakeSegment(segmentId, length, material, section, axis, installation, displayName) };
+        foreach (var entry in further ?? [])
+        {
+            var x = Required(entry, "segment");
+            RejectOldBendingFields(x.Extensions);
+            segments.Add(MakeSegment(x.Id, x.Length, x.Material, x.Section, x.BendingAxis, x.Installation, x.SectionDisplayName));
+        }
+        return segments;
     }
 
     private static EditorSegment MakeSegment(Guid? id, double length, MaterialV2 material, SectionV2 section,
@@ -433,7 +494,7 @@ public static class ProjectFileCodec
     private static void RejectOldBendingFields(Dictionary<string, JsonElement>? extensions)
     {
         if (extensions is not null && (extensions.ContainsKey("installationAngleRadians") || extensions.ContainsKey("mechanics")))
-            throw new ProjectFormatException("Historical bending fields are not valid in V8.");
+            throw new ProjectFormatException("Historical bending fields are not valid in V8 or later.");
     }
 
     internal static InstallationV8? InstallationToWire(SegmentBending bending) =>
@@ -584,8 +645,10 @@ public static class ProjectFileCodec
 
     private static ProjectState MapValidated(IEnumerable<EditorSegment> segments, SupportV5[] supports,
         PointLoadV5[] pointLoads, NamingV5 naming, DistributedLoadV5[] distributedLoads, SelfWeightV2? selfWeight,
-        MomentReleaseV5[]? releases, PresentationV2 presentationDto, BeamMechanics? mechanics)
+        MomentReleaseV5[]? releases, PresentationV2 presentationDto, BeamMechanics? mechanics,
+        IReadOnlyDictionary<Guid, string?>? notes = null)
     {
+        string? NoteOf(Guid id) => notes is not null && notes.TryGetValue(id, out var note) ? note : null;
         var n = Required(naming, "namingState");
         var p = Required(presentationDto, "presentation");
         var ids = new HashSet<Guid>();
@@ -602,7 +665,8 @@ public static class ProjectFileCodec
                 { "fixed" => SupportType.Fixed, "pinned" => SupportType.Pinned, "roller" => SupportType.Roller,
                     "spring" => SupportType.Spring, _ => throw new ProjectFormatException("Unknown support type.") };
                 var (position, reference) = PositionFromWire(x.Position, x.PositionRef, "position");
-                return new EditorSupport(EntityId(x.Id), position, type, Name(x.Name), SpringFromDto(type, x)) { Reference = reference };
+                return new EditorSupport(EntityId(x.Id), position, type, Name(x.Name), SpringFromDto(type, x))
+                    { Reference = reference, Note = NoteOf(x.Id) };
             }),
             Required(pointLoads, "pointLoads").Select(entry =>
             {
@@ -610,7 +674,8 @@ public static class ProjectFileCodec
                 var (position, reference) = PositionFromWire(x.Position, x.PositionRef, "position");
                 return EditorPointLoad.Create(EntityId(x.Id), position, x.Type switch
                 { "force" => PointLoadKind.Force, "moment" => PointLoadKind.Moment,
-                    _ => throw new ProjectFormatException("Unknown point load type.") }, Number(x.Value, "value"), Name(x.Name))
+                    _ => throw new ProjectFormatException("Unknown point load type.") }, Number(x.Value, "value"), Name(x.Name),
+                    NoteOf(x.Id))
                     with { Reference = reference };
             }),
             new NamingState(n.NextSupportOrdinal, n.NextForceNumber, n.NextMomentNumber, n.NextDistributedLoadNumber,
@@ -623,14 +688,14 @@ public static class ProjectFileCodec
                 return new EditorDistributedLoad(EntityId(x.Id), start, end,
                     ForcePerLength.FromNewtonsPerMeter(Number(x.StartIntensity, "startIntensity")),
                     ForcePerLength.FromNewtonsPerMeter(Number(x.EndIntensity, "endIntensity")), Name(x.Name))
-                    { StartReference = startReference, EndReference = endReference };
+                    { StartReference = startReference, EndReference = endReference, Note = NoteOf(x.Id) };
             }),
             selfWeight is { } weight ? new EditorSelfWeight(EntityId(weight.Id), weight.Enabled) : null,
             (releases ?? []).Select(entry =>
             {
                 var x = Required(entry, "momentRelease");
                 var (position, reference) = PositionFromWire(x.Position, x.PositionRef, "position");
-                return new EditorMomentRelease(EntityId(x.Id), position, Name(x.Name)) { Reference = reference };
+                return new EditorMomentRelease(EntityId(x.Id), position, Name(x.Name)) { Reference = reference, Note = NoteOf(x.Id) };
             }), mechanics);
         ValidateDocument(document);
         var offsets = new Dictionary<Guid, AnnotationOffset>();

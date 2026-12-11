@@ -180,7 +180,7 @@ public sealed class DesktopResultDiagramControlTests : DesktopResultDiagramContr
         Assert.NotSame(original, editor.Presentation);
         var committed = editor.Presentation;
         Assert.All(Diagrams(view), d => Assert.Same(committed, d.Presentation));
-        editor.EditLoad(load.Id); editor.LoadDraft!.NameText = "Renamed";
+        editor.EditLoad(load.Id); editor.LoadDraft!.NameText = "Ren";
         Assert.True(editor.ConfirmLoad());
         editor.PreviewAnnotationOffset(load.Id, new(0, -30));
         Arrange(window); editor.ClearAnnotationPreview();

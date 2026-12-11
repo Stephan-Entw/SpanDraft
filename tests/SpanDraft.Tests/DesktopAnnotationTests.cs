@@ -125,7 +125,7 @@ public sealed class DesktopAnnotationTests
         editor.SetAnnotationOffset(load.Id, new(18, 9));
         var before = Label(Scene(editor.Document, Frame(editor.Document), editor.EditorPresentation), load.Id);
         editor.EditLoad(load.Id);
-        if (value) editor.LoadDraft!.ValueText = "-123456"; else editor.LoadDraft!.NameText = "A much longer name";
+        if (value) editor.LoadDraft!.ValueText = "-123456"; else editor.LoadDraft!.NameText = "WWW";
         Assert.True(editor.ConfirmLoad());
         var after = Label(Scene(editor.Document, Frame(editor.Document), editor.EditorPresentation), load.Id);
         AssertOffset(after, new(18, 9)); Assert.NotEqual(before.AutoBounds.Width, after.AutoBounds.Width);
@@ -184,8 +184,8 @@ public sealed class DesktopAnnotationTests
         var editor = new EditorViewModel(document, () => { }, b => { calls++; return BeamAnalysis.Analyze(b); });
         var id = support ? bearing.Id : load.Id;
         editor.SetAnnotationOffset(id, new(7, 8));
-        if (support) { editor.EditSupport(id); editor.SupportDraft!.NameText = "Draft name"; editor.SupportDraft.PositionText = "7,"; }
-        else { editor.EditLoad(id); editor.LoadDraft!.NameText = "Draft name"; editor.LoadDraft.PositionText = "7,"; editor.LoadDraft.ValueText = "-"; }
+        if (support) { editor.EditSupport(id); editor.SupportDraft!.NameText = "Drf"; editor.SupportDraft.PositionText = "7,"; }
+        else { editor.EditLoad(id); editor.LoadDraft!.NameText = "Drf"; editor.LoadDraft.PositionText = "7,"; editor.LoadDraft.ValueText = "-"; }
         var supportDraft = editor.SupportDraft; var loadDraft = editor.LoadDraft; var analysis = editor.Presentation;
         var frame = Frame(document); var state = editor.EditorPresentation;
         var label = Label(Scene(document, frame, state), id);
@@ -198,7 +198,7 @@ public sealed class DesktopAnnotationTests
         Assert.Same(supportDraft, editor.SupportDraft); Assert.Same(loadDraft, editor.LoadDraft);
         Assert.Equal("7,", support ? editor.SupportDraft!.PositionText : editor.LoadDraft!.PositionText);
         if (!support) Assert.Equal("-", editor.LoadDraft!.ValueText);
-        Assert.Equal("Draft name", support ? editor.SupportDraft!.NameText : editor.LoadDraft!.NameText);
+        Assert.Equal("Drf", support ? editor.SupportDraft!.NameText : editor.LoadDraft!.NameText);
         Assert.Same(document, editor.Document); Assert.Equal(1, calls);
     }
 

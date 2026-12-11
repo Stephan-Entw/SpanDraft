@@ -547,6 +547,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     /// </summary>
     internal async Task<ProjectOpenStatus> OpenTemplateIntoEmptyWorkspaceAsync(ProjectState state, string name, Func<bool> canCommit)
     {
+        // Bundled examples are application data and must already meet the naming contract: an example with unresolved
+        // identifiers is invalid and never becomes editable; no compatibility dialog is offered for it.
+        if (EntityNameResolution.FindConflicts(state.Document).Count > 0)
+            throw new InvalidDataException("The bundled example contains identifiers that need resolution.");
         var status = ProjectOpenStatus.Unavailable;
         if (!CanContinueOpen || !CanOpenProject || Mode != MainViewMode.Start || HasProject) return status;
         await RunOperationAsync(() =>
@@ -685,9 +689,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     private async Task<ProjectOpenStatus> ActivateOpenedProjectAsync(ProjectState state, string path,
         Func<bool> canCommit, Action<WindowId, Action> commit)
     {
-        // Reserved names are resolved before the current workspace is asked to leave, so a cancelled resolution never
+        // Identifiers are resolved before the current workspace is asked to leave, so a cancelled resolution never
         // touches the open project.
-        var resolution = await ResolveReservedEntityNamesAsync(state, ReservedNameResolutionContext.Open);
+        var resolution = await ResolveEntityNamesAsync(state, EntityNameResolutionContext.Open);
         if (!canCommit()) return ProjectOpenStatus.Unavailable;
         if (resolution.Cancelled) return ProjectOpenStatus.Cancelled;
         var choice = await DecideLeaveAsync();
@@ -715,27 +719,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         return ProjectOpenStatus.Opened;
     }
 
-    /// <summary>The outcome of a reserved-name resolution: cancelled, unchanged or renamed.</summary>
-    internal readonly record struct ReservedNameResolutionResult(ProjectState? State, bool Renamed)
+    /// <summary>The outcome of an identifier resolution: cancelled, unchanged or renamed.</summary>
+    internal readonly record struct EntityNameResolutionResult(ProjectState? State, bool Renamed)
     {
         public bool Cancelled => State is null;
     }
 
     /// <summary>
-    /// Asks for new names of user entities whose names are reserved for self-weight. Without conflicts the state is
+    /// Asks for new names of user entities whose identifiers are reserved for self-weight or too long. Without conflicts the state is
     /// returned unchanged; without a dialog service, or when the user cancels, the result is cancelled. A confirmed
     /// mapping is validated again and applied as one transaction.
     /// </summary>
-    internal async Task<ReservedNameResolutionResult> ResolveReservedEntityNamesAsync(ProjectState state,
-        ReservedNameResolutionContext context)
+    internal async Task<EntityNameResolutionResult> ResolveEntityNamesAsync(ProjectState state,
+        EntityNameResolutionContext context)
     {
-        var conflicts = ReservedEntityNameResolution.FindConflicts(state.Document);
+        var conflicts = EntityNameResolution.FindConflicts(state.Document);
         if (conflicts.Count == 0) return new(state, false);
         if (_dialogs is null) return new(null, false);
-        var model = new ReservedEntityNamesViewModel(state.Document, conflicts, _resultPresentation, context);
-        var mapping = await _dialogs.ResolveReservedEntityNamesAsync(model);
+        var model = new EntityNamesResolutionViewModel(state.Document, conflicts, _resultPresentation, context);
+        var mapping = await _dialogs.ResolveEntityNamesAsync(model);
         if (mapping is null) return new(null, false);
-        try { return new(ReservedEntityNameResolution.Apply(state, mapping), true); }
+        try { return new(EntityNameResolution.Apply(state, mapping), true); }
         catch (ArgumentException) { return new(null, false); }
     }
 
