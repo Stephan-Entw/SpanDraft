@@ -697,4 +697,103 @@ public sealed class DesktopEntityNoteDisplayTests
         Assert.Equal(widths, scope.Widths);
         window.Close();
     }
+
+    [Fact]
+    public void ShortenedValueTooltipTracksChangesAndRestoresOriginalValues()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var scope = new OverviewTableScope { Roles = "NVV" };
+        var name = new OverviewEntityName { Text = "N" };
+        var value = new TechnicalTextBlock { Text = SpanDraft.Desktop.Presentation.TechnicalLineBreaks.Protect("123 456.7 kN"),
+            TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.WordEllipsis };
+        ToolTip.SetTip(value, "Original tooltip");
+        var position = new TextBlock { Text = "987654321 m" };
+        OverviewTableRow.SetColumn(value, 1); OverviewTableRow.SetColumn(position, 2);
+        var row = new OverviewTableRow { Children = { name, value, position } };
+        OverviewTableRow.SetScope(row, scope);
+        var host = new Border { Child = row, Width = 60, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
+        var window = new Window { Content = host, Width = 600, Height = 200 };
+        window.Show();
+        void Settle() { for (int i = 0; i < 3; i++) { window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); } }
+        Settle();
+        Assert.True(scope.IsOverflow);
+        Assert.Equal(TextWrapping.NoWrap, value.TextWrapping);
+        Assert.Equal(TextTrimming.CharacterEllipsis, value.TextTrimming);
+        Assert.Equal("123 456.7 kN", ToolTip.GetTip(value));
+
+        value.Text = SpanDraft.Desktop.Presentation.TechnicalLineBreaks.Protect("765 432.1 kN");
+        row.InvalidateMeasure();
+        Settle();
+        Assert.True(scope.IsOverflow);
+        Assert.Equal(TextWrapping.NoWrap, value.TextWrapping);
+        Assert.Equal(TextTrimming.CharacterEllipsis, value.TextTrimming);
+        Assert.Equal("765 432.1 kN", ToolTip.GetTip(value));
+
+        host.Width = 560;
+        Settle();
+        Assert.False(scope.IsOverflow);
+        Assert.Equal(TextWrapping.Wrap, value.TextWrapping);
+        Assert.Equal(TextTrimming.WordEllipsis, value.TextTrimming);
+        Assert.Equal("Original tooltip", ToolTip.GetTip(value));
+
+        host.Width = 60;
+        Settle();
+        Assert.True(scope.IsOverflow);
+        Assert.Equal(TextTrimming.CharacterEllipsis, value.TextTrimming);
+        Assert.Equal("765 432.1 kN", ToolTip.GetTip(value));
+        window.Close();
+    }
+
+    [Fact]
+    public void NameHeadingIsShortenedWhenValuesFitAndRestoredWhenWidened()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var scope = new OverviewTableScope { Roles = "NVV" };
+        var heading = new TextBlock { Text = "Complete heading", TextWrapping = TextWrapping.Wrap };
+        var name = new OverviewEntityName { Text = "N" };
+        var first = new TextBlock { Text = "12345678" };
+        var second = new TextBlock { Text = "87654321" };
+        const double nameWidth = 20;
+        OverviewTableRow.SetColumn(first, 1); OverviewTableRow.SetColumn(second, 2);
+        var header = new OverviewTableRow { IsHeader = true, Children = { heading } };
+        var row = new OverviewTableRow { Children = { name, first, second } };
+        OverviewTableRow.SetScope(header, scope); OverviewTableRow.SetScope(row, scope);
+        var host = new StackPanel { Width = 560,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, Children = { header, row } };
+        var window = new Window { Content = host, Width = 600, Height = 200 };
+        window.Show();
+        void Settle() { for (int i = 0; i < 3; i++) { header.InvalidateMeasure(); row.InvalidateMeasure(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); } }
+        Settle();
+        heading.Measure(Size.Infinity); first.Measure(Size.Infinity); second.Measure(Size.Infinity);
+        double naturalHeading = Math.Ceiling(heading.DesiredSize.Width);
+        double firstWidth = Math.Ceiling(first.DesiredSize.Width);
+        double secondWidth = Math.Ceiling(second.DesiredSize.Width);
+        Assert.True(naturalHeading > nameWidth);
+        host.Width = firstWidth + secondWidth + 2 * OverviewTableScope.Gap + nameWidth;
+        Settle();
+        Assert.False(scope.IsOverflow);
+        Assert.Equal(nameWidth, scope.Widths[0]);
+        Assert.True(scope.Widths[0] < naturalHeading);
+        Assert.Equal(firstWidth, scope.Widths[1]);
+        Assert.Equal(secondWidth, scope.Widths[2]);
+        Assert.Equal(TextTrimming.CharacterEllipsis, heading.TextTrimming);
+        Assert.Equal(TextWrapping.NoWrap, heading.TextWrapping);
+        Assert.Contains(heading.TextLayout.TextLines, line => line.HasCollapsed);
+        Assert.True(heading.TextLayout.Width <= scope.Widths[0] + .5);
+        Assert.Equal("Complete heading", ToolTip.GetTip(heading));
+        Assert.True(heading.Bounds.Right <= first.Bounds.Left);
+        Assert.True(name.Bounds.Right <= first.Bounds.Left);
+        Assert.True(first.Bounds.Right <= second.Bounds.Left);
+        Assert.Equal(TextTrimming.None, first.TextTrimming);
+        Assert.Equal(TextTrimming.None, second.TextTrimming);
+
+        host.Width = 560;
+        Settle();
+        Assert.False(scope.IsOverflow);
+        Assert.Equal(TextWrapping.Wrap, heading.TextWrapping);
+        Assert.Equal(TextTrimming.None, heading.TextTrimming);
+        Assert.Null(ToolTip.GetTip(heading));
+        Assert.DoesNotContain(heading.TextLayout.TextLines, line => line.HasCollapsed);
+        window.Close();
+    }
 }
