@@ -313,4 +313,22 @@ public sealed class DesktopSegmentDocumentTests
         Assert.Equal(3, editor.Overview.Analysis.Result!.Engineering.SegmentAssessments.Count);
         Assert.StartsWith("g1 = ", editor.SelfWeightLabel);
     }
+
+    private static IEnumerable<string> WeightNames(EditorDocument d) =>
+        Enumerable.Range(0, d.SelfWeightLoads.Count).Select(i => EditorSelfWeight.SegmentName(i, d.SelfWeightLoads.Count));
+
+    [Fact]
+    public void SelfWeightNamesFollowTheCurrentSegmentOrder()
+    {
+        var three = Three(selfWeight: true);
+        Assert.Equal(["g1", "g2", "g3"], WeightNames(three));
+        var four = three.DuplicateSegment(three.Segments[1].Id).Document!;
+        Assert.Equal(["g1", "g2", "g3", "g4"], WeightNames(four));
+        var two = three.RemoveSegment(three.Segments[1].Id).Document!;
+        Assert.Equal(["g1", "g2"], WeightNames(two));
+        var one = two.RemoveSegment(two.Segments[1].Id).Document!;
+        Assert.Equal(["g"], WeightNames(one));
+        Assert.Equal(["g1", "g2"], WeightNames(one.AddSegment(Segment() with { Length = M(1) }).Document!));
+        Assert.Equal(three.SelfWeight, one.SelfWeight);
+    }
 }

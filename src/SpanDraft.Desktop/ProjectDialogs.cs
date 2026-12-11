@@ -65,6 +65,10 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
     public Task ShowMaterialEditorAsync(MaterialEditorViewModel editor) =>
         new MaterialEditorWindow(editor, shutdownAuthorized) { Icon = owner.Icon }.ShowDialog(owner);
 
+    public Task<IReadOnlyDictionary<Guid, string>?> ResolveReservedEntityNamesAsync(ReservedEntityNamesViewModel resolution) =>
+        new ReservedEntityNamesWindow(resolution, shutdownAuthorized) { Icon = owner.Icon }
+            .ShowDialog<IReadOnlyDictionary<Guid, string>?>(owner);
+
     public Task<MaterialNameConflictDecision> ResolveMaterialNameConflictAsync(string displayName) => ShowAsync(
         string.Format(CultureInfo.CurrentUICulture, Strings.MaterialNameConflictQuestion, displayName), DialogChoices.MaterialNameConflict());
 

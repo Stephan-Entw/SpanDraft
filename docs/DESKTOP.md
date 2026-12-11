@@ -91,6 +91,32 @@ manual idealization and applicable boundary assumptions and marked limits.
 Preview, export and Windows printing use the same
 snapshot without solving again or modifying the project.
 
+## Self-weight and reserved names
+
+Self-weight is one global persistent entity: its ID, activation,
+visibility and annotation offset belong to the whole beam. Each segment
+contributes one calculated distributed load. Its display name follows the
+current segment order: `g` for one segment, `g1`, `g2`, … for several. The
+model panel, canvas, flyout and PDF report use the same names. The flyout
+is global: it lists the intensity, area and density of each segment, and
+its visibility and delete actions apply to the entire beam.
+
+User entities may not use `g`, `G` or a lowercase `g` followed only by
+digits (`g0`, `g1`, `g01`, …); `G1`, `G2`, … remain available. Project
+files and recovery snapshots decode historical names unchanged. Before
+such a document becomes an editable session, a dialog owned by the
+opening workspace asks for new names, prefilled with automatic names that
+neither consume naming counters nor collide. The complete mapping is
+validated and applied as one change to names only. Cancelling leaves the
+current workspace, the file and the recovery data unchanged.
+
+A normally opened project with resolved names keeps its file path, is dirty
+until saved, has no Undo entry for the rename, and is scheduled for recovery
+at once. A recovery restore resolves names in the Recovery Center before a
+target workspace is acquired; the restore keeps its claim, path ownership
+and detached semantics and rewrites the adopted slot only after the restore
+is committed.
+
 ## Local data area
 
 The exclusive instance lock (`instance.lock`) and stable instance metadata

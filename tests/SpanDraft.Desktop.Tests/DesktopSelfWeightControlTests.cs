@@ -267,4 +267,114 @@ public sealed class DesktopSelfWeightControlTests
         main.Editor.Redo(); Dispatcher.UIThread.RunJobs(); Assert.True(weight.IsChecked);
         window.Close();
     }
+
+    private static EditorDocument Segmented(int count, bool userLoad = false)
+    {
+        var segments = Enumerable.Range(0, count).Select(i => new EditorSegment(SelfWeightTestProjects.Steel(7850 + 1000 * i),
+            new SpanDraft.Core.Sections.Parametric.RectangleSectionGeometry(M(.1), M(.1 + .05 * i)),
+            SpanDraft.Core.Sections.SectionAxisDesignation.Y));
+        return new EditorDocument(M(count * 2), Enumerable.Range(1, count - 1).Select(i => M(2 * i)), segments,
+            [new(Guid.NewGuid(), M(0), SpanDraft.Core.Supports.SupportType.Fixed, "A")],
+            distributedLoads: userLoad ? [new(Guid.NewGuid(), M(2), M(4),
+                SpanDraft.Core.Units.ForcePerLength.FromNewtonsPerMeter(-500), "q1")] : null,
+            selfWeight: new(Guid.NewGuid(), true));
+    }
+
+    private static void Press(BeamEditorSurface surface, Window window, Point beamPoint)
+    {
+        var point = surface.FindControl<Control>("BeamPane")!.TranslatePoint(beamPoint, window)!.Value;
+        surface.RaiseEvent(new PointerPressedEventArgs(surface, new Pointer(1, PointerType.Mouse, true), window, point, 0,
+            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, 1));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [Fact]
+    public void ALaterSegmentKeepsTheCommonFlyoutOpenAndAnOutsideClickClosesIt()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var document = Segmented(3);
+        var editor = new EditorViewModel(document, () => { });
+        var view = new EditorView { DataContext = editor }; var window = new Window { Content = view };
+        Layout(window);
+        var surface = Assert.Single(view.GetVisualDescendants().OfType<BeamEditorSurface>());
+        var scene = surface.FindControl<BeamCanvas>("TechnicalCanvas")!.Scene!;
+        var visuals = scene.DistributedLoads.Where(l => l.IsSelfWeight).ToArray();
+        Assert.Equal(["g1", "g2", "g3"], visuals.Select(v => v.Name));
+        Assert.All(visuals, v => Assert.Equal(document.SelfWeight!.Id, v.Id));
+        foreach (var visual in visuals)
+        {
+            // Each segment's symbol opens the one flyout, and a later segment does not close it again.
+            Press(surface, window, new(visual.CenterX, visual.TopY));
+            Assert.True(editor.IsSelfWeightFlyoutVisible);
+            foreach (var other in visuals)
+            {
+                Press(surface, window, new(other.CenterX, other.TopY));
+                Assert.True(editor.IsSelfWeightFlyoutVisible);
+            }
+            Press(surface, window, new(visual.CenterX, 2));
+            Assert.False(editor.IsSelfWeightFlyoutVisible);
+        }
+        foreach (var label in scene.Annotations.Where(a => a.Id == document.SelfWeight!.Id))
+        {
+            Assert.True(new LabelDragGesture(label, label.Bounds.Center, null).OpenOnClick(editor));
+            Assert.True(editor.IsSelfWeightFlyoutVisible); editor.CancelEditorInteraction();
+        }
+        Assert.Empty(editor.Session.UndoHistory); Assert.True(editor.IsSelfWeightEnabled);
+        window.Close();
+    }
+
+    [Fact]
+    public void OverlapsOfloadsAndSegmentsOfferOneGlobalSelfWeightCandidate()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var document = Segmented(3, userLoad: true);
+        var editor = new EditorViewModel(document, () => { });
+        var view = new EditorView { DataContext = editor }; var window = new Window { Content = view };
+        Layout(window);
+        var surface = Assert.Single(view.GetVisualDescendants().OfType<BeamEditorSurface>());
+        var scene = surface.FindControl<BeamCanvas>("TechnicalCanvas")!.Scene!;
+        var user = scene.DistributedLoads.Single(l => !l.IsSelfWeight);
+        Press(surface, window, new(user.CenterX, user.TopY));
+        Assert.True(surface.FindControl<Popup>("SelectionPopup")!.IsOpen);
+        var entries = surface.FindControl<StackPanel>("SelectionEntries")!.Children.OfType<Button>().ToArray();
+        var weight = Assert.Single(entries, b => Equals(b.Content, Strings.SelfWeight));
+        Assert.Equal(2, entries.Length);
+        weight.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs();
+        Assert.True(editor.IsSelfWeightFlyoutVisible);
+        // Visibility and deletion stay global.
+        editor.ToggleSelfWeightVisibility();
+        var hidden = BeamRenderState.Create(editor.Document, new BeamLayoutState().Update(editor.Document, 1100, 400)!,
+            DesktopLayoutFixture.Measure, presentation: editor.EditorPresentation);
+        Assert.DoesNotContain(hidden.DistributedLoads, l => l.IsSelfWeight);
+        editor.DisableSelfWeight();
+        Assert.False(editor.IsSelfWeightEnabled); Assert.Empty(editor.Document.SelfWeightLoads);
+        window.Close();
+    }
+
+    [Theory]
+    [InlineData(3)] [InlineData(9)]
+    public void TheSegmentedFlyoutIsBoundedScrollableAndKeepsItsFooter(int count)
+    {
+        using var environment = new DesktopControlEnvironment();
+        var editor = new EditorViewModel(Segmented(count), () => { });
+        editor.ApplyResultPresentation(new SpanDraft.Desktop.Presentation.ResultPresentationOptions(
+            SpanDraft.Desktop.Presentation.UnitProfile.UnitedStates, 5, SpanDraft.Desktop.Presentation.EngineeringNotation.Off));
+        var flyout = new SelfWeightFlyout { DataContext = editor };
+        var window = new Window { Content = flyout, Width = 800, Height = 600 };
+        window.Show(); Layout(window, 800, 600);
+        var border = flyout.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("supportFlyout"));
+        Assert.True(border.Bounds.Width <= 380.5, border.Bounds.Width.ToString());
+        var scroller = flyout.FindControl<ScrollViewer>("SegmentScroller")!;
+        Assert.True(scroller.IsVisible); Assert.True(scroller.Bounds.Height <= 200.5);
+        Assert.False(flyout.FindControl<Control>("SingleSegmentRows")!.IsVisible);
+        Assert.Equal(count, flyout.FindControl<ItemsControl>("SegmentDetails")!.ItemCount);
+        if (count > 3) Assert.True(scroller.Extent.Height > scroller.Viewport.Height);
+        var footer = flyout.FindControl<StackPanel>("Footer")!;
+        Assert.True(footer.IsVisible); Assert.Equal(3, footer.Children.OfType<Button>().Count());
+        Assert.True(footer.Bounds.Bottom <= border.Bounds.Height + 0.5);
+        Assert.True(flyout.FindControl<Control>("GlobalActionsNote")!.IsVisible);
+        foreach (var text in flyout.FindControl<ItemsControl>("SegmentDetails")!.GetVisualDescendants().OfType<TextBlock>())
+            Assert.True(text.Bounds.Right <= border.Bounds.Width + 0.5);
+        window.Close();
+    }
 }

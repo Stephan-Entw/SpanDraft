@@ -35,11 +35,14 @@ public partial class BeamEditorSurface
     private bool HandleSelfWeightPress(Point point, PointerPressedEventArgs e)
     {
         if (_editor?.IsSelfWeightFlyoutVisible != true) return false;
-        var visual = _scene?.DistributedLoads.FirstOrDefault(l => l.Id == _editor.Document.SelfWeight?.Id);
-        if (visual is null || !DistributedLoadSymbol.Contains(visual, point.X, point.Y)) _editor.CancelSelfWeightInteraction();
+        if (!OverSelfWeight(point)) _editor.CancelSelfWeightInteraction();
         e.Handled = true;
         return true;
     }
+
+    // Every segment's self-weight visual belongs to the one global entity whose flyout is open.
+    private bool OverSelfWeight(Point point) => _scene?.DistributedLoads.Any(visual => visual.IsSelfWeight
+        && visual.Id == _editor?.Document.SelfWeight?.Id && DistributedLoadSymbol.Contains(visual, point.X, point.Y)) == true;
 
     private void SelfWeightPopupClosed(object? sender, EventArgs e)
     {

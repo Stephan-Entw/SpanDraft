@@ -99,9 +99,12 @@ defines the mechanical validity rules.
 Self-weight stores only the optional `selfWeight` entity ID and enabled
 flag. A missing entry means off. Deactivating retains the ID. Active
 self-weight derives one load per segment according to the
-[domain model](DOMAIN.md#materials-and-loads). The system name `g` is
-reserved case-insensitively. Historical explicit uses of that name remain
-readable with self-weight off and must be renamed before enabling it.
+[domain model](DOMAIN.md#materials-and-loads). Derived names are not
+stored. A user entity named `g` or `G` conflicts with active self-weight;
+such a file is invalid, and the name remains readable with self-weight off.
+Names such as `g1` decode unchanged in every version; the editor's wider
+reservation and its rename dialog are described in
+[DESKTOP.md](DESKTOP.md#self-weight-and-reserved-names).
 `presentation.selfWeightVisible` defaults to true and affects only
 presentation. Annotation offsets are relative device-independent units
 keyed by the entity ID, including disabled self-weight. These optional

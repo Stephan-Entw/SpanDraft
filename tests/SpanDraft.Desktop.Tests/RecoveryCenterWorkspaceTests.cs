@@ -607,4 +607,44 @@ public sealed class RecoveryCenterWorkspaceTests
             .Select(b => b.Bounds.Height).Distinct().ToArray();
         Assert.Single(buttonHeights);
     }
+
+    [Fact]
+    public void ALegacyNumberedNameIsResolvedInTheRecoveryCenterBeforeATargetIsTaken()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var files = new Files();
+        var storage = new TestRecoveryStorage();
+        string path = TestPath("legacy-names.spandraft");
+        var legacy = new ProjectState(SelfWeightTestProjects.ReservedNames(selfWeight: true, segments: 2), new());
+        var seeded = SeedState(storage, legacy, path);
+        var host = Host(files, storage);
+        var source = Start(host);
+        var candidate = Assert.Single(host.Recovery.Undecided); // Readable, not damaged.
+        ShowCenter(source);
+        var center = Center(source);
+
+        // Cancelling the last candidate keeps it, its data and the Recovery Center.
+        var cancelled = BeginRestore(() => center.RestoreAsync(candidate.CandidateId));
+        var dialog = Assert.IsType<ReservedEntityNamesWindow>(Assert.Single(source.Window.OwnedWindows));
+        Assert.Equal(Strings.ReservedNamesRenameAndRestore, dialog.FindControl<Button>("ConfirmReservedNamesButton")!.Content);
+        dialog.FindControl<Button>("CancelReservedNamesButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Flush(); Flush();
+        Assert.False(Run(() => cancelled));
+        Assert.Same(source, Assert.Single(host.Workspaces.Handles));
+        Assert.Same(center, source.Model!.RecoveryCenter); Assert.Null(source.Model.Session);
+        AssertStillOffered(host, storage, seeded, path);
+
+        // Confirming restores the renamed state into the preferred path.
+        var confirmed = BeginRestore(() => center.RestoreAsync(candidate.CandidateId));
+        dialog = Assert.IsType<ReservedEntityNamesWindow>(Assert.Single(source.Window.OwnedWindows));
+        dialog.FindControl<Button>("ConfirmReservedNamesButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Flush(); Flush();
+        Assert.True(Run(() => confirmed));
+        var session = source.Model.Session!;
+        Assert.Equal(path, session.FilePath); Assert.True(session.IsDirty);
+        Assert.Empty(ReservedEntityNameResolution.FindConflicts(session.CurrentRevision.State.Document));
+        Assert.Equal(ProjectPathState.Open, host.ProjectPaths.StateOf(Identities.Resolve(path)));
+        Assert.True(storage.Data.ContainsKey(seeded.Slot)); // The adopted slot is kept and rewritten, not replaced.
+        Assert.Single(storage.Slots(RecoverySlotKind.Project));
+    }
 }

@@ -24,6 +24,18 @@ internal sealed class RecoveryRestoreCoordinator(RecoveryCatalog catalog, Worksp
         bool restored = false;
         try
         {
+            // Reserved names are resolved in the source Recovery Center before any target exists, so a cancellation
+            // needs no temporary workspace and leaves the candidate and its stored data untouched.
+            var candidate = claim.Candidate;
+            var project = candidate.Project;
+            bool renamed = false;
+            if (candidate.Kind == RecoverySlotKind.Project)
+            {
+                if (source.Model is not { } owner) return false;
+                var resolution = await owner.ResolveReservedEntityNamesAsync(project!.State, ReservedNameResolutionContext.Restore);
+                if (resolution.Cancelled || source.Model is null || !manager.CanAcquireWorkspace) return false;
+                if (resolution.Renamed) { project = project with { State = resolution.State! }; renamed = true; }
+            }
             // The last undecided candidate may take over the Recovery Center's own start workspace.
             var acquired = await manager.AcquireRestoreTargetAsync(source, lastUndecided: !catalog.HasUndecided);
             if (acquired is not { } destination) return false;
@@ -32,13 +44,14 @@ internal sealed class RecoveryRestoreCoordinator(RecoveryCatalog catalog, Worksp
             if (!manager.CanUseTarget(target)) return false;
             var model = target.Model!;
             model.LeaveRecoveryCenter();
-            var candidate = claim.Candidate;
             if (candidate.Kind == RecoverySlotKind.Project)
-                model.RestoreProject(candidate.Project!, claim.Slot, claim.HoldsPath ? candidate.CandidateId : null);
+                model.RestoreProject(project!, claim.Slot, claim.HoldsPath ? candidate.CandidateId : null);
             else
                 model.RestoreSetup(candidate.Setup!, claim.Slot);
             restored = true;
             await claim.CommitAsync();
+            // The adopted slot still holds the old names; it is rewritten only now that the restore is committed.
+            if (renamed) model.ScheduleResolvedRecovery();
             if (manager.CanUseTarget(target)) manager.Activate(target.WindowId);
             return true;
         }

@@ -87,12 +87,22 @@ public static class EntityNaming
     {
         var occupied = document.NamedEntities.Select(e => e.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         occupied.Add(EditorSelfWeight.Symbol);
-        long ordinal = document.NamingState.Next(kind);
+        return Peek(document.NamingState, kind, occupied);
+    }
+
+    /// <summary>
+    /// The first automatic name from the counter of <paramref name="state"/> that is neither in
+    /// <paramref name="occupied"/> nor reserved; null once the names exceed <see cref="MaxAutoNameLength"/>.
+    /// The counters are not consumed.
+    /// </summary>
+    public static AutoNameCandidate? Peek(NamingState state, AutoNameKind kind, IReadOnlySet<string> occupied)
+    {
+        long ordinal = state.Next(kind);
         while (true)
         {
             string name = Format(kind, ordinal);
             if (name.Length > MaxAutoNameLength) return null;
-            if (!occupied.Contains(name)) return new(kind, ordinal, name);
+            if (!occupied.Contains(name) && !IsReserved(name)) return new(kind, ordinal, name);
             ordinal = checked(ordinal + 1);
         }
     }

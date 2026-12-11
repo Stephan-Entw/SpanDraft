@@ -11,10 +11,14 @@
     <Style Selector="controls|FlyoutFormRow > TextBlock.bodyStrong">
       <Setter Property="Margin" Value="13,0,0,0" />
     </Style>
+    <!-- Several segments: one block per segment, bounded in width and height. -->
+    <Style Selector="Border.supportFlyout.segmented">
+      <Setter Property="MaxWidth" Value="380" />
+    </Style>
   </UserControl.Styles>
-  <Border Classes="supportFlyout" MinWidth="300">
+  <Border Classes="supportFlyout" Classes.segmented="{Binding HasSegmentedSelfWeight}" MinWidth="300">
     <StackPanel Spacing="{StaticResource Space8}">
-      <StackPanel Grid.IsSharedSizeScope="True">
+      <StackPanel x:Name="SingleSegmentRows" Grid.IsSharedSizeScope="True" IsVisible="{Binding HasSingleSelfWeight}">
         <controls:FlyoutFormRow MinHeight="{DynamicResource StandardControl}">
           <TextBlock x:Name="WeightTitle" Text="{x:Static resources:Strings.SelfWeight}" Classes="propertyLabel" VerticalAlignment="Center" />
           <TextBlock x:Name="WeightValue" Grid.Column="1" Grid.ColumnSpan="2" Classes="bodyStrong" HorizontalAlignment="Left" VerticalAlignment="Center"
@@ -31,6 +35,29 @@
                      controls:TechnicalTextPresenter.Content="{Binding SelfWeightDensity}" />
         </controls:FlyoutFormRow>
       </StackPanel>
+      <ScrollViewer x:Name="SegmentScroller" IsVisible="{Binding HasSegmentedSelfWeight}" MaxHeight="200"
+                    HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <ItemsControl x:Name="SegmentDetails" ItemsSource="{Binding SelfWeightDetails}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:SelfWeightSegmentDetail">
+              <!-- Fixed label column: shared Auto sizes would let long values widen the flyout. -->
+              <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="0,4,0,8" Margin="0,0,8,4">
+                <Grid ColumnDefinitions="128,*" RowDefinitions="Auto,Auto,Auto,Auto" Classes="segmentWeight">
+                  <TextBlock Grid.ColumnSpan="2" Text="{Binding Heading}" Classes="bodyStrong" Margin="0,0,0,4" />
+                  <TextBlock Grid.Row="1" Text="{x:Static resources:Strings.SelfWeight}" Classes="propertyLabel" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" controls:TechnicalTextPresenter.Content="{Binding Intensity}" />
+                  <TextBlock Grid.Row="2" Text="{x:Static resources:Strings.SectionDefinitionArea}" Classes="propertyLabel" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" controls:TechnicalTextPresenter.Content="{Binding Area}" />
+                  <TextBlock Grid.Row="3" Text="{x:Static resources:Strings.MaterialDensity}" Classes="propertyLabel" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" TextWrapping="Wrap" controls:TechnicalTextPresenter.Content="{Binding Density}" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+      <TextBlock x:Name="GlobalActionsNote" IsVisible="{Binding HasSegmentedSelfWeight}" TextWrapping="Wrap"
+                 Text="{x:Static resources:Strings.SelfWeightActionsApplyToBeam}" Foreground="{DynamicResource TextSecondary}" />
       <StackPanel x:Name="Footer" Classes="editorFlyoutFooter">
         <Button x:Name="DeleteAction" Content="{x:Static resources:Strings.Delete}" Classes="ghost dangerGhost"
                 Command="{Binding DisableSelfWeightCommand}" />

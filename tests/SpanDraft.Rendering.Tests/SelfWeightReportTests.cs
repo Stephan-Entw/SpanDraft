@@ -88,4 +88,25 @@ public sealed class SelfWeightReportTests
         using var page = report.RenderPage(0);
         Assert.Contains(report.TextRuns, r => r.Text == "g");
     }
+
+    [Fact]
+    public void AResolvedMultiSegmentProjectReportsCanonicalWeightNamesAndTheConfirmedUserNames()
+    {
+        using var environment = new DesktopControlEnvironment(); using var scope = new UiCultureScope("en-US");
+        var legacy = new ProjectState(SelfWeightTestProjects.ReservedNames(selfWeight: true, segments: 2), new());
+        var state = ReservedEntityNameResolution.Apply(legacy,
+            ReservedEntityNameResolution.FindConflicts(legacy.Document).ToDictionary(c => c.Id, c => c.Suggestion!));
+        var editor = EditorViewModel.ForSession(ProjectSession.Create(state), () => { });
+        using var report = ProjectReport.Capture(editor, Now);
+        var table = Assert.Single(report.Data.Tables, t => t.Title == Strings.DistributedLoads);
+        // Self-weight rows come first, from the one global entity, followed by the renamed user load.
+        Assert.Equal(["g1", "g2", "q2"], table.Rows.Select(r => r[0]));
+        Assert.Equal(editor.Overview.DistributedLoads.Select(l => l.Name), table.Rows.Select(r => r[0]));
+        var names = report.Data.Tables.SelectMany(t => t.Rows).Select(r => r[0]).ToArray();
+        Assert.DoesNotContain(names, n => n.EndsWith('*'));
+        Assert.All(state.Document.NamedEntities, e => Assert.False(EntityNaming.IsReserved(e.Name)));
+        var scene = new ReportVisuals(state, editor.Presentation, report.Data).Beam.Scene!;
+        Assert.Equal(["g1", "g2"], scene.DistributedLoads.Where(l => l.Id == state.Document.SelfWeight!.Id).Select(l => l.Name));
+        Assert.Contains(scene.DistributedLoads, l => l.Name == "q2" && !l.IsSelfWeight);
+    }
 }

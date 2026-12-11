@@ -20,24 +20,37 @@ public sealed partial class EditorViewModel
     public string SelfWeightVisibilityAction => IsSelfWeightVisible ? Strings.HideSelfWeight : Strings.ShowSelfWeight;
     // One segment: "g = …". Several segments: each segment's own value under its own name, "g1 = …; g2 = …".
     public string SelfWeightLabel => SelfWeightValue.PlainText;
-    public TechnicalText SelfWeightValue
+    public TechnicalText SelfWeightValue => TechnicalText.Join("; ", SelfWeightDetails.Select(d => d.Intensity));
+
+    /// <summary>One block per segment, in segment order, each with its own intensity, area and density.</summary>
+    public IReadOnlyList<SelfWeightSegmentDetail> SelfWeightDetails
     {
         get
         {
             var loads = Document.SelfWeightLoads;
-            return TechnicalText.Join("; ", loads.Select((load, index) =>
+            return Array.AsReadOnly(loads.Select((load, index) =>
             {
                 string name = EditorSelfWeight.SegmentName(index, loads.Count);
-                return new TechnicalText(new TechnicalRun(EditorSelfWeight.Symbol, Role: TechnicalRole.Variable))
+                var segment = Document.Segments[index];
+                var intensity = new TechnicalText(new TechnicalRun(EditorSelfWeight.Symbol, Role: TechnicalRole.Variable))
                     + (name[EditorSelfWeight.Symbol.Length..] + " = "
                         + QuantityFormatter.FormatResult(load.StartIntensity.NewtonsPerMeter, QuantityKind.DistributedLoad, ResultPresentation));
-            }));
+                return new SelfWeightSegmentDetail(index + 1, name, intensity, Area(segment), Density(segment));
+            }).ToArray());
         }
     }
-    // The flyout shows the area and density of the first segment; further segments have their own values in Project Setup.
-    public TechnicalText SelfWeightArea => TechnicalSymbols.Area + " = "
-        + SectionDisplay.Property(Document.Segments[0].Section, Document.Segments[0].Section.Area.SquareMeters, QuantityKind.Area, ResultPresentation);
-    public TechnicalText SelfWeightDensity => Document.Segments[0].Material.Density is { } density
+
+    /// <summary>True when the flyout shows one block per segment instead of the single-segment rows.</summary>
+    public bool HasSegmentedSelfWeight => Document.Segments.Count > 1;
+    public bool HasSingleSelfWeight => !HasSegmentedSelfWeight;
+
+    // The single-segment rows show the first segment, which is then the whole beam.
+    public TechnicalText SelfWeightArea => Area(Document.Segments[0]);
+    public TechnicalText SelfWeightDensity => Density(Document.Segments[0]);
+
+    private TechnicalText Area(EditorSegment segment) => TechnicalSymbols.Area + " = "
+        + SectionDisplay.Property(segment.Section, segment.Section.Area.SquareMeters, QuantityKind.Area, ResultPresentation);
+    private TechnicalText Density(EditorSegment segment) => segment.Material.Density is { } density
         ? TechnicalSymbols.Density + QuantityFormatter.FormatInputEquation("", density.KilogramsPerCubicMeter, ResultPresentation.Profile[QuantityKind.Density], ResultPresentation)
         : TechnicalSymbols.Density + " = —";
     public string? SelfWeightFeedback => _selfWeightFeedback;
@@ -109,6 +122,14 @@ public sealed partial class EditorViewModel
 
     private void NotifySelfWeightValues()
     {
-        foreach (string name in new[] { nameof(SelfWeightLabel), nameof(SelfWeightValue), nameof(SelfWeightArea), nameof(SelfWeightDensity) }) Notify(name);
+        foreach (string name in new[] { nameof(SelfWeightLabel), nameof(SelfWeightValue), nameof(SelfWeightArea), nameof(SelfWeightDensity),
+            nameof(SelfWeightDetails), nameof(HasSegmentedSelfWeight), nameof(HasSingleSelfWeight) }) Notify(name);
     }
+}
+
+/// <summary>The self-weight values of one segment as the flyout shows them.</summary>
+public sealed record SelfWeightSegmentDetail(int Number, string Name, TechnicalText Intensity, TechnicalText Area,
+    TechnicalText Density)
+{
+    public string Heading => string.Format(System.Globalization.CultureInfo.CurrentUICulture, Strings.SegmentSelected, Number);
 }
