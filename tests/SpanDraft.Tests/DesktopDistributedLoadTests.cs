@@ -99,7 +99,7 @@ public sealed class DesktopDistributedLoadTests
         editor.HoverDistributedLoadPlacement(Mm(700));
         Assert.True(editor.PlaceDistributedLoadEndpoint());
         editor.CancelEditorInteraction();
-        Assert.Equal("q1", EntityNaming.Peek(editor.Document, AutoNameKind.DistributedLoad).Name);
+        Assert.Equal("q1", EntityNaming.Peek(editor.Document, AutoNameKind.DistributedLoad)!.Value.Name);
         Assert.Equal(1, calls());
     }
 

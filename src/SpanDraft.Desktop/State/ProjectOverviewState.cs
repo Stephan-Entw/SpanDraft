@@ -15,6 +15,8 @@ public sealed record ProjectOverviewSegment(int Number, string Range, string Sec
     /// <summary>"Abschnitt n", the heading of the segment's block.</summary>
     public string Title => SegmentLabels.Title(Number);
 
+    /// <summary>The heading of the segment's row: its title and its range.</summary>
+
     /// <summary>The section and material as one description that may wrap but is never shortened.</summary>
     public string Description => SegmentLabels.Description(Section, Material)
         + (Installation is { } angle ? " · " + angle : "");
@@ -31,6 +33,10 @@ public sealed record ProjectOverviewSegmentAssessment(string? Heading, bool IsGo
 
 public sealed record ProjectOverviewItem(Guid Id, string Name, string Type, string Value, string Position)
 {
+    /// <summary>The position with its unit, for the model panel's lists.</summary>
+    public string Located { get; init; } = "";
+    /// <summary>The whole row in words, for screen readers: name, type or value, and position with their units.</summary>
+    public string Spoken { get; init; } = "";
     /// <summary>Secondary lines below the one-line type, such as the stiffnesses of a spring.</summary>
     public IReadOnlyList<string> Details { get; init; } = [];
     public bool HasDetails => Details.Count > 0;
@@ -65,7 +71,7 @@ public sealed class ProjectOverviewState
         Segments = Array.AsReadOnly(document.Segments.Select((segment, index) =>
         {
             var (start, end) = document.SegmentRange(index);
-            return new ProjectOverviewSegment(index + 1, Position(start) + "…" + Position(end),
+            return new ProjectOverviewSegment(index + 1, Position(start) + "…" + Position(end) + "\u00A0" + LengthUnit,
                 SegmentLabels.SectionName(segment, analysis.Options),
                 MaterialDisplay.Format(segment.Material),
                 // Installed geometry has no planar axis; no substitute axis is shown.
@@ -79,17 +85,20 @@ public sealed class ProjectOverviewState
         Section = Segments.Count == 1 ? Segments[0].Section
             + (Segments[0].Installation is { } angle ? " · " + angle : "") : "";
         Material = Segments.Count == 1 ? Segments[0].Material : "";
-        Length = string.Format(CultureInfo.CurrentUICulture, Strings.OverviewLength, Position(document.Length),
-            analysis.Options.Profile[QuantityKind.BeamLength].Symbol);
+        string lengthUnit = LengthUnit;
+        Length = string.Format(CultureInfo.CurrentUICulture, Strings.OverviewLength, Position(document.Length), lengthUnit);
+        LengthValue = Position(document.Length) + " " + lengthUnit;
         Supports = Array.AsReadOnly(document.Supports.Select(s => new ProjectOverviewItem(s.Id, s.Name,
             SupportTypeName(s), "", Position(s.Position)) { Details = s.Spring is { } spring && s.Type == SupportType.Spring ? SpringDetails(spring) : [] }).ToArray());
         MomentReleases = Array.AsReadOnly(document.MomentReleases.Select(r => new ProjectOverviewItem(r.Id, r.Name,
             Strings.MomentRelease, "", Position(r.Position))).ToArray());
         IReadOnlyList<ProjectOverviewItem> PointLoads(PointLoadKind kind) => Array.AsReadOnly(document.Loads
-            .Where(l => l.Kind == kind).Select(l => new ProjectOverviewItem(l.Id, l.Name,
-                kind == PointLoadKind.Force ? "F" : "M",
-                QuantityFormatter.FormatInput(l.Value, analysis.Options.Profile[kind == PointLoadKind.Force
-                    ? QuantityKind.TransverseForce : QuantityKind.Moment], analysis.Options), Position(l.Position))).ToArray());
+            .Where(l => l.Kind == kind).Select(l =>
+            {
+                var unit = analysis.Options.Profile[kind == PointLoadKind.Force ? QuantityKind.TransverseForce : QuantityKind.Moment];
+                return new ProjectOverviewItem(l.Id, l.Name, kind == PointLoadKind.Force ? "F" : "M",
+                    QuantityFormatter.FormatInput(l.Value, unit, analysis.Options), Position(l.Position));
+            }).ToArray());
         Forces = PointLoads(PointLoadKind.Force);
         Moments = PointLoads(PointLoadKind.Moment);
         // A self-weight intensity is calculated from area and density; a user load's intensity is given.
@@ -108,12 +117,23 @@ public sealed class ProjectOverviewState
             Length start, Length end, bool calculated = false) =>
             new(id, name, type, Intensity(startIntensity, endIntensity, calculated), Position(start) + "…" + Position(end));
         // One self-weight row per segment, each with its own intensity and range.
-        DistributedLoads = Array.AsReadOnly(document.SelfWeightLoads
-            .Select(weight => Distributed(document.SelfWeight!.Id, EditorSelfWeight.Symbol, EditorSelfWeight.Symbol,
-                weight.StartIntensity.NewtonsPerMeter, weight.EndIntensity.NewtonsPerMeter, weight.StartPosition,
-                weight.EndPosition, calculated: true))
-            .Concat(document.DistributedLoads.Select(l => Distributed(l.Id, l.Name, "q", l.StartIntensity.NewtonsPerMeter,
-                l.EndIntensity.NewtonsPerMeter, l.StartPosition, l.EndPosition))).ToArray());
+        // One self-weight row per segment, named g for one segment and g1, g2, … for several.
+        var selfWeightLoads = document.SelfWeightLoads;
+        SelfWeights = Array.AsReadOnly(selfWeightLoads
+            .Select((weight, index) => Distributed(document.SelfWeight!.Id, EditorSelfWeight.SegmentName(index, selfWeightLoads.Count),
+                EditorSelfWeight.Symbol, weight.StartIntensity.NewtonsPerMeter, weight.EndIntensity.NewtonsPerMeter, weight.StartPosition,
+                weight.EndPosition, calculated: true)).ToArray());
+        UserDistributedLoads = Array.AsReadOnly(document.DistributedLoads.Select(l => Distributed(l.Id, l.Name, "q",
+            l.StartIntensity.NewtonsPerMeter, l.EndIntensity.NewtonsPerMeter, l.StartPosition, l.EndPosition)).ToArray());
+        DistributedLoads = Array.AsReadOnly(SelfWeights.Concat(UserDistributedLoads).ToArray());
+        // The model panel's lists show each position with its unit, and a screen reader hears the whole row.
+        Supports = Described(Supports, s => s.Type);
+        MomentReleases = Described(MomentReleases, r => r.Type);
+        Forces = Described(Forces, l => l.Value);
+        Moments = Described(Moments, l => l.Value);
+        UserDistributedLoads = Described(UserDistributedLoads, l => l.Value);
+        SelfWeights = Described(SelfWeights, l => l.Value);
+        DistributedLoads = Array.AsReadOnly(SelfWeights.Concat(UserDistributedLoads).ToArray());
         HasReactionMoments = IsInstalled && analysis.Result is { } installedResult
             && installedResult.Solution.Nodes.Any(n => n.ReactionMomentY is not null || n.ReactionMomentZ is not null);
         // The solver reports one common reaction per station and restrained direction. Supports sharing
@@ -152,6 +172,18 @@ public sealed class ProjectOverviewState
 
     public static ProjectOverviewState From(EditorDocument document, AnalysisPresentationState analysis) => new(document, analysis);
 
+    private IReadOnlyList<ProjectOverviewItem> Described(IEnumerable<ProjectOverviewItem> items, Func<ProjectOverviewItem, string> main) =>
+        Array.AsReadOnly(items.Select(item => item with
+        {
+            Located = item.Position + "\u00A0" + LengthUnit,
+            Spoken = Spoken(item.Name, main(item), item.Position)
+        }).ToArray());
+
+    private string Spoken(string name, string main, string position) =>
+        string.Join(", ", new[] { name, main, position + " " + LengthUnit }.Where(part => part.Length > 0));
+
+    private string LengthUnit => Analysis.Options.Profile[QuantityKind.BeamLength].Symbol;
+
     public bool IsInstalled { get; }
     public bool HasReactionMoments { get; }
     public IReadOnlyList<ProjectOverviewSegment> Segments { get; }
@@ -159,10 +191,15 @@ public sealed class ProjectOverviewState
     public string Section { get; }
     public string Material { get; }
     public string Length { get; }
+    /// <summary>The total length with its unit, without the label of <see cref="Length"/>.</summary>
+    public string LengthValue { get; }
     public IReadOnlyList<ProjectOverviewItem> Supports { get; }
     public IReadOnlyList<ProjectOverviewItem> Forces { get; }
     public IReadOnlyList<ProjectOverviewItem> Moments { get; }
+    /// <summary>All distributed loads, the self-weight rows first; <see cref="SelfWeights"/> and <see cref="UserDistributedLoads"/> split them.</summary>
     public IReadOnlyList<ProjectOverviewItem> DistributedLoads { get; }
+    public IReadOnlyList<ProjectOverviewItem> SelfWeights { get; }
+    public IReadOnlyList<ProjectOverviewItem> UserDistributedLoads { get; }
     public IReadOnlyList<ProjectOverviewReaction> Reactions { get; }
     public IReadOnlyList<ProjectOverviewItem> MomentReleases { get; }
     public IReadOnlyList<ProjectOverviewReleaseResult> MomentReleaseResults { get; }
@@ -175,6 +212,10 @@ public sealed class ProjectOverviewState
     public bool HasReactions => Reactions.Count > 0;
     public bool HasMomentReleases => MomentReleases.Count > 0;
     public bool HasMomentReleaseResults => MomentReleaseResults.Count > 0;
+    public bool HasSelfWeights => SelfWeights.Count > 0;
+    public bool HasUserDistributedLoads => UserDistributedLoads.Count > 0;
+    public bool HasPointLoads => HasForces || HasMoments;
+
     public string RotationLeftHeader => RotationLeftHeaderText.PlainText;
     public TechnicalText RotationLeftHeaderText => (IsInstalled ? (TechnicalText)"ψz−" : TechnicalSymbols.Rotation("−")) + " [" + Analysis.Options.Profile[QuantityKind.Rotation].Symbol + "]";
     public string RotationRightHeader => RotationRightHeaderText.PlainText;

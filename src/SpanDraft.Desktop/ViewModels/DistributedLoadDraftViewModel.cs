@@ -42,7 +42,7 @@ public sealed class DistributedLoadDraftViewModel : ObservableObject
         _intensityUnit = profile[QuantityKind.DistributedLoad];
         OriginalId = originalId;
         AutoCandidate = originalId is null ? EntityNaming.Peek(read(), AutoNameKind.DistributedLoad) : null;
-        _nameText = AutoCandidate?.Name ?? read().DistributedLoads.First(l => l.Id == originalId).Name;
+        _nameText = AutoCandidate?.Name ?? (originalId is null ? "" : read().DistributedLoads.First(l => l.Id == originalId).Name);
         _referenceStartIntensity = startIntensity;
         _referenceEndIntensity = endIntensity;
         _startIntensityText = _referenceStartIntensityText = InputQuantityFormatter.FormatExact(startIntensity, _intensityUnit);

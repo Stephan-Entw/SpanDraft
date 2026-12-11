@@ -62,11 +62,11 @@ public sealed class DesktopMomentReleaseDocumentTests
     public void TheAutomaticNameHasItsOwnCounterAndSkipsOccupiedNames()
     {
         EditorDocument document = Document();
-        Assert.Equal("G1", EntityNaming.Peek(document, AutoNameKind.MomentRelease).Name);
+        Assert.Equal("G1", EntityNaming.Peek(document, AutoNameKind.MomentRelease)!.Value.Name);
         Assert.Equal("G3", EntityNaming.Format(AutoNameKind.MomentRelease, 3));
         // A user name may take the next automatic one; the candidate then moves on.
         EditorDocument taken = Document(Release(1, "G1"), Release(2, "G2"));
-        AutoNameCandidate candidate = EntityNaming.Peek(taken, AutoNameKind.MomentRelease);
+        AutoNameCandidate candidate = EntityNaming.Peek(taken, AutoNameKind.MomentRelease)!.Value;
         Assert.Equal(new AutoNameCandidate(AutoNameKind.MomentRelease, 3, "G3"), candidate);
         NamingState consumed = taken.NamingState.Consume(candidate);
         Assert.Equal(4, consumed.NextMomentReleaseNumber);
@@ -98,9 +98,9 @@ public sealed class DesktopMomentReleaseDocumentTests
         EditorDocument document = Document();
         Assert.Equal(["D", "F1", "M1", "q1", "G1"],
         [
-            EntityNaming.Peek(document, AutoNameKind.Support).Name, EntityNaming.Peek(document, AutoNameKind.Force).Name,
-            EntityNaming.Peek(document, AutoNameKind.Moment).Name, EntityNaming.Peek(document, AutoNameKind.DistributedLoad).Name,
-            EntityNaming.Peek(document, AutoNameKind.MomentRelease).Name
+            EntityNaming.Peek(document, AutoNameKind.Support)!.Value.Name, EntityNaming.Peek(document, AutoNameKind.Force)!.Value.Name,
+            EntityNaming.Peek(document, AutoNameKind.Moment)!.Value.Name, EntityNaming.Peek(document, AutoNameKind.DistributedLoad)!.Value.Name,
+            EntityNaming.Peek(document, AutoNameKind.MomentRelease)!.Value.Name
         ]);
     }
 

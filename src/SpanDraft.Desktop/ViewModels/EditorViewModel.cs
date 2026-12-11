@@ -58,6 +58,7 @@ public sealed partial class EditorViewModel : ObservableObject
         DimensionLength = new(() => Document.Length, ChangeLength, () => PreserveDrafts,
             () => ResultPresentation.Profile[QuantityKind.BeamLength], readPresentation: () => ResultPresentation,
             performance: _performance, isBlocked: () => Session.IsFrozen);
+        PropertyChanged += (_, e) => { if (EditorStateNames.Contains(e.PropertyName ?? "")) RefreshEditedEntity(); };
         Session.StateApplied += ApplyState;
         Session.Changed += RefreshBusyState;
         Session.FreezeChanged += RefreshBusyState;
@@ -187,6 +188,25 @@ public sealed partial class EditorViewModel : ObservableObject
     public bool IsTranslationalSpringTool => _springTool == SpringKind.Translational;
     public bool IsRotationalSpringTool => _springTool == SpringKind.Rotational;
     public SupportDraftViewModel? SupportDraft => _draft;
+
+    private Guid? _editedEntityId;
+
+    /// <summary>The entity whose editor is open, or null; the overview marks its row as selected.</summary>
+    public Guid? EditedEntityId { get => _editedEntityId; private set => Set(ref _editedEntityId, value); }
+
+    private static readonly HashSet<string> EditorStateNames =
+    [
+        nameof(SupportDraft), nameof(IsSupportFlyoutVisible), nameof(LoadDraft), nameof(IsLoadFlyoutVisible),
+        nameof(DistributedLoadDraft), nameof(IsDistributedLoadFlyoutVisible), nameof(MomentReleaseDraft),
+        nameof(IsMomentReleaseFlyoutVisible), nameof(IsSelfWeightFlyoutVisible), nameof(Overview)
+    ];
+
+    private void RefreshEditedEntity() => EditedEntityId =
+        IsSupportFlyoutVisible ? SupportDraft?.OriginalId
+        : IsLoadFlyoutVisible ? LoadDraft?.OriginalId
+        : IsDistributedLoadFlyoutVisible ? DistributedLoadDraft?.OriginalId
+        : IsMomentReleaseFlyoutVisible ? MomentReleaseDraft?.OriginalId
+        : IsSelfWeightFlyoutVisible ? Document.SelfWeight?.Id : null;
     public bool IsSupportFlyoutVisible => _draft is not null && Interaction is SupportInteraction.NewDraft or SupportInteraction.EditDraft;
     public SupportPreview? Preview => _preview;
     public string SupportPreviewName => _draft?.NameText ?? _dragSupport?.Name
@@ -198,7 +218,7 @@ public sealed partial class EditorViewModel : ObservableObject
     private string AutoName(AutoNameKind kind)
     {
         if (!ReferenceEquals(_autoNameDocument, Document)) { _autoNames.Clear(); _autoNameDocument = Document; }
-        if (!_autoNames.TryGetValue(kind, out var name)) _autoNames[kind] = name = EntityNaming.Peek(Document, kind).Name;
+        if (!_autoNames.TryGetValue(kind, out var name)) _autoNames[kind] = name = EntityNaming.Peek(Document, kind)?.Name ?? "";
         return name;
     }
     public Guid? HoveredSupportId => _hoveredSupportId;
@@ -369,7 +389,7 @@ public sealed partial class EditorViewModel : ObservableObject
         else
         {
             supports = [.. supports, new(Guid.NewGuid(), position, draft.Type, draft.NameText, draft.Spring) { Reference = draft.Reference.Current }];
-            naming = naming.Consume(draft.AutoCandidate!.Value);
+            if (draft.AutoCandidate is { } candidate) naming = naming.Consume(candidate);
         }
         var document = Document.WithSupports(supports, naming);
         CancelSupportInteraction();

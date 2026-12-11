@@ -49,6 +49,7 @@ public partial class BeamEditorSurface : UserControl
         DistributedLoadEditor.AddHandler(KeyDownEvent, LabelGestureKeyDown, RoutingStrategies.Tunnel);
         SelfWeightEditor.AddHandler(KeyDownEvent, LabelGestureKeyDown, RoutingStrategies.Tunnel);
         BeamPane.MinHeight = SpanDraft.Desktop.Layout.SchematicMetrics.MinimumBeamPaneHeight;
+        KeepFlyoutsInsideTheDrawing();
         CoordinateAxis.LengthEditStarting += () => { ReleaseGesture(); _editor?.CancelEditorInteraction(); };
         DataContextChanged += (_, _) => ObserveEditor();
         AttachedToVisualTree += (_, _) => ObserveEditor();

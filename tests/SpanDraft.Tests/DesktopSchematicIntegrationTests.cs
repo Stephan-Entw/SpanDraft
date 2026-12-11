@@ -625,6 +625,6 @@ public sealed class DesktopSchematicIntegrationTests
         Assert.Equal("Changed", load ? editor.LoadPreviewName : editor.SupportPreviewName);
         editor.CancelEditorInteraction();
         Assert.Empty(editor.Document.NamedEntities);
-        Assert.Equal(load ? "F1" : "A", EntityNaming.Peek(editor.Document, load ? AutoNameKind.Force : AutoNameKind.Support).Name);
+        Assert.Equal(load ? "F1" : "A", EntityNaming.Peek(editor.Document, load ? AutoNameKind.Force : AutoNameKind.Support)!.Value.Name);
     }
 }

@@ -6,6 +6,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using SpanDraft.Analysis;
 using SpanDraft.Core.Supports;
@@ -67,13 +68,16 @@ public sealed class DesktopNavigationTests
         var projection = editor.Overview;
         int historyCount = editor.Session.UndoHistory.Count;
         int initialAnalyses = analyses;
-        foreach (string tableName in new[] { "SupportTable", "ForceTable", "MomentTable", "DistributedLoadTable", "ReactionTable" })
+        // Results are calculated, never edited: their table has no buttons.
+        Assert.NotEmpty(TableRows(overview, "ReactionTable").Where(r => !r.IsHeader));
+        Assert.Empty(Named<ItemsControl>(overview, "ReactionTable")!.GetVisualDescendants().OfType<Button>());
+        foreach (string tableName in new[] { "SupportTable", "ForceTable", "MomentTable", "DistributedLoadTable" })
         {
             var buttons = Named<ItemsControl>(overview, tableName)!.GetVisualDescendants().OfType<Button>().ToArray();
             Assert.NotEmpty(buttons);
             foreach (var button in buttons)
             {
-                Guid id = button.DataContext is ProjectOverviewItem item ? item.Id : ((ProjectOverviewReaction)button.DataContext!).Id!.Value;
+                Guid id = ((ProjectOverviewItem)button.DataContext!).Id;
                 ActivateName(button, window, keyboard);
                 object draft;
                 if (editor.Document.Supports.Any(s => s.Id == id))
@@ -154,7 +158,7 @@ public sealed class DesktopNavigationTests
     }
 
     [Fact]
-    public void SharedStationReactionRowIsNotAnEditableEntityWhileSingleRowsStillOpenTheirSupport()
+    public void ResultRowsAreDisplayOnlyAndOpenNoEditor()
     {
         using var environment = new DesktopControlEnvironment();
         var model = new MainWindowViewModel(); model.NewCommand.Execute(null);
@@ -169,42 +173,30 @@ public sealed class DesktopNavigationTests
         Layout(window);
         var editor = model.Editor;
         var overview = window;
-        var buttons = Named<ItemsControl>(overview, "ReactionTable")!.GetVisualDescendants().OfType<Button>().ToArray();
-        Assert.Equal(editor.Document.Supports.Count - 1, buttons.Length);
+        var rows = TableRows(overview, "ReactionTable").Where(r => !r.IsHeader).ToArray();
+        Assert.Equal(editor.Document.Supports.Count - 1, rows.Length);
         var revision = editor.Session.CurrentRevision;
+        Assert.Contains(rows, r => ((ProjectOverviewReaction)r.DataContext!).Name == "B + C");
 
-        var shared = Assert.Single(buttons, b => ((ProjectOverviewReaction)b.DataContext!).Id is null);
-        var caption = Assert.IsAssignableFrom<TextBlock>(shared.Content);
-        Assert.Equal("B + C", caption.Text);
-        Assert.False(Assert.Single(caption.TextLayout.TextLines).HasCollapsed);
-        Assert.False(shared.IsHitTestVisible);
-        Assert.False(shared.Focusable);
-        var nameCell = Assert.Single(((Panel)shared.Parent!).Children.OfType<Border>());
-        Assert.Null(ToolTip.GetTip(nameCell));
-        Assert.Null(ToolTip.GetTip(shared));
-        Assert.True(nameCell.IsHitTestVisible);
-        Assert.NotNull(nameCell.Background);
-        Assert.False(nameCell.Focusable);
-        Assert.Equal(OverviewTableRow.GetColumn(shared), OverviewTableRow.GetColumn(nameCell));
-        Assert.True(nameCell.Bounds.Contains(shared.Bounds));
-        // The hidden native root has no hit testing; the inert button above the cell is what lets it be hit.
-        shared.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        shared.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
-        Assert.Null(editor.SupportDraft);
-        Assert.False(editor.IsSupportFlyoutVisible);
-
-        foreach (var single in buttons.Where(b => b != shared))
+        foreach (var row in rows)
         {
-            var row = (ProjectOverviewReaction)single.DataContext!;
-            Assert.True(row.IsEditable);
-            Assert.True(single.IsHitTestVisible);
-            Assert.True(single.Focusable);
-            Assert.Equal(row.Name, AutomationProperties.GetName(single));
-            Assert.False(Assert.Single(Assert.IsAssignableFrom<TextBlock>(single.Content).TextLayout.TextLines).HasCollapsed);
-            Assert.Null(ToolTip.GetTip(single));
-            ActivateName(single, window, true);
-            Assert.Equal(row.Id, editor.SupportDraft!.OriginalId);
-            editor.CancelEditorInteraction();
+            // Display only: a row box without a button, no focus, the arrow cursor, and a tooltip only for a shortened name.
+            var box = ResultRow(row);
+            Assert.Null(box.Cursor);
+            var caption = row.Children.OfType<OverviewEntityName>().Single();
+            Assert.False(Assert.Single(caption.TextLayout.TextLines).HasCollapsed);
+            Assert.Null(ToolTip.GetTip(box));
+            // Neither a press nor Enter on a result row opens an editor.
+            var point = row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), window)!.Value;
+            var pointer = new Pointer(1, PointerType.Mouse, true);
+            caption.RaiseEvent(new PointerPressedEventArgs(caption, pointer, window, point, 0,
+                new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, 1));
+            caption.RaiseEvent(new PointerReleasedEventArgs(caption, pointer, window, point, 1,
+                new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased), KeyModifiers.None, MouseButton.Left));
+            pointer.Capture(null);
+            box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+            Assert.Null(editor.SupportDraft);
+            Assert.False(editor.IsSupportFlyoutVisible);
         }
         Assert.Same(revision, editor.Session.CurrentRevision);
     }
@@ -237,11 +229,11 @@ public sealed class DesktopNavigationTests
         Assert.True(editor.Redo());
         Assert.Equal(initialAnalyses, analyses);
         Layout(window);
-        var reaction = Named<ItemsControl>(overview, "ReactionTable")!.GetVisualDescendants().OfType<Button>()
-            .Single(b => ((ProjectOverviewReaction)b.DataContext!).Id == ProjectTestSupport.SupportId);
-        ActivateName(reaction, window, true);
-        Assert.Equal(ProjectTestSupport.SupportId, editor.SupportDraft!.OriginalId);
-        Assert.Equal("Renamed support", editor.SupportDraft.NameText);
+        // The results show the new name; they open no editor.
+        var reaction = TableRows(overview, "ReactionTable").Where(r => !r.IsHeader)
+            .Single(r => ((ProjectOverviewReaction)r.DataContext!).Id == ProjectTestSupport.SupportId);
+        Assert.Equal("Renamed support", reaction.Children.OfType<OverviewEntityName>().Single().Text);
+        ResultRow(reaction);
         var force = Named<ItemsControl>(overview, "ForceTable")!.GetVisualDescendants().OfType<Button>()
             .Single(b => editor.Document.Loads.Any(l => l.Id == ((ProjectOverviewItem)b.DataContext!).Id && l.Kind == PointLoadKind.Force));
         ActivateName(force, window, true);
@@ -267,7 +259,9 @@ public sealed class DesktopNavigationTests
             button.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
             return;
         }
-        var source = Assert.IsAssignableFrom<TextBlock>(button.Content);
+        // The press lands on the row's last cell, away from the name: the whole row is the button.
+        var row = Assert.IsType<OverviewTableRow>(button.Content);
+        var source = row.Children.OfType<TextBlock>().Where(t => OverviewTableRow.GetRow(t) == 0).MaxBy(OverviewTableRow.GetColumn)!;
         var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
         var pointer = new Pointer(1, PointerType.Mouse, true);
         var editor = (EditorViewModel)button.GetVisualAncestors().OfType<EditorView>().Single().DataContext!;
@@ -425,14 +419,16 @@ public sealed class DesktopNavigationTests
         Assert.Null(Named<TextBlock>(overview, "AnalysisStatus"));
         Assert.False(view.FindControl<Grid>("ResultStatus")!.IsVisible);
         AssertTables(overview);
-        var projectText = Named<Grid>(overview, "ProjectBlock")!.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text);
+        // The group's title is in its header; the group's content is the project block.
+        var projectText = Named<ModelGroup>(overview, "BeamGroup")!.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text);
         Assert.Contains(culture == "de-DE" ? "Balkenmodell" : "Beam model", projectText);
         // The one segment is a block of its own: its heading and one description that wraps like text and is never shortened.
         var title = overview.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "SegmentBlockTitle");
         var materialDescription = overview.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "SegmentBlockDescription");
         Assert.Equal(Strings.SegmentSelected.Replace("{0}", "1"), title.Text);
         Assert.Equal(material.Name + " (1.4567) · UNS Example · AISI Shop", model.Editor.Overview.Material);
-        Assert.Equal(model.Editor.Overview.Segments[0].Section + " · " + model.Editor.Overview.Material, materialDescription.Text);
+        // The description wraps between words, never between a number and its unit.
+        Assert.Equal(TechnicalLineBreaks.JoinUnits(model.Editor.Overview.Segments[0].Section + " · " + model.Editor.Overview.Material), materialDescription.Text);
         Assert.Equal(TextWrapping.Wrap, materialDescription.TextWrapping);
         Assert.Equal(TextTrimming.None, materialDescription.TextTrimming);
         Assert.True(materialDescription.TextLayout.TextLines.Count > 1);
@@ -652,11 +648,11 @@ public sealed class DesktopNavigationTests
         Layout(window);
         var overview = window;
         var sections = new[] { ("ForceSection", group is 1 or 4), ("MomentSection", group is 2 or 4),
-            ("DistributedLoadSection", group is 3 or 4) };
-        var visible = new List<StackPanel>();
+            ("DistributedLoadGroup", group is 3 or 4) };
+        var visible = new List<Control>();
         foreach (var (name, expected) in sections)
         {
-            var section = Named<StackPanel>(overview, name)!;
+            var section = Named<Control>(overview, name)!;
             Assert.Equal(expected, section.IsVisible);
             if (expected) visible.Add(section);
             else Assert.Equal(0, section.Bounds.Height);
@@ -678,7 +674,7 @@ public sealed class DesktopNavigationTests
         {
             var table = Named<ItemsControl>(overview, tableName)!;
             Assert.Equal(0, table.ItemCount);
-            Assert.False(((Control)table.Parent!.Parent!).IsVisible);
+            Assert.True(IsHiddenByItsSection(table), tableName + " is shown without entities");
         }
         Assert.False(Named<StackPanel>(overview, "ReactionsSection")!.IsVisible);
         Assert.False(Named<StackPanel>(overview, "IndicatorsSection")!.IsVisible);
@@ -694,7 +690,7 @@ public sealed class DesktopNavigationTests
     [Theory]
     [InlineData("de-DE", 1300, 800)] [InlineData("en-US", 1300, 800)]
     [InlineData("de-DE", 1100, 650)] [InlineData("en-US", 1100, 650)]
-    public void SpringDetailsSitBelowTheTypeAndCountForItsColumn(string culture, double width, double height)
+    public void SpringDetailsListBelowTheMainTextInOneLine(string culture, double width, double height)
     {
         using var environment = new DesktopControlEnvironment();
         using var scope = new UiCultureScope(culture);
@@ -702,40 +698,56 @@ public sealed class DesktopNavigationTests
         var window = new MainWindow { DataContext = model };
         ProjectTestSupport.CompleteSetup(model); model.Setup.ApplyCommand.Execute(null);
         var editor = model.Editor!;
-        Assert.True(editor.Session.Commit(new(SpringDocument(editor), editor.Session.CurrentRevision.State.Presentation)));
+        Assert.True(editor.Session.Commit(new(SpringDocument(editor, shortNames: true), editor.Session.CurrentRevision.State.Presentation)));
         Layout(window, width, height);
         var overview = window;
         Assert.Equal(EditorViewModel.OpenModelPanelWidth(width), Assert.Single(window.GetVisualDescendants().OfType<ModelPanelView>()).Bounds.Width, 1.0);
-        AssertTables(overview);
+        // The type of a spring may wrap by words in a narrow panel; everything else stays on one line.
+        AssertTables(overview, wrapping: true);
+        // The support table has its heading row and one row per support.
         var rows = TableRows(overview, "SupportTable").Where(r => !r.IsHeader).ToArray();
         Assert.Equal(6, rows.Length);
         foreach (var row in rows)
         {
             var item = Assert.IsType<ProjectOverviewItem>(row.DataContext);
-            var type = row.Children.OfType<TextBlock>().First(); var position = row.Children.OfType<TextBlock>().Last();
-            Assert.Equal(Plain(position.Text), Plain(item.Position));
-            Assert.Equal(type.Bounds.Top, position.Bounds.Top, 0.5);
+            var type = row.Children.OfType<TextBlock>().Single(t => OverviewTableRow.GetColumn(t) == 1);
+            var position = row.Children.OfType<TextBlock>().Single(t => OverviewTableRow.GetColumn(t) == 2);
+            Assert.Equal(Plain(position.Text), Plain(item.Located));
+            // A one-line position is centred on the main text, which may take two lines.
+            Assert.Equal(type.Bounds.Top + type.Bounds.Height / 2, position.Bounds.Top + position.Bounds.Height / 2, 0.5);
             var details = row.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("supportDetail")).ToArray();
             Assert.Equal(item.Details.Select(Plain), details.Select(d => Plain(d.Text)));
-            foreach (var detail in details)
+            var typeLeft = type.TranslatePoint(default, row)!.Value.X;
+            // The main text is centred in its row, so its bounds are its own text box.
+            double textBottom = type.Bounds.Bottom;
+            var tops = details.Select(d => d.TranslatePoint(default, row)!.Value.Y).ToArray();
+            for (int i = 0; i < details.Length; i++)
             {
-                // Details start at the type's edge, below it, and never wrap inside a number or unit.
-                Assert.Equal(type.TranslatePoint(default, row)!.Value.X, detail.TranslatePoint(default, row)!.Value.X, 0.5);
-                Assert.True(detail.TranslatePoint(default, row)!.Value.Y >= type.Bounds.Bottom - 0.5);
+                var detail = details[i];
+                // The first detail line starts where the main text ends; the others follow it at one line pitch.
+                var origin = detail.TranslatePoint(default, row)!.Value;
+                Assert.Equal(typeLeft, origin.X, 0.5);
+                if (i == 0) Assert.True(Math.Abs(textBottom - origin.Y) <= 0.5, $"{Plain(item.Name)}: first detail line at {origin.Y}, main text ends at {textBottom}");
                 Assert.Single(detail.TextLayout.TextLines);
+                Assert.True(origin.X + detail.TextLayout.Width <= row.Bounds.Width + 0.5,
+                    $"'{Plain(detail.Text)}' is {origin.X + detail.TextLayout.Width:0.#} px wide from its start but the row is {row.Bounds.Width:0.#} px");
+                // Numbers and units are joined: an ordinary space only follows "=" or "…".
+                var shown = detail.Text ?? "";
+                Assert.All(Enumerable.Range(0, shown.Length).Where(i => shown[i] == ' '),
+                    j => Assert.True(j > 0 && shown[j - 1] is '=' or '…', $"'{Plain(shown)}' may break at {j}"));
             }
-            // Type and details follow at one line pitch.
-            var tops = details.Select(d => d.TranslatePoint(default, row)!.Value.Y).Prepend(type.Bounds.Top).ToArray();
-            for (int i = 1; i < tops.Length; i++) Assert.Equal(type.Bounds.Height, tops[i] - tops[i - 1], 0.5);
+            // The detail lines follow one after another at the pitch of one line each.
+            for (int i = 1; i < details.Length; i++) Assert.Equal(details[i - 1].Bounds.Height, tops[i] - tops[i - 1], 0.5);
         }
+        // A shared caption longer than three characters is shortened with an ellipsis: its full name is in the tooltip.
+        Assert.True(editor.Session.Commit(new(SpringDocument(editor), editor.Session.CurrentRevision.State.Presentation)));
+        Layout(window, width, height);
         var shared = Assert.Single(TableRows(overview, "ReactionTable"),
             row => !row.IsHeader && row.DataContext is ProjectOverviewReaction { Id: null });
-        var caption = Assert.IsAssignableFrom<TextBlock>(Assert.Single(shared.Children.OfType<Button>()).Content);
+        var caption = shared.Children.OfType<OverviewEntityName>().Single();
         Assert.Equal("Wegfeder rechts + E", caption.Text);
-        Assert.Equal(TextTrimming.CharacterEllipsis, caption.TextTrimming);
         Assert.True(Assert.Single(caption.TextLayout.TextLines).HasCollapsed);
-        var nameCell = Assert.Single(shared.Children.OfType<Border>());
-        Assert.Equal("Wegfeder rechts + E", ToolTip.GetTip(nameCell));
+        Assert.Equal("Wegfeder rechts + E", ToolTip.GetTip(ResultRow(shared)));
     }
 
     [Fact]
@@ -755,13 +767,15 @@ public sealed class DesktopNavigationTests
         AssertName("Kranbahnstütze links außen", trimmed: true);
         window.Close();
 
+        // The row is the button: its tooltip names a shortened name in full, and a screen reader hears the whole row.
         void AssertName(string name, bool trimmed)
         {
             var button = Assert.Single(buttons, b => ((ProjectOverviewItem)b.DataContext!).Name == name);
-            var caption = Assert.IsAssignableFrom<TextBlock>(button.Content);
+            var item = (ProjectOverviewItem)button.DataContext!;
+            var caption = button.GetVisualDescendants().OfType<OverviewEntityName>().Single();
             Assert.Equal(trimmed, Assert.Single(caption.TextLayout.TextLines).HasCollapsed);
             Assert.Equal(trimmed ? name : null, ToolTip.GetTip(button));
-            Assert.Equal(name, AutomationProperties.GetName(button));
+            Assert.Equal(name + ", " + item.Type + ", " + item.Position + " mm", AutomationProperties.GetName(button));
         }
     }
 
@@ -776,12 +790,12 @@ public sealed class DesktopNavigationTests
         var editor = model.Editor!;
         Assert.True(editor.Session.Commit(new(SpringDocument(editor, longLinearLoad: true), editor.Session.CurrentRevision.State.Presentation)));
         // An unrealistically long linear load forces the wrapping path in the fixed panel width.
-        var view = new StackPanel { Width = 340, Children = { new ModelPanelView { DataContext = editor }, new ResultsPanelView { DataContext = editor } } };
-        var window = new Window { Content = view, Width = 340, Height = 600 };
+        var view = new StackPanel { Width = 320, Children = { new ModelPanelView { DataContext = editor }, new ResultsPanelView { DataContext = editor } } };
+        var window = new Window { Content = view, Width = 320, Height = 600 };
         window.Show();
-        for (int pass = 0; pass < 3; pass++) { window.Measure(new Size(340, 600)); window.Arrange(new Rect(0, 0, 340, 600)); window.UpdateLayout(); }
+        for (int pass = 0; pass < 3; pass++) { window.Measure(new Size(320, 600)); window.Arrange(new Rect(0, 0, 320, 600)); window.UpdateLayout(); }
         var linear = TableRows(view, "DistributedLoadTable").Where(r => !r.IsHeader).Single(r => ((ProjectOverviewItem)r.DataContext!).Name == "q1");
-        var value = linear.Children.OfType<TextBlock>().First();
+        var value = linear.Children.OfType<TextBlock>().Single(t => OverviewTableRow.GetColumn(t) == 1);
         Assert.Equal(2, value.TextLayout.TextLines.Count);
         Assert.Equal(value.Text!.IndexOf("… ", StringComparison.Ordinal) + 2, value.TextLayout.TextLines[1].FirstTextSourceIndex);
         AssertTables(view, wrapping: true);
@@ -797,7 +811,8 @@ public sealed class DesktopNavigationTests
         window.Close();
     }
 
-    private static EditorDocument SpringDocument(EditorViewModel editor, bool longLinearLoad = false)
+    // Automatic names are at most three characters long; shortNames uses such names for the two springs and the roller.
+    private static EditorDocument SpringDocument(EditorViewModel editor, bool longLinearLoad = false, bool shortNames = false)
     {
         var current = editor.Session.CurrentRevision.State; var segment = current.Document.Segments[0];
         Length Mm(double mm) => Length.FromMeters(mm / 1000);
@@ -807,9 +822,9 @@ public sealed class DesktopNavigationTests
             [new(Guid.NewGuid(), Mm(0), SupportType.Fixed, "A"),
                 new(Guid.NewGuid(), Mm(6000), SupportType.Pinned, "B"),
                 new(Guid.NewGuid(), Mm(9000), SupportType.Spring, "C", new(null, rotation, true)),
-                new(Guid.NewGuid(), Mm(12000), SupportType.Spring, "Wegfeder rechts", new(translation)),
+                new(Guid.NewGuid(), Mm(12000), SupportType.Spring, shortNames ? "D" : "Wegfeder rechts", new(translation)),
                 new(Guid.NewGuid(), Mm(12000), SupportType.Spring, "E", new(null, rotation)),
-                new(Guid.NewGuid(), Mm(3000), SupportType.Roller, "Kranbahnstütze links außen")],
+                new(Guid.NewGuid(), Mm(3000), SupportType.Roller, shortNames ? "R" : "Kranbahnstütze links außen")],
             [new EditorPointForce(Guid.NewGuid(), Mm(2000), Force.FromNewtons(-4500), "F1")], current.Document.NamingState,
             [new(Guid.NewGuid(), Mm(10000), Mm(11500), ForcePerLength.FromNewtonsPerMeter(longLinearLoad ? -1234500 : -2000),
                 ForcePerLength.FromNewtonsPerMeter(longLinearLoad ? -2345600 : -6000), "q1")]);
@@ -817,51 +832,100 @@ public sealed class DesktopNavigationTests
 
     private static string? Plain(string? text) => text?.Replace(TechnicalLineBreaks.NoBreakSpace, ' ').Replace(TechnicalLineBreaks.WordJoiner.ToString(), "");
 
+    // An empty list is hidden by its group or section. A hidden group is not attached to the visual tree, so the
+    // logical tree decides.
+    private static bool IsHiddenByItsSection(Control list) =>
+        list.GetLogicalAncestors().TakeWhile(a => a is not UserControl).OfType<Control>().Any(c => !c.IsVisible);
+
     // The model panel's only button is its collapse control; entities are not buttons in an empty model.
     private static Button[] ModelPanelButtons(Visual root) =>
         root.GetVisualDescendants().OfType<ModelPanelView>().Single().GetVisualDescendants().OfType<Button>()
-            .Where(b => b.Name != "ModelPanelCollapseButton").ToArray();
+            .Where(b => b.Name is not ("ModelPanelCollapseButton" or "PART_Header" or "PART_Action")).ToArray();
 
     // The model and results panels are separate views; this finds a named control in whichever one hosts it.
     private static T? Named<T>(Visual root, string name) where T : class =>
         root.GetSelfAndVisualDescendants().OfType<UserControl>().Where(c => c is ModelPanelView or ResultsPanelView)
             .Select(c => c.FindControl<Control>(name)).OfType<T>().FirstOrDefault();
 
+    // A results table has a heading row beside its list; the model panel's lists have none (concept §3).
     private static OverviewTableRow[] TableRows(Control overview, string table)
     {
         var items = Named<ItemsControl>(overview, table)!;
-        var header = ((StackPanel)items.Parent!).Children.OfType<OverviewTableRow>().Single();
-        return items.GetVisualDescendants().OfType<OverviewTableRow>().Prepend(header).ToArray();
+        var headers = ((StackPanel)items.Parent!).Children.OfType<OverviewTableRow>().Where(r => r.IsHeader).ToArray();
+        return headers.Concat(items.GetVisualDescendants().OfType<OverviewTableRow>()).ToArray();
     }
 
+    // An entity row of the model panel is the content of one button: a click anywhere in the row opens the entity.
+    private static Button RowButton(OverviewTableRow row)
+    {
+        var button = Assert.IsType<Button>(row.Parent);
+        Assert.Same(row, button.Content);
+        Assert.Contains("overviewEntityAction", button.Classes);
+        return button;
+    }
+
+    // A results row is display only: no button anywhere in it, only a row box with a light hover.
+    private static Border ResultRow(OverviewTableRow row)
+    {
+        var box = Assert.IsType<Border>(row.Parent);
+        Assert.Contains("resultRow", box.Classes);
+        Assert.Empty(box.GetSelfAndVisualAncestors().TakeWhile(a => a is not ItemsControl).OfType<Button>());
+        Assert.Empty(row.GetVisualDescendants().OfType<Button>());
+        Assert.False(box.Focusable);
+        return box;
+    }
+
+    private static readonly string[] ResultTables = ["ReactionTable", "ReactionForceTable", "ReactionMomentTable", "MomentReleaseResultTable"];
+
     /// <summary>
-    /// Every table sizes itself: each column is as wide as its widest data line (headings never count), the rest of the
-    /// width goes evenly into the gaps (at least 12), and the outer columns sit flush with the table edges.
+    /// The model panel's lists have no heading rows; the results tables keep theirs.
+    /// Every table lays out its columns by their roles: the name column is as wide as its heading or its names, but no
+    /// wider than a three-character name; a text column starts right after the name and takes the free width; values are
+    /// right-aligned, and in a table without a text column they share the free width equally. Neighbouring columns are
+    /// one gap apart, and the outer columns sit flush with the table edges.
     /// </summary>
     private static void AssertTables(Control overview, bool wrapping = false)
     {
-        var tables = new[] { ("SupportTable", 3), ("MomentReleaseTable", 3), ("ForceTable", 3), ("MomentTable", 3),
-            ("DistributedLoadTable", 3), ("ReactionTable", 4), ("MomentReleaseResultTable", 4) };
+        var tables = new[] { ("SupportTable", "NTV"), ("MomentReleaseTable", "NTV"), ("ForceTable", "NVV"), ("MomentTable", "NVV"),
+            ("DistributedLoadTable", "NVV"), ("SelfWeightTable", "NVV"), ("ReactionTable", "NVVV"), ("ReactionForceTable", "NVVV"),
+            ("ReactionMomentTable", "NVV"), ("MomentReleaseResultTable", "NVVV") };
         var scopes = new List<OverviewTableScope>();
-        foreach (var (name, columns) in tables)
+        foreach (var (name, roles) in tables)
         {
             var items = Named<ItemsControl>(overview, name)!;
+            if (items.ItemCount == 0) { Assert.True(IsHiddenByItsSection(items), $"{name} is shown without entities"); continue; }
+            // The installed-geometry tables share their rows with the planar one; only one of them is shown.
+            if (name is "ReactionTable" or "ReactionForceTable" or "ReactionMomentTable" && IsHiddenByItsSection(items)) continue;
+            Assert.False(IsHiddenByItsSection(items), $"{name} is hidden");
             var all = TableRows(overview, name);
-            var header = all[0]; var rows = all.Skip(1).ToArray();
-            Assert.True(header.IsHeader);
+            bool isResult = ResultTables.Contains(name);
+            var header = all.SingleOrDefault(r => r.IsHeader); var rows = all.Where(r => !r.IsHeader).ToArray();
+            Assert.Equal(isResult, header is not null);
             Assert.Equal(items.ItemCount, rows.Length);
-            if (items.ItemCount == 0) { Assert.False(((Control)items.Parent!.Parent!).IsVisible); continue; }
-            var scope = OverviewTableRow.GetScope(header)!;
-            Assert.All(rows, r => Assert.Same(scope, OverviewTableRow.GetScope(r)));
+            var scope = OverviewTableRow.GetScope(rows[0])!;
+            Assert.All(all, r => Assert.Same(scope, OverviewTableRow.GetScope(r)));
             scopes.Add(scope);
-            Assert.Equal(columns, scope.Alignments.Length);
-            double tableWidth = header.Bounds.Width;
+            Assert.Equal(roles, scope.Roles);
+            int columns = roles.Length;
+            double tableWidth = rows[0].Bounds.Width;
+            Assert.All(all, r => Assert.Equal(tableWidth, r.Bounds.Width, 0.5));
             var lefts = new double[columns]; var widths = new double[columns]; var widest = new double[columns];
+            var headings = header?.Children.OfType<TextBlock>().ToArray() ?? [];
+            if (isResult) Assert.Equal(columns, headings.Length);
             for (int c = 0; c < columns; c++)
             {
-                var cells = rows.SelectMany(r => r.Children.Where(x => x.IsVisible && OverviewTableRow.GetColumn(x) == c)).ToArray();
+                var cells = rows.SelectMany(r => r.Children.Where(x => x.IsVisible && OverviewTableRow.GetRow(x) == 0 && OverviewTableRow.GetColumn(x) == c)).ToArray();
                 Assert.NotEmpty(cells);
                 lefts[c] = cells[0].Bounds.X; widths[c] = cells[0].Bounds.Width;
+                foreach (var heading in headings.Where(h => OverviewTableRow.GetColumn(h) == c))
+                {
+                    // The heading names the column on one line and is part of it.
+                    Assert.Single(heading.TextLayout.TextLines);
+                    Assert.Equal(lefts[c], heading.Bounds.X, 0.5);
+                    Assert.Equal(widths[c], heading.Bounds.Width, 0.5);
+                    Assert.True(heading.TextLayout.Width <= widths[c] + 0.5, $"{name}: heading '{heading.Text}' is clipped");
+                    widest[c] = heading.TextLayout.Width;
+                }
                 foreach (var cell in cells)
                 {
                     // One column box for the whole table.
@@ -869,53 +933,76 @@ public sealed class DesktopNavigationTests
                     Assert.Equal(widths[c], cell.Bounds.Width, 0.5);
                     foreach (var text in Texts(cell))
                     {
-                        // A name longer than the cap is shortened to exactly the cap.
+                        // Only the name column shortens, and only a name longer than three characters.
                         bool shortened = text.TextLayout.TextLines.Any(l => l.HasCollapsed);
-                        Assert.True(!shortened || c == 0, $"{name}: '{Plain(text.Text)}' is shortened");
-                        widest[c] = Math.Max(widest[c], shortened ? OverviewTableRow.NameCap : text.TextLayout.Width);
+                        Assert.True(!shortened || roles[c] == 'N', $"{name}: '{Plain(text.Text)}' is shortened");
+                        if (shortened) Assert.True((text.Text ?? "").Length > 3, $"{name}: '{text.Text}' is shortened");
+                        if (!shortened) widest[c] = Math.Max(widest[c], text.TextLayout.Width);
                         bool mayWrap = wrapping && c == scope.WrapColumn;
                         if (!mayWrap) Assert.True(text.TextLayout.TextLines.Count == 1, $"{name}: '{Plain(text.Text)}' wraps");
                         Assert.True(text.TextLayout.Width <= cell.Bounds.Width + 0.5, $"{name}: '{Plain(text.Text)}' is clipped");
                         // Numbers and units are joined: an ordinary space only follows "=" or "…".
                         var shown = text.Text ?? "";
-                        if (scope.Alignments[c] == 'R' || text.Classes.Contains("supportDetail"))
+                        if (roles[c] == 'V' || text.Classes.Contains("supportDetail"))
                             Assert.All(Enumerable.Range(0, shown.Length).Where(i => shown[i] == ' '),
                                 i => Assert.True(i > 0 && shown[i - 1] is '=' or '…', $"{name}: '{Plain(shown)}' may break at {i}"));
-                        if (c > 0) Assert.Equal(scope.Alignments[c] == 'R' ? TextAlignment.Right : TextAlignment.Left,
+                        // Values end at the column's right edge; names and text start at its left edge.
+                        Assert.Equal(roles[c] == 'V' ? TextAlignment.Right : TextAlignment.Left,
                             text.TextAlignment == TextAlignment.Right ? TextAlignment.Right : TextAlignment.Left);
                     }
                 }
-                // The widest data line sets the width; a long name is shortened at the cap.
-                Assert.Equal(widest[c], widths[c], 1.0);
+                foreach (var h in headings.Where(h => OverviewTableRow.GetColumn(h) == c))
+                    Assert.Equal(roles[c] == 'V' ? TextAlignment.Right : TextAlignment.Left,
+                        h.TextAlignment == TextAlignment.Right ? TextAlignment.Right : TextAlignment.Left);
             }
-            Assert.True(widths[0] <= OverviewTableRow.NameCap + 0.5, $"{name}: name column width {widths[0]}");
             Assert.Equal(0, lefts[0], 0.5);
             Assert.Equal(tableWidth, lefts[^1] + widths[^1], 0.5);
-            var gaps = Enumerable.Range(0, columns - 1).Select(c => lefts[c + 1] - lefts[c] - widths[c]).ToArray();
-            Assert.All(gaps, g => { Assert.True(g >= OverviewTableScope.MinGap - 0.5, $"{name}: gap {g}"); Assert.Equal(gaps[0], g, 1.0); });
-            // Headings follow the columns without widening them: a wider heading reaches into the gap.
-            foreach (var cell in header.Children.OfType<TextBlock>())
+            // Neighbouring columns are one gap apart; the free width goes into the columns, never into the gaps.
+            for (int c = 0; c + 1 < columns; c++) Assert.Equal(OverviewTableScope.Gap, lefts[c + 1] - lefts[c] - widths[c], 0.5);
+            // The name column follows its heading and its names, up to three characters.
+            Assert.All(headings.Where(h => OverviewTableRow.GetColumn(h) == 0), h => Assert.True(widths[0] >= h.TextLayout.Width - 0.5, $"{name}: name column"));
+            bool shortenedNames = rows.Any(r => r.Children.OfType<OverviewEntityName>().Single().TextLayout.TextLines.Any(l => l.HasCollapsed));
+            // Columns have whole-pixel widths, so a column may exceed its widest line by less than one pixel.
+            if (!shortenedNames) Assert.True(widths[0] < widest[0] + 1.0, $"{name}: name column {widths[0]} is wider than its widest line {widest[0]}");
+            int textColumn = roles.IndexOf('T');
+            var values = Enumerable.Range(0, columns).Where(c => roles[c] == 'V').ToArray();
+            if (textColumn >= 0)
             {
-                int c = OverviewTableRow.GetColumn(cell);
-                if (scope.Alignments[c] == 'R') Assert.Equal(lefts[c] + widths[c], cell.Bounds.Right, 0.5);
-                else Assert.Equal(lefts[c], cell.Bounds.X, 0.5);
-                Assert.Single(cell.TextLayout.TextLines);
+                // The values are as wide as their widest line; the text column takes the rest.
+                foreach (int c in values) Assert.Equal(widest[c], widths[c], 1.0);
+                if (!(wrapping && textColumn == scope.WrapColumn)) Assert.True(widths[textColumn] >= widest[textColumn] - 0.5);
+            }
+            else if (!(wrapping && values.Contains(scope.WrapColumn) && rows.Any(r => Texts(r.Children.Single(x => OverviewTableRow.GetRow(x) == 0
+                         && OverviewTableRow.GetColumn(x) == scope.WrapColumn)).Any(t => t.TextLayout.TextLines.Count > 1))))
+            {
+                // Equal shares: every value column that is wider than its widest line has the same width.
+                var shares = values.Where(c => widths[c] > widest[c] + 1.0).Select(c => widths[c]).ToArray();
+                Assert.All(shares, w => Assert.Equal(shares[0], w, 1.0));
+                Assert.All(values, c => Assert.True(widths[c] >= widest[c] - 0.5, $"{name}: column {c} is narrower than its line"));
+                if (shares.Length > 0) Assert.All(values, c => Assert.True(widths[c] >= shares[0] - 1.0, $"{name}: column {c} is narrower than the share"));
             }
             foreach (var row in rows)
             {
-                var action = Assert.Single(row.Children.OfType<Button>());
-                Assert.Contains("overviewEntityAction", action.Classes);
-                var caption = Assert.IsAssignableFrom<TextBlock>(action.Content);
-                Assert.Equal(lefts[0], caption.TranslatePoint(default, row)!.Value.X, 0.5);
+                if (isResult) ResultRow(row); else RowButton(row);
+                var caption = row.Children.OfType<OverviewEntityName>().Single();
+                Assert.Equal(0, OverviewTableRow.GetColumn(caption));
             }
-            if (name is "ForceTable" or "MomentTable" or "DistributedLoadTable")
+            // Concept §3: the model panel's position sits on the right in gray, with its unit.
+            if (!isResult)
+                foreach (var row in rows)
+                {
+                    var position = (TextBlock)row.Children.Single(c => OverviewTableRow.GetRow(c) == 0 && OverviewTableRow.GetColumn(c) == columns - 1);
+                    Assert.Equal(Plain(((ProjectOverviewItem)row.DataContext!).Located), Plain(position.Text));
+                    Assert.Equal(TechnicalLineBreaks.Protect(((ProjectOverviewItem)row.DataContext!).Located), position.Text);
+                    Assert.Same(Application.Current!.FindResource("TextSecondary"), position.Foreground);
+                }
+            if (name is "ForceTable" or "MomentTable" or "DistributedLoadTable" or "SelfWeightTable")
             {
-                Assert.Equal(new[] { Strings.OverviewName, Strings.OverviewValue, "Position [mm]" }, header.Children.OfType<TextBlock>().Select(t => t.Text));
                 foreach (var row in rows)
                 {
                     var load = Assert.IsType<ProjectOverviewItem>(row.DataContext);
-                    Assert.Equal(new[] { load.Name, Plain(load.Value), Plain(load.Position) },
-                        row.Children.Select(c => Plain(c is Button button ? ((TextBlock)button.Content!).Text : ((TextBlock)c).Text)));
+                    Assert.Equal(new[] { load.Name, Plain(load.Value), Plain(load.Located) },
+                        row.Children.Where(c => OverviewTableRow.GetRow(c) == 0).Select(c => Plain(((TextBlock)c).Text)));
                 }
             }
         }
@@ -930,7 +1017,6 @@ public sealed class DesktopNavigationTests
         static IEnumerable<TextBlock> Texts(Control cell) => cell switch
         {
             TextBlock text => [text],
-            Button button => [(TextBlock)button.Content!],
             _ => cell.GetVisualDescendants().OfType<TextBlock>()
         };
     }

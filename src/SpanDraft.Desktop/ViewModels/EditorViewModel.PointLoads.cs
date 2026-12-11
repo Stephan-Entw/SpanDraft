@@ -239,7 +239,7 @@ public sealed partial class EditorViewModel
         else
         {
             loads = [.. loads, EditorPointLoad.Create(Guid.NewGuid(), position, draft.Kind, value, draft.NameText) with { Reference = draft.Reference.Current }];
-            naming = naming.Consume(draft.AutoCandidate!.Value);
+            if (draft.AutoCandidate is { } candidate) naming = naming.Consume(candidate);
         }
         var document = Document.WithLoads(loads, naming);
         CancelLoadInteraction();

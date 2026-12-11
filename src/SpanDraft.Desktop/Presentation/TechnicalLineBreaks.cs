@@ -15,6 +15,16 @@ public static class TechnicalLineBreaks
 
     public static FuncValueConverter<string?, string?> Converter { get; } = new(text => text is null ? null : Protect(text));
 
+    /// <summary>For running text such as a section description: it may wrap between words, but a number keeps its unit.</summary>
+    public static FuncValueConverter<string?, string?> UnitsConverter { get; } = new(text => text is null ? null : JoinUnits(text));
+
+    /// <summary>Replaces each space between a number and a following unit or symbol with a no-break space.</summary>
+    public static string JoinUnits(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return System.Text.RegularExpressions.Regex.Replace(text, @"(?<=\d) (?=[^\d\s×·=…(+\-−])", NoBreakSpace.ToString());
+    }
+
     public static string Protect(string text)
     {
         ArgumentNullException.ThrowIfNull(text);

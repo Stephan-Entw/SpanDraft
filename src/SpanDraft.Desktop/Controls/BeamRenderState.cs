@@ -55,9 +55,10 @@ public sealed record BeamRenderState(BeamLayoutFrame Frame, IReadOnlyList<Suppor
         var distributed = DistributedLoadSymbol.Layout(document.DistributedLoads, frame, distributedPreview, hiddenDistributedId, distributedName, loadSymbolScale).ToList();
         if (presentation?.SelfWeightVisible != false)
             // One visual per segment, all of the one self-weight entity.
-            distributed.InsertRange(0, document.SelfWeightLoads.Select(weight => DistributedLoadSymbol.CreateVisual(
+            distributed.InsertRange(0, document.SelfWeightLoads.Select((weight, index) => DistributedLoadSymbol.CreateVisual(
                 document.SelfWeight!.Id, new(weight.StartPosition, weight.EndPosition, weight.StartIntensity.NewtonsPerMeter),
-                EditorSelfWeight.Symbol, frame, symbolScale: loadSymbolScale) with { CanDragEndpoints = false, IsSelfWeight = true }));
+                EditorSelfWeight.SegmentName(index, document.SelfWeightLoads.Count), frame, symbolScale: loadSymbolScale)
+                with { CanDragEndpoints = false, IsSelfWeight = true }));
         // The profile selects the units of all load labels; the options round given and calculated values alike.
         var results = options is null ? new ResultPresentationOptions(profile)
             : profile is null ? options : new(profile, options.SignificantDigits, options.Notation);

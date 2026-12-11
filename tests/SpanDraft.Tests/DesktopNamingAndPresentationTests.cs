@@ -232,12 +232,36 @@ public sealed class DesktopNamingAndPresentationTests
     }
 
     [Fact]
+    public void AutomaticNamesNeverExceedThreeCharactersAndAnUnnamedEntityNeedsAHandTypedName()
+    {
+        var document = new EditorDocument(Mm(1000), ProjectTemplates.Material, ProjectTemplates.Section,
+            [new(Guid.NewGuid(), Mm(0), SupportType.Fixed, "A")], [], new(1, 99, 1));
+        // F99 is the last force name with two digits; the hundredth force would be F100 and is not offered.
+        var last = EntityNaming.Peek(document, AutoNameKind.Force);
+        Assert.Equal("F99", last!.Value.Name);
+        var after = document.NamingState.Consume(last.Value);
+        var full = document.WithLoads([], after);
+        Assert.Null(EntityNaming.Peek(full, AutoNameKind.Force));
+        Assert.False(EntityNaming.TryNormalize(full, "", null, out _, out var error));
+        Assert.Equal(NameValidationError.Empty, error);
+        Assert.True(EntityNaming.TryNormalize(full, "F100", null, out _, out _));
+
+        // Supports count in letters: ZZZ is the last three-letter name, AAAA is never offered.
+        var supports = new EditorDocument(Mm(1000), ProjectTemplates.Material, ProjectTemplates.Section, [], [],
+            new(nextSupportOrdinal: 18278));
+        Assert.Equal("ZZZ", EntityNaming.Peek(supports, AutoNameKind.Support)!.Value.Name);
+        var beyond = new EditorDocument(Mm(1000), ProjectTemplates.Material, ProjectTemplates.Section, [], [],
+            new(nextSupportOrdinal: 18279));
+        Assert.Null(EntityNaming.Peek(beyond, AutoNameKind.Support));
+    }
+
+    [Fact]
     public void ExplicitProjectCounterIsIndependentOfNamesAndCollisionsIncludeOtherEntityKinds()
     {
         var document = new EditorDocument(Mm(1000), ProjectTemplates.Material, ProjectTemplates.Section,
             [new(Guid.NewGuid(), Mm(0), SupportType.Fixed, "f2")],
             [EditorPointLoad.Create(Guid.NewGuid(), Mm(100), PointLoadKind.Moment, 10, "F999")], new(1, 2, 1));
-        var candidate = EntityNaming.Peek(document, AutoNameKind.Force);
+        var candidate = EntityNaming.Peek(document, AutoNameKind.Force)!.Value;
         Assert.Equal("F3", candidate.Name);
         Assert.Equal(2, document.NamingState.NextForceNumber);
         var consumed = document.NamingState.Consume(candidate);

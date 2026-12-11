@@ -32,6 +32,8 @@
   <SolidColorBrush x:Key="AccentHover" Color="{StaticResource AccentHoverColor}" />
   <SolidColorBrush x:Key="AccentPressed" Color="{StaticResource AccentPressedColor}" />
   <SolidColorBrush x:Key="AccentSubtle">#DCE7F4</SolidColorBrush>
+  <!-- The border of a selected list row: the accent at 25 % (spec §5). -->
+  <SolidColorBrush x:Key="AccentBorderSubtle" Color="{StaticResource AccentColor}" Opacity="0.25" />
   <SolidColorBrush x:Key="TextOnAccent">#FFFFFF</SolidColorBrush>
 
   <!-- Status. Red is reserved for errors. -->

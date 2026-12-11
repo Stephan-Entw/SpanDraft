@@ -7,6 +7,7 @@ using SpanDraft.Core.Validation;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.ViewModels;
+using SpanDraft.Reporting.Notation;
 using Xunit;
 
 namespace SpanDraft.Tests;
@@ -275,6 +276,29 @@ public sealed class DesktopSegmentDocumentTests
     }
 
     [Fact]
+    public void EachSegmentsSelfWeightIsNamedG1G2AndSoOnEverywhere()
+    {
+        var editor = new EditorViewModel(Three(selfWeight: true), () => { });
+        var overview = editor.Overview;
+        // One name per segment, in the model panel, the report's rows (the overview's lists) and the flyout's label.
+        Assert.Equal(["g1", "g2", "g3"], overview.SelfWeights.Select(w => w.Name));
+        Assert.Equal(["g1", "g2", "g3"], overview.DistributedLoads.Take(3).Select(w => w.Name));
+        Assert.Equal(string.Join("; ", overview.SelfWeights.Select(w => w.Name + " = " + w.Value)), editor.SelfWeightLabel);
+        Assert.Equal(TechnicalRole.Variable, editor.SelfWeightValue.Runs[0].Role);
+        Assert.Equal("g", editor.SelfWeightValue.Runs[0].Text);
+        Assert.Equal(overview.SelfWeights[1].Position + "\u00A0mm", overview.SelfWeights[1].Located);
+        Assert.Equal("g2, " + overview.SelfWeights[1].Value + ", " + overview.SelfWeights[1].Position + " mm", overview.SelfWeights[1].Spoken);
+        // The numbered names are reserved for the self-weight; the hinges' "G1", "G2", … are not.
+        foreach (string name in new[] { "g", "G", "g1", "g12" })
+        {
+            Assert.False(EntityNaming.TryNormalize(editor.Document, name, null, out _, out var error), name);
+            Assert.Equal(NameValidationError.Reserved, error);
+        }
+        foreach (string name in new[] { "G1", "g1a", "gx" })
+            Assert.True(EntityNaming.TryNormalize(editor.Document, name, null, out _, out _), name);
+    }
+
+    [Fact]
     public void TheEditorAnalyzesABeamOfSeveralSegmentsAndListsThemInTheOverview()
     {
         var editor = new EditorViewModel(Three(selfWeight: true), () => { });
@@ -284,9 +308,9 @@ public sealed class DesktopSegmentDocumentTests
         Assert.Equal("", editor.Overview.Section);
         Assert.Equal("Thick", editor.Overview.Segments[1].Section);
         Assert.All(editor.Overview.Segments, s => Assert.NotEmpty(s.Range));
-        Assert.Equal(3, editor.Overview.DistributedLoads.Count(l => l.Name == EditorSelfWeight.Symbol));
+        Assert.Equal(["g1", "g2", "g3"], editor.Overview.DistributedLoads.Where(l => l.Type == EditorSelfWeight.Symbol).Select(l => l.Name));
         Assert.NotNull(editor.Overview.Analysis.Result);
         Assert.Equal(3, editor.Overview.Analysis.Result!.Engineering.SegmentAssessments.Count);
-        Assert.StartsWith("g = ", editor.SelfWeightLabel);
+        Assert.StartsWith("g1 = ", editor.SelfWeightLabel);
     }
 }

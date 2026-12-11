@@ -41,7 +41,7 @@ public sealed class PointLoadDraftViewModel : ObservableObject
         var document = read();
         AutoCandidate = originalId is null ? EntityNaming.Peek(document,
             kind == PointLoadKind.Force ? AutoNameKind.Force : AutoNameKind.Moment) : null;
-        _nameText = AutoCandidate?.Name ?? document.Loads.First(l => l.Id == originalId).Name;
+        _nameText = AutoCandidate?.Name ?? (originalId is null ? "" : document.Loads.First(l => l.Id == originalId).Name);
         _referenceValue = value;
         _valueText = _referenceValueText = InputQuantityFormatter.FormatExact(value, _valueUnit);
         _preview = new(position, kind, value);

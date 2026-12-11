@@ -8,52 +8,65 @@
              x:Class="SpanDraft.Desktop.Views.ModelPanelView"
              x:DataType="vm:EditorViewModel">
   <UserControl.Resources>
+    <!-- Every entity row is one button: a click anywhere in it opens the entity's flyout (concept §3). The row of the
+         entity whose editor is open is marked as selected. -->
     <DataTemplate x:Key="SupportRowTemplate" x:DataType="state:ProjectOverviewItem">
-      <controls:OverviewTableRow Classes="overviewRow">
-        <Button Classes="ghost overviewEntityAction" Click="EntityNameClicked" ToolTip.Tip="{Binding #EntityName.NameToolTip}"
-                AutomationProperties.Name="{Binding Name}"
-                IsEnabled="{Binding !$parent[UserControl].((vm:EditorViewModel)DataContext).IsBusy}">
+      <Button Classes="overviewEntityAction" Click="EntityNameClicked" ToolTip.Tip="{Binding #EntityName.NameToolTip}"
+              AutomationProperties.Name="{Binding Spoken}"
+              controls:OverviewSelection.EntityId="{Binding Id}"
+              controls:OverviewSelection.SelectedId="{Binding $parent[UserControl].((vm:EditorViewModel)DataContext).EditedEntityId}"
+              IsEnabled="{Binding !$parent[UserControl].((vm:EditorViewModel)DataContext).IsBusy}">
+        <controls:OverviewTableRow Classes="overviewRow">
           <controls:OverviewEntityName x:Name="EntityName" Text="{Binding Name}" Classes="entityName" />
-        </Button>
-        <controls:TechnicalTextBlock controls:OverviewTableRow.Column="1" Text="{Binding Type}" Classes="text" />
-        <controls:TechnicalTextBlock controls:OverviewTableRow.Column="2" Text="{Binding Position, Converter={x:Static presentation:TechnicalLineBreaks.Converter}}" Classes="number" />
-        <!-- Spring details sit below the type and count for its column. They move up by the first line's vertical
-             padding, so type and details follow at one line pitch; the bottom margin restores the row padding. -->
-        <ItemsControl x:Name="SupportDetails" controls:OverviewTableRow.Column="1" controls:OverviewTableRow.Row="1" ItemsSource="{Binding Details}"
-                      IsVisible="{Binding HasDetails}" Margin="0,-4,0,4">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="x:String"><controls:TechnicalTextBlock Text="{Binding, Converter={x:Static presentation:TechnicalLineBreaks.Converter}}" Classes="supportDetail" /></DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </controls:OverviewTableRow>
+          <controls:TechnicalTextBlock controls:OverviewTableRow.Column="1" Text="{Binding Type}" />
+          <controls:TechnicalTextBlock controls:OverviewTableRow.Column="2" Text="{Binding Located, Converter={x:Static presentation:TechnicalLineBreaks.Converter}}" Classes="number position" />
+          <!-- Spring details sit below the main text: one line each, from the type's left edge to the row's right edge.
+               They never widen a column; the row places them below the main text. -->
+          <ItemsControl x:Name="SupportDetails" controls:OverviewTableRow.Column="1" controls:OverviewTableRow.Row="1" ItemsSource="{Binding Details}"
+                        IsVisible="{Binding HasDetails}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String"><controls:TechnicalTextBlock Text="{Binding, Converter={x:Static presentation:TechnicalLineBreaks.Converter}}" Classes="supportDetail" /></DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </controls:OverviewTableRow>
+      </Button>
     </DataTemplate>
     <DataTemplate x:Key="LoadRowTemplate" x:DataType="state:ProjectOverviewItem">
-      <controls:OverviewTableRow Classes="overviewRow">
-        <Button Classes="ghost overviewEntityAction" Click="EntityNameClicked" ToolTip.Tip="{Binding #EntityName.NameToolTip}"
-                AutomationProperties.Name="{Binding Name}"
-                IsEnabled="{Binding !$parent[UserControl].((vm:EditorViewModel)DataContext).IsBusy}">
+      <Button Classes="overviewEntityAction" Click="EntityNameClicked" ToolTip.Tip="{Binding #EntityName.NameToolTip}"
+              AutomationProperties.Name="{Binding Spoken}"
+              controls:OverviewSelection.EntityId="{Binding Id}"
+              controls:OverviewSelection.SelectedId="{Binding $parent[UserControl].((vm:EditorViewModel)DataContext).EditedEntityId}"
+              IsEnabled="{Binding !$parent[UserControl].((vm:EditorViewModel)DataContext).IsBusy}">
+        <controls:OverviewTableRow Classes="overviewRow">
           <controls:OverviewEntityName x:Name="EntityName" Text="{Binding Name}" Classes="entityName" />
-        </Button>
-        <controls:TechnicalTextBlock controls:OverviewTableRow.Column="1" Text="{Binding Value, Converter={x:Static presentation:TechnicalLineBreaks.Converter}}" Classes="number" />
-        <controls:TechnicalTextBlock controls:OverviewTableRow.Column="2" Text="{Binding Position, Converter={x:Static presentation:TechnicalLineBreaks.Converter}}" Classes="number" />
-      </controls:OverviewTableRow>
+          <controls:TechnicalTextBlock controls:OverviewTableRow.Column="1" Text="{Binding Value, Converter={x:Static presentation:TechnicalLineBreaks.Converter}}" Classes="number" />
+          <controls:TechnicalTextBlock controls:OverviewTableRow.Column="2" Text="{Binding Located, Converter={x:Static presentation:TechnicalLineBreaks.Converter}}" Classes="number position" />
+        </controls:OverviewTableRow>
+      </Button>
     </DataTemplate>
     <DataTemplate x:Key="MomentReleaseRowTemplate" x:DataType="state:ProjectOverviewItem">
-      <controls:OverviewTableRow Classes="overviewRow">
-        <Button Classes="ghost overviewEntityAction" Click="EntityNameClicked" ToolTip.Tip="{Binding #EntityName.NameToolTip}"
-                AutomationProperties.Name="{Binding Name}"
-                IsEnabled="{Binding !$parent[UserControl].((vm:EditorViewModel)DataContext).IsBusy}">
+      <Button Classes="overviewEntityAction" Click="EntityNameClicked" ToolTip.Tip="{Binding #EntityName.NameToolTip}"
+              AutomationProperties.Name="{Binding Spoken}"
+              controls:OverviewSelection.EntityId="{Binding Id}"
+              controls:OverviewSelection.SelectedId="{Binding $parent[UserControl].((vm:EditorViewModel)DataContext).EditedEntityId}"
+              IsEnabled="{Binding !$parent[UserControl].((vm:EditorViewModel)DataContext).IsBusy}">
+        <controls:OverviewTableRow Classes="overviewRow">
           <controls:OverviewEntityName x:Name="EntityName" Text="{Binding Name}" Classes="entityName" />
-        </Button>
-        <controls:TechnicalTextBlock controls:OverviewTableRow.Column="1" Text="{Binding Type}" Classes="text" />
-        <controls:TechnicalTextBlock controls:OverviewTableRow.Column="2" Text="{Binding Position, Converter={x:Static presentation:TechnicalLineBreaks.Converter}}" Classes="number" />
-      </controls:OverviewTableRow>
+          <controls:TechnicalTextBlock controls:OverviewTableRow.Column="1" Text="{Binding Type}" Classes="text" />
+          <controls:TechnicalTextBlock controls:OverviewTableRow.Column="2" Text="{Binding Located, Converter={x:Static presentation:TechnicalLineBreaks.Converter}}" Classes="number position" />
+        </controls:OverviewTableRow>
+      </Button>
     </DataTemplate>
     <DataTemplate x:Key="SegmentRowTemplate" x:DataType="state:ProjectOverviewSegment">
-      <!-- A block per segment: its heading and one description that wraps like text and is never shortened. -->
-      <StackPanel x:Name="SegmentBlock" Spacing="2" Margin="0,4">
-        <controls:TechnicalTextBlock x:Name="SegmentBlockTitle" Text="{Binding Title}" Classes="bodyStrong" />
-        <controls:TechnicalTextBlock x:Name="SegmentBlockDescription" Text="{Binding Description}" Classes="secondary" TextWrapping="Wrap" />
+      <!-- A block per segment: its title with the range beside it, then the section and material, wrapped between words
+           but never between a number and its unit, and never shortened. -->
+      <StackPanel x:Name="SegmentBlock" Spacing="2" Margin="0,6">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <controls:TechnicalTextBlock x:Name="SegmentBlockTitle" Text="{Binding Title}" Classes="bodyStrong" />
+          <controls:TechnicalTextBlock x:Name="SegmentBlockRange" Text="{Binding Range}" Classes="secondary" FontSize="11" VerticalAlignment="Center" />
+        </StackPanel>
+        <controls:TechnicalTextBlock x:Name="SegmentBlockDescription" Text="{Binding Description, Converter={x:Static presentation:TechnicalLineBreaks.UnitsConverter}}"
+                                     Classes="secondary" TextWrapping="Wrap" />
       </StackPanel>
     </DataTemplate>
   </UserControl.Resources>
@@ -62,38 +75,52 @@
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <Style Selector="Grid.overviewRow">
-      <Setter Property="ColumnSpacing" Value="{StaticResource Space12}" />
-      <Setter Property="MinHeight" Value="24" />
-    </Style>
     <Style Selector="controls|OverviewTableRow.overviewRow">
       <Setter Property="MinHeight" Value="24" />
     </Style>
     <Style Selector=".overviewRow :is(TextBlock)">
       <Setter Property="FontSize" Value="{DynamicResource SecondarySize}" />
     </Style>
-    <Style Selector=".tableHeader :is(TextBlock)">
+    <!-- Concept §3: the position sits on the right in gray. -->
+    <Style Selector=":is(TextBlock).position">
       <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
-      <Setter Property="TextWrapping" Value="NoWrap" />
-    </Style>
-    <Style Selector="Border.overviewSeparator">
-      <Setter Property="Height" Value="{StaticResource Space8}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
-      <Setter Property="BorderThickness" Value="0,1,0,0" />
     </Style>
     <Style Selector=":is(TextBlock).entityName">
       <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="TextWrapping" Value="NoWrap" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
+    <!-- Spec §5: an entity row has radius 4; hover SurfaceHover; selected AccentSubtle with a 1 px accent border at 25 %.
+         The row reaches 7 px beyond the table on both sides, so its text stays aligned with the headings. -->
     <Style Selector="Button.overviewEntityAction">
-      <Setter Property="Height" Value="24" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Height" Value="NaN" />
+      <Setter Property="Margin" Value="-7,0" />
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="4" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
       <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.overviewEntityAction:pointerover:not(:disabled)">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.overviewEntityAction:pressed:not(:disabled)">
+      <Setter Property="Background" Value="{DynamicResource SurfacePressed}" />
+    </Style>
+    <Style Selector="Button.overviewEntityAction.selected">
+      <Setter Property="Background" Value="{DynamicResource AccentSubtle}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderSubtle}" />
+    </Style>
+    <!-- While a calculation runs the rows do not react, but they keep their look. -->
+    <Style Selector="Button.overviewEntityAction:disabled">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
     </Style>
     <Style Selector=":is(TextBlock).number">
       <Setter Property="TextAlignment" Value="Right" />
@@ -106,10 +133,53 @@
       <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
       <Setter Property="TextWrapping" Value="NoWrap" />
     </Style>
+    <!-- An entity row reaches 7 px beyond its table; its list and group must not cut it off. -->
     <Style Selector="ItemsControl">
+      <Setter Property="ClipToBounds" Value="False" />
       <Setter Property="ItemsPanel">
         <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
       </Setter>
+    </Style>
+    <!-- Spec §5: a group has a 24 px header row (chevron 12 px, title 13 / 500) and a 1 px bottom border; its padding is
+         10 px, or 9 px while collapsed. The content hides while collapsed. The header shows neither a count nor a preview. -->
+    <Style Selector="controls|ModelGroup">
+      <Setter Property="ClipToBounds" Value="False" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border x:Name="PART_Root" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="0,10">
+            <StackPanel Spacing="{StaticResource Space4}">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space4}">
+                <Button x:Name="PART_Header" Classes="ghost" Height="24" Padding="0" BorderThickness="0" CornerRadius="4"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Foreground="{DynamicResource TextPrimary}"
+                        AutomationProperties.Name="{TemplateBinding Title}">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Grid Width="12" Height="12" VerticalAlignment="Center">
+                      <PathIcon x:Name="PART_Chevron" Data="{StaticResource FluentIcon.ChevronRight}" Width="12" Height="12"
+                                Foreground="{DynamicResource TextSecondary}" />
+                    </Grid>
+                    <TextBlock Grid.Column="1" Margin="5,0,0,0" Text="{TemplateBinding Title}" FontSize="13" FontWeight="Medium"
+                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimary}" />
+                  </Grid>
+                </Button>
+                <!-- Spec §5: the action link is 12 px / 500 in the accent colour, padding 3 × 7, radius 4. -->
+                <Button x:Name="PART_Action" Grid.Column="1" Classes="ghost" Padding="7,3" CornerRadius="4" VerticalAlignment="Center"
+                        Content="{TemplateBinding ActionText}" Command="{TemplateBinding ActionCommand}" IsVisible="{TemplateBinding ShowAction}"
+                        FontSize="12" FontWeight="Medium" Foreground="{DynamicResource Accent}" />
+              </Grid>
+              <ContentPresenter x:Name="PART_Content" Content="{TemplateBinding Content}" />
+            </StackPanel>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="controls|ModelGroup[IsCollapsed=False] /template/ PathIcon#PART_Chevron">
+      <Setter Property="RenderTransform"><RotateTransform Angle="90" /></Setter>
+    </Style>
+    <Style Selector="controls|ModelGroup[IsCollapsed=True] /template/ Border#PART_Root">
+      <Setter Property="Padding" Value="0,9" />
+    </Style>
+    <Style Selector="controls|ModelGroup[IsCollapsed=True] /template/ ContentPresenter#PART_Content">
+      <Setter Property="IsVisible" Value="False" />
     </Style>
   </UserControl.Styles>
   <Border Background="{DynamicResource SurfaceSubtle}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0">
@@ -134,78 +204,59 @@
       </Grid>
       </Border>
       <ScrollViewer Grid.Row="1" x:Name="ModelScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <!-- Every table sizes its own columns from its data rows (OverviewTableScope); tables share no axes. -->
-        <StackPanel Spacing="{StaticResource Space4}" Margin="16,0,16,16">
-          <Grid x:Name="ProjectBlock" RowDefinitions="Auto,Auto" RowSpacing="{StaticResource Space4}">
-            <TextBlock Text="{x:Static resources:Strings.BeamModel}" Classes="sectionTitle" />
-            <ItemsControl x:Name="SegmentTable" Grid.Row="1" ItemsSource="{Binding Overview.Segments}"
-                          ItemTemplate="{StaticResource SegmentRowTemplate}" />
-          </Grid>
-          <StackPanel x:Name="SupportsSection" Spacing="{StaticResource Space4}" IsVisible="{Binding Overview.HasSupports}">
-            <Border Classes="overviewSeparator" />
-            <TextBlock Text="{x:Static resources:Strings.Supports}" Classes="sectionTitle" />
-            <StackPanel>
-              <controls:OverviewTableRow.Scope><controls:OverviewTableScope Alignments="LLR" /></controls:OverviewTableRow.Scope>
-              <controls:OverviewTableRow Classes="overviewRow tableHeader" IsHeader="True">
-                <TextBlock controls:OverviewTableRow.Column="0" Text="{x:Static resources:Strings.OverviewName}" />
-                <TextBlock controls:OverviewTableRow.Column="1" Text="{x:Static resources:Strings.OverviewType}" />
-                <TextBlock controls:OverviewTableRow.Column="2" Text="{Binding Overview.PositionHeader}" Classes="number" />
-              </controls:OverviewTableRow>
+        <!-- Groups in the concept's order (§3): lists without heading rows, one row per entity (name · type or value ·
+             position in gray). Every list lays out its own columns by their roles (OverviewTableScope). -->
+        <StackPanel Margin="15,0,15,15">
+          <controls:ModelGroup x:Name="BeamGroup" Title="{x:Static resources:Strings.BeamModel}"
+                               ShowAction="True" ActionText="{x:Static resources:Strings.Edit}" ActionCommand="{Binding ChangeProjectCommand}">
+            <Grid x:Name="ProjectBlock" RowDefinitions="Auto,Auto">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,7">
+                <TextBlock Text="{x:Static resources:Strings.BeamTotalLength}" FontSize="12" Foreground="{DynamicResource TextSecondary}" />
+                <TextBlock Grid.Column="1" Text="{Binding Overview.LengthValue}" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimary}" />
+              </Grid>
+              <ItemsControl x:Name="SegmentTable" Grid.Row="1" ItemsSource="{Binding Overview.Segments}"
+                            ItemTemplate="{StaticResource SegmentRowTemplate}" />
+            </Grid>
+          </controls:ModelGroup>
+          <controls:ModelGroup x:Name="SupportsGroup" Title="{x:Static resources:Strings.Supports}" IsVisible="{Binding Overview.HasSupports}">
+            <StackPanel x:Name="SupportsSection">
+              <!-- The type takes the free width and may wrap by words when the panel is narrow. -->
+              <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NTV" WrapColumn="1" /></controls:OverviewTableRow.Scope>
               <ItemsControl x:Name="SupportTable" ItemsSource="{Binding Overview.Supports}" ItemTemplate="{StaticResource SupportRowTemplate}" />
             </StackPanel>
-          </StackPanel>
-          <StackPanel x:Name="MomentReleaseSection" Spacing="{StaticResource Space4}" IsVisible="{Binding Overview.HasMomentReleases}">
-            <Border Classes="overviewSeparator" />
-            <TextBlock Text="{x:Static resources:Strings.MomentReleases}" Classes="sectionTitle" />
-            <StackPanel>
-              <controls:OverviewTableRow.Scope><controls:OverviewTableScope Alignments="LLR" /></controls:OverviewTableRow.Scope>
-              <controls:OverviewTableRow Classes="overviewRow tableHeader" IsHeader="True">
-                <TextBlock controls:OverviewTableRow.Column="0" Text="{x:Static resources:Strings.OverviewName}" />
-                <TextBlock controls:OverviewTableRow.Column="1" Text="{x:Static resources:Strings.OverviewType}" />
-                <TextBlock controls:OverviewTableRow.Column="2" Text="{Binding Overview.PositionHeader}" Classes="number" />
-              </controls:OverviewTableRow>
+          </controls:ModelGroup>
+          <controls:ModelGroup x:Name="MomentReleaseGroup" Title="{x:Static resources:Strings.MomentReleases}" IsVisible="{Binding Overview.HasMomentReleases}">
+            <StackPanel x:Name="MomentReleaseSection">
+              <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NTV" /></controls:OverviewTableRow.Scope>
               <ItemsControl x:Name="MomentReleaseTable" ItemsSource="{Binding Overview.MomentReleases}" ItemTemplate="{StaticResource MomentReleaseRowTemplate}" />
             </StackPanel>
-          </StackPanel>
-          <StackPanel x:Name="ForceSection" Spacing="{StaticResource Space4}" IsVisible="{Binding Overview.HasForces}">
-            <Border Classes="overviewSeparator" />
-            <TextBlock Text="{x:Static resources:Strings.Forces}" Classes="sectionTitle" />
+          </controls:ModelGroup>
+          <controls:ModelGroup x:Name="PointLoadGroup" Title="{x:Static resources:Strings.PointLoads}" IsVisible="{Binding Overview.HasPointLoads}">
             <StackPanel>
-              <controls:OverviewTableRow.Scope><controls:OverviewTableScope Alignments="LRR" WrapColumn="1" /></controls:OverviewTableRow.Scope>
-              <controls:OverviewTableRow Classes="overviewRow tableHeader" IsHeader="True">
-                <TextBlock controls:OverviewTableRow.Column="0" Text="{x:Static resources:Strings.OverviewName}" />
-                <TextBlock controls:OverviewTableRow.Column="1" Text="{x:Static resources:Strings.OverviewValue}" Classes="number" />
-                <TextBlock controls:OverviewTableRow.Column="2" Text="{Binding Overview.PositionHeader}" Classes="number" />
-              </controls:OverviewTableRow>
-              <ItemsControl x:Name="ForceTable" ItemsSource="{Binding Overview.Forces}" ItemTemplate="{StaticResource LoadRowTemplate}" />
+              <StackPanel x:Name="ForceSection" IsVisible="{Binding Overview.HasForces}">
+                <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NVV" WrapColumn="1" /></controls:OverviewTableRow.Scope>
+                <ItemsControl x:Name="ForceTable" ItemsSource="{Binding Overview.Forces}" ItemTemplate="{StaticResource LoadRowTemplate}" />
+              </StackPanel>
+              <StackPanel x:Name="MomentSection" IsVisible="{Binding Overview.HasMoments}">
+                <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NVV" WrapColumn="1" /></controls:OverviewTableRow.Scope>
+                <ItemsControl x:Name="MomentTable" ItemsSource="{Binding Overview.Moments}" ItemTemplate="{StaticResource LoadRowTemplate}" />
+              </StackPanel>
             </StackPanel>
-          </StackPanel>
-          <StackPanel x:Name="MomentSection" Spacing="{StaticResource Space4}" IsVisible="{Binding Overview.HasMoments}">
-            <Border Classes="overviewSeparator" />
-            <TextBlock Text="{x:Static resources:Strings.Moments}" Classes="sectionTitle" />
-            <StackPanel>
-              <controls:OverviewTableRow.Scope><controls:OverviewTableScope Alignments="LRR" WrapColumn="1" /></controls:OverviewTableRow.Scope>
-              <controls:OverviewTableRow Classes="overviewRow tableHeader" IsHeader="True">
-                <TextBlock controls:OverviewTableRow.Column="0" Text="{x:Static resources:Strings.OverviewName}" />
-                <TextBlock controls:OverviewTableRow.Column="1" Text="{x:Static resources:Strings.OverviewValue}" Classes="number" />
-                <TextBlock controls:OverviewTableRow.Column="2" Text="{Binding Overview.PositionHeader}" Classes="number" />
-              </controls:OverviewTableRow>
-              <ItemsControl x:Name="MomentTable" ItemsSource="{Binding Overview.Moments}" ItemTemplate="{StaticResource LoadRowTemplate}" />
+          </controls:ModelGroup>
+          <controls:ModelGroup x:Name="DistributedLoadGroup" Title="{x:Static resources:Strings.DistributedLoads}" IsVisible="{Binding Overview.HasUserDistributedLoads}">
+            <StackPanel x:Name="DistributedLoadSection">
+              <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NVV" WrapColumn="1" /></controls:OverviewTableRow.Scope>
+              <ItemsControl x:Name="DistributedLoadTable" ItemsSource="{Binding Overview.UserDistributedLoads}" ItemTemplate="{StaticResource LoadRowTemplate}" />
             </StackPanel>
-          </StackPanel>
-          <StackPanel x:Name="DistributedLoadSection" Spacing="{StaticResource Space4}" IsVisible="{Binding Overview.HasDistributedLoads}">
-            <Border Classes="overviewSeparator" />
-            <TextBlock Text="{x:Static resources:Strings.DistributedLoads}" Classes="sectionTitle" />
-            <StackPanel>
-              <controls:OverviewTableRow.Scope><controls:OverviewTableScope Alignments="LRR" WrapColumn="1" /></controls:OverviewTableRow.Scope>
-              <controls:OverviewTableRow Classes="overviewRow tableHeader" IsHeader="True">
-                <TextBlock controls:OverviewTableRow.Column="0" Text="{x:Static resources:Strings.OverviewName}" />
-                <TextBlock controls:OverviewTableRow.Column="1" Text="{x:Static resources:Strings.OverviewValue}" Classes="number" />
-                <TextBlock controls:OverviewTableRow.Column="2" Text="{Binding Overview.PositionHeader}" Classes="number" />
-              </controls:OverviewTableRow>
-              <ItemsControl x:Name="DistributedLoadTable" ItemsSource="{Binding Overview.DistributedLoads}" ItemTemplate="{StaticResource LoadRowTemplate}" />
+          </controls:ModelGroup>
+          <controls:ModelGroup x:Name="SelfWeightGroup" Title="{x:Static resources:Strings.SelfWeight}" IsVisible="{Binding Overview.HasSelfWeights}">
+            <StackPanel x:Name="SelfWeightSection">
+              <!-- One row per segment: g for one segment, g1, g2, … for several. -->
+              <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NVV" WrapColumn="1" /></controls:OverviewTableRow.Scope>
+              <ItemsControl x:Name="SelfWeightTable" ItemsSource="{Binding Overview.SelfWeights}" ItemTemplate="{StaticResource LoadRowTemplate}" />
             </StackPanel>
-          </StackPanel>
+          </controls:ModelGroup>
         </StackPanel>
       </ScrollViewer>
     </Grid>

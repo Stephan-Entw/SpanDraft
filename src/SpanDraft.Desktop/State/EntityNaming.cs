@@ -69,20 +69,32 @@ public sealed record NamingState
 
 public static class EntityNaming
 {
-    public static bool IsReserved(string name) => StringComparer.OrdinalIgnoreCase.Equals(name, EditorSelfWeight.Symbol);
+    public static bool IsReserved(string name) => EditorSelfWeight.IsSelfWeightName(name.Trim());
     public static string Normalize(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         return name.Trim();
     }
 
-    public static AutoNameCandidate Peek(EditorDocument document, AutoNameKind kind)
+    /// <summary>Longest automatic name: a letter with at most two digits, or up to three letters for supports.</summary>
+    public const int MaxAutoNameLength = 3;
+
+    /// <summary>
+    /// The next free automatic name, or null when every name that would follow is longer than
+    /// <see cref="MaxAutoNameLength"/>. The entity is then named by hand.
+    /// </summary>
+    public static AutoNameCandidate? Peek(EditorDocument document, AutoNameKind kind)
     {
         var occupied = document.NamedEntities.Select(e => e.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         occupied.Add(EditorSelfWeight.Symbol);
         long ordinal = document.NamingState.Next(kind);
-        while (occupied.Contains(Format(kind, ordinal))) ordinal = checked(ordinal + 1);
-        return new(kind, ordinal, Format(kind, ordinal));
+        while (true)
+        {
+            string name = Format(kind, ordinal);
+            if (name.Length > MaxAutoNameLength) return null;
+            if (!occupied.Contains(name)) return new(kind, ordinal, name);
+            ordinal = checked(ordinal + 1);
+        }
     }
 
     public static string Format(AutoNameKind kind, long ordinal)

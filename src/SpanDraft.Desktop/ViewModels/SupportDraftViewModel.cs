@@ -77,7 +77,7 @@ public sealed class SupportDraftViewModel : ObservableObject
         OriginalId = originalId;
         var document = read();
         AutoCandidate = originalId is null ? EntityNaming.Peek(document, AutoNameKind.Support) : null;
-        _nameText = AutoCandidate?.Name ?? document.Supports.First(s => s.Id == originalId).Name;
+        _nameText = AutoCandidate?.Name ?? (originalId is null ? "" : document.Supports.First(s => s.Id == originalId).Name);
         _type = type;
         _preview = new(position, type, false, null);
         var entity = originalId is null ? null : document.Supports.FirstOrDefault(s => s.Id == originalId);

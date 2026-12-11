@@ -29,7 +29,7 @@ public sealed class MomentReleaseDraftViewModel : ObservableObject
         OriginalId = originalId;
         var document = read();
         AutoCandidate = originalId is null ? EntityNaming.Peek(document, AutoNameKind.MomentRelease) : null;
-        _nameText = AutoCandidate?.Name ?? document.MomentReleases.First(r => r.Id == originalId).Name;
+        _nameText = AutoCandidate?.Name ?? (originalId is null ? "" : document.MomentReleases.First(r => r.Id == originalId).Name);
         _preview = new(position);
         var entity = originalId is null ? null : document.MomentReleases.FirstOrDefault(r => r.Id == originalId);
         Reference = new(read, entity?.EffectiveReference, entity?.Position ?? position, _positionUnit, isFrozen);

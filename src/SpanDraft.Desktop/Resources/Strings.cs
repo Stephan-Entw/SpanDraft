@@ -260,6 +260,8 @@ public static class Strings
     public static string RollerSupport => Get(nameof(RollerSupport));
     public static string BeamModel => Get(nameof(BeamModel));
     public static string OverviewLength => Get(nameof(OverviewLength));
+    public static string BeamTotalLength => Get(nameof(BeamTotalLength));
+    public static string PointLoads => Get(nameof(PointLoads));
     public static string OverviewPosition => Get(nameof(OverviewPosition));
     public static string Supports => Get(nameof(Supports));
     public static string Forces => Get(nameof(Forces));
