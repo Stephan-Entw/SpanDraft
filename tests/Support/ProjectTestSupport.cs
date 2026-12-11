@@ -235,6 +235,17 @@ internal static class ProjectTestSupport
         public Task<bool> ConfirmMaterialDeleteAsync(string displayName)
         { MaterialDeleteDisplayName = displayName; return Task.FromResult(ConfirmLibraryDelete); }
         public Task<bool> ConfirmSectionDeleteAsync(string name) => Task.FromResult(ConfirmLibraryDelete);
+        /// <summary>The reserved-name dialogs shown, with their suggestions. The default answer cancels.</summary>
+        public List<ReservedEntityNamesViewModel> ReservedNameResolutions { get; } = [];
+        /// <summary>Answers a reserved-name dialog; null (the default) cancels it.</summary>
+        public Func<ReservedEntityNamesViewModel, Task<IReadOnlyDictionary<Guid, string>?>>? ReservedNamesHook { get; set; }
+        /// <summary>Confirms every reserved-name dialog with its prefilled suggestions.</summary>
+        public void ConfirmReservedNameSuggestions() => ReservedNamesHook = m => Task.FromResult(m.Confirm());
+        public Task<IReadOnlyDictionary<Guid, string>?> ResolveReservedEntityNamesAsync(ReservedEntityNamesViewModel resolution)
+        {
+            ReservedNameResolutions.Add(resolution);
+            return ReservedNamesHook?.Invoke(resolution) ?? Task.FromResult<IReadOnlyDictionary<Guid, string>?>(null);
+        }
     }
 
     public sealed class App

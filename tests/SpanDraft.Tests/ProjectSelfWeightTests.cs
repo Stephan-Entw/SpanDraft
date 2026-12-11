@@ -96,4 +96,40 @@ public sealed class ProjectSelfWeightTests
         Assert.Equal(ProjectFileCodec.Version, JsonNode.Parse(app.RecoveryBytes)!["project"]!["formatVersion"]!.GetValue<int>());
         Assert.True(ProjectSession.Restore(recovered.State, recovered.OriginalFilePath).IsDirty);
     }
+
+    [Theory]
+    [InlineData(1, null)] [InlineData(3, null)] [InlineData(1, 5)] [InlineData(3, 5)] [InlineData(1, 3)]
+    public void HistoricalNumberedNamesWithActiveWeightDeserializeUnchanged(int segments, int? version)
+    {
+        var d = ReservedEntityNameResolutionTests.Representative(selfWeight: true, segments: segments);
+        // Older formats store constant loads only and no hinge yet: the numbered names on supports and loads remain.
+        if (version is not null) d = d.WithMomentReleases([]);
+        var state = new ProjectState(d, new([new(d.SelfWeight!.Id, new(3, 4))]));
+        var json = JsonNode.Parse(ProjectFileCodec.Serialize(state))!;
+        json["document"]!["supports"]![0]!["name"] = "g1"; // Written into the file as a historical editor would have.
+        if (version is { } historical) AsHistorical(json, historical);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(json);
+        var loaded = ProjectFileCodec.Deserialize(bytes);
+        Assert.Equal("g1", loaded.Document.Supports[0].Name); Assert.Equal("g2", loaded.Document.Loads[0].Name);
+        Assert.Equal(d.EntityIds.Order(), loaded.Document.EntityIds.Order());
+        Assert.Equal(d.SelfWeight, loaded.Document.SelfWeight);
+        Assert.Equal(state.Presentation.AnnotationOffsets, loaded.Presentation.AnnotationOffsets);
+        Assert.Equal(segments, loaded.Document.SelfWeightLoads.Count);
+        // Negative control: the editor's numbered reservation as the activation rule rejects this historical file.
+        Assert.Contains(loaded.Document.NamedEntities, e => EntityNaming.IsReserved(e.Name)
+            && !StringComparer.OrdinalIgnoreCase.Equals(e.Name, EditorSelfWeight.Symbol));
+    }
+
+    [Fact]
+    public void AResolvedDocumentSavesAndReopensWithTheConfirmedNamesInTheCurrentVersion()
+    {
+        var state = new ProjectState(ReservedEntityNameResolutionTests.Representative(selfWeight: true), new());
+        var resolved = ReservedEntityNameResolution.Apply(state,
+            ReservedEntityNameResolution.FindConflicts(state.Document).ToDictionary(c => c.Id, c => c.Suggestion!));
+        var bytes = ProjectFileCodec.Serialize(resolved);
+        Assert.Equal(ProjectFileCodec.Version, JsonNode.Parse(bytes)!["formatVersion"]!.GetValue<int>());
+        var loaded = ProjectFileCodec.Deserialize(bytes);
+        Assert.Equal(resolved.Document.NamedEntities, loaded.Document.NamedEntities);
+        Assert.Empty(ReservedEntityNameResolution.FindConflicts(loaded.Document));
+    }
 }

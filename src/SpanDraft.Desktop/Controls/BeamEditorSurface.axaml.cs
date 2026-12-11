@@ -158,9 +158,7 @@ public partial class BeamEditorSurface : UserControl
             && PointLoadSymbol.Contains(load, point.X, point.Y)) return;
         if (new Rect(BeamPane.Bounds.Size).Contains(point) && ActiveDistributedVisual is { } distributed
             && DistributedLoadSymbol.Contains(distributed, point.X, point.Y)) return;
-        if (_editor.IsSelfWeightFlyoutVisible && new Rect(BeamPane.Bounds.Size).Contains(point)
-            && _scene?.DistributedLoads.FirstOrDefault(l => l.Id == _editor.Document.SelfWeight?.Id) is { } selfWeight
-            && DistributedLoadSymbol.Contains(selfWeight, point.X, point.Y)) return;
+        if (_editor.IsSelfWeightFlyoutVisible && new Rect(BeamPane.Bounds.Size).Contains(point) && OverSelfWeight(point)) return;
         if (_scene?.HitTestLabel(point.X, point.Y) is { } label
             && label.EntityIds.Any(id => id == _editor.SupportDraft?.OriginalId || id == _editor.LoadDraft?.OriginalId
                 || id == _editor.DistributedLoadDraft?.OriginalId || id == _editor.MomentReleaseDraft?.OriginalId

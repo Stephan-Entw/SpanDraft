@@ -191,4 +191,19 @@ public sealed class ProjectSessionTests
         editor.Redo(); Assert.Equal(info, session.CurrentRevision.State.Info); Assert.Equal(3, calls);
     }
 
+    [Fact]
+    public void AnOpenWithResolvedNamesIsDirtyWithoutHistoryUntilSaved()
+    {
+        var state = State(); string path = TestPath("resolved.spandraft");
+        var session = ProjectSession.OpenWithResolvedNames(state, path);
+        Assert.Equal(path, session.FilePath); Assert.True(session.IsDirty);
+        Assert.Empty(session.UndoHistory); Assert.Empty(session.RedoHistory);
+        var baseline = session.CurrentRevision;
+        Assert.True(session.Commit(state with { Document = state.Document with { Length = M(2) } }));
+        Assert.True(session.Undo()); Assert.Same(baseline, session.CurrentRevision);
+        Assert.False(session.Undo()); Assert.True(session.IsDirty); // Back at the baseline, still unsaved.
+        session.MarkSaved(session.CurrentRevision, path);
+        Assert.False(session.IsDirty);
+        Assert.False(ProjectSession.Open(state, path).IsDirty);
+    }
 }

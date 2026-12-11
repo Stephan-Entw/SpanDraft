@@ -325,7 +325,11 @@ public sealed record EditorDocument
     /// </summary>
     public string? SelfWeightActivationError
     {
-        get => MissingDensityError ?? (NamedEntities.Any(e => EntityNaming.IsReserved(e.Name)) ? Strings.SelfWeightNameConflict : null);
+        // Only the bare symbol conflicts physically. The numbered reservation (g1, g2, …) is an editor naming policy that
+        // is enforced when a project is opened or restored, so historical files with such names stay readable.
+        get => MissingDensityError
+            ?? (NamedEntities.Any(e => StringComparer.OrdinalIgnoreCase.Equals(e.Name.Trim(), EditorSelfWeight.Symbol))
+                ? Strings.SelfWeightNameConflict : null);
     }
 
     // The part of the activation error that depends on the segments, so that a change of the chain can check it alone.

@@ -685,10 +685,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     private async Task<ProjectOpenStatus> ActivateOpenedProjectAsync(ProjectState state, string path,
         Func<bool> canCommit, Action<WindowId, Action> commit)
     {
+        // Reserved names are resolved before the current workspace is asked to leave, so a cancelled resolution never
+        // touches the open project.
+        var resolution = await ResolveReservedEntityNamesAsync(state, ReservedNameResolutionContext.Open);
+        if (!canCommit()) return ProjectOpenStatus.Unavailable;
+        if (resolution.Cancelled) return ProjectOpenStatus.Cancelled;
         var choice = await DecideLeaveAsync();
         if (!canCommit()) return ProjectOpenStatus.Unavailable;
         if (choice == LeaveChoice.Cancel) return ProjectOpenStatus.Cancelled;
-        var editor = CreateEditor(ProjectSession.Open(state, path));
+        // Renamed names are the editing baseline: no Undo entry leads back to them, and the project is dirty until saved.
+        var editor = CreateEditor(resolution.Renamed
+            ? ProjectSession.OpenWithResolvedNames(resolution.State!, path) : ProjectSession.Open(state, path));
         editor.IsMainMenuOpen = _mainMenuOpen;
         editor.Session.SetBusy(IsBusy);
         // What this workspace leaves: its project, or a Create draft that is given up for the opened file.
@@ -699,8 +706,37 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         Editor?.CancelEditorInteraction();
         if (!canCommit()) return ProjectOpenStatus.Unavailable;
         if (draft) Setup.ConfirmedDraftChanged -= SetupDraftChanged;
-        commit(WindowId, () => AttachEditor(editor));
+        commit(WindowId, () =>
+        {
+            AttachEditor(editor);
+            // An initially dirty session has had no change that would schedule its recovery.
+            if (resolution.Renamed) _recovery?.ScheduleProject(editor.Session);
+        });
         return ProjectOpenStatus.Opened;
+    }
+
+    /// <summary>The outcome of a reserved-name resolution: cancelled, unchanged or renamed.</summary>
+    internal readonly record struct ReservedNameResolutionResult(ProjectState? State, bool Renamed)
+    {
+        public bool Cancelled => State is null;
+    }
+
+    /// <summary>
+    /// Asks for new names of user entities whose names are reserved for self-weight. Without conflicts the state is
+    /// returned unchanged; without a dialog service, or when the user cancels, the result is cancelled. A confirmed
+    /// mapping is validated again and applied as one transaction.
+    /// </summary>
+    internal async Task<ReservedNameResolutionResult> ResolveReservedEntityNamesAsync(ProjectState state,
+        ReservedNameResolutionContext context)
+    {
+        var conflicts = ReservedEntityNameResolution.FindConflicts(state.Document);
+        if (conflicts.Count == 0) return new(state, false);
+        if (_dialogs is null) return new(null, false);
+        var model = new ReservedEntityNamesViewModel(state.Document, conflicts, _resultPresentation, context);
+        var mapping = await _dialogs.ResolveReservedEntityNamesAsync(model);
+        if (mapping is null) return new(null, false);
+        try { return new(ReservedEntityNameResolution.Apply(state, mapping), true); }
+        catch (ArgumentException) { return new(null, false); }
     }
 
     internal async Task<ProjectOpenStatus> OpenIntoEmptyWorkspaceAsync(ProjectState state, string path,
@@ -926,7 +962,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
             Navigate(MainViewMode.Start);
             throw;
         }
-        // No new write: the restored slot already holds exactly this state and keeps its original timestamp.
+        // No new write: the restored slot already holds exactly this state and keeps its original timestamp. Resolved
+        // names are not in the slot yet: the restore coordinator schedules them once the restore is committed.
+    }
+
+    /// <summary>Writes the restored session with resolved names into its adopted slot, after the restore committed.</summary>
+    internal void ScheduleResolvedRecovery()
+    {
+        if (!_disposed && Session is { } session) _recovery?.ScheduleProject(session);
     }
 
     /// <summary>Restores a Create draft recovery into this projectless workspace (CreateSetup has no session); the draft keeps its slot and id.</summary>

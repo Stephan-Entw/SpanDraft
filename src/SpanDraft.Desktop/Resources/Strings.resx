@@ -474,8 +474,8 @@ Remove the entry from Recent projects?</value></data>
   <data name="ReportGoverningSegment" xml:space="preserve"><value>Governing segment</value></data>
   <data name="ReportSegmentTheory" xml:space="preserve"><value>Calculation based on Euler-Bernoulli theory, assuming linear-elastic behavior and small deformations. Material and cross-section are constant within each segment and change abruptly at the segment boundaries; notch effects and local stresses at these changes are not assessed. Stress and safety factor refer to the governing segment with the smallest safety factor. Shear deformations are neglected.</value></data>
   <data name="SelfWeightMissingDensity" xml:space="preserve"><value>Self-weight cannot be included. No density is specified for the material.</value></data>
-  <data name="SelfWeightNameConflict" xml:space="preserve"><value>Self-weight cannot be included. Rename the existing entity named g, G, g1, g2, … first.</value></data>
-  <data name="ReservedEntityName" xml:space="preserve"><value>The names g, g1, g2, … are reserved for self-weight.</value></data>
+  <data name="SelfWeightNameConflict" xml:space="preserve"><value>Self-weight cannot be included. Rename the existing entity named g or G first.</value></data>
+  <data name="ReservedEntityName" xml:space="preserve"><value>The names g and G, and g followed by a number (g1, g2, …), are reserved for self-weight.</value></data>
   <data name="Close" xml:space="preserve"><value>Close</value></data>
   <data name="ToggleLoadSign" xml:space="preserve"><value>Change sign</value></data>
   <data name="HideSelfWeight" xml:space="preserve"><value>Hide</value></data>
@@ -551,4 +551,12 @@ Remove the entry from Recent projects?</value></data>
   <data name="ReportSafetyBound" xml:space="preserve"><value>≥ marks a conservative lower limit for the safety factor.</value></data>
   <data name="ReportDimensions" xml:space="preserve"><value>Dimensions</value></data>
   <data name="ReportOrientation" xml:space="preserve"><value>Installed orientation</value></data>
+  <data name="ReservedNamesTitle" xml:space="preserve"><value>Reserved names</value></data>
+  <data name="ReservedNamesExplanation" xml:space="preserve"><value>This project contains names that are now reserved for self-weight. Please rename the affected entities.</value></data>
+  <data name="ReservedNamesUnchanged" xml:space="preserve"><value>Calculations and all other project data remain unchanged.</value></data>
+  <data name="ReservedNamesRenameAndOpen" xml:space="preserve"><value>Rename and open</value></data>
+  <data name="ReservedNamesRenameAndRestore" xml:space="preserve"><value>Rename and restore</value></data>
+  <data name="ReplacementNameTooLong" xml:space="preserve"><value>Use at most three characters.</value></data>
+  <data name="ReplacementNameInput" xml:space="preserve"><value>New name for {0}</value></data>
+  <data name="SelfWeightActionsApplyToBeam" xml:space="preserve"><value>These actions apply to the self-weight of the entire beam.</value></data>
 </root>

@@ -21,6 +21,12 @@ public sealed class ProjectSession
 
     public static ProjectSession Create(ProjectState state) => new(state, null, false);
     public static ProjectSession FromTemplate(ProjectState state) => new(state, null, true);
+    /// <summary>
+    /// Opens a file whose reserved names were renamed with the user's confirmation: the renamed state is the baseline
+    /// without Undo entries, and the session is dirty until it is saved.
+    /// </summary>
+    public static ProjectSession OpenWithResolvedNames(ProjectState state, string filePath) => new(state, filePath, false);
+
     public static ProjectSession Open(ProjectState state, string filePath) => new(state, filePath, true);
     public static ProjectSession Restore(ProjectState state, string? originalFilePath) => new(state, originalFilePath, false);
 

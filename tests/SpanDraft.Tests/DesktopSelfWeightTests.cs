@@ -239,4 +239,46 @@ public sealed class DesktopSelfWeightTests
         editor.DisableSelfWeight(); Assert.Equal(new[] { "q1", "q2" }, editor.Overview.DistributedLoads.Select(l => l.Name));
         Assert.True(editor.ToggleSelfWeight()); Assert.Equal(3, editor.Document.NamingState.NextDistributedLoadNumber);
     }
+
+    private static EditorSegment WeightSegment(double width, double height, double density) =>
+        new(SelfWeightTestProjects.Steel(density), new SpanDraft.Core.Sections.Parametric.RectangleSectionGeometry(M(width), M(height)),
+            SectionAxisDesignation.Y);
+
+    [Fact]
+    public void EverySegmentDetailShowsItsOwnAreaDensityAndIntensity()
+    {
+        // Segments 1 and 2 have the same intensity from different areas and densities; segment 3 differs.
+        var document = new EditorDocument(M(6), [M(2), M(4)],
+            [WeightSegment(.1, .2, 7850), WeightSegment(.1, .1, 15700), WeightSegment(.05, .1, 2700)],
+            [new(Guid.NewGuid(), M(0), SpanDraft.Core.Supports.SupportType.Fixed, "A")], selfWeight: new(Guid.NewGuid(), true));
+        var s = new Observed(document); var editor = s.Editor;
+        var details = editor.SelfWeightDetails;
+        Assert.Equal([1, 2, 3], details.Select(d => d.Number)); Assert.Equal(["g1", "g2", "g3"], details.Select(d => d.Name));
+        Assert.True(editor.HasSegmentedSelfWeight); Assert.False(editor.HasSingleSelfWeight);
+        var loads = document.SelfWeightLoads;
+        for (int i = 0; i < 3; i++)
+        {
+            var segment = document.Segments[i]; var options = editor.ResultPresentation;
+            Assert.Equal(EditorSelfWeight.SegmentName(i, 3) + " = " + QuantityFormatter.FormatResult(loads[i].StartIntensity.NewtonsPerMeter,
+                QuantityKind.DistributedLoad, options), details[i].Intensity.PlainText);
+            Assert.Equal("A = " + QuantityFormatter.FormatResult(segment.Section.Area.SquareMeters, QuantityKind.Area, options), details[i].Area.PlainText);
+            Assert.Equal("ρ" + QuantityFormatter.FormatInputEquation("", segment.Material.Density!.Value.KilogramsPerCubicMeter,
+                options.Profile[QuantityKind.Density], options), details[i].Density.PlainText);
+        }
+        Assert.Equal(details[0].Intensity.PlainText[2..], details[1].Intensity.PlainText[2..]);
+        Assert.NotEqual(details[0].Area.PlainText, details[1].Area.PlainText);
+        Assert.NotEqual(details[0].Density.PlainText, details[1].Density.PlainText);
+        Assert.Equal(string.Join("; ", details.Select(d => d.Intensity.PlainText)), editor.SelfWeightLabel);
+
+        var revision = editor.Session.CurrentRevision;
+        var changed = new List<string?>(); editor.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        editor.ApplyResultPresentation(new ResultPresentationOptions(UnitProfile.UnitedStates, 5, EngineeringNotation.Off));
+        Assert.Contains(nameof(editor.SelfWeightDetails), changed);
+        Assert.NotEqual(details[2].Area.PlainText, editor.SelfWeightDetails[2].Area.PlainText);
+        // Opening and closing the flyout neither commits nor analyses.
+        Assert.True(editor.EditSelfWeight(document.SelfWeight!.Id)); editor.CancelSelfWeightInteraction();
+        Assert.Same(revision, editor.Session.CurrentRevision); Assert.Equal(1, s.Calls);
+        Assert.True(editor.ToggleSelfWeight()); Assert.Empty(editor.SelfWeightDetails);
+        Assert.True(editor.ToggleSelfWeight()); Assert.Equal(document.SelfWeight.Id, editor.Document.SelfWeight!.Id);
+    }
 }

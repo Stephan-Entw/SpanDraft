@@ -474,8 +474,8 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="ReportGoverningSegment" xml:space="preserve"><value>Maßgebender Abschnitt</value></data>
   <data name="ReportSegmentTheory" xml:space="preserve"><value>Berechnung nach Euler-Bernoulli, linear-elastisch und für kleine Verformungen. Werkstoff und Querschnitt sind innerhalb jedes Abschnitts konstant und ändern sich an den Abschnittsgrenzen sprunghaft; Kerbwirkung und örtliche Spannungen dort werden nicht bewertet. Spannung und Sicherheitsfaktor gelten für den maßgebenden Abschnitt mit dem kleinsten Sicherheitsfaktor. Schubverformungen werden vernachlässigt.</value></data>
   <data name="SelfWeightMissingDensity" xml:space="preserve"><value>Eigengewicht kann nicht berücksichtigt werden. Für den Werkstoff ist keine Dichte angegeben.</value></data>
-  <data name="SelfWeightNameConflict" xml:space="preserve"><value>Eigengewicht kann nicht berücksichtigt werden. Benennen Sie zuerst die vorhandene Entity mit der Bezeichnung g, G, g1, g2, … um.</value></data>
-  <data name="ReservedEntityName" xml:space="preserve"><value>Die Bezeichnungen g, g1, g2, … sind für Eigengewicht reserviert.</value></data>
+  <data name="SelfWeightNameConflict" xml:space="preserve"><value>Eigengewicht kann nicht berücksichtigt werden. Benennen Sie zuerst das vorhandene Element mit der Bezeichnung g oder G um.</value></data>
+  <data name="ReservedEntityName" xml:space="preserve"><value>Die Bezeichnungen g und G sowie g mit einer Nummer (g1, g2, …) sind für Eigengewicht reserviert.</value></data>
   <data name="Close" xml:space="preserve"><value>Schließen</value></data>
   <data name="ToggleLoadSign" xml:space="preserve"><value>Vorzeichen ändern</value></data>
   <data name="HideSelfWeight" xml:space="preserve"><value>Ausblenden</value></data>
@@ -551,4 +551,12 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="ReportSafetyBound" xml:space="preserve"><value>≥ kennzeichnet eine konservative Untergrenze des Sicherheitsfaktors.</value></data>
   <data name="ReportDimensions" xml:space="preserve"><value>Abmessungen</value></data>
   <data name="ReportOrientation" xml:space="preserve"><value>Einbaulage</value></data>
+  <data name="ReservedNamesTitle" xml:space="preserve"><value>Reservierte Bezeichnungen</value></data>
+  <data name="ReservedNamesExplanation" xml:space="preserve"><value>Dieses Projekt enthält Bezeichnungen, die jetzt für das Eigengewicht reserviert sind. Bitte benennen Sie die betroffenen Elemente um.</value></data>
+  <data name="ReservedNamesUnchanged" xml:space="preserve"><value>Berechnungen und alle übrigen Projektdaten bleiben unverändert.</value></data>
+  <data name="ReservedNamesRenameAndOpen" xml:space="preserve"><value>Umbenennen und öffnen</value></data>
+  <data name="ReservedNamesRenameAndRestore" xml:space="preserve"><value>Umbenennen und wiederherstellen</value></data>
+  <data name="ReplacementNameTooLong" xml:space="preserve"><value>Verwenden Sie höchstens drei Zeichen.</value></data>
+  <data name="ReplacementNameInput" xml:space="preserve"><value>Neue Bezeichnung für {0}</value></data>
+  <data name="SelfWeightActionsApplyToBeam" xml:space="preserve"><value>Diese Aktionen gelten für das Eigengewicht des gesamten Trägers.</value></data>
 </root>

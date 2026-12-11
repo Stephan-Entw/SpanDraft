@@ -1,3 +1,4 @@
+using SpanDraft.Desktop.Resources;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -133,9 +134,12 @@ public partial class BeamEditorSurface
     {
         SelectionEntries.Children.Clear();
         if (_editor is null || _scene is null) return;
-        foreach (Guid id in ids)
+        // The self-weight of several segments is one entity: one candidate under its global name, not a segment's.
+        bool segmentedWeight = _editor.Document.SelfWeight is not null && _editor.Document.Segments.Count > 1;
+        foreach (Guid id in ids.Distinct())
         {
-            string text = _scene.Supports.FirstOrDefault(s => s.Id == id)?.Name
+            string text = segmentedWeight && id == _editor.Document.SelfWeight!.Id ? Strings.SelfWeight
+                : _scene.Supports.FirstOrDefault(s => s.Id == id)?.Name
                 ?? _scene.Annotations.First(a => a.EntityIds.Contains(id)).Text;
             var button = new Button { Content = text };
             button.Classes.Add("ghost");
