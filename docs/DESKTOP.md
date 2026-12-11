@@ -144,6 +144,57 @@ before a target workspace is acquired; the restore keeps its claim, path
 ownership and detached semantics and rewrites the adopted slot only after
 the restore is committed.
 
+## Local data area
+
+The exclusive instance lock (`instance.lock`) and stable instance metadata
+(`instance.json`) live in the same local data area as settings, recent
+projects, libraries and recovery. One process is elected Primary per area.
+Only it uses application data. A Secondary uses the instance metadata and
+lock for election and delivery. The operating system releases the lock on
+process exit. The Primary creates a missing scope ID atomically under the
+lock.
+
+Unpackaged builds use `<LocalApplicationData>/SpanDraft`. On Windows this
+includes installer, portable and development builds. Windows MSIX uses
+`%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalCache\Local\SpanDraft`.
+The app checks the package family and the redirection target reported by
+Windows explicitly. An invalid or unavailable target stops startup. This
+keeps MSIX data and Primary separate from unpackaged builds regardless of
+installation order or Windows virtualization. Each area retains its own
+settings and recovery across restarts. There is no cross-area migration.
+
+## Project identity and ownership
+
+Project identity is a canonical path interpreted using the containing
+directory's case and name-equivalence rules. Resolve links to existing
+files and resolve the real directory for a prospective save target.
+Applicable normalization includes canonical Unicode aliases on APFS.
+A dangling link or unresolvable directory fails explicitly. Hard links
+are outside the identity guarantee.
+
+Within one Primary, a path is free, protected by pending recovery,
+reserved for an in-flight open or save, or owned by an open session.
+The application arbitrates these states before work starts. Concurrent
+opens share the outcome and never create duplicate sessions. Opening
+a path owned by a closing workspace or reserved by a save waits for
+the outcome and arbitrates again. An open that meets pending recovery
+offers the relevant candidate.
+
+Save As reserves a free destination before writing. The previous path
+stays owned until the new save commits. A destination owned by another
+workspace, reserved or protected by recovery is rejected. Saving to the
+session's own identity is a normal save. The target file is replaced
+atomically before ownership and the savepoint change. If writing fails,
+release the destination and attempt to restore the prior association of
+any recovery prepared for that target. A write already underway can finish
+after its window is disposed, without transferring ownership.
+The [project format](PROJECT_FORMAT.md) defines file contents and recovery
+compatibility.
+
+A savepoint identifies a specific revision. Undo can return to that
+revision. A new branch with identical content is still unsaved. Saving
+advances the savepoint and preserves undo history.
+
 ## Activation and help examples
 
 Startup establishes the broker immediately after election and before
