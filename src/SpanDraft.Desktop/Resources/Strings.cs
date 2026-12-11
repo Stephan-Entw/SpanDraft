@@ -35,6 +35,7 @@ public static class Strings
     public static string ReportRounding => Get(nameof(ReportRounding));
     public static string ReportPosition => Get(nameof(ReportPosition));
     public static string ReportSavePdf => Get(nameof(ReportSavePdf));
+    public static string ReportIncludeObjectNotes => Get(nameof(ReportIncludeObjectNotes));
     public static string ReportPrint => Get(nameof(ReportPrint));
     public static string ReportFit => Get(nameof(ReportFit));
     public static string ReportPageWidth => Get(nameof(ReportPageWidth));

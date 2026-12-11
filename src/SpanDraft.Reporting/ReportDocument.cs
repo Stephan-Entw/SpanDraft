@@ -65,12 +65,20 @@ internal sealed partial class ReportDocument : IDisposable
         Pages = Compose();
     }
 
-    private static ReportTable FreezeTable(ReportTable table) => table with
+    private static ReportTable FreezeTable(ReportTable table)
     {
-        Headers = table.Headers.ToArray(),
-        CellWrap = table.CellWrap?.ToArray(),
-        Rows = table.Rows.Select(row => (IReadOnlyList<string>)row.ToArray()).ToArray()
-    };
+        if (table.RowNotes is { } notes && notes.Count != table.Rows.Count)
+            throw new ArgumentException("Report table notes must match the row count.", nameof(table));
+        return table with
+        {
+            Headers = table.Headers.ToArray(),
+            CellWrap = table.CellWrap?.ToArray(),
+            Rows = table.Rows.Select(row => (IReadOnlyList<string>)row.ToArray()).ToArray(),
+            RowNotes = table.RowNotes?.ToArray()
+        };
+    }
+
+    private static float RowSliceHeight(int lineCount) => Math.Max(RowHeight, lineCount * LineHeight + 3);
 
     private float DetailSketchHeight(ReportSegment segment) => segment.ManualNote is not null ? 0
         : SketchHeight + (Data.Labels.Dimensions is null ? 0 : LineHeight);
@@ -290,7 +298,7 @@ internal sealed partial class ReportDocument : IDisposable
         float columnGap, List<ReportTableFragment> original)
     {
         // Keep a single short table compact rather than creating a second tiny column.
-        if (original.Select(f => f.Table).Distinct().Count() <= 1 && original.Sum(f => f.Rows.Sum(r => Math.Max(RowHeight, r.LineCount * LineHeight + 3))) <= 3 * RowHeight)
+        if (original.Select(f => f.Table).Distinct().Count() <= 1 && original.Sum(f => f.Rows.Sum(r => RowSliceHeight(r.LineCount))) <= 3 * RowHeight)
             return original;
         var rightRegion = new SKRect(leftRegion.Right + columnGap, leftRegion.Top,
             leftRegion.Right + columnGap + leftRegion.Width, leftRegion.Bottom);
@@ -306,7 +314,7 @@ internal sealed partial class ReportDocument : IDisposable
             float bottom = fragment.Bounds.Top + fragment.HeadingHeight;
             foreach (var row in fragment.Rows)
             {
-                bottom += Math.Max(RowHeight, row.LineCount * LineHeight + 3);
+                bottom += RowSliceHeight(row.LineCount);
                 if (row.FirstLine + row.LineCount != fragment.Layout.RowLineCounts[row.Row]) continue;
                 var left = FillRegion(new(leftRegion.Left, leftRegion.Top, leftRegion.Right,
                     Math.Min(leftRegion.Bottom, bottom + .001f)), start, leftRegion.Height);
@@ -353,18 +361,22 @@ internal sealed partial class ReportDocument : IDisposable
                 int remaining = lines - cursor.RowLineOffset;
                 float available = region.Bottom - rowTop;
                 int count = remaining;
-                if (Math.Max(RowHeight, remaining * LineHeight + 3) > available)
+                if (RowSliceHeight(remaining) > available)
                 {
-                    float wholeRowHeight = (cursor.Continued ? layout.ContinuationHeadingHeight : layout.HeadingHeight)
-                        + Math.Max(RowHeight, lines * LineHeight + 3);
+                    float freshHeading = layout.NoteLines[cursor.RowIndex].Length > 0 || cursor.Continued
+                        ? layout.ContinuationHeadingHeight : layout.HeadingHeight;
+                    float wholeRowHeight = freshHeading + RowSliceHeight(lines);
                     // Keep rows that fit a fresh column intact. Split oversized rows on continuation pages.
                     if (cursor.RowLineOffset == 0 &&
                         (wholeRowHeight <= freshHeight || firstPage)) break;
                     count = (int)Math.Floor((available - 3) / LineHeight);
                     if (count <= 0 || available < RowHeight) break;
+                    int keepLines = layout.OrdinaryLineCounts[cursor.RowIndex] + 1;
+                    if (layout.NoteLines[cursor.RowIndex].Length > 0 && cursor.RowLineOffset == 0 && count < keepLines
+                        && layout.ContinuationHeadingHeight + RowSliceHeight(keepLines) <= freshHeight) break;
                 }
                 slices.Add(new(cursor.RowIndex, cursor.RowLineOffset, count, cells));
-                rowTop += Math.Max(RowHeight, count * LineHeight + 3);
+                rowTop += RowSliceHeight(count);
                 if (count < remaining)
                 {
                     cursor = cursor with { RowLineOffset = cursor.RowLineOffset + count };
@@ -624,7 +636,13 @@ internal sealed partial class ReportDocument : IDisposable
                     Lines(canvas, lines, bounds.Left + (leftAligned ? column.Left : column.Right),
                         y, size, i == 0, leftAligned ? SKTextAlign.Left : SKTextAlign.Right);
             }
-            y += Math.Max(RowHeight, row.LineCount * LineHeight + 3);
+            int ordinaryLines = layout.OrdinaryLineCounts[row.Row];
+            int noteStart = Math.Max(row.FirstLine, ordinaryLines);
+            int noteEnd = Math.Min(row.FirstLine + row.LineCount, layout.RowLineCounts[row.Row]);
+            for (int line = noteStart; line < noteEnd; line++)
+                Text(canvas, layout.NoteLines[row.Row][line - ordinaryLines], bounds.Left,
+                    y + (line - row.FirstLine) * LineHeight, 7.5f, color: Secondary, allowFallback: true);
+            y += RowSliceHeight(row.LineCount);
         }
     }
 
@@ -736,9 +754,9 @@ internal sealed partial class ReportDocument : IDisposable
     { Text(canvas, text, x, y, 10, true); Line(canvas, x, y + 14, x + width, y + 14, Rule, .5f); }
 
     private float Width(string text, float size, bool strong = false) => Width((TechnicalText)text, size, strong);
-    private float Width(TechnicalText text, float size, bool strong = false)
+    private float Width(TechnicalText text, float size, bool strong = false, bool allowFallback = false)
     {
-        using var layout = new ReportTextLayout(text, size, strong);
+        using var layout = new ReportTextLayout(text, size, strong, allowFallback);
         return layout.Width;
     }
 
@@ -746,7 +764,7 @@ internal sealed partial class ReportDocument : IDisposable
         Wrap((TechnicalText)text, width, size, strong, protectedSpaces).Select(line => line.PlainText).ToArray();
 
     private TechnicalText[] Wrap(TechnicalText text, float width, float size, bool strong = false,
-        IReadOnlySet<int>? protectedSpaces = null, bool keepNonbreakingGroup = true)
+        IReadOnlySet<int>? protectedSpaces = null, bool keepNonbreakingGroup = true, bool allowFallback = false)
     {
         var lines = new List<TechnicalText>();
         int offset = 0;
@@ -759,14 +777,14 @@ internal sealed partial class ReportDocument : IDisposable
             if (length == 0) { lines.Add(pending); continue; }
             while (pending.PlainText.Length > 0)
             {
-                if (Width(pending, size, strong) <= width) { lines.Add(pending); break; }
+                if (Width(pending, size, strong, allowFallback) <= width) { lines.Add(pending); break; }
                 int[] elements = StringInfo.ParseCombiningCharacters(pending.PlainText);
                 int low = 1, high = elements.Length;
                 while (low < high)
                 {
                     int mid = (low + high + 1) / 2;
                     int end = mid == elements.Length ? pending.PlainText.Length : elements[mid];
-                    if (Width(pending.Slice(0, end), size, strong) <= width) low = mid; else high = mid - 1;
+                    if (Width(pending.Slice(0, end), size, strong, allowFallback) <= width) low = mid; else high = mid - 1;
                 }
                 int count = low == elements.Length ? pending.PlainText.Length : elements[low];
                 int space = pending.PlainText.LastIndexOf(' ', Math.Max(0, count - 1), count);
@@ -794,13 +812,13 @@ internal sealed partial class ReportDocument : IDisposable
     { foreach (var line in lines) { Text(canvas, line, x, y, size, strong, align, color); y += LineHeight; } }
 
     private SKRect Text(SKCanvas canvas, string text, float x, float y, float size = 8.5f,
-        bool strong = false, SKTextAlign align = SKTextAlign.Left, SKColor? color = null, bool track = true) =>
-        Text(canvas, (TechnicalText)text, x, y, size, strong, align, color, track);
+        bool strong = false, SKTextAlign align = SKTextAlign.Left, SKColor? color = null, bool track = true, bool allowFallback = false) =>
+        Text(canvas, (TechnicalText)text, x, y, size, strong, align, color, track, allowFallback);
 
     private SKRect Text(SKCanvas canvas, TechnicalText text, float x, float y, float size = 8.5f,
-        bool strong = false, SKTextAlign align = SKTextAlign.Left, SKColor? color = null, bool track = true)
+        bool strong = false, SKTextAlign align = SKTextAlign.Left, SKColor? color = null, bool track = true, bool allowFallback = false)
     {
-        using var layout = new ReportTextLayout(text, size, strong);
+        using var layout = new ReportTextLayout(text, size, strong, allowFallback);
         using var paint = new SKPaint { Color = color ?? Ink, IsAntialias = true };
         float left = x - (align == SKTextAlign.Right ? layout.Width : align == SKTextAlign.Center ? layout.Width / 2 : 0);
         layout.Draw(canvas, left, y, paint);
