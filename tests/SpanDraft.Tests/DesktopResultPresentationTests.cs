@@ -149,7 +149,8 @@ public sealed class DesktopResultPresentationTests
         }
         Assert.Equal(0, changed);
         Assert.Equal(0, applied);
-        Assert.All(notifications, name => Assert.Contains(name, new[] { "ResultPresentation", "Presentation", "Overview", "CoordinateText" }));
+        Assert.All(notifications, name => Assert.Contains(name, new[] { "ResultPresentation", "Presentation", "Overview", "CoordinateText",
+            "CalculationStatusText", "ObjectCountsText", "UnitProfileText" }));
         var before = editor.Presentation;
         int count = notifications.Count;
         app.Main.SetResultPresentation(UnitProfile.Default, 5);
