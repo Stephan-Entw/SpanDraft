@@ -39,7 +39,7 @@ public sealed class DesktopNavigationTests
         var state = ProjectTestSupport.State();
         Assert.True(model.Editor!.Session.Commit(new(state.Document with { Length = Length.FromMeters(1) }, state.Presentation)));
         Layout(window, width, height);
-        var overview = Assert.Single(window.GetVisualDescendants().OfType<ProjectOverviewView>());
+        var overview = window;
         AssertTables(overview);
     }
 
@@ -61,7 +61,7 @@ public sealed class DesktopNavigationTests
         var editor = model.Editor;
         editor.Session.MarkSaved(editor.Session.CurrentRevision, ProjectTestSupport.TestPath("overview-test.spandraft"));
         Layout(window);
-        var overview = Assert.Single(window.GetVisualDescendants().OfType<ProjectOverviewView>());
+        var overview = window;
         var surface = Assert.Single(window.GetVisualDescendants().OfType<BeamEditorSurface>());
         var revision = editor.Session.CurrentRevision;
         var projection = editor.Overview;
@@ -69,7 +69,7 @@ public sealed class DesktopNavigationTests
         int initialAnalyses = analyses;
         foreach (string tableName in new[] { "SupportTable", "ForceTable", "MomentTable", "DistributedLoadTable", "ReactionTable" })
         {
-            var buttons = overview.FindControl<ItemsControl>(tableName)!.GetVisualDescendants().OfType<Button>().ToArray();
+            var buttons = Named<ItemsControl>(overview, tableName)!.GetVisualDescendants().OfType<Button>().ToArray();
             Assert.NotEmpty(buttons);
             foreach (var button in buttons)
             {
@@ -124,8 +124,8 @@ public sealed class DesktopNavigationTests
         Assert.True(model.Editor!.Session.Commit(new(state.Document with { Length = Length.FromMeters(1) }, state.Presentation)));
         Layout(window);
         var editor = model.Editor;
-        var overview = Assert.Single(window.GetVisualDescendants().OfType<ProjectOverviewView>());
-        var button = overview.FindControl<ItemsControl>("SupportTable")!.GetVisualDescendants().OfType<Button>().First();
+        var overview = window;
+        var button = Named<ItemsControl>(overview, "SupportTable")!.GetVisualDescendants().OfType<Button>().First();
         var revision = editor.Session.CurrentRevision;
         editor.ToggleDistributedLoadTool();
         editor.HoverDistributedLoadPlacement(Length.FromMillimeters(250));
@@ -135,7 +135,7 @@ public sealed class DesktopNavigationTests
         Assert.Equal(DistributedLoadInteraction.Neutral, editor.DistributedLoadState);
         var draft = editor.SupportDraft;
         draft.PositionText = "-";
-        var other = overview.FindControl<ItemsControl>("ForceTable")!.GetVisualDescendants().OfType<Button>().First();
+        var other = Named<ItemsControl>(overview, "ForceTable")!.GetVisualDescendants().OfType<Button>().First();
         editor.IsMainMenuOpen = true;
         other.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Same(draft, editor.SupportDraft);
@@ -168,8 +168,8 @@ public sealed class DesktopNavigationTests
                 [supports[0], supports[1], supports[2] with { Position = supports[1].Position }]), state.Presentation)));
         Layout(window);
         var editor = model.Editor;
-        var overview = Assert.Single(window.GetVisualDescendants().OfType<ProjectOverviewView>());
-        var buttons = overview.FindControl<ItemsControl>("ReactionTable")!.GetVisualDescendants().OfType<Button>().ToArray();
+        var overview = window;
+        var buttons = Named<ItemsControl>(overview, "ReactionTable")!.GetVisualDescendants().OfType<Button>().ToArray();
         Assert.Equal(editor.Document.Supports.Count - 1, buttons.Length);
         var revision = editor.Session.CurrentRevision;
 
@@ -224,8 +224,8 @@ public sealed class DesktopNavigationTests
         Assert.True(model.Editor!.Session.Commit(new(state.Document with { Length = Length.FromMeters(1) }, state.Presentation)));
         Layout(window);
         var editor = model.Editor;
-        var overview = Assert.Single(window.GetVisualDescendants().OfType<ProjectOverviewView>());
-        var support = overview.FindControl<ItemsControl>("SupportTable")!.GetVisualDescendants().OfType<Button>().First();
+        var overview = window;
+        var support = Named<ItemsControl>(overview, "SupportTable")!.GetVisualDescendants().OfType<Button>().First();
         int initialAnalyses = analyses;
         ActivateName(support, window, true);
         editor.SupportDraft!.NameText = "Renamed support";
@@ -237,12 +237,12 @@ public sealed class DesktopNavigationTests
         Assert.True(editor.Redo());
         Assert.Equal(initialAnalyses, analyses);
         Layout(window);
-        var reaction = overview.FindControl<ItemsControl>("ReactionTable")!.GetVisualDescendants().OfType<Button>()
+        var reaction = Named<ItemsControl>(overview, "ReactionTable")!.GetVisualDescendants().OfType<Button>()
             .Single(b => ((ProjectOverviewReaction)b.DataContext!).Id == ProjectTestSupport.SupportId);
         ActivateName(reaction, window, true);
         Assert.Equal(ProjectTestSupport.SupportId, editor.SupportDraft!.OriginalId);
         Assert.Equal("Renamed support", editor.SupportDraft.NameText);
-        var force = overview.FindControl<ItemsControl>("ForceTable")!.GetVisualDescendants().OfType<Button>()
+        var force = Named<ItemsControl>(overview, "ForceTable")!.GetVisualDescendants().OfType<Button>()
             .Single(b => editor.Document.Loads.Any(l => l.Id == ((ProjectOverviewItem)b.DataContext!).Id && l.Kind == PointLoadKind.Force));
         ActivateName(force, window, true);
         Guid forceId = editor.LoadDraft!.OriginalId!.Value;
@@ -270,7 +270,7 @@ public sealed class DesktopNavigationTests
         var source = Assert.IsAssignableFrom<TextBlock>(button.Content);
         var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
         var pointer = new Pointer(1, PointerType.Mouse, true);
-        var editor = (EditorViewModel)button.GetVisualAncestors().OfType<ProjectOverviewView>().Single().DataContext!;
+        var editor = (EditorViewModel)button.GetVisualAncestors().OfType<EditorView>().Single().DataContext!;
         var previousDraft = (object?)editor.SupportDraft ?? (object?)editor.LoadDraft ?? editor.DistributedLoadDraft;
         source.RaiseEvent(new PointerPressedEventArgs(source, pointer, window, point, 0,
             new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, 1));
@@ -324,15 +324,15 @@ public sealed class DesktopNavigationTests
             Assert.Same(editor, view.DataContext);
             Assert.True(view.Bounds.Width > 0 && view.Bounds.Height > 0);
             Assert.Single(view.GetVisualDescendants().OfType<BeamEditorSurface>());
-            var overview = Assert.Single(view.GetVisualDescendants().OfType<ProjectOverviewView>());
+            var overview = view;
             Assert.Same(editor, overview.DataContext);
             var canvas = Assert.Single(view.GetVisualDescendants().OfType<BeamCanvas>());
             Assert.NotNull(canvas.Scene);
             Assert.True(canvas.Bounds.Width > 0 && canvas.Bounds.Height > 0);
             Assert.Equal(11, view.GetVisualDescendants().OfType<ToggleButton>().Count(b => b.Command is not null));
             Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == editor.Presentation.StatusText);
-            Assert.Empty(overview.GetVisualDescendants().OfType<Button>());
-            var properties = view.FindControl<Button>("ProjectPropertiesToolbarButton")!;
+            Assert.Empty(ModelPanelButtons(view));
+            var properties = window.FindControl<MenuItem>("ProjectPropertiesMenuItem")!;
             Assert.Same(editor.ChangeProjectCommand, properties.Command);
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b => !b.IsEnabled);
             Assert.True(editor.Session.IsDirty);
@@ -352,8 +352,7 @@ public sealed class DesktopNavigationTests
                 editor.DimensionLength.Begin(); editor.DimensionLength.Text = "9000";
                 Assert.True(editor.DimensionLength.IsEditing);
             }
-            typeof(Button).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-                .Invoke(properties, null);
+            properties.Command!.Execute(null);
             Assert.False(editor.IsForceTool);
             Assert.Null(editor.LoadDraft);
             Assert.False(editor.DimensionLength.IsEditing);
@@ -394,32 +393,39 @@ public sealed class DesktopNavigationTests
         Assert.True(model.Editor.Presentation.IsSuccess, model.Editor.Presentation.StatusText);
         Layout(window, width, height);
         var view = Assert.Single(window.GetVisualDescendants().OfType<EditorView>());
-        var overview = Assert.Single(view.GetVisualDescendants().OfType<ProjectOverviewView>());
-        var toolbar = view.FindControl<Border>("EditorToolbar")!;
+        var overview = view;
+        var rail = view.FindControl<Border>("ToolRail")!;
+        var statusBar = view.FindControl<Border>("StatusBar")!;
         var workspace = view.FindControl<Grid>("EditorWorkspace")!;
         var editorScroll = view.FindControl<ScrollViewer>("EditorScroll")!;
-        var overviewScroll = overview.FindControl<ScrollViewer>("OverviewScroll")!;
+        var modelPanel = Assert.Single(view.GetVisualDescendants().OfType<ModelPanelView>());
+        var resultsHost = view.FindControl<Grid>("ResultsPanelHost")!;
+        var modelScroll = modelPanel.FindControl<ScrollViewer>("ModelScroll")!;
         var canvas = Assert.Single(view.GetVisualDescendants().OfType<BeamCanvas>());
-        Assert.Equal(view.Bounds.Width, toolbar.Bounds.Width);
-        Assert.Equal(toolbar.Bounds.Bottom, workspace.Bounds.Top);
-        Assert.True(editorScroll.Bounds.Width > overview.Bounds.Width);
-        Assert.Equal(340, overview.Bounds.Width);
-        Assert.Equal(editorScroll.Bounds.Right, overview.Bounds.Left);
+        Assert.Equal(view.Bounds.Width, statusBar.Bounds.Width);
+        Assert.Equal(workspace.Bounds.Bottom, statusBar.Bounds.Top);
+        Assert.True(editorScroll.Bounds.Width > resultsHost.Bounds.Width);
+        // Spec §2 column widths; the results panel collapses to its strip only when the drawing would fall below its minimum.
+        bool narrow = width - EditorViewModel.RailColumnWidth - EditorViewModel.OpenModelPanelWidth(width)
+            - EditorViewModel.OpenResultsPanelWidth(width) < EditorViewModel.MinimumDrawingWidth;
+        Assert.Equal(narrow ? EditorViewModel.CollapsedPanelWidth
+            : EditorViewModel.OpenResultsPanelWidth(width), resultsHost.Bounds.Width, 1.0);
+        Assert.Equal(editorScroll.TranslatePoint(new(editorScroll.Bounds.Width, 0), view)!.Value.X, resultsHost.TranslatePoint(default, view)!.Value.X, 0.5);
         Assert.True(canvas.Bounds.Width > 0 && canvas.Bounds.Height > 0);
-        Assert.Equal(11, toolbar.GetVisualDescendants().OfType<ToggleButton>().Count(b => b.Command is not null));
-        Assert.True(overviewScroll.Extent.Height > overviewScroll.Viewport.Height);
-        Assert.Equal(ScrollBarVisibility.Disabled, overviewScroll.HorizontalScrollBarVisibility);
+        Assert.Equal(11, rail.GetVisualDescendants().OfType<ToggleButton>().Count(b => b.Command is not null));
+        Assert.True(modelScroll.Extent.Height > modelScroll.Viewport.Height);
+        Assert.Equal(ScrollBarVisibility.Disabled, modelScroll.HorizontalScrollBarVisibility);
         var editorOffset = editorScroll.Offset;
-        overviewScroll.Offset = new Vector(0, 100);
-        Assert.True(overviewScroll.Offset.Y > 0);
+        modelScroll.Offset = new Vector(0, 100);
+        Assert.True(modelScroll.Offset.Y > 0);
         Assert.Equal(editorOffset, editorScroll.Offset);
         Assert.Contains(overview.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Long committed load name 35");
-        Assert.True(overview.FindControl<StackPanel>("ReactionsSection")!.IsVisible);
-        Assert.True(overview.FindControl<StackPanel>("IndicatorsPanel")!.IsVisible);
-        Assert.Null(overview.FindControl<TextBlock>("AnalysisStatus"));
+        Assert.True(Named<StackPanel>(overview, "ReactionsSection")!.IsVisible);
+        Assert.True(Named<StackPanel>(overview, "IndicatorsPanel")!.IsVisible);
+        Assert.Null(Named<TextBlock>(overview, "AnalysisStatus"));
         Assert.False(view.FindControl<Grid>("ResultStatus")!.IsVisible);
         AssertTables(overview);
-        var projectText = overview.FindControl<Grid>("ProjectBlock")!.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text);
+        var projectText = Named<Grid>(overview, "ProjectBlock")!.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text);
         Assert.Contains(culture == "de-DE" ? "Balkenmodell" : "Beam model", projectText);
         // The one segment is a block of its own: its heading and one description that wraps like text and is never shortened.
         var title = overview.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "SegmentBlockTitle");
@@ -432,10 +438,10 @@ public sealed class DesktopNavigationTests
         Assert.True(materialDescription.TextLayout.TextLines.Count > 1);
         Assert.All(materialDescription.TextLayout.TextLines, line => Assert.False(line.HasCollapsed));
         Assert.True(materialDescription.Bounds.Height >= materialDescription.TextLayout.Height);
-        Assert.True(overviewScroll.Extent.Width <= overviewScroll.Viewport.Width);
-        var materialBounds = new Rect(materialDescription.TranslatePoint(default, overview)!.Value, materialDescription.Bounds.Size);
-        Assert.True(new Rect(overview.Bounds.Size).Contains(materialBounds));
-        var projectBlock = overview.FindControl<Grid>("ProjectBlock")!;
+        Assert.True(modelScroll.Extent.Width <= modelScroll.Viewport.Width);
+        var materialBounds = new Rect(materialDescription.TranslatePoint(default, modelPanel)!.Value, materialDescription.Bounds.Size);
+        Assert.True(new Rect(modelPanel.Bounds.Size).Contains(materialBounds));
+        var projectBlock = Named<Grid>(overview, "ProjectBlock")!;
         Assert.Empty(projectBlock.GetVisualDescendants().OfType<Button>());
         Assert.Empty(projectBlock.ColumnDefinitions);
         // The block uses the full width of the side bar: there is no position column.
@@ -451,10 +457,10 @@ public sealed class DesktopNavigationTests
 
         Assert.True(model.Editor.Session.Commit(new(model.Editor.Document.WithSupports([]), model.Editor.EditorPresentation)));
         Layout(window, width, height);
-        Assert.False(overview.FindControl<StackPanel>("ReactionsSection")!.IsVisible);
-        Assert.False(overview.FindControl<StackPanel>("IndicatorsPanel")!.IsVisible);
-        Assert.False(overview.FindControl<StackPanel>("IndicatorsSection")!.IsVisible);
-        Assert.Null(overview.FindControl<TextBlock>("AnalysisStatus"));
+        Assert.False(Named<StackPanel>(overview, "ReactionsSection")!.IsVisible);
+        Assert.False(Named<StackPanel>(overview, "IndicatorsPanel")!.IsVisible);
+        Assert.False(Named<StackPanel>(overview, "IndicatorsSection")!.IsVisible);
+        Assert.Null(Named<TextBlock>(overview, "AnalysisStatus"));
         var status = view.FindControl<TextBlock>("AnalysisStatus")!;
         Assert.True(view.FindControl<Grid>("ResultStatus")!.IsVisible);
         Assert.True(status.IsVisible);
@@ -601,8 +607,8 @@ public sealed class DesktopNavigationTests
         var scroll = view.FindControl<ScrollViewer>("DiagramScroll")!;
         var canvas = Assert.Single(view.GetVisualDescendants().OfType<BeamCanvas>());
         var axis = Assert.Single(view.GetVisualDescendants().OfType<CoordinateAxisPane>());
-        var overview = Assert.Single(view.GetVisualDescendants().OfType<ProjectOverviewView>());
-        var sidebarScroll = overview.FindControl<ScrollViewer>("OverviewScroll")!;
+        var overview = view;
+        var sidebarScroll = Named<ScrollViewer>(overview, "ResultsScroll")!;
         var frame = canvas.Scene!.Frame;
         double axisTop = axis.Bounds.Top;
         Assert.True(editorScroll.Extent.Height <= editorScroll.Viewport.Height);
@@ -644,13 +650,13 @@ public sealed class DesktopNavigationTests
         doc = doc.WithDistributedLoads(group is 3 or 4 ? doc.DistributedLoads : []);
         Assert.True(model.Editor!.Session.Commit(new(doc, state.Presentation)));
         Layout(window);
-        var overview = Assert.Single(window.GetVisualDescendants().OfType<ProjectOverviewView>());
+        var overview = window;
         var sections = new[] { ("ForceSection", group is 1 or 4), ("MomentSection", group is 2 or 4),
             ("DistributedLoadSection", group is 3 or 4) };
         var visible = new List<StackPanel>();
         foreach (var (name, expected) in sections)
         {
-            var section = overview.FindControl<StackPanel>(name)!;
+            var section = Named<StackPanel>(overview, name)!;
             Assert.Equal(expected, section.IsVisible);
             if (expected) visible.Add(section);
             else Assert.Equal(0, section.Bounds.Height);
@@ -667,22 +673,22 @@ public sealed class DesktopNavigationTests
         var window = new MainWindow { DataContext = model };
         ProjectTestSupport.CompleteSetup(model); model.Setup.ApplyCommand.Execute(null);
         Layout(window);
-        var overview = Assert.Single(window.GetVisualDescendants().OfType<ProjectOverviewView>());
+        var overview = window;
         foreach (string tableName in new[] { "SupportTable", "ForceTable", "MomentTable", "DistributedLoadTable" })
         {
-            var table = overview.FindControl<ItemsControl>(tableName)!;
+            var table = Named<ItemsControl>(overview, tableName)!;
             Assert.Equal(0, table.ItemCount);
             Assert.False(((Control)table.Parent!.Parent!).IsVisible);
         }
-        Assert.False(overview.FindControl<StackPanel>("ReactionsSection")!.IsVisible);
-        Assert.False(overview.FindControl<StackPanel>("IndicatorsSection")!.IsVisible);
-        Assert.Null(overview.FindControl<TextBlock>("AnalysisStatus"));
+        Assert.False(Named<StackPanel>(overview, "ReactionsSection")!.IsVisible);
+        Assert.False(Named<StackPanel>(overview, "IndicatorsSection")!.IsVisible);
+        Assert.Null(Named<TextBlock>(overview, "AnalysisStatus"));
         var view = Assert.Single(window.GetVisualDescendants().OfType<EditorView>());
         var status = view.FindControl<TextBlock>("AnalysisStatus")!;
         Assert.True(view.FindControl<Grid>("ResultStatus")!.IsVisible);
         Assert.True(status.IsVisible);
         Assert.Equal(model.Editor!.Presentation.StatusText, status.Text);
-        Assert.Empty(overview.GetVisualDescendants().OfType<Button>());
+        Assert.Empty(ModelPanelButtons(window));
     }
 
     [Theory]
@@ -698,8 +704,8 @@ public sealed class DesktopNavigationTests
         var editor = model.Editor!;
         Assert.True(editor.Session.Commit(new(SpringDocument(editor), editor.Session.CurrentRevision.State.Presentation)));
         Layout(window, width, height);
-        var overview = Assert.Single(window.GetVisualDescendants().OfType<ProjectOverviewView>());
-        Assert.Equal(340, overview.Bounds.Width);
+        var overview = window;
+        Assert.Equal(EditorViewModel.OpenModelPanelWidth(width), Assert.Single(window.GetVisualDescendants().OfType<ModelPanelView>()).Bounds.Width, 1.0);
         AssertTables(overview);
         var rows = TableRows(overview, "SupportTable").Where(r => !r.IsHeader).ToArray();
         Assert.Equal(6, rows.Length);
@@ -742,8 +748,8 @@ public sealed class DesktopNavigationTests
         var editor = model.Editor!;
         Assert.True(editor.Session.Commit(new(SpringDocument(editor), editor.Session.CurrentRevision.State.Presentation)));
         Layout(window);
-        var overview = Assert.Single(window.GetVisualDescendants().OfType<ProjectOverviewView>());
-        var buttons = overview.FindControl<ItemsControl>("SupportTable")!.GetVisualDescendants().OfType<Button>().ToArray();
+        var overview = window;
+        var buttons = Named<ItemsControl>(overview, "SupportTable")!.GetVisualDescendants().OfType<Button>().ToArray();
 
         AssertName("A", trimmed: false);
         AssertName("Kranbahnstütze links außen", trimmed: true);
@@ -770,7 +776,7 @@ public sealed class DesktopNavigationTests
         var editor = model.Editor!;
         Assert.True(editor.Session.Commit(new(SpringDocument(editor, longLinearLoad: true), editor.Session.CurrentRevision.State.Presentation)));
         // An unrealistically long linear load forces the wrapping path in the fixed panel width.
-        var view = new ProjectOverviewView { DataContext = editor, Width = 340 };
+        var view = new StackPanel { Width = 340, Children = { new ModelPanelView { DataContext = editor }, new ResultsPanelView { DataContext = editor } } };
         var window = new Window { Content = view, Width = 340, Height = 600 };
         window.Show();
         for (int pass = 0; pass < 3; pass++) { window.Measure(new Size(340, 600)); window.Arrange(new Rect(0, 0, 340, 600)); window.UpdateLayout(); }
@@ -811,9 +817,19 @@ public sealed class DesktopNavigationTests
 
     private static string? Plain(string? text) => text?.Replace(TechnicalLineBreaks.NoBreakSpace, ' ').Replace(TechnicalLineBreaks.WordJoiner.ToString(), "");
 
+    // The model panel's only button is its collapse control; entities are not buttons in an empty model.
+    private static Button[] ModelPanelButtons(Visual root) =>
+        root.GetVisualDescendants().OfType<ModelPanelView>().Single().GetVisualDescendants().OfType<Button>()
+            .Where(b => b.Name != "ModelPanelCollapseButton").ToArray();
+
+    // The model and results panels are separate views; this finds a named control in whichever one hosts it.
+    private static T? Named<T>(Visual root, string name) where T : class =>
+        root.GetSelfAndVisualDescendants().OfType<UserControl>().Where(c => c is ModelPanelView or ResultsPanelView)
+            .Select(c => c.FindControl<Control>(name)).OfType<T>().FirstOrDefault();
+
     private static OverviewTableRow[] TableRows(Control overview, string table)
     {
-        var items = overview.FindControl<ItemsControl>(table)!;
+        var items = Named<ItemsControl>(overview, table)!;
         var header = ((StackPanel)items.Parent!).Children.OfType<OverviewTableRow>().Single();
         return items.GetVisualDescendants().OfType<OverviewTableRow>().Prepend(header).ToArray();
     }
@@ -829,7 +845,7 @@ public sealed class DesktopNavigationTests
         var scopes = new List<OverviewTableScope>();
         foreach (var (name, columns) in tables)
         {
-            var items = overview.FindControl<ItemsControl>(name)!;
+            var items = Named<ItemsControl>(overview, name)!;
             var all = TableRows(overview, name);
             var header = all[0]; var rows = all.Skip(1).ToArray();
             Assert.True(header.IsHeader);

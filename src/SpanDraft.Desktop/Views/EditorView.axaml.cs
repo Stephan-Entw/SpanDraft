@@ -27,6 +27,13 @@ public partial class EditorView : UserControl
     private void WorkspaceSizeChanged(object? sender, SizeChangedEventArgs e) =>
         EditorScroll.MaxHeight = e.NewSize.Height * 0.6;
 
+    /// <summary>The window width decides whether both panels fit; the rail scrolls when the window is short.</summary>
+    private void ShellSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        ToolRailScroll.MaxHeight = Math.Max(0, e.NewSize.Height - 20);
+        if (DataContext is EditorViewModel editor) editor.WorkspaceWidth = e.NewSize.Width;
+    }
+
     private void EditorKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape || DataContext is not EditorViewModel editor) return;

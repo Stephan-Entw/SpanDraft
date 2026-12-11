@@ -61,6 +61,8 @@ public partial class MainWindow : Window
         SaveMenuItem.InputGesture = new(Key.S, _primary);
         SaveAsMenuItem.InputGesture = new(Key.S, _primary | KeyModifiers.Shift);
         ReportMenuItem.InputGesture = new(Key.P, _primary);
+        ModelPanelMenuItem.InputGesture = new(Key.D1, _primary);
+        ResultsPanelMenuItem.InputGesture = new(Key.D2, _primary);
         // Quit is the application quit, not the close of this window: one coordinator for every quit source.
         var quitCommand = new ActionCommand(() => host.Quit.RequestQuit(),
             () => !_initializing && !_model.IsWorkspaceBusy && !IsWorkspaceClosing);
@@ -72,7 +74,7 @@ public partial class MainWindow : Window
         AddHandler(PointerPressedEvent, (_, e) =>
         {
             if (e.Source is Control source && (source as Button ?? source.FindAncestorOfType<Button>())
-                is { Name: "ReportToolbarButton", IsEffectivelyEnabled: true } reportButton
+                is { Name: "ReportButton", IsEffectivelyEnabled: true } reportButton
                 && !_initializing && _model.Editor is { } editor && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             {
                 // Protect buffers before focus and the editor's outside-press handlers run.
@@ -312,6 +314,8 @@ public partial class MainWindow : Window
             (Key.S, var m) when m == _primary => _model.SaveCommand,
             (Key.S, var m) when m == (_primary | KeyModifiers.Shift) => _model.SaveAsCommand,
             (Key.P, var m) when m == _primary => _model.ReportCommand,
+            (Key.D1, var m) when m == _primary => _model.Editor?.ToggleModelPanelCommand,
+            (Key.D2, var m) when m == _primary => _model.Editor?.ToggleResultsPanelCommand,
             (Key.Q, var m) when m == _primary => QuitMenuItem.Command,
             (Key.Z, var m) when m == _primary => _model.UndoCommand,
             (Key.Z, var m) when m == (_primary | KeyModifiers.Shift) => _model.RedoCommand,

@@ -23,6 +23,12 @@ namespace SpanDraft.Tests;
 [Collection("Avalonia")]
 public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestSupport
 {
+
+    // The model and results panels are separate views; this finds a named control in whichever one hosts it.
+    private static T? Named<T>(Visual root, string name) where T : class =>
+        root.GetSelfAndVisualDescendants().OfType<UserControl>().Where(c => c is ModelPanelView or ResultsPanelView)
+            .Select(c => c.FindControl<Control>(name)).OfType<T>().FirstOrDefault();
+
     [Fact]
     public void InstalledSelectorKeepsTheSameSolveAndShowsThreeResultantDiagrams()
     {
@@ -64,11 +70,11 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         var selector = view.FindControl<TabStrip>("ResultPlaneSelector")!;
         var diagrams = Diagrams(view);
         Assert.True(selector.IsVisible);
-        Assert.True(view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<Grid>("MaximumMomentRow")!.IsVisible);
-        var overview = view.GetVisualDescendants().OfType<ProjectOverviewView>().Single();
-        Assert.NotNull(overview.FindControl<ItemsControl>("SegmentAssessmentList"));
+        Assert.True(Named<Grid>(view, "MaximumMomentRow")!.IsVisible);
+        var overview = view;
+        Assert.NotNull(Named<ItemsControl>(overview, "SegmentAssessmentList"));
         Assert.False(Assert.Single(editor.Overview.SegmentAssessments).HasHeading);
-        Assert.True(view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<StackPanel>("ReactionMomentsSection")!.IsVisible);
+        Assert.True(Named<StackPanel>(view, "ReactionMomentsSection")!.IsVisible);
         Assert.Equal(0, selector.SelectedIndex);
         Assert.All(diagrams, diagram => Assert.True(diagram.IsVisible));
         Capture("vertical");
@@ -378,7 +384,7 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         var view = new EditorView { DataContext = editor };
         var window = new Window { Content = view };
         Arrange(window, 1100, 800);
-        var list = view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<ItemsControl>("SegmentAssessmentList")!;
+        var list = Named<ItemsControl>(view, "SegmentAssessmentList")!;
         Assert.True(list.IsVisible);
         Assert.Equal(2, list.ItemCount);
         for (int i = 0; i < 2; i++)
@@ -417,7 +423,7 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         var view = new EditorView { DataContext = editor };
         var window = new Window { Content = view };
         Arrange(window, 1100, 800);
-        Assert.Equal(moments, view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<StackPanel>("ReactionMomentsSection")!.IsVisible);
+        Assert.Equal(moments, Named<StackPanel>(view, "ReactionMomentsSection")!.IsVisible);
         Assert.True(editor.CanSwitchPlane);
         Assert.True(view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
         foreach (var diagram in Diagrams(view))
@@ -430,11 +436,11 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         }
         if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
         {
-            var overview = new ProjectOverviewView { DataContext = editor, Width = 340 };
+            var overview = new ResultsPanelView { DataContext = editor, Width = 340 };
             var preview = new Window { Content = overview, Width = 340, Height = 800 };
             preview.Show();
             for (int pass = 0; pass < 3; pass++) { preview.Measure(new Size(340, 800)); preview.Arrange(new Rect(0, 0, 340, 800)); preview.UpdateLayout(); }
-            var scroll = overview.FindControl<ScrollViewer>("OverviewScroll")!;
+            var scroll = Named<ScrollViewer>(overview, "ResultsScroll")!;
             scroll.Offset = new Vector(0, scroll.Extent.Height);
             preview.UpdateLayout();
             Directory.CreateDirectory(directory);
@@ -465,7 +471,7 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         var lower = view.FindControl<ScrollViewer>("DiagramScroll")!;
         var surface = view.FindControl<BeamEditorSurface>("BeamSurface")!;
         Arrange(window, 1250, 618);
-        var overview = view.GetVisualDescendants().OfType<ProjectOverviewView>().Single();
+        var overview = view;
         AssertFailure();
         Assert.True(editor.Session.Commit(new(document, editor.EditorPresentation)));
         Arrange(window, 1250, 618);
@@ -527,9 +533,9 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
                 Assert.Null(d.Projection);
                 Assert.Empty(d.MarkerLabels);
             });
-            Assert.Null(overview.FindControl<TextBlock>("AnalysisStatus"));
-            Assert.False(overview.FindControl<StackPanel>("IndicatorsSection")!.IsVisible);
-            Assert.False(VisibleInWorkspace(overview.FindControl<StackPanel>("IndicatorsPanel")!));
+            Assert.Null(Named<TextBlock>(overview, "AnalysisStatus"));
+            Assert.False(Named<StackPanel>(overview, "IndicatorsSection")!.IsVisible);
+            Assert.False(VisibleInWorkspace(Named<StackPanel>(overview, "IndicatorsPanel")!));
             Assert.Equal(upper.Viewport.Width, lower.Viewport.Width);
             Assert.True(lower.Extent.Width <= lower.Viewport.Width);
         }
@@ -551,8 +557,8 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
                 Assert.Equal(surface.TranslatePoint(default, view)!.Value.X, d.TranslatePoint(default, view)!.Value.X);
             });
             Assert.Equal(0, Diagrams(view)[0].Bounds.Top);
-            Assert.True(overview.FindControl<StackPanel>("IndicatorsSection")!.IsVisible);
-            Assert.True(VisibleInWorkspace(overview.FindControl<StackPanel>("IndicatorsPanel")!));
+            Assert.True(Named<StackPanel>(overview, "IndicatorsSection")!.IsVisible);
+            Assert.True(VisibleInWorkspace(Named<StackPanel>(overview, "IndicatorsPanel")!));
             Assert.Equal(upper.Viewport.Width, lower.Viewport.Width);
             Assert.Equal(ScrollBarVisibility.Disabled, lower.HorizontalScrollBarVisibility);
             Assert.True(lower.Extent.Width <= lower.Viewport.Width);
@@ -670,10 +676,12 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         var upper = view.FindControl<ScrollViewer>("EditorScroll")!;
         var lower = view.FindControl<ScrollViewer>("DiagramScroll")!;
         var surface = view.FindControl<BeamEditorSurface>("BeamSurface")!;
-        var overview = Assert.Single(view.GetVisualDescendants().OfType<ProjectOverviewView>());
-        Assert.Equal(340, overview.Bounds.Width);
-        Assert.Equal(width - overview.Bounds.Width, upper.Bounds.Width);
-        Assert.Equal(upper.Bounds.Right, overview.Bounds.Left);
+        var overview = Assert.Single(view.GetVisualDescendants().OfType<ResultsPanelView>());
+        Assert.Equal(EditorViewModel.OpenResultsPanelWidth(width), overview.Bounds.Width, 1.0); // whole-pixel layout
+        // The model panel and the tool rail sit left of the content; the results panel is the right column.
+        double contentLeft = upper.TranslatePoint(default, view)!.Value.X;
+        Assert.Equal(width - overview.Bounds.Width - contentLeft, upper.Bounds.Width, 0.5);
+        Assert.Equal(upper.TranslatePoint(new(upper.Bounds.Width, 0), view)!.Value.X, overview.TranslatePoint(default, view)!.Value.X, 0.5);
         Assert.Equal(upper.Viewport.Width, lower.Viewport.Width);
         Assert.Equal(Math.Min(1280, upper.Viewport.Width), surface.Bounds.Width);
         double surfaceLeft = surface.TranslatePoint(default, view)!.Value.X;
@@ -782,7 +790,7 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         editor.SetAnnotationOffset(editor.Document.Loads[0].Id, new(0, offset)); Arrange(window, 1100, height);
         var upper = view.FindControl<ScrollViewer>("EditorScroll")!;
         var lower = view.FindControl<ScrollViewer>("DiagramScroll")!;
-        var sidebar = view.GetVisualDescendants().OfType<ProjectOverviewView>().Single().FindControl<ScrollViewer>("OverviewScroll")!;
+        var sidebar = Named<ScrollViewer>(view, "ResultsScroll")!;
         var surface = view.FindControl<BeamEditorSurface>("BeamSurface")!;
         var scene = surface.FindControl<BeamCanvas>("TechnicalCanvas")!.Scene!;
         Assert.True(upper.Extent.Height > upper.Viewport.Height);

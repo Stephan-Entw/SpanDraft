@@ -54,7 +54,7 @@ public sealed class DesktopMenuControlTests
         var file = project.Items.OfType<MenuItem>().Single(i => Equals(i.Header, Strings.File));
         Assert.Single(file.GetVisualDescendants().OfType<Popup>()).ShouldUseOverlayLayer = true;
         Assert.Equal(new object?[] { Strings.NewProject, Strings.Open, Strings.RecoveryMenuItem, null, Strings.Save, Strings.SaveAs,
-            Strings.ReportCommand, Strings.CloseProject, null, Strings.Quit }, file.Items.Select(i => i is MenuItem item ? item.Header : null));
+            Strings.ReportCommand, Strings.EditProject, Strings.CloseProject, null, Strings.Quit }, file.Items.Select(i => i is MenuItem item ? item.Header : null));
         Assert.Same(main.UndoCommand, shell.FindControl<MenuItem>("UndoMenuItem")!.Command);
         var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         Assert.Equal(new KeyGesture(Key.N, primary), shell.FindControl<MenuItem>("NewMenuItem")!.InputGesture);
@@ -89,7 +89,7 @@ public sealed class DesktopMenuControlTests
             Assert.True(project.IsEffectivelyVisible); AssertChrome(project, width);
             Assert.Equal(menuTop, project.Bounds.Top);
             Assert.Single(window.GetVisualDescendants().OfType<Menu>());
-            Assert.Equal(new[] { Strings.File, Strings.Edit, Strings.Help }, project.Items.OfType<MenuItem>().Select(i => i.Header));
+            Assert.Equal(new[] { Strings.File, Strings.Edit, Strings.View, Strings.Help }, project.Items.OfType<MenuItem>().Select(i => i.Header));
             Assert.True(shell.FindControl<MenuItem>("UserManualMenuItem")!.IsEnabled);
             string directory = Path.Combine(AppContext.BaseDirectory, "TestResults", "shell"); Directory.CreateDirectory(directory);
             using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize((int)width, (int)height));

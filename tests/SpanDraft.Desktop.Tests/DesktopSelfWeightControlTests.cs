@@ -23,6 +23,12 @@ namespace SpanDraft.Tests;
 public sealed class DesktopSelfWeightControlTests
 {
 
+    // The model and results panels are separate views; this finds a named control in whichever one hosts it.
+    private static T? Named<T>(Visual root, string name) where T : class =>
+        root.GetSelfAndVisualDescendants().OfType<UserControl>().Where(c => c is ModelPanelView or ResultsPanelView)
+            .Select(c => c.FindControl<Control>(name)).OfType<T>().FirstOrDefault();
+
+
     private static void Layout(Window window, int width = 1250, int height = 800)
     {
         window.ApplyTemplate(); window.Measure(new(width, height)); window.Arrange(new Rect(0, 0, width, height));
@@ -161,8 +167,8 @@ public sealed class DesktopSelfWeightControlTests
         flyout.FindControl<Button>("CloseAction")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.False(editor.IsSelfWeightFlyoutVisible); Assert.Same(hiddenRevision, editor.Session.CurrentRevision);
         Assert.Same(analysis, editor.Presentation); Layout(window);
-        var overview = Assert.Single(view.GetVisualDescendants().OfType<ProjectOverviewView>());
-        var button = overview.FindControl<ItemsControl>("DistributedLoadTable")!.GetVisualDescendants().OfType<Button>()
+        var overview = view;
+        var button = Named<ItemsControl>(overview, "DistributedLoadTable")!.GetVisualDescendants().OfType<Button>()
             .Single(b => b.DataContext is ProjectOverviewItem { Name: "g" });
         if (keyboard) button.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
         else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -239,9 +245,8 @@ public sealed class DesktopSelfWeightControlTests
         var window = new MainWindow { DataContext = main };
         Layout(window, 1100, 650);
         var view = Assert.Single(window.GetVisualDescendants().OfType<EditorView>());
-        var toolbar = view.FindControl<Border>("EditorToolbar")!;
-        var grid = Assert.IsType<Grid>(toolbar.Child);
-        var tools = Assert.IsAssignableFrom<StackPanel>(grid.Children[0]);
+        var rail = view.FindControl<Border>("ToolRail")!;
+        var tools = Assert.IsAssignableFrom<StackPanel>(Assert.IsType<ScrollViewer>(rail.Child).Content);
         var buttons = tools.Children.OfType<ToggleButton>().ToArray();
         var weight = view.FindControl<ToggleButton>("SelfWeightButton")!;
         Assert.Same(main.Editor!.ToggleSelfWeightCommand, weight.Command);
@@ -252,13 +257,10 @@ public sealed class DesktopSelfWeightControlTests
         Assert.Same(Application.Current.FindResource("ToolbarIcon.SelfWeight"), image.Source);
         foreach (int width in new[] { 1100, 1250, 1600 })
         {
+            // The tool rail is a column of icons: the self-weight tool stays inside it at every window width.
             Layout(window, width, 800);
-            var right = grid.Children[1];
-            var toolsBounds = new Rect(tools.TranslatePoint(default, grid)!.Value, tools.Bounds.Size);
-            var rightBounds = new Rect(right.TranslatePoint(default, grid)!.Value, right.Bounds.Size);
-            Assert.True(new Rect(grid.Bounds.Size).Contains(toolsBounds));
-            Assert.True(new Rect(grid.Bounds.Size).Contains(rightBounds));
-            Assert.True(toolsBounds.Right + grid.ColumnSpacing <= rightBounds.Left);
+            var weightBounds = new Rect(weight.TranslatePoint(default, rail)!.Value, weight.Bounds.Size);
+            Assert.True(new Rect(rail.Bounds.Size).Contains(weightBounds));
         }
         main.Editor.ToggleSelfWeight(); Dispatcher.UIThread.RunJobs(); Assert.True(weight.IsChecked);
         main.Editor.Undo(); Dispatcher.UIThread.RunJobs(); Assert.False(weight.IsChecked);

@@ -25,22 +25,24 @@ public sealed class DesktopSegmentRowControlTests
     private static EditorSegment Segment(double length) =>
         new(Steel, new RectangleSectionGeometry(M(0.1), M(0.2)), SectionAxisDesignation.Y) { Length = M(length) };
 
-    private static (EditorViewModel Editor, EditorView View, Window Window) Open(params double[] lengths)
+    private static (EditorViewModel Editor, EditorView View, Window Window) Open(params double[] lengths) => OpenAt(1250, lengths);
+
+    private static (EditorViewModel Editor, EditorView View, Window Window) OpenAt(double width, params double[] lengths)
     {
         var document = new EditorDocument(lengths.Select(Segment).ToArray(),
             [new(Guid.NewGuid(), M(0), SupportType.Fixed, "A")], [new EditorPointForce(Guid.NewGuid(), M(lengths.Sum() / 2), Force.FromNewtons(-1000), "F1")]);
         var editor = new EditorViewModel(document, () => { });
         var view = new EditorView { DataContext = editor };
-        var window = new Window { Content = view, Width = 1250, Height = 900 };
+        var window = new Window { Content = view, Width = width, Height = 900 };
         window.Show();
-        Arrange(window);
+        Arrange(window, width);
         return (editor, view, window);
     }
 
-    private static void Arrange(Window window)
+    private static void Arrange(Window window, double width = 1250)
     {
-        window.Measure(new Size(1250, 900));
-        window.Arrange(new Rect(0, 0, 1250, 900));
+        window.Measure(new Size(width, 900));
+        window.Arrange(new Rect(0, 0, width, 900));
         window.UpdateLayout();
     }
 
@@ -114,7 +116,9 @@ public sealed class DesktopSegmentRowControlTests
     public void EachSegmentShowsTheMostDetailedLabelThatFitsAndATinyOneShowsNone()
     {
         using var environment = new DesktopControlEnvironment();
-        var (editor, view, window) = Open(0.1, 5, 4.9);
+        // The model and results panels and the tool rail take 725 px beside the beam; the window is widened so that
+        // the beam keeps the room this threshold was written for.
+        var (editor, view, window) = OpenAt(1250 + 725, 0.1, 5, 4.9);
         var row = view.GetVisualDescendants().OfType<BeamEditorSurface>().Single().FindControl<SegmentRowPane>("SegmentRow")!;
 
         // 0.1 m of 10 m is a few pixels wide: not even the number fits and no label is drawn.

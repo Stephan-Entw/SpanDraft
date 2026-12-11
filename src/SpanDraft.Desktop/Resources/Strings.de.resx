@@ -9,6 +9,12 @@
   <data name="File" xml:space="preserve"><value>Datei</value></data>
   <data name="Edit" xml:space="preserve"><value>Bearbeiten</value></data>
   <data name="View" xml:space="preserve"><value>Ansicht</value></data>
+  <data name="ShowPanel" xml:space="preserve"><value>Bereich einblenden</value></data>
+  <data name="CollapsePanel" xml:space="preserve"><value>Bereich ausblenden</value></data>
+  <data name="ModelPanelTitle" xml:space="preserve"><value>Modell</value></data>
+  <data name="ResultsPanelTitle" xml:space="preserve"><value>Ergebnisse</value></data>
+  <data name="CreateReport" xml:space="preserve"><value>Bericht erstellen…</value></data>
+  <data name="StatusObjectCounts" xml:space="preserve"><value>Lager: {0} · Lasten: {1} · Gelenke: {2}</value></data>
   <data name="Help" xml:space="preserve"><value>Hilfe</value></data>
   <data name="Settings" xml:space="preserve"><value>Einstellungen…</value></data>
   <data name="NewProject" xml:space="preserve"><value>Neues Projekt</value></data>
@@ -26,12 +32,6 @@
   <data name="FixedSupport" xml:space="preserve"><value>Einspannung</value></data>
   <data name="PinnedSupport" xml:space="preserve"><value>Festlager</value></data>
   <data name="RollerSupport" xml:space="preserve"><value>Loslager</value></data>
-  <data name="ToolbarFixedSupport" xml:space="preserve"><value>Einspannung</value></data>
-  <data name="ToolbarPinnedSupport" xml:space="preserve"><value>Festlager</value></data>
-  <data name="ToolbarRollerSupport" xml:space="preserve"><value>Loslager</value></data>
-  <data name="ToolbarTranslationalSpring" xml:space="preserve"><value>Wegfeder</value></data>
-  <data name="ToolbarRotationalSpring" xml:space="preserve"><value>Drehfeder</value></data>
-  <data name="ToolbarSupportsAndHinges" xml:space="preserve"><value>Lager &amp; Gelenke</value></data>
   <data name="BeamModel" xml:space="preserve"><value>Balkenmodell</value></data>
   <data name="OverviewLength" xml:space="preserve"><value>Länge {0} {1}</value></data>
   <data name="OverviewPosition" xml:space="preserve"><value>Position [{0}]</value></data>

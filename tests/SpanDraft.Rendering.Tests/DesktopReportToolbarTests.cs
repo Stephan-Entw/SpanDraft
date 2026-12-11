@@ -25,144 +25,35 @@ namespace SpanDraft.Tests;
 public sealed class DesktopReportToolbarTests
 {
     [Theory]
-    [InlineData("de-DE", false, 1100, 650)] [InlineData("en-US", true, 1100, 650)]
-    [InlineData("de-DE", true, 1250, 800)] [InlineData("en-US", false, 1250, 800)]
-    public void ReportPrecedesProjectPropertiesAndSharesMenuCommandWithoutOverflow(string language, bool dark, int width, int height)
+    [InlineData("de-DE", false)] [InlineData("en-US", true)]
+    public void ReportButtonLivesAtTheBottomOfTheResultsPanelAndSharesTheMenuCommand(string language, bool dark)
     {
         using var environment = new DesktopControlEnvironment(); using var culture = new UiCultureScope(language);
         Application.Current!.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
         var (window, main) = OpenWindow();
         window.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
-        window.Width = width; window.Height = height;
-        Layout(window, width, height);
-        var view = Assert.Single(window.GetVisualDescendants().OfType<EditorView>());
-        var bar = view.FindControl<Border>("EditorToolbar")!;
-        var button = view.FindControl<Button>("ReportToolbarButton")!;
+        window.Width = 1250; window.Height = 800;
+        Layout(window, 1250, 800);
+        var results = Assert.Single(window.GetVisualDescendants().OfType<ResultsPanelView>());
+        var button = results.FindControl<Button>("ReportButton")!;
         var menu = window.FindControl<MenuItem>("ReportMenuItem")!;
         Assert.Same(main.ReportCommand, button.Command); Assert.Same(menu.Command, button.Command);
         Assert.True(main.CanReport, main.Editor!.Presentation.StatusText);
         Assert.True(button.IsEffectivelyEnabled);
-        Assert.Equal(language == "de-DE" ? "Bericht" : "Report", Assert.Single(button.GetVisualDescendants().OfType<TextBlock>()).Text);
-        var layout = Assert.IsType<Grid>(bar.Child);
-        var tools = Assert.IsAssignableFrom<StackPanel>(layout.Children[0]);
-        var group = Assert.IsType<StackPanel>(layout.Children[1]);
-        var properties = view.FindControl<Button>("ProjectPropertiesToolbarButton")!;
-        // The result probe keeps its caption in both toolbar modes and so serves as the reference for the report button.
-        var roller = tools.Children.OfType<ToggleButton>().Single(b => b.Command == main.Editor!.ResultProbeToolCommand);
-        Assert.Same(main.Editor!.ResultProbeToolCommand, roller.Command);
-        Assert.Equal(new Control[] { button, properties }, group.Children);
-        Assert.Equal(roller.Bounds.Height, button.Bounds.Height);
-        Assert.Equal(roller.TranslatePoint(default, bar)!.Value.Y, button.TranslatePoint(default, bar)!.Value.Y);
-        Assert.Equal(group.Spacing, properties.Bounds.Left - button.Bounds.Right);
-        var bounds = new Rect(button.TranslatePoint(default, bar)!.Value, button.Bounds.Size);
-        Assert.True(new Rect(bar.Bounds.Size).Contains(bounds));
-        var icon = Assert.Single(button.GetVisualDescendants().OfType<PathIcon>());
-        Assert.Equal(new Size(24, 24), icon.Bounds.Size);
-        Assert.Same(Application.Current.FindResource("FluentIcon.DocumentData"), icon.Data);
-        Assert.Same(button.Foreground, icon.Foreground);
-        var slot = Assert.IsType<Grid>(icon.Parent);
-        var existingIcon = bar.GetVisualDescendants().OfType<Image>().First(i => i.Classes.Contains("toolbarIcon"));
-        Assert.Equal(existingIcon.Bounds.Size, slot.Bounds.Size);
-        Assert.Equal(slot.Bounds.Width / 2, icon.Bounds.Center.X);
-        Assert.Equal(slot.Bounds.Height / 2, icon.Bounds.Center.Y);
-        var reportText = Assert.Single(button.GetVisualDescendants().OfType<TextBlock>());
-        var rollerText = Assert.Single(roller.GetVisualDescendants().OfType<TextBlock>());
-        var rollerIcon = Assert.Single(roller.GetVisualDescendants().OfType<Image>());
-        Assert.Equal(rollerText.TranslatePoint(default, bar)!.Value.X - rollerIcon.TranslatePoint(new(rollerIcon.Bounds.Width, 0), bar)!.Value.X,
-            reportText.TranslatePoint(default, bar)!.Value.X - icon.TranslatePoint(new(icon.Bounds.Width, 0), bar)!.Value.X);
-        using var image = new RenderTargetBitmap(new((int)bar.Bounds.Width, (int)bar.Bounds.Height), new(96, 96));
-        image.Render(bar);
-        string directory = Path.Combine(RepositoryRoot(), "output", "pdf", "toolbar"); Directory.CreateDirectory(directory);
-        image.Save(Path.Combine(directory, $"report-{language}-{(dark ? "dark" : "light")}-{width}.png"), PngBitmapEncoderOptions.Default);
-        var state = main.Session!.CurrentRevision.State;
-        Assert.True(main.Session.Commit(state with { Document = state.Document.WithSupports([]) }));
-        Dispatcher.UIThread.RunJobs(); Assert.False(button.IsEffectivelyEnabled); Assert.False(main.ReportCommand.CanExecute(null));
-        Assert.True(main.Undo()); Dispatcher.UIThread.RunJobs(); Assert.True(button.IsEffectivelyEnabled);
-        window.Close();
+        Assert.Equal(language == "de-DE" ? "Bericht erstellen…" : "Create report…", Assert.Single(button.GetVisualDescendants().OfType<TextBlock>()).Text);
+        // The report button is fixed below the scrolling results, not inside them.
+        var scroll = results.FindControl<ScrollViewer>("ResultsScroll")!;
+        Assert.True(button.TranslatePoint(default, results)!.Value.Y >= scroll.Bounds.Bottom - 1);
     }
 
-    [Theory]
-    [InlineData("de-DE", false)] [InlineData("de-DE", true)]
-    [InlineData("en-US", false)] [InlineData("en-US", true)]
-    public void ProjectPropertiesStayRightAlignedAndUseNormalToolbarStates(string language, bool dark)
+    [Fact]
+    public void ProjectPropertiesAreReachableFromTheFileMenuWithTheEditorCommand()
     {
-        using var environment = new DesktopControlEnvironment(); using var culture = new UiCultureScope(language);
-        Application.Current!.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        using var environment = new DesktopControlEnvironment();
         var (window, main) = OpenWindow();
-        window.RequestedThemeVariant = Application.Current.RequestedThemeVariant;
-        try
-        {
-            Layout(window, 1100, 650);
-            var view = Assert.Single(window.GetVisualDescendants().OfType<EditorView>());
-            var bar = view.FindControl<Border>("EditorToolbar")!;
-            var layout = Assert.IsType<Grid>(bar.Child);
-            var left = Assert.IsAssignableFrom<StackPanel>(layout.Children[0]);
-            var right = Assert.IsType<StackPanel>(layout.Children[1]);
-            var report = view.FindControl<Button>("ReportToolbarButton")!;
-            var button = view.FindControl<Button>("ProjectPropertiesToolbarButton")!;
-            Assert.Same(main.Editor!.ChangeProjectCommand, button.Command);
-            string label = language == "de-DE" ? "Projekteigenschaften" : "Project properties";
-            Assert.Equal(label, Assert.Single(button.GetVisualDescendants().OfType<TextBlock>()).Text);
-            Assert.Equal(label, AutomationProperties.GetName(button));
-            Assert.Contains("toolbar", button.Classes); Assert.DoesNotContain("primary", button.Classes);
-            Assert.Equal(new System.Windows.Input.ICommand[] { main.Editor.ForceToolCommand, main.Editor.MomentToolCommand,
-                main.Editor.DistributedLoadToolCommand, main.Editor.ToggleSelfWeightCommand, main.Editor.FixedToolCommand, main.Editor.PinnedToolCommand,
-                main.Editor.RollerToolCommand, main.Editor.TranslationalSpringToolCommand, main.Editor.RotationalSpringToolCommand, main.Editor.MomentReleaseToolCommand,
-                main.Editor.ResultProbeToolCommand }, left.Children.OfType<Button>().Select(b => b.Command));
-            Assert.Equal(new Control[] { report, button }, right.Children);
-            var leftBoundsByMode = new Dictionary<bool, Rect[]>();
-            var previousGapByMode = new Dictionary<bool, double>();
-            foreach (int width in new[] { 1100, 1250, 1600, 2400 })
-            {
-                window.Width = width;
-                Layout(window, width, 800);
-                var bounds = new Rect(button.TranslatePoint(default, layout)!.Value, button.Bounds.Size);
-                var reportBounds = new Rect(report.TranslatePoint(default, layout)!.Value, report.Bounds.Size);
-                Assert.Equal(layout.Bounds.Width, bounds.Right);
-                Assert.True(new Rect(layout.Bounds.Size).Contains(bounds));
-                Assert.Equal(reportBounds.Top, bounds.Top); Assert.Equal(reportBounds.Height, bounds.Height);
-                Assert.True(new Rect(layout.Bounds.Size).Contains(reportBounds));
-                Assert.Equal(right.Spacing, bounds.Left - reportBounds.Right);
-                var lastTool = left.Children[^1];
-                double gap = reportBounds.Left - lastTool.TranslatePoint(new(lastTool.Bounds.Width, 0), layout)!.Value.X;
-                bool mode = Assert.IsType<AdaptiveToolStrip>(left).IsCompact;
-                // Within one mode a wider window only adds room between the tools and the report button.
-                Assert.True(gap > previousGapByMode.GetValueOrDefault(mode), $"Tool/report gap {gap} did not increase at width {width}.");
-                Assert.True(gap >= layout.ColumnSpacing, $"Tool/report gap {gap} is less than {layout.ColumnSpacing} at width {width}.");
-                previousGapByMode[mode] = gap;
-                // The tools keep their place for as long as the toolbar stays in the same mode.
-                bool compact = Assert.IsType<AdaptiveToolStrip>(left).IsCompact;
-                var current = left.Children.Select(c => c.Bounds).ToArray();
-                if (leftBoundsByMode.TryGetValue(compact, out var reference)) Assert.Equal(reference, current);
-                else leftBoundsByMode[compact] = current;
-            }
-            var icon = Assert.Single(button.GetVisualDescendants().OfType<PathIcon>());
-            Assert.Same(Application.Current.FindResource("FluentIcon.DocumentSettings"), icon.Data);
-            Assert.Equal(new Size(20, 20), icon.Bounds.Size);
-            var slot = Assert.IsType<Grid>(icon.Parent);
-            Assert.Equal(Assert.IsType<Grid>(report.GetVisualDescendants().OfType<PathIcon>().Single().Parent).Bounds.Size, slot.Bounds.Size);
-            Assert.Equal(new Point(slot.Bounds.Width / 2, slot.Bounds.Height / 2), icon.Bounds.Center);
-            var path = Assert.Single(icon.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>());
-            Assert.False(icon.IsHitTestVisible); Assert.False(icon.Focusable);
-            Assert.Same(report.Background, button.Background); Assert.Same(report.Foreground, button.Foreground);
-            Assert.Same(button.Foreground, icon.Foreground); Assert.Same(icon.Foreground, path.Fill);
-            Assert.True(button.Focus(NavigationMethod.Tab)); Dispatcher.UIThread.RunJobs();
-            Assert.True(Assert.Single(button.GetVisualDescendants().OfType<Border>(), b => b.Name == "FocusRing").IsVisible);
-            ((IPseudoClasses)button.Classes).Set(":pointerover", true); Dispatcher.UIThread.RunJobs();
-            Assert.Same(Application.Current.FindResource("SurfaceHover"), button.Background);
-            Assert.Same(Application.Current.FindResource("TextPrimary"), button.Foreground);
-            ((IPseudoClasses)button.Classes).Set(":pressed", true); Dispatcher.UIThread.RunJobs();
-            Assert.Same(Application.Current.FindResource("SurfacePressed"), button.Background);
-            button.IsEnabled = false; Dispatcher.UIThread.RunJobs();
-            Assert.Same(Application.Current.FindResource("TextDisabled"), button.Foreground);
-            Assert.Same(button.Foreground, icon.Foreground); Assert.Same(icon.Foreground, path.Fill);
-            Assert.Equal(Colors.Transparent, Assert.IsAssignableFrom<ISolidColorBrush>(button.Background).Color);
-            ((IPseudoClasses)button.Classes).Set(":pressed", false);
-            ((IPseudoClasses)button.Classes).Set(":pointerover", false);
-            button.IsEnabled = true; Dispatcher.UIThread.RunJobs();
-            Assert.Same(report.Background, button.Background); Assert.Same(report.Foreground, button.Foreground);
-        }
-        finally { window.Close(); }
+        Layout(window, 1250, 800);
+        var menu = window.FindControl<MenuItem>("ProjectPropertiesMenuItem")!;
+        Assert.Same(main.Editor!.ChangeProjectCommand, menu.Command);
     }
 
     [Theory]
@@ -172,7 +63,7 @@ public sealed class DesktopReportToolbarTests
         using var environment = new DesktopControlEnvironment(); using var culture = new UiCultureScope("de-DE");
         var (window, main) = OpenWindow();
         Layout(window, 1100, 650);
-        var button = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ReportToolbarButton");
+        var button = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ReportButton");
         var source = Assert.Single(button.GetVisualDescendants().OfType<TextBlock>());
         var editor = main.Editor!; var revision = main.Session!.CurrentRevision;
         editor.DimensionLength.Begin(); editor.DimensionLength.Text = "9000";
@@ -287,7 +178,7 @@ public sealed class DesktopReportToolbarTests
             {
                 if (route == "toolbar")
                 {
-                    var reportButton = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ReportToolbarButton");
+                    var reportButton = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ReportButton");
                     reportButton.Focus(NavigationMethod.Tab);
                     typeof(Button).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(reportButton, null);
                 }

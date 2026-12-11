@@ -13,29 +13,34 @@
     <Style Selector="TextBlock#GlobalAxesNote.noSelector">
       <Setter Property="Margin" Value="16,8,16,0" />
     </Style>
-    <Style Selector="Border#EditorToolbar :is(Button).toolbar">
-      <Setter Property="Padding" Value="2,4,8,4" />
-      <Setter Property="FontSize" Value="{DynamicResource SecondarySize}" />
-    </Style>
-    <!-- When the captions no longer fit, the load and support tools keep only their icons
-         and a short label in front of each group names what the icons are. -->
-    <Style Selector="TextBlock.toolbarGroupLabel">
-      <Setter Property="IsVisible" Value="False" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Margin" Value="4,0" />
-      <Setter Property="FontSize" Value="{DynamicResource SecondarySize}" />
-      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
-    </Style>
-    <Style Selector="controls|AdaptiveToolStrip:compact TextBlock.toolbarGroupLabel">
-      <Setter Property="IsVisible" Value="True" />
-    </Style>
-    <Style Selector="controls|AdaptiveToolStrip:compact TextBlock.toolbarCaption">
-      <Setter Property="IsVisible" Value="False" />
-    </Style>
-    <Style Selector="Border#EditorToolbar controls|AdaptiveToolStrip:compact ToggleButton.captioned">
-      <Setter Property="Width" Value="{DynamicResource ToolbarButton}" />
+    <!-- The tool rail is a vertical column of icon-only tools; every tool keeps its name and tooltip. -->
+    <!-- Spec §4: tool button 36 x 34, icon 23, group separator 26 x 1. -->
+    <Style Selector="Border#ToolRail ToggleButton.toolbar">
+      <Setter Property="Width" Value="36" />
+      <Setter Property="Height" Value="34" />
       <Setter Property="Padding" Value="0" />
-      <Setter Property="Margin" Value="2,0" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <!-- 24 px is exactly half of the 48 px source grid, so the strokes stay crisp. -->
+    <Style Selector="Border#ToolRail Image.toolbarIcon">
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="24" />
+    </Style>
+    <Style Selector="Border#ToolRail Rectangle.railSeparator">
+      <Setter Property="Width" Value="26" />
+      <Setter Property="Height" Value="1" />
+      <Setter Property="Margin" Value="0,3" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="Fill" Value="{DynamicResource Border}" />
+    </Style>
+    <!-- A collapsed panel leaves a 30 px edge strip (spec §3): icon at the top, vertical label below it. -->
+    <Style Selector="Button.panelStrip">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="Padding" Value="0,13,0,0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
     </Style>
     <Style Selector="controls|BeamEditorSurface#BeamSurface, StackPanel#ResultDiagrams">
       <Setter Property="MaxWidth" Value="1280" />
@@ -47,133 +52,95 @@
       <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
   </UserControl.Styles>
-  <Grid RowDefinitions="Auto,*">
-    <Border x:Name="EditorToolbar" BorderThickness="{DynamicResource BottomBorder}" BorderBrush="{DynamicResource Border}"
-            Background="{DynamicResource Surface}" Padding="{DynamicResource ToolbarPadding}">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space8}">
-        <controls:AdaptiveToolStrip Orientation="Horizontal" VerticalAlignment="Center">
-          <TextBlock Classes="toolbarGroupLabel" Text="{x:Static resources:Strings.Loads}" />
-          <ToggleButton Classes="toolbar captioned" IsChecked="{Binding IsForceTool, Mode=OneWay}" Command="{Binding ForceToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.PointForce}"
-                        ToolTip.Tip="{x:Static resources:Strings.PointForce}">
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
-              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.PointLoad}" Stretch="Uniform" />
-              <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.PointForce}" VerticalAlignment="Center" />
-            </StackPanel>
-          </ToggleButton>
-          <ToggleButton Classes="toolbar captioned" IsChecked="{Binding IsMomentTool, Mode=OneWay}" Command="{Binding MomentToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.Moment}"
-                        ToolTip.Tip="{x:Static resources:Strings.Moment}">
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
-              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.PointMoment}" Stretch="Uniform" />
-              <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.Moment}" VerticalAlignment="Center" />
-            </StackPanel>
-          </ToggleButton>
-          <ToggleButton Classes="toolbar captioned" IsChecked="{Binding IsDistributedLoadTool, Mode=OneWay}" Command="{Binding DistributedLoadToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.DistributedLoad}"
-                        ToolTip.Tip="{x:Static resources:Strings.DistributedLoad}">
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
-              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.DistributedLoad}" Stretch="Uniform" />
-              <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.DistributedLoad}" VerticalAlignment="Center" />
-            </StackPanel>
-          </ToggleButton>
-          <ToggleButton x:Name="SelfWeightButton" Classes="toolbar captioned" IsChecked="{Binding IsSelfWeightEnabled, Mode=OneWay}"
-                        Command="{Binding ToggleSelfWeightCommand}" AutomationProperties.Name="{x:Static resources:Strings.SelfWeight}"
-                        ToolTip.Tip="{x:Static resources:Strings.SelfWeight}">
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
-              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.SelfWeight}" Stretch="Uniform" />
-              <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.SelfWeight}" VerticalAlignment="Center" />
-            </StackPanel>
-          </ToggleButton>
-          <Rectangle Width="1" Fill="{DynamicResource Border}" Margin="{DynamicResource SeparatorMargin}" />
-          <TextBlock Classes="toolbarGroupLabel" Text="{x:Static resources:Strings.ToolbarSupportsAndHinges}" />
-          <ToggleButton Classes="toolbar captioned" IsChecked="{Binding IsFixedTool, Mode=OneWay}" Command="{Binding FixedToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.FixedSupport}"
-                        ToolTip.Tip="{x:Static resources:Strings.FixedSupport}">
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
-              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.FixedSupport}" Stretch="Uniform" />
-              <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.ToolbarFixedSupport}" VerticalAlignment="Center" />
-            </StackPanel>
-          </ToggleButton>
-          <ToggleButton Classes="toolbar captioned" IsChecked="{Binding IsPinnedTool, Mode=OneWay}" Command="{Binding PinnedToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.PinnedSupport}"
-                        ToolTip.Tip="{x:Static resources:Strings.PinnedSupport}">
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
-              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.PinnedSupport}" Stretch="Uniform" />
-              <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.ToolbarPinnedSupport}" VerticalAlignment="Center" />
-            </StackPanel>
-          </ToggleButton>
-          <ToggleButton Classes="toolbar captioned" IsChecked="{Binding IsRollerTool, Mode=OneWay}" Command="{Binding RollerToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.RollerSupport}"
-                        ToolTip.Tip="{x:Static resources:Strings.RollerSupport}">
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
-              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.RollerSupport}" Stretch="Uniform" />
-              <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.ToolbarRollerSupport}" VerticalAlignment="Center" />
-            </StackPanel>
-          </ToggleButton>
-          <ToggleButton Classes="toolbar captioned" IsChecked="{Binding IsTranslationalSpringTool, Mode=OneWay}" Command="{Binding TranslationalSpringToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.TranslationalSpringSupport}"
-                        ToolTip.Tip="{x:Static resources:Strings.TranslationalSpringSupport}">
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
-              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.TranslationalSpringSupport}" Stretch="Uniform" />
-              <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.ToolbarTranslationalSpring}" VerticalAlignment="Center" />
-            </StackPanel>
-          </ToggleButton>
-          <ToggleButton Classes="toolbar captioned" IsChecked="{Binding IsRotationalSpringTool, Mode=OneWay}" Command="{Binding RotationalSpringToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.RotationalSpringSupport}"
-                        ToolTip.Tip="{x:Static resources:Strings.RotationalSpringSupport}">
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
-              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.RotationalSpringSupport}" Stretch="Uniform" />
-              <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.ToolbarRotationalSpring}" VerticalAlignment="Center" />
-            </StackPanel>
-          </ToggleButton>
-          <ToggleButton x:Name="MomentReleaseToolButton" Classes="toolbar captioned" IsChecked="{Binding IsMomentReleaseTool, Mode=OneWay}"
-                        Command="{Binding MomentReleaseToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.MomentRelease}"
-                        ToolTip.Tip="{x:Static resources:Strings.MomentRelease}">
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
-              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.MomentRelease}" Stretch="Uniform" />
-              <TextBlock Classes="toolbarCaption" Text="{x:Static resources:Strings.MomentRelease}" VerticalAlignment="Center" />
-            </StackPanel>
-          </ToggleButton>
-          <Rectangle Width="1" Fill="{DynamicResource Border}" Margin="{DynamicResource SeparatorMargin}" />
-          <ToggleButton x:Name="ResultProbeToolButton" Classes="toolbar"
-                        IsChecked="{Binding IsResultProbeTool, Mode=OneWay}" Command="{Binding ResultProbeToolCommand}"
-                        AutomationProperties.Name="{x:Static resources:Strings.ResultProbe}">
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
-              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.Probe}" Stretch="Uniform" />
-              <TextBlock Text="{x:Static resources:Strings.ResultProbe}" VerticalAlignment="Center" />
-            </StackPanel>
-          </ToggleButton>
-        </controls:AdaptiveToolStrip>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Space4}"
-                    HorizontalAlignment="Right" VerticalAlignment="Center">
-          <Button x:Name="ReportToolbarButton" Classes="toolbar"
-                  Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ReportCommand}"
-                  AutomationProperties.Name="{x:Static resources:Strings.Report}"
-                  ToolTip.Tip="{x:Static resources:Strings.ReportHeading}">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-              <Grid Width="{DynamicResource ToolbarIconSize}" Height="{DynamicResource ToolbarIconSize}">
-                <PathIcon Classes="fluentIcon fluentIcon24" Data="{StaticResource FluentIcon.DocumentData}"
-                          Foreground="{Binding Foreground, ElementName=ReportToolbarButton}"
-                          HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Grid>
-              <TextBlock Text="{x:Static resources:Strings.Report}" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <Button x:Name="ProjectPropertiesToolbarButton" Classes="toolbar"
-                  HorizontalAlignment="Right" VerticalAlignment="Center"
-                  Command="{Binding ChangeProjectCommand}"
-                  AutomationProperties.Name="{x:Static resources:Strings.EditProject}">
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
-              <Grid Width="{DynamicResource ToolbarIconSize}" Height="{DynamicResource ToolbarIconSize}">
-                <PathIcon Classes="fluentIcon fluentIcon20" Data="{StaticResource FluentIcon.DocumentSettings}"
-                          Foreground="{Binding Foreground, ElementName=ProjectPropertiesToolbarButton}"
-                          HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Grid>
-              <TextBlock Text="{x:Static resources:Strings.EditProject}" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-        </StackPanel>
+  <Grid RowDefinitions="*,Auto">
+    <Grid x:Name="EditorWorkspace" ColumnDefinitions="Auto,Auto,*,Auto" SizeChanged="ShellSizeChanged">
+      <!-- Model panel: the open panel, or its edge strip while collapsed. -->
+      <Grid x:Name="ModelPanelHost" Grid.Column="0" Width="{Binding ModelPanelColumnWidth}">
+        <views:ModelPanelView IsVisible="{Binding IsModelPanelOpen}" />
+        <Border IsVisible="{Binding !IsModelPanelOpen}" Background="{DynamicResource SurfaceSubtle}"
+                BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0" />
+        <Button x:Name="ModelPanelStrip" Classes="ghost panelStrip" Width="30" Height="NaN" Padding="0,13,0,0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Top" IsVisible="{Binding !IsModelPanelOpen}"
+                Command="{Binding ToggleModelPanelCommand}"
+                AutomationProperties.Name="{x:Static resources:Strings.ShowPanel}"
+                ToolTip.Tip="{x:Static resources:Strings.ModelPanelTitle}">
+          <StackPanel Spacing="10">
+            <PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.PanelLeft}" Width="17" Height="17" HorizontalAlignment="Center"
+                      Foreground="{DynamicResource TextSecondary}" />
+            <LayoutTransformControl HorizontalAlignment="Center">
+              <LayoutTransformControl.LayoutTransform>
+                <RotateTransform Angle="-90" />
+              </LayoutTransformControl.LayoutTransform>
+              <TextBlock Text="{x:Static resources:Strings.ModelPanelTitle}" TextWrapping="NoWrap" FontSize="12" FontWeight="Medium"
+                         Foreground="{DynamicResource TextSecondary}" />
+            </LayoutTransformControl>
+          </StackPanel>
+        </Button>
       </Grid>
-    </Border>
-    <Grid Grid.Row="1" x:Name="EditorWorkspace">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="340" />
-      </Grid.ColumnDefinitions>
-      <Grid x:Name="EditorContent" RowDefinitions="Auto,Auto,*" SizeChanged="WorkspaceSizeChanged"
+      <!-- Tool rail: vertical, icons only. The commands stay in the menus. -->
+      <!-- A floating rounded rail inset in its own column; it is as tall as its tools, not a full-height column. -->
+      <!-- The rail floats on the drawing area's background: the column has no background of its own. -->
+      <Grid Grid.Column="1" Width="{x:Static vm:EditorViewModel.RailColumnWidth}" Background="{DynamicResource CanvasBackground}">
+      <Border x:Name="ToolRail" Width="46" VerticalAlignment="Top" Margin="10,10,0,0" CornerRadius="{DynamicResource RadiusM}"
+              Background="{DynamicResource SurfaceSubtle}" BorderBrush="{DynamicResource Border}" BorderThickness="1" Padding="3,6"
+              BoxShadow="0 1 3 0 #08000000">
+        <ScrollViewer x:Name="ToolRailScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="3">
+            <ToggleButton Classes="toolbar" IsChecked="{Binding IsForceTool, Mode=OneWay}" Command="{Binding ForceToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.PointForce}"
+                          ToolTip.Tip="{x:Static resources:Strings.PointForce}">
+              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.PointLoad}" Stretch="Uniform" />
+            </ToggleButton>
+            <ToggleButton Classes="toolbar" IsChecked="{Binding IsMomentTool, Mode=OneWay}" Command="{Binding MomentToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.Moment}"
+                          ToolTip.Tip="{x:Static resources:Strings.Moment}">
+              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.PointMoment}" Stretch="Uniform" />
+            </ToggleButton>
+            <ToggleButton Classes="toolbar" IsChecked="{Binding IsDistributedLoadTool, Mode=OneWay}" Command="{Binding DistributedLoadToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.DistributedLoad}"
+                          ToolTip.Tip="{x:Static resources:Strings.DistributedLoad}">
+              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.DistributedLoad}" Stretch="Uniform" />
+            </ToggleButton>
+            <ToggleButton x:Name="SelfWeightButton" Classes="toolbar" IsChecked="{Binding IsSelfWeightEnabled, Mode=OneWay}"
+                          Command="{Binding ToggleSelfWeightCommand}" AutomationProperties.Name="{x:Static resources:Strings.SelfWeight}"
+                          ToolTip.Tip="{x:Static resources:Strings.SelfWeight}">
+              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.SelfWeight}" Stretch="Uniform" />
+            </ToggleButton>
+            <Rectangle Classes="railSeparator" />
+            <ToggleButton Classes="toolbar" IsChecked="{Binding IsFixedTool, Mode=OneWay}" Command="{Binding FixedToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.FixedSupport}"
+                          ToolTip.Tip="{x:Static resources:Strings.FixedSupport}">
+              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.FixedSupport}" Stretch="Uniform" />
+            </ToggleButton>
+            <ToggleButton Classes="toolbar" IsChecked="{Binding IsPinnedTool, Mode=OneWay}" Command="{Binding PinnedToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.PinnedSupport}"
+                          ToolTip.Tip="{x:Static resources:Strings.PinnedSupport}">
+              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.PinnedSupport}" Stretch="Uniform" />
+            </ToggleButton>
+            <ToggleButton Classes="toolbar" IsChecked="{Binding IsRollerTool, Mode=OneWay}" Command="{Binding RollerToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.RollerSupport}"
+                          ToolTip.Tip="{x:Static resources:Strings.RollerSupport}">
+              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.RollerSupport}" Stretch="Uniform" />
+            </ToggleButton>
+            <ToggleButton Classes="toolbar" IsChecked="{Binding IsTranslationalSpringTool, Mode=OneWay}" Command="{Binding TranslationalSpringToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.TranslationalSpringSupport}"
+                          ToolTip.Tip="{x:Static resources:Strings.TranslationalSpringSupport}">
+              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.TranslationalSpringSupport}" Stretch="Uniform" />
+            </ToggleButton>
+            <ToggleButton Classes="toolbar" IsChecked="{Binding IsRotationalSpringTool, Mode=OneWay}" Command="{Binding RotationalSpringToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.RotationalSpringSupport}"
+                          ToolTip.Tip="{x:Static resources:Strings.RotationalSpringSupport}">
+              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.RotationalSpringSupport}" Stretch="Uniform" />
+            </ToggleButton>
+            <ToggleButton x:Name="MomentReleaseToolButton" Classes="toolbar" IsChecked="{Binding IsMomentReleaseTool, Mode=OneWay}"
+                          Command="{Binding MomentReleaseToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.MomentRelease}"
+                          ToolTip.Tip="{x:Static resources:Strings.MomentRelease}">
+              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.MomentRelease}" Stretch="Uniform" />
+            </ToggleButton>
+            <Rectangle Classes="railSeparator" />
+            <ToggleButton x:Name="ResultProbeToolButton" Classes="toolbar"
+                          IsChecked="{Binding IsResultProbeTool, Mode=OneWay}" Command="{Binding ResultProbeToolCommand}"
+                          AutomationProperties.Name="{x:Static resources:Strings.ResultProbe}"
+                          ToolTip.Tip="{x:Static resources:Strings.ResultProbe}">
+              <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.Probe}" Stretch="Uniform" />
+            </ToggleButton>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+      </Grid>
+      <Grid x:Name="EditorContent" Grid.Column="2" RowDefinitions="Auto,Auto,*" SizeChanged="WorkspaceSizeChanged"
             Background="{DynamicResource CanvasBackground}">
         <!-- Reserve matching gutters only while at least one viewport overflows. -->
         <ScrollViewer x:Name="EditorScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
@@ -221,7 +188,41 @@
           </Grid>
         </ScrollViewer>
       </Grid>
-      <views:ProjectOverviewView Grid.Column="1" />
+      <!-- Results panel: the open panel, or its edge strip while collapsed. -->
+      <Grid x:Name="ResultsPanelHost" Grid.Column="3" Width="{Binding ResultsPanelColumnWidth}">
+        <views:ResultsPanelView IsVisible="{Binding IsResultsPanelVisible}" />
+        <Border IsVisible="{Binding !IsResultsPanelVisible}" Background="{DynamicResource SurfaceSubtle}"
+                BorderBrush="{DynamicResource Border}" BorderThickness="1,0,0,0" />
+        <Button x:Name="ResultsPanelStrip" Classes="ghost panelStrip" Width="30" Height="NaN" Padding="0,13,0,0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Top" IsVisible="{Binding !IsResultsPanelVisible}"
+                Command="{Binding ToggleResultsPanelCommand}"
+                AutomationProperties.Name="{x:Static resources:Strings.ShowPanel}"
+                ToolTip.Tip="{x:Static resources:Strings.ResultsPanelTitle}">
+          <StackPanel Spacing="10">
+            <PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.PanelRight}" Width="17" Height="17" HorizontalAlignment="Center"
+                      Foreground="{DynamicResource TextSecondary}" />
+            <LayoutTransformControl HorizontalAlignment="Center">
+              <LayoutTransformControl.LayoutTransform>
+                <RotateTransform Angle="90" />
+              </LayoutTransformControl.LayoutTransform>
+              <TextBlock Text="{x:Static resources:Strings.ResultsPanelTitle}" TextWrapping="NoWrap" FontSize="12" FontWeight="Medium"
+                         Foreground="{DynamicResource TextSecondary}" />
+            </LayoutTransformControl>
+          </StackPanel>
+        </Button>
+      </Grid>
     </Grid>
+    <!-- Status bar: calculation status on the left; object counts and unit profile on the right. -->
+    <Border x:Name="StatusBar" Grid.Row="1" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0"
+            Background="{DynamicResource Surface}" Padding="12,4">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Space16}">
+        <TextBlock x:Name="StatusCalculation" Text="{Binding CalculationStatusText}" VerticalAlignment="Center"
+                   FontSize="{DynamicResource SecondarySize}" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="StatusObjectCounts" Grid.Column="1" Text="{Binding ObjectCountsText}" VerticalAlignment="Center"
+                   FontSize="{DynamicResource SecondarySize}" Foreground="{DynamicResource TextSecondary}" />
+        <TextBlock x:Name="StatusUnits" Grid.Column="2" Text="{Binding UnitProfileText}" VerticalAlignment="Center"
+                   FontSize="{DynamicResource SecondarySize}" Foreground="{DynamicResource TextSecondary}" />
+      </Grid>
+    </Border>
   </Grid>
 </UserControl>

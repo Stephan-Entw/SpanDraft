@@ -36,6 +36,7 @@
         <MenuItem x:Name="SaveMenuItem" Header="{x:Static resources:Strings.Save}" Command="{Binding SaveCommand}" />
         <MenuItem x:Name="SaveAsMenuItem" Header="{x:Static resources:Strings.SaveAs}" Command="{Binding SaveAsCommand}" />
         <MenuItem x:Name="ReportMenuItem" Header="{x:Static resources:Strings.ReportCommand}" Command="{Binding ReportCommand}" />
+        <MenuItem x:Name="ProjectPropertiesMenuItem" Header="{x:Static resources:Strings.EditProject}" Command="{Binding Editor.ChangeProjectCommand}" />
         <MenuItem x:Name="CloseProjectMenuItem" Header="{x:Static resources:Strings.CloseProject}" Command="{Binding CloseProjectCommand}" />
         <Separator />
         <MenuItem x:Name="QuitMenuItem" Header="{x:Static resources:Strings.Quit}" IsEnabled="{Binding !IsWorkspaceBusy}" />
@@ -45,6 +46,12 @@
         <MenuItem x:Name="RedoMenuItem" Header="{x:Static resources:Strings.Redo}" Command="{Binding RedoCommand}" />
         <Separator />
         <MenuItem Header="{x:Static resources:Strings.Settings}" IsEnabled="{Binding !IsWorkspaceBusy}" Click="ShowSettings" />
+      </MenuItem>
+      <MenuItem Header="{x:Static resources:Strings.View}">
+        <MenuItem x:Name="ModelPanelMenuItem" Header="{x:Static resources:Strings.ModelPanelTitle}" ToggleType="CheckBox"
+                  IsChecked="{Binding Editor.IsModelPanelOpen, Mode=OneWay}" Command="{Binding Editor.ToggleModelPanelCommand}" />
+        <MenuItem x:Name="ResultsPanelMenuItem" Header="{x:Static resources:Strings.ResultsPanelTitle}" ToggleType="CheckBox"
+                  IsChecked="{Binding Editor.IsResultsPanelVisible, Mode=OneWay}" Command="{Binding Editor.ToggleResultsPanelCommand}" />
       </MenuItem>
       <MenuItem Header="{x:Static resources:Strings.Help}">
         <MenuItem x:Name="UserManualMenuItem" Header="{x:Static resources:Strings.UserManual}" Command="{Binding UserManualCommand}" />

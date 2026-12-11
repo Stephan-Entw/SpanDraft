@@ -9,6 +9,12 @@
   <data name="File" xml:space="preserve"><value>File</value></data>
   <data name="Edit" xml:space="preserve"><value>Edit</value></data>
   <data name="View" xml:space="preserve"><value>View</value></data>
+  <data name="ShowPanel" xml:space="preserve"><value>Show panel</value></data>
+  <data name="CollapsePanel" xml:space="preserve"><value>Collapse panel</value></data>
+  <data name="ModelPanelTitle" xml:space="preserve"><value>Model</value></data>
+  <data name="ResultsPanelTitle" xml:space="preserve"><value>Results</value></data>
+  <data name="CreateReport" xml:space="preserve"><value>Create report…</value></data>
+  <data name="StatusObjectCounts" xml:space="preserve"><value>Supports: {0} · Loads: {1} · Hinges: {2}</value></data>
   <data name="Help" xml:space="preserve"><value>Help</value></data>
   <data name="Settings" xml:space="preserve"><value>Settings…</value></data>
   <data name="NewProject" xml:space="preserve"><value>New Project</value></data>
@@ -26,12 +32,6 @@
   <data name="FixedSupport" xml:space="preserve"><value>Fixed Support</value></data>
   <data name="PinnedSupport" xml:space="preserve"><value>Pinned Support</value></data>
   <data name="RollerSupport" xml:space="preserve"><value>Roller Support</value></data>
-  <data name="ToolbarFixedSupport" xml:space="preserve"><value>Fixed</value></data>
-  <data name="ToolbarPinnedSupport" xml:space="preserve"><value>Pinned</value></data>
-  <data name="ToolbarRollerSupport" xml:space="preserve"><value>Roller</value></data>
-  <data name="ToolbarTranslationalSpring" xml:space="preserve"><value>Translational spring</value></data>
-  <data name="ToolbarRotationalSpring" xml:space="preserve"><value>Rotational spring</value></data>
-  <data name="ToolbarSupportsAndHinges" xml:space="preserve"><value>Supports &amp; Hinges</value></data>
   <data name="BeamModel" xml:space="preserve"><value>Beam model</value></data>
   <data name="OverviewLength" xml:space="preserve"><value>Length {0} {1}</value></data>
   <data name="OverviewPosition" xml:space="preserve"><value>Position [{0}]</value></data>

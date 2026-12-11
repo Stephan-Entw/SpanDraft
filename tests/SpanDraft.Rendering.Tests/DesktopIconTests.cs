@@ -53,13 +53,13 @@ public sealed class DesktopIconTests : DesktopIconTestSupport
             window.Measure(new Size(1250, 800)); window.Arrange(new Rect(0, 0, 1250, 800));
             view.Measure(new Size(1250, 800)); view.Arrange(new Rect(0, 0, 1250, 800));
             Dispatcher.UIThread.RunJobs();
-            var bar = view.FindControl<Border>("EditorToolbar")!;
+            var bar = view.FindControl<Border>("ToolRail")!;
             Render(bar, $"toolbar-{theme}", (int)bar.Bounds.Width, (int)bar.Bounds.Height);
             var images = bar.GetVisualDescendants().OfType<Image>().Where(i => i.Classes.Contains("toolbarIcon")).ToArray();
             Assert.Equal(Toolbar.Length, images.Length);
             foreach (var image in images)
             {
-                Assert.Equal(new Size(28, 28), image.Bounds.Size);
+                Assert.Equal(new Size(24, 24), image.Bounds.Size); // rail icon 24 px: half of the 48 px source grid (was 28)
                 bool enabled = image.GetVisualAncestors().OfType<Button>().First().IsEffectivelyEnabled;
                 Assert.Equal(enabled ? 1 : 0.45, image.Opacity);
                 Assert.False(image.IsHitTestVisible); Assert.False(image.Focusable);
