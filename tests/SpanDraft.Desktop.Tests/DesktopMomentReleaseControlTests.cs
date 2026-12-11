@@ -151,6 +151,9 @@ public sealed class DesktopMomentReleaseControlTests
         var view = new ResultsPanelView { DataContext = editor, Width = 340 };
         var window = new Window { Content = view, Width = 340, Height = 800 };
         window.Show(); Layout(window, 340, 800);
+        var groups = view.GetVisualDescendants().OfType<ModelGroup>().Where(g => g.IsVisible).ToArray();
+        Assert.Equal(new[] { "ReactionsGroup", "MomentReleaseResultsGroup" }, groups.Select(g => g.Name));
+        Assert.All(groups, group => Assert.False(group.IsCollapsed));
         var table = view.FindControl<ItemsControl>("MomentReleaseResultTable")!;
         var row = Assert.Single(table.GetVisualDescendants().OfType<OverviewTableRow>());
         var header = view.FindControl<TextBlock>("RotationLeftHeader")!.GetVisualAncestors().OfType<OverviewTableRow>().First();

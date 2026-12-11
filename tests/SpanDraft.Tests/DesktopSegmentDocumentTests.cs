@@ -1,3 +1,5 @@
+using SpanDraft.Core.Beams;
+using SpanDraft.Desktop.Presentation;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
@@ -30,6 +32,71 @@ public sealed class DesktopSegmentDocumentTests
         [Segment(), Segment(0.1, 0.3, name: "Thick"), Segment(0.05, 0.1, material: "Light")],
         [new(Guid.NewGuid(), M(0), SupportType.Fixed, "A"), new(Guid.NewGuid(), M(2), SupportType.Roller, "B")],
         selfWeight: selfWeight ? new(Guid.NewGuid(), true) : null);
+
+    [Fact]
+    public void InfinitePlanarSafetyDoesNotProveZeroStress()
+    {
+        var document = Three();
+        var result = new EditorViewModel(document, () => { }).Presentation.Result!;
+        var source = result.Engineering;
+        var segments = source.SegmentAssessments.Select(a => new Engineering.BeamSegmentAssessment(
+            a.SegmentIndex, a.CriticalBendingMoment, Pressure.FromPascals(1e-302), double.PositiveInfinity)).ToArray();
+        var engineering = new Engineering.BeamEngineeringResult(source.CriticalTransverseDisplacement,
+            source.CriticalBendingMoment, segments, 0);
+        var overview = ProjectOverviewState.From(document, new AnalysisPresentationState(
+            AnalysisPresentationKind.Success, new(result.Solution, engineering)));
+        Assert.True(overview.ShowGoverningSegment);
+        Assert.True(overview.PrimaryAssessment!.IsGoverning);
+        Assert.Equal(2, overview.AdditionalAssessments.Count);
+    }
+
+    [Fact]
+    public void KeyIndicatorsFollowSafetyAndKeepAllOtherSegmentsInOrder()
+    {
+        EditorSegment[] Sections(int weak) => Enumerable.Range(0, 5)
+            .Select(i => new EditorSegment(Steel(re: i == weak ? 50e6 : 355e6), Rectangle(.1, .2),
+                new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(.6))) { Length = M(1) }).ToArray();
+        var document = new EditorDocument(Sections(2), [new(Guid.NewGuid(), default, SupportType.Fixed, "A")],
+            [new EditorPointForce(Guid.NewGuid(), M(5), Force.FromNewtons(-1000), "F")]);
+        int calls = 0;
+        var editor = new EditorViewModel(document, () => { }, beam =>
+        {
+            calls++;
+            return Analysis.BeamAnalysis.Analyze(beam, allowInstalledGeometry: true);
+        });
+
+        void Check(int primary)
+        {
+            var overview = editor.Overview;
+            var engineering = overview.Analysis.Result!.Engineering;
+            Assert.Equal(0, engineering.MaximumStressSegmentIndex);
+            Assert.Equal(primary, engineering.GoverningSegmentIndex);
+            Assert.True(overview.ShowGoverningSegment);
+            Assert.Equal(5, overview.SegmentAssessments.Count);
+            Assert.Same(overview.SegmentAssessments[primary], overview.PrimaryAssessment);
+            Assert.Equal(overview.SegmentAssessments.Where(a => !a.IsGoverning), overview.AdditionalAssessments);
+            Assert.Equal(4, overview.AdditionalAssessments.Count);
+            Assert.Equal(overview.Analysis.Displacement, overview.Analysis.DisplacementNumber + " " + overview.Analysis.DisplacementUnit);
+        }
+
+        Check(2);
+        editor.ApplyResultPresentation(new ResultPresentationOptions(UnitProfile.UnitedStates, 5, EngineeringNotation.Off));
+        Assert.Equal(1, calls);
+        Check(2);
+        Assert.True(editor.ApplySetup(Sections(3), null));
+        Check(3);
+    }
+
+    [Fact]
+    public void StressFreeSegmentsRemainTogetherWithoutAGoverningLabel()
+    {
+        var editor = new EditorViewModel(Three(), () => { });
+        var overview = editor.Overview;
+        Assert.False(overview.ShowGoverningSegment);
+        Assert.Equal(Strings.SetupSegments, overview.SegmentCategoryTitle);
+        Assert.Same(overview.SegmentAssessments, overview.AdditionalAssessments);
+        Assert.Equal("∞", overview.PrimaryAssessment!.SafetyFactor);
+    }
 
     [Fact]
     public void ADocumentHasOneMoreSegmentThanBoundariesWhichAscendStrictlyInsideTheBeam()

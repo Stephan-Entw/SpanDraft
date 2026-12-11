@@ -72,6 +72,18 @@ public sealed class ProjectOverviewState
         SegmentAssessments = Array.AsReadOnly(analysis.Result?.Engineering.SegmentAssessments
             .OrderBy(assessment => assessment.SegmentIndex)
             .Select(assessment => analysis.FormatAssessment(assessment, document.Segments.Count > 1)).ToArray() ?? []);
+        if (analysis.Result?.Engineering is { } engineering)
+        {
+            // Engineering indices address the complete, position-ordered assessment collection.
+            bool stressFree = engineering.SegmentAssessments.All(a =>
+                a.InstalledStress?.IsZeroStressProven ?? a.MaximumBendingStress.Pascals == 0);
+            int primaryIndex = engineering.GoverningSegmentIndex;
+            PrimaryAssessment = SegmentAssessments[primaryIndex];
+            ShowGoverningSegment = SegmentAssessments.Count > 1 && !stressFree;
+            if (SegmentAssessments.Count > 1)
+                AdditionalAssessments = stressFree ? SegmentAssessments : Array.AsReadOnly(SegmentAssessments
+                    .Where((_, index) => index != primaryIndex).ToArray());
+        }
         IsInstalled = document.BendingMode == BendingMode.InstalledGeometry;
         Segments = Array.AsReadOnly(document.Segments.Select((segment, index) =>
         {
@@ -209,6 +221,11 @@ public sealed class ProjectOverviewState
     public IReadOnlyList<ProjectOverviewItem> MomentReleases { get; }
     public IReadOnlyList<ProjectOverviewReleaseResult> MomentReleaseResults { get; }
     public AnalysisPresentationState Analysis { get; }
+    public ProjectOverviewSegmentAssessment? PrimaryAssessment { get; }
+    public bool ShowGoverningSegment { get; }
+    public IReadOnlyList<ProjectOverviewSegmentAssessment> AdditionalAssessments { get; } = [];
+    public bool HasAdditionalAssessments => AdditionalAssessments.Count > 0;
+    public string SegmentCategoryTitle => ShowGoverningSegment ? Strings.AdditionalSegments : Strings.SetupSegments;
     public IReadOnlyList<ProjectOverviewSegmentAssessment> SegmentAssessments { get; }
     public bool HasSupports => Supports.Count > 0;
     public bool HasForces => Forces.Count > 0;

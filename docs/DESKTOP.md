@@ -59,9 +59,13 @@ every event piece. Otherwise the ordinary diagram and marker rules apply even
 if the nominal field vanishes.
 
 The overview is independent of the selected diagram. It shows the nominal
-global resultant maxima for deflection and moment, followed by a stress and
-safety factor pair for every segment. In a multi-segment beam the heading marks
-the safety-governing segment when stress is present. A proved stress-free
+global resultant maxima for deflection and moment together with the stress
+and safety factor of the safety-governing segment. For multiple segments,
+the indicators identify that segment and the initially collapsed list shows
+the others in beam order. If all segments are stress-free, the indicators
+omit the designation and the list includes every segment. Reactions and
+moment-release results start expanded. Each group retains its expansion
+state in the view across recalculations and display changes. A proved stress-free
 segment shows zero stress and infinite safety factor. With sufficient local
 relative accuracy the rows show nominal stress and the conservative factor.
 With insufficient local accuracy the rows show the certified stress upper

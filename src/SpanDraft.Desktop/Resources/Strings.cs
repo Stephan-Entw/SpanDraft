@@ -273,6 +273,7 @@ public static class Strings
     public static string Reactions => Get(nameof(Reactions));
     public static string ReactionForces => Get(nameof(ReactionForces));
     public static string ReactionMoments => Get(nameof(ReactionMoments));
+    public static string AdditionalSegments => Get(nameof(AdditionalSegments));
     public static string Indicators => Get(nameof(Indicators));
     public static string MaximumDeflection => Get(nameof(MaximumDeflection));
     public static string MaximumBendingMoment => Get(nameof(MaximumBendingMoment));
