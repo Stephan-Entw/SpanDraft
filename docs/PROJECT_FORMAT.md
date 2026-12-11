@@ -4,7 +4,7 @@
 
 A `.spandraft` file is indented UTF-8 JSON with `format` set to
 `SpanDraft.Project`, a `formatVersion`, `document`, `presentation` and
-optional `info`. V8 is the only write version. The reader accepts V1–V8.
+optional `info`. V9 is the only write version. The reader accepts V1–V9.
 The desktop save operation adds the extension if absent, ignoring case.
 Writes use LF on every platform and are deterministic for the same content.
 The reader accepts CRLF and other JSON whitespace. Physical quantities are
@@ -18,12 +18,15 @@ nonfinite numbers, unsupported types and invalid domain data produce
 specific desktop message. Unknown additional fields are ignored. The
 reader does not repair invalid data. Entity IDs are nonempty and unique
 within the project. Entity names are nonblank, trimmed and unique under
-the editor's case-insensitive comparison. An annotation can refer once to
+the editor's case-insensitive comparison. The reader does not enforce the
+editor's three-character identifier limit: historical long names stay
+readable and are resolved before editing, see
+[DESKTOP.md](DESKTOP.md#entity-identifiers-and-notes). An annotation can refer once to
 each existing entity. Incomplete support layouts and unstable models
 remain persistable.
 
 Opening a file leaves it untouched and migration alone leaves the session
-clean. Saving writes V8. An older reader may reject a V8 file. The
+clean. Saving writes V9. An older reader may reject a V9 file. The
 document stores unrounded inputs, entity identity and order, naming state,
 project metadata and presentation. Analysis results, savepoint and revision
 history, file path and transient UI state are rebuilt or omitted. Opening
@@ -86,6 +89,13 @@ V5 also supports spring entries, moment releases, further segments and
 position references. Omitting `momentReleases` means there are none. An omitted
 `namingState.nextMomentReleaseNumber` starts at 1.
 
+V9 adds an optional `note` string to every support, point load,
+distributed load and moment release. A note is plain text with LF line
+breaks. Null, empty and whitespace-only notes mean no note and are not
+written. A `note` that is not a string or null is invalid. Notes are
+metadata: they never enter the mechanical model. Self-weight has no note.
+V1–V8 have no notes; their entity types stay unchanged.
+
 Spring entries use `translationalStiffness` or `rotationalStiffness`.
 A rotational entry can also carry `rigidTranslation: true`. A pure
 translational spring and a pure rotational spring can share a position
@@ -104,7 +114,7 @@ stored. A user entity named `g` or `G` conflicts with active self-weight;
 such a file is invalid, and the name remains readable with self-weight off.
 Names such as `g1` decode unchanged in every version; the editor's wider
 reservation and its rename dialog are described in
-[DESKTOP.md](DESKTOP.md#self-weight-and-reserved-names).
+[DESKTOP.md](DESKTOP.md#entity-identifiers-and-notes).
 `presentation.selfWeightVisible` defaults to true and affects only
 presentation. Annotation offsets are relative device-independent units
 keyed by the entity ID, including disabled self-weight. These optional
@@ -112,11 +122,11 @@ fields remain readable in V2–V6.
 
 ## Bending representation
 
-V8 has one document mechanics contract: global bending. Each geometric
+V8 and V9 have one document mechanics contract: global bending. Each geometric
 segment states an `installation` object with both `quarterTurns` (0–3)
 and `offsetRadians` (a finite dyadic offset in (−π, π) with no negative
 zero). Each manual segment states an available `bendingAxis`. These choices
-are mutually exclusive. The V8 document and its segments reject historical
+are mutually exclusive. The V8 and V9 documents and their segments reject historical
 `mechanics` and `installationAngleRadians` fields. The installed angle
 and compatibility rules are defined in [COUPLED_BENDING.md](COUPLED_BENDING.md)
 and [DOMAIN.md](DOMAIN.md#segment-bending).
@@ -169,7 +179,7 @@ available. A discarded slot does not reappear in discovery.
 
 A project slot uses envelope `recoveryVersion: 1`, UTC `writtenAtUtc`
 and optional original path. Its embedded project uses the project codec,
-with V8 writes and V1–V8 reads. The restored project is dirty. A matching
+with V9 writes and V1–V9 reads. The restored project is dirty. A matching
 user file makes a slot redundant only after a successful full-content
 comparison. Attempts are time-bounded. An unreadable or unreachable
 original keeps its candidate.

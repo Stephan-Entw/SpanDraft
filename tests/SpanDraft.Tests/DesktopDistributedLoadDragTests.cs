@@ -31,7 +31,7 @@ public sealed class DesktopDistributedLoadDragTests
         var editor = s.Editor;
         editor.EditDistributedLoad(s.Load.Id);
         var draft = editor.DistributedLoadDraft!;
-        draft.NameText = "Payload";
+        draft.NameText = "Pay";
         draft.StartIntensityText = "unfinished";
         if (endpoint == DistributedLoadEndpoint.Start) draft.EndText = "850"; else draft.StartText = "150";
         Assert.True(editor.BeginDistributedLoadDrag(s.Load.Id, endpoint));
@@ -43,7 +43,7 @@ public sealed class DesktopDistributedLoadDragTests
         Assert.True(editor.EndDistributedLoadDrag());
         Assert.Same(draft, editor.DistributedLoadDraft);
         Assert.Equal("unfinished", draft.StartIntensityText);
-        Assert.Equal("Payload", draft.NameText);
+        Assert.Equal("Pay", draft.NameText);
         Assert.Equal(endpoint == DistributedLoadEndpoint.Start ? "850" : "150",
             endpoint == DistributedLoadEndpoint.Start ? draft.EndText : draft.StartText);
         Assert.True(editor.BeginDistributedLoadDrag(s.Load.Id, endpoint));
@@ -57,7 +57,7 @@ public sealed class DesktopDistributedLoadDragTests
         if (cancel) editor.CancelEditorInteraction(); else Assert.True(editor.ConfirmDistributedLoad());
         var load = editor.Document.DistributedLoads[0];
         Assert.Equal(s.Load.Id, load.Id);
-        Assert.Equal(cancel ? s.Load : s.Load with { Name = "Payload", StartPosition = Mm(endpoint == DistributedLoadEndpoint.Start ? 350 : 150),
+        Assert.Equal(cancel ? s.Load : s.Load with { Name = "Pay", StartPosition = Mm(endpoint == DistributedLoadEndpoint.Start ? 350 : 150),
             EndPosition = Mm(endpoint == DistributedLoadEndpoint.End ? 650 : 850), StartIntensity = ForcePerLength.FromNewtonsPerMeter(0), EndIntensity = ForcePerLength.FromNewtonsPerMeter(0) }, load);
         Assert.Equal(cancel ? 1 : 2, s.Calls);
     }
@@ -173,7 +173,7 @@ public sealed class DesktopDistributedLoadDragTests
         editor.DimensionLength.Begin(); editor.DimensionLength.Text = "700";
         Assert.False(editor.DimensionLength.Confirm());
         editor.EditDistributedLoad(s.Load.Id);
-        editor.DistributedLoadDraft!.NameText = "Payload";
+        editor.DistributedLoadDraft!.NameText = "Pay";
         Assert.True(editor.ConfirmDistributedLoad());
         Assert.Contains(s.Load.Id, editor.ConflictEntityIds);
         Assert.Equal(1, s.Calls);

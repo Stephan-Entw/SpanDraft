@@ -262,6 +262,7 @@ public sealed partial class WorkspaceWindowManagerTests
     [InlineData("spandraft://beispiel/other/../einfeldtraeger", "invalid")]
     [InlineData(Beam, "missing")]
     [InlineData(Beam, "damaged")]
+    [InlineData(Beam, "unresolved")]
     public void FailedExampleRequestsAreShownOnceAndNeitherLeaveAWindowNorBlockTheQueue(string uri, string failure)
     {
         using var environment = new DesktopControlEnvironment();
@@ -271,6 +272,9 @@ public sealed partial class WorkspaceWindowManagerTests
             var examples = new ExampleSource();
             if (failure == "missing") examples.Data["einfeldtraeger"] = null;
             if (failure == "damaged") examples.Data["einfeldtraeger"] = "{ not a project"u8.ToArray();
+            // A bundled example must already meet the naming contract; one that needs name resolution is invalid.
+            if (failure == "unresolved")
+                examples.Data["einfeldtraeger"] = ProjectFileCodec.Serialize(new(SelfWeightTestProjects.ReservedNames(), new()));
             var host = ExampleHost(files, examples);
             var a = Start(host);
             CreateProject(a);

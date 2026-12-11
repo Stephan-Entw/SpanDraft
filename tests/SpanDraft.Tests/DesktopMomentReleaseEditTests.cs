@@ -1,6 +1,7 @@
 using SpanDraft.Analysis;
 using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
+using SpanDraft.Desktop.Resources;
 using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.ViewModels;
 using Xunit;
@@ -46,7 +47,7 @@ public sealed class DesktopMomentReleaseEditTests
         Assert.True(editor.ConfirmMomentRelease());
         var release = Assert.Single(editor.Document.MomentReleases);
         Assert.Equal((Mm(1000), "G1"), (release.Position, release.Name));
-        Assert.Equal(2, editor.Document.NamingState.NextMomentReleaseNumber);
+        Assert.Equal("G2", EntityNaming.Peek(editor.Document, AutoNameKind.MomentRelease)!.Value.Name);
         Assert.Equal(MomentReleaseInteraction.Neutral, editor.MomentReleaseState);
         Assert.True(editor.Presentation.IsSuccess);
         Assert.NotNull(editor.Presentation.Result!.Solution.Nodes.Single(n => n.Position == Mm(1000)).RotationLeftRadians);
@@ -134,11 +135,16 @@ public sealed class DesktopMomentReleaseEditTests
         draft.NameText = "g";
         Assert.True(draft.HasNameError);
         draft.NameText = "Gerber hinge";
+        Assert.Equal(Strings.EntityNameTooLong, draft.NameError);
+        Assert.False(editor.ConfirmMomentRelease()); // A rejected identifier creates nothing and consumes no counter.
+        Assert.Single(editor.Document.MomentReleases);
+        Assert.Equal("G2", EntityNaming.Peek(editor.Document, AutoNameKind.MomentRelease)!.Value.Name);
+        draft.NameText = "GH";
         Assert.True(draft.IsValid);
         Assert.Single(editor.Document.MomentReleases);
         Assert.True(editor.ConfirmMomentRelease());
         Assert.Equal([Mm(1000), Mm(2000)], editor.Document.MomentReleases.Select(r => r.Position));
-        Assert.Equal("Gerber hinge", editor.Document.MomentReleases[1].Name);
+        Assert.Equal("GH", editor.Document.MomentReleases[1].Name);
         // The proposed number is consumed even though the name was typed over.
         Assert.Equal(3, editor.Document.NamingState.NextMomentReleaseNumber);
     }
@@ -167,9 +173,9 @@ public sealed class DesktopMomentReleaseEditTests
         Assert.Equal(MomentReleaseInteraction.EditDraft, editor.MomentReleaseState);
         Assert.Equal(id, editor.HiddenMomentReleaseId);
         editor.MomentReleaseDraft!.PositionText = "1500";
-        editor.MomentReleaseDraft.NameText = "Hinge 1";
+        editor.MomentReleaseDraft.NameText = "H 1";
         Assert.True(editor.ConfirmMomentRelease());
-        Assert.Equal((Mm(1500), "Hinge 1"), (editor.Document.MomentReleases[0].Position, editor.Document.MomentReleases[0].Name));
+        Assert.Equal((Mm(1500), "H 1"), (editor.Document.MomentReleases[0].Position, editor.Document.MomentReleases[0].Name));
         Assert.Equal(1, editor.Document.NamingState.NextMomentReleaseNumber);
         Assert.True(editor.Undo());
         Assert.Equal((Mm(1000), "G1"), (editor.Document.MomentReleases[0].Position, editor.Document.MomentReleases[0].Name));
@@ -372,10 +378,10 @@ public sealed class DesktopMomentReleaseEditTests
         var id = Guid.NewGuid();
         var editor = Editor(releases: new EditorMomentRelease(id, Mm(1000), "G1"));
         Assert.True(editor.EditMomentRelease(id));
-        editor.MomentReleaseDraft!.NameText = "Hinge A";
+        editor.MomentReleaseDraft!.NameText = "H A";
         Assert.True(editor.MomentReleaseDraft.IsValid);
         Assert.True(editor.ConfirmMomentRelease());
-        Assert.Equal((Mm(1000), "Hinge A"), (editor.Document.MomentReleases[0].Position, editor.Document.MomentReleases[0].Name));
+        Assert.Equal((Mm(1000), "H A"), (editor.Document.MomentReleases[0].Position, editor.Document.MomentReleases[0].Name));
         Assert.Equal(MomentReleaseConflict.None, MomentReleaseRules.Conflict(editor.Document, Mm(1000), id));
         Assert.Equal(MomentReleaseConflict.Duplicate, MomentReleaseRules.Conflict(editor.Document, Mm(1000)));
         Assert.True(editor.BeginMomentReleaseDrag(id));

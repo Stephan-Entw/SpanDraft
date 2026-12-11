@@ -4,7 +4,7 @@ using SpanDraft.Desktop.Resources;
 namespace SpanDraft.Desktop.State;
 
 public enum AutoNameKind { Support, Force, Moment, DistributedLoad, MomentRelease }
-public enum NameValidationError { None, Empty, Duplicate, Reserved }
+public enum NameValidationError { None, Empty, Duplicate, Reserved, TooLong }
 public readonly record struct AutoNameCandidate(AutoNameKind Kind, long Ordinal, string Name);
 
 /// <summary>Project counters, independent of current names. Only successful creation advances them.</summary>
@@ -76,8 +76,21 @@ public static class EntityNaming
         return name.Trim();
     }
 
+    /// <summary>
+    /// Longest identifier of a user-defined entity, in .NET string length after trimming. Derived display names
+    /// (self-weight, combined supports, segments) are not limited.
+    /// </summary>
+    public const int MaxNameLength = 3;
+
     /// <summary>Longest automatic name: a letter with at most two digits, or up to three letters for supports.</summary>
-    public const int MaxAutoNameLength = 3;
+    public const int MaxAutoNameLength = MaxNameLength;
+
+    /// <summary>
+    /// True when a stored identifier no longer meets the current naming contract and must be resolved before the
+    /// project becomes editable: it is reserved for self-weight or longer than <see cref="MaxNameLength"/>.
+    /// </summary>
+    public static bool RequiresNameResolution(string name) =>
+        IsReserved(name) || name.Trim().Length > MaxNameLength;
 
     /// <summary>
     /// The next free automatic name, or null when every name that would follow is longer than
@@ -138,6 +151,7 @@ public static class EntityNaming
         NameValidationError.Empty => Strings.EmptyEntityName,
         NameValidationError.Duplicate => Strings.DuplicateEntityName,
         NameValidationError.Reserved => Strings.ReservedEntityName,
+        NameValidationError.TooLong => Strings.EntityNameTooLong,
         _ => null
     };
 
@@ -149,6 +163,7 @@ public static class EntityNaming
         error = trimmed.Length == 0 ? NameValidationError.Empty
             : IsReserved(trimmed) && !document.NamedEntities.Any(e => e.Id == exclude && e.Name == trimmed)
                 ? NameValidationError.Reserved
+            : trimmed.Length > MaxNameLength ? NameValidationError.TooLong
             : document.NamedEntities.Any(e => e.Id != exclude && StringComparer.OrdinalIgnoreCase.Equals(e.Name, trimmed))
                 ? NameValidationError.Duplicate : NameValidationError.None;
         return error == NameValidationError.None;

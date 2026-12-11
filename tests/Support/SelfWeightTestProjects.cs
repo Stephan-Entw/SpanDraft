@@ -19,7 +19,7 @@ internal static class SelfWeightTestProjects
     internal static readonly Guid ReservedSupport = Guid.NewGuid(), ReservedForce = Guid.NewGuid(), ReservedMoment = Guid.NewGuid(),
         ReservedLoad = Guid.NewGuid(), ReservedRelease = Guid.NewGuid(), LongName = Guid.NewGuid();
 
-    /// <summary>One entity of every kind with a reserved name, plus unaffected names, one longer than three characters.</summary>
+    /// <summary>One entity of every kind with a reserved name, one support with a long name and unaffected names.</summary>
     internal static EditorDocument ReservedNames(bool? selfWeight = null, int segments = 1)
     {
         var segment = Document().Segments[0];

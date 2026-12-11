@@ -186,8 +186,8 @@ public sealed class DesktopSchematicIntegrationTests
     {
         var document = Document(supports:
         [
-            new(Guid.NewGuid(), Mm(500), SupportType.Pinned, "Left support"),
-            new(Guid.NewGuid(), Mm(501), SupportType.Roller, "Right support")
+            new(Guid.NewGuid(), Mm(500), SupportType.Pinned, "Ls"),
+            new(Guid.NewGuid(), Mm(501), SupportType.Roller, "Rs")
         ]);
         var state = new BeamLayoutState();
         var initial = state.Update(document, 1100, 180)!;
@@ -498,7 +498,7 @@ public sealed class DesktopSchematicIntegrationTests
     [InlineData(10)]
     public void ObjectLabelsHaveUniqueMeasuredBoundsAndDeterministicOrder(int count)
     {
-        var document = Document(Enumerable.Range(0, count).Select(i => Load(500, i, PointLoadKind.Force, "Force " + i)).ToArray());
+        var document = Document(Enumerable.Range(0, count).Select(i => Load(500, i, PointLoadKind.Force, "P" + i)).ToArray());
         var scene = Scene(document, Frame(document, height: 1000));
         Assert.Equal(count, scene.Annotations.Count);
         for (int i = 0; i < scene.Annotations.Count; i++)
@@ -603,15 +603,15 @@ public sealed class DesktopSchematicIntegrationTests
         int calls = 0;
         var editor = new EditorViewModel(Document([pointLoad], [support]), () => { }, beam => { calls++; return BeamAnalysis.Analyze(beam); });
         var before = editor.Document;
-        if (load) { editor.EditLoad(pointLoad.Id); editor.LoadDraft!.NameText = "Motor"; }
-        else { editor.EditSupport(support.Id); editor.SupportDraft!.NameText = "Bearing"; }
+        if (load) { editor.EditLoad(pointLoad.Id); editor.LoadDraft!.NameText = "Mot"; }
+        else { editor.EditSupport(support.Id); editor.SupportDraft!.NameText = "Brg"; }
         var scene = BeamRenderState.Create(before, Frame(before), DesktopLayoutFixture.Measure, editor.Preview, editor.HiddenSupportId,
             editor.SupportPreviewName, editor.LoadPreview, editor.HiddenLoadId, editor.LoadPreviewName);
-        Assert.Contains(scene.Annotations, a => a.IsPreview && a.Text == (load ? "Motor = −100 N" : "Bearing"));
+        Assert.Contains(scene.Annotations, a => a.IsPreview && a.Text == (load ? "Mot = −100 N" : "Brg"));
         Assert.Equal(1, calls);
         if (load) Assert.True(editor.ConfirmLoad()); else Assert.True(editor.ConfirmSupport());
         Assert.Equal(1, calls);
-        Assert.Contains(Scene(editor.Document, Frame(editor.Document)).Annotations, a => a.Text == (load ? "Motor = −100 N" : "Bearing"));
+        Assert.Contains(Scene(editor.Document, Frame(editor.Document)).Annotations, a => a.Text == (load ? "Mot = −100 N" : "Brg"));
     }
 
     [Theory]
@@ -620,9 +620,9 @@ public sealed class DesktopSchematicIntegrationTests
     public void NamingCancelRestoresOriginalVisibleNameAndAutoCandidatesRemainAvailable(bool load)
     {
         var editor = new EditorViewModel(Document(), () => { });
-        if (load) { editor.ToggleLoadTool(PointLoadKind.Force); editor.HoverLoadPlacement(Mm(400)); editor.PlaceLoad(); editor.LoadDraft!.NameText = "Changed"; }
-        else { editor.ToggleSupportTool(SupportType.Pinned); editor.HoverPlacement(Mm(400)); editor.PlaceSupport(); editor.SupportDraft!.NameText = "Changed"; }
-        Assert.Equal("Changed", load ? editor.LoadPreviewName : editor.SupportPreviewName);
+        if (load) { editor.ToggleLoadTool(PointLoadKind.Force); editor.HoverLoadPlacement(Mm(400)); editor.PlaceLoad(); editor.LoadDraft!.NameText = "Chg"; }
+        else { editor.ToggleSupportTool(SupportType.Pinned); editor.HoverPlacement(Mm(400)); editor.PlaceSupport(); editor.SupportDraft!.NameText = "Chg"; }
+        Assert.Equal("Chg", load ? editor.LoadPreviewName : editor.SupportPreviewName);
         editor.CancelEditorInteraction();
         Assert.Empty(editor.Document.NamedEntities);
         Assert.Equal(load ? "F1" : "A", EntityNaming.Peek(editor.Document, load ? AutoNameKind.Force : AutoNameKind.Support)!.Value.Name);

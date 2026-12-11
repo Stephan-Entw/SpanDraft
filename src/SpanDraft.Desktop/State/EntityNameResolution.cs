@@ -3,46 +3,60 @@ using SpanDraft.Core.Units;
 namespace SpanDraft.Desktop.State;
 
 /// <summary>
-/// A user-defined entity whose name is reserved for self-weight. The positions are display information only.
+/// A user-defined entity whose identifier no longer meets the naming contract: it is reserved for self-weight, longer
+/// than <see cref="EntityNaming.MaxNameLength"/>, or both. The positions are display information only.
 /// </summary>
-public sealed record ReservedNameConflict(Guid Id, AutoNameKind Kind, string Name, Length Start, Length? End,
-    string? Suggestion);
+public sealed record EntityNameConflict(Guid Id, AutoNameKind Kind, string Name, Length Start, Length? End,
+    string? Suggestion, bool IsReserved, bool IsTooLong, string? Note)
+{
+    /// <summary>
+    /// True when the complete previous identifier is kept in the note: a long identifier carries engineering text.
+    /// Short reserved identifiers such as g1 are only replaced.
+    /// </summary>
+    public bool TransfersNameToNote => IsTooLong;
+}
 
 /// <summary>Why a set of replacement names cannot be applied.</summary>
 public enum ReplacementNameError { None, Empty, Reserved, TooLong, Duplicate }
 
 /// <summary>
-/// Finds user-defined names that the current naming policy reserves for self-weight, suggests replacements and applies
-/// the confirmed replacements as one transaction. Only names change; identities, positions, values, counters and all
-/// other project data are kept.
+/// Finds user-defined identifiers that the current naming contract no longer accepts, suggests replacements and
+/// applies the confirmed replacements as one transaction. Long identifiers are kept losslessly in the entity's note;
+/// identities, positions, values, counters and all other project data are kept.
 /// </summary>
-public static class ReservedEntityNameResolution
+public static class EntityNameResolution
 {
-    /// <summary>The conflicts in document order: supports, point loads, distributed loads, moment releases.</summary>
-    public static IReadOnlyList<ReservedNameConflict> FindConflicts(EditorDocument document)
+    /// <summary>
+    /// One conflict per affected entity in document order: supports, point loads, distributed loads, moment releases.
+    /// </summary>
+    public static IReadOnlyList<EntityNameConflict> FindConflicts(EditorDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        var found = new List<(Guid Id, AutoNameKind Kind, string Name, Length Start, Length? End)>();
+        var found = new List<(Guid Id, AutoNameKind Kind, string Name, Length Start, Length? End, string? Note)>();
         foreach (var s in document.Supports)
-            if (EntityNaming.IsReserved(s.Name)) found.Add((s.Id, AutoNameKind.Support, s.Name, s.Position, null));
+            if (EntityNaming.RequiresNameResolution(s.Name))
+                found.Add((s.Id, AutoNameKind.Support, s.Name, s.Position, null, s.Note));
         foreach (var l in document.Loads)
-            if (EntityNaming.IsReserved(l.Name))
-                found.Add((l.Id, l is EditorPointMoment ? AutoNameKind.Moment : AutoNameKind.Force, l.Name, l.Position, null));
+            if (EntityNaming.RequiresNameResolution(l.Name))
+                found.Add((l.Id, l is EditorPointMoment ? AutoNameKind.Moment : AutoNameKind.Force, l.Name, l.Position,
+                    null, l.Note));
         foreach (var l in document.DistributedLoads)
-            if (EntityNaming.IsReserved(l.Name))
-                found.Add((l.Id, AutoNameKind.DistributedLoad, l.Name, l.StartPosition, l.EndPosition));
+            if (EntityNaming.RequiresNameResolution(l.Name))
+                found.Add((l.Id, AutoNameKind.DistributedLoad, l.Name, l.StartPosition, l.EndPosition, l.Note));
         foreach (var r in document.MomentReleases)
-            if (EntityNaming.IsReserved(r.Name)) found.Add((r.Id, AutoNameKind.MomentRelease, r.Name, r.Position, null));
+            if (EntityNaming.RequiresNameResolution(r.Name))
+                found.Add((r.Id, AutoNameKind.MomentRelease, r.Name, r.Position, null, r.Note));
         if (found.Count == 0) return [];
 
         // Each suggestion occupies its name, so two conflicts of one kind never receive the same proposal.
         var occupied = document.NamedEntities.Select(e => e.Name.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var result = new List<ReservedNameConflict>(found.Count);
+        var result = new List<EntityNameConflict>(found.Count);
         foreach (var f in found)
         {
             string? suggestion = EntityNaming.Peek(document.NamingState, f.Kind, occupied)?.Name;
             if (suggestion is not null) occupied.Add(suggestion);
-            result.Add(new(f.Id, f.Kind, f.Name, f.Start, f.End, suggestion));
+            result.Add(new(f.Id, f.Kind, f.Name, f.Start, f.End, suggestion, EntityNaming.IsReserved(f.Name),
+                f.Name.Trim().Length > EntityNaming.MaxNameLength, f.Note));
         }
         return result.AsReadOnly();
     }
@@ -52,7 +66,7 @@ public static class ReservedEntityNameResolution
     /// keyed by entity ID and trimmed. A missing replacement counts as empty.
     /// </summary>
     public static IReadOnlyList<ReplacementNameError> Validate(EditorDocument document,
-        IReadOnlyList<ReservedNameConflict> conflicts, IReadOnlyDictionary<Guid, string?> replacements)
+        IReadOnlyList<EntityNameConflict> conflicts, IReadOnlyDictionary<Guid, string?> replacements)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(conflicts);
@@ -66,7 +80,7 @@ public static class ReservedEntityNameResolution
         return Array.AsReadOnly(names.Select(n =>
             n.Length == 0 ? ReplacementNameError.Empty
             : EntityNaming.IsReserved(n) ? ReplacementNameError.Reserved
-            : n.Length > EntityNaming.MaxAutoNameLength ? ReplacementNameError.TooLong
+            : n.Length > EntityNaming.MaxNameLength ? ReplacementNameError.TooLong
             : unaffected.Contains(n) || counts[n] > 1 ? ReplacementNameError.Duplicate
             : ReplacementNameError.None).ToArray());
     }
@@ -88,25 +102,29 @@ public static class ReservedEntityNameResolution
             throw new ArgumentException("The replacement names are invalid.", nameof(replacements));
 
         string Name(Guid id, string name) => replacements.TryGetValue(id, out var n) ? n.Trim() : name;
+        // The note follows the entity ID; a long previous identifier is appended as its own paragraph, unshortened.
+        var transfers = conflicts.Where(c => c.TransfersNameToNote).ToDictionary(c => c.Id, c => c.Name);
+        string? Note(Guid id, string? note) =>
+            transfers.TryGetValue(id, out var previous) ? EntityNote.Append(note, previous) : note;
         // One construction of the final document: consecutive With* calls would validate intermediate documents
         // whose names can collide (g1 -> G2 while g2 -> G1) although the final namespace is valid. Passing the
         // existing naming state keeps the counters; renaming creates no entity.
         var result = new EditorDocument(
             segments: document.Segments,
-            supports: document.Supports.Select(s => s with { Name = Name(s.Id, s.Name) }),
+            supports: document.Supports.Select(s => s with { Name = Name(s.Id, s.Name), Note = Note(s.Id, s.Note) }),
             loads: document.Loads.Select(l => l switch
             {
-                EditorPointForce f => (EditorPointLoad)(f with { Name = Name(f.Id, f.Name) }),
-                EditorPointMoment m => m with { Name = Name(m.Id, m.Name) },
+                EditorPointForce f => (EditorPointLoad)(f with { Name = Name(f.Id, f.Name), Note = Note(f.Id, f.Note) }),
+                EditorPointMoment m => m with { Name = Name(m.Id, m.Name), Note = Note(m.Id, m.Note) },
                 _ => throw new InvalidOperationException("Unknown point load.")
             }),
             namingState: document.NamingState,
-            distributedLoads: document.DistributedLoads.Select(l => l with { Name = Name(l.Id, l.Name) }),
+            distributedLoads: document.DistributedLoads.Select(l => l with { Name = Name(l.Id, l.Name), Note = Note(l.Id, l.Note) }),
             selfWeight: document.SelfWeight,
-            momentReleases: document.MomentReleases.Select(r => r with { Name = Name(r.Id, r.Name) }),
+            momentReleases: document.MomentReleases.Select(r => r with { Name = Name(r.Id, r.Name), Note = Note(r.Id, r.Note) }),
             mechanics: document.Mechanics);
-        if (result.NamedEntities.Any(e => EntityNaming.IsReserved(e.Name)))
-            throw new InvalidOperationException("Reserved names remain after the resolution.");
+        if (result.NamedEntities.Any(e => EntityNaming.RequiresNameResolution(e.Name)))
+            throw new InvalidOperationException("Unresolved names remain after the resolution.");
         return state with { Document = result };
     }
 }

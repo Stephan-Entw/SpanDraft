@@ -11,8 +11,8 @@ using static SpanDraft.Tests.ProjectTestSupport;
 
 namespace SpanDraft.Tests;
 
-/// <summary>Detection, suggestion, validation and atomic application of reserved user-defined names.</summary>
-public sealed class ReservedEntityNameResolutionTests
+/// <summary>Detection, suggestion, validation and atomic application of reserved or long user-defined identifiers.</summary>
+public sealed class EntityNameResolutionTests
 {
     internal static Guid SupportG => SelfWeightTestProjects.ReservedSupport;
     internal static Guid ForceG => SelfWeightTestProjects.ReservedForce;
@@ -26,15 +26,20 @@ public sealed class ReservedEntityNameResolutionTests
     [Fact]
     public void ConflictsFollowDocumentOrderAndTheActualEntityType()
     {
-        var conflicts = ReservedEntityNameResolution.FindConflicts(Representative());
-        Assert.Equal([SupportG, ForceG, MomentG, LoadG, ReleaseG], conflicts.Select(c => c.Id));
-        Assert.Equal([AutoNameKind.Support, AutoNameKind.Force, AutoNameKind.Moment, AutoNameKind.DistributedLoad,
-            AutoNameKind.MomentRelease], conflicts.Select(c => c.Kind));
-        Assert.Equal(["g1", "g2", "g01", "g99", "g"], conflicts.Select(c => c.Name)); // A bare g only without active weight.
-        Assert.Equal(M(0), conflicts[3].Start); Assert.Equal(M(2), conflicts[3].End); Assert.Null(conflicts[1].End);
+        var conflicts = EntityNameResolution.FindConflicts(Representative());
+        // The long support name "Left end" is a conflict of its own, between the reserved support and force.
+        Assert.Equal([SupportG, LongId, ForceG, MomentG, LoadG, ReleaseG], conflicts.Select(c => c.Id));
+        Assert.Equal([AutoNameKind.Support, AutoNameKind.Support, AutoNameKind.Force, AutoNameKind.Moment,
+            AutoNameKind.DistributedLoad, AutoNameKind.MomentRelease], conflicts.Select(c => c.Kind));
+        Assert.Equal(["g1", "Left end", "g2", "g01", "g99", "g"], conflicts.Select(c => c.Name)); // A bare g only without active weight.
+        Assert.Equal([true, false, true, true, true, true], conflicts.Select(c => c.IsReserved));
+        Assert.Equal([false, true, false, false, false, false], conflicts.Select(c => c.IsTooLong));
+        Assert.Equal([false, true, false, false, false, false], conflicts.Select(c => c.TransfersNameToNote));
+        Assert.Equal(M(0), conflicts[4].Start); Assert.Equal(M(2), conflicts[4].End); Assert.Null(conflicts[2].End);
         // F1 is occupied, so the force counter at 1 continues with F2; q1 is skipped by the counter at 2.
-        // The namespace is case-insensitive and includes the existing names: g1 and g2 block G1 and G2.
-        Assert.Equal(["A", "F2", "M1", "q2", "G3"], conflicts.Select(c => c.Suggestion));
+        // The namespace is case-insensitive and includes the existing names: g1 and g2 block G1 and G2. The two
+        // support conflicts receive distinct suggestions.
+        Assert.Equal(["A", "B", "F2", "M1", "q2", "G3"], conflicts.Select(c => c.Suggestion));
     }
 
     [Theory]
@@ -44,7 +49,7 @@ public sealed class ReservedEntityNameResolutionTests
     {
         var d = SelfWeightTestProjects.Document();
         d = d.WithLoads([new EditorPointForce(Guid.NewGuid(), M(1), Force.FromNewtons(1), name)]);
-        Assert.Equal(reserved, ReservedEntityNameResolution.FindConflicts(d).Count == 1);
+        Assert.Equal(reserved, EntityNameResolution.FindConflicts(d).Count == 1);
     }
 
     [Theory]
@@ -52,7 +57,7 @@ public sealed class ReservedEntityNameResolutionTests
     public void ConflictsAreFoundWhateverTheSelfWeightAndSegmentCount(bool? selfWeight, int segments)
     {
         // g99 on a single segment is reserved exactly like g1 on several segments.
-        Assert.Equal(5, ReservedEntityNameResolution.FindConflicts(Representative(selfWeight, segments)).Count);
+        Assert.Equal(6, EntityNameResolution.FindConflicts(Representative(selfWeight, segments)).Count);
     }
 
     [Fact]
@@ -63,14 +68,14 @@ public sealed class ReservedEntityNameResolutionTests
             new EditorPointForce(Guid.NewGuid(), M(.6), Force.FromNewtons(1), "f2"),
             new EditorPointForce(Guid.NewGuid(), M(1), Force.FromNewtons(1), "g1"),
             new EditorPointForce(Guid.NewGuid(), M(2), Force.FromNewtons(1), "g2")], new(nextForceNumber: 3));
-        var conflicts = ReservedEntityNameResolution.FindConflicts(d);
+        var conflicts = EntityNameResolution.FindConflicts(d);
         Assert.Equal(["F3", "F4"], conflicts.Select(c => c.Suggestion));
         Assert.Equal(3, d.NamingState.NextForceNumber);
-        var resolved = ReservedEntityNameResolution.Apply(new(d, new()), conflicts.ToDictionary(c => c.Id, c => c.Suggestion!));
+        var resolved = EntityNameResolution.Apply(new(d, new()), conflicts.ToDictionary(c => c.Id, c => c.Suggestion!));
         Assert.Equal(d.NamingState, resolved.Document.NamingState);
         // The search skips occupied names case-insensitively: f2 blocks F2.
         var lower = SelfWeightTestProjects.Document().WithLoads(d.Loads, new(nextForceNumber: 2));
-        Assert.Equal(["F3", "F4"], ReservedEntityNameResolution.FindConflicts(lower).Select(c => c.Suggestion));
+        Assert.Equal(["F3", "F4"], EntityNameResolution.FindConflicts(lower).Select(c => c.Suggestion));
     }
 
     [Fact]
@@ -78,9 +83,9 @@ public sealed class ReservedEntityNameResolutionTests
     {
         var d = SelfWeightTestProjects.Document().WithLoads(
             [new EditorPointForce(Guid.NewGuid(), M(1), Force.FromNewtons(1), "g1")], new(nextForceNumber: 99));
-        Assert.Equal("F99", ReservedEntityNameResolution.FindConflicts(d).Single().Suggestion);
+        Assert.Equal("F99", EntityNameResolution.FindConflicts(d).Single().Suggestion);
         d = d.WithLoads(d.Loads, new(nextForceNumber: 100));
-        Assert.Null(ReservedEntityNameResolution.FindConflicts(d).Single().Suggestion);
+        Assert.Null(EntityNameResolution.FindConflicts(d).Single().Suggestion);
     }
 
     [Theory]
@@ -92,22 +97,22 @@ public sealed class ReservedEntityNameResolutionTests
     public void ReplacementsAreValidatedAgainstTheWholeNamespace(string replacement, ReplacementNameError expected)
     {
         var d = Representative();
-        var conflicts = ReservedEntityNameResolution.FindConflicts(d);
+        var conflicts = EntityNameResolution.FindConflicts(d);
         var mapping = conflicts.ToDictionary(c => c.Id, c => (string?)c.Suggestion);
         mapping[ForceG] = replacement;
-        Assert.Equal(expected, ReservedEntityNameResolution.Validate(d, conflicts, mapping)[1]);
+        Assert.Equal(expected, EntityNameResolution.Validate(d, conflicts, mapping)[2]);
     }
 
     [Fact]
     public void DuplicatesBetweenReplacementsAreRejectedCaseInsensitively()
     {
         var d = Representative();
-        var conflicts = ReservedEntityNameResolution.FindConflicts(d);
+        var conflicts = EntityNameResolution.FindConflicts(d);
         var mapping = conflicts.ToDictionary(c => c.Id, c => (string?)c.Suggestion);
         mapping[ForceG] = "F3"; mapping[MomentG] = "f3";
-        var errors = ReservedEntityNameResolution.Validate(d, conflicts, mapping);
-        Assert.Equal(ReplacementNameError.Duplicate, errors[1]); Assert.Equal(ReplacementNameError.Duplicate, errors[2]);
-        Assert.Throws<ArgumentException>(() => ReservedEntityNameResolution.Apply(new(d, new()),
+        var errors = EntityNameResolution.Validate(d, conflicts, mapping);
+        Assert.Equal(ReplacementNameError.Duplicate, errors[2]); Assert.Equal(ReplacementNameError.Duplicate, errors[3]);
+        Assert.Throws<ArgumentException>(() => EntityNameResolution.Apply(new(d, new()),
             mapping.ToDictionary(p => p.Key, p => p.Value!)));
     }
 
@@ -115,12 +120,12 @@ public sealed class ReservedEntityNameResolutionTests
     public void MissingAndUnexpectedMappingsAreRejected()
     {
         var state = new ProjectState(Representative(), new());
-        var valid = ReservedEntityNameResolution.FindConflicts(state.Document).ToDictionary(c => c.Id, c => c.Suggestion!);
+        var valid = EntityNameResolution.FindConflicts(state.Document).ToDictionary(c => c.Id, c => c.Suggestion!);
         var missing = new Dictionary<Guid, string>(valid); missing.Remove(LoadG);
-        var extra = new Dictionary<Guid, string>(valid) { [LongId] = "X" };
+        var extra = new Dictionary<Guid, string>(valid) { [state.Document.Loads[1].Id] = "X" }; // F1 is unaffected.
         var unknown = new Dictionary<Guid, string>(missing) { [Guid.NewGuid()] = "Y" };
         foreach (var mapping in new[] { missing, extra, unknown })
-            Assert.Throws<ArgumentException>(() => ReservedEntityNameResolution.Apply(state, mapping));
+            Assert.Throws<ArgumentException>(() => EntityNameResolution.Apply(state, mapping));
     }
 
     [Fact]
@@ -128,24 +133,27 @@ public sealed class ReservedEntityNameResolutionTests
     {
         var document = Representative(selfWeight: true, segments: 2);
         var state = new ProjectState(document, new([new(LoadG, new(5, 6))], false), new ProjectInfo("T", null, null, null));
-        var mapping = ReservedEntityNameResolution.FindConflicts(document).ToDictionary(c => c.Id, c => c.Suggestion!);
-        var resolved = ReservedEntityNameResolution.Apply(state, mapping);
+        var mapping = EntityNameResolution.FindConflicts(document).ToDictionary(c => c.Id, c => c.Suggestion!);
+        var resolved = EntityNameResolution.Apply(state, mapping);
         var r = resolved.Document;
         Assert.Same(document, state.Document); // The input is never changed.
-        Assert.Equal(["A", "Left end"], r.Supports.Select(s => s.Name));
+        Assert.Equal(["A", "B"], r.Supports.Select(s => s.Name));
+        // Only the long name is kept, completely, as the note; short reserved names are simply replaced.
+        Assert.Equal([null, "Left end"], r.Supports.Select(s => s.Note));
         Assert.Equal(["F2", "F1", "M1"], r.Loads.Select(l => l.Name));
+        Assert.All(r.Loads, l => Assert.Null(l.Note));
         Assert.IsType<EditorPointForce>(r.Loads[0]); Assert.IsType<EditorPointMoment>(r.Loads[2]);
         Assert.Equal(["q2"], r.DistributedLoads.Select(l => l.Name));
         Assert.Equal([mapping[ReleaseG]], r.MomentReleases.Select(m => m.Name)); Assert.StartsWith("G", mapping[ReleaseG]);
         Assert.Equal(document.EntityIds, r.EntityIds);
-        Assert.Equal(document.Supports.Select(s => s with { Name = "x" }), r.Supports.Select(s => s with { Name = "x" }));
+        Assert.Equal(document.Supports.Select(s => s with { Name = "x", Note = null }), r.Supports.Select(s => s with { Name = "x", Note = null }));
         Assert.Equal(document.Loads.Select(s => s with { Name = "x" }), r.Loads.Select(s => s with { Name = "x" }));
         Assert.Equal(document.DistributedLoads.Select(s => s with { Name = "x" }), r.DistributedLoads.Select(s => s with { Name = "x" }));
         Assert.Equal(document.MomentReleases.Select(s => s with { Name = "x" }), r.MomentReleases.Select(s => s with { Name = "x" }));
         Assert.Equal(document.Segments, r.Segments); Assert.Equal(document.SelfWeight, r.SelfWeight);
         Assert.Equal(document.NamingState, r.NamingState);
         Assert.Same(state.Presentation, resolved.Presentation); Assert.Same(state.Info, resolved.Info);
-        Assert.Empty(ReservedEntityNameResolution.FindConflicts(r));
+        Assert.Empty(EntityNameResolution.FindConflicts(r));
         Assert.True(BeamModelMechanicalComparer.AreEquivalent(document.ToBeamModel(), r.ToBeamModel()));
     }
 
@@ -156,7 +164,7 @@ public sealed class ReservedEntityNameResolutionTests
     /// </summary>
     internal static Dictionary<Guid, string> Exchanging(EditorDocument document, string supportName, string forceName)
     {
-        var mapping = ReservedEntityNameResolution.FindConflicts(document).ToDictionary(c => c.Id, c => c.Suggestion!);
+        var mapping = EntityNameResolution.FindConflicts(document).ToDictionary(c => c.Id, c => c.Suggestion!);
         mapping[SupportG] = supportName;
         mapping[ForceG] = forceName;
         mapping[ReleaseG] = "G9";
@@ -170,20 +178,21 @@ public sealed class ReservedEntityNameResolutionTests
     {
         var document = Representative(selfWeight: true, segments: 2);
         var state = new ProjectState(document, new([new(LoadG, new(5, 6))], false), new ProjectInfo("T", null, null, null));
-        var conflicts = ReservedEntityNameResolution.FindConflicts(document);
+        var conflicts = EntityNameResolution.FindConflicts(document);
         var mapping = Exchanging(document, supportName, forceName);
-        Assert.All(ReservedEntityNameResolution.Validate(document, conflicts,
+        Assert.All(EntityNameResolution.Validate(document, conflicts,
             mapping.ToDictionary(p => p.Key, p => (string?)p.Value)), e => Assert.Equal(ReplacementNameError.None, e));
 
-        var resolved = ReservedEntityNameResolution.Apply(state, mapping);
+        var resolved = EntityNameResolution.Apply(state, mapping);
         var r = resolved.Document;
-        Assert.Equal([supportName, "Left end"], r.Supports.Select(s => s.Name));
+        Assert.Equal([supportName, "B"], r.Supports.Select(s => s.Name));
+        Assert.Equal([null, "Left end"], r.Supports.Select(s => s.Note));
         Assert.Equal([forceName, "F1", "M1"], r.Loads.Select(l => l.Name));
         Assert.IsType<EditorPointForce>(r.Loads[0]); Assert.IsType<EditorPointForce>(r.Loads[1]);
         Assert.IsType<EditorPointMoment>(r.Loads[2]);
         Assert.Equal(["G9"], r.MomentReleases.Select(m => m.Name));
         Assert.Equal(document.EntityIds, r.EntityIds);
-        Assert.Equal(document.Supports.Select(s => s with { Name = "x" }), r.Supports.Select(s => s with { Name = "x" }));
+        Assert.Equal(document.Supports.Select(s => s with { Name = "x", Note = null }), r.Supports.Select(s => s with { Name = "x", Note = null }));
         Assert.Equal(document.Loads.Select(s => s with { Name = "x" }), r.Loads.Select(s => s with { Name = "x" }));
         Assert.Equal(document.DistributedLoads.Select(s => s with { Name = "x" }), r.DistributedLoads.Select(s => s with { Name = "x" }));
         Assert.Equal(document.MomentReleases.Select(s => s with { Name = "x" }), r.MomentReleases.Select(s => s with { Name = "x" }));
@@ -192,44 +201,44 @@ public sealed class ReservedEntityNameResolutionTests
         Assert.Equal(document.NamingState, r.NamingState);
         Assert.Same(state.Presentation, resolved.Presentation); Assert.Same(state.Info, resolved.Info);
         Assert.DoesNotContain(r.NamedEntities, e => EntityNaming.IsReserved(e.Name));
-        Assert.Empty(ReservedEntityNameResolution.FindConflicts(r));
+        Assert.Empty(EntityNameResolution.FindConflicts(r));
         Assert.True(BeamModelMechanicalComparer.AreEquivalent(document.ToBeamModel(), r.ToBeamModel()));
     }
 }
 
 /// <summary>The temporary state of the reserved-name dialog.</summary>
-public sealed class ReservedEntityNamesViewModelTests
+public sealed class EntityNamesResolutionViewModelTests
 {
-    private static ReservedEntityNamesViewModel Model(EditorDocument? document = null,
-        ReservedNameResolutionContext context = ReservedNameResolutionContext.Open)
+    private static EntityNamesResolutionViewModel Model(EditorDocument? document = null,
+        EntityNameResolutionContext context = EntityNameResolutionContext.Open)
     {
-        document ??= ReservedEntityNameResolutionTests.Representative();
-        return new(document, ReservedEntityNameResolution.FindConflicts(document), ResultPresentationOptions.Default, context);
+        document ??= EntityNameResolutionTests.Representative();
+        return new(document, EntityNameResolution.FindConflicts(document), ResultPresentationOptions.Default, context);
     }
 
     [Fact]
     public void SuggestionsArePrefilledAndConfirmable()
     {
         var model = Model();
-        Assert.Equal(ReservedEntityNameResolution.FindConflicts(ReservedEntityNameResolutionTests.Representative())
+        Assert.Equal(EntityNameResolution.FindConflicts(EntityNameResolutionTests.Representative())
             .Select(c => c.Suggestion), model.Rows.Select(r => r.Replacement));
         Assert.True(model.CanConfirm); Assert.All(model.Rows, r => Assert.False(r.HasError));
         var mapping = model.Confirm()!;
         Assert.Equal(model.Rows.Select(r => r.Id), mapping.Keys);
-        Assert.Equal("F2", mapping[ReservedEntityNameResolutionTests.ForceG]);
+        Assert.Equal("F2", mapping[EntityNameResolutionTests.ForceG]);
     }
 
     [Fact]
     public void EditingOneRowRevalidatesTheOthers()
     {
         var model = Model();
-        model.Rows[2].Replacement = "f2";
-        Assert.True(model.Rows[1].HasError); Assert.True(model.Rows[2].HasError); Assert.False(model.CanConfirm);
+        model.Rows[3].Replacement = "f2";
+        Assert.True(model.Rows[2].HasError); Assert.True(model.Rows[3].HasError); Assert.False(model.CanConfirm);
         Assert.Null(model.Confirm());
-        model.Rows[2].Replacement = "M1";
-        Assert.False(model.Rows[1].HasError); Assert.True(model.CanConfirm);
+        model.Rows[3].Replacement = "M1";
+        Assert.False(model.Rows[2].HasError); Assert.True(model.CanConfirm);
         model.Rows[0].Replacement = "g5"; Assert.Equal(Strings.ReservedEntityName, model.Rows[0].Error);
-        model.Rows[0].Replacement = "ABCD"; Assert.Equal(Strings.ReplacementNameTooLong, model.Rows[0].Error);
+        model.Rows[0].Replacement = "ABCD"; Assert.Equal(Strings.EntityNameTooLong, model.Rows[0].Error);
         model.Rows[0].Replacement = " "; Assert.Equal(Strings.EmptyEntityName, model.Rows[0].Error);
         Assert.False(model.CanConfirm);
     }
@@ -246,9 +255,9 @@ public sealed class ReservedEntityNamesViewModelTests
     }
 
     [Theory]
-    [InlineData("de-DE", ReservedNameResolutionContext.Open, "Umbenennen und öffnen", "Punktkraft")]
-    [InlineData("en-US", ReservedNameResolutionContext.Restore, "Rename and restore", "Point Force")]
-    public void PresentationIsLocalizedAndPositionsComeFromTheConflict(string culture, ReservedNameResolutionContext context,
+    [InlineData("de-DE", EntityNameResolutionContext.Open, "Aktualisieren und öffnen", "Punktkraft")]
+    [InlineData("en-US", EntityNameResolutionContext.Restore, "Update and restore", "Point Force")]
+    public void PresentationIsLocalizedAndPositionsComeFromTheConflict(string culture, EntityNameResolutionContext context,
         string confirm, string force)
     {
         var previous = CultureInfo.CurrentUICulture;
@@ -257,13 +266,19 @@ public sealed class ReservedEntityNamesViewModelTests
         {
             var model = Model(context: context);
             Assert.Equal(confirm, model.ConfirmLabel);
-            Assert.Equal("g2 · " + force, model.Rows[1].Heading);
+            Assert.Equal("g2 · " + force, model.Rows[2].Heading);
+            Assert.Equal(Strings.EntityNamesTitle, model.Title);
+            Assert.Equal(Strings.EntityNamesReasonReserved, model.Rows[0].Reason);
+            Assert.False(model.Rows[0].TransfersNameToNote);
+            Assert.Equal(Strings.EntityNamesReasonTooLong, model.Rows[1].Reason);
+            Assert.True(model.Rows[1].TransfersNameToNote);
+            Assert.Equal(Strings.EntityNamesNoteTransfer, model.Rows[1].NoteTransfer);
             var unit = ResultPresentationOptions.Default.Profile[QuantityKind.BeamLength];
             Assert.Equal(QuantityFormatter.FormatInputNumber(1.25, unit, ResultPresentationOptions.Default) + "\u00A0" + unit.Symbol,
-                model.Rows[1].Position);
+                model.Rows[2].Position);
             Assert.Equal(QuantityFormatter.FormatInputNumber(0, unit, ResultPresentationOptions.Default) + " … "
                 + QuantityFormatter.FormatInputNumber(2, unit, ResultPresentationOptions.Default) + "\u00A0" + unit.Symbol,
-                model.Rows[3].Position);
+                model.Rows[4].Position);
         }
         finally { CultureInfo.CurrentUICulture = previous; }
     }
@@ -275,7 +290,7 @@ public sealed class ReservedEntityNameOpenTests
     private static (App App, string Path, byte[] Bytes, ProjectState State) Conflicting(bool create = false)
     {
         var app = new App(create);
-        var state = new ProjectState(ReservedEntityNameResolutionTests.Representative(selfWeight: true, segments: 2), new());
+        var state = new ProjectState(EntityNameResolutionTests.Representative(selfWeight: true, segments: 2), new());
         string path = TestPath("Legacy.spandraft");
         var bytes = ProjectFileCodec.Serialize(state);
         app.Files.Data[path] = bytes;
@@ -291,7 +306,7 @@ public sealed class ReservedEntityNameOpenTests
         app.Files.Data[path] = ProjectFileCodec.Serialize(State());
         app.Dialogs.OpenPath = path;
         Assert.True(await app.Main.OpenAsync());
-        Assert.Empty(app.Dialogs.ReservedNameResolutions);
+        Assert.Empty(app.Dialogs.NameResolutions);
         Assert.False(app.Main.Session!.IsDirty); Assert.False(app.HasRecovery);
     }
 
@@ -299,13 +314,13 @@ public sealed class ReservedEntityNameOpenTests
     public async Task ConfirmedNamesOpenDirtyWithoutUndoAndAreSavedOnlyOnSave()
     {
         var (app, path, bytes, _) = Conflicting();
-        app.Dialogs.ConfirmReservedNameSuggestions();
+        app.Dialogs.ConfirmNameSuggestions();
         Assert.True(await app.Main.OpenAsync());
-        Assert.Single(app.Dialogs.ReservedNameResolutions);
+        Assert.Single(app.Dialogs.NameResolutions);
         var session = app.Main.Session!;
         Assert.Equal(path, session.FilePath);
         Assert.True(session.IsDirty); Assert.False(session.CanUndo); Assert.False(session.CanRedo);
-        Assert.Empty(ReservedEntityNameResolution.FindConflicts(session.CurrentRevision.State.Document));
+        Assert.Empty(EntityNameResolution.FindConflicts(session.CurrentRevision.State.Document));
         Assert.Empty(app.Files.Writes); Assert.Equal(bytes, app.Files.Data[path]);
         // Opening alone schedules recovery for the renamed project: no edit, flush or save prepares it.
         app.Delay.ReleaseAll();
@@ -317,6 +332,9 @@ public sealed class ReservedEntityNameOpenTests
         Assert.Equal(session.CurrentRevision.State.Document.NamedEntities, snapshot.State.Document.NamedEntities);
         Assert.Equal(ProjectFileCodec.Serialize(session.CurrentRevision.State), ProjectFileCodec.Serialize(snapshot.State));
         Assert.Equal("F2", snapshot.State.Document.Loads[0].Name);
+        // The long historical support name is kept as the note in the opened session and in the written snapshot.
+        Assert.Equal("Left end", session.CurrentRevision.State.Document.Supports[1].Note);
+        Assert.Equal("Left end", snapshot.State.Document.Supports[1].Note);
         Assert.Empty(app.Files.Writes); Assert.Equal(bytes, app.Files.Data[path]);
         // A later edit is undoable, but Undo never restores the reserved names.
         app.Main.Editor!.ToggleSelfWeightVisibility();
@@ -327,25 +345,28 @@ public sealed class ReservedEntityNameOpenTests
         Assert.False(session.IsDirty);
         var saved = ProjectFileCodec.Deserialize(app.Files.Data[path]);
         Assert.Equal("F2", saved.Document.Loads[0].Name);
-        Assert.Empty(ReservedEntityNameResolution.FindConflicts(saved.Document));
+        Assert.Empty(EntityNameResolution.FindConflicts(saved.Document));
 
         var reopen = new App(create: false);
         reopen.Files.Data[path] = app.Files.Data[path]; reopen.Dialogs.OpenPath = path;
         Assert.True(await reopen.Main.OpenAsync());
-        Assert.Empty(reopen.Dialogs.ReservedNameResolutions); Assert.False(reopen.Main.Session!.IsDirty);
+        Assert.Empty(reopen.Dialogs.NameResolutions); Assert.False(reopen.Main.Session!.IsDirty);
+        Assert.Equal(("B", "Left end"), (reopen.Main.Session.CurrentRevision.State.Document.Supports[1].Name,
+            reopen.Main.Session.CurrentRevision.State.Document.Supports[1].Note));
     }
 
     [Fact]
     public async Task AReciprocalMappingFromTheDialogOpensTheProject()
     {
         var (app, path, bytes, state) = Conflicting();
-        app.Dialogs.ReservedNamesHook = _ => Task.FromResult<IReadOnlyDictionary<Guid, string>?>(
-            ReservedEntityNameResolutionTests.Exchanging(state.Document, "G2", "G1"));
+        app.Dialogs.NameResolutionHook = _ => Task.FromResult<IReadOnlyDictionary<Guid, string>?>(
+            EntityNameResolutionTests.Exchanging(state.Document, "G2", "G1"));
         Assert.True(await app.Main.OpenAsync());
         var session = app.Main.Session!;
         var document = session.CurrentRevision.State.Document;
         Assert.Equal(path, session.FilePath);
-        Assert.Equal(["G2", "Left end"], document.Supports.Select(s => s.Name));
+        Assert.Equal(["G2", "B"], document.Supports.Select(s => s.Name));
+        Assert.Equal([null, "Left end"], document.Supports.Select(s => s.Note));
         Assert.Equal(["G1", "F1", "M1"], document.Loads.Select(l => l.Name));
         Assert.Equal(["G9"], document.MomentReleases.Select(m => m.Name));
         Assert.True(session.IsDirty); Assert.False(session.CanUndo); Assert.False(session.CanRedo);
@@ -362,7 +383,7 @@ public sealed class ReservedEntityNameOpenTests
         await app.Recovery.FlushAsync(revision.State, null);
         var recovery = app.RecoveryBytes;
         Assert.False(await app.Main.OpenAsync()); // The test dialog cancels by default.
-        Assert.Single(app.Dialogs.ReservedNameResolutions);
+        Assert.Single(app.Dialogs.NameResolutions);
         Assert.Same(before, app.Main.Session); Assert.Same(revision, before.CurrentRevision);
         Assert.Equal(0, app.Dialogs.LeaveQuestions);
         Assert.Empty(app.Dialogs.Errors); Assert.Equal(recovery, app.RecoveryBytes);
@@ -374,7 +395,7 @@ public sealed class ReservedEntityNameOpenTests
     public async Task AnInvalidMappingFromTheDialogCannotActivateTheProject()
     {
         var (app, _, _, _) = Conflicting();
-        app.Dialogs.ReservedNamesHook = m =>
+        app.Dialogs.NameResolutionHook = m =>
             Task.FromResult<IReadOnlyDictionary<Guid, string>?>(m.Rows.ToDictionary(r => r.Id, _ => "X"));
         Assert.False(await app.Main.OpenAsync());
         Assert.Null(app.Main.Session); Assert.False(app.HasRecovery);
@@ -385,10 +406,10 @@ public sealed class ReservedEntityNameOpenTests
     {
         var (app, _, _, _) = Conflicting();
         var answer = new TaskCompletionSource<IReadOnlyDictionary<Guid, string>?>();
-        app.Dialogs.ReservedNamesHook = _ => answer.Task;
+        app.Dialogs.NameResolutionHook = _ => answer.Task;
         var open = app.Main.OpenAsync();
         app.Main.Dispose();
-        answer.SetResult(app.Dialogs.ReservedNameResolutions.Single().Confirm());
+        answer.SetResult(app.Dialogs.NameResolutions.Single().Confirm());
         Assert.False(await open);
         Assert.Null(app.Main.Session);
     }
@@ -398,12 +419,12 @@ public sealed class ReservedEntityNameOpenTests
     public async Task AResolvedRestoreRewritesItsAdoptedSlotOnlyOnceCommitted(bool detached)
     {
         var app = new App(create: false);
-        var legacy = new ProjectState(ReservedEntityNameResolutionTests.Representative(selfWeight: true, segments: 2), new());
+        var legacy = new ProjectState(EntityNameResolutionTests.Representative(selfWeight: true, segments: 2), new());
         string path = TestPath("Recovered.spandraft");
-        app.Dialogs.ConfirmReservedNameSuggestions();
-        var resolution = await app.Main.ResolveReservedEntityNamesAsync(legacy, ReservedNameResolutionContext.Restore);
+        app.Dialogs.ConfirmNameSuggestions();
+        var resolution = await app.Main.ResolveEntityNamesAsync(legacy, EntityNameResolutionContext.Restore);
         Assert.True(resolution.Renamed);
-        Assert.Equal(ReservedNameResolutionContext.Restore, app.Dialogs.ReservedNameResolutions.Single().Context);
+        Assert.Equal(EntityNameResolutionContext.Restore, app.Dialogs.NameResolutions.Single().Context);
         var slot = RecoverySlot.Project(RecoveryId.New());
         app.Storage.Put(slot, ProjectRecovery.Encode(new(legacy, path, Now)));
         var original = app.Storage.Data[slot].ToArray();
@@ -415,7 +436,7 @@ public sealed class ReservedEntityNameOpenTests
         Assert.Equal(slot, app.Storage.OnlySlot(RecoverySlotKind.Project));
         var updated = ProjectRecovery.Decode(app.Storage.Data[slot]);
         Assert.Equal(path, updated.OriginalFilePath);
-        Assert.Empty(ReservedEntityNameResolution.FindConflicts(updated.State.Document));
+        Assert.Empty(EntityNameResolution.FindConflicts(updated.State.Document));
         Assert.Equal(resolution.State!.Document.NamedEntities, updated.State.Document.NamedEntities);
     }
 
@@ -423,9 +444,9 @@ public sealed class ReservedEntityNameOpenTests
     public async Task AnUnaffectedRestoreNeedsNoDialogAndWritesNothing()
     {
         var app = new App(create: false);
-        var resolution = await app.Main.ResolveReservedEntityNamesAsync(State(), ReservedNameResolutionContext.Restore);
+        var resolution = await app.Main.ResolveEntityNamesAsync(State(), EntityNameResolutionContext.Restore);
         Assert.False(resolution.Renamed); Assert.False(resolution.Cancelled);
-        Assert.Empty(app.Dialogs.ReservedNameResolutions);
+        Assert.Empty(app.Dialogs.NameResolutions);
         var slot = app.Restore(new(resolution.State!, TestPath("Plain.spandraft"), Now));
         Assert.False(app.Storage.Data.ContainsKey(slot));
     }

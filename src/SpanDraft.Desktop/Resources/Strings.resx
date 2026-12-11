@@ -551,12 +551,15 @@ Remove the entry from Recent projects?</value></data>
   <data name="ReportSafetyBound" xml:space="preserve"><value>≥ marks a conservative lower limit for the safety factor.</value></data>
   <data name="ReportDimensions" xml:space="preserve"><value>Dimensions</value></data>
   <data name="ReportOrientation" xml:space="preserve"><value>Installed orientation</value></data>
-  <data name="ReservedNamesTitle" xml:space="preserve"><value>Reserved names</value></data>
-  <data name="ReservedNamesExplanation" xml:space="preserve"><value>This project contains names that are now reserved for self-weight. Please rename the affected entities.</value></data>
-  <data name="ReservedNamesUnchanged" xml:space="preserve"><value>Calculations and all other project data remain unchanged.</value></data>
-  <data name="ReservedNamesRenameAndOpen" xml:space="preserve"><value>Rename and open</value></data>
-  <data name="ReservedNamesRenameAndRestore" xml:space="preserve"><value>Rename and restore</value></data>
-  <data name="ReplacementNameTooLong" xml:space="preserve"><value>Use at most three characters.</value></data>
+  <data name="EntityNamesTitle" xml:space="preserve"><value>Update entity identifiers</value></data>
+  <data name="EntityNamesExplanation" xml:space="preserve"><value>This project contains identifiers that no longer meet the current naming rules. Please confirm or change the suggested identifiers.</value></data>
+  <data name="EntityNamesUnchanged" xml:space="preserve"><value>Calculations remain unchanged.</value></data>
+  <data name="EntityNamesUpdateAndOpen" xml:space="preserve"><value>Update and open</value></data>
+  <data name="EntityNamesUpdateAndRestore" xml:space="preserve"><value>Update and restore</value></data>
+  <data name="EntityNameTooLong" xml:space="preserve"><value>Use at most three characters.</value></data>
+  <data name="EntityNamesNoteTransfer" xml:space="preserve"><value>The previous identifier will be retained as a note.</value></data>
+  <data name="EntityNamesReasonTooLong" xml:space="preserve"><value>More than three characters</value></data>
+  <data name="EntityNamesReasonReserved" xml:space="preserve"><value>Reserved identifier</value></data>
   <data name="ReplacementNameInput" xml:space="preserve"><value>New name for {0}</value></data>
   <data name="SelfWeightActionsApplyToBeam" xml:space="preserve"><value>These actions apply to the self-weight of the entire beam.</value></data>
 </root>

@@ -629,9 +629,9 @@ public sealed class RecoveryCenterWorkspaceTests
 
         // Cancelling the last candidate keeps it, its data and the Recovery Center.
         var cancelled = BeginRestore(() => center.RestoreAsync(candidate.CandidateId));
-        var dialog = Assert.IsType<ReservedEntityNamesWindow>(Assert.Single(source.Window.OwnedWindows));
-        Assert.Equal(Strings.ReservedNamesRenameAndRestore, dialog.FindControl<Button>("ConfirmReservedNamesButton")!.Content);
-        dialog.FindControl<Button>("CancelReservedNamesButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var dialog = Assert.IsType<EntityNamesResolutionWindow>(Assert.Single(source.Window.OwnedWindows));
+        Assert.Equal(Strings.EntityNamesUpdateAndRestore, dialog.FindControl<Button>("ConfirmNameResolutionButton")!.Content);
+        dialog.FindControl<Button>("CancelNameResolutionButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Flush(); Flush();
         Assert.False(Run(() => cancelled));
         Assert.Same(source, Assert.Single(host.Workspaces.Handles));
@@ -642,7 +642,8 @@ public sealed class RecoveryCenterWorkspaceTests
         Assert.True(ConfirmRestore(source, center, candidate.CandidateId));
         var session = source.Model.Session!;
         Assert.Equal(path, session.FilePath); Assert.True(session.IsDirty);
-        Assert.Empty(ReservedEntityNameResolution.FindConflicts(session.CurrentRevision.State.Document));
+        Assert.Empty(EntityNameResolution.FindConflicts(session.CurrentRevision.State.Document));
+        Assert.Equal("Left end", session.CurrentRevision.State.Document.Supports.Single(x => x.Id == SelfWeightTestProjects.LongName).Note);
         Assert.Equal(ProjectPathState.Open, host.ProjectPaths.StateOf(Identities.Resolve(path)));
         Assert.DoesNotContain(host.Recovery.Undecided, c => c.CandidateId == candidate.CandidateId);
         AssertResolvedSlotRewritten(storage, delay, seeded, session, path);
@@ -678,7 +679,7 @@ public sealed class RecoveryCenterWorkspaceTests
         var session = restored.Model!.Session!;
         Assert.Null(session.FilePath);
         Assert.Equal(path, session.RecoveryOriginPath);
-        Assert.Empty(ReservedEntityNameResolution.FindConflicts(session.CurrentRevision.State.Document));
+        Assert.Empty(EntityNameResolution.FindConflicts(session.CurrentRevision.State.Document));
         Assert.DoesNotContain(host.Recovery.Undecided, c => c.CandidateId == variant.CandidateId);
         // The preferred candidate keeps the path and its data.
         Assert.Equal(ProjectPathState.RecoveryPending, host.ProjectPaths.StateOf(identity));
@@ -691,6 +692,8 @@ public sealed class RecoveryCenterWorkspaceTests
         delay.ReleaseAll(); Flush();
         var updated = ProjectRecovery.Decode(storage.Data[older]);
         Assert.Equal(path, updated.OriginalFilePath);
+        Assert.Equal("Left end", session.CurrentRevision.State.Document.Supports.Single(x => x.Id == SelfWeightTestProjects.LongName).Note);
+        Assert.Equal("Left end", updated.State.Document.Supports.Single(x => x.Id == SelfWeightTestProjects.LongName).Note);
         Assert.Equal(ProjectFileCodec.Serialize(session.CurrentRevision.State), ProjectFileCodec.Serialize(updated.State));
         Assert.Equal(2, storage.Slots(RecoverySlotKind.Project).Count); // Only the two variants; no new slot.
         Assert.Equal(preferred.Bytes, storage.Data[preferred.Slot]);
@@ -706,9 +709,9 @@ public sealed class RecoveryCenterWorkspaceTests
         int handles = host.Workspaces.Handles.Count;
 
         var restoring = BeginRestore(() => center.RestoreAsync(legacy.CandidateId));
-        var dialog = Assert.IsType<ReservedEntityNamesWindow>(Assert.Single(source.Window.OwnedWindows));
+        var dialog = Assert.IsType<EntityNamesResolutionWindow>(Assert.Single(source.Window.OwnedWindows));
         source.IsClosing = true; // The source stops being routable while the dialog is pending.
-        dialog.FindControl<Button>("ConfirmReservedNamesButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        dialog.FindControl<Button>("ConfirmNameResolutionButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Flush(); Flush();
         Assert.False(Run(() => restoring));
         source.IsClosing = false;
@@ -734,8 +737,8 @@ public sealed class RecoveryCenterWorkspaceTests
                }))
         {
             var restoring = BeginRestore(() => center.RestoreAsync(legacy.CandidateId));
-            var dialog = Assert.IsType<ReservedEntityNamesWindow>(Assert.Single(source.Window.OwnedWindows));
-            dialog.FindControl<Button>("ConfirmReservedNamesButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var dialog = Assert.IsType<EntityNamesResolutionWindow>(Assert.Single(source.Window.OwnedWindows));
+            dialog.FindControl<Button>("ConfirmNameResolutionButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Flush(); Flush();
             Assert.False(Run(() => restoring));
         }
@@ -809,8 +812,8 @@ public sealed class RecoveryCenterWorkspaceTests
     private static bool ConfirmRestore(WorkspaceWindowHandle source, RecoveryCenterViewModel center, Guid candidateId)
     {
         var restoring = BeginRestore(() => center.RestoreAsync(candidateId));
-        var dialog = Assert.IsType<ReservedEntityNamesWindow>(Assert.Single(source.Window.OwnedWindows));
-        dialog.FindControl<Button>("ConfirmReservedNamesButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var dialog = Assert.IsType<EntityNamesResolutionWindow>(Assert.Single(source.Window.OwnedWindows));
+        dialog.FindControl<Button>("ConfirmNameResolutionButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Flush(); Flush();
         return Run(() => restoring);
     }
@@ -825,7 +828,9 @@ public sealed class RecoveryCenterWorkspaceTests
         Assert.Equal(seeded.Slot, storage.OnlySlot(RecoverySlotKind.Project)); // Same slot and recovery id, no second one.
         var updated = ProjectRecovery.Decode(storage.Data[seeded.Slot]);
         Assert.Equal(path, updated.OriginalFilePath);
-        Assert.Empty(ReservedEntityNameResolution.FindConflicts(updated.State.Document));
+        Assert.Empty(EntityNameResolution.FindConflicts(updated.State.Document));
         Assert.Equal(ProjectFileCodec.Serialize(session.CurrentRevision.State), ProjectFileCodec.Serialize(updated.State));
+        // The long historical support name survives as the note in the automatically written snapshot.
+        Assert.Equal("Left end", updated.State.Document.Supports.Single(x => x.Id == SelfWeightTestProjects.LongName).Note);
     }
 }

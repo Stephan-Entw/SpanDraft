@@ -360,14 +360,14 @@ public sealed class InteractionPerformanceTests
                 editor.HoverDistributedLoadPlacement(M(2)); Assert.True(editor.PlaceDistributedLoadEndpoint());
                 Assert.True(editor.ConfirmDistributedLoad());
                 editor.EditDistributedLoad(editor.Document.DistributedLoads.Single().Id);
-                editor.DistributedLoadDraft!.NameText = "Technical classification must not store this";
+                editor.DistributedLoadDraft!.NameText = "Tcs";
                 Assert.True(editor.ConfirmDistributedLoad());
                 editor.EditDistributedLoad(editor.Document.DistributedLoads.Single().Id); editor.DeleteDistributedLoad();
                 break;
             case InteractionAction.MomentRelease:
                 editor.ToggleMomentReleaseTool(); editor.HoverMomentReleasePlacement(M(1));
                 Assert.True(editor.PlaceMomentRelease()); Assert.True(editor.ConfirmMomentRelease());
-                editor.EditMomentRelease(editor.Document.MomentReleases.Single().Id); editor.MomentReleaseDraft!.NameText = "Changed";
+                editor.EditMomentRelease(editor.Document.MomentReleases.Single().Id); editor.MomentReleaseDraft!.NameText = "Chg";
                 Assert.True(editor.ConfirmMomentRelease());
                 editor.EditMomentRelease(editor.Document.MomentReleases.Single().Id); editor.DeleteMomentRelease();
                 break;
@@ -377,7 +377,7 @@ public sealed class InteractionPerformanceTests
                 if (action == InteractionAction.SpringSupport) editor.SupportDraft!.TranslationalText = "100";
                 Assert.True(editor.ConfirmSupport());
                 var id = editor.Document.Supports.Last().Id;
-                editor.EditSupport(id); editor.SupportDraft!.NameText = "Changed"; Assert.True(editor.ConfirmSupport());
+                editor.EditSupport(id); editor.SupportDraft!.NameText = "Chg"; Assert.True(editor.ConfirmSupport());
                 editor.EditSupport(id); editor.DeleteSupport();
                 break;
         }

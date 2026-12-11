@@ -46,7 +46,7 @@ public sealed class ProjectFileV6Tests
     }
 
     [Fact]
-    public void TheCurrentWriteVersionIsEight() => Assert.Equal(8, ProjectFileCodec.Version);
+    public void TheCurrentWriteVersionIsNine() => Assert.Equal(9, ProjectFileCodec.Version);
 
     [Theory]
     [MemberData(nameof(HistoricalFixtures))]
@@ -95,7 +95,7 @@ public sealed class ProjectFileV6Tests
         }
 
         byte[] saved = ProjectFileCodec.SerializeRecovery(loaded);
-        Assert.Equal(8, JsonNode.Parse(saved)!["formatVersion"]!.GetValue<int>());
+        Assert.Equal(ProjectFileCodec.Version, JsonNode.Parse(saved)!["formatVersion"]!.GetValue<int>());
         Assert.Equal(saved, ProjectFileCodec.SerializeRecovery(ProjectFileCodec.Deserialize(saved)));
     }
 
@@ -302,7 +302,7 @@ public sealed class ProjectFileV6Tests
     }
 
     [Fact]
-    public async Task ExplicitSaveOfCleanHistoricalVProjectPublishesV8AndReopensExactly()
+    public async Task ExplicitSaveOfCleanHistoricalVProjectPublishesTheCurrentVersionAndReopensExactly()
     {
         var root = JsonNode.Parse(Fixture("V6", "planar-geometric"))!;
         root["document"]!["bendingAxis"] = "v";
@@ -321,7 +321,7 @@ public sealed class ProjectFileV6Tests
             Assert.False(main.Session.IsDirty);
         }
         byte[] current = files.Data[path];
-        Assert.Equal(8, JsonNode.Parse(current)!["formatVersion"]!.GetValue<int>());
+        Assert.Equal(ProjectFileCodec.Version, JsonNode.Parse(current)!["formatVersion"]!.GetValue<int>());
         using var reopened = new MainWindowViewModel(files: files, dialogs: dialogs, projectIdentities: Identities);
         Assert.True(await reopened.OpenAsync(path));
         Assert.False(reopened.Session!.IsDirty);

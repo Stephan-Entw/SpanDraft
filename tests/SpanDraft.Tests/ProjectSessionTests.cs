@@ -92,7 +92,7 @@ public sealed class ProjectSessionTests
         session.Commit(state with { Document = state.Document with { Length = M(2) } });
         Assert.Equal(2, calls);
         editor.SetAnnotationOffset(SupportId, new(90, 80)); Assert.Equal(2, calls);
-        editor.EditSupport(SupportId); editor.SupportDraft!.NameText = "Invalid draft"; editor.SupportDraft.PositionText = "-";
+        editor.EditSupport(SupportId); editor.SupportDraft!.NameText = "Inv"; editor.SupportDraft.PositionText = "-";
         editor.DimensionLength.Begin(); editor.DimensionLength.Text = "invalid";
         editor.PreviewAnnotationOffset(SupportId, new(33, 44));
         bool cancelling = false;
@@ -116,10 +116,10 @@ public sealed class ProjectSessionTests
         editor.PreviewAnnotationOffset(SupportId, new(30, 40));
         editor.CancelEditorInteraction();
         Assert.Same(revision, editor.Session.CurrentRevision); Assert.Empty(editor.Session.UndoHistory);
-        editor.EditSupport(SupportId); editor.SupportDraft!.NameText = "Bearing";
+        editor.EditSupport(SupportId); editor.SupportDraft!.NameText = "Brg";
         Assert.True(editor.ConfirmSupport()); Assert.Single(editor.Session.UndoHistory); Assert.Equal(1, calls);
         editor.Undo(); Assert.Equal("A", editor.Document.Supports[0].Name); Assert.Equal(1, calls);
-        editor.Redo(); Assert.Equal("Bearing", editor.Document.Supports[0].Name); Assert.Equal(1, calls);
+        editor.Redo(); Assert.Equal("Brg", editor.Document.Supports[0].Name); Assert.Equal(1, calls);
     }
 
     [Fact]
@@ -144,11 +144,11 @@ public sealed class ProjectSessionTests
         if (kind == 0)
         {
             editor.EditSupport(SupportId); var draft = editor.SupportDraft!;
-            draft.PositionText = "unfinished"; draft.NameText = "Pending";
+            draft.PositionText = "unfinished"; draft.NameText = "Pnd";
             editor.BeginSupportDrag(SupportId); editor.UpdateSupportDrag(M(.9));
             editor.CancelPointerDrag();
             Assert.Same(draft, editor.SupportDraft); Assert.Equal("unfinished", draft.PositionText);
-            Assert.Equal("Pending", draft.NameText); Assert.Equal(SupportInteraction.EditDraft, editor.Interaction);
+            Assert.Equal("Pnd", draft.NameText); Assert.Equal(SupportInteraction.EditDraft, editor.Interaction);
         }
         else if (kind == 1)
         {

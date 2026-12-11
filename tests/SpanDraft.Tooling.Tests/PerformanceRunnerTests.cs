@@ -33,10 +33,12 @@ public sealed class PerformanceRunnerTests
     [InlineData("large", "603e9c3013778fdf7b5c1a56553896a0ab5080fe2a4843f14c9efadd1db2ee25")]
     public void ReferenceInputSnapshotsCannotSilentlyChangeWithinTheProtocol(string scenario, string expected)
     {
-        // The performance inputs remain frozen. Project V8 omits the mechanics field and expresses
-        // the old Y axis as the exact zero installation. Verify the rest against the V7 fingerprint.
+        // The performance inputs remain frozen. Project V8 and later omit the mechanics field and express
+        // the old Y axis as the exact zero installation. V9 only adds optional entity notes, which the
+        // scenarios do not have. Verify the rest against the V7 fingerprint.
         var root = JsonNode.Parse(ProjectFileCodec.Serialize(ReferenceScenarios.Create(scenario)))!.AsObject();
-        Assert.Equal(8, root["formatVersion"]!.GetValue<int>());
+        Assert.Equal(9, root["formatVersion"]!.GetValue<int>());
+        Assert.DoesNotContain("\"note\"", root.ToJsonString());
         root["formatVersion"] = 7;
         var document = root["document"]!.AsObject();
         document.Insert(0, "mechanics", "legacyPlanar");

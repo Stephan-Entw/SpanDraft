@@ -564,12 +564,15 @@ public static class Strings
     public static string ExampleLinkInvalid => Get(nameof(ExampleLinkInvalid));
     public static string ExampleUnknown => Get(nameof(ExampleUnknown));
     public static string ExampleOpenError => Get(nameof(ExampleOpenError));
-    public static string ReservedNamesTitle => Get(nameof(ReservedNamesTitle));
-    public static string ReservedNamesExplanation => Get(nameof(ReservedNamesExplanation));
-    public static string ReservedNamesUnchanged => Get(nameof(ReservedNamesUnchanged));
-    public static string ReservedNamesRenameAndOpen => Get(nameof(ReservedNamesRenameAndOpen));
-    public static string ReservedNamesRenameAndRestore => Get(nameof(ReservedNamesRenameAndRestore));
-    public static string ReplacementNameTooLong => Get(nameof(ReplacementNameTooLong));
+    public static string EntityNamesTitle => Get(nameof(EntityNamesTitle));
+    public static string EntityNamesExplanation => Get(nameof(EntityNamesExplanation));
+    public static string EntityNamesUnchanged => Get(nameof(EntityNamesUnchanged));
+    public static string EntityNamesUpdateAndOpen => Get(nameof(EntityNamesUpdateAndOpen));
+    public static string EntityNamesUpdateAndRestore => Get(nameof(EntityNamesUpdateAndRestore));
+    public static string EntityNameTooLong => Get(nameof(EntityNameTooLong));
+    public static string EntityNamesReasonReserved => Get(nameof(EntityNamesReasonReserved));
+    public static string EntityNamesReasonTooLong => Get(nameof(EntityNamesReasonTooLong));
+    public static string EntityNamesNoteTransfer => Get(nameof(EntityNamesNoteTransfer));
     public static string ReplacementNameInput => Get(nameof(ReplacementNameInput));
     public static string SelfWeightActionsApplyToBeam => Get(nameof(SelfWeightActionsApplyToBeam));
 }

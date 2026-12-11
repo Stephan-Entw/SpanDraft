@@ -110,7 +110,7 @@ public sealed class DesktopNamingAndPresentationTests
         Assert.False(s.Confirm());
         Assert.Same(original, s.Editor.Document);
         Assert.Equal(1, s.Calls);
-        s.NameText = "Temporary rename";
+        s.NameText = "Tmp";
         s.Editor.CancelEditorInteraction();
         s.NewDraft(kind);
         Assert.Equal(candidate, s.Candidate);
@@ -127,8 +127,8 @@ public sealed class DesktopNamingAndPresentationTests
     public void CreateConsumesTheProposedNameEvenAfterManualRename(AutoNameKind kind)
     {
         var s = new Session();
-        var id = s.Create(kind, 100, "  Motor mount  ");
-        Assert.Equal("Motor mount", s.Name(id));
+        var id = s.Create(kind, 100, "  Mm  ");
+        Assert.Equal("Mm", s.Name(id));
         Assert.Equal(2, s.Editor.Document.NamingState.Next(kind));
         s.NewDraft(kind, 200);
         Assert.Equal(EntityNaming.Format(kind, 2), s.NameText);
@@ -145,7 +145,7 @@ public sealed class DesktopNamingAndPresentationTests
         var id = s.Create(kind);
         var naming = s.Editor.Document.NamingState;
         s.Edit(kind, id);
-        s.NameText = EntityNaming.Format(kind, 999);
+        s.NameText = EntityNaming.Format(kind, 99);
         Assert.True(s.Confirm());
         Assert.Same(naming, s.Editor.Document.NamingState);
         Assert.Equal(2, s.Calls);
@@ -179,22 +179,22 @@ public sealed class DesktopNamingAndPresentationTests
     public void NamesAreTrimmedAndCaseInsensitiveAcrossAllEntityKinds()
     {
         var s = new Session();
-        var force = s.Create(AutoNameKind.Force, name: " Drive ");
-        Assert.Equal("Drive", s.Name(force));
+        var force = s.Create(AutoNameKind.Force, name: " Drv ");
+        Assert.Equal("Drv", s.Name(force));
         var document = s.Editor.Document;
         foreach (var kind in new[] { AutoNameKind.Support, AutoNameKind.Moment })
         {
             s.NewDraft(kind);
-            s.NameText = " dRiVe ";
+            s.NameText = " dRv ";
             Assert.False(s.Confirm());
             Assert.Same(document, s.Editor.Document);
             Assert.Equal(2, s.Calls);
             s.Editor.CancelEditorInteraction();
         }
         s.Edit(AutoNameKind.Force, force);
-        s.NameText = "drive";
+        s.NameText = "drv";
         Assert.True(s.Confirm());
-        Assert.Equal("drive", s.Name(force));
+        Assert.Equal("drv", s.Name(force));
         Assert.Equal(2, s.Calls);
     }
 
@@ -244,7 +244,11 @@ public sealed class DesktopNamingAndPresentationTests
         Assert.Null(EntityNaming.Peek(full, AutoNameKind.Force));
         Assert.False(EntityNaming.TryNormalize(full, "", null, out _, out var error));
         Assert.Equal(NameValidationError.Empty, error);
-        Assert.True(EntityNaming.TryNormalize(full, "F100", null, out _, out _));
+        // Identifiers are limited to three characters: F100 is rejected, a free short name is typed by hand.
+        Assert.False(EntityNaming.TryNormalize(full, "F100", null, out _, out error));
+        Assert.Equal(NameValidationError.TooLong, error);
+        Assert.True(EntityNaming.TryNormalize(full, "Fx", null, out var manual, out _));
+        Assert.Equal("Fx", manual);
 
         // Supports count in letters: ZZZ is the last three-letter name, AAAA is never offered.
         var supports = new EditorDocument(Mm(1000), ProjectTemplates.Material, ProjectTemplates.Section, [], [],
@@ -254,6 +258,73 @@ public sealed class DesktopNamingAndPresentationTests
             new(nextSupportOrdinal: 18279));
         Assert.Null(EntityNaming.Peek(beyond, AutoNameKind.Support));
     }
+
+    [Theory]
+    [InlineData("B", "B", NameValidationError.None)]
+    [InlineData("F1", "F1", NameValidationError.None)]
+    [InlineData("WWW", "WWW", NameValidationError.None)]
+    [InlineData("F 1", "F 1", NameValidationError.None)]
+    [InlineData(" F1 ", "F1", NameValidationError.None)]
+    [InlineData("  III  ", "III", NameValidationError.None)]
+    [InlineData("G1", "G1", NameValidationError.None)]
+    [InlineData("F100", "F100", NameValidationError.TooLong)]
+    [InlineData("ABCD", "ABCD", NameValidationError.TooLong)]
+    [InlineData("g", "g", NameValidationError.Reserved)]
+    [InlineData("G", "G", NameValidationError.Reserved)]
+    [InlineData("g1", "g1", NameValidationError.Reserved)]
+    [InlineData("g01", "g01", NameValidationError.Reserved)]
+    [InlineData("g123", "g123", NameValidationError.Reserved)]
+    [InlineData("a", "a", NameValidationError.Duplicate)]
+    [InlineData("", "", NameValidationError.Empty)]
+    [InlineData("   ", "", NameValidationError.Empty)]
+    public void IdentifiersHaveOneToThreeCharactersAfterTrimming(string input, string normalized,
+        NameValidationError expected)
+    {
+        var document = new EditorDocument(Mm(1000), ProjectTemplates.Material, ProjectTemplates.Section,
+            [new(Guid.NewGuid(), Mm(0), SupportType.Fixed, "A")], []);
+        Assert.Equal(expected == NameValidationError.None,
+            EntityNaming.TryNormalize(document, input, null, out var result, out var error));
+        Assert.Equal((normalized, expected), (result, error));
+        Assert.Equal(expected == NameValidationError.None ? null : EntityNaming.Message(expected) ?? "",
+            EntityNaming.Message(error));
+        Assert.Equal(3, EntityNaming.MaxNameLength);
+        Assert.Equal(EntityNaming.MaxNameLength, EntityNaming.MaxAutoNameLength);
+    }
+
+    [Theory]
+    [InlineData(AutoNameKind.Support)]
+    [InlineData(AutoNameKind.Force)]
+    [InlineData(AutoNameKind.Moment)]
+    public void ALongIdentifierIsRejectedWithoutCreationHistoryCounterOrAnalysis(AutoNameKind kind)
+    {
+        var s = new Session();
+        var naming = s.Editor.Document.NamingState;
+        var entities = s.Editor.Document.NamedEntities.Count();
+        int calls = s.Calls, history = s.Editor.Session.UndoHistory.Count;
+        s.NewDraft(kind);
+        s.NameText = "Maschinenlager";
+        Assert.False(s.Confirm());
+        s.NameText = " ABCD ";
+        Assert.False(s.Confirm());
+        Assert.Equal(entities, s.Editor.Document.NamedEntities.Count());
+        Assert.Same(naming, s.Editor.Document.NamingState);
+        Assert.Equal((calls, history), (s.Calls, s.Editor.Session.UndoHistory.Count));
+        // The open draft keeps the text, and a valid short identifier then commits normally.
+        Assert.Equal(" ABCD ", s.NameText);
+        s.NameText = " WWW ";
+        Assert.True(s.Confirm());
+        Assert.Contains(s.Editor.Document.NamedEntities, e => e.Name == "WWW");
+    }
+
+    [Theory]
+    [InlineData("F1", false)]
+    [InlineData("WWW", false)]
+    [InlineData("G1", false)]
+    [InlineData("g1", true)]
+    [InlineData("Left end", true)]
+    [InlineData("g123", true)]
+    public void OnlyReservedOrLongIdentifiersRequireResolution(string name, bool expected) =>
+        Assert.Equal(expected, EntityNaming.RequiresNameResolution(name));
 
     [Fact]
     public void ExplicitProjectCounterIsIndependentOfNamesAndCollisionsIncludeOtherEntityKinds()
@@ -284,13 +355,13 @@ public sealed class DesktopNamingAndPresentationTests
         var analysis = s.Editor.Presentation;
         var beam = s.LastBeam;
         s.Edit(kind, id);
-        s.NameText = "Cancelled rename";
+        s.NameText = "Cxl";
         s.Editor.CancelEditorInteraction();
         Assert.Same(document, s.Editor.Document);
         s.Edit(kind, id);
-        s.NameText = "Renamed";
+        s.NameText = "Ren";
         Assert.True(s.Confirm());
-        Assert.Equal("Renamed", s.Name(id));
+        Assert.Equal("Ren", s.Name(id));
         Assert.Equal(2, s.Calls);
         Assert.Same(analysis, s.Editor.Presentation);
         Assert.Same(beam, s.LastBeam);
@@ -314,13 +385,13 @@ public sealed class DesktopNamingAndPresentationTests
         int commits = 0;
         s.Editor.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(EditorViewModel.Document)) commits++; };
         s.Edit(kind, id);
-        s.NameText = "Combined";
+        s.NameText = "Cmb";
         if (kind == AutoNameKind.Support) s.Editor.SupportDraft!.PositionText = "400";
         else { s.Editor.LoadDraft!.PositionText = "400"; s.Editor.LoadDraft.ValueText = "123"; }
         Assert.True(s.Confirm());
         Assert.Equal(1, commits);
         Assert.Equal(3, s.Calls);
-        Assert.Equal("Combined", s.Name(id));
+        Assert.Equal("Cmb", s.Name(id));
         Assert.Equal(Mm(400), kind == AutoNameKind.Support ? s.Editor.Document.Supports[0].Position : s.Editor.Document.Loads[0].Position);
         if (kind != AutoNameKind.Support) Assert.Equal(123, s.Editor.Document.Loads[0].Value);
     }
@@ -332,9 +403,9 @@ public sealed class DesktopNamingAndPresentationTests
     public void NamesAndDraftRenameSurviveRepeatedDrags(AutoNameKind kind)
     {
         var s = new Session();
-        var id = s.Create(kind, name: "Original");
+        var id = s.Create(kind, name: "Org");
         s.Edit(kind, id);
-        s.NameText = "Dragged";
+        s.NameText = "Drg";
         var naming = s.Editor.Document.NamingState;
         foreach (double x in new[] { 400d, 500 })
         {
@@ -350,12 +421,12 @@ public sealed class DesktopNamingAndPresentationTests
                 s.Editor.UpdateLoadDrag(Mm(x));
                 Assert.True(s.Editor.EndLoadDrag());
             }
-            Assert.Equal("Dragged", s.NameText);
-            Assert.Equal("Original", s.Name(id));
+            Assert.Equal("Drg", s.NameText);
+            Assert.Equal("Org", s.Name(id));
             Assert.Equal(2, s.Calls);
         }
         Assert.True(s.Confirm());
-        Assert.Equal("Dragged", s.Name(id));
+        Assert.Equal("Drg", s.Name(id));
         Assert.Same(naming, s.Editor.Document.NamingState);
         Assert.Equal(3, s.Calls);
     }
@@ -399,9 +470,9 @@ public sealed class DesktopNamingAndPresentationTests
     public void SetupNavigationPreservesNamesCountersAndSessionPresentation(bool apply)
     {
         var s = new Session();
-        var support = s.Create(AutoNameKind.Support, 0, "Bearing");
-        var force = s.Create(AutoNameKind.Force, 700, "Drive");
-        s.Create(AutoNameKind.Moment, 500, "Torque");
+        var support = s.Create(AutoNameKind.Support, 0, "Brg");
+        var force = s.Create(AutoNameKind.Force, 700, "Drv");
+        s.Create(AutoNameKind.Moment, 500, "Trq");
         s.Editor.SetAnnotationOffset(force, new(14, 21));
         var editor = s.Editor;
         var document = editor.Document;
@@ -415,8 +486,8 @@ public sealed class DesktopNamingAndPresentationTests
         Assert.Same(document.NamingState, s.Editor.Document.NamingState);
         Assert.Equal(document.Supports, s.Editor.Document.Supports);
         Assert.Equal(document.Loads, s.Editor.Document.Loads);
-        Assert.Equal("Bearing", s.Name(support));
-        Assert.Equal("Drive", s.Name(force));
+        Assert.Equal("Brg", s.Name(support));
+        Assert.Equal("Drv", s.Name(force));
         Assert.Equal(apply ? 5 : 4, s.Calls);
     }
 
@@ -465,7 +536,7 @@ public sealed class DesktopNamingAndPresentationTests
         var conflict = s.Editor.ConstraintConflict;
         var analysis = s.Editor.Presentation;
         s.Edit(AutoNameKind.Force, id);
-        s.NameText = "Renamed during conflict";
+        s.NameText = "Rdc";
         Assert.True(s.Confirm());
         s.Editor.SetAnnotationOffset(id, new(1, 2));
         Assert.Same(conflict, s.Editor.ConstraintConflict);

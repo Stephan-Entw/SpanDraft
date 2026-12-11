@@ -284,7 +284,7 @@ public sealed class DesktopSpringSupportEditTests
             profile[translational ? QuantityKind.TranslationalStiffness : QuantityKind.RotationalStiffness]);
         Assert.Equal(text, translational ? draft.TranslationalText : draft.RotationalText);
         Assert.Equal(spring, draft.Spring);
-        draft.NameText = "Changed";
+        draft.NameText = "Chg";
         Assert.Equal(text, translational ? draft.TranslationalText : draft.RotationalText);
         Assert.True(editor.ConfirmSupport());
         Assert.Equal(spring, editor.Document.Supports.Single(s => s.Id == id).Spring);

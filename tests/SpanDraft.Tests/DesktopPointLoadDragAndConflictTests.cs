@@ -20,7 +20,7 @@ public sealed class DesktopPointLoadDragAndConflictTests
         public Session(PointLoadKind kind, double position = 300)
         {
             Editor = new(new EditorDocument(Mm(1000.5), ProjectTemplates.Material, ProjectTemplates.Section,
-                loads: [EditorPointLoad.Create(Guid.NewGuid(), Mm(position), kind, -50, "Load")]), () => { },
+                loads: [EditorPointLoad.Create(Guid.NewGuid(), Mm(position), kind, -50, "L")]), () => { },
                 b => { Calls++; return BeamAnalysis.Analyze(b); });
         }
     }
@@ -181,7 +181,7 @@ public sealed class DesktopPointLoadDragAndConflictTests
     public void OtherObjectsCannotReplaceOrDragDuringActiveLoadSession()
     {
         var s = new Session(PointLoadKind.Force);
-        var other = EditorPointLoad.Create(Guid.NewGuid(), Mm(700), PointLoadKind.Moment, 100, "Other moment");
+        var other = EditorPointLoad.Create(Guid.NewGuid(), Mm(700), PointLoadKind.Moment, 100, "Om");
         var editor = new EditorViewModel(s.Editor.Document.WithLoads([s.Editor.Document.Loads[0], other])
             .WithSupports([new(Guid.NewGuid(), Mm(0), SupportType.Fixed, "A")]), () => { });
         editor.EditLoad(s.LoadId);
@@ -332,7 +332,7 @@ public sealed class DesktopPointLoadDragAndConflictTests
     public void CanvasMinimumHeightKeepsEveryCoincidentLabelAndSharedGlyphVisible(int count)
     {
         var loads = Enumerable.Range(0, count).Select(i => EditorPointLoad.Create(Guid.NewGuid(), Mm(500),
-            i % 2 == 0 ? PointLoadKind.Force : PointLoadKind.Moment, 100, "Load " + i)).ToArray();
+            i % 2 == 0 ? PointLoadKind.Force : PointLoadKind.Moment, 100, "L" + i)).ToArray();
         var document = new EditorDocument(Mm(1000), ProjectTemplates.Material, ProjectTemplates.Section, loads: loads);
         var state = new BeamLayoutState();
         var initial = BeamRenderState.Create(document, state.Update(document, 1100, 220)!, DesktopLayoutFixture.Measure);
@@ -356,7 +356,7 @@ public sealed class DesktopPointLoadDragAndConflictTests
     public void CommittedLabelSpaceRemainsStableAcrossToolHoverLeaveAndNewDraft()
     {
         var loads = Enumerable.Range(0, 4).Select(i => EditorPointLoad.Create(Guid.NewGuid(), Mm(500),
-            PointLoadKind.Force, -1000, "Load " + i)).ToArray();
+            PointLoadKind.Force, -1000, "L" + i)).ToArray();
         var editor = new EditorViewModel(new(Mm(1000), ProjectTemplates.Material, ProjectTemplates.Section, loads: loads), () => { });
         var frame = new BeamLayoutState().Update(editor.Document, 1100, 600)!;
         double Height() => BeamRenderState.Create(editor.Document, frame, DesktopLayoutFixture.Measure).MinimumPaneHeight;

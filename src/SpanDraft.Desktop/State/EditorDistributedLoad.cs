@@ -17,6 +17,10 @@ public sealed record EditorDistributedLoad(Guid Id, Length StartPosition, Length
 
     public string Name { get => _name; init => _name = EntityNaming.Normalize(value); }
 
+    private string? _note;
+    /// <summary>The optional engineering note; normalized by <see cref="EntityNote.Normalize"/>, never mechanical.</summary>
+    public string? Note { get => _note; init => _note = EntityNote.Normalize(value); }
+
     /// <summary>What <see cref="StartPosition"/> is measured from; null means a fixed distance from the beam start.</summary>
     public PositionRef? StartReference { get; init; }
     /// <summary>What <see cref="EndPosition"/> is measured from; null means a fixed distance from the beam start.</summary>

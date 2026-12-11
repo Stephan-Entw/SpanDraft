@@ -168,7 +168,7 @@ public sealed partial class EditorViewModel
             || MomentReleaseState != MomentReleaseInteraction.Neutral) return false;
         var load = Document.Loads.FirstOrDefault(l => l.Id == id);
         if (load is null) return false;
-        if (editing) load = EditorPointLoad.Create(id, LoadDraft!.CanvasPosition, load.Kind, LoadDraft.Preview.Value, load.Name);
+        if (editing) load = EditorPointLoad.Create(id, LoadDraft!.CanvasPosition, load.Kind, LoadDraft.Preview.Value, load.Name, load.Note);
         _dragLoad = load;
         _loadState = LoadInteraction.Drag;
         _hoveredLoadId = null;
@@ -234,7 +234,7 @@ public sealed partial class EditorViewModel
         {
             int index = Array.FindIndex(loads, l => l.Id == id);
             if (index < 0) { CancelLoadInteraction(); return false; }
-            loads[index] = EditorPointLoad.Create(id, position, draft.Kind, value, draft.NameText) with { Reference = draft.Reference.Current };
+            loads[index] = EditorPointLoad.Create(id, position, draft.Kind, value, draft.NameText, loads[index].Note) with { Reference = draft.Reference.Current };
         }
         else
         {
