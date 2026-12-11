@@ -82,6 +82,10 @@ public sealed record AnalysisPresentationState
         _ => Strings.CalculationNotPossible
     };
 
+    public string DisplacementNumber => Result is { } r
+        ? QuantityFormatter.FormatResultNumber(r.Engineering.TransverseDisplacementMagnitude.Meters,
+            QuantityKind.TransverseDisplacement, Options) : "";
+    public string DisplacementUnit => Result is null ? "" : Options.Profile[QuantityKind.TransverseDisplacement].Symbol;
     public string Displacement => Result is { } r
         ? Format(r.Engineering.TransverseDisplacementMagnitude.Meters, QuantityKind.TransverseDisplacement) : "";
     public string Moment => Result is { } r

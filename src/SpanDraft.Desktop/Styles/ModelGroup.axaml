@@ -1,0 +1,46 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:SpanDraft.Desktop.Controls">
+  <!-- Spec §5: a group has a 24 px header row (chevron 12 px, title 13 / 500) and a 1 px bottom border; its padding is
+       10 px, or 9 px while collapsed. The content hides while collapsed. The header shows neither a count nor a preview. -->
+  <Style Selector="controls|ModelGroup">
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="ClipToBounds" Value="False" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border x:Name="PART_Root" BorderBrush="{DynamicResource Border}" BorderThickness="{TemplateBinding BorderThickness}" Padding="0,10">
+          <StackPanel Spacing="{StaticResource Space4}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space4}">
+              <Button x:Name="PART_Header" Classes="ghost" Height="24" Padding="0" BorderThickness="0" CornerRadius="4"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Foreground="{DynamicResource TextPrimary}"
+                      AutomationProperties.Name="{TemplateBinding Title}">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Grid Width="12" Height="12" VerticalAlignment="Center">
+                    <PathIcon x:Name="PART_Chevron" Data="{StaticResource FluentIcon.ChevronRight}" Width="12" Height="12"
+                              Foreground="{DynamicResource TextSecondary}" />
+                  </Grid>
+                  <TextBlock Grid.Column="1" Margin="5,0,0,0" Text="{TemplateBinding Title}" FontSize="13" FontWeight="Medium"
+                             TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimary}" />
+                </Grid>
+              </Button>
+              <!-- Spec §5: the action link is 12 px / 500 in the accent colour, padding 3 × 7, radius 4. -->
+              <Button x:Name="PART_Action" Grid.Column="1" Classes="ghost" Padding="7,3" CornerRadius="4" VerticalAlignment="Center"
+                      Content="{TemplateBinding ActionText}" Command="{TemplateBinding ActionCommand}" IsVisible="{TemplateBinding ShowAction}"
+                      FontSize="12" FontWeight="Medium" Foreground="{DynamicResource Accent}" />
+            </Grid>
+            <ContentPresenter x:Name="PART_Content" Content="{TemplateBinding Content}" />
+          </StackPanel>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="controls|ModelGroup[IsCollapsed=False] /template/ PathIcon#PART_Chevron">
+    <Setter Property="RenderTransform"><RotateTransform Angle="90" /></Setter>
+  </Style>
+  <Style Selector="controls|ModelGroup[IsCollapsed=True] /template/ Border#PART_Root">
+    <Setter Property="Padding" Value="0,9" />
+  </Style>
+  <Style Selector="controls|ModelGroup[IsCollapsed=True] /template/ ContentPresenter#PART_Content">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+</Styles>

@@ -385,8 +385,18 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         var window = new Window { Content = view };
         Arrange(window, 1100, 800);
         var list = Named<ItemsControl>(view, "SegmentAssessmentList")!;
-        Assert.True(list.IsVisible);
-        Assert.Equal(2, list.ItemCount);
+        var group = Named<ModelGroup>(view, "AdditionalSegmentsGroup")!;
+        Assert.True(group.IsCollapsed);
+        Assert.False(group.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>().Single(p => p.Name == "PART_Content").IsVisible);
+        Assert.Equal(editor.Overview.SegmentAssessments[0], Assert.Single(list.Items));
+        Assert.Same(editor.Overview.SegmentAssessments[1], editor.Overview.PrimaryAssessment);
+        group.IsCollapsed = false;
+        editor.ApplyResultPresentation(new ResultPresentationOptions(UnitProfile.UnitedStates, 5, EngineeringNotation.Automatic));
+        Arrange(window, 1100, 800);
+        Assert.False(group.IsCollapsed);
+        Assert.Same(editor.Overview.SegmentAssessments[0], Assert.Single(list.Items));
+        editor.ApplyResultPresentation(ResultPresentationOptions.Default);
+        Arrange(window, 1100, 800);
         for (int i = 0; i < 2; i++)
         {
             var assessment = engineering.SegmentAssessments[i];
@@ -534,6 +544,9 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
                 Assert.Empty(d.MarkerLabels);
             });
             Assert.Null(Named<TextBlock>(overview, "AnalysisStatus"));
+            Assert.Null(editor.Overview.PrimaryAssessment);
+            Assert.Empty(editor.Overview.AdditionalAssessments);
+            Assert.Empty(editor.Presentation.DisplacementNumber);
             Assert.False(Named<StackPanel>(overview, "IndicatorsSection")!.IsVisible);
             Assert.False(VisibleInWorkspace(Named<StackPanel>(overview, "IndicatorsPanel")!));
             Assert.Equal(upper.Viewport.Width, lower.Viewport.Width);

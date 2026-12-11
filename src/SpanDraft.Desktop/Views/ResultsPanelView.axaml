@@ -8,6 +8,20 @@
              x:Class="SpanDraft.Desktop.Views.ResultsPanelView"
              x:DataType="vm:EditorViewModel">
   <UserControl.Resources>
+    <DataTemplate x:Key="AssessmentRows" x:DataType="state:ProjectOverviewSegmentAssessment">
+      <StackPanel>
+        <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
+          <TextBlock Text="{x:Static resources:Strings.OverviewMaximumBendingStress}" Classes="propertyLabel" TextWrapping="Wrap" />
+          <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Stress}" Classes="number indicator"
+                                       TextWrapping="Wrap" ToolTip.Tip="{Binding StressToolTip}" />
+        </Grid>
+        <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
+          <TextBlock Text="{x:Static resources:Strings.SafetyFactorLabel}" Classes="propertyLabel" TextWrapping="Wrap" />
+          <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding SafetyFactor}" Classes="number indicator"
+                                       ToolTip.Tip="{Binding SafetyToolTip}" />
+        </Grid>
+      </StackPanel>
+    </DataTemplate>
     <!-- Results are calculated, never edited: their rows are display only. A light hover helps the eye along a row;
          a shortened name shows in full in its tooltip. -->
     <DataTemplate x:Key="ReactionRowTemplate" x:DataType="state:ProjectOverviewReaction">
@@ -51,6 +65,7 @@
     </DataTemplate>
   </UserControl.Resources>
   <UserControl.Styles>
+    <StyleInclude Source="/Styles/ModelGroup.axaml" />
     <Style Selector=":is(TextBlock)">
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -63,16 +78,27 @@
       <Setter Property="MinHeight" Value="24" />
     </Style>
     <Style Selector=".overviewRow :is(TextBlock)">
-      <Setter Property="FontSize" Value="{DynamicResource SecondarySize}" />
+      <Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <!-- Leave room for a wrapped label even at minimum panel width. -->
+    <Style Selector=":is(TextBlock).indicator">
+      <Setter Property="MaxWidth" Value="140" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    </Style>
+    <Style Selector="TextBlock.subheading">
+      <Setter Property="FontSize" Value="{DynamicResource BodySize}" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    </Style>
+    <Style Selector="controls|ModelGroup">
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
     </Style>
     <Style Selector=".tableHeader :is(TextBlock)">
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
       <Setter Property="TextWrapping" Value="NoWrap" />
-    </Style>
-    <Style Selector="Border.overviewSeparator">
-      <Setter Property="Height" Value="{StaticResource Space8}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
-      <Setter Property="BorderThickness" Value="0,1,0,0" />
     </Style>
     <Style Selector=":is(TextBlock).entityName">
       <Setter Property="FontWeight" Value="Medium" />
@@ -122,49 +148,90 @@
       </Grid>
       </Border>
       <ScrollViewer Grid.Row="1" x:Name="ResultsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <!-- Every table lays out its own columns by their roles (OverviewTableScope): a name and equally wide values. -->
-        <StackPanel Spacing="{StaticResource Space4}" Margin="16,0,16,16">
-          <StackPanel x:Name="ReactionsSection" Spacing="{StaticResource Space4}" IsVisible="{Binding Overview.HasReactions}">
-            <TextBlock Text="{x:Static resources:Strings.Reactions}" Classes="sectionTitle" />
-            <StackPanel IsVisible="{Binding !Overview.IsInstalled}">
-              <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NVVV" /></controls:OverviewTableRow.Scope>
-              <controls:OverviewTableRow Classes="overviewRow tableHeader" IsHeader="True">
-                <TextBlock controls:OverviewTableRow.Column="0" Text="{x:Static resources:Strings.Support}" />
-                <TextBlock x:Name="ReactionXHeader" controls:OverviewTableRow.Column="1" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionXHeaderText}" Classes="number" />
-                <TextBlock x:Name="ReactionYHeader" controls:OverviewTableRow.Column="2" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionYHeaderText}" Classes="number" />
-                <TextBlock x:Name="ReactionMomentHeader" controls:OverviewTableRow.Column="3" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionMomentHeaderText}" Classes="number" />
-              </controls:OverviewTableRow>
-              <ItemsControl x:Name="ReactionTable" ItemsSource="{Binding Overview.Reactions}" ItemTemplate="{StaticResource ReactionRowTemplate}" />
+        <StackPanel Margin="15,0">
+          <StackPanel x:Name="IndicatorsSection" Margin="0,10" Spacing="{StaticResource Space4}" IsVisible="{Binding Presentation.IsSuccess}">
+            <Grid Height="24">
+              <TextBlock Text="{x:Static resources:Strings.Indicators}" Classes="subheading" />
+            </Grid>
+            <StackPanel x:Name="IndicatorsPanel" IsVisible="{Binding Overview.Analysis.IsSuccess}">
+              <TextBlock Text="{x:Static resources:Strings.ReportDeflection}" Classes="propertyLabel" FontSize="12.5" />
+              <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,0,0,4">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <controls:TechnicalTextBlock x:Name="DisplacementNumber" Text="{Binding Overview.Analysis.DisplacementNumber}"
+                                               FontSize="30" FontWeight="Medium" TextWrapping="NoWrap" />
+                  <TextBlock x:Name="DisplacementUnit" Text="{Binding Overview.Analysis.DisplacementUnit}" FontSize="{DynamicResource BodySize}"
+                             FontWeight="Medium" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+                </StackPanel>
+              </Viewbox>
+              <Grid x:Name="MaximumMomentRow" Classes="overviewRow" ColumnDefinitions="*,Auto">
+                <TextBlock Text="{x:Static resources:Strings.ReportMoment}" Classes="propertyLabel" />
+                <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.Moment}" Classes="number indicator" />
+              </Grid>
+              <Grid x:Name="GoverningSegmentRow" Classes="overviewRow" ColumnDefinitions="*,Auto" IsVisible="{Binding Overview.ShowGoverningSegment}">
+                <TextBlock Text="{x:Static resources:Strings.ReportGoverningSegment}" Classes="propertyLabel" />
+                <TextBlock Grid.Column="1" Text="{Binding Overview.PrimaryAssessment.Heading}" Classes="number indicator" />
+              </Grid>
+              <ContentControl Content="{Binding Overview.PrimaryAssessment}" ContentTemplate="{StaticResource AssessmentRows}"
+                              HorizontalContentAlignment="Stretch" />
             </StackPanel>
-            <StackPanel IsVisible="{Binding Overview.IsInstalled}" Spacing="{StaticResource Space4}">
-              <TextBlock Text="{x:Static resources:Strings.ReactionForces}" Classes="bodyStrong" />
-              <StackPanel>
+          </StackPanel>
+          <controls:ModelGroup x:Name="AdditionalSegmentsGroup" Title="{Binding Overview.SegmentCategoryTitle}"
+                               IsCollapsed="True" IsVisible="{Binding Overview.HasAdditionalAssessments}">
+            <ItemsControl x:Name="SegmentAssessmentList" ItemsSource="{Binding Overview.AdditionalAssessments}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="{StaticResource Space8}" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="state:ProjectOverviewSegmentAssessment">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Heading}" Classes="subheading" />
+                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource AssessmentRows}" HorizontalContentAlignment="Stretch" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </controls:ModelGroup>
+          <controls:ModelGroup x:Name="ReactionsGroup" Title="{x:Static resources:Strings.Reactions}" IsVisible="{Binding Overview.HasReactions}">
+            <StackPanel x:Name="ReactionsSection" Spacing="{StaticResource Space4}" IsVisible="{Binding Overview.HasReactions}">
+              <StackPanel IsVisible="{Binding !Overview.IsInstalled}">
                 <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NVVV" /></controls:OverviewTableRow.Scope>
                 <controls:OverviewTableRow Classes="overviewRow tableHeader" IsHeader="True">
                   <TextBlock controls:OverviewTableRow.Column="0" Text="{x:Static resources:Strings.Support}" />
-                  <TextBlock controls:OverviewTableRow.Column="1" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionXHeaderText}" Classes="number" />
-                  <TextBlock controls:OverviewTableRow.Column="2" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionYHeaderText}" Classes="number" />
-                  <TextBlock controls:OverviewTableRow.Column="3" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionZHeaderText}" Classes="number" />
+                  <TextBlock x:Name="ReactionXHeader" controls:OverviewTableRow.Column="1" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionXHeaderText}" Classes="number" />
+                  <TextBlock x:Name="ReactionYHeader" controls:OverviewTableRow.Column="2" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionYHeaderText}" Classes="number" />
+                  <TextBlock x:Name="ReactionMomentHeader" controls:OverviewTableRow.Column="3" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionMomentHeaderText}" Classes="number" />
                 </controls:OverviewTableRow>
-                <ItemsControl x:Name="ReactionForceTable" ItemsSource="{Binding Overview.Reactions}" ItemTemplate="{StaticResource ReactionForceRowTemplate}" />
+                <ItemsControl x:Name="ReactionTable" ItemsSource="{Binding Overview.Reactions}" ItemTemplate="{StaticResource ReactionRowTemplate}" />
               </StackPanel>
-              <StackPanel x:Name="ReactionMomentsSection" IsVisible="{Binding Overview.HasReactionMoments}" Spacing="{StaticResource Space4}">
-                <TextBlock Text="{x:Static resources:Strings.ReactionMoments}" Classes="bodyStrong" />
+              <StackPanel IsVisible="{Binding Overview.IsInstalled}" Spacing="{StaticResource Space4}">
+                <TextBlock Text="{x:Static resources:Strings.ReactionForces}" Classes="subheading" />
                 <StackPanel>
-                  <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NVV" /></controls:OverviewTableRow.Scope>
+                  <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NVVV" /></controls:OverviewTableRow.Scope>
                   <controls:OverviewTableRow Classes="overviewRow tableHeader" IsHeader="True">
                     <TextBlock controls:OverviewTableRow.Column="0" Text="{x:Static resources:Strings.Support}" />
-                    <TextBlock controls:OverviewTableRow.Column="1" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionMyHeaderText}" Classes="number" />
-                    <TextBlock controls:OverviewTableRow.Column="2" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionMzHeaderText}" Classes="number" />
+                    <TextBlock controls:OverviewTableRow.Column="1" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionXHeaderText}" Classes="number" />
+                    <TextBlock controls:OverviewTableRow.Column="2" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionYHeaderText}" Classes="number" />
+                    <TextBlock controls:OverviewTableRow.Column="3" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionZHeaderText}" Classes="number" />
                   </controls:OverviewTableRow>
-                  <ItemsControl x:Name="ReactionMomentTable" ItemsSource="{Binding Overview.Reactions}" ItemTemplate="{StaticResource ReactionMomentRowTemplate}" />
+                  <ItemsControl x:Name="ReactionForceTable" ItemsSource="{Binding Overview.Reactions}" ItemTemplate="{StaticResource ReactionForceRowTemplate}" />
+                </StackPanel>
+                <StackPanel x:Name="ReactionMomentsSection" IsVisible="{Binding Overview.HasReactionMoments}" Spacing="{StaticResource Space4}">
+                  <TextBlock Text="{x:Static resources:Strings.ReactionMoments}" Classes="subheading" />
+                  <StackPanel>
+                    <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NVV" /></controls:OverviewTableRow.Scope>
+                    <controls:OverviewTableRow Classes="overviewRow tableHeader" IsHeader="True">
+                      <TextBlock controls:OverviewTableRow.Column="0" Text="{x:Static resources:Strings.Support}" />
+                      <TextBlock controls:OverviewTableRow.Column="1" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionMyHeaderText}" Classes="number" />
+                      <TextBlock controls:OverviewTableRow.Column="2" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionMzHeaderText}" Classes="number" />
+                    </controls:OverviewTableRow>
+                    <ItemsControl x:Name="ReactionMomentTable" ItemsSource="{Binding Overview.Reactions}" ItemTemplate="{StaticResource ReactionMomentRowTemplate}" />
+                  </StackPanel>
                 </StackPanel>
               </StackPanel>
             </StackPanel>
-          </StackPanel>
-          <StackPanel x:Name="MomentReleaseResultsSection" Spacing="{StaticResource Space4}" IsVisible="{Binding Overview.HasMomentReleaseResults}">
-            <Border Classes="overviewSeparator" />
-            <TextBlock Text="{x:Static resources:Strings.MomentReleaseResults}" Classes="sectionTitle" />
+          </controls:ModelGroup>
+          <controls:ModelGroup x:Name="MomentReleaseResultsGroup" Title="{x:Static resources:Strings.MomentReleaseResults}"
+                               IsVisible="{Binding Overview.HasMomentReleaseResults}">
             <StackPanel>
               <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NVVV" /></controls:OverviewTableRow.Scope>
               <controls:OverviewTableRow Classes="overviewRow tableHeader" IsHeader="True">
@@ -175,53 +242,19 @@
               </controls:OverviewTableRow>
               <ItemsControl x:Name="MomentReleaseResultTable" ItemsSource="{Binding Overview.MomentReleaseResults}" ItemTemplate="{StaticResource MomentReleaseResultRowTemplate}" />
             </StackPanel>
-          </StackPanel>
-          <StackPanel x:Name="IndicatorsSection" Spacing="{StaticResource Space4}" IsVisible="{Binding Presentation.IsSuccess}">
-            <Border Classes="overviewSeparator" />
-            <TextBlock Text="{x:Static resources:Strings.Indicators}" Classes="sectionTitle" />
-            <StackPanel x:Name="IndicatorsPanel" IsVisible="{Binding Overview.Analysis.IsSuccess}">
-              <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
-                <TextBlock Text="{Binding Overview.Analysis.DisplacementLabel}" Classes="propertyLabel" TextWrapping="Wrap" />
-                <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.Displacement}" Classes="number bodyStrong" TextWrapping="Wrap" />
-              </Grid>
-              <Grid x:Name="MaximumMomentRow" Classes="overviewRow" ColumnDefinitions="*,Auto">
-                <TextBlock Text="{x:Static resources:Strings.MaximumBendingMoment}" Classes="propertyLabel" />
-                <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.Moment}" Classes="number bodyStrong" />
-              </Grid>
-              <ItemsControl x:Name="SegmentAssessmentList" ItemsSource="{Binding Overview.SegmentAssessments}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="state:ProjectOverviewSegmentAssessment">
-                    <StackPanel>
-                      <Grid Classes="overviewRow" ColumnDefinitions="*,Auto" IsVisible="{Binding HasHeading}">
-                        <TextBlock Text="{Binding Heading}" Classes="bodyStrong" />
-                        <TextBlock Grid.Column="1" Text="{x:Static resources:Strings.OverviewGoverning}"
-                                   Classes="propertyLabel" IsVisible="{Binding IsGoverning}" />
-                      </Grid>
-                      <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
-                        <TextBlock Text="{x:Static resources:Strings.OverviewMaximumBendingStress}" Classes="propertyLabel" TextWrapping="Wrap" />
-                        <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Stress}" Classes="number bodyStrong"
-                                                     TextWrapping="Wrap" ToolTip.Tip="{Binding StressToolTip}" />
-                      </Grid>
-                      <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
-                        <TextBlock Text="{x:Static resources:Strings.SafetyFactorLabel}" Classes="propertyLabel" TextWrapping="Wrap" />
-                        <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding SafetyFactor}" Classes="number bodyStrong"
-                                                     ToolTip.Tip="{Binding SafetyToolTip}" />
-                      </Grid>
-                    </StackPanel>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-          </StackPanel>
+          </controls:ModelGroup>
         </StackPanel>
       </ScrollViewer>
       <!-- The report is created from the results panel; it stays at the bottom, out of the scrolling area. -->
       <Border Grid.Row="2" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="{DynamicResource Padding16}">
-        <Button x:Name="ReportButton" Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+        <Button x:Name="ReportButton" Classes="secondary" Height="34" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                 Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ReportCommand}"
                 AutomationProperties.Name="{x:Static resources:Strings.CreateReport}"
                 ToolTip.Tip="{x:Static resources:Strings.ReportHeading}">
-          <TextBlock Text="{x:Static resources:Strings.CreateReport}" />
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+            <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.DocumentData}" Width="16" Height="16" />
+            <TextBlock Text="{x:Static resources:Strings.CreateReport}" />
+          </StackPanel>
         </Button>
       </Border>
     </Grid>

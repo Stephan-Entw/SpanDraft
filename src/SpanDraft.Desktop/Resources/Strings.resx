@@ -42,7 +42,8 @@
   <data name="ReactionForces" xml:space="preserve"><value>Reaction forces</value></data>
   <data name="ReactionMoments" xml:space="preserve"><value>Reaction moments</value></data>
   <data name="Reactions" xml:space="preserve"><value>Reactions</value></data>
-  <data name="Indicators" xml:space="preserve"><value>Key results</value></data>
+  <data name="AdditionalSegments" xml:space="preserve"><value>Additional segments</value></data>
+  <data name="Indicators" xml:space="preserve"><value>Key indicators</value></data>
   <data name="MaximumDeflection" xml:space="preserve"><value>Maximum deflection</value></data>
   <data name="MaximumBendingMoment" xml:space="preserve"><value>Maximum bending moment</value></data>
   <data name="MaximumBendingStress" xml:space="preserve"><value>Maximum bending stress</value></data>
