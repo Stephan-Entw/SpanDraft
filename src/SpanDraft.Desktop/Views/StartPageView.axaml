@@ -84,8 +84,8 @@
             <Border Background="{DynamicResource SurfaceSubtle}" BorderBrush="{DynamicResource Border}"
                     BorderThickness="{DynamicResource BottomBorder}" Padding="12,8">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space16}">
-                <TextBlock Text="{x:Static resources:Strings.Project}" Classes="caption" FontWeight="SemiBold" />
-                <TextBlock Grid.Column="1" Text="{x:Static resources:Strings.LastOpened}" Classes="caption" FontWeight="SemiBold" />
+                <TextBlock Text="{x:Static resources:Strings.Project}" Classes="caption" FontWeight="Medium" />
+                <TextBlock Grid.Column="1" Text="{x:Static resources:Strings.LastOpened}" Classes="caption" FontWeight="Medium" />
               </Grid>
             </Border>
             <Grid Grid.Row="1" MinHeight="112">

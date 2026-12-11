@@ -63,7 +63,7 @@
     </Style>
     <Style Selector=":is(TextBlock).definitionAxisTitle">
       <Setter Property="FontSize" Value="{DynamicResource SubtitleSize}" />
-      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
     </Style>
   </UserControl.Styles>
@@ -144,7 +144,7 @@
                   <controls:SectionShapeIcon x:Name="SelectedFormIcon" Type="{Binding SelectedFormType}" Width="32" Height="32"
                       IsVisible="{Binding ShowPreview}" VerticalAlignment="Center" AutomationProperties.Name="{Binding SelectedFormName}" />
                   <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                    <controls:TechnicalTextBlock Text="{Binding SelectedFormName}" FontSize="{DynamicResource BodySize}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <controls:TechnicalTextBlock Text="{Binding SelectedFormName}" FontSize="{DynamicResource BodySize}" FontWeight="Medium" TextWrapping="Wrap" />
                     <TextBlock Text="{x:Static resources:Strings.SectionDefinitionParametricForm}" Classes="caption" IsVisible="{Binding !IsManual}" TextWrapping="Wrap" />
                     <TextBlock Text="{x:Static resources:Strings.SectionDefinitionManualFormDescription}" Classes="caption" IsVisible="{Binding IsManual}" TextWrapping="Wrap" />
                   </StackPanel>
@@ -152,7 +152,7 @@
                 </Grid>
               </Button>
               <StackPanel Classes="dimensionsPanel" IsVisible="{Binding !IsManual}">
-                <TextBlock Text="{x:Static resources:Strings.SectionDefinitionDimensions}" FontSize="{DynamicResource SubtitleSize}" FontWeight="SemiBold" />
+                <TextBlock Text="{x:Static resources:Strings.SectionDefinitionDimensions}" FontSize="{DynamicResource SubtitleSize}" FontWeight="Medium" />
                  <ItemsControl x:Name="GeometryInputList" ItemsSource="{Binding GeometryInputs}" ItemTemplate="{StaticResource DefinitionInput}" />
 
               </StackPanel>
@@ -184,7 +184,7 @@
             <Grid x:Name="LibraryQuickSelection" Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,24" RowDefinitions="Auto,Auto" IsVisible="{Binding ShowLibraryOption}">
               <StackPanel x:Name="LibraryHeading" Classes="libraryHeading">
                 <Border Height="1" Background="{DynamicResource Border}" />
-                <TextBlock Text="{x:Static resources:Strings.SectionDefinitionFromLibrary}" FontSize="{DynamicResource SubtitleSize}" FontWeight="SemiBold" />
+                <TextBlock Text="{x:Static resources:Strings.SectionDefinitionFromLibrary}" FontSize="{DynamicResource SubtitleSize}" FontWeight="Medium" />
               </StackPanel>
                 <StackPanel x:Name="LibraryContent" Grid.Row="1" Spacing="12" Width="{Binding Bounds.Width, ElementName=PinnedInputs}" HorizontalAlignment="Left">
                   <TextBlock Text="{x:Static resources:Strings.SectionDefinitionLibraryEmpty}" IsVisible="{Binding IsLibraryEmpty}" Classes="caption" TextWrapping="Wrap" />
@@ -199,7 +199,7 @@
                                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                 AutomationProperties.Name="{Binding Name}">
                               <StackPanel Spacing="4">
-                                <controls:TechnicalTextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <controls:TechnicalTextBlock Text="{Binding Name}" FontWeight="Medium" TextWrapping="Wrap" />
                                 <controls:TechnicalTextBlock Text="{Binding Summary}" Classes="caption" TextWrapping="Wrap" />
                               </StackPanel>
                             </Button>
@@ -223,7 +223,7 @@
         <Grid x:Name="PreviewColumn" Grid.Column="0" IsVisible="{Binding ShowPreview}" Background="{DynamicResource CanvasBackground}" RowDefinitions="Auto,*">
           <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="24,16">
             <StackPanel Spacing="4">
-              <TextBlock Text="{x:Static resources:Strings.SectionDefinitionSketch}" FontSize="{DynamicResource SubtitleSize}" FontWeight="SemiBold" />
+              <TextBlock Text="{x:Static resources:Strings.SectionDefinitionSketch}" FontSize="{DynamicResource SubtitleSize}" FontWeight="Medium" />
               <TextBlock x:Name="LastValidPreviewHint" Text="{x:Static resources:Strings.SectionDefinitionLastValidPreview}"
                   IsVisible="{Binding PreviewIsStale}" Classes="caption" TextWrapping="Wrap" />
             </StackPanel>
