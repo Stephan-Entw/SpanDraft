@@ -6,6 +6,8 @@ public enum LeaveDecision { Cancel, Save, Discard }
 /// <summary>Native UI boundary; session/file workflows can be tested without a window.</summary>
 public interface IProjectDialogs
 {
+    Task<bool> EditInformationAsync(ProjectInfoEditor editor) => Task.FromResult(false);
+    Task<bool> ConfirmDiscardDraftAsync(string names) => Task.FromResult(false);
     Task<string?> PickOpenPathAsync();
     Task<string?> PickSavePathAsync(string? currentFilePath, string? calculationTitle);
     Task<LeaveDecision> ConfirmLeaveAsync(string projectFileName);

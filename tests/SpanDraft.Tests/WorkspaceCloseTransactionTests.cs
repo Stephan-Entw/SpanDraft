@@ -167,7 +167,8 @@ public sealed class WorkspaceCloseTransactionTests
         w.Delay.ReleaseAll(); await WaitFor(w.Recovery.DrainAsync());
         Assert.Single(w.Storage.Slots(RecoverySlotKind.Setup));
         var close = WorkspaceCloseTransaction.TryBegin(w.Main, handle: null)!;
-        Assert.True(await close.PrepareAsync());   // CreateSetup closes without a question; its draft is discarded
+        w.Dialogs.DiscardDraft = true;
+        Assert.True(await close.PrepareAsync()); Assert.Single(w.Dialogs.DraftQuestions);
         Assert.Empty(w.Storage.Slots()); w.Storage.FailWrite = _ => true;
         await close.AbortAsync();
         Assert.Equal(RecoveryFault.Draft, w.Recovery.Fault); Assert.True(w.Main.IsRecoveryFaulted);

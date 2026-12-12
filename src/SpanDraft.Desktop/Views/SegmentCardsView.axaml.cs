@@ -15,6 +15,14 @@ public partial class SegmentCardsView : UserControl
     private static SetupSegmentCard? CardOf(object? sender) => (sender as Control)?.DataContext as SetupSegmentCard;
     private bool Busy => DataContext is ProjectSetupViewModel { IsBusy: true };
 
+    private void OpenPicker(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: SetupSegmentCard card } button ||
+            DataContext is not ProjectSetupViewModel { IsBusy: false } setup) return;
+        setup.Activate(card.Id);
+        new DefinitionPicker(button, setup, button.Name == "SectionCardButton").Open();
+    }
+
     private void LengthGotFocus(object? sender, RoutedEventArgs e)
     { if (!Busy) CardOf(sender)?.LengthInput.Begin(); }
 

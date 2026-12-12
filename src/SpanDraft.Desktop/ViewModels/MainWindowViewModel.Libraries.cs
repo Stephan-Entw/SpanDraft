@@ -1,3 +1,4 @@
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Materials;
 using SpanDraft.Desktop.Libraries;
 using SpanDraft.Desktop.Presentation;
@@ -12,6 +13,80 @@ namespace SpanDraft.Desktop.ViewModels;
 /// </summary>
 public sealed partial class MainWindowViewModel
 {
+    // The calling mode stays live, including its project recovery slot.
+    private ObservableObject? _libraryPage;
+    private SectionDefinitionViewModel? _libraryEditor;
+    public ActionCommand ProfilesCommand { get; }
+    public ActionCommand MaterialsCommand { get; }
+    public bool IsLibraryOpen => _libraryPage is not null;
+    private bool CanOpenLibrary => !_disposed && !IsWorkspaceBusy && !IsRecoveryFaulted &&
+        Workspace is MainWorkspaceKind.Start or MainWorkspaceKind.BeamEditor or MainWorkspaceKind.ProjectSetup;
+    private bool LibraryHasOperation => _libraryEditor?.IsWriting == true ||
+        _libraryPage is MaterialSelectionViewModel { IsActionBusy: true } or MaterialSelectionViewModel { IsEditing: true };
+    private SectionDefinitionViewModel? ActiveDefinition => _libraryEditor ?? Setup.Definition;
+    private bool CanChangeLibraryUnits(UnitProfile profile) =>
+        _libraryEditor?.CanApplyInputUnits(profile) != false && _libraryPage is not MaterialSelectionViewModel { IsEditing: true };
+
+    internal void OpenLibrary(bool sections)
+    {
+        if (!CanOpenLibrary) return;
+        _libraryPage = sections ? new SectionLibraryViewModel(this) : new MaterialSelectionViewModel(this);
+        ChangeLibraryPage();
+    }
+
+    internal void CloseLibrary()
+    {
+        if (IsWorkspaceBusy || _libraryEditor is not null) return;
+        _libraryPage = null;
+        ChangeLibraryPage();
+    }
+
+    private void ChangeLibraryPage()
+    {
+        if (Editor is { } editor) editor.IsProjectSetupOpen = Mode == MainViewMode.ProjectSetup || IsLibraryOpen;
+        Notify(nameof(IsLibraryOpen));
+        Notify(nameof(CurrentViewModel));
+        NotifySession();
+    }
+
+    private void RefreshLibraryPage()
+    {
+        if (_libraryPage is MaterialSelectionViewModel materials) materials.Refresh();
+        if (_libraryPage is SectionLibraryViewModel sections) sections.Refresh();
+        _libraryEditor?.RefreshLibraryState();
+    }
+
+    internal void EditTemplate(SectionLibraryEntry? original)
+    {
+        if (_libraryPage is not SectionLibraryViewModel list || _libraryEditor is not null || IsWorkspaceBusy) return;
+        var editor = new SectionDefinitionViewModel(ResultPresentation, showLibraryOption: false,
+            initialState: original is null ? null : new(original.Section,
+                new SegmentBending.PlanarAxis(original.Section.Axes[0].AxisDesignation), original.Name),
+            preserveInputs: () => _mainMenuOpen || _settingsDialogOpen,
+            isWorkspaceBusy: () => IsBusy,
+            saveTemplate: candidate => SaveSectionAsync(candidate, original));
+        editor.RequestBack = async () =>
+        {
+            if (IsWorkspaceBusy || editor != _libraryEditor) return;
+            if (!editor.HasPendingChanges || _dialogs is not null &&
+                await RunOperationAsync(() => _dialogs.ConfirmDiscardDraftAsync(Strings.MySections)))
+                editor.CancelCommand.Execute(null);
+        };
+        editor.CloseRequested += result =>
+        {
+            if (editor != _libraryEditor) return;
+            _libraryEditor = null;
+            list.Refresh(result?.DisplayName);
+            ChangeLibraryPage();
+        };
+        editor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(editor.CanUndo) or nameof(editor.CanRedo)) RefreshHistoryState();
+        };
+        _libraryEditor = editor;
+        ChangeLibraryPage();
+    }
+
     private static readonly UserMaterialLibrary NoMaterials = new();
     private static readonly UserSectionLibrary NoSections = new();
     private bool _libraryBusy;
@@ -21,6 +96,8 @@ public sealed partial class MainWindowViewModel
     public string? BuiltInError => _services.Materials.BuiltInFailure is null ? null : Strings.BuiltInUnavailable;
     public string? MaterialLibraryError => _services.Materials.State.Failure is null ? null : Strings.MaterialLibraryUnavailable;
     public string? SectionLibraryError => _services.Sections.State.Failure is null ? null : Strings.SectionLibraryUnavailable;
+    internal bool IsLoadingLibrary(bool sections) =>
+        (sections ? _services.Sections.State.Failure : _services.Materials.State.Failure)?.Kind == LibraryFailureKind.NotLoaded;
     public bool CanSaveMaterials => _services.Materials.CanMutate;
     public bool CanSaveSections => _services.Sections.CanMutate;
 

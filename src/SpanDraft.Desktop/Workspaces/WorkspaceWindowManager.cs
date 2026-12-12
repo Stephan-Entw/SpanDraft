@@ -303,7 +303,7 @@ internal sealed class WorkspaceWindowManager
             else if (!IsShuttingDown && target.Model is { IsDisposed: false } model) model.RefreshWorkspaceState();
         }
 
-        bool CanCommit() => CanUseTarget(target) && target.IsOpenTargetReserved && target.Model is { Mode: MainViewMode.Start, HasProject: false };
+        bool CanCommit() => CanUseTarget(target) && target.IsOpenTargetReserved && target.Model is { Mode: MainViewMode.Start, IsLibraryOpen: false, HasProject: false };
     }
 
     internal void CleanupUnusedWorkspace(WorkspaceWindowHandle handle)
@@ -498,7 +498,7 @@ internal sealed class WorkspaceWindowManager
     /// <summary>A workspace that shows the start page and nothing else: it takes a restore without further ado.</summary>
     private bool IsIdleStart(WorkspaceWindowHandle handle) =>
         CanUseTarget(handle) && handle.HoldsStartSlot && !handle.IsOpenTargetReserved && handle.Window.CanBeginClose
-        && handle.Model is { Mode: MainViewMode.Start, IsWorkspaceBusy: false };
+        && handle.Model is { Mode: MainViewMode.Start, IsLibraryOpen: false, IsWorkspaceBusy: false };
 
     private WorkspaceWindowHandle? FindIdleStart(WorkspaceWindowHandle source) =>
         IsIdleStart(source) && source.Model!.IsSafelyEmpty ? source

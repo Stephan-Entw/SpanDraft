@@ -482,7 +482,10 @@ public sealed class DesktopIsolatedStartupTests
             // The shared services load during bootstrap; recovery has its own storage and never goes through the file store.
             Assert.Equal(new[] { stores.Materials.FilePath, stores.Sections.FilePath, stores.Recents.FilePath }, reads);
             var main = Assert.IsType<MainWindowViewModel>(window.DataContext);
-            Assert.Equal("Neutral author", main.Setup.AuthorInput.ConfirmedValue);
+            Assert.Null(main.Setup.AuthorInput.ConfirmedValue);
+            if (main.Mode == MainViewMode.Start) Assert.True(await main.NewAsync());
+            Assert.Equal("Neutral author", main.CreateInformationEditor().AuthorInput.Text);
+            Assert.Null(main.Setup.AuthorInput.ConfirmedValue);
             Assert.True(await main.OpenAsync(fixture));
             main.EditProject(); main.Setup.ShowSections(); Dispatcher.UIThread.RunJobs();
             Assert.Equal(MainWorkspaceKind.SectionDefinition, main.Workspace);

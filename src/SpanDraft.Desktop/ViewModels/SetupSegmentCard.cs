@@ -44,6 +44,8 @@ public sealed class SetupSegmentCard : ObservableObject
     public LengthInputViewModel LengthInput { get; }
     public int Number { get => _number; private set { if (Set(ref _number, value)) { Notify(nameof(Title)); Notify(nameof(Index)); } } }
     private int Index => _number - 1;
+    public string Range => _setup.Range(Index);
+    internal void RefreshRange() => Notify(nameof(Range));
     public string Title => string.Format(CultureInfo.CurrentUICulture, Strings.SegmentSelected, Number);
 
     /// <summary>The title is only worth showing when there is more than one segment to tell apart.</summary>
@@ -89,8 +91,11 @@ public sealed class SetupSegmentCard : ObservableObject
         RefreshCommands();
     }
 
+    public bool CanPick => !_setup.IsBusy;
+
     internal void RefreshCommands()
     {
+        Notify(nameof(CanPick));
         foreach (var command in new[] { ChangeSectionCommand, ChangeMaterialCommand, InsertBeforeCommand, InsertAfterCommand,
             DuplicateCommand, RemoveCommand }) command.Refresh();
     }

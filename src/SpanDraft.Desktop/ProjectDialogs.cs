@@ -75,12 +75,20 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
     public Task<bool> ConfirmMaterialReplaceAsync(string displayName) => ShowAsync(
         string.Format(CultureInfo.CurrentUICulture, Strings.ReplaceMaterialQuestion, displayName), DialogChoices.ReplaceMaterial());
 
-    private Task<T> ShowAsync<T>(string message, IReadOnlyList<DialogChoice<T>> choices)
+    public Task<bool> EditInformationAsync(ProjectInfoEditor editor) => ShowAsync<bool>("",
+        [new(Strings.Cancel, false, DialogRole.Cancel), new(Strings.Apply, true, DialogRole.Primary)],
+        new Views.ProjectInfoSetupCard { DataContext = editor, Margin = new Thickness(24) });
+
+    public Task<bool> ConfirmDiscardDraftAsync(string names) => ShowAsync<bool>(
+        string.Format(CultureInfo.CurrentUICulture, Strings.DraftDiscard, names),
+        [new(Strings.Discard, true, DialogRole.Destructive), new(Strings.Back, false, DialogRole.Cancel)]);
+
+    private Task<T> ShowAsync<T>(string message, IReadOnlyList<DialogChoice<T>> choices, Control? form = null)
     {
         var (plan, dismissResult) = DialogConvention.Arrange(choices);
         var dialog = new Window
         {
-            Title = Strings.ApplicationTitle, Width = 520, SizeToContent = SizeToContent.Height,
+            Title = form is null ? Strings.ApplicationTitle : Strings.ProjectInformation, Width = 520, SizeToContent = SizeToContent.Height,
             CanResize = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Icon = owner.Icon
         };
@@ -104,7 +112,7 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
             RowDefinitions = new RowDefinitions("Auto,Auto"),
             Children =
             {
-                new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxHeight = 400, Margin = new Thickness(24) },
+                form ?? new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxHeight = 400, Margin = new Thickness(24) },
                 footer
             }
         };

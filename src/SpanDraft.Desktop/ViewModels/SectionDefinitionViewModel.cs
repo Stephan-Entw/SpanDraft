@@ -65,7 +65,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     public SectionDefinitionViewModel(ResultPresentationOptions? presentation = null, ISectionDefinitionLibrary? library = null,
         bool showLibraryOption = true, SectionDefinitionInitialState? initialState = null, Func<bool>? preserveInputs = null,
         Func<bool>? isWorkspaceBusy = null, SectionInstallation? installation = null,
-        IReadOnlyList<SectionDescription>? otherSections = null)
+        IReadOnlyList<SectionDescription>? otherSections = null,
+        Func<SectionLibraryEntry, Task<string?>>? saveTemplate = null)
     {
         if (otherSections is not null)
         {
@@ -79,14 +80,9 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         _presentation = presentation ?? ResultPresentationOptions.Default; _library = library;
         _preserveInputs = preserveInputs;
         _isWorkspaceBusy = isWorkspaceBusy;
+        _saveTemplate = saveTemplate;
         ShowLibraryOption = showLibraryOption;
-        Forms = new[]
-        {
-            new SectionDefinitionForm(SectionEditorType.Rectangle, Strings.ShapeRectangle),
-            new(SectionEditorType.RectangularHollow, Strings.ShapeRectangularHollow), new(SectionEditorType.Circle, Strings.ShapeCircle),
-            new(SectionEditorType.CircularHollow, Strings.ShapeCircularHollow), new(SectionEditorType.ISection, Strings.SectionDefinitionShapeI),
-            new(SectionEditorType.USection, Strings.ShapeU), new(SectionEditorType.TSection, Strings.ShapeT), new(SectionEditorType.Angle, Strings.ShapeAngle)
-        };
+        Forms = AvailableForms();
         Configurations = new[]
         {
             new SetupChoice<ManualAxisConfiguration>(ManualAxisConfiguration.Y, "y-y"), new(ManualAxisConfiguration.Z, "z-z"),
@@ -115,6 +111,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             InstallationInput.Load(installed.Radians);
         }
         if (initialState is not null) Initialize(initialState);
+        _baseline = CaptureHistory();
     }
 
     private string FormatInstallationAngle(double radians)
@@ -162,6 +159,13 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     internal void RefreshLibraryState() => Refresh();
     public event Action<SectionDefinitionResult?>? CloseRequested;
     public ResultPresentationOptions Presentation => _presentation;
+    internal static SectionDefinitionForm[] AvailableForms() => new[]
+        {
+            new SectionDefinitionForm(SectionEditorType.Rectangle, Strings.ShapeRectangle),
+            new(SectionEditorType.RectangularHollow, Strings.ShapeRectangularHollow), new(SectionEditorType.Circle, Strings.ShapeCircle),
+            new(SectionEditorType.CircularHollow, Strings.ShapeCircularHollow), new(SectionEditorType.ISection, Strings.SectionDefinitionShapeI),
+            new(SectionEditorType.USection, Strings.ShapeU), new(SectionEditorType.TSection, Strings.ShapeT), new(SectionEditorType.Angle, Strings.ShapeAngle)
+        };
     public IReadOnlyList<SectionDefinitionForm> Forms { get; }
     public IReadOnlyList<SetupChoice<ManualAxisConfiguration>> Configurations { get; }
     public SectionEditorType? Type => _type;
@@ -623,17 +627,31 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         UpdateAutomaticName(Parameters.Where(p => p.ConfirmedValue is not null).ToDictionary(p => p.Key, p => p.ConfirmedValue!.Value));
         Refresh(); RecordHistory(before);
     }
-    public Task<bool> ConfirmAsync()
+    private readonly Func<SectionLibraryEntry, Task<string?>>? _saveTemplate;
+    internal Func<Task>? RequestBack { get; set; }
+    internal bool IsWriting => _busy;
+    public bool IsManagement => _saveTemplate is not null;
+    public string ConfirmLabel => IsManagement ? Strings.Save : Strings.Apply;
+
+    public async Task<bool> ConfirmAsync()
     {
         EndInstallationGesture();
-        if (!CanApply() || !CommitPendingInput() || ActiveInstallation?.Commit() == false) return Task.FromResult(false);
-        if (!CanConfirm || _section is not { } section) return Task.FromResult(false);
+        if (!CanApply() || !CommitPendingInput() || ActiveInstallation?.Commit() == false) return false;
+        if (!CanConfirm || _section is not { } section) return false;
         SegmentBending bending = ActiveInstallation is not null && _confirmedInstallation is { } angle
             ? new SegmentBending.InstalledGeometry(angle)
             : new SegmentBending.PlanarAxis(ResultAxis);
-        if (!Fits(section, bending)) return Task.FromResult(false);
+        if (!Fits(section, bending)) return false;
+        if (_saveTemplate is not null)
+        {
+            _busy = true;
+            Refresh();
+            try { _saveError = await _saveTemplate(new SectionLibraryEntry(DisplayName, section)); }
+            finally { _busy = false; Refresh(); }
+            if (_saveError is not null) return false;
+        }
         CloseRequested?.Invoke(new SectionDefinitionResult(section, bending, DisplayName, !HasCustomName));
-        return Task.FromResult(true);
+        return true;
     }
     public async Task<bool> SaveLibraryAsync()
     {

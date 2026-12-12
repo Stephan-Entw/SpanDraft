@@ -27,12 +27,38 @@ public partial class MaterialEditorWindow : Window
             Dispatcher.UIThread.Post(() => this.GetVisualDescendants().OfType<TextBox>()
                 .FirstOrDefault(t => t.Name == "MaterialNameInput")?.Focus(NavigationMethod.Tab));
         };
+        bool asking = false;
+        async void RequestBack()
+        {
+            if (asking || model.IsBusy || _completed) return;
+            asking = true;
+            try
+            {
+                if (!model.HasPendingChanges ||
+                    await new ProjectDialogs(this, shutdownAuthorized).ConfirmDiscardDraftAsync(model.Title))
+                    if (!_completed) model.CancelCommand.Execute(null);
+            }
+            finally { asking = false; }
+        }
+        if (model.IsManagement)
+            AddHandler(KeyDownEvent, (_, e) =>
+            {
+                if (e.Key != Key.Escape) return;
+                e.Handled = true;
+                RequestBack();
+            }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Closing += (_, e) =>
         {
             if (_completed) return;
             // A platform shutdown only asks: the owner workspace decides; the editor is ended when it really closes.
             if (Workspaces.PlatformCloseRequest.IsPlatform(e) || shutdownAuthorized?.Invoke() == true) return;
-            if (model.IsBusy) { e.Cancel = true; return; }
+            if (model.IsBusy || asking) { e.Cancel = true; return; }
+            if (model.IsManagement && model.HasPendingChanges)
+            {
+                e.Cancel = true;
+                Dispatcher.UIThread.Post(RequestBack);
+                return;
+            }
             _completed = true;
             model.CancelCommand.Execute(null);
         };

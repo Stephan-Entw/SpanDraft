@@ -40,6 +40,7 @@ public sealed class SetupNumberInput : ObservableObject
         _text = _originalText = value is { } v ? InputQuantityFormatter.FormatExact(v, unit) : "";
         Hint = hint;
     }
+    internal bool HasPendingChanges => Text != _originalText && (!TryRead(out var value) || value != _original);
     public string Key { get; }
     public string Label => _label.PlainText;
     public TechnicalText LabelText => _label;

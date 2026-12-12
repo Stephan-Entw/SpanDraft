@@ -5,6 +5,19 @@ namespace SpanDraft.Desktop.Resources;
 
 public static class Strings
 {
+    public static string BeamSections => Get(nameof(BeamSections));
+    public static string InfoMenu => Get(nameof(InfoMenu));
+    public static string SectionsMenu => Get(nameof(SectionsMenu));
+    public static string ProfilesMenu => Get(nameof(ProfilesMenu));
+    public static string MaterialsMenu => Get(nameof(MaterialsMenu));
+    public static string DraftDiscard => Get(nameof(DraftDiscard));
+    public static string InvalidBoundary => Get(nameof(InvalidBoundary));
+    public static string PickerSearch => Get(nameof(PickerSearch));
+    public static string PickerEmpty => Get(nameof(PickerEmpty));
+    public static string PickerProject => Get(nameof(PickerProject));
+    public static string PickerLoading => Get(nameof(PickerLoading));
+    public static string PickerChanged => Get(nameof(PickerChanged));
+
     public static string ResultProbe => Get(nameof(ResultProbe));
     public static string Report => Get(nameof(Report));
     public static string ReportPdfTarget => Get(nameof(ReportPdfTarget));

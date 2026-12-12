@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -44,8 +45,8 @@ public sealed class DesktopProjectSetupControlTests
         Arrange(window, width, height);
         Capture("create-empty");
         Assert.False(main.Setup.CalculationTitleInput.HasError); Assert.False(main.Setup.AuthorInput.HasError);
-        Assert.False(main.Setup.CalculationTitleInput.Confirm()); Assert.True(main.Setup.AuthorInput.Confirm());
-        Capture("create-info-invalid");
+        Assert.True(main.Setup.CalculationTitleInput.Confirm()); Assert.True(main.Setup.AuthorInput.Confirm());
+        Capture("create-info-optional");
         main.Setup.CalculationTitleInput.Cancel(); main.Setup.AuthorInput.Cancel();
         var emptyCard = Assert.Single(window.Cards());
         Assert.Empty(emptyCard.Part<TextBox>("SetupLengthInput")!.Text!);
@@ -64,7 +65,7 @@ public sealed class DesktopProjectSetupControlTests
         Assert.Equal(emptyHeight, emptyCard.Bounds.Height);
         main.Setup.LengthInput.Cancel(); Capture("create-empty-restored");
         main.Setup.SelectedMaterial = builtin; Arrange(window, width, height); Capture("create-material-selected");
-        Assert.True(emptyCard.Bounds.Height > emptyHeight);
+        Assert.Equal(emptyHeight, emptyCard.Bounds.Height);
         Assert.True(emptyCard.Part<TextBlock>("MaterialDescription")!.IsEffectivelyVisible);
         AssertMaterialDisplay("X5CrNi18-10 (1.4301) · AISI 304");
         main.Setup.SelectedMaterial = LibraryTestSupport.WithMetadata(builtin, builtin.Category, "9.8765", ["Other standard", "Second standard"]);
@@ -252,19 +253,32 @@ public sealed class DesktopProjectSetupControlTests
         length.Text = "1750"; Press(length, Key.Enter);
         Assert.Null(main.Session); Assert.Equal(1750, main.Setup.SelectedLength!.Value.Millimeters);
         Assert.True(DesktopControlEnvironment.MoveFocus(window, length, NavigationDirection.Next)); Assert.True(section.IsFocused);
-        Press(section, Key.Enter); Arrange(window, 1100, 650);
+        void Choose(Button anchor, string label)
+        {
+            var flyout = Assert.IsType<Flyout>(FlyoutBase.GetAttachedFlyout(anchor));
+            Assert.True(flyout.IsOpen);
+            var picker = Assert.IsAssignableFrom<Control>(flyout.Content);
+            var action = picker.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, label));
+            action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.False(flyout.IsOpen);
+        }
+        Press(section, Key.Enter);
+        Choose(section, Strings.NewSection);
+        Arrange(window, 1100, 650);
         Assert.Equal(ProjectSetupPage.SectionDefinition, main.Setup.Page);
         Assert.Empty(window.OwnedWindows); main.Setup.Escape(); Arrange(window, 1100, 650);
         Assert.True(section.IsFocused);
         Assert.True(DesktopControlEnvironment.MoveFocus(window, section, NavigationDirection.Next)); Assert.True(material.IsFocused);
         material.Focus(); Press(material, Key.Space);
         material.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = Key.Space });
+        Choose(material, Strings.MaterialSelection);
         Assert.Equal(ProjectSetupPage.MaterialSelection, main.Setup.Page);
         main.Setup.Escape(); Arrange(window, 1100, 650);
         Assert.True(material.IsFocused);
         // The inert window has no native mouse hit testing; invoke the button's
         // mouse activation path, which raises Click and executes its command.
         typeof(Button).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(section, null);
+        Choose(section, Strings.NewSection);
         Assert.True(main.Setup.IsSectionDefinition);
         main.Setup.Definition!.SelectForm(SectionEditorType.Rectangle); Fill(main.Setup.Definition);
         main.Setup.Definition.BeginNameEdit(); main.Setup.Definition.PendingName = new string('W', 250);
@@ -272,7 +286,7 @@ public sealed class DesktopProjectSetupControlTests
         var description = card.Part<TextBlock>("SectionDescription")!;
         Assert.Equal(description.Text, ToolTip.GetTip(description)); Assert.Equal(Avalonia.Media.TextTrimming.CharacterEllipsis, description.TextTrimming);
         Assert.Equal(section.Bounds.Height, material.Bounds.Height);
-        Assert.True(card.Bounds.Height <= 130);
+        Assert.True(card.Bounds.Height < window.Bounds.Height);
         foreach (var button in new[] { section, material })
             Assert.All(button.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible), text => Assert.True(text.Bounds.Height >= text.TextLayout.Height));
         var normal = section.Background;
@@ -303,34 +317,31 @@ public sealed class DesktopProjectSetupControlTests
         var card = view.FirstCard();
         var surface = card;
         Assert.Equal(new Thickness(1), surface.BorderThickness);
-        Assert.True(surface.Bounds.Height <= 130);
+        Assert.True(surface.Bounds.Bottom <= window.Bounds.Height);
         Assert.True(double.IsNaN(surface.Height));
         var areas = surface.Part<Grid>("BeamAreas");
-        // The row is the title block with the length, a divider, the section area, a divider and the narrower material area.
-        Assert.Equal(new[] { 5d, 3 }, new[] { areas.ColumnDefinitions[2].Width.Value, areas.ColumnDefinitions[4].Width.Value });
+        Assert.Equal(2, areas.ColumnDefinitions.Count);
         var lengthArea = areas.Children.OfType<Border>().Single(b => b.Name == "LengthSurface");
         Assert.False(lengthArea.Focusable); Assert.Equal(default, lengthArea.BorderThickness);
         var section = areas.Children.OfType<Button>().Single(b => b.Name == "SectionCardButton");
         var material = areas.Children.OfType<Button>().Single(b => b.Name == "MaterialCardButton");
         Assert.True(section.Focusable); Assert.True(material.Focusable);
-        var model = Assert.IsType<SetupSegmentCard>(card.DataContext); Assert.Same(model.ChangeSectionCommand, section.Command); Assert.Same(model.ChangeMaterialCommand, material.Command);
+        Assert.Same(Assert.IsType<SetupSegmentCard>(card.DataContext), section.DataContext); Assert.Same(section.DataContext, material.DataContext);
         Assert.Equal(section.Bounds.Height, material.Bounds.Height);
         foreach (var button in new[] { section, material })
         {
-            Assert.True(double.IsNaN(button.Height)); Assert.Equal(default, button.BorderThickness);
+            Assert.True(button.Bounds.Height > 0); Assert.True(button.BorderThickness.Left > 0);
             Assert.All(button.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible), text => Assert.True(text.Bounds.Height >= text.TextLayout.Height));
-            var change = Assert.Single(button.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == Strings.ChangeAction);
-            Assert.True(change.IsEffectivelyVisible);
-            Assert.Equal(Application.Current!.FindResource("Accent"), change.Foreground);
-            Assert.True(change.TextDecorations is null or { Count: 0 });
-            Assert.Equal(Colors.Transparent, Assert.IsAssignableFrom<ISolidColorBrush>(button.Background).Color);
+            Assert.True(Assert.Single(button.GetVisualDescendants().OfType<PathIcon>()).IsEffectivelyVisible);
+            Assert.Equal(Application.Current!.FindResource("Surface"), button.Background);
         }
-        Assert.True(lengthArea.Bounds.Right < section.Bounds.Left); Assert.True(section.Bounds.Right < material.Bounds.Left);
-        Assert.True(section.Bounds.Width > material.Bounds.Width);
+        Assert.True(lengthArea.Bounds.Bottom <= section.Bounds.Top);
+        Assert.True(section.Bounds.Bottom <= material.Bounds.Top);
+        Assert.Equal(section.Bounds.Width, material.Bounds.Width);
         var length = card.Part<TextBox>("SetupLengthInput")!;
         var label = card.Part<TextBlock>("SetupLengthLabel")!; var unit = card.Part<TextBlock>("SetupLengthUnit")!;
-        Assert.True(label.Bounds.Right < length.Bounds.Left); Assert.True(length.Bounds.Right < unit.Bounds.Left);
-        Assert.InRange(Math.Abs(label.Bounds.Center.Y - length.Bounds.Center.Y), 0, 1);
+        Assert.True(label.Bounds.Right <= lengthArea.Bounds.Left); Assert.True(length.Bounds.Right < unit.Bounds.Left);
+        Assert.InRange(Math.Abs(label.Bounds.Center.Y - lengthArea.Bounds.Center.Y), 0, 1);
         Assert.InRange(Math.Abs(unit.Bounds.Center.Y - length.Bounds.Center.Y), 0, 1);
         // The length stands below the title line, which is level with the labels of the two areas.
         var title = card.Part<TextBlock>("SegmentTitle")!;
@@ -341,9 +352,9 @@ public sealed class DesktopProjectSetupControlTests
         {
             var text = card.Part<TextBlock>(name)!;
             Assert.Equal(TextTrimming.CharacterEllipsis, text.TextTrimming); Assert.Equal(text.Text, ToolTip.GetTip(text));
-            var button = text.FindAncestorOfType<Button>()!;
+            Control button = text.FindAncestorOfType<Button>() ?? (Control)surface;
             var position = text.TranslatePoint(default, button)!.Value;
-            Assert.InRange(position.X + text.Bounds.Width, 0, button.Bounds.Width - button.Padding.Right);
+            Assert.InRange(position.X + text.Bounds.Width, 0, button.Bounds.Width - (button is Button b ? b.Padding.Right : 0));
             Assert.True(text.Bounds.Height >= text.TextLayout.Height);
         }
         Assert.Equal(Strings.InstallationAngle + " 90 °", card.Part<TextBlock>("SectionAxisDescription")!.Text);
@@ -357,7 +368,7 @@ public sealed class DesktopProjectSetupControlTests
         Assert.DoesNotContain(card.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == setup.LengthError);
         Assert.False(setup.CanApply); Assert.False(setup.ApplyCommand.CanExecute(null));
         Assert.False(view.FindControl<Button>("ApplySetupButton")!.IsEffectivelyEnabled); Assert.Null(main.Session);
-        Assert.True(surface.Bounds.Height <= 130);
+        Assert.True(surface.Bounds.Bottom <= window.Bounds.Height);
         window.Close();
     }
 
@@ -372,7 +383,7 @@ public sealed class DesktopProjectSetupControlTests
         var card = view.FirstCard();
         var length = card.Part<TextBox>("SetupLengthInput")!;
         var before = card.Bounds; var inputBounds = length.Bounds; var padding = length.Padding;
-        Assert.True(view.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "CalculationTitleInput").IsFocused);
+        Assert.True(length.IsFocused);
         length.Focus(); Assert.Null(length.InnerRightContent);
         card.Part<Button>("SectionCardButton")!.Focus(); Arrange(window, width, height);
         Assert.False(setup.HasLengthError); Assert.Null(length.InnerRightContent); Assert.False(setup.CanApply);
@@ -427,125 +438,52 @@ public sealed class DesktopProjectSetupControlTests
     {
         using var environment = new DesktopControlEnvironment(); using var scope = new UiCultureScope(culture);
         var main = new MainWindowViewModel(); Assert.True(await main.NewAsync()); var setup = main.Setup;
-        var view = new ProjectSetupView { DataContext = setup };
-        var window = new Window { Content = view, Width = width, Height = height };
-        window.Show(); Arrange(window, width, height);
-        var surface = view.FindControl<Border>("ProjectInfoSurface")!;
-        Assert.Equal(default, surface.CornerRadius);
-        Assert.Equal(Application.Current!.FindResource("BottomBorder"), surface.BorderThickness);
-        Assert.Equal(Application.Current!.FindResource("Border"), surface.BorderBrush);
-        Assert.Equal(Application.Current!.FindResource("Surface"), surface.Background);
-        Assert.Equal(view.Bounds.Width, surface.Bounds.Width);
-        Assert.Equal(0, surface.TranslatePoint(default, view)!.Value.X);
-        var card = Assert.Single(view.GetVisualDescendants().OfType<ProjectInfoSetupCard>());
-        Assert.DoesNotContain(card.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("beamSetupCard"));
-        var title = card.Part<TextBox>("CalculationTitleInput")!;
-        var author = card.Part<TextBox>("AuthorInput")!;
-        var project = card.Part<TextBox>("ProjectTitleInput")!;
-        var reference = card.Part<TextBox>("ReferenceInput")!;
-        Assert.True(title.IsFocused);
-        var inputs = new[] { title, author, project, reference };
-        Point Position(Control c) => c.TranslatePoint(default, card)!.Value;
-        Assert.Equal(Position(title).Y, Position(author).Y);
-        Assert.Equal(Position(project).Y, Position(reference).Y);
-        Assert.Equal(Position(title).X, Position(project).X);
-        Assert.Equal(Position(author).X, Position(reference).X);
-        Assert.True(Position(title).Y + title.Bounds.Height < Position(project).Y);
-        Assert.True(Position(title).X + title.Bounds.Width < Position(author).X);
-        Assert.All(inputs, input =>
+        var owner = new Window { Width = width, Height = height };
+        owner.Show();
+        var dialogs = new ProjectDialogs(owner);
+        var editor = main.CreateInformationEditor();
+        var pending = dialogs.EditInformationAsync(editor);
+        var window = Assert.Single(owner.OwnedWindows);
+        Arrange(window, 520, 380);
+        var card = Assert.Single(window.GetVisualDescendants().OfType<ProjectInfoSetupCard>());
+        var inputs = new[] { "CalculationTitleInput", "AuthorInput", "ProjectTitleInput", "ReferenceInput" }
+            .Select(name => card.Part<TextBox>(name)).ToArray();
+        var widths = inputs.Select(i => i.Bounds.Width).ToArray();
+        Point Position(Control input) => input.TranslatePoint(default, card)!.Value;
+        var labels = new[] { "TitleLabel", "AuthorLabel", "ProjectLabel", "ReferenceLabel" };
+        for (int i = 0; i < inputs.Length; ++i)
         {
-            Assert.Equal(title.Bounds.Height, input.Bounds.Height);
-        });
-        Assert.Equal(title.Bounds.Width, project.Bounds.Width);
-        Assert.Equal(author.Bounds.Width, reference.Bounds.Width);
-        Assert.True(title.Bounds.Width > author.Bounds.Width);
-        var initialWidths = inputs.Select(i => i.Bounds.Width).ToArray();
-        window.Width = width == 1100 ? 1250 : 1100; window.Height = height == 650 ? 800 : 650;
-        Arrange(window, window.Width, window.Height);
-        Assert.Equal(initialWidths, inputs.Select(i => i.Bounds.Width));
-        window.Width = width; window.Height = height; Arrange(window, width, height);
-        Assert.True(string.IsNullOrEmpty(title.PlaceholderText));
-        Assert.Equal(culture == "de-DE" ? "Titel" : "Title", AutomationProperties.GetName(title));
-        Assert.Equal(culture == "de-DE" ? "Erstellt von" : "Created by", AutomationProperties.GetName(author));
-        foreach (var pair in new[] { ("TitleLabel", title), ("AuthorLabel", author), ("ProjectLabel", project), ("ReferenceLabel", reference) })
-        {
-            var label = card.Part<TextBlock>(pair.Item1)!;
-            Assert.True(Position(label).X + label.Bounds.Width < Position(pair.Item2).X);
-            var group = label.Parent is StackPanel ? (Control)label.Parent : label;
-            Assert.InRange(Math.Abs(Position(group).Y + group.Bounds.Height / 2 - Position(pair.Item2).Y - pair.Item2.Bounds.Height / 2), 0, 1 / window.RenderScaling);
-            Assert.True(label.Bounds.Width + 1 >= label.TextLayout.WidthIncludingTrailingWhitespace);
+            var label = card.Part<TextBlock>(labels[i]);
+            Assert.Equal(Position(inputs[0]).X, Position(inputs[i]).X);
+            Assert.Equal(inputs[0].Bounds.Size, inputs[i].Bounds.Size);
+            Assert.True(Position(label).X + label.Bounds.Width < Position(inputs[i]).X);
+            Assert.Equal(Position(label).Y + label.Bounds.Height / 2, Position(inputs[i]).Y + inputs[i].Bounds.Height / 2, 1.0);
+            Assert.False(string.IsNullOrEmpty(AutomationProperties.GetName(inputs[i])));
+            if (i > 0) Assert.True(Position(inputs[i - 1]).Y + inputs[i - 1].Bounds.Height < Position(inputs[i]).Y);
         }
-        var optionalLabels = card.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Text == Strings.Optional).ToArray();
-        Assert.Equal(3, optionalLabels.Length);
-        Assert.All(optionalLabels, label =>
+        inputs[0].Focus(); inputs[0].Text = " Beam ";
+        Assert.Null(editor.CalculationTitleInput.ConfirmedValue);
+        Press(inputs[0], Key.Enter); Assert.Equal("Beam", editor.CalculationTitleInput.ConfirmedValue);
+        inputs[0].Text = "unconfirmed"; Press(inputs[0], Key.Escape); Assert.Equal("Beam", inputs[0].Text);
+        inputs[0].Text = " "; Press(inputs[0], Key.Enter);
+        Assert.Null(editor.Value); Assert.Null(inputs[0].InnerRightContent);
+        for (int i = 1; i < inputs.Length; i++)
         {
-            Assert.Contains("caption", label.Classes);
-            Assert.True(label.FontSize < title.FontSize);
-            Assert.Equal(Application.Current!.FindResource("TextSecondary"), label.Foreground);
-            var input = ReferenceEquals(label.Parent, card.Part<TextBlock>("AuthorLabel")!.Parent) ? author
-                : ReferenceEquals(label.Parent, card.Part<TextBlock>("ProjectLabel")!.Parent) ? project : reference;
-            var group = (Control)label.Parent!;
-            Assert.InRange(Math.Abs(Position(group).Y + group.Bounds.Height / 2 - Position(input).Y - input.Bounds.Height / 2), 0, 1 / window.RenderScaling);
-            Assert.True(label.Bounds.Bottom <= group.Bounds.Height);
-        });
-        Assert.All(inputs, input => Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(input))));
-        var beam = view.FirstCard();
-        Assert.True(Position(card).Y + card.Bounds.Height < beam.TranslatePoint(default, card)!.Value.Y);
-        title.Text = " Beam "; Assert.Null(setup.Draft.CalculationTitle);
-        Press(title, Key.Enter); Assert.Equal("Beam", setup.Draft.CalculationTitle); Assert.Null(main.Session);
-        Assert.True(DesktopControlEnvironment.MoveFocus(window, title, NavigationDirection.Next)); Assert.True(author.IsFocused);
-        author.Text = " Author "; Assert.Null(setup.Draft.Author);
-        Assert.True(DesktopControlEnvironment.MoveFocus(window, author, NavigationDirection.Next)); Assert.True(project.IsFocused);
-        Assert.Equal("Author", setup.Draft.Author);
-        Assert.True(DesktopControlEnvironment.MoveFocus(window, project, NavigationDirection.Next)); Assert.True(reference.IsFocused);
-        Assert.True(DesktopControlEnvironment.MoveFocus(window, reference, NavigationDirection.Next));
-        var segmentMenu = beam.Part<Button>("SegmentMenuButton")!;
-        Assert.True(segmentMenu.IsFocused);
-        Assert.True(DesktopControlEnvironment.MoveFocus(window, segmentMenu, NavigationDirection.Next));
-        var lengthInput = beam.Part<TextBox>("SetupLengthInput")!;
-        Assert.True(lengthInput.IsFocused);
-        Assert.True(DesktopControlEnvironment.MoveFocus(window, lengthInput, NavigationDirection.Next));
-        var sectionButton = beam.Part<Button>("SectionCardButton")!; Assert.True(sectionButton.IsFocused);
-        Assert.True(DesktopControlEnvironment.MoveFocus(window, sectionButton, NavigationDirection.Next));
-        Assert.True(beam.Part<Button>("MaterialCardButton")!.IsFocused);
-        title.Focus(); title.Text = " "; var bounds = card.Bounds; var surfaceBounds = surface.Bounds;
-        Press(title, Key.Enter); Arrange(window, width, height);
-        Assert.True(setup.CalculationTitleInput.HasError); Assert.False(setup.CanApply); Assert.Equal(bounds, card.Bounds);
-        Assert.Equal(surfaceBounds, surface.Bounds);
-        Assert.Equal(culture == "de-DE" ? "Titel fehlt noch." : "Title is missing.", setup.CalculationTitleInput.ErrorText);
-        Assert.Null(setup.AuthorInput.ErrorText);
-        author.Focus(); author.Text = " "; Press(author, Key.Enter);
-        Assert.False(setup.AuthorInput.HasError); Assert.Null(setup.Draft.Author);
-        Assert.Null(author.InnerRightContent); Assert.Null(ToolTip.GetTip(author));
-        Assert.Null(AutomationProperties.GetHelpText(author));
-        author.Text = "Author"; Press(author, Key.Enter); title.Focus();
-        Assert.True(setup.ProjectTitleInput.Confirm()); Assert.True(setup.ReferenceInput.Confirm());
-        Assert.IsType<PathIcon>(title.InnerRightContent);
-        Assert.Equal(setup.CalculationTitleInput.ErrorText, ToolTip.GetTip(title));
-        Assert.Equal(setup.CalculationTitleInput.ErrorText, AutomationProperties.GetHelpText(title));
-        Assert.Equal("Beam", setup.Draft.CalculationTitle);
-        Press(title, Key.Escape); Assert.Equal("Beam", title.Text); Assert.False(setup.CalculationTitleInput.HasError);
-        Assert.Equal(MainViewMode.ProjectSetup, main.Mode);
-        title.Text = "Retyped beam"; author.Focus(); Assert.Equal("Retyped beam", setup.Draft.CalculationTitle);
-        author.Text = "Pending author"; main.SetMainMenuOpen(true); project.Focus();
-        Assert.Equal("Author", setup.Draft.Author); Assert.Equal("Pending author", author.Text);
-        main.SetMainMenuOpen(false); author.Focus(); main.SetSettingsDialogOpen(true); project.Focus();
-        Assert.Equal("Author", setup.Draft.Author); main.SetSettingsDialogOpen(false);
-        author.Focus(); project.Focus(); Assert.Equal("Pending author", setup.Draft.Author);
-        title.Text = new string('T', 1000); author.Text = new string('A', 1000);
-        project.Text = new string('W', 1000); reference.Text = new string('R', 1000);
-        Arrange(window, width, height);
-        Assert.Equal(initialWidths, inputs.Select(i => i.Bounds.Width));
-        foreach (var input in inputs)
-            Assert.True(Position(input).X + input.Bounds.Width <= card.Bounds.Width);
-        foreach (var scroll in view.GetVisualDescendants().OfType<ScrollViewer>().Where(v => v.FindAncestorOfType<TextBox>() is null))
-            Assert.True(scroll.Extent.Width <= scroll.Viewport.Width + 1);
-        Assert.Null(main.Settings.LastAuthor);
-        title.Text = "Retyped beam"; author.Text = "Pending author";
-        CompleteSetup(main); Assert.True(await setup.ConfirmAsync());
-        Assert.Equal("Pending author", main.Session!.CurrentRevision.State.Info!.Author);
-        window.Close();
+            Assert.True(DesktopControlEnvironment.MoveFocus(window, inputs[i-1], NavigationDirection.Next));
+            Assert.True(inputs[i].IsFocused);
+            inputs[i].Text = new string('W', 1000);
+        }
+        Assert.Equal(inputs[1].Text, editor.AuthorInput.ConfirmedValue);
+        Assert.Null(setup.Info); Assert.Null(main.Session);
+        Arrange(window, 520, 380);
+        Assert.Equal(widths, inputs.Select(i => i.Bounds.Width));
+        Assert.All(inputs, input => Assert.True(Position(input).X + input.Bounds.Width <= card.Bounds.Width));
+        window.GetVisualDescendants().OfType<Button>().Single(b => b.IsDefault).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.True(await WaitFor(pending));
+        setup.SetInformation(editor.Value);
+        Assert.Equal(inputs[1].Text, setup.Draft.Author);
+        Assert.Null(setup.Draft.CalculationTitle);
+        owner.Close();
         static void Press(Control control, Key key) => control.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key });
     }
-
 }

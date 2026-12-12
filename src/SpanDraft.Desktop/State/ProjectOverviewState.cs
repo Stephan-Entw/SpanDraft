@@ -13,6 +13,7 @@ namespace SpanDraft.Desktop.State;
 public sealed record ProjectOverviewSegment(int Number, string Range, string Section, string Material, string Axis)
 {
     /// <summary>"Abschnitt n", the heading of the segment's block.</summary>
+    public Guid Id { get; init; }
     public string Title => SegmentLabels.Title(Number);
 
     /// <summary>The heading of the segment's row: its title and its range.</summary>
@@ -94,6 +95,7 @@ public sealed class ProjectOverviewState
                 // Installed geometry has no planar axis; no substitute axis is shown.
                 segment.Bending is SegmentBending.PlanarAxis planar ? planar.Axis.ToString().ToLowerInvariant() : "—")
             {
+                Id = segment.Id,
                 Installation = segment.Bending is SegmentBending.InstalledGeometry installed
                     ? QuantityFormatter.FormatInstallationAngle(installed.Installation.Radians, analysis.Options) : null
             };

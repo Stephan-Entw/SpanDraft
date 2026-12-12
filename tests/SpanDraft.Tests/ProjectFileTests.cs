@@ -335,8 +335,30 @@ public sealed class ProjectFileTests
 
     [Theory]
     [InlineData(null, "Author")] [InlineData("", "Author")] [InlineData(" ", "Author")]
-    public void ProjectInfoRequiresTitle(string? title, string? author) =>
-        Assert.Throws<ArgumentException>(() => new ProjectInfo(title!, null, null, author!));
+    public void ProjectInfoAllowsAnAuthorWithoutTitle(string? title, string? author) =>
+        Assert.Equal(new ProjectInfo(null, null, null, author), new ProjectInfo(title, null, null, author));
+
+    [Fact]
+    public void V10RoundTripsEverySubsetOfMetadataAndV9StillRequiresATitle()
+    {
+        for (int mask = 0; mask < 16; mask++)
+        {
+            var state = State() with { Info = new((mask & 1) != 0 ? "Calculation" : null,
+                (mask & 2) != 0 ? "Project" : null, (mask & 4) != 0 ? "Ref" : null, (mask & 8) != 0 ? "Author" : null) };
+            var root = JsonNode.Parse(ProjectFileCodec.Serialize(state))!;
+            Assert.Equal(10, root["formatVersion"]!.GetValue<int>());
+            Assert.Equal(mask == 0, root["info"] is null);
+            Assert.Equal(state.Info, Read(root).Info);
+            root["formatVersion"] = 9;
+            if (mask != 0 && (mask & 1) == 0)
+            {
+                Assert.Throws<ProjectFormatException>(() => Read(root));
+                root["info"]!["calculationTitle"] = "  ";
+                Assert.Throws<ProjectFormatException>(() => Read(root));
+            }
+            else Assert.Equal(state.Info, Read(root).Info);
+        }
+    }
 
     [Theory]
     [InlineData(3, false)] [InlineData(3, true)] [InlineData(4, false)] [InlineData(4, true)]
@@ -414,11 +436,14 @@ public sealed class ProjectFileTests
     [InlineData("calculationTitle", null)] [InlineData("calculationTitle", "null")]
     [InlineData("calculationTitle", "\" \\t\"")] [InlineData("calculationTitle", "123")]
     [InlineData("author", "true")] [InlineData("author", "123")] [InlineData("author", "{}")]
-    public void InvalidCurrentVersionInfoIsRejected(string field, string? value)
+    public void CurrentAndHistoricalInfoValidation(string field, string? value)
     {
         var root = JsonNode.Parse(ProjectFileCodec.Serialize(State() with { Info = new("Beam", null, null, null) }))!;
         if (value is null) root["info"]!.AsObject().Remove(field);
         else root["info"]![field] = JsonNode.Parse(value);
+        if (field == "calculationTitle" && value != "123") Assert.Null(Read(root).Info);
+        else Assert.Throws<ProjectFormatException>(() => Read(root));
+        root["formatVersion"] = 9;
         Assert.Throws<ProjectFormatException>(() => Read(root));
     }
 

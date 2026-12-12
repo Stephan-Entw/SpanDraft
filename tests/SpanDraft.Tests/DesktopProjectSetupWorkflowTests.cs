@@ -16,6 +16,55 @@ namespace SpanDraft.Tests;
 
 public sealed class DesktopProjectSetupWorkflowTests
 {
+    [Fact]
+    public async Task TemplateManagementKeepsNestedDraftAndRenamesWithoutChangingProjectCopy()
+    {
+        var f = new Fixture();
+        await f.Load();
+        Assert.Null(await f.Main.SaveSectionAsync(new("Mine", Rectangle())));
+        var setup = f.Main.Setup;
+        Assert.True(setup.PickSection(f.Main.UserSections.Find("Mine")!));
+        setup.LengthInput.Begin(); setup.LengthInput.Text = "12,";
+        f.Main.ProfilesCommand.Execute(null);
+        var list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
+        list.Search = "Mi";
+        Assert.Single(list.Entries);
+        list.EditCommand.Execute(null);
+        var editor = Assert.IsType<SectionDefinitionViewModel>(f.Main.CurrentViewModel);
+        Assert.False(editor.IsInstalled);
+        editor.BeginNameEdit(); editor.PendingName = "Mine 2"; Assert.True(editor.CommitName());
+        Assert.False(await f.Main.RequestCloseAsync());
+        var question = Assert.Single(f.Dialogs.DraftQuestions);
+        Assert.Contains(setup.Title, question);
+        Assert.Contains(Strings.MySections, question);
+        Assert.Same(editor, f.Main.CurrentViewModel);
+        Assert.Equal("12,", setup.LengthInput.Text);
+        Assert.True(await editor.ConfirmAsync());
+        Assert.Same(list, f.Main.CurrentViewModel);
+        Assert.Equal("Mi", list.Search);
+        Assert.Equal("Mine 2", list.Selected!.Entry.Name);
+        list.BackCommand.Execute(null);
+        Assert.Same(setup, f.Main.CurrentViewModel);
+        Assert.Equal("Mine", setup.SectionDisplayName);
+        Assert.Null(f.Main.UserSections.Find("Mine"));
+    }
+
+    [Fact]
+    public async Task NewProjectMaterialDoesNotTouchTheUserLibrary()
+    {
+        var f = new Fixture();
+        await f.Load();
+        f.Main.Setup.EditMaterial(null);
+        var editor = Assert.IsType<MaterialSelectionViewModel>(f.Main.Setup.CurrentStep).Editor!;
+        editor.Name = "Local";
+        editor.Inputs[0].Text = "210"; editor.Inputs[1].Text = "355"; editor.StrengthType = editor.StrengthTypes[0];
+        Assert.True(await editor.ConfirmAsync());
+        Assert.True(f.Main.Setup.IsOverview);
+        Assert.Equal("Local", f.Main.Setup.SelectedMaterial!.Name);
+        Assert.Empty(f.Main.UserMaterials.All);
+        Assert.Empty(f.Files.Writes);
+    }
+
     private sealed class Fixture
     {
         public Files Files { get; } = new();

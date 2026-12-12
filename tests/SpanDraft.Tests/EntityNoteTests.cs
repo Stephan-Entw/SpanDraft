@@ -215,7 +215,7 @@ public sealed class ProjectFileV9Tests
         var state = NotedProjects.State();
         byte[] bytes = ProjectFileCodec.Serialize(state);
         var root = JsonNode.Parse(bytes)!;
-        Assert.Equal(9, root["formatVersion"]!.GetValue<int>());
+        Assert.Equal(10, root["formatVersion"]!.GetValue<int>());
         var d = root["document"]!;
         Assert.Equal("Maschinenlager Typ XY", d["supports"]![0]!["note"]!.GetValue<string>());
         Assert.Equal(NotedProjects.GermanMultiline, d["supports"]![1]!["note"]!.GetValue<string>());
@@ -298,12 +298,12 @@ public sealed class ProjectFileV9Tests
         root["document"]!["pointLoads"]![1]!["id"] = root["document"]!["pointLoads"]![0]!["id"]!.GetValue<string>();
         Assert.Throws<ProjectFormatException>(() => ProjectFileCodec.Deserialize(Bytes(root)));
         root = JsonNode.Parse(ProjectFileCodec.Serialize(NotedProjects.State()))!;
-        root["formatVersion"] = 10;
+        root["formatVersion"] = ProjectFileCodec.Version + 1;
         Assert.True(Assert.Throws<ProjectFormatException>(() => ProjectFileCodec.Deserialize(Bytes(root))).IsNewerVersion);
     }
 
     [Fact]
-    public void AHistoricalV8FileIsReadWithoutNotesAndSavedAsV9()
+    public void AHistoricalV8FileIsReadWithoutNotesAndSavedAsV10()
     {
         byte[] v8 = Fixture("V8", "stepped-shaft");
         Assert.Equal(8, JsonNode.Parse(v8)!["formatVersion"]!.GetValue<int>());
@@ -315,7 +315,7 @@ public sealed class ProjectFileV9Tests
         Assert.Empty(EntityNameResolution.FindConflicts(read.Document));
 
         var saved = ProjectFileCodec.Serialize(read);
-        Assert.Equal(9, JsonNode.Parse(saved)!["formatVersion"]!.GetValue<int>());
+        Assert.Equal(10, JsonNode.Parse(saved)!["formatVersion"]!.GetValue<int>());
         var reread = ProjectFileCodec.Deserialize(saved);
         Assert.True(ProjectState.DocumentContentEquals(read.Document, reread.Document));
         Assert.Equal(read.Presentation.AnnotationOffsets, reread.Presentation.AnnotationOffsets);
@@ -349,7 +349,7 @@ public sealed class ProjectFileV9Tests
         Assert.Equal(NotedProjects.Notes(state.Document), NotedProjects.Notes(decoded.State.Document));
         Assert.Equal(snapshot.OriginalFilePath, decoded.OriginalFilePath);
         var serialized = ProjectFileCodec.SerializeRecovery(state);
-        Assert.Equal(9, JsonNode.Parse(serialized)!["formatVersion"]!.GetValue<int>());
+        Assert.Equal(10, JsonNode.Parse(serialized)!["formatVersion"]!.GetValue<int>());
         Assert.Equal(serialized, ProjectFileCodec.SerializeRecovery(ProjectFileCodec.Deserialize(serialized)));
 
         // A recovery envelope that embeds a historical V8 project is still decoded.

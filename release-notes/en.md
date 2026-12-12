@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+Project information is optional. Saving writes format V10, which older versions cannot open.
+
 ## 1.2.0
 
 SpanDraft 1.2.0 expands the beam model with multiple beam segments, elastic supports, internal hinges and varying distributed loads. It also brings more control over number formatting and several improvements to reports and editing.

@@ -108,6 +108,9 @@ public sealed class LengthInputViewModel(Func<Length?> read, Func<Length, Length
         finally { _isConfirming = false; }
     }
 
+    // The setup has already validated and installed the complete chain in one step.
+    internal void AcceptChain() => Restore();
+
     public void Cancel()
     {
         if (isBlocked?.Invoke() == true) return;
@@ -138,6 +141,11 @@ public sealed class LengthInputViewModel(Func<Length?> read, Func<Length, Length
 
     private static string Format(Length? length, UnitDefinition unit) =>
         length is { } value ? InputQuantityFormatter.FormatExact(value.Meters, unit) : "";
+
+    internal void ClearResolvedConflict(string? conflict)
+    {
+        if (_commitError is not null && _commitError != conflict && TryGetLength(out _)) ClearError();
+    }
 
     private void ClearError()
     {

@@ -4,7 +4,7 @@ An einem einfach gelagerten Balken mit mittiger Einzelkraft wird einmal der voll
 
 ## 1. Projekt definieren
 
-Ein neues Balkenprojekt benötigt zunächst einen Berechnungstitel, seine Länge, einen Werkstoff und einen Querschnitt. „Erstellt von“, Projekt und Referenz sind freiwillige Angaben. Ein vorgeschlagener Ersteller kann geändert oder vollständig gelöscht werden. Für das Beispiel sind das:
+Ein neues Balkenprojekt benötigt Länge, Werkstoff und Querschnitt. Unter **Datei → Projektangaben** können Sie freiwillig einen Berechnungstitel, einen Ersteller, ein Projekt und eine Referenz ergänzen. Für das Beispiel verwenden wir folgende Werte.
 
 - Berechnungstitel **Balken mit mittiger Einzelkraft**;
 - Balkenlänge `L = 2 m`;

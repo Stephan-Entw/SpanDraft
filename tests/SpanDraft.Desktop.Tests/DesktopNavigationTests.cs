@@ -325,7 +325,7 @@ public sealed class DesktopNavigationTests
             Assert.True(canvas.Bounds.Width > 0 && canvas.Bounds.Height > 0);
             Assert.Equal(11, view.GetVisualDescendants().OfType<ToggleButton>().Count(b => b.Command is not null));
             Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == editor.Presentation.StatusText);
-            Assert.Empty(ModelPanelButtons(view));
+            Assert.Single(ModelPanelButtons(view));
             var properties = window.FindControl<MenuItem>("ProjectPropertiesMenuItem")!;
             Assert.Same(editor.ChangeProjectCommand, properties.Command);
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b => !b.IsEnabled);
@@ -438,7 +438,7 @@ public sealed class DesktopNavigationTests
         var materialBounds = new Rect(materialDescription.TranslatePoint(default, modelPanel)!.Value, materialDescription.Bounds.Size);
         Assert.True(new Rect(modelPanel.Bounds.Size).Contains(materialBounds));
         var projectBlock = Named<Grid>(overview, "ProjectBlock")!;
-        Assert.Empty(projectBlock.GetVisualDescendants().OfType<Button>());
+        Assert.True(Assert.Single(projectBlock.GetVisualDescendants().OfType<Button>()).Focusable);
         Assert.Empty(projectBlock.ColumnDefinitions);
         // The block uses the full width of the side bar: there is no position column.
         Assert.True(materialDescription.TranslatePoint(new Point(materialDescription.Bounds.Width, 0), projectBlock)!.Value.X >= projectBlock.Bounds.Width - 1);
@@ -684,7 +684,7 @@ public sealed class DesktopNavigationTests
         Assert.True(view.FindControl<Grid>("ResultStatus")!.IsVisible);
         Assert.True(status.IsVisible);
         Assert.Equal(model.Editor!.Presentation.StatusText, status.Text);
-        Assert.Empty(ModelPanelButtons(window));
+        Assert.Single(ModelPanelButtons(window));
     }
 
     [Theory]

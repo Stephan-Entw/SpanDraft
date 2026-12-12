@@ -41,12 +41,95 @@ public sealed class DesktopSegmentSetupTests
             originalDocument: mode == ProjectSetupMode.Edit ? document : null);
     }
 
+    [Fact]
+    public void FocusingAnUnmodifiedLengthDoesNotCreatePendingWork()
+    {
+        var setup = Setup(Document());
+        setup.LengthInput.Begin();
+        Assert.False(setup.HasPendingChanges);
+        setup.LengthInput.Text = "-";
+        Assert.True(setup.HasPendingChanges);
+        setup.LengthInput.Text = "3000";
+        Assert.False(setup.HasPendingChanges);
+    }
+
+    [Fact]
+    public void IncompleteLengthHidesOnlyTheIndeterminateRanges()
+    {
+        var setup = Setup(Document(segments: 3));
+        setup.InsertSegment(1);
+        Assert.NotEqual("—", setup.Cards[0].Range);
+        Assert.All(setup.Cards.Skip(1), card => Assert.Equal("—", card.Range));
+        Assert.Equal("—", setup.TotalText);
+    }
+
+    [Fact]
+    public void DefinitionChoicesIgnoreUnrelatedPositionAndCompletenessErrors()
+    {
+        var setup = Setup(Document(selfWeight: true, supports: [new(Guid.NewGuid(), M(3), SupportType.Fixed, "A")]));
+        Assert.False(SetLength(setup, 0, "2000"));
+        Assert.False(setup.CanApply);
+        Assert.True(setup.PickSection(new("Preset", Rectangle(.2, .4))));
+        Assert.Equal("Preset", setup.SectionDisplayName);
+        Assert.False(setup.PickMaterial(Steel("Missing density", null)));
+        Assert.True(setup.PickMaterial(Steel("Other")));
+        Assert.Equal("Other", setup.SelectedMaterial!.Name);
+        setup.AddSegmentCommand.Execute(null);
+        Assert.True(setup.PickSection(new("Second", Rectangle())));
+        Assert.True(setup.PickMaterial(Steel()));
+        Assert.False(setup.CanApply);
+        Assert.Equal("2000", setup.Cards[0].LengthInput.Text);
+        setup.EditMaterial(null);
+        var selection = Assert.IsType<MaterialSelectionViewModel>(setup.CurrentStep);
+        Assert.True(selection.Editor!.IsProjectDraft);
+        selection.Editor.CancelCommand.Execute(null);
+        Assert.True(setup.IsOverview);
+        Assert.Equal("Steel", setup.SelectedMaterial!.Name);
+    }
+
     private static bool SetLength(ProjectSetupViewModel setup, int card, string text)
     {
         var input = setup.Cards[card].LengthInput;
         input.Begin();
         input.Text = text;
         return input.Confirm();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BufferedLengthsResolveTogetherAfterARejectedBlur(bool shortenFirst)
+    {
+        var setup = Setup(Document(segments: 3, supports: [new(Guid.NewGuid(), M(3), SupportType.Fixed, "A")]));
+        var first = setup.Cards[0].LengthInput;
+        first.Begin();
+        if (!shortenFirst) Assert.True(SetLength(setup, 1, "1200"));
+        first.Text = "800"; first.LoseFocus();
+        if (shortenFirst)
+        {
+            Assert.True(first.HasError); Assert.False(setup.CanApply);
+            var second = setup.Cards[1].LengthInput;
+            second.Begin(); second.Text = "1200";
+        }
+        Assert.False(first.HasError); Assert.True(setup.CanApply);
+        Assert.True(await setup.ConfirmAsync());
+        Assert.Equal(M(3), setup.TotalLength);
+        Assert.Equal([M(.8), M(1.2), M(1)], setup.BuildSegments().Select(g => g.Length));
+    }
+
+    [Fact]
+    public void BoundariesRejectOverflowAndLostIncrementsWithoutRoundingValidNeighbors()
+    {
+        Assert.False(EditorDocument.TryNextBoundary(double.MaxValue, M(double.MaxValue), out _));
+        Assert.False(EditorDocument.TryNextBoundary(1, M(double.Epsilon), out _));
+        Assert.True(EditorDocument.TryNextBoundary(1, M(Math.BitIncrement(1) - 1), out var end));
+        Assert.Equal(Math.BitIncrement(1), end);
+        var setup = Setup(Document(segments: 3));
+        var input = setup.Cards[0].LengthInput;
+        input.Begin(); input.Text = "1e311";
+        Assert.False(setup.CanApply); Assert.Equal("—", setup.TotalText);
+        input.Text = "-"; Assert.Equal("—", setup.Cards[1].Range);
+        input.Text = "1000"; Assert.False(setup.HasPendingChanges);
     }
 
     private static void Complete(ProjectSetupViewModel setup, int card, string length, string material = "New")
@@ -117,7 +200,8 @@ public sealed class DesktopSegmentSetupTests
         Assert.Equal([ids[0], ids[1]], setup.Cards.Skip(1).Take(2).Select(c => c.Id));
         Assert.Equal("", setup.Cards[3].LengthInput.Text);
         Assert.Equal(ids[2], setup.Cards[4].Id);
-        Assert.Equal(M(3), setup.TotalLength);
+        Assert.Null(setup.TotalLength);
+        Assert.Equal("—", setup.Cards[4].Range);
     }
 
     [Fact]

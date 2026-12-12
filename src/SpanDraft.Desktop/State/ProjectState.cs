@@ -7,6 +7,9 @@ namespace SpanDraft.Desktop.State;
 /// <summary>The complete immutable, persistent project. Interaction and analysis are deliberately absent.</summary>
 public sealed record ProjectState(EditorDocument Document, EditorPresentationState Presentation, ProjectInfo? Info = null)
 {
+    private ProjectInfo? _info = ProjectInfo.Normalize(Info);
+    public ProjectInfo? Info { get => _info; init => _info = ProjectInfo.Normalize(value); }
+
     public bool ContentEquals(ProjectState other) => DocumentContentEquals(Document, other.Document)
         && Presentation.ContentEquals(other.Presentation) && Info == other.Info;
 

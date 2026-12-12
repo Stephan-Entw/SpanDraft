@@ -13,6 +13,23 @@ public sealed class ReportLayoutTests : ProjectReportTestSupport
 {
 
     [Theory]
+    [InlineData("de-DE", null)]
+    [InlineData("en-US", "Ref-2")]
+    public void OptionalTitleUsesTheLocalizedReportHeadingWithoutInventingMetadata(string culture, string? reference)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        var state = ReportTestProjects.Create() with { Info = new(null, null, reference, null) };
+        var (main, _) = Open(state);
+        using var report = ProjectReport.Capture(main.Editor!, Now);
+        Assert.Equal(Strings.ReportHeading, report.Data.Title);
+        Assert.Empty(report.Data.Author);
+        Assert.DoesNotContain(report.Data.Metadata, item => item.Label == Strings.CalculationTitle);
+        Assert.Equal(reference, report.Data.Metadata.SingleOrDefault(item => item.Label == Strings.Reference).Value);
+        using var bitmap = report.RenderPage(0, 96);
+        Assert.Contains(report.TextRuns, item => item.Text == Strings.ReportHeading);
+    }
+
+    [Theory]
     [InlineData("de-DE")] [InlineData("en-US")]
     public void SummaryUsesFullWidthWithInlinePositionsAndAlignedValues(string culture)
     {

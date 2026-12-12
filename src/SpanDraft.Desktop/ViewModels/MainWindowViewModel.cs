@@ -13,7 +13,7 @@ using SpanDraft.Desktop.State;
 namespace SpanDraft.Desktop.ViewModels;
 
 public enum MainViewMode { ProjectSetup, Editor, Start, ReportPreview, RecoveryCenter }
-public enum MainWorkspaceKind { ProjectSetup, MaterialSelection, SectionDefinition, BeamEditor, Start, ReportPreview, RecoveryCenter }
+public enum MainWorkspaceKind { Library, ProjectSetup, MaterialSelection, SectionDefinition, BeamEditor, Start, ReportPreview, RecoveryCenter }
 
 public sealed partial class MainWindowViewModel : ObservableObject, ISettingsParticipant, IDisposable
 {
@@ -91,6 +91,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
             _recovery.FaultChanged += RecoveryFaultChanged;
         }
         _setup = NewSetup();
+        ProfilesCommand = new(() => OpenLibrary(true), () => CanOpenLibrary);
+        MaterialsCommand = new(() => OpenLibrary(false), () => CanOpenLibrary);
+        InformationCommand = new(EditInformationAsync, () => CanEditInformation);
         NewCommand = new(() => NewProjectHandler?.Invoke() ?? NewAsync(), () => CanNewProject && CanRequestProject);
         OpenCommand = new(() => OpenFromPickerAsync(RequestOpenPathAsync), () => CanOpenProject && CanRequestProject);
         SaveCommand = new(() => SaveAsync(), () => CanSaveProject);
@@ -160,7 +163,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     public int RecoveryCount => _recoveryCatalog?.Undecided.Count ?? 0;
     public bool HasRecovery => RecoveryCount > 0;
     /// <summary>Reachable from every normal main window, also with an open editor or a setup in progress.</summary>
-    public bool CanShowRecovery => !IsWorkspaceBusy && HasRecovery && Mode != MainViewMode.RecoveryCenter;
+    public bool CanShowRecovery => !IsLibraryOpen && !IsWorkspaceBusy && HasRecovery && Mode != MainViewMode.RecoveryCenter;
     public AsyncActionCommand ShowRecoveryCommand { get; }
     public RecoveryCenterViewModel? RecoveryCenter => _recoveryCenter;
     /// <summary>Raised after this workspace stopped showing the Recovery Center (its owner decides about the window).</summary>
@@ -174,7 +177,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         if (_disposed || _recoveryCatalog is null || IsWorkspaceBusy) return false;
         if (focus is { } candidate && !_recoveryCatalog.Undecided.Any(c => c.CandidateId == candidate)) return false;
         if (Mode == MainViewMode.RecoveryCenter) { if (focus is { } id) _recoveryCenter?.Focus(id); return true; }
-        if (Mode != MainViewMode.Start || Session is not null) return false;
+        if (IsLibraryOpen || Mode != MainViewMode.Start || Session is not null) return false;
         _recoveryCenter = new(_recoveryCatalog, _restoreRecovery ?? (_ => Task.FromResult(false)), LeaveRecoveryCenter,
             e => ShowErrorAsync(Strings.RecoveryActionError, e), focus);
         _recoveryCenter.PropertyChanged += RecoveryCenterChanged;
@@ -223,7 +226,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         _settingsDialogOpen = open;
         if (Editor is { } editor) editor.IsSettingsDialogOpen = open;
     }
-    internal bool PreserveSetupInputs => _mainMenuOpen || _settingsDialogOpen;
+    internal bool PreserveSetupInputs => IsLibraryOpen || _mainMenuOpen || _settingsDialogOpen;
 
     /// <summary>The settings dialog's apply: the coordinator owns the transaction, this only translates its outcome.</summary>
     public async Task<string?> ApplySettingsAsync(SettingsPatch patch)
@@ -254,7 +257,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     // The units are checked against the drafts as they are right now, not as they were when the dialog was opened.
     SettingsCheck ISettingsParticipant.ValidateSettings(UserSettings candidate) =>
         !UserSettings.SameUnits(Settings.Profile, candidate.Profile)
-            && (Editor?.CanApplyInputUnits(candidate.Profile) == false || !Setup.CanApplyInputUnits(candidate.Profile))
+            && (!CanChangeLibraryUnits(candidate.Profile) || Editor?.CanApplyInputUnits(candidate.Profile) == false || Mode == MainViewMode.ProjectSetup && !Setup.CanApplyInputUnits(candidate.Profile))
             ? SettingsCheck.DraftBlocked : SettingsCheck.Ok;
 
     void ISettingsParticipant.ApplySettings(UserSettings committed)
@@ -283,7 +286,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         ArgumentNullException.ThrowIfNull(profile);
         var options = new ResultPresentationOptions(profile, significantDigits, notation);
         bool unitsChanged = !UserSettings.SameUnits(Settings.Profile, profile);
-        if (_settingsSaving || IsBusy || unitsChanged && (Editor?.CanApplyInputUnits(profile) == false || !Setup.CanApplyInputUnits(profile))) return false;
+        if (_settingsSaving || IsBusy || unitsChanged && (!CanChangeLibraryUnits(profile) || Editor?.CanApplyInputUnits(profile) == false || Mode == MainViewMode.ProjectSetup && !Setup.CanApplyInputUnits(profile))) return false;
         profile = UserSettings.Recognize(profile);
         options = new(profile, significantDigits, notation);
         _services.Settings.ApplyRuntimePresentation(profile, significantDigits, notation);
@@ -296,6 +299,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         if (_resultPresentation.SignificantDigits == options.SignificantDigits && _resultPresentation.Notation == options.Notation && UserSettings.SameUnits(_resultPresentation.Profile, options.Profile)) return;
         _resultPresentation = options;
         Setup.ApplyResultPresentation(options);
+        _libraryEditor?.ApplyResultPresentation(options);
+        RefreshLibraryPage();
         Editor?.ApplyResultPresentation(options);
         Notify(nameof(ResultPresentation));
     }
@@ -322,12 +327,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     /// <summary>An operation is running anywhere in this workspace (an open editor alone is not one).</summary>
     private bool HasRunningOperation => _quitFrozen || HasOwnOperation;
     // An operation of this workspace or its close reservation, without the application quit's freeze.
-    private bool HasOwnOperation => IsOperationBusy || _leaveReserved || _recoveryCenter?.IsBusy == true
-        || Mode == MainViewMode.ProjectSetup && (Setup.IsBusy || Setup.CurrentStep is MaterialSelectionViewModel { IsActionBusy: true });
+    private bool HasOwnOperation => LibraryHasOperation || IsOperationBusy || _leaveReserved || _recoveryCenter?.IsBusy == true
+        || Mode == MainViewMode.ProjectSetup && (Setup.Definition?.IsWriting == true || Setup.CurrentStep is MaterialSelectionViewModel { IsActionBusy: true });
     public bool IsWorkspaceBusy => _quitFrozen || IsOwnWorkspaceBusy;
     private bool IsOwnWorkspaceBusy => HasOwnOperation
         || Mode == MainViewMode.ProjectSetup && Setup.CurrentStep is MaterialSelectionViewModel { IsEditing: true };
-    public MainWorkspaceKind Workspace => Mode == MainViewMode.ReportPreview ? MainWorkspaceKind.ReportPreview
+    public MainWorkspaceKind Workspace => _libraryEditor is not null ? MainWorkspaceKind.SectionDefinition
+        : IsLibraryOpen ? MainWorkspaceKind.Library : Mode == MainViewMode.ReportPreview ? MainWorkspaceKind.ReportPreview
         : Mode == MainViewMode.RecoveryCenter ? MainWorkspaceKind.RecoveryCenter
         : Mode == MainViewMode.Start ? MainWorkspaceKind.Start
         : Mode == MainViewMode.Editor ? MainWorkspaceKind.BeamEditor : Setup.Page switch
@@ -394,13 +400,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     public bool CanUndo => !IsWorkspaceBusy && !IsRecoveryFaulted && (Workspace switch
     {
         MainWorkspaceKind.BeamEditor => Session?.CanUndo == true,
-        MainWorkspaceKind.SectionDefinition => Setup.Definition?.CanUndo == true,
+        MainWorkspaceKind.SectionDefinition => ActiveDefinition?.CanUndo == true,
         _ => false
     });
     public bool CanRedo => !IsWorkspaceBusy && !IsRecoveryFaulted && (Workspace switch
     {
         MainWorkspaceKind.BeamEditor => Session?.CanRedo == true,
-        MainWorkspaceKind.SectionDefinition => Setup.Definition?.CanRedo == true,
+        MainWorkspaceKind.SectionDefinition => ActiveDefinition?.CanRedo == true,
         _ => false
     });
     public string ProjectFileName => Session?.FilePath is { } path ? Path.GetFileName(path) : Session is not null ? _pathlessName ?? Strings.Untitled
@@ -410,7 +416,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         : Mode == MainViewMode.ProjectSetup && Setup.Mode == ProjectSetupMode.Create
         ? Strings.NewProject + " — " + Strings.ApplicationTitle : Session is null ? Strings.ApplicationTitle
         : ProjectFileName + (Session.IsDirty ? "*" : "") + " — " + Strings.ApplicationTitle;
-    public object CurrentViewModel => Mode switch
+    public object CurrentViewModel => (object?)_libraryEditor ?? _libraryPage ?? Mode switch
     {
         MainViewMode.Start => StartPage,
         MainViewMode.ProjectSetup => Setup,
@@ -440,11 +446,32 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         var setup = new ProjectSetupViewModel(ProjectSetupMode.Create,
             draft?.Section, draft?.EffectiveBending ?? ProjectSetupDraft.DefaultBending, draft?.Material,
             ApplySetupAsync, CancelSetup, ResultPresentation, this, canCancel: true, recoveredDraft: draft,
-            suggestedAuthor: draft is null ? SuggestAuthor() : null,
+
             mechanics: draft?.EffectiveMechanics ?? BeamMechanics.GlobalBending);
         setup.ConfirmedDraftChanged += SetupDraftChanged;
         return setup;
     }
+
+    public AsyncActionCommand InformationCommand { get; }
+    private bool CanEditInformation => !IsWorkspaceBusy && !IsRecoveryFaulted &&
+        Workspace is MainWorkspaceKind.BeamEditor or MainWorkspaceKind.ProjectSetup;
+
+    internal async Task<bool> EditInformationAsync()
+    {
+        if (!CanEditInformation || _dialogs is null) return false;
+        var setup = Mode == MainViewMode.ProjectSetup ? Setup : null;
+        var session = Session;
+        var editor = CreateInformationEditor();
+        if (!await RunOperationAsync(() => _dialogs.EditInformationAsync(editor)) || _disposed || !CanEditInformation
+            || Session != session || setup != (Mode == MainViewMode.ProjectSetup ? Setup : null)) return false;
+        if (setup is not null) setup.SetInformation(editor.Value);
+        else session!.Commit(session.CurrentRevision.State with { Info = editor.Value });
+        return true;
+    }
+
+    internal ProjectInfoEditor CreateInformationEditor() => Mode == MainViewMode.ProjectSetup
+        ? new(Setup.Info, Setup.CanSuggestAuthor ? SuggestAuthor() : null)
+        : new(Session?.CurrentRevision.State.Info);
 
     private string? SuggestAuthor()
     {
@@ -461,7 +488,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
             _recovery?.SetupDraftChanged(setup.Draft);
     }
 
-    public void EditProject()
+    public void EditProject() => EditProject(null);
+
+    internal void EditProject(Guid? target)
     {
         if (!CanSaveProject || IsRecoveryFaulted || Workspace != MainWorkspaceKind.BeamEditor || Editor is null) return;
         Editor.CancelEditorInteraction();
@@ -469,6 +498,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         var first = Editor.Document.Segments[0];
         _setup = new(ProjectSetupMode.Edit, first.Section, first.Bending, first.Material,
             ApplySetupAsync, CancelSetup, ResultPresentation, this, Editor.Document, originalInfo: Session!.CurrentRevision.State.Info, performance: _performance);
+        if (target.HasValue) _setup.Activate(target.Value);
         Navigate(MainViewMode.ProjectSetup);
     }
 
@@ -500,7 +530,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
             if (_recovery is not null) await _recovery.ProjectCreatedAsync(Session!, () => !_disposed);
             if (_disposed) return false;
             // The author is current at once; remembering it on disk is best effort and never replaces damaged settings.
-            await _services.Settings.UpdateLastAuthorAsync(Session!.CurrentRevision.State.Info!.Author);
+            if (setup.RememberAuthor) await _services.Settings.UpdateLastAuthorAsync(setup.Info?.Author);
             return true;
         });
     }
@@ -557,7 +587,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         await RunOperationAsync(() =>
         {
             if (ActivatePathlessSession(ProjectSession.FromTemplate(state), name,
-                    () => CanContinueOpen && canCommit() && Mode == MainViewMode.Start && !HasProject))
+                    () => CanContinueOpen && canCommit() && Mode == MainViewMode.Start && !IsLibraryOpen && !HasProject))
                 status = ProjectOpenStatus.Opened;
             return Task.FromResult(status == ProjectOpenStatus.Opened);
         }, handleFileErrors: false);
@@ -613,10 +643,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     private void SessionChanged() => NotifySession();
 
     public bool Undo() => CanUndo && (Workspace == MainWorkspaceKind.SectionDefinition
-        ? Setup.Definition!.Undo() : Editor!.Undo());
+        ? ActiveDefinition!.Undo() : Editor!.Undo());
 
     public bool Redo() => CanRedo && (Workspace == MainWorkspaceKind.SectionDefinition
-        ? Setup.Definition!.Redo() : Editor!.Redo());
+        ? ActiveDefinition!.Redo() : Editor!.Redo());
 
     public Task<bool> NewAsync() => !CanNewProject ? Task.FromResult(false) : RunOperationAsync(async () =>
     {
@@ -980,7 +1010,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     /// <summary>Restores a Create draft recovery into this projectless workspace (CreateSetup has no session); the draft keeps its slot and id.</summary>
     internal void RestoreSetup(SetupRecoverySnapshot snapshot, RecoverySlot slot)
     {
-        if (_disposed || Session is not null || IsWorkspaceBusy || _recovery is null || Mode != MainViewMode.Start)
+        if (_disposed || IsLibraryOpen || Session is not null || IsWorkspaceBusy || _recovery is null || Mode != MainViewMode.Start)
             throw new InvalidOperationException("The workspace cannot take a restored draft.");
         _recovery.AdoptCreateDraft(slot);
         var previous = _setup;
@@ -1075,6 +1105,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     private void NotifySession()
     {
         _setup?.RefreshLibraryState();
+        RefreshLibraryPage();
+        ProfilesCommand?.Refresh();
+        MaterialsCommand?.Refresh();
         Notify(nameof(Session));
         Notify(nameof(IsBusy));
         Notify(nameof(IsWorkspaceBusy)); Notify(nameof(Workspace)); Notify(nameof(IsSectionWorkspace));
@@ -1088,6 +1121,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         Notify(nameof(ProjectFileName));
         Notify(nameof(WindowTitle));
         NewCommand?.Refresh(); OpenCommand?.Refresh(); SaveCommand?.Refresh(); SaveAsCommand?.Refresh();
+        InformationCommand?.Refresh();
         CloseProjectCommand?.Refresh();
         UndoCommand?.Refresh(); RedoCommand?.Refresh();
         StartPage?.Refresh();

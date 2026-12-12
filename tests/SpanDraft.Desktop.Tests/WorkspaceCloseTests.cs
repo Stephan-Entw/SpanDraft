@@ -194,6 +194,7 @@ public sealed class WorkspaceCloseTests
             a.Model!.EditProject();
             var setup = a.Model.Setup; setup.CalculationTitleInput.Begin(); setup.CalculationTitleInput.Text = "Unconfirmed title";
             a.Window.Close(); Flush();
+            Click(Dialog(a), Strings.Discard);
             Click(Dialog(a), Strings.Cancel);
             Assert.Equal(MainViewMode.ProjectSetup, a.Model.Mode); Assert.Same(setup, a.Model.Setup);
             Assert.True(setup.CalculationTitleInput.IsEditing); Assert.Equal("Unconfirmed title", setup.CalculationTitleInput.Text);
@@ -281,11 +282,12 @@ public sealed class WorkspaceCloseTests
             app.Storage.FailDiscard = _ => true;
             Assert.Null(OpenDialog(a));
             a.Window.Close(); Flush();
+            Click(Dialog(a), Strings.Discard);
             // The draft could not be discarded: the close is rolled back and the slot never left.
             Click(Dialog(a), Strings.OK);
             Assert.Contains(a, app.Host.Workspaces.Handles); Assert.True(a.HoldsStartSlot); Assert.Equal(1, app.Host.Workspaces.StartSlotCount);
             app.Storage.FailDiscard = null;
-            a.Window.Close(); Flush();
+            a.Window.Close(); Flush(); Click(Dialog(a), Strings.Discard);
             Assert.Equal(0, app.Host.Workspaces.StartSlotCount);
         });
     }
@@ -553,7 +555,7 @@ public sealed class WorkspaceCloseTests
             // s still holds the start slot, but its close hangs in the draft discard: it takes no requests.
             var gate = new TaskCompletionSource();
             app.Storage.BeforeDiscard = _ => gate.Task;
-            s.Window.Close(); Flush();
+            s.Window.Close(); Flush(); Click(Dialog(s), Strings.Discard);
             Assert.True(s.HoldsStartSlot); Assert.False(s.CanRoute);
             b.Model!.EditProject();
             string requested = app.Project("posted-before-the-back");

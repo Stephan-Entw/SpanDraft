@@ -13,6 +13,37 @@ public sealed partial class SectionDefinitionViewModel
         SectionInstallation? ConfirmedInstallation,
         Dictionary<SectionEditorType, DraftSnapshot> Drafts);
 
+    private readonly HistoryState _baseline;
+
+    // History contains interaction flags. Closing compares content, including text not committed yet.
+    internal bool HasPendingChanges
+    {
+        get
+        {
+            if (_editingName && PendingName.Trim() != DisplayName) return true;
+            if (_baseline.Type is not null && _type != _baseline.Type ||
+                _confirmedInstallation != _baseline.ConfirmedInstallation) return true;
+            if (InstallationInput is { } angle && Changed(angle, _baseline.Installation)) return true;
+            foreach (var (type, draft) in _drafts)
+            {
+                _baseline.Drafts.TryGetValue(type, out var before);
+                if (draft.CustomName != before?.CustomName || before is not null &&
+                    (draft.Axis != before.Axis || draft.Configuration != before.Configuration)) return true;
+                foreach (var (key, input) in draft.Inputs)
+                    if (Changed(input, before?.Inputs.GetValueOrDefault(key))) return true;
+            }
+            return false;
+        }
+    }
+
+    private static bool Changed(SectionDefinitionInput input, SectionDefinitionInput.Snapshot? original)
+    {
+        if (input.HasParseError) return true;
+        if (!input.IsPending) return input.ConfirmedValue != original?.ConfirmedValue;
+        if (string.IsNullOrWhiteSpace(input.PendingText)) return original?.ConfirmedValue is not null;
+        return !input.TryParsePendingValue(out double value) || (input.Normalize?.Invoke(value) ?? value) != original?.ConfirmedValue;
+    }
+
     private readonly List<HistoryState> _undo = [], _redo = [];
     private readonly Func<bool>? _preserveInputs;
     private bool _restoringHistory;

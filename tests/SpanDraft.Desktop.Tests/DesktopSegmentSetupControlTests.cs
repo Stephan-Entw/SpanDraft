@@ -86,6 +86,8 @@ public sealed class DesktopSegmentSetupControlTests
     [Theory]
     [InlineData(1100, 650)]
     [InlineData(1250, 800)]
+    [InlineData(1440, 900)]
+    [InlineData(1920, 1080)]
     public void SegmentCardsShareTheirThreeAreasStayInsideTheViewAndOfferTheirActions(double width, double height)
     {
         using var environment = new DesktopControlEnvironment();
@@ -108,29 +110,36 @@ public sealed class DesktopSegmentSetupControlTests
                 Assert.True(Bounds(control).Right <= Bounds(card).Right + 0.5, control.GetType().Name);
         }
 
-        // Alignment and equal sizes: the areas of every card start and end at the same x; the areas carry no frame of their own.
+        // Alignment and equal sizes: the areas of every card start and end at the same x; the two picker fields share the input column.
         foreach (string name in new[] { "SectionCardButton", "MaterialCardButton", "SegmentMenuButton" })
         {
             var parts = cards.Select(card => Bounds(card.Part<Button>(name))).ToArray();
             Assert.All(parts, bounds => Assert.Equal(parts[0].X, bounds.X, 1.5));
             Assert.All(parts, bounds => Assert.Equal(parts[0].Width, bounds.Width, 1.5));
         }
-        Assert.All(cards, card => Assert.Equal(default, card.Part<Button>("SectionCardButton").BorderThickness));
-        Assert.All(cards, card => Assert.Equal(default, card.Part<Button>("MaterialCardButton").BorderThickness));
-        // The section area is wider than the material area.
-        Assert.All(cards, card => Assert.True(card.Part<Button>("SectionCardButton").Bounds.Width > card.Part<Button>("MaterialCardButton").Bounds.Width));
+        foreach (var card in cards)
+        {
+            var section = card.Part<Button>("SectionCardButton");
+            var material = card.Part<Button>("MaterialCardButton");
+            Assert.True(section.BorderThickness.Left > 0);
+            Assert.Equal(section.BorderThickness, material.BorderThickness);
+            Assert.Equal(Bounds(section).X, Bounds(material).X, 1.5);
+            Assert.Equal(Bounds(section).X, Bounds(card.Part<TextBox>("SetupLengthInput")).X, 1.5);
+            Assert.Equal(section.Bounds.Size, material.Bounds.Size);
+            Assert.True(Bounds(section).Bottom <= Bounds(material).Y);
+        }
         Assert.All(cards, card => Assert.True(card.Part<TextBlock>("SegmentTitle").IsEffectivelyVisible));
         Assert.Equal([1, 2, 3], cards.Select(card => ((SetupSegmentCard)card.DataContext!).Number));
 
-        // The cards are stacked in order; the add button stands right-aligned on the line of the heading above the first one.
+        // The cards are stacked in order; the add button stands beside the total below the last one.
         Assert.True(Bounds(cards[1]).Y >= Bounds(cards[0]).Bottom - 0.5 && Bounds(cards[2]).Y >= Bounds(cards[1]).Bottom - 0.5);
         var add = view.Part<Button>("AddSegmentButton");
         Assert.True(add.IsEffectivelyVisible && add.IsEffectivelyEnabled);
-        Assert.True(Bounds(add).Bottom <= Bounds(cards[0]).Y + 0.5);
-        Assert.Equal(Bounds(cards[0]).Right, Bounds(add).Right, 1.5);
+        Assert.True(Bounds(add).Top >= Bounds(cards[^1]).Bottom - 0.5);
+        Assert.Equal(Bounds(cards[0]).Left, Bounds(add).Left, 1.5);
         var heading = view.Part<TextBlock>("SegmentsTitle");
-        Assert.Equal(Strings.SetupSegments, heading.Text);
-        Assert.True(Bounds(heading).Right <= Bounds(add).X);
+        Assert.Equal(Strings.BeamTotalLength, heading.Text);
+        Assert.True(Bounds(heading).X >= Bounds(add).Right);
         Assert.InRange(Math.Abs(Bounds(heading).Center.Y - Bounds(add).Center.Y), 0, 1.5);
         Assert.Equal(setup.Cards[0].Id, ((SetupSegmentCard)cards[0].DataContext!).Id);
         if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
@@ -144,7 +153,7 @@ public sealed class DesktopSegmentSetupControlTests
     }
 
     [Fact]
-    public void TheMenuIsAFlyoutOfTheButtonBesideTheTitleAlignedToItsLeftEdgeAndAlsoOpensFromTheCard()
+    public void TheMenuIsAFlyoutOfTheHeaderButtonAlignedToItsLeftEdgeAndAlsoOpensFromTheCard()
     {
         using var environment = new DesktopControlEnvironment();
         var setup = Setup(3);
@@ -157,9 +166,11 @@ public sealed class DesktopSegmentSetupControlTests
         var model = (SetupSegmentCard)card.DataContext!;
         var title = card.Part<TextBlock>("SegmentTitle");
         var button = card.Part<Button>("SegmentMenuButton");
-        // The button follows its title closely: the gap is a few pixels, not a fixed-width column.
+        // The range shares the header with the title and the trailing actions.
         double gap = button.TranslatePoint(default, window)!.Value.X - (title.TranslatePoint(default, window)!.Value.X + title.Bounds.Width);
-        Assert.InRange(gap, 0, 8);
+        Assert.True(gap >= 0);
+        Assert.Equal(title.TranslatePoint(default, window)!.Value.Y + title.Bounds.Height / 2,
+            button.TranslatePoint(default, window)!.Value.Y + button.Bounds.Height / 2, 1.5);
         Assert.Equal(Strings.SegmentMenu, AutomationProperties.GetName(button));
         Assert.Equal(Strings.SegmentMenu, ToolTip.GetTip(button));
 

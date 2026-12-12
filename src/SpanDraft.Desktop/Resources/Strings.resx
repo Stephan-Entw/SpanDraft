@@ -566,4 +566,16 @@ Remove the entry from Recent projects?</value></data>
   <data name="EntityNamesReasonReserved" xml:space="preserve"><value>Reserved identifier</value></data>
   <data name="ReplacementNameInput" xml:space="preserve"><value>New name for {0}</value></data>
   <data name="SelfWeightActionsApplyToBeam" xml:space="preserve"><value>These actions apply to the self-weight of the entire beam.</value></data>
+  <data name="BeamSections" xml:space="preserve"><value>Beam sections</value></data>
+  <data name="InfoMenu" xml:space="preserve"><value>Project information …</value></data>
+  <data name="SectionsMenu" xml:space="preserve"><value>Beam sections …</value></data>
+  <data name="ProfilesMenu" xml:space="preserve"><value>Section library …</value></data>
+  <data name="MaterialsMenu" xml:space="preserve"><value>Material library …</value></data>
+  <data name="DraftDiscard" xml:space="preserve"><value>Discard unapplied changes?&#10;{0}</value></data>
+  <data name="InvalidBoundary" xml:space="preserve"><value>The end of segment {0} cannot be represented. Check the lengths.</value></data>
+  <data name="PickerSearch" xml:space="preserve"><value>Search …</value></data>
+  <data name="PickerEmpty" xml:space="preserve"><value>No matching entries</value></data>
+  <data name="PickerProject" xml:space="preserve"><value>In project</value></data>
+  <data name="PickerLoading" xml:space="preserve"><value>Loading entries …</value></data>
+  <data name="PickerChanged" xml:space="preserve"><value>The entry changed. Select it again.</value></data>
 </root>

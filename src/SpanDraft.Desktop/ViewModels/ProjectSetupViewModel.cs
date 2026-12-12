@@ -26,7 +26,8 @@ public sealed class ProjectSetupViewModel : ObservableObject
     private readonly Func<ProjectSetupViewModel, Task<bool>> _apply;
     private readonly InteractionPerformance? _performance;
     private readonly EditorDocument? _originalDocument;
-    private readonly ProjectInfo? _originalInfo;
+    private readonly bool _recovered;
+    private bool _acceptedInfo;
     private ISectionDefinition? _selectedSection;
     private Material? _selectedMaterial;
     private SegmentBending _bending;
@@ -58,7 +59,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
         Material? material, Func<ProjectSetupViewModel, Task<bool>> apply, Action cancel,
         ResultPresentationOptions? resultPresentation = null, MainWindowViewModel? libraries = null,
         EditorDocument? originalDocument = null, bool canCancel = false, ProjectSetupDraft? recoveredDraft = null,
-        ProjectInfo? originalInfo = null, string? suggestedAuthor = null,
+        ProjectInfo? originalInfo = null,
         InteractionPerformance? performance = null, BeamMechanics? mechanics = null)
     {
         if (mode == ProjectSetupMode.Edit)
@@ -90,16 +91,18 @@ public sealed class ProjectSetupViewModel : ObservableObject
             foreach (var further in recoveredDraft?.FurtherSegments ?? [])
                 _segments.Add(new(Guid.NewGuid(), further.Length, further.Material, further.Section, further.Bending, further.SectionDisplayName));
         }
-        _originalInfo = originalInfo;
-        CalculationTitleInput = new(this, recoveredDraft is not null ? recoveredDraft.CalculationTitle : originalInfo?.CalculationTitle, Strings.CalculationTitleRequired);
+        _recovered = recoveredDraft is not null;
+        CalculationTitleInput = new(this, recoveredDraft is not null ? recoveredDraft.CalculationTitle : originalInfo?.CalculationTitle);
         ProjectTitleInput = new(this, recoveredDraft is not null ? recoveredDraft.ProjectTitle : originalInfo?.ProjectTitle);
         ReferenceInput = new(this, recoveredDraft is not null ? recoveredDraft.Reference : originalInfo?.Reference);
-        AuthorInput = new(this, recoveredDraft is not null ? recoveredDraft.Author : IsEdit ? originalInfo?.Author : suggestedAuthor);
+        AuthorInput = new(this, recoveredDraft is not null ? recoveredDraft.Author : originalInfo?.Author);
         _confirmedDraft = Draft;
+        _baseline = _recovered ? new ProjectSetupDraft(Mechanics: _mechanics) : _confirmedDraft;
         OriginalMaterial = IsEdit ? material : null;
         _resultPresentation = resultPresentation ?? ResultPresentationOptions.Default;
         Libraries = libraries; _apply = apply;
         RefreshCards();
+        RefreshLength();
         ApplyCommand = new(ConfirmAsync, () => CanApply);
         CancelCommand = new(cancel, () => CanCancel && !IsBusy);
         ChangeMaterialCommand = new(ShowMaterials, () => !IsBusy);
@@ -119,19 +122,58 @@ public sealed class ProjectSetupViewModel : ObservableObject
                 _mechanics);
         }
     }
-    public ProjectInfoInput CalculationTitleInput { get; }
-    public ProjectInfoInput ProjectTitleInput { get; }
-    public ProjectInfoInput ReferenceInput { get; }
-    public ProjectInfoInput AuthorInput { get; }
-    public bool RequiresProjectInfo => !IsEdit || _originalInfo is not null
-        || InfoInputs.Any(i => !string.IsNullOrWhiteSpace(i.Text));
+    public ProjectInfoInput CalculationTitleInput { get; private set; }
+    public ProjectInfoInput ProjectTitleInput { get; private set; }
+    public ProjectInfoInput ReferenceInput { get; private set; }
+    public ProjectInfoInput AuthorInput { get; private set; }
+    private readonly ProjectSetupDraft _baseline;
+    internal bool HasPendingChanges
+    {
+        get
+        {
+            var draft = Draft;
+            if (IsEdit && _originalDocument is { } original &&
+                !original.Segments.Select(g => g.Id).SequenceEqual(_segments.Select(g => g.Id))) return true;
+            if (InfoInputs.Any(i => ProjectInfo.Optional(i.Text) != i.ConfirmedValue)) return true;
+            for (int i = 0; i < Cards.Count; i++)
+            {
+                var input = Cards[i].LengthInput;
+                if (!input.IsEditing) continue;
+                if (!input.TryGetLength(out var value))
+                {
+                    if (_segments[i].Length is not null || !string.IsNullOrWhiteSpace(input.Text)) return true;
+                    continue;
+                }
+                if (i == 0) draft = draft with { Length = value };
+                else if (draft.FurtherSegments is { } further)
+                {
+                    var copy = further.ToArray();
+                    copy[i - 1] = copy[i - 1] with { Length = value };
+                    draft = draft with { FurtherSegments = copy };
+                }
+            }
+            return !_baseline.ContentEquals(draft) || Definition?.HasPendingChanges == true ||
+                CurrentStep is MaterialSelectionViewModel { HasPendingCopy: true };
+        }
+    }
+
+    public bool CanSuggestAuthor => !IsEdit && !_recovered && !_acceptedInfo && Info is null;
+    public bool RememberAuthor => !IsEdit && Info is not null && (_acceptedInfo || !_recovered);
+    public void SetInformation(ProjectInfo? value)
+    {
+        _acceptedInfo = true;
+        CalculationTitleInput = new(this, value?.CalculationTitle);
+        ProjectTitleInput = new(this, value?.ProjectTitle);
+        ReferenceInput = new(this, value?.Reference);
+        AuthorInput = new(this, value?.Author);
+        DraftCommitted();
+    }
+
     private IEnumerable<ProjectInfoInput> InfoInputs => [CalculationTitleInput, AuthorInput, ProjectTitleInput, ReferenceInput];
-    public ProjectInfo? Info => CalculationTitleInput.ConfirmedValue is { } title
-        ? new(title, ProjectTitleInput.ConfirmedValue, ReferenceInput.ConfirmedValue, AuthorInput.ConfirmedValue) : null;
+    public ProjectInfo? Info => ProjectInfo.Normalize(new(CalculationTitleInput.ConfirmedValue,
+        ProjectTitleInput.ConfirmedValue, ReferenceInput.ConfirmedValue, AuthorInput.ConfirmedValue));
     internal void RefreshInfo() { Notify(nameof(CanApply)); ApplyCommand?.Refresh(); }
     internal void InfoCommitted() { RefreshInfo(); DraftCommitted(); }
-    private bool HasValidInfoInput => !RequiresProjectInfo
-        || !string.IsNullOrWhiteSpace(CalculationTitleInput.Text);
     private void DraftCommitted()
     {
         if (IsEdit) return;
@@ -140,6 +182,8 @@ public sealed class ProjectSetupViewModel : ObservableObject
         _confirmedDraft = draft;
         ConfirmedDraftChanged?.Invoke(this);
     }
+    internal string? ReturnField { get; set; }
+    internal double ScrollOffset { get; set; }
     internal MainWindowViewModel? Libraries { get; }
     public ProjectSetupMode Mode { get; }
     public bool IsEdit => Mode == ProjectSetupMode.Edit;
@@ -150,7 +194,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
     public SectionDefinitionViewModel? Definition => CurrentStep as SectionDefinitionViewModel;
     public bool IsOverview => Page == ProjectSetupPage.Overview;
     public bool IsSectionDefinition => Page == ProjectSetupPage.SectionDefinition;
-    public string Title => IsEdit ? Strings.EditProject : Strings.NewProject;
+    public string Title => IsEdit ? Strings.BeamSections : Strings.NewProject;
     public string PrimaryAction => IsEdit ? Strings.Apply : Strings.CreateProject;
     public Material? OriginalMaterial { get; }
     /// <summary>The length of the first segment, which for a beam of one segment is the beam length.</summary>
@@ -159,19 +203,72 @@ public sealed class ProjectSetupViewModel : ObservableObject
     public LengthInputViewModel LengthInput => Cards[0].LengthInput;
     public string? LengthError => LengthInput.HasError ? LengthInput.ErrorText : null;
     public bool HasLengthError => LengthError is not null;
-    /// <summary>The beam length, the sum of the lengths entered so far; null while none is.</summary>
-    public Length? TotalLength => _segments.Any(g => g.Length is not null)
-        ? Length.FromMeters(_segments.Sum(g => g.Length?.Meters ?? 0)) : null;
-    public bool CanApply => IsOverview && !IsBusy && HasValidInfoInput
-        && AllSegments().All(g => g.Section is not null && g.Material?.StrengthType is not null
-            && ValidateProjectMaterial(g.Material) is null)
-        && Cards.All(card => card.LengthInput.TryGetLength(out var length) && length.Meters > 0 && !card.LengthInput.HasError)
-        && IsCompatible(AllSegments()) && ChainError(ChainWithBuffers()) is null;
+    /// <summary>The confirmed total. TotalText shows the live preview, including unconfirmed input.</summary>
+    public Length? TotalLength => Evaluate(AllSegments()).Total;
+    private UnitDefinition LengthUnit => ResultPresentation.Profile[QuantityKind.BeamLength];
+    public string TotalText => _preview.Total is { } total
+        ? QuantityFormatter.FormatInput(total.Meters, LengthUnit, ResultPresentation) : "—";
 
-    // The chain with the lengths as they stand in the input buffers, committed or not.
-    private List<SegmentDraft> ChainWithBuffers() => AllSegments().Select(g =>
-        Cards.FirstOrDefault(card => card.Id == g.Id) is { } card && card.LengthInput.TryGetLength(out var length)
-            ? g with { Length = length } : g).ToList();
+    private sealed record ChainEvaluation(Length[] Ends, Length? Total, string? Error);
+    private ChainEvaluation _preview = new([], null, null);
+
+    internal string Range(int index)
+    {
+        if (index < 0 || index >= _preview.Ends.Length) return "—";
+        string Position(double meters) => QuantityFormatter.FormatInputNumber(meters, LengthUnit, ResultPresentation);
+        return Position(index == 0 ? 0 : _preview.Ends[index - 1].Meters) + " … "
+            + Position(_preview.Ends[index].Meters) + " " + LengthUnit.Symbol;
+    }
+
+    public bool CanApply => IsOverview && !IsBusy && CanConfirm(ChainWithBuffers());
+
+    private bool CanConfirm(List<SegmentDraft> chain) =>
+        chain.All(g => g.Section is not null && g.Material?.StrengthType is not null && ValidateProjectMaterial(g.Material) is null)
+        && IsCompatible(chain) && Evaluate(chain) is { Total: not null, Error: null };
+
+    private List<SegmentDraft> ChainWithBuffers()
+    {
+        var all = AllSegments();
+        for (int i = 0; i < all.Count; i++)
+        {
+            var input = Cards[i].LengthInput;
+            if (input.IsEditing)
+                all[i] = all[i] with { Length = input.TryGetLength(out var length) ? length : null };
+        }
+        return all;
+    }
+
+    private ChainEvaluation Evaluate(IReadOnlyList<SegmentDraft> chain)
+    {
+        var ends = new Length[chain.Count];
+        double end = 0;
+        for (int i = 0; i < chain.Count; i++)
+        {
+            if (chain[i].Length is not { } length)
+                return new(ends[..i], null, MissingReference(chain));
+            if (!EditorDocument.TryNextBoundary(end, length, out end))
+                return new(ends[..i], null, string.Format(CultureInfo.CurrentUICulture, Strings.InvalidBoundary, i + 1));
+            ends[i] = Length.FromMeters(end);
+        }
+        return new(ends, ends[^1], ChainError(chain, ends[^1]));
+    }
+
+    private string? MissingReference(IReadOnlyList<SegmentDraft> chain)
+    {
+        if (_originalDocument is not { } doc) return null;
+        var ids = chain.Select(g => g.Id).ToHashSet();
+        bool Missing(PositionRef? reference) => reference switch
+        {
+            PositionRef.FromSegmentStart start => !ids.Contains(start.Segment),
+            PositionRef.AtSegmentEnd end => !ids.Contains(end.Segment),
+            _ => false
+        };
+        var names = doc.Supports.Where(s => Missing(s.Reference)).Select(s => s.Name)
+            .Concat(doc.Loads.Where(s => Missing(s.Reference)).Select(s => s.Name))
+            .Concat(doc.DistributedLoads.Where(s => Missing(s.StartReference) || Missing(s.EndReference)).Select(s => s.Name))
+            .Concat(doc.MomentReleases.Where(s => Missing(s.Reference)).Select(s => s.Name)).ToArray();
+        return names.Length == 0 ? null : string.Format(CultureInfo.CurrentCulture, Strings.SegmentChangeBlocked, string.Join(", ", names));
+    }
 
     // ---- Segments: the beam is a chain of segments, each with its own card (Create and Edit) ----
     public bool HasSeveralSegments => _segments.Count > 1;
@@ -279,9 +376,8 @@ public sealed class ProjectSetupViewModel : ObservableObject
         g.Section ?? throw new InvalidOperationException("A segment has no section."), g.Bending, g.Name)
         { Id = g.Id, Length = g.Length ?? throw new InvalidOperationException("A segment has no length.") }).ToArray());
 
-    // The chain checked against the project being edited: what would become invalid is named, never corrected. A
     // Segment chain checks are positional. Incomplete segments use temporary sections of the same bending mode.
-    private string? ChainError(IReadOnlyList<SegmentDraft> chain)
+    private string? ChainError(IReadOnlyList<SegmentDraft> chain, Length total)
     {
         if (_originalDocument is not { } document) return null;
         var placeholder = document.Segments[0];
@@ -289,7 +385,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
         var placeholderSection = _mechanics == BeamMechanics.GlobalBending
             ? new RectangleSectionGeometry(Length.FromMeters(.1), Length.FromMeters(.1))
             : placeholder.Section;
-        var segments = chain.Where(g => g.Length is { Meters: > 0 }).Select(g => new EditorSegment(
+        var segments = chain.Select(g => new EditorSegment(
             g.Material ?? placeholder.Material, g.Section ?? placeholderSection,
             g.Section is not null ? g.Bending
                 : _mechanics == BeamMechanics.GlobalBending ? ProjectSetupDraft.EmptyBending(_mechanics)
@@ -302,13 +398,19 @@ public sealed class ProjectSetupViewModel : ObservableObject
         // A segment without density is reported by its own material (ValidateProjectMaterial) and blocks Apply there;
         // it is no reason to reject a length, a copy or a removal of some other segment.
         if (change.Rejection == GeometryRejection.SelfWeightDensity) return null;
+        var names = change.Conflicts.Select(c => c.Role switch
+        {
+            DistributedLoadEndpoint.Start => $"{c.EntityName} ({Strings.DistributedStartLabel})",
+            DistributedLoadEndpoint.End => $"{c.EntityName} ({Strings.DistributedEndLabel})",
+            _ => c.EntityName
+        });
         // The established message for a beam that has become too short for elements that are all measured from its start.
         var elements = document.Supports.Cast<object>().Concat(document.Loads).Concat(document.DistributedLoads).Concat(document.MomentReleases);
         if (change.Conflicts.All(c => c.Kind == GeometryConflictKind.RuleViolation) && elements.All(IsFixedFromStart)
-            && BeamLengthConstraints.Error(document, Length.FromMeters(segments.Sum(g => g.Length.Meters)), []) is { } legacy)
-            return legacy;
+            && BeamLengthConstraints.Error(document, total, []) is { } legacy)
+            return legacy + " " + string.Join(", ", names.Distinct());
         return string.Format(CultureInfo.CurrentCulture, Strings.SegmentChangeBlocked,
-            string.Join(", ", change.Conflicts.Select(c => c.EntityName)));
+            string.Join(", ", names));
     }
     private static bool IsFixedFromStart(object entity) => entity switch
     {
@@ -323,11 +425,11 @@ public sealed class ProjectSetupViewModel : ObservableObject
     {
         if (IsBusy) return new(false, Strings.ProjectBusy);
         if (!(length.Meters > 0)) return new(false, Strings.InvalidLength);
-        var all = AllSegments();
+        var all = ChainWithBuffers();
         int index = all.FindIndex(g => g.Id == id);
         if (index < 0) return new(false, Strings.InvalidLength);
         all[index] = all[index] with { Length = length };
-        if (ChainError(all) is { } error) { SegmentError = error; return new(false, error); }
+        if (Evaluate(all).Error is { } error) return new(false, error);
         SegmentError = null;
         _segments[index] = _segments[index] with { Length = length };
         RefreshSegments(); DraftCommitted();
@@ -360,8 +462,13 @@ public sealed class ProjectSetupViewModel : ObservableObject
         int index = all.FindIndex(g => g.Id == id);
         if (index < 0) return;
         var keep = all[_selectedSegment].Id;
-        all.Insert(index + 1, all[index] with { Id = Guid.NewGuid() });
-        if (ChainError(all) is { } error) { SegmentError = error; return; }
+        var proposed = ChainWithBuffers();
+        if (proposed[index].Length is null && Cards[index].LengthInput.IsEditing)
+        { SegmentError = Strings.InvalidLength; return; }
+        var copy = proposed[index] with { Id = Guid.NewGuid() };
+        proposed.Insert(index + 1, copy);
+        all.Insert(index + 1, copy);
+        if (Evaluate(proposed).Error is { } error) { SegmentError = error; return; }
         SegmentError = null;
         ReplaceSegments(all, keep);
     }
@@ -373,8 +480,10 @@ public sealed class ProjectSetupViewModel : ObservableObject
         int index = all.FindIndex(g => g.Id == id);
         if (index < 0) return;
         var selected = all[_selectedSegment].Id;
+        var proposed = ChainWithBuffers();
+        proposed.RemoveAt(index);
         all.RemoveAt(index);
-        if (ChainError(all) is { } error) { SegmentError = error; return; }
+        if (Evaluate(proposed).Error is { } error) { SegmentError = error; return; }
         SegmentError = null;
         // The neighbour in front of the removed segment (or the first) takes over the selection.
         ReplaceSegments(all, selected == id ? all[Math.Max(0, index - 1)].Id : selected);
@@ -398,28 +507,55 @@ public sealed class ProjectSetupViewModel : ObservableObject
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            var section = value;
-            var bending = _bending;
-            if (_mechanics == BeamMechanics.GlobalBending)
-            {
-                // The representation follows the section: manual values keep an axis, geometry keeps an installation.
-                if (!BendingCompatibility.IsManual(section))
-                {
-                    section = SectionDefinitionCompatibility.Normalize(section);
-                    if (bending is not SegmentBending.InstalledGeometry)
-                        bending = new SegmentBending.InstalledGeometry(SectionInstallation.Zero);
-                }
-                else if (bending is not SegmentBending.PlanarAxis axis || !section.Axes.Any(a => a.AxisDesignation == axis.Axis))
-                    bending = new SegmentBending.PlanarAxis(section.Axes[0].AxisDesignation);
-            }
-            else if (bending is SegmentBending.PlanarAxis planar && !section.Axes.Any(a => a.AxisDesignation == planar.Axis))
-                bending = new SegmentBending.PlanarAxis(section.Axes[0].AxisDesignation);
-            if (!FitsSelected(section, bending))
+            var candidate = Candidate(value);
+            if (!AcceptSection(candidate.Section, candidate.Bending, _sectionDisplayName))
                 throw new ArgumentException("The section does not fit the other segments.", nameof(value));
-            _selectedSection = section; _bending = bending;
-            Notify(nameof(SelectedSection)); RefreshSection(); DraftCommitted();
         }
     }
+
+    private (ISectionDefinition Section, SegmentBending Bending) Candidate(ISectionDefinition section)
+    {
+        var bending = _bending;
+        if (_mechanics == BeamMechanics.GlobalBending)
+        {
+            // The representation follows the section: manual values keep an axis, geometry keeps an installation.
+            if (!BendingCompatibility.IsManual(section))
+            {
+                section = SectionDefinitionCompatibility.Normalize(section);
+                if (bending is not SegmentBending.InstalledGeometry)
+                    bending = new SegmentBending.InstalledGeometry(SectionInstallation.Zero);
+            }
+            else if (bending is not SegmentBending.PlanarAxis axis || !section.Axes.Any(a => a.AxisDesignation == axis.Axis))
+                bending = new SegmentBending.PlanarAxis(section.Axes[0].AxisDesignation);
+        }
+        else if (bending is SegmentBending.PlanarAxis planar && !section.Axes.Any(a => a.AxisDesignation == planar.Axis))
+            bending = new SegmentBending.PlanarAxis(section.Axes[0].AxisDesignation);
+        return (section, bending);
+    }
+
+    internal string? SectionRejection(ISectionDefinition section)
+    {
+        var candidate = Candidate(section);
+        return FitsSelected(candidate.Section, candidate.Bending) ? null
+            : BendingCompatibility.IsManual(section) ? Strings.ManualBlockedByCoupled : Strings.CoupledWithManualBlocked;
+    }
+
+    internal bool PickSection(Libraries.SectionLibraryEntry entry)
+    {
+        var candidate = Candidate(entry.Section);
+        return !IsBusy && AcceptSection(candidate.Section, candidate.Bending, entry.Name);
+    }
+
+    private bool AcceptSection(ISectionDefinition section, SegmentBending bending, string? name)
+    {
+        if (!FitsSelected(section, bending)) return false;
+        _selectedSection = section;
+        _bending = bending;
+        _sectionDisplayName = name;
+        Notify(nameof(SelectedSection)); RefreshSection(); DraftCommitted();
+        return true;
+    }
+
     public SegmentBending Bending
     {
         get => _bending;
@@ -455,7 +591,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
             foreach (var name in new[] { nameof(HasMaterial), nameof(MaterialName), nameof(MaterialSummary), nameof(MaterialSummaryText), nameof(YoungsModulus), nameof(YieldStrength),
                 nameof(Density), nameof(PoissonRatio), nameof(HasDensity), nameof(HasPoissonRatio), nameof(CanApply),
                 nameof(MaterialError), nameof(HasMaterialError) }) Notify(name);
-            RefreshCards(); ApplyCommand.Refresh(); DraftCommitted();
+            RefreshCards(); RefreshLength(); DraftCommitted();
         }
     }
     public bool HasMaterial => SelectedMaterial is not null;
@@ -505,6 +641,14 @@ public sealed class ProjectSetupViewModel : ObservableObject
 
     private void RefreshLength()
     {
+        _preview = Evaluate(ChainWithBuffers());
+        SegmentError = _preview.Error;
+        foreach (var card in Cards)
+        {
+            card.RefreshRange();
+            card.LengthInput.ClearResolvedConflict(_preview.Error);
+        }
+        Notify(nameof(TotalText));
         Notify(nameof(LengthError)); Notify(nameof(HasLengthError)); Notify(nameof(CanApply)); ApplyCommand?.Refresh();
     }
     public void ShowMaterials()
@@ -514,17 +658,33 @@ public sealed class ProjectSetupViewModel : ObservableObject
         _materials.Refresh();
         Navigate(ProjectSetupPage.MaterialSelection, _materials);
     }
-    public void ShowSections()
+    internal void EditMaterial(Material? source)
+    {
+        if (IsBusy || !IsOverview) return;
+        ShowMaterials();
+        _materials!.EditProjectCopy(source);
+    }
+
+    internal bool PickMaterial(Material material)
+    {
+        if (IsBusy || ValidateProjectMaterial(material) is not null) return false;
+        if (material.StrengthType is null) EditMaterial(material);
+        else SelectedMaterial = material;
+        return true;
+    }
+
+    public void ShowSections() => ShowSections(false);
+    internal void ShowSections(bool createNew)
     {
         if (IsBusy || IsSectionDefinition) return;
         var library = Libraries is { } main ? new SectionDefinitionLibrary(main) : null;
         var others = _mechanics == BeamMechanics.GlobalBending
             ? Descriptions(AllSegments().Where((_, index) => index != _selectedSegment)).ToArray() : null;
         var definition = new SectionDefinitionViewModel(ResultPresentation, library,
-            initialState: SelectedSection is { } section ? new(section, Bending, SectionDisplayName) : null,
+            initialState: !createNew && SelectedSection is { } section ? new(section, Bending, SectionDisplayName) : null,
             preserveInputs: () => Libraries?.PreserveSetupInputs == true,
             isWorkspaceBusy: () => Libraries?.IsBusy == true,
-            installation: SelectedSection is null ? (_bending as SegmentBending.InstalledGeometry)?.Installation : null,
+            installation: createNew || SelectedSection is null ? (_bending as SegmentBending.InstalledGeometry)?.Installation : null,
             otherSections: others);
         definition.CloseRequested += FinishDefinition;
         definition.PropertyChanged += DefinitionChanged;
@@ -534,12 +694,8 @@ public sealed class ProjectSetupViewModel : ObservableObject
     {
         if (IsBusy) return;
         // The definition does not confirm an incompatible section; the chain is checked again at the point of entry.
-        if (result is not null && FitsSelected(result.Section, result.Bending))
-        {
-            _selectedSection = result.Section; _bending = result.Bending;
-            _sectionDisplayName = result.IsAutomaticName ? null : result.DisplayName;
-            Notify(nameof(SelectedSection)); RefreshSection(); DraftCommitted();
-        }
+        if (result is not null && !AcceptSection(result.Section, result.Bending,
+            result.IsAutomaticName ? null : result.DisplayName)) return;
         ShowOverview();
     }
     private void DefinitionChanged(object? sender, PropertyChangedEventArgs e)
@@ -577,8 +733,18 @@ public sealed class ProjectSetupViewModel : ObservableObject
         using var measurement = IsEdit ? InteractionPerformance.Measure(_performance, InteractionAction.ProjectSetup) : default;
         bool infoAccepted = true;
         foreach (var input in InfoInputs) infoAccepted &= input.Confirm();
-        foreach (var card in Cards) infoAccepted &= card.LengthInput.Confirm();
-        if (!infoAccepted || !CanApply) return Task.FromResult(false);
+        var proposed = ChainWithBuffers();
+        if (!infoAccepted || !CanConfirm(proposed))
+        {
+            foreach (var card in Cards)
+                if (card.LengthInput.IsEditing && !card.LengthInput.TryGetLength(out _)) card.LengthInput.Confirm();
+            return Task.FromResult(false);
+        }
+        for (int i = 0; i < proposed.Count; i++) _segments[i] = proposed[i];
+        foreach (var card in Cards)
+            if (card.LengthInput.IsEditing) card.LengthInput.AcceptChain();
+        RefreshSegments();
+        DraftCommitted();
         return _apply(this);
     }
     private void Navigate(ProjectSetupPage page, object? step)
@@ -602,7 +768,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
     {
         if (!Set(ref _resultPresentation, options, nameof(ResultPresentation))) return;
         foreach (var card in Cards) card.LengthInput.Refresh(preserveError: card.LengthInput.IsEditing);
-        RefreshLength(); RefreshSection();
+        RefreshSection();
         Definition?.ApplyResultPresentation(options);
         foreach (var name in new[] { nameof(MaterialSummary), nameof(MaterialSummaryText), nameof(YoungsModulus), nameof(YieldStrength), nameof(Density), nameof(PoissonRatio) }) Notify(name);
         if (CurrentStep is MaterialSelectionViewModel materials) materials.Refresh();
@@ -610,6 +776,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
     private void RefreshSection()
     {
         RefreshCards();
+        RefreshLength();
         RefreshUpgradeCommand();
         foreach (var name in new[] { nameof(HasSection), nameof(CanApply), nameof(SectionName), nameof(SectionDisplayName), nameof(Bending), nameof(AxisSummary), nameof(SectionType),
             nameof(Area), nameof(Inertia), nameof(Modulus), nameof(IsAsymmetric), nameof(PositiveModulus), nameof(NegativeModulus) }) Notify(name);
@@ -640,9 +807,11 @@ public sealed class ProjectSetupViewModel : ObservableObject
     private string SectionProperty(double si, QuantityKind kind) => SectionDisplay.Property(SelectedSection!, si, kind, ResultPresentation);
 }
 
-public abstract class SetupStepViewModel(ProjectSetupViewModel setup) : ObservableObject
+public abstract class SetupStepViewModel(ProjectSetupViewModel? setup, MainWindowViewModel? owner) : ObservableObject
 {
-    protected ProjectSetupViewModel Setup { get; } = setup;
-    public bool IsBusy => Setup.IsBusy;
+    protected ProjectSetupViewModel? Project { get; } = setup;
+    protected MainWindowViewModel? Libraries { get; } = owner ?? setup?.Libraries;
+    protected ResultPresentationOptions Presentation => Project?.ResultPresentation ?? Libraries!.ResultPresentation;
+    public bool IsBusy => Project?.IsBusy ?? Libraries!.IsBusy;
     public virtual void Refresh() => Notify(nameof(IsBusy));
 }

@@ -17,6 +17,14 @@ public partial class MaterialSelectionView : UserControl
     public MaterialSelectionView()
     {
         InitializeComponent();
+        KeyDown += (_, e) =>
+        {
+            if (!e.Handled && e.Key == Key.Escape && _model is { IsManagement: true, CanBrowse: true })
+            {
+                e.Handled = true;
+                _model.BackCommand.Execute(null);
+            }
+        };
         MaterialEntries.AddHandler(KeyDownEvent, EntriesKeyDown, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) => Observe();
         AttachedToVisualTree += (_, _) => Observe();
@@ -73,6 +81,8 @@ public partial class MaterialSelectionView : UserControl
     }
     private void UseSelected()
     {
-        if (DataContext is MaterialSelectionViewModel model && model.UseSelectedCommand.CanExecute(null)) model.UseSelectedCommand.Execute(null);
+        if (DataContext is not MaterialSelectionViewModel model) return;
+        var command = model.IsManagement ? model.EditSelectedCommand : model.UseSelectedCommand;
+        if (command.CanExecute(null)) command.Execute(null);
     }
 }
