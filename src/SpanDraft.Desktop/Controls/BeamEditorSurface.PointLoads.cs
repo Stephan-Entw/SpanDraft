@@ -38,7 +38,7 @@ public partial class BeamEditorSurface
         if (_shownLoadDraft == draft && LoadPopup.IsOpen == show) return;
         _shownLoadDraft = draft;
         int version = ++_loadPopupFocusVersion;
-        LoadPopup.IsOpen = show;
+        EditorMotion.SetOpen(LoadPopup, show);
         if (show)
             Dispatcher.UIThread.Post(() =>
             {

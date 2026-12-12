@@ -32,7 +32,7 @@ public partial class BeamEditorSurface
         if (_shownDistributedDraft == draft && DistributedLoadPopup.IsOpen == show) return;
         _shownDistributedDraft = draft;
         int version = ++_distributedPopupFocusVersion;
-        DistributedLoadPopup.IsOpen = show;
+        EditorMotion.SetOpen(DistributedLoadPopup, show);
         if (show)
             Dispatcher.UIThread.Post(() =>
             {
@@ -146,7 +146,7 @@ public partial class BeamEditorSurface
             button.Classes.Add("ghost");
             button.Click += (_, _) =>
             {
-                SelectionPopup.IsOpen = false;
+                EditorMotion.SetOpen(SelectionPopup, false);
                 if (_editor is not { } editor) return;
                 if (editor.Document.Supports.Any(s => s.Id == id)) editor.EditSupport(id);
                 else if (editor.Document.MomentReleases.Any(r => r.Id == id)) editor.EditMomentRelease(id);
@@ -158,7 +158,7 @@ public partial class BeamEditorSurface
         }
         Canvas.SetLeft(SelectionAnchor, point.X);
         Canvas.SetTop(SelectionAnchor, point.Y);
-        SelectionPopup.IsOpen = SelectionEntries.Children.Count > 1;
+        EditorMotion.SetOpen(SelectionPopup, SelectionEntries.Children.Count > 1);
     }
 
     private void DistributedLoadPopupClosed(object? sender, EventArgs e)

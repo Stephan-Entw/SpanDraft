@@ -41,7 +41,7 @@ public partial class BeamEditorSurface
         if (_shownReleaseDraft == draft && MomentReleasePopup.IsOpen == show) return;
         _shownReleaseDraft = draft;
         int version = ++_releasePopupFocusVersion;
-        MomentReleasePopup.IsOpen = show;
+        EditorMotion.SetOpen(MomentReleasePopup, show);
         if (show)
             Dispatcher.UIThread.Post(() =>
             {

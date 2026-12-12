@@ -28,19 +28,10 @@
                       Content="{TemplateBinding ActionText}" Command="{TemplateBinding ActionCommand}" IsVisible="{TemplateBinding ShowAction}"
                       FontSize="12" FontWeight="Medium" Foreground="{DynamicResource Accent}" />
             </Grid>
-            <ContentPresenter x:Name="PART_Content" Content="{TemplateBinding Content}" />
+            <controls:GroupContentPresenter ClipToBounds="True" x:Name="PART_Content" Content="{TemplateBinding Content}" />
           </StackPanel>
         </Border>
       </ControlTemplate>
     </Setter>
-  </Style>
-  <Style Selector="controls|ModelGroup[IsCollapsed=False] /template/ PathIcon#PART_Chevron">
-    <Setter Property="RenderTransform"><RotateTransform Angle="90" /></Setter>
-  </Style>
-  <Style Selector="controls|ModelGroup[IsCollapsed=True] /template/ Border#PART_Root">
-    <Setter Property="Padding" Value="0,9" />
-  </Style>
-  <Style Selector="controls|ModelGroup[IsCollapsed=True] /template/ ContentPresenter#PART_Content">
-    <Setter Property="IsVisible" Value="False" />
   </Style>
 </Styles>

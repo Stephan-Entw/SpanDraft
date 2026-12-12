@@ -180,7 +180,7 @@ public partial class BeamEditorSurface : UserControl
     private void CancelSurfaceInteractions()
     {
         ReleaseGesture();
-        SelectionPopup.IsOpen = false;
+        EditorMotion.SetOpen(SelectionPopup, false);
         _layout.EndInteraction();
     }
 
@@ -329,7 +329,7 @@ public partial class BeamEditorSurface : UserControl
             if (_shownDraft == draft && SupportPopup.IsOpen == show) return;
             _shownDraft = draft;
             int version = ++_popupFocusVersion;
-            SupportPopup.IsOpen = show;
+            EditorMotion.SetOpen(SupportPopup, show);
             if (show)
                 Dispatcher.UIThread.Post(() =>
                 {

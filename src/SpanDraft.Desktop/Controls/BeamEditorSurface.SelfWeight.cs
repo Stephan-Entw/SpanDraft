@@ -23,7 +23,7 @@ public partial class BeamEditorSurface
         bool show = _editor?.IsSelfWeightFlyoutVisible == true && !_editor.IsBusy;
         if (SelfWeightPopup.IsOpen == show) return;
         int version = ++_selfWeightPopupFocusVersion;
-        SelfWeightPopup.IsOpen = show;
+        EditorMotion.SetOpen(SelfWeightPopup, show);
         Dispatcher.UIThread.Post(() =>
         {
             if (_selfWeightPopupFocusVersion != version || TopLevel.GetTopLevel(this) is null) return;
