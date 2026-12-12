@@ -5,6 +5,19 @@ namespace SpanDraft.Desktop.Resources;
 
 public static class Strings
 {
+    public static string Libraries => Get(nameof(Libraries));
+    public static string EditSetupSubtitle => Get(nameof(EditSetupSubtitle));
+    public static string SetupSubtitle => Get(nameof(SetupSubtitle));
+    public static string OtherAngle => Get(nameof(OtherAngle));
+    public static string SegmentOrientation => Get(nameof(SegmentOrientation));
+    public static string SingleBeam => Get(nameof(SingleBeam));
+    public static string EditLocalSection => Get(nameof(EditLocalSection));
+    public static string EditLocalMaterial => Get(nameof(EditLocalMaterial));
+    public static string StructuralSteelShort => Get(nameof(StructuralSteelShort));
+    public static string StainlessSteelShort => Get(nameof(StainlessSteelShort));
+    public static string AlloySteelShort => Get(nameof(AlloySteelShort));
+    public static string AluminiumShort => Get(nameof(AluminiumShort));
+    public static string OtherShort => Get(nameof(OtherShort));
     public static string BeamSections => Get(nameof(BeamSections));
     public static string InfoMenu => Get(nameof(InfoMenu));
     public static string SectionsMenu => Get(nameof(SectionsMenu));

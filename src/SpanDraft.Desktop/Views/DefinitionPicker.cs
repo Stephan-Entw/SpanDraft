@@ -51,8 +51,10 @@ internal sealed class DefinitionPicker : Grid
             _setup.PropertyChanged += Changed;
             _search.Focus();
         };
+        _flyout.Opened += (_, _) => _anchor.Classes.Add("pickerOpen");
         _flyout.Closed += (_, _) =>
         {
+            _anchor.Classes.Remove("pickerOpen");
             _setup.PropertyChanged -= Changed;
             if (_setup.IsOverview && _anchor.IsEffectivelyVisible) _anchor.Focus();
         };

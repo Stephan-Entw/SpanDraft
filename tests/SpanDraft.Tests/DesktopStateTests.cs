@@ -264,9 +264,9 @@ public class DesktopStateTests
     }
 
     [Theory]
-    [InlineData("de-DE", "Querschnitt", "Projekt erstellen")]
-    [InlineData("en-US", "Section", "Create Project")]
-    [InlineData("fr-FR", "Section", "Create Project")]
+    [InlineData("de-DE", "Querschnitt", "Erstellen")]
+    [InlineData("en-US", "Section", "Create")]
+    [InlineData("fr-FR", "Section", "Create")]
     public void ResourcesLocalizeAndFallbackToEnglish(string culture, string section, string create)
     {
         using var scope = new UiCultureScope(culture);

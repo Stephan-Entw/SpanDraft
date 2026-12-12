@@ -50,6 +50,15 @@
             </StackPanel>
           </Button>
         </StackPanel>
+        <TextBlock Text="{x:Static resources:Strings.Libraries}" Classes="sectionTitle" />
+        <StackPanel Spacing="{StaticResource Space8}">
+          <Button x:Name="SectionLibraryButton" Command="{Binding ProfilesCommand}" Classes="secondary"
+                  Height="{DynamicResource StandardControl}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                  Content="{x:Static resources:Strings.ProfilesMenu}" />
+          <Button x:Name="MaterialLibraryButton" Command="{Binding MaterialsCommand}" Classes="secondary"
+                  Height="{DynamicResource StandardControl}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                  Content="{x:Static resources:Strings.MaterialsMenu}" />
+        </StackPanel>
         <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" />
         <Button x:Name="UserManualButton" Command="{Binding UserManualCommand}" Classes="ghost"
                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"

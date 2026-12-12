@@ -83,6 +83,12 @@
         </Button>
       </Grid>
     </Border>
-    <ContentControl x:Name="WorkspaceContent" Grid.Row="2" Content="{Binding CurrentViewModel}" IsEnabled="{Binding IsWorkspaceEditable}" />
+    <ContentControl x:Name="WorkspaceContent" Grid.Row="2" IsEnabled="{Binding IsWorkspaceEditable}">
+      <Grid>
+        <ContentControl x:Name="WorkspacePage" Content="{Binding WorkspacePage}"
+                        IsEnabled="{Binding !IsSetupVisible}" IsHitTestVisible="{Binding !IsSetupVisible}" />
+        <ContentControl x:Name="SetupHost" Content="{Binding SetupOverlay}" IsVisible="{Binding IsSetupVisible}" />
+      </Grid>
+    </ContentControl>
   </Grid>
 </Window>

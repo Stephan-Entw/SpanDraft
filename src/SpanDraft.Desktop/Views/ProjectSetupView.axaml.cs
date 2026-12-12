@@ -22,17 +22,27 @@ public partial class ProjectSetupView : UserControl
         {
             if (_model is null) return;
             _model.ScrollOffset = SetupScroll.Offset.Y;
-            _model.PropertyChanged -= ModelChanged;
-            _model = null;
+            StopObserving();
         };
         AddHandler(KeyDownEvent, SetupKeyDown, RoutingStrategies.Bubble);
     }
+    private void StopObserving()
+    {
+        if (_model is null) return;
+        _model.PropertyChanged -= ModelChanged;
+        _model.SegmentAdded -= FocusNewSegment;
+        _model = null;
+    }
     private void Observe()
     {
-        if (_model is not null) _model.PropertyChanged -= ModelChanged;
+        StopObserving();
         _model = DataContext as ProjectSetupViewModel;
         _observedPage = _model?.Page ?? ProjectSetupPage.Overview;
-        if (_model is not null) _model.PropertyChanged += ModelChanged;
+        if (_model is not null)
+        {
+            _model.PropertyChanged += ModelChanged;
+            _model.SegmentAdded += FocusNewSegment;
+        }
         FocusStep();
     }
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
@@ -43,7 +53,9 @@ public partial class ProjectSetupView : UserControl
         _observedPage = _model.Page;
         FocusStep(card);
     }
-    private void FocusStep(string? preferred = null)
+    private void FocusNewSegment(Guid id) => FocusStep(segment: id);
+
+    private void FocusStep(string? preferred = null, Guid? segment = null)
     {
         var model = _model; var page = model?.Page;
         int request = ++_focusRequest;
@@ -57,6 +69,14 @@ public partial class ProjectSetupView : UserControl
                 SetupScroll.Offset = new(0, model.ScrollOffset);
             }
             var controls = this.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible && c.IsEffectivelyEnabled).ToArray();
+            if (segment is { } id)
+            {
+                var length = controls.OfType<TextBox>().FirstOrDefault(c => c.Name == "SetupLengthInput"
+                    && c.DataContext is SetupSegmentCard card && card.Id == id);
+                length?.Focus(NavigationMethod.Tab);
+                length?.GetVisualAncestors().OfType<Border>().FirstOrDefault(b => b.Name == "BeamCardSurface")?.BringIntoView();
+                return;
+            }
             // After a step the focus returns to the card of the segment that was edited.
             var control = controls.FirstOrDefault(c => preferred is not null && c.Name == preferred && c.DataContext is SetupSegmentCard { IsSelected: true })
                 ?? controls.FirstOrDefault(c => preferred is not null && c.Name == preferred)
@@ -64,7 +84,7 @@ public partial class ProjectSetupView : UserControl
                 ?? controls.FirstOrDefault(c => c is TextBox) ?? controls.FirstOrDefault(c => c.Focusable);
             control?.BringIntoView();
             control?.Focus(NavigationMethod.Tab);
-        });
+        }, DispatcherPriority.Loaded);
     }
     private async void SetupKeyDown(object? sender, KeyEventArgs e)
     {

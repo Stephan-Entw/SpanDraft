@@ -195,6 +195,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
     public bool IsOverview => Page == ProjectSetupPage.Overview;
     public bool IsSectionDefinition => Page == ProjectSetupPage.SectionDefinition;
     public string Title => IsEdit ? Strings.BeamSections : Strings.NewProject;
+    public string Subtitle => IsEdit ? Strings.EditSetupSubtitle : Strings.SetupSubtitle;
     public string PrimaryAction => IsEdit ? Strings.Apply : Strings.CreateProject;
     public Material? OriginalMaterial { get; }
     /// <summary>The length of the first segment, which for a beam of one segment is the beam length.</summary>
@@ -274,6 +275,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
     public bool HasSeveralSegments => _segments.Count > 1;
     public string SelectedSegmentTitle => string.Format(CultureInfo.CurrentUICulture, Strings.SegmentSelected, _selectedSegment + 1);
     public System.Collections.ObjectModel.ObservableCollection<SetupSegmentCard> Cards { get; } = [];
+    internal event Action<Guid>? SegmentAdded;
     public ActionCommand AddSegmentCommand { get; }
     /// <summary>The mechanical contract of the project being set up.</summary>
     public BeamMechanics Mechanics => _mechanics;
@@ -353,7 +355,9 @@ public sealed class ProjectSetupViewModel : ObservableObject
             else if (at != i) Cards.Move(at, i);
         }
         while (Cards.Count > all.Count) Cards.RemoveAt(Cards.Count - 1);
-        for (int i = 0; i < all.Count; i++) Cards[i].Update(i + 1, all.Count, i == _selectedSegment, all[i], ResultPresentation);
+        var manual = all.FirstOrDefault(g => g.Section is { } section && BendingCompatibility.IsManual(section));
+        for (int i = 0; i < all.Count; i++)
+            Cards[i].Update(i + 1, all.Count, i == _selectedSegment, all[i], ResultPresentation, manual);
     }
 
     private SetupSegmentCard NewCard(Guid id)
@@ -453,6 +457,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
         all.Insert(index, new(Guid.NewGuid(), null, null, null, ProjectSetupDraft.EmptyBending(_mechanics), null));
         SegmentError = null;
         ReplaceSegments(all, all[Math.Min(_selectedSegment + (index <= _selectedSegment ? 1 : 0), all.Count - 1)].Id);
+        SegmentAdded?.Invoke(all[index].Id);
     }
 
     internal void DuplicateSegment(Guid id)
@@ -471,6 +476,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
         if (Evaluate(proposed).Error is { } error) { SegmentError = error; return; }
         SegmentError = null;
         ReplaceSegments(all, keep);
+        SegmentAdded?.Invoke(copy.Id);
     }
 
     internal void RemoveSegment(Guid id)

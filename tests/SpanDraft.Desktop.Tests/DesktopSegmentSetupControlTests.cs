@@ -131,7 +131,7 @@ public sealed class DesktopSegmentSetupControlTests
         Assert.All(cards, card => Assert.True(card.Part<TextBlock>("SegmentTitle").IsEffectivelyVisible));
         Assert.Equal([1, 2, 3], cards.Select(card => ((SetupSegmentCard)card.DataContext!).Number));
 
-        // The cards are stacked in order; the add button stands beside the total below the last one.
+        // The cards are stacked in order; the add button spans the cards and the total stays in the footer.
         Assert.True(Bounds(cards[1]).Y >= Bounds(cards[0]).Bottom - 0.5 && Bounds(cards[2]).Y >= Bounds(cards[1]).Bottom - 0.5);
         var add = view.Part<Button>("AddSegmentButton");
         Assert.True(add.IsEffectivelyVisible && add.IsEffectivelyEnabled);
@@ -139,8 +139,10 @@ public sealed class DesktopSegmentSetupControlTests
         Assert.Equal(Bounds(cards[0]).Left, Bounds(add).Left, 1.5);
         var heading = view.Part<TextBlock>("SegmentsTitle");
         Assert.Equal(Strings.BeamTotalLength, heading.Text);
-        Assert.True(Bounds(heading).X >= Bounds(add).Right);
-        Assert.InRange(Math.Abs(Bounds(heading).Center.Y - Bounds(add).Center.Y), 0, 1.5);
+        Assert.Equal(Bounds(cards[0]).Right, Bounds(add).Right, 1.5);
+        Assert.True(heading.IsEffectivelyVisible);
+        Assert.True(Bounds(view.Part<Border>("SetupFooter")).Contains(Bounds(heading)));
+        Assert.True(Bounds(heading).Top >= Bounds(view.Part<ScrollViewer>("SetupScroll")).Bottom);
         Assert.Equal(setup.Cards[0].Id, ((SetupSegmentCard)cards[0].DataContext!).Id);
         if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
         {
@@ -207,7 +209,13 @@ public sealed class DesktopSegmentSetupControlTests
 
         var only = view.FirstCard();
         Assert.True(only.Part<TextBlock>("SegmentTitle").IsEffectivelyVisible);
-        Assert.True(only.Part<Button>("SegmentMenuButton").IsEffectivelyVisible);
+        var menu = only.Part<Button>("SegmentMenuButton");
+        Assert.True(menu.IsEffectivelyVisible);
+        var flyout = Assert.IsType<MenuFlyout>(menu.Flyout);
+        flyout.ShowAt(menu);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(flyout.Items.OfType<MenuItem>().Last().IsEffectivelyEnabled);
+        flyout.Hide();
 
         view.Part<Button>("AddSegmentButton").Command!.Execute(null);
         Arrange(window, 1100, 650);
@@ -216,6 +224,8 @@ public sealed class DesktopSegmentSetupControlTests
         Assert.Equal(2, cards.Count);
         Assert.All(cards, card => Assert.True(card.Part<TextBlock>("SegmentTitle").IsEffectivelyVisible));
         Assert.Empty(cards[1].Part<TextBox>("SetupLengthInput").Text!);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(cards[1].Part<TextBox>("SetupLengthInput").IsFocused);
         window.Close();
     }
 

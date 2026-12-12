@@ -75,7 +75,17 @@ public sealed class DesktopProjectSetupControlTests
         Assert.Equal(Strings.SelectMaterialRequired, main.Setup.MaterialName);
         Assert.Equal(emptyHeight, emptyCard.Bounds.Height);
         main.Setup.SelectedSection = new CircleSectionGeometry(M(.1)); Arrange(window, width, height); Capture("create-section-selected");
+        Assert.Equal(emptyHeight, emptyCard.Bounds.Height);
+        Assert.False(emptyCard.Part<Grid>("OrientationRow").IsEffectivelyVisible);
+        main.Setup.SelectedSection = new RectangleSectionGeometry(M(.1), M(.2));
+        Arrange(window, width, height);
         Assert.True(emptyCard.Bounds.Height > emptyHeight);
+        var selected = Assert.Single(emptyCard.GetVisualDescendants().OfType<Button>(), b => b.Classes.Contains("selected") && b.Classes.Contains("orientation"));
+        var orientation = Assert.Single(selected.GetVisualDescendants().OfType<TextBlock>());
+        Assert.Equal("0°", orientation.Text);
+        Assert.True(orientation.IsEffectivelyVisible);
+        Assert.True(orientation.Bounds.Height >= orientation.TextLayout.Height);
+        Assert.True(orientation.TranslatePoint(default, emptyCard)!.Value.X + orientation.Bounds.Width <= emptyCard.Bounds.Width);
         Assert.True(emptyCard.Part<TextBlock>("SectionDescription")!.IsEffectivelyVisible);
         Assert.False(Assert.Single(window.GetVisualDescendants().OfType<ProjectSetupView>()).FindControl<Button>("ApplySetupButton")!.IsEffectivelyEnabled);
         CompleteSetup(main);
@@ -108,7 +118,7 @@ public sealed class DesktopProjectSetupControlTests
         setupView = Assert.Single(window.GetVisualDescendants().OfType<ProjectSetupView>());
         var cancelSetup = setupView.FindControl<Button>("CancelSetupButton")!;
         var applySetup = setupView.FindControl<Button>("ApplySetupButton")!;
-        Assert.Equal(new[] { cancelSetup, applySetup }, ((StackPanel)applySetup.Parent!).Children.OfType<Button>());
+        Assert.Equal(new[] { cancelSetup, applySetup }, ((Grid)applySetup.Parent!).Children.OfType<Button>());
         Assert.True(cancelSetup.Bounds.Right <= applySetup.Bounds.Left);
         Assert.Equal(culture == "de-DE" ? "Abbrechen" : "Cancel", cancelSetup.Content);
         Assert.Equal(culture == "de-DE" ? "Übernehmen" : "Apply", applySetup.Content);
@@ -150,7 +160,12 @@ public sealed class DesktopProjectSetupControlTests
         {
             var description = emptyCard.Part<TextBlock>("MaterialDescription")!;
             Assert.Equal(expected, main.Setup.MaterialName);
-            Assert.Equal(expected, description.Text);
+            Assert.Equal("X5CrNi18-10", description.Text);
+            Assert.Equal(FontWeight.SemiBold, description.FontWeight);
+            var number = emptyCard.Part<TextBlock>("MaterialNumber");
+            Assert.Equal(main.Setup.SelectedMaterial!.MaterialNumber, number.Text);
+            Assert.True(number.IsEffectivelyVisible);
+            Assert.True(description.TranslatePoint(default, number)!.Value.X + description.Bounds.Width <= 0);
             Assert.Equal(expected, ToolTip.GetTip(description));
             Assert.Equal(expected, AutomationProperties.GetHelpText(materialButton));
         }
@@ -257,10 +272,12 @@ public sealed class DesktopProjectSetupControlTests
         {
             var flyout = Assert.IsType<Flyout>(FlyoutBase.GetAttachedFlyout(anchor));
             Assert.True(flyout.IsOpen);
+            Assert.Contains("pickerOpen", anchor.Classes);
             var picker = Assert.IsAssignableFrom<Control>(flyout.Content);
             var action = picker.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, label));
             action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.False(flyout.IsOpen);
+            Assert.DoesNotContain("pickerOpen", anchor.Classes);
         }
         Press(section, Key.Enter);
         Choose(section, Strings.NewSection);
@@ -340,7 +357,8 @@ public sealed class DesktopProjectSetupControlTests
         Assert.Equal(section.Bounds.Width, material.Bounds.Width);
         var length = card.Part<TextBox>("SetupLengthInput")!;
         var label = card.Part<TextBlock>("SetupLengthLabel")!; var unit = card.Part<TextBlock>("SetupLengthUnit")!;
-        Assert.True(label.Bounds.Right <= lengthArea.Bounds.Left); Assert.True(length.Bounds.Right < unit.Bounds.Left);
+        Assert.True(label.Bounds.Right <= lengthArea.Bounds.Left); Assert.True(length.Bounds.Contains(unit.Bounds));
+        Assert.True(length.Bounds.Right - length.Padding.Right <= unit.Bounds.Left);
         Assert.InRange(Math.Abs(label.Bounds.Center.Y - lengthArea.Bounds.Center.Y), 0, 1);
         Assert.InRange(Math.Abs(unit.Bounds.Center.Y - length.Bounds.Center.Y), 0, 1);
         // The length stands below the title line, which is level with the labels of the two areas.
@@ -348,7 +366,7 @@ public sealed class DesktopProjectSetupControlTests
         Assert.True(title.IsEffectivelyVisible);
         Assert.True(title.TranslatePoint(default, surface)!.Value.Y + title.Bounds.Height <= length.TranslatePoint(default, surface)!.Value.Y + 0.5);
         Assert.Equal("1000", length.Text); Assert.Equal("mm", unit.Text); Assert.True(length.Bounds.Width >= 60);
-        foreach (var name in new[] { "SectionDescription", "MaterialDescription", "SectionAxisDescription" })
+        foreach (var name in new[] { "SectionDescription", "MaterialDescription" })
         {
             var text = card.Part<TextBlock>(name)!;
             Assert.Equal(TextTrimming.CharacterEllipsis, text.TextTrimming); Assert.Equal(text.Text, ToolTip.GetTip(text));
@@ -357,13 +375,23 @@ public sealed class DesktopProjectSetupControlTests
             Assert.InRange(position.X + text.Bounds.Width, 0, button.Bounds.Width - (button is Button b ? b.Padding.Right : 0));
             Assert.True(text.Bounds.Height >= text.TextLayout.Height);
         }
-        Assert.Equal(Strings.InstallationAngle + " 90 °", card.Part<TextBlock>("SectionAxisDescription")!.Text);
+        // Circular sections retain the installation but have no orientation row.
+        Assert.False(card.Part<Grid>("OrientationRow").IsEffectivelyVisible);
+        var axis = Assert.IsType<Grid>(card.Part<Button>("OtherAngleButton").Content).Children.OfType<TextBlock>()
+            .Single(t => t.Name == "SectionAxisDescription");
+        Assert.False(axis.IsEffectivelyVisible);
+        Assert.Equal(TextTrimming.CharacterEllipsis, axis.TextTrimming);
+        Assert.Equal(Strings.InstallationAngle + " 90 °", ToolTip.GetTip(axis));
+        Assert.Equal("90°", axis.Text);
         Assert.Equal(new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(Math.PI / 2)), setup.Bending);
         length.Focus(); length.Text = "0";
         Assert.True(DesktopControlEnvironment.MoveFocus(window, length, NavigationDirection.Next));
         Arrange(window, width, height);
         Assert.True(section.IsFocused); Assert.Equal("0", length.Text); Assert.Equal(1000, setup.SelectedLength!.Value.Millimeters);
-        Assert.IsType<PathIcon>(length.InnerRightContent);
+        var errorIcon = Assert.IsType<PathIcon>(length.InnerRightContent);
+        double unitEnd = unit.TranslatePoint(default, length)!.Value.X + unit.Bounds.Width;
+        double iconStart = errorIcon.TranslatePoint(default, length)!.Value.X;
+        Assert.True(unitEnd <= iconStart, $"Length unit ends at {unitEnd}, error starts at {iconStart}");
         Assert.Equal(setup.LengthError, ToolTip.GetTip(length));
         Assert.DoesNotContain(card.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == setup.LengthError);
         Assert.False(setup.CanApply); Assert.False(setup.ApplyCommand.CanExecute(null));

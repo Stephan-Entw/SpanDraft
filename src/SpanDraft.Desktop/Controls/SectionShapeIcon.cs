@@ -7,13 +7,16 @@ using SpanDraft.Desktop.ViewModels;
 
 namespace SpanDraft.Desktop.Controls;
 
-/// <summary>Flat section silhouettes drawn from the same neutral preview as the editor.</summary>
+/// <summary>Draws the supplied profile or a neutral silhouette for a shape without dimensions.</summary>
 public sealed class SectionShapeIcon : Control
 {
     public static readonly StyledProperty<SectionEditorType> TypeProperty = AvaloniaProperty.Register<SectionShapeIcon, SectionEditorType>(nameof(Type));
     // The neutral silhouette depends on the type only, so it is resolved once instead of on every render.
     private static readonly ConcurrentDictionary<SectionEditorType, SectionPreviewGeometry> Silhouettes = new();
-    static SectionShapeIcon() => AffectsRender<SectionShapeIcon>(TypeProperty);
+    public static readonly StyledProperty<SectionPreviewGeometry?> ProfileProperty =
+        AvaloniaProperty.Register<SectionShapeIcon, SectionPreviewGeometry?>(nameof(Profile));
+    public SectionPreviewGeometry? Profile { get => GetValue(ProfileProperty); set => SetValue(ProfileProperty, value); }
+    static SectionShapeIcon() => AffectsRender<SectionShapeIcon>(TypeProperty, ProfileProperty);
     public SectionEditorType Type { get => GetValue(TypeProperty); set => SetValue(TypeProperty,value); }
     public override void Render(DrawingContext context)
     {
@@ -26,7 +29,7 @@ public sealed class SectionShapeIcon : Control
         }
         // Collapsed or still unarranged: there is no room for the silhouette, and the scale would be non-positive.
         if (Bounds.Width <= 4 || Bounds.Height <= 4) return;
-        var geometry = Silhouettes.GetOrAdd(Type, type => SectionPreviewGeometryResolver.Resolve(type, new Dictionary<string, double>
+        var geometry = Profile ?? Silhouettes.GetOrAdd(Type, type => SectionPreviewGeometryResolver.Resolve(type, new Dictionary<string, double>
         {
             ["h"] = .1, ["b"] = type == SectionEditorType.Rectangle ? .06 : .1,
             ["d"] = .1, ["D"] = .1, ["t"] = .01, ["tw"] = .01, ["tf"] = .01, ["r"] = 0
@@ -54,7 +57,7 @@ public sealed class SectionShapeIcon : Control
                 drawing.EndFigure(true);
             }
         }
-        var brush = this.TryFindResource("TextPrimary",out var resource) && resource is IBrush b ? b : Brushes.DarkSlateGray;
-        context.DrawGeometry(this.TryFindResource("SurfacePressed", out var fill) && fill is IBrush fillBrush ? fillBrush : Brushes.Transparent,new Pen(brush,1.5),path);
+        var brush = this.TryFindResource(Profile is null ? "TextPrimary" : "BeamStroke",out var resource) && resource is IBrush b ? b : Brushes.DarkSlateGray;
+        context.DrawGeometry(this.TryFindResource("SurfacePressed", out var fill) && fill is IBrush fillBrush ? fillBrush : Brushes.Transparent,new Pen(brush, Profile is null ? 1.5 : 1.15),path);
     }
 }

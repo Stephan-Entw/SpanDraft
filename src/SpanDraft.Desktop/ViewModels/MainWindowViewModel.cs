@@ -106,7 +106,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         ShowRecoveryCommand = new(() => _showRecoveryCenter?.Invoke(null) ?? Task.FromResult(false), () => CanShowRecovery);
         RestoreRecoveryProtectionCommand = new(RestoreRecoveryProtectionAsync, () => CanRestoreRecoveryProtection);
         StartPage = new(NewCommand, OpenCommand, UserManualCommand, path => RequestOpenPathAsync(path, fromRecent: true),
-            () => CanOpenProject && CanRequestProject, ShowRecoveryCommand);
+            () => CanOpenProject && CanRequestProject, ShowRecoveryCommand, ProfilesCommand, MaterialsCommand);
         StartPage.SetRecentProjects(_services.Recents.Entries);
         _settingsRegistration = settingsRegistration?.Register(this) ?? _services.SettingsCoordinator.Register(this);
         _services.Settings.Changed += SettingsChanged;
@@ -416,6 +416,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         : Mode == MainViewMode.ProjectSetup && Setup.Mode == ProjectSetupMode.Create
         ? Strings.NewProject + " — " + Strings.ApplicationTitle : Session is null ? Strings.ApplicationTitle
         : ProjectFileName + (Session.IsDirty ? "*" : "") + " — " + Strings.ApplicationTitle;
+    // Keep the actual owner mounted while setup owns navigation and history.
+    public ProjectSetupViewModel? SetupOverlay => CurrentViewModel as ProjectSetupViewModel;
+    public bool IsSetupVisible => SetupOverlay is not null;
+    public object WorkspacePage => SetupOverlay switch
+    {
+        null => CurrentViewModel,
+        { IsEdit: true } => Editor!,
+        _ => StartPage
+    };
+
+    private void NotifyWorkspaceContent()
+    {
+        Notify(nameof(CurrentViewModel));
+        Notify(nameof(WorkspacePage));
+        Notify(nameof(SetupOverlay));
+        Notify(nameof(IsSetupVisible));
+    }
+
     public object CurrentViewModel => (object?)_libraryEditor ?? _libraryPage ?? Mode switch
     {
         MainViewMode.Start => StartPage,
@@ -1098,7 +1116,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         Notify(nameof(Mode));
         Notify(nameof(Setup));
         Notify(nameof(Editor));
-        Notify(nameof(CurrentViewModel));
+        NotifyWorkspaceContent();
         NotifySession();
     }
 
