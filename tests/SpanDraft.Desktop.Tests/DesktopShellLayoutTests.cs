@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SpanDraft.Desktop;
+using SpanDraft.Desktop.Controls;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Desktop.ViewModels;
 using SpanDraft.Desktop.Views;
@@ -37,6 +38,96 @@ public sealed class DesktopShellLayoutTests
         var window = new MainWindow { DataContext = main };
         Layout(window, width, height);
         return (window, main, Assert.Single(window.GetVisualDescendants().OfType<EditorView>()));
+    }
+
+    [Theory]
+    [InlineData("ModelPanelHost")]
+    [InlineData("ResultsPanelHost")]
+    public void PanelSlideResizesTheBeamOnlyOnceInEachDirection(string name)
+    {
+        using var environment = new DesktopControlEnvironment();
+        var (window, _, view) = Open(1250, 800);
+        var host = view.FindControl<PanelHost>(name)!;
+        var beam = view.FindControl<BeamEditorSurface>("BeamSurface")!;
+        var viewport = view.FindControl<Grid>("EditorContent")!;
+        var openWidth = host.TargetWidth;
+        var initial = beam.Bounds.Width;
+        var changes = 0;
+        beam.SizeChanged += (_, e) =>
+        {
+            if (e.PreviousSize.Width != e.NewSize.Width) changes++;
+        };
+
+        foreach (var closing in new[] { true, false })
+        {
+            host.SetCurrentValue(PanelHost.TargetWidthProperty, closing ? EditorViewModel.CollapsedPanelWidth : openWidth);
+            foreach (var step in new[] { .1, .3, .65, .9, 1 })
+            {
+                host.SetValue(PanelHost.ProgressProperty, closing ? 1 - step : step);
+                Layout(window, 1250, 800);
+                Assert.Equal(closing ? 1 : 2, changes);
+                if (closing && step < 1)
+                {
+                    var panel = host.Children[0];
+                    Assert.True(panel.IsVisible);
+                    Assert.Equal(1d, panel.Opacity);
+                    var scroll = panel.FindControl<ScrollViewer>(name == "ModelPanelHost" ? "ModelScroll" : "ResultsScroll")!;
+                    Assert.Equal(1d, scroll.Opacity);
+                }
+                var edge = beam.TranslatePoint(new Point(beam.Bounds.Width, 0), viewport)!.Value.X;
+                Assert.Equal(viewport.Bounds.Width, edge, 1.0);
+            }
+            if (closing) Assert.True(beam.Bounds.Width > initial);
+            else Assert.Equal(initial, beam.Bounds.Width);
+        }
+    }
+
+    [Fact]
+    public void PanelFramesKeepFullWidthRowsAndAlignBothInnerEdgesWithTheWorkspace()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var (window, _, view) = Open(1250, 800);
+        view.Classes.Add("motion");
+        var left = view.FindControl<PanelHost>("ModelPanelHost")!;
+        var right = view.FindControl<PanelHost>("ResultsPanelHost")!;
+        var drawing = view.FindControl<Grid>("EditorContent")!;
+        var originalWidth = drawing.Bounds.Width;
+        foreach (var host in new[] { left, right })
+            host.SetValue(PanelHost.ProgressProperty, .5);
+        Layout(window, 1250, 800);
+
+        Assert.True(drawing.Bounds.Width > originalWidth);
+        foreach (var host in new[] { left, right })
+        {
+            var panel = host.Children[0];
+            Assert.True(host.ClipToBounds);
+            Assert.True(host.Bounds.Width > EditorViewModel.CollapsedPanelWidth);
+            Assert.True(host.Bounds.Width < panel.Bounds.Width);
+            Assert.Equal(host.TargetWidth, panel.Bounds.Width);
+            Assert.InRange(panel.Opacity, .01, .99);
+            Assert.NotNull(host.GetVisualDescendants().OfType<Button>().First(b => b.Name?.EndsWith("PanelCollapseButton") == true).Transitions);
+        }
+        Assert.Equal(left.Bounds.Width, left.Children[0].Bounds.Right);
+        Assert.Equal(0, right.Children[0].Bounds.Left);
+    }
+
+    [Fact]
+    public void GroupReversalKeepsChevronAndListHeightInSync()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var (window, _, view) = Open(1250, 800);
+        var group = view.GetVisualDescendants().OfType<ModelGroup>().First(g => g.Name == "BeamGroup");
+        var body = group.GetVisualDescendants().OfType<GroupContentPresenter>().First();
+        var icon = group.GetVisualDescendants().OfType<PathIcon>().First(i => i.Name == "PART_Chevron");
+        var height = body.Bounds.Height;
+        Assert.True(height > 0);
+        foreach (var progress in new[] { .75, .25, .5, 1 })
+        {
+            group.SetValue(ModelGroup.ProgressProperty, progress);
+            Layout(window, 1250, 800);
+            Assert.Equal(height * progress, body.Bounds.Height, 1.0);
+            Assert.Equal(90 * progress, Assert.IsType<RotateTransform>(icon.RenderTransform).Angle);
+        }
     }
 
     [Fact]

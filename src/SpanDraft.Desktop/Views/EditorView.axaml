@@ -7,6 +7,17 @@
              x:Class="SpanDraft.Desktop.Views.EditorView"
              x:DataType="vm:EditorViewModel" KeyDown="EditorKeyDown">
   <UserControl.Styles>
+    <Style Selector="views|EditorView.motion controls|PanelHost Button">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="{x:Static controls:PanelMotion.Hover}" />
+          <DoubleTransition Property="Opacity" Duration="{x:Static controls:PanelMotion.Press}" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="views|EditorView.motion controls|PanelHost Button:pressed">
+      <Setter Property="Opacity" Value="0.82" />
+    </Style>
     <Style Selector="TextBlock#GlobalAxesNote">
       <Setter Property="Margin" Value="16,-8,16,0" />
     </Style>
@@ -55,12 +66,12 @@
   <Grid RowDefinitions="*,Auto">
     <Grid x:Name="EditorWorkspace" ColumnDefinitions="Auto,Auto,*,Auto" SizeChanged="ShellSizeChanged">
       <!-- Model panel: the open panel, or its edge strip while collapsed. -->
-      <Grid x:Name="ModelPanelHost" Grid.Column="0" Width="{Binding ModelPanelColumnWidth}">
-        <views:ModelPanelView x:Name="ModelPanel" IsVisible="{Binding IsModelPanelOpen}" />
-        <Border IsVisible="{Binding !IsModelPanelOpen}" Background="{DynamicResource SurfaceSubtle}"
+      <controls:PanelHost ClipToBounds="True" x:Name="ModelPanelHost" Grid.Column="0" TargetWidth="{Binding ModelPanelColumnWidth}">
+        <views:ModelPanelView x:Name="ModelPanel" />
+        <Border Background="{DynamicResource SurfaceSubtle}"
                 BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0" />
         <Button x:Name="ModelPanelStrip" Classes="ghost panelStrip" Width="30" Height="NaN" Padding="0,13,0,0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                HorizontalContentAlignment="Center" VerticalContentAlignment="Top" IsVisible="{Binding !IsModelPanelOpen}"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Top"
                 Command="{Binding ToggleModelPanelCommand}"
                 AutomationProperties.Name="{x:Static resources:Strings.ShowPanel}"
                 ToolTip.Tip="{x:Static resources:Strings.ModelPanelTitle}">
@@ -76,7 +87,7 @@
             </LayoutTransformControl>
           </StackPanel>
         </Button>
-      </Grid>
+      </controls:PanelHost>
       <!-- Tool rail: vertical, icons only. The commands stay in the menus. -->
       <!-- A floating rounded rail inset in its own column; it is as tall as its tools, not a full-height column. -->
       <!-- The rail floats on the drawing area's background: the column has no background of its own. -->
@@ -140,61 +151,63 @@
         </ScrollViewer>
       </Border>
       </Grid>
-      <Grid x:Name="EditorContent" Grid.Column="2" RowDefinitions="Auto,Auto,*" SizeChanged="WorkspaceSizeChanged"
-            Background="{DynamicResource CanvasBackground}">
-        <!-- Reserve matching gutters only while at least one viewport overflows. -->
-        <ScrollViewer x:Name="EditorScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
-          <controls:BeamEditorSurface x:Name="BeamSurface" VerticalAlignment="Top" />
-        </ScrollViewer>
-        <!-- The same hairline as the other dividers, between the beam and the results. -->
-        <Border x:Name="ResultsDivider" Grid.Row="1" Height="1" Background="{DynamicResource Border}" />
-        <ScrollViewer Grid.Row="2" x:Name="DiagramScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
-          <Grid>
-            <Grid x:Name="ResultStatus" IsVisible="{Binding !Presentation.IsSuccess}"
-                  RowDefinitions="Auto,Auto" RowSpacing="{StaticResource Space8}" MaxWidth="480"
-                  Margin="{DynamicResource Padding24}" HorizontalAlignment="Center" VerticalAlignment="Top">
-              <TextBlock x:Name="AnalysisStatusTitle" Text="{Binding Presentation.StatusTitle}"
-                         Classes="bodyStrong" TextAlignment="Center" TextWrapping="Wrap" />
-              <TextBlock x:Name="AnalysisStatus" Grid.Row="1" Text="{Binding Presentation.StatusText}"
-                         Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource SecondarySize}"
-                         TextAlignment="Center" TextWrapping="Wrap" />
+      <controls:DrawingViewport x:Name="EditorContent" Grid.Column="2" SizeChanged="WorkspaceSizeChanged"
+                                Background="{DynamicResource CanvasBackground}">
+        <Grid RowDefinitions="Auto,Auto,*" RenderTransformOrigin="0%,0%">
+          <!-- Reserve matching gutters only while at least one viewport overflows. -->
+          <ScrollViewer x:Name="EditorScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+            <controls:BeamEditorSurface x:Name="BeamSurface" VerticalAlignment="Top" />
+          </ScrollViewer>
+          <!-- The same hairline as the other dividers, between the beam and the results. -->
+          <Border x:Name="ResultsDivider" Grid.Row="1" Height="1" Background="{DynamicResource Border}" />
+          <ScrollViewer Grid.Row="2" x:Name="DiagramScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+            <Grid>
+              <Grid x:Name="ResultStatus" IsVisible="{Binding !Presentation.IsSuccess}"
+                    RowDefinitions="Auto,Auto" RowSpacing="{StaticResource Space8}" MaxWidth="480"
+                    Margin="{DynamicResource Padding24}" HorizontalAlignment="Center" VerticalAlignment="Top">
+                <TextBlock x:Name="AnalysisStatusTitle" Text="{Binding Presentation.StatusTitle}"
+                           Classes="bodyStrong" TextAlignment="Center" TextWrapping="Wrap" />
+                <TextBlock x:Name="AnalysisStatus" Grid.Row="1" Text="{Binding Presentation.StatusText}"
+                           Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource SecondarySize}"
+                           TextAlignment="Center" TextWrapping="Wrap" />
+              </Grid>
+              <!-- The bottom margin gives the last diagram the same room below it as between the diagrams. -->
+              <StackPanel x:Name="ResultDiagrams" IsVisible="{Binding Presentation.IsSuccess}" Spacing="{StaticResource Space16}" Margin="0,0,0,16">
+                <TabStrip x:Name="ResultPlaneSelector" IsVisible="{Binding CanSwitchPlane}"
+                          ItemsSource="{Binding ResultPlanes}" SelectedIndex="{Binding ResultPlaneIndex, Mode=TwoWay}"
+                          HorizontalAlignment="Center" Margin="0,8,0,0"
+                          AutomationProperties.Name="{x:Static resources:Strings.ResultPlane}">
+                  <TabStrip.Styles>
+                    <Style Selector="TabStripItem">
+                      <Setter Property="FontSize" Value="{DynamicResource BodySize}" />
+                      <Setter Property="Padding" Value="12,6" />
+                    </Style>
+                  </TabStrip.Styles>
+                </TabStrip>
+                <TextBlock x:Name="GlobalAxesNote" Classes.noSelector="{Binding !CanSwitchPlane}" IsVisible="{Binding ShowGlobalAxesNote}" Text="{x:Static resources:Strings.GlobalAxesNote}"
+                           Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource SecondarySize}"
+                           TextAlignment="Center" TextWrapping="Wrap" />
+                <controls:ResultDiagram Kind="TransverseDisplacement" Presentation="{Binding Presentation}"
+                                        Plane="{Binding ResultPlane}"
+                                        StationLayout="{Binding #BeamSurface.StationLayout}" />
+                <controls:ResultDiagram Kind="ShearForce" Presentation="{Binding Presentation}"
+                                        Plane="{Binding ResultPlane}"
+                                        StationLayout="{Binding #BeamSurface.StationLayout}" />
+                <controls:ResultDiagram Kind="BendingMoment" Presentation="{Binding Presentation}"
+                                        Plane="{Binding ResultPlane}"
+                                        StationLayout="{Binding #BeamSurface.StationLayout}" />
+              </StackPanel>
             </Grid>
-            <!-- The bottom margin gives the last diagram the same room below it as between the diagrams. -->
-            <StackPanel x:Name="ResultDiagrams" IsVisible="{Binding Presentation.IsSuccess}" Spacing="{StaticResource Space16}" Margin="0,0,0,16">
-              <TabStrip x:Name="ResultPlaneSelector" IsVisible="{Binding CanSwitchPlane}"
-                        ItemsSource="{Binding ResultPlanes}" SelectedIndex="{Binding ResultPlaneIndex, Mode=TwoWay}"
-                        HorizontalAlignment="Center" Margin="0,8,0,0"
-                        AutomationProperties.Name="{x:Static resources:Strings.ResultPlane}">
-                <TabStrip.Styles>
-                  <Style Selector="TabStripItem">
-                    <Setter Property="FontSize" Value="{DynamicResource BodySize}" />
-                    <Setter Property="Padding" Value="12,6" />
-                  </Style>
-                </TabStrip.Styles>
-              </TabStrip>
-              <TextBlock x:Name="GlobalAxesNote" Classes.noSelector="{Binding !CanSwitchPlane}" IsVisible="{Binding ShowGlobalAxesNote}" Text="{x:Static resources:Strings.GlobalAxesNote}"
-                         Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource SecondarySize}"
-                         TextAlignment="Center" TextWrapping="Wrap" />
-              <controls:ResultDiagram Kind="TransverseDisplacement" Presentation="{Binding Presentation}"
-                                      Plane="{Binding ResultPlane}"
-                                      StationLayout="{Binding #BeamSurface.StationLayout}" />
-              <controls:ResultDiagram Kind="ShearForce" Presentation="{Binding Presentation}"
-                                      Plane="{Binding ResultPlane}"
-                                      StationLayout="{Binding #BeamSurface.StationLayout}" />
-              <controls:ResultDiagram Kind="BendingMoment" Presentation="{Binding Presentation}"
-                                      Plane="{Binding ResultPlane}"
-                                      StationLayout="{Binding #BeamSurface.StationLayout}" />
-            </StackPanel>
-          </Grid>
-        </ScrollViewer>
-      </Grid>
+          </ScrollViewer>
+        </Grid>
+      </controls:DrawingViewport>
       <!-- Results panel: the open panel, or its edge strip while collapsed. -->
-      <Grid x:Name="ResultsPanelHost" Grid.Column="3" Width="{Binding ResultsPanelColumnWidth}">
-        <views:ResultsPanelView IsVisible="{Binding IsResultsPanelVisible}" />
-        <Border IsVisible="{Binding !IsResultsPanelVisible}" Background="{DynamicResource SurfaceSubtle}"
+      <controls:PanelHost ClipToBounds="True" x:Name="ResultsPanelHost" Grid.Column="3" TargetWidth="{Binding ResultsPanelColumnWidth}">
+        <views:ResultsPanelView />
+        <Border Background="{DynamicResource SurfaceSubtle}"
                 BorderBrush="{DynamicResource Border}" BorderThickness="1,0,0,0" />
         <Button x:Name="ResultsPanelStrip" Classes="ghost panelStrip" Width="30" Height="NaN" Padding="0,13,0,0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                HorizontalContentAlignment="Center" VerticalContentAlignment="Top" IsVisible="{Binding !IsResultsPanelVisible}"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Top"
                 Command="{Binding ToggleResultsPanelCommand}"
                 AutomationProperties.Name="{x:Static resources:Strings.ShowPanel}"
                 ToolTip.Tip="{x:Static resources:Strings.ResultsPanelTitle}">
@@ -210,7 +223,7 @@
             </LayoutTransformControl>
           </StackPanel>
         </Button>
-      </Grid>
+      </controls:PanelHost>
     </Grid>
     <!-- Status bar: calculation status on the left; object counts and unit profile on the right. -->
     <Border x:Name="StatusBar" Grid.Row="1" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0"

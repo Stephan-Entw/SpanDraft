@@ -17,7 +17,11 @@ public partial class BeamEditorSurface
     {
         foreach (var popup in new[] { SupportPopup, MomentReleasePopup, LoadPopup, SelectionPopup, DistributedLoadPopup, SelfWeightPopup })
         {
-            popup.Opened += (_, _) => FitInsideTheDrawing(popup);
+            popup.Opened += (_, _) =>
+            {
+                FitInsideTheDrawing(popup);
+                if (PanelMotion.Enabled) EditorMotion.Open(popup);
+            };
             if (popup.Child is Control child) child.SizeChanged += (_, _) => FitInsideTheDrawing(popup);
         }
         SizeChanged += (_, _) => FitOpenFlyouts();

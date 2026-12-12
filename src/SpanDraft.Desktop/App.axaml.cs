@@ -9,6 +9,7 @@ namespace SpanDraft.Desktop;
 public partial class App : Application
 {
     private readonly DesktopApplicationHost _host;
+    internal bool PanelMotionEnabled { get; private set; }
 
     public App() : this(new DesktopApplicationHost()) { }
     public App(DesktopApplicationHost host) => _host = host;
@@ -22,6 +23,7 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            PanelMotionEnabled = Controls.PanelMotion.SystemAllowsMotion();
             desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
             desktop.MainWindow = _host.Workspaces.CreateInitial().Window;
             if (OperatingSystem.IsMacOS()) MacActivationSource.Attach(this, _host);

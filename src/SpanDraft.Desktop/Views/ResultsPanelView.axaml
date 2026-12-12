@@ -12,12 +12,12 @@
       <StackPanel>
         <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
           <TextBlock Text="{x:Static resources:Strings.OverviewMaximumBendingStress}" Classes="propertyLabel" TextWrapping="Wrap" />
-          <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Stress}" Classes="number indicator"
+          <controls:TechnicalTextBlock Grid.Column="1" x:Name="StressValue" Text="{Binding Stress}" Classes="number indicator"
                                        TextWrapping="Wrap" ToolTip.Tip="{Binding StressToolTip}" />
         </Grid>
         <Grid Classes="overviewRow" ColumnDefinitions="*,Auto">
           <TextBlock Text="{x:Static resources:Strings.SafetyFactorLabel}" Classes="propertyLabel" TextWrapping="Wrap" />
-          <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding SafetyFactor}" Classes="number indicator"
+          <controls:TechnicalTextBlock Grid.Column="1" x:Name="SafetyValue" Text="{Binding SafetyFactor}" Classes="number indicator"
                                        ToolTip.Tip="{Binding SafetyToolTip}" />
         </Grid>
       </StackPanel>
@@ -165,7 +165,7 @@
               </Viewbox>
               <Grid x:Name="MaximumMomentRow" Classes="overviewRow" ColumnDefinitions="*,Auto">
                 <TextBlock Text="{x:Static resources:Strings.ReportMoment}" Classes="propertyLabel" />
-                <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Overview.Analysis.Moment}" Classes="number indicator" />
+                <controls:TechnicalTextBlock Grid.Column="1" x:Name="MomentValue" Text="{Binding Overview.Analysis.Moment}" Classes="number indicator" />
               </Grid>
               <Grid x:Name="GoverningSegmentRow" Classes="overviewRow" ColumnDefinitions="*,Auto" IsVisible="{Binding Overview.ShowGoverningSegment}">
                 <TextBlock Text="{x:Static resources:Strings.ReportGoverningSegment}" Classes="propertyLabel" />

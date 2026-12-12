@@ -11,6 +11,9 @@ public partial class EditorView : UserControl
     public EditorView()
     {
         InitializeComponent();
+        EditorContent.LeftPanel = ModelPanelHost;
+        EditorContent.RightPanel = ResultsPanelHost;
+        if (Controls.PanelMotion.Enabled) Classes.Add("motion");
         EditorScroll.PropertyChanged += ScrollRangeChanged;
         DiagramScroll.PropertyChanged += ScrollRangeChanged;
     }
