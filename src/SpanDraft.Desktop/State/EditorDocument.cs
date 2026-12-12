@@ -150,6 +150,12 @@ public sealed record EditorDocument
     private static IEnumerable<SectionDescription> Descriptions(IEnumerable<EditorSegment> segments) =>
         segments.Select(segment => new SectionDescription(segment.Section, segment.Bending));
 
+    internal static bool TryNextBoundary(double start, Length length, out double end)
+    {
+        end = start + length.Meters;
+        return double.IsFinite(end) && end > start;
+    }
+
     // The running sums of the lengths: the boundaries between consecutive segments and the beam length.
     private static (Length[] Boundaries, Length Length) Accumulate(EditorSegment[] segments)
     {
@@ -157,7 +163,8 @@ public sealed record EditorDocument
         double end = 0;
         for (int i = 0; i < segments.Length; i++)
         {
-            end += segments[i].Length.Meters;
+            if (!TryNextBoundary(end, segments[i].Length, out end) && segments.Length > 1)
+                throw new ArgumentException("Segment boundaries must be finite and strictly increasing.", nameof(segments));
             if (i < boundaries.Length) boundaries[i] = Length.FromMeters(end);
         }
         return (boundaries, Length.FromMeters(end));

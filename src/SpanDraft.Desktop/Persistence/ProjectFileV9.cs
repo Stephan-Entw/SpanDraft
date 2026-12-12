@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace SpanDraft.Desktop.Persistence;
 
 /// <summary>
-/// The current project format. It keeps the V8 structure and bending representation and adds an optional plain-text
+/// The V9 project format. It keeps the V8 structure and bending representation and adds an optional plain-text
 /// <c>note</c> to every user-defined entity. The historical V5 entity types stay unchanged, because several historical
 /// formats share them.
 /// </summary>

@@ -1,5 +1,9 @@
 # Versionshinweise
 
+## Unveröffentlicht
+
+Projektangaben sind freiwillig. Gespeicherte Projekte verwenden das Format V10 und lassen sich mit älteren Versionen nicht öffnen.
+
 ## 1.2.0
 
 SpanDraft 1.2.0 erweitert das Balkenmodell um mehrere Balkenabschnitte, Federlager, innere Gelenke und linear veränderliche Streckenlasten. Außerdem bietet die neue Version mehr Kontrolle über die Zahlendarstellung sowie mehrere Verbesserungen an Berechnungsbericht und Bearbeitung.

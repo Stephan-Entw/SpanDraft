@@ -35,9 +35,9 @@ public sealed class PerformanceRunnerTests
     {
         // The performance inputs remain frozen. Project V8 and later omit the mechanics field and express
         // the old Y axis as the exact zero installation. V9 only adds optional entity notes, which the
-        // scenarios do not have. Verify the rest against the V7 fingerprint.
+        // scenarios do not have. V10 relaxes metadata requirements only. Verify the rest against the V7 fingerprint.
         var root = JsonNode.Parse(ProjectFileCodec.Serialize(ReferenceScenarios.Create(scenario)))!.AsObject();
-        Assert.Equal(9, root["formatVersion"]!.GetValue<int>());
+        Assert.Equal(10, root["formatVersion"]!.GetValue<int>());
         Assert.DoesNotContain("\"note\"", root.ToJsonString());
         root["formatVersion"] = 7;
         var document = root["document"]!.AsObject();

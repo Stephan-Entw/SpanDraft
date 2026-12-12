@@ -24,8 +24,8 @@ public sealed partial class MainWindowViewModel
 
     internal ProjectPathRegistry ProjectPaths => _projectPaths;
 
-    /// <summary>The Create draft that owns the workspace's draft recovery, if one is shown.</summary>
-    private ProjectSetupDraft? CurrentDraft => Mode == MainViewMode.ProjectSetup && Setup.Mode == ProjectSetupMode.Create ? Setup.Draft : null;
+    /// <summary>The active creation draft owns recovery even while a library covers the page.</summary>
+    internal ProjectSetupDraft? CurrentDraft => Mode == MainViewMode.ProjectSetup && Setup.Mode == ProjectSetupMode.Create ? Setup.Draft : null;
 
     /// <summary>Asks about unsaved project changes. Save failures are thrown; a cancelled save is <see cref="LeaveChoice.Cancel"/>.</summary>
     private async Task<LeaveChoice> DecideLeaveAsync(bool recordRecent = true)
@@ -146,7 +146,15 @@ public sealed partial class MainWindowViewModel
     /// <summary>The decision of a close; a failed save is shown and counts as Cancel. Nothing visible changes.</summary>
     internal async Task<LeaveChoice> DecideCloseAsync(bool recordRecent)
     {
-        try { return await DecideLeaveAsync(recordRecent); }
+        try
+        {
+            var drafts = new List<string>();
+            if (Mode == MainViewMode.ProjectSetup && Setup.HasPendingChanges) drafts.Add(Setup.Title);
+            if (_libraryEditor?.HasPendingChanges == true) drafts.Add(Strings.MySections);
+            if (drafts.Count > 0 && (_dialogs is null ||
+                !await _dialogs.ConfirmDiscardDraftAsync(string.Join(Environment.NewLine, drafts)))) return LeaveChoice.Cancel;
+            return await DecideLeaveAsync(recordRecent);
+        }
         catch (Exception e) when (IsFileError(e))
         {
             await ShowErrorAsync(Strings.ProjectFileError, e);
@@ -217,8 +225,8 @@ public sealed partial class MainWindowViewModel
     }
 
     /// <summary>No operation runs in the workspace apart from a close reservation of its own.</summary>
-    internal bool IsOperationIdle => !IsOperationBusy && _recoveryCenter?.IsBusy != true
-        && !(Mode == MainViewMode.ProjectSetup && (Setup.Definition?.IsBusy == true
+    internal bool IsOperationIdle => !LibraryHasOperation && !IsOperationBusy && _recoveryCenter?.IsBusy != true
+        && !(Mode == MainViewMode.ProjectSetup && (Setup.Definition?.IsWriting == true
             || Setup.CurrentStep is MaterialSelectionViewModel { IsActionBusy: true } or MaterialSelectionViewModel { IsEditing: true }));
 
     /// <summary>
@@ -228,7 +236,7 @@ public sealed partial class MainWindowViewModel
     public Task<bool> RequestCloseAsync() => WorkspaceCloseTransaction.RunAsync(this, closeWindow: true);
 
     /// <summary>A projectless workspace without any recovery slot, fault or running work: it can close without a transaction.</summary>
-    internal bool IsSafelyEmpty => !_disposed && Session is null && !IsWorkspaceBusy && Mode != MainViewMode.ProjectSetup
+    internal bool IsSafelyEmpty => !IsLibraryOpen && !_disposed && Session is null && !IsWorkspaceBusy && Mode != MainViewMode.ProjectSetup
         && (_recovery?.IsEmpty ?? true);
 
     // ---- RecoveryFaulted --------------------------------------------------------------------------------------

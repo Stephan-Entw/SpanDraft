@@ -213,6 +213,15 @@ internal static class ProjectTestSupport
             SuggestedFileName = ProjectSaveFileName.Suggest(currentFilePath, calculationTitle, SpanDraft.Desktop.Resources.Strings.Untitled);
             SaveQuestions++; return SaveHook?.Invoke() ?? Task.FromResult(SavePath);
         }
+        public bool DiscardDraft { get; set; }
+        public List<string> DraftQuestions { get; } = [];
+        public Task<bool> ConfirmDiscardDraftAsync(string names)
+        {
+            DraftQuestions.Add(names);
+            return Task.FromResult(DiscardDraft);
+        }
+        public Func<ProjectInfoEditor, bool>? EditInfo { get; set; }
+        public Task<bool> EditInformationAsync(ProjectInfoEditor editor) => Task.FromResult(EditInfo?.Invoke(editor) == true);
         public Task<LeaveDecision> ConfirmLeaveAsync(string projectFileName)
         { LeaveQuestions++; return LeaveHook?.Invoke() ?? Task.FromResult(Leave); }
         public Task<bool> ConfirmRecoveryRetryAsync(string reason)

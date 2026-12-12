@@ -3,7 +3,7 @@
              xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
              x:Class="SpanDraft.Desktop.Views.SegmentCardsView" x:DataType="vm:ProjectSetupViewModel">
   <Grid x:Name="SegmentCards" RowDefinitions="Auto,Auto,Auto" RowSpacing="{StaticResource Space16}" VerticalAlignment="Top">
-    <ItemsControl x:Name="SegmentCardList" Grid.Row="1" ItemsSource="{Binding Cards}">
+    <ItemsControl x:Name="SegmentCardList" Grid.Row="0" ItemsSource="{Binding Cards}">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>
@@ -11,12 +11,11 @@
         <DataTemplate x:DataType="vm:SetupSegmentCard">
           <Border x:Name="BeamCardSurface" Classes="beamSetupCard" VerticalAlignment="Top"
                   ContextFlyout="{Binding #SegmentMenuButton.Flyout}">
-            <Grid x:Name="BeamAreas" RowDefinitions="Auto,*" ColumnDefinitions="Auto,Auto,5*,Auto,3*">
-              <!-- The areas share one grid: the title line stands level with the labels of the areas, the length with their content. -->
-              <!-- The negative margin keeps the taller menu button from enlarging the title line. -->
-              <StackPanel x:Name="SegmentHeader" Orientation="Horizontal" Margin="8,8,0,0" VerticalAlignment="Top">
+            <Grid x:Name="BeamAreas" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="120,*" RowSpacing="8">
+              <Grid x:Name="SegmentHeader" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
                 <TextBlock x:Name="SegmentTitle" Text="{Binding Title}" Classes="bodyStrong" VerticalAlignment="Center" />
-                <Button x:Name="SegmentMenuButton" Classes="ghost" VerticalAlignment="Center" Margin="4,-8,0,-8" Width="28" Height="28"
+                <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding Range}" Classes="secondary" VerticalAlignment="Center" />
+                <Button x:Name="SegmentMenuButton" Grid.Column="2" Classes="ghost" Width="28" Height="28"
                     AutomationProperties.Name="{x:Static resources:Strings.SegmentMenu}" ToolTip.Tip="{x:Static resources:Strings.SegmentMenu}">
                   <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.MoreHorizontal}" />
                   <Button.Flyout>
@@ -29,51 +28,40 @@
                     </MenuFlyout>
                   </Button.Flyout>
                 </Button>
-              </StackPanel>
-              <Border x:Name="LengthSurface" Grid.Row="1" Margin="8,6,0,8" VerticalAlignment="Center">
-                <Grid x:Name="SetupLengthRow" ColumnDefinitions="Auto,112,Auto" ColumnSpacing="8" VerticalAlignment="Center">
-                  <TextBlock x:Name="SetupLengthLabel" Text="{x:Static resources:Strings.SetupLength}" Classes="bodyStrong" VerticalAlignment="Center" />
-                  <TextBox x:Name="SetupLengthInput" Grid.Column="1" Text="{Binding LengthInput.Text, Mode=TwoWay}" Classes="inlineDimension inlineValidation"
+                <Button Grid.Column="3" Classes="ghost" Width="28" Height="28" IsVisible="{Binding CanRemove}"
+                        Command="{Binding RemoveCommand}" ToolTip.Tip="{x:Static resources:Strings.SegmentRemove}"
+                        AutomationProperties.Name="{x:Static resources:Strings.SegmentRemove}">
+                  <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Delete}" />
+                </Button>
+              </Grid>
+              <TextBlock x:Name="SetupLengthLabel" Grid.Row="1" Text="{x:Static resources:Strings.SetupLength}" Classes="propertyLabel" VerticalAlignment="Center" />
+              <Border x:Name="LengthSurface" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center">
+                <Grid x:Name="SetupLengthRow" ColumnDefinitions="160,Auto" ColumnSpacing="8" HorizontalAlignment="Left">
+                  <TextBox x:Name="SetupLengthInput" Grid.Column="0" Text="{Binding LengthInput.Text, Mode=TwoWay}" Classes="inlineDimension inlineValidation"
                       Classes.error="{Binding HasLengthError}"
                       GotFocus="LengthGotFocus" LostFocus="LengthLostFocus" KeyDown="LengthKeyDown"
                       ToolTip.Tip="{Binding LengthError}" AutomationProperties.HelpText="{Binding LengthError}"
                       AutomationProperties.Name="{x:Static resources:Strings.SegmentLength}" />
-                  <controls:TechnicalTextBlock x:Name="SetupLengthUnit" Grid.Column="2" Text="{Binding LengthInput.Unit}" VerticalAlignment="Center" Classes="propertyLabel" />
+                  <controls:TechnicalTextBlock x:Name="SetupLengthUnit" Grid.Column="1" Text="{Binding LengthInput.Unit}" VerticalAlignment="Center" Classes="propertyLabel" />
                 </Grid>
               </Border>
-              <Border Grid.Column="1" Grid.RowSpan="2" Classes="setupDivider" />
-              <Button x:Name="SectionCardButton" Grid.Column="2" Grid.RowSpan="2" Classes="beamSetupSurface" Command="{Binding ChangeSectionCommand}"
-                  AutomationProperties.Name="{x:Static resources:Strings.SectionSelection}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                  <StackPanel IsVisible="{Binding HasSection}" Spacing="6" VerticalAlignment="Center">
-                    <TextBlock Text="{x:Static resources:Strings.Section}" Classes="bodyStrong" />
-                    <Grid ColumnDefinitions="32,*" ColumnSpacing="12">
-                      <controls:SectionShapeIcon Type="{Binding SectionType}" Width="32" Height="32" VerticalAlignment="Center" />
-                      <StackPanel Grid.Column="1" Spacing="4">
-                        <controls:TechnicalTextBlock x:Name="SectionDescription" Text="{Binding SectionName}" Classes="bodyStrong" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SectionName}" />
-                        <controls:TechnicalTextBlock x:Name="SectionAxisDescription" Text="{Binding AxisSummary}" Classes="propertyLabel" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding AxisSummary}" />
-                      </StackPanel>
-                    </Grid>
-                  </StackPanel>
-                  <TextBlock Text="{x:Static resources:Strings.SectionSelection}" Classes="bodyStrong" IsVisible="{Binding !HasSection}" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Text="{x:Static resources:Strings.ChangeAction}" Classes="changeAction" IsVisible="{Binding HasSection}" VerticalAlignment="Center" />
-                  <PathIcon Grid.Column="1" Classes="fluentIcon" Data="{StaticResource FluentIcon.ChevronRight}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" IsVisible="{Binding !HasSection}" />
+              <TextBlock Grid.Row="2" Text="{x:Static resources:Strings.Section}" Classes="propertyLabel" VerticalAlignment="Center" />
+              <Button x:Name="SectionCardButton" Grid.Row="2" Grid.Column="1" Classes="beamSetupSurface" Click="OpenPicker" IsEnabled="{Binding CanPick}"
+                      AutomationProperties.Name="{x:Static resources:Strings.SectionSelection}" AutomationProperties.HelpText="{Binding SectionName}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                  <controls:SectionShapeIcon Type="{Binding SectionType}" IsVisible="{Binding HasSection}" Width="24" Height="24" />
+                  <controls:TechnicalTextBlock Grid.Column="1" x:Name="SectionDescription" Text="{Binding SectionName}" Classes="body" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SectionName}" />
+                  <PathIcon Grid.Column="2" Classes="fluentIcon" Data="{StaticResource FluentIcon.ChevronRight}" RenderTransform="rotate(90deg)" VerticalAlignment="Center" />
                 </Grid>
               </Button>
-              <Border Grid.Column="3" Grid.RowSpan="2" Classes="setupDivider" />
-              <Button x:Name="MaterialCardButton" Grid.Column="4" Grid.RowSpan="2" Classes="beamSetupSurface" Command="{Binding ChangeMaterialCommand}"
-                  AutomationProperties.Name="{x:Static resources:Strings.MaterialSelection}" AutomationProperties.HelpText="{Binding MaterialName}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                  <StackPanel IsVisible="{Binding HasMaterial}" Spacing="6" VerticalAlignment="Center">
-                    <TextBlock Text="{x:Static resources:Strings.Material}" Classes="bodyStrong" />
-                    <StackPanel Spacing="4">
-                      <controls:TechnicalTextBlock x:Name="MaterialDescription" Text="{Binding MaterialName}" Classes="bodyStrong" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MaterialName}" />
-                      <TextBlock controls:TechnicalTextPresenter.Content="{Binding MaterialSummaryText}" Classes="propertyLabel" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MaterialSummary}" />
-                    </StackPanel>
-                  </StackPanel>
-                  <TextBlock Text="{x:Static resources:Strings.SelectMaterialRequired}" Classes="bodyStrong" IsVisible="{Binding !HasMaterial}" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Text="{x:Static resources:Strings.ChangeAction}" Classes="changeAction" IsVisible="{Binding HasMaterial}" VerticalAlignment="Center" />
-                  <PathIcon Grid.Column="1" Classes="fluentIcon" Data="{StaticResource FluentIcon.ChevronRight}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" IsVisible="{Binding !HasMaterial}" />
+              <controls:TechnicalTextBlock x:Name="SectionAxisDescription" Grid.Row="3" Grid.Column="1" Text="{Binding AxisSummary}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding AxisSummary}" IsVisible="{Binding HasSection}" Classes="propertyLabel" />
+              <TextBlock Grid.Row="4" Text="{x:Static resources:Strings.Material}" Classes="propertyLabel" VerticalAlignment="Center" />
+              <Button x:Name="MaterialCardButton" Grid.Column="1" Grid.Row="4" Classes="beamSetupSurface" Click="OpenPicker" IsEnabled="{Binding CanPick}"
+                      AutomationProperties.Name="{x:Static resources:Strings.MaterialSelection}" AutomationProperties.HelpText="{Binding MaterialName}">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                  <controls:TechnicalTextBlock x:Name="MaterialDescription" Text="{Binding MaterialName}" Classes="body" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MaterialName}" />
+                  <TextBlock Grid.Column="1" IsVisible="{Binding HasMaterial}" controls:TechnicalTextPresenter.Content="{Binding MaterialSummaryText}" MaxWidth="245" Classes="propertyLabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MaterialSummary}" />
+                  <PathIcon Grid.Column="2" Classes="fluentIcon" Data="{StaticResource FluentIcon.ChevronRight}" RenderTransform="rotate(90deg)" VerticalAlignment="Center" />
                 </Grid>
               </Button>
             </Grid>
@@ -81,10 +69,10 @@
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
-    <!-- Declared after the cards so that the keyboard reaches the cards first; shown above them. -->
-    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-      <TextBlock x:Name="SegmentsTitle" Text="{x:Static resources:Strings.SetupSegments}" Classes="sectionTitle" VerticalAlignment="Center" />
-      <Button x:Name="AddSegmentButton" Grid.Column="1" Classes="secondary" Command="{Binding AddSegmentCommand}" Height="{DynamicResource StandardControl}"
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+      <TextBlock x:Name="SegmentsTitle" Grid.Column="1" Text="{x:Static resources:Strings.BeamTotalLength}" Classes="propertyLabel" VerticalAlignment="Center" />
+      <controls:TechnicalTextBlock Grid.Column="2" Text="{Binding TotalText}" Classes="bodyStrong" VerticalAlignment="Center" />
+      <Button x:Name="AddSegmentButton" HorizontalAlignment="Left" Classes="secondary" Command="{Binding AddSegmentCommand}" Height="{DynamicResource StandardControl}"
           AutomationProperties.Name="{x:Static resources:Strings.SegmentAdd}">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Add}" />

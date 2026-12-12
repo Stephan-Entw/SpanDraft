@@ -54,7 +54,7 @@ public sealed class DesktopMenuControlTests
         var file = project.Items.OfType<MenuItem>().Single(i => Equals(i.Header, Strings.File));
         Assert.Single(file.GetVisualDescendants().OfType<Popup>()).ShouldUseOverlayLayer = true;
         Assert.Equal(new object?[] { Strings.NewProject, Strings.Open, Strings.RecoveryMenuItem, null, Strings.Save, Strings.SaveAs,
-            Strings.ReportCommand, Strings.EditProject, Strings.CloseProject, null, Strings.Quit }, file.Items.Select(i => i is MenuItem item ? item.Header : null));
+            Strings.ReportCommand, Strings.SectionsMenu, Strings.InfoMenu, Strings.CloseProject, null, Strings.Quit }, file.Items.Select(i => i is MenuItem item ? item.Header : null));
         Assert.Same(main.UndoCommand, shell.FindControl<MenuItem>("UndoMenuItem")!.Command);
         var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         Assert.Equal(new KeyGesture(Key.N, primary), shell.FindControl<MenuItem>("NewMenuItem")!.InputGesture);
@@ -105,6 +105,63 @@ public sealed class DesktopMenuControlTests
     }
 
     [Fact]
+    public void LibraryPagesReturnToTheSameWorkspaceAndKeepTheSectionEditorLocal()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var files = new Files();
+        var window = TestHosts.Initialized(new DesktopApplicationHost(new(files, new(files, "settings"), UserSettings.Default))).Workspaces.CreateInitial().Window;
+        DesktopControlEnvironment.ShowInitialized(window);
+        var main = Assert.IsType<MainWindowViewModel>(window.DataContext);
+        var edit = Assert.IsType<MenuItem>(window.FindControl<Menu>("MainMenu")!.Items[1]);
+        var commands = edit.Items.OfType<MenuItem>().Select(item => item.Command).ToArray();
+        Assert.Contains(main.MaterialsCommand, commands);
+        Assert.Contains(main.ProfilesCommand, commands);
+        main.MaterialsCommand.Execute(null);
+        Arrange(window, 1100, 650);
+        var materials = Assert.Single(window.GetVisualDescendants().OfType<MaterialSelectionView>());
+        Assert.False(materials.Part<Button>("UseMaterialButton").IsEffectivelyVisible);
+        materials.Part<Button>("CancelMaterialSelectionButton").Command!.Execute(null);
+        main.NewCommand.Execute(null);
+        Arrange(window, 1100, 650);
+        var setup = main.Setup;
+        setup.LengthInput.Begin(); setup.LengthInput.Text = "-";
+        for (int i = 0; i < 5; i++) setup.AddSegmentCommand.Execute(null);
+        Arrange(window, 1100, 650);
+        var page = Assert.Single(window.GetVisualDescendants().OfType<ProjectSetupView>());
+        var scroll = page.FindControl<ScrollViewer>("SetupScroll")!;
+        scroll.ScrollToEnd();
+        Arrange(window, 1100, 650);
+        var anchor = page.Cards().Last().Part<Button>("SectionCardButton");
+        anchor.Focus();
+        anchor.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var popup = Assert.IsType<Flyout>(FlyoutBase.GetAttachedFlyout(anchor));
+        var content = Assert.IsAssignableFrom<Control>(popup.Content);
+        var offset = scroll.Offset;
+        Assert.True(offset.Y > 0);
+        content.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, Strings.ProfilesMenu))
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Arrange(window, 1100, 650);
+        Assert.Single(window.GetVisualDescendants().OfType<SectionLibraryView>());
+        var list = Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel);
+        list.NewCommand.Execute(null);
+        Arrange(window, 1100, 650);
+        Assert.Single(window.GetVisualDescendants().OfType<SectionDefinitionView>());
+        var editor = Assert.IsType<SectionDefinitionViewModel>(main.CurrentViewModel);
+        Assert.False(editor.ShowLibraryOption);
+        editor.CancelCommand.Execute(null);
+        list.BackCommand.Execute(null);
+        Arrange(window, 1100, 650);
+        Assert.Same(setup, main.CurrentViewModel);
+        Assert.Equal("-", setup.LengthInput.Text);
+        page = Assert.Single(window.GetVisualDescendants().OfType<ProjectSetupView>());
+        Assert.True(page.Cards().Last().Part<Button>("SectionCardButton").IsFocused);
+        Assert.Equal(offset, page.FindControl<ScrollViewer>("SetupScroll")!.Offset);
+        setup.LengthInput.Cancel();
+        setup.CancelCommand.Execute(null);
+        window.Close();
+    }
+
+    [Fact]
     public void GlobalChromeRetainsNativeMenuFocusArrowNavigationPopupAndCommandActivation()
     {
         using var environment = new DesktopControlEnvironment();
@@ -151,10 +208,10 @@ public sealed class DesktopMenuControlTests
         var file = Assert.IsType<MenuItem>(menu.Items[0]);
         var setup = Assert.Single(window.GetVisualDescendants().OfType<ProjectSetupView>());
         var card = setup.FirstCard();
-        var title = setup.Part<TextBox>("CalculationTitleInput");
+        var title = card.Part<Button>("SegmentMenuButton");
         var cardOrder = new Control[]
         {
-            setup.Part<TextBox>("ReferenceInput"), card.Part<Button>("SegmentMenuButton"),
+            title,
             card.Part<TextBox>("SetupLengthInput"), card.Part<Button>("SectionCardButton"),
             card.Part<Button>("MaterialCardButton"), setup.Part<Button>("AddSegmentButton")
         };

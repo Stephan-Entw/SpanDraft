@@ -19,20 +19,11 @@
           </StackPanel>
         </Grid>
       </Border>
-      <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-          <Border x:Name="ProjectInfoSurface" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}"
-                  BorderThickness="{DynamicResource BottomBorder}" Padding="{DynamicResource Padding24}">
-            <StackPanel Spacing="{StaticResource Space16}">
-              <controls:TechnicalTextBlock Text="{Binding StartupError}" IsVisible="{Binding HasStartupError}" Classes="validationMessage" TextWrapping="Wrap" />
-              <TextBlock Text="{x:Static resources:Strings.ProjectInformation}" Classes="sectionTitle" />
-              <views:ProjectInfoSetupCard />
-            </StackPanel>
-          </Border>
-          <StackPanel Margin="{DynamicResource Padding24}" Spacing="{StaticResource Space16}">
-            <views:SegmentCardsView x:Name="SegmentCards" />
-            <controls:TechnicalTextBlock Text="{Binding MaterialError}" IsVisible="{Binding HasMaterialError}" Classes="validationMessage" TextWrapping="Wrap" />
-          </StackPanel>
+      <ScrollViewer x:Name="SetupScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="720" Margin="24,16,24,24" Spacing="{StaticResource Space12}">
+          <controls:TechnicalTextBlock Text="{Binding StartupError}" IsVisible="{Binding HasStartupError}" Classes="validationMessage" TextWrapping="Wrap" />
+          <views:SegmentCardsView x:Name="SegmentCards" />
+          <controls:TechnicalTextBlock Text="{Binding MaterialError}" IsVisible="{Binding HasMaterialError}" Classes="validationMessage" TextWrapping="Wrap" />
         </StackPanel>
       </ScrollViewer>
     </Grid>

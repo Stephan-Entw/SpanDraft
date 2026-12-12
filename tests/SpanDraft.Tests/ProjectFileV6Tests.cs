@@ -46,7 +46,7 @@ public sealed class ProjectFileV6Tests
     }
 
     [Fact]
-    public void TheCurrentWriteVersionIsNine() => Assert.Equal(9, ProjectFileCodec.Version);
+    public void TheCurrentWriteVersionIsTen() => Assert.Equal(10, ProjectFileCodec.Version);
 
     [Theory]
     [MemberData(nameof(HistoricalFixtures))]

@@ -37,8 +37,8 @@
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space16}">
         <controls:TechnicalTextBlock x:Name="MaterialWorkspaceTitle" Text="{Binding Title}" Classes="pageTitle" />
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Space8}" VerticalAlignment="Center">
-          <Button x:Name="CancelMaterialSelectionButton" Content="{x:Static resources:Strings.Cancel}" Command="{Binding BackCommand}" Classes="secondary" Height="{DynamicResource StandardControl}" AutomationProperties.Name="{x:Static resources:Strings.Cancel}" />
-          <Button x:Name="UseMaterialButton" Content="{x:Static resources:Strings.Apply}" Command="{Binding UseSelectedCommand}" Classes="primary" AutomationProperties.Name="{x:Static resources:Strings.Apply}" />
+          <Button x:Name="CancelMaterialSelectionButton" Content="{Binding BackLabel}" Command="{Binding BackCommand}" Classes="secondary" Height="{DynamicResource StandardControl}" AutomationProperties.Name="{Binding BackLabel}" />
+          <Button x:Name="UseMaterialButton" IsVisible="{Binding !IsManagement}" Content="{x:Static resources:Strings.Apply}" Command="{Binding UseSelectedCommand}" Classes="primary" AutomationProperties.Name="{x:Static resources:Strings.Apply}" />
         </StackPanel>
       </Grid>
     </Border>

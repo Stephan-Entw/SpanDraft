@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels" xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
+    xmlns:controls="clr-namespace:SpanDraft.Desktop.Controls"
+    x:Class="SpanDraft.Desktop.Views.SectionLibraryView" x:DataType="vm:SectionLibraryViewModel">
+  <Grid RowDefinitions="Auto,*" Background="{DynamicResource AppBackground}">
+    <Border Classes="workspaceHeader">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="{x:Static resources:Strings.MySections}" Classes="pageTitle" VerticalAlignment="Center"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Classes="secondary" Command="{Binding BackCommand}" Content="{x:Static resources:Strings.Back}"/>
+          <Button Classes="primary" Command="{Binding NewCommand}" Content="{x:Static resources:Strings.NewSection}"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="1" Margin="24" MaxWidth="800" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <TextBox x:Name="Search" Text="{Binding Search}" PlaceholderText="{x:Static resources:Strings.PickerSearch}" AutomationProperties.Name="{x:Static resources:Strings.PickerSearch}"/>
+        <Button Grid.Column="1" Classes="secondary" Command="{Binding EditCommand}" Content="{x:Static resources:Strings.EditEntry}"/>
+        <Button Grid.Column="2" Classes="secondary" Command="{Binding DeleteCommand}" Content="{x:Static resources:Strings.Delete}"/>
+      </Grid>
+      <TextBlock Grid.Row="1" Text="{Binding Message}" TextWrapping="Wrap"/>
+      <ListBox Grid.Row="2" ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:SectionChoice">
+            <Grid ColumnDefinitions="26,160,*,*" ColumnSpacing="12" Margin="4">
+              <controls:SectionShapeIcon Width="22" Height="22" Type="{Binding Type}"/>
+              <TextBlock Grid.Column="1" Text="{Binding Group}" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="2" Text="{Binding Entry.Name}" ToolTip.Tip="{Binding Entry.Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="3" Text="{Binding Summary}" ToolTip.Tip="{Binding Summary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Grid>
+  </Grid>
+</UserControl>

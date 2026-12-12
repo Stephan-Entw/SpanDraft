@@ -20,7 +20,7 @@ public sealed class ProjectFormatException(string message, Exception? inner = nu
 public static class ProjectFileCodec
 {
     public const string Format = "SpanDraft.Project";
-    public const int Version = 9;
+    public const int Version = 10;
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -44,6 +44,7 @@ public static class ProjectFileCodec
                 >= 1 and <= 7 => MigrateToCurrent(ReadHistorical(root, number)),
                 8 => FromDto(root.Deserialize<ProjectFileV8>(JsonOptions)!),
                 9 => FromDto(root.Deserialize<ProjectFileV9>(JsonOptions)!),
+                10 => FromDto(root.Deserialize<ProjectFileV10>(JsonOptions)!),
                 _ => throw new ProjectFormatException("Unsupported project format version.", isNewerVersion: number > Version)
             };
         }
@@ -96,7 +97,7 @@ public static class ProjectFileCodec
 
     public static ProjectState FromDto(ProjectFileV1 file) => FromDto(ProjectFileV1Reader.Migrate(file));
 
-    public static ProjectFileV9 ToDto(ProjectState state)
+    public static ProjectFileV10 ToDto(ProjectState state)
     {
         if (state.Document.Supports.Any(s => s.Spring is { Translational: not null, Rotational: not null }))
             throw new ProjectFormatException("Translational and rotational springs must be separate support entities.");
@@ -110,7 +111,7 @@ public static class ProjectFileCodec
     internal static JsonElement RecoveryElement(ProjectState state) =>
         JsonSerializer.SerializeToElement(ToDto(state, allowLegacy: true), JsonOptions);
 
-    private static ProjectFileV9 ToDto(ProjectState state, bool allowLegacy)
+    private static ProjectFileV10 ToDto(ProjectState state, bool allowLegacy)
     {
         if (state.Document.Mechanics != BeamMechanics.GlobalBending)
             state = MigrateToCurrent(state);
@@ -336,7 +337,7 @@ public static class ProjectFileCodec
             Required(file, "project");
             if (file.Format != Format || file.FormatVersion != 4)
                 throw new ProjectFormatException("Invalid V4 project format or version.");
-            var info = file.Info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
+            var info = file.Info is { } i ? ProjectInfo.Historical(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
             return MapValidated(ToV6(ToV5(Required(file.Document, "document"))), file.Presentation, BeamMechanics.LegacyPlanar) with { Info = info };
         }
         catch (Exception e) when (e is ArgumentException or OverflowException)
@@ -353,7 +354,7 @@ public static class ProjectFileCodec
             // Historical version 5, never the current Version constant.
             if (file.Format != Format || file.FormatVersion != 5)
                 throw new ProjectFormatException("Invalid V5 project format or version.");
-            var info = file.Info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
+            var info = file.Info is { } i ? ProjectInfo.Historical(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
             return MapValidated(ToV6(Required(file.Document, "document")), file.Presentation, BeamMechanics.LegacyPlanar) with { Info = info };
         }
         catch (Exception e) when (e is ArgumentException or OverflowException)
@@ -369,7 +370,7 @@ public static class ProjectFileCodec
             Required(file, "project");
             if (file.Format != Format || file.FormatVersion != 6)
                 throw new ProjectFormatException("Invalid V6 project format or version.");
-            var info = file.Info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
+            var info = file.Info is { } i ? ProjectInfo.Historical(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
             // V6 has no contract field: a homogeneous chain names it, a mixed chain stays invalid.
             return MapValidated(Required(file.Document, "document"), file.Presentation, mechanics: null) with { Info = info };
         }
@@ -386,7 +387,7 @@ public static class ProjectFileCodec
             Required(file, "project");
             if (file.Format != Format || file.FormatVersion != 7)
                 throw new ProjectFormatException("Invalid V7 project format or version.");
-            var info = file.Info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
+            var info = file.Info is { } i ? ProjectInfo.Historical(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
             var document = Required(file.Document, "document");
             return MapValidated(document, file.Presentation, MechanicsFromWire(document.Mechanics)) with { Info = info };
         }
@@ -422,7 +423,25 @@ public static class ProjectFileCodec
             Required(file, "project");
             if (file.Format != Format || file.FormatVersion != 9)
                 throw new ProjectFormatException("Invalid V9 project format or version.");
-            var d = Required(file.Document, "document");
+            return ReadDocument(file.Document, file.Presentation, InfoFromWire(file.Info));
+        }
+        catch (ArgumentException e) { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
+    }
+
+    public static ProjectState FromDto(ProjectFileV10 file)
+    {
+        Required(file, "project");
+        if (file.Format != Format || file.FormatVersion != 10)
+            throw new ProjectFormatException("Invalid V10 project format or version.");
+        var info = file.Info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
+        return ReadDocument(file.Document, file.Presentation, info);
+    }
+
+    private static ProjectState ReadDocument(DocumentV9 document, PresentationV2 presentation, ProjectInfo? info)
+    {
+        try
+        {
+            var d = Required(document, "document");
             var segments = SegmentsFromV8Wire(d.Extensions, d.SegmentId, d.Length, d.Material, d.Section, d.BendingAxis,
                 d.Installation, d.SectionDisplayName, d.FurtherSegments);
             var notes = new Dictionary<Guid, string?>();
@@ -457,16 +476,16 @@ public static class ProjectFileCodec
                 return new MomentReleaseV5 { Id = x.Id, Name = x.Name, Position = x.Position, PositionRef = x.PositionRef };
             }).ToArray();
             return MapValidated(segments, supports, pointLoads, d.NamingState, distributedLoads, d.SelfWeight,
-                releases, file.Presentation, BeamMechanics.GlobalBending, notes) with { Info = InfoFromWire(file.Info) };
+                releases, presentation, BeamMechanics.GlobalBending, notes) with { Info = info };
         }
         catch (Exception e) when (e is ArgumentException or OverflowException)
         { throw new ProjectFormatException("Invalid project data: " + e.Message, e); }
     }
 
     private static ProjectInfo? InfoFromWire(ProjectInfoV5? info) =>
-        info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
+        info is { } i ? ProjectInfo.Historical(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
 
-    /// <summary>The segment chain of V8 and V9; obsolete bending fields are rejected in both.</summary>
+    /// <summary>V8 through V10 reject obsolete bending fields in the segment chain.</summary>
     private static List<EditorSegment> SegmentsFromV8Wire(Dictionary<string, JsonElement>? extensions, Guid? segmentId,
         double length, MaterialV2 material, SectionV2 section, string? axis, InstallationV8? installation,
         string? displayName, SegmentV8[]? further)

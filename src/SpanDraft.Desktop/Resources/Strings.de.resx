@@ -566,4 +566,16 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="EntityNamesReasonReserved" xml:space="preserve"><value>Reservierte Bezeichnung</value></data>
   <data name="ReplacementNameInput" xml:space="preserve"><value>Neue Bezeichnung für {0}</value></data>
   <data name="SelfWeightActionsApplyToBeam" xml:space="preserve"><value>Diese Aktionen gelten für das Eigengewicht des gesamten Trägers.</value></data>
+  <data name="BeamSections" xml:space="preserve"><value>Balkenabschnitte</value></data>
+  <data name="InfoMenu" xml:space="preserve"><value>Projektangaben …</value></data>
+  <data name="SectionsMenu" xml:space="preserve"><value>Balkenabschnitte …</value></data>
+  <data name="ProfilesMenu" xml:space="preserve"><value>Querschnittsbibliothek …</value></data>
+  <data name="MaterialsMenu" xml:space="preserve"><value>Werkstoffbibliothek …</value></data>
+  <data name="DraftDiscard" xml:space="preserve"><value>Nicht übernommene Änderungen verwerfen?&#10;{0}</value></data>
+  <data name="InvalidBoundary" xml:space="preserve"><value>Das Ende von Abschnitt {0} ist nicht darstellbar. Bitte Längen prüfen.</value></data>
+  <data name="PickerSearch" xml:space="preserve"><value>Suchen …</value></data>
+  <data name="PickerEmpty" xml:space="preserve"><value>Keine passenden Einträge</value></data>
+  <data name="PickerProject" xml:space="preserve"><value>Im Projekt</value></data>
+  <data name="PickerLoading" xml:space="preserve"><value>Einträge werden geladen …</value></data>
+  <data name="PickerChanged" xml:space="preserve"><value>Der Eintrag wurde geändert. Bitte erneut auswählen.</value></data>
 </root>

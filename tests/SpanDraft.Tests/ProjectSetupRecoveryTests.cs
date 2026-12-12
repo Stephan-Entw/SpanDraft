@@ -514,7 +514,7 @@ public sealed class ProjectSetupRecoveryTests
         {
             case "cancel": Assert.True(await f.Main.CancelSetupAsync()); break;
             case "escape": setup.Escape(); break;
-            case "close": Assert.True(await f.Main.RequestCloseAsync()); break;
+            case "close": f.Dialogs.DiscardDraft = true; Assert.True(await f.Main.RequestCloseAsync()); Assert.Single(f.Dialogs.DraftQuestions); break;
             case "open":
                 f.Dialogs.OpenPath = TestPath("other.spandraft"); f.Files.Data[f.Dialogs.OpenPath] = ProjectFileCodec.Serialize(State());
                 Assert.True(await f.Main.OpenAsync()); break;
@@ -595,6 +595,7 @@ public sealed class ProjectSetupRecoveryTests
         f.Storage.Put(slot, Encoding.UTF8.GetBytes(two.ToJsonString()));
         var bytes = f.Storage.Data[slot];
         f.RestoreDraft(); Assert.True(draft.ContentEquals(f.Main.Setup.Draft));
+        Assert.Equal(fields != 0, f.Main.Setup.HasPendingChanges);
         Assert.Equal(draft.Author ?? "", f.Main.Setup.AuthorInput.Text); Assert.Empty(f.Delay.Waiters);
         Assert.Equal(bytes, f.Storage.Data[slot]); Assert.Null(f.Main.Session);
         Assert.Equal("Current default", f.Main.Settings.LastAuthor);
@@ -612,7 +613,7 @@ public sealed class ProjectSetupRecoveryTests
         Assert.Equal(author ?? "", f.Main.Setup.AuthorInput.Text);
         Assert.Null(f.Main.Settings.LastAuthor); Assert.Equal(bytes, f.Storage.Data[slot]);
         Assert.True(await f.Main.CancelSetupAsync());
-        Assert.True(await f.Main.NewAsync()); Assert.Equal("windows.user", f.Main.Setup.AuthorInput.Text);
+        Assert.True(await f.Main.NewAsync()); Assert.Equal("windows.user", f.Main.CreateInformationEditor().AuthorInput.Text);
     }
 
     [Fact]
@@ -627,7 +628,7 @@ public sealed class ProjectSetupRecoveryTests
         f.RestoreDraft();
         var draft = f.Main.Setup.Draft;
         Assert.Null(draft.CalculationTitle); Assert.Null(draft.ProjectTitle); Assert.Null(draft.Reference); Assert.Null(draft.Author);
-        Assert.False(f.Main.Setup.CanApply); Assert.Empty(f.Main.Setup.AuthorInput.Text);
+        Assert.True(f.Main.Setup.CanApply); Assert.Empty(f.Main.Setup.AuthorInput.Text);
         Assert.Equal(Draft().Length, draft.Length); Assert.Empty(f.Delay.Waiters);
     }
 
@@ -663,7 +664,7 @@ public sealed class ProjectSetupRecoveryTests
     }
 
     [Fact]
-    public async Task RecoveredCompleteDraftWithoutAuthorCanBeCreatedAndClearsLastAuthor()
+    public async Task RecoveredCompleteDraftWithoutAuthorCanBeCreatedAndKeepsLastAuthor()
     {
         var f = new Fixture(); f.Seed(Draft() with { Author = null });
         f.Start(UserSettings.Default with { LastAuthor = "Local author" }, () => "windows.user");
@@ -672,7 +673,7 @@ public sealed class ProjectSetupRecoveryTests
         Assert.Equal("Local author", f.Main.Settings.LastAuthor);
         Assert.True(await f.Main.Setup.ConfirmAsync());
         Assert.Equal(new ProjectInfo("Calculation", null, null, null), f.Main.Session!.CurrentRevision.State.Info);
-        Assert.Null(f.Main.Settings.LastAuthor); Assert.Null(f.Snapshot());
+        Assert.Equal("Local author", f.Main.Settings.LastAuthor); Assert.Null(f.Snapshot());
         Assert.True(Regular(f.Main.Session.CurrentRevision.State).ContentEquals(f.ProjectSnapshot()!.State));
     }
 }

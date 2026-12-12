@@ -48,7 +48,7 @@ internal static class ProjectReport
         var metadata = new List<(string Label, string Value)>();
         if (state.Info is { } info)
         {
-            metadata.Add((Strings.CalculationTitle, info.CalculationTitle));
+            if (info.CalculationTitle is { } title) metadata.Add((Strings.CalculationTitle, title));
             if (info.ProjectTitle is { } project) metadata.Add((Strings.Project, project));
             if (info.Reference is { } reference) metadata.Add((Strings.Reference, reference));
             if (info.Author is { } author) metadata.Add((Strings.Author, author));

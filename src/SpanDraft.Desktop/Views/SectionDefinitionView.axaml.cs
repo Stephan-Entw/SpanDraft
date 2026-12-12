@@ -251,11 +251,12 @@ public partial class SectionDefinitionView : UserControl
                 model.CommitName();
         });
     }
-    private void ViewKeyDown(object? sender,KeyEventArgs e)
+    private async void ViewKeyDown(object? sender,KeyEventArgs e)
     {
         if (e.Handled || e.Key != Key.Escape || _model is null) return;
         e.Handled=true;
         if (_model.IsEditingName) _model.CancelNameEdit();
+        else if (_model.RequestBack is { } back) await back();
         else _model.CancelCommand.Execute(null);
     }
 }

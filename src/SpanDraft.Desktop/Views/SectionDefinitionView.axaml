@@ -91,10 +91,12 @@
             </Grid>
         </Grid>
         <StackPanel x:Name="HeaderActions" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Space8}" VerticalAlignment="Center">
+          <TextBlock Text="{Binding LibraryError}" IsVisible="{Binding IsManagement}" Classes="validationMessage"
+                     TextWrapping="Wrap" MaxWidth="280" VerticalAlignment="Center"/>
           <Button x:Name="CancelButton" Content="{x:Static resources:Strings.Cancel}" Command="{Binding CancelCommand}"
               Classes="secondary" Height="{DynamicResource StandardControl}" AutomationProperties.Name="{x:Static resources:Strings.Cancel}" />
-          <Button x:Name="ConfirmButton" Content="{x:Static resources:Strings.Apply}" Command="{Binding ConfirmCommand}"
-              IsVisible="{Binding ShowConfirm}" Classes="primary" Height="{DynamicResource StandardControl}" AutomationProperties.Name="{x:Static resources:Strings.Apply}" />
+          <Button x:Name="ConfirmButton" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}"
+              IsVisible="{Binding ShowConfirm}" Classes="primary" Height="{DynamicResource StandardControl}" AutomationProperties.Name="{Binding ConfirmLabel}" />
         </StackPanel>
       </Grid>
     </Border>

@@ -17,11 +17,17 @@ public sealed class MaterialEditorViewModel : SetupStepViewModel
     private string? _error, _saveError;
     private readonly string? _originalName;
     private readonly Func<Material, Task<string?>> _confirm;
+    private readonly (string Name, string Number, string Standards, string Note, MaterialCategory? Category, MaterialStrengthType? Strength) _initial;
+    private (string, string, string, string, MaterialCategory?, MaterialStrengthType?) Fields =>
+        (Name.Trim(), MaterialNumber.Trim(), OtherStandards.Trim(), NoteText.Trim(), Category?.Value, StrengthType?.Value);
+    internal bool HasPendingChanges => Fields != _initial || Inputs.Any(input => input.HasPendingChanges);
+    internal bool IsManagement => Project is null;
+
     private bool _confirming;
     private bool _nameValidationVisible, _strengthTypeValidationVisible;
 
-    public MaterialEditorViewModel(ProjectSetupViewModel setup, Material? material, SetupEditorMode mode,
-        Func<Material, Task<string?>>? confirm = null, bool showNameConflict = false) : base(setup)
+    public MaterialEditorViewModel(ProjectSetupViewModel? setup, Material? material, SetupEditorMode mode,
+        Func<Material, Task<string?>>? confirm = null, bool showNameConflict = false, MainWindowViewModel? owner = null) : base(setup, owner)
     {
         Mode = mode;
         _originalNote = material?.Note;
@@ -29,7 +35,7 @@ public sealed class MaterialEditorViewModel : SetupStepViewModel
         _confirm = confirm ?? (_ => Task.FromResult<string?>(null));
         _originalName = IsLibraryEdit ? material?.Name : null;
         _name = material?.Name ?? "";
-        Title = IsLibraryEdit ? Strings.EditUserMaterial : IsProjectDraft ? Strings.MaterialCustomize : Strings.MaterialDefine;
+        Title = IsLibraryEdit ? Strings.EditUserMaterial : IsProjectDraft && material is not null ? Strings.MaterialCustomize : Strings.MaterialDefine;
         _number = material?.MaterialNumber ?? ""; _standards = string.Join("; ", material?.OtherStandards ?? []);
         Categories = MaterialSelectionViewModel.Categories();
         _category = Categories.Single(c => c.Value == (material?.Category ?? MaterialCategory.Other));
@@ -42,11 +48,12 @@ public sealed class MaterialEditorViewModel : SetupStepViewModel
         _nameValidationVisible = showNameConflict;
         Inputs =
         [
-            new("E", Strings.MaterialYoungsModulus + " " + TechnicalSymbols.YoungsModulus, setup.ResultPresentation.Profile[QuantityKind.YoungsModulus], Validate, material?.YoungsModulus.Pascals),
-            new("strength", material?.StrengthType is { } type ? MaterialStrengthDisplay.LabelText(type) : Strings.MaterialStrength, setup.ResultPresentation.Profile[QuantityKind.MaterialStrength], Validate, material?.YieldStrength.Pascals),
-            new("rho", Strings.MaterialDensity + " " + TechnicalSymbols.Density, setup.ResultPresentation.Profile[QuantityKind.Density], Validate, material?.Density?.KilogramsPerCubicMeter, optional: true),
-            new("nu", Strings.MaterialPoissonRatio + " " + TechnicalSymbols.PoissonRatio, setup.ResultPresentation.Profile[QuantityKind.PoissonRatio], Validate, material?.PoissonRatio?.Value, optional: true, signed: true)
+            new("E", Strings.MaterialYoungsModulus + " " + TechnicalSymbols.YoungsModulus, Presentation.Profile[QuantityKind.YoungsModulus], Validate, material?.YoungsModulus.Pascals),
+            new("strength", material?.StrengthType is { } type ? MaterialStrengthDisplay.LabelText(type) : Strings.MaterialStrength, Presentation.Profile[QuantityKind.MaterialStrength], Validate, material?.YieldStrength.Pascals),
+            new("rho", Strings.MaterialDensity + " " + TechnicalSymbols.Density, Presentation.Profile[QuantityKind.Density], Validate, material?.Density?.KilogramsPerCubicMeter, optional: true),
+            new("nu", Strings.MaterialPoissonRatio + " " + TechnicalSymbols.PoissonRatio, Presentation.Profile[QuantityKind.PoissonRatio], Validate, material?.PoissonRatio?.Value, optional: true, signed: true)
         ];
+        _initial = Fields;
         ConfirmCommand = new(ConfirmAsync, () => CanConfirm);
         CancelCommand = new(() => CloseRequested?.Invoke(false), () => !IsBusy);
         Validate();
@@ -85,7 +92,7 @@ public sealed class MaterialEditorViewModel : SetupStepViewModel
         Notify(nameof(ShowStrengthTypeError));
     }
     public string? NameError => string.IsNullOrWhiteSpace(Name) ? Strings.MaterialNameRequired
-        : !IsProjectDraft && Setup.Libraries?.UserMaterials.Find(Name.Trim()) is { } existing
+        : !IsProjectDraft && Libraries?.UserMaterials.Find(Name.Trim()) is { } existing
             && !StringComparer.OrdinalIgnoreCase.Equals(existing.Name, _originalName) ? Strings.LibraryNameConflict : null;
     public bool HasNameError => NameError is not null;
     public bool ShowNameError => _nameValidationVisible && HasNameError;

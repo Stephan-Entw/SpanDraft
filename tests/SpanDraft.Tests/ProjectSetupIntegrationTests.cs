@@ -18,11 +18,118 @@ namespace SpanDraft.Tests;
 
 public sealed class ProjectSetupIntegrationTests
 {
+    [Fact]
+    public async Task AStandaloneLibraryProtectsTheStartWorkspaceAndHiddenCreationCheckpoint()
+    {
+        var app = new App(create: false);
+        var main = app.Main;
+        main.MaterialsCommand.Execute(null);
+        var materials = Assert.IsType<MaterialSelectionViewModel>(main.CurrentViewModel);
+        Assert.True(materials.IsManagement);
+        Assert.False(main.IsSafelyEmpty);
+        Assert.False(main.CanOpenProject);
+        Assert.False(main.ProfilesCommand.CanExecute(null));
+        Assert.DoesNotContain(materials.ProjectFilter, materials.SourceFilters);
+        materials.BackCommand.Execute(null);
+        Assert.Same(main.StartPage, main.CurrentViewModel);
+        Assert.True(await main.NewAsync());
+        var setup = main.Setup;
+        setup.SetInformation(new ProjectInfo(null, null, "Ref", null));
+        main.ProfilesCommand.Execute(null);
+        Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel);
+        Assert.Equal("Ref", main.CurrentDraft?.Reference);
+        Assert.Null(await main.CheckpointRecoveryAsync());
+        var slot = app.Storage.OnlySlot(RecoverySlotKind.Setup);
+        Assert.Equal("Ref", ProjectSetupRecovery.Decode(app.Storage.Data[slot]).Draft.Reference);
+        Assert.False(await main.RequestCloseAsync());
+        Assert.True(main.IsLibraryOpen);
+        main.CloseLibrary();
+        Assert.Same(setup, main.CurrentViewModel);
+    }
+
+    [Fact]
+    public async Task FailedProjectSaveRetainsBothTheSegmentBufferAndTheNestedTemplate()
+    {
+        var app = new App();
+        var main = app.Main;
+        main.EditProject();
+        var setup = main.Setup;
+        setup.LengthInput.Begin(); setup.LengthInput.Text = "-";
+        main.ProfilesCommand.Execute(null);
+        main.EditTemplate(null);
+        var editor = Assert.IsType<SectionDefinitionViewModel>(main.CurrentViewModel);
+        editor.SelectForm(SectionEditorType.Rectangle);
+        editor.Parameters[0].PendingText = "31";
+        app.Dialogs.DiscardDraft = true;
+        app.Dialogs.Leave = LeaveDecision.Save;
+        app.Files.FailWritePath = app.Dialogs.SavePath;
+        Assert.False(await main.RequestCloseAsync());
+        Assert.Contains(Strings.MySections, Assert.Single(app.Dialogs.DraftQuestions));
+        Assert.Single(app.Dialogs.Errors);
+        Assert.Same(editor, main.CurrentViewModel);
+        Assert.Equal("31", editor.Parameters[0].PendingText);
+        Assert.Same(setup, main.Setup);
+        Assert.Equal("-", setup.LengthInput.Text);
+        Assert.False(main.IsWorkspaceBusy);
+        Assert.True(main.Session!.IsDirty);
+    }
+
+    [Fact]
+    public async Task FreshAuthorSuggestionAndCancelledDialogNeverEnterTheCreationDraft()
+    {
+        var dialogs = new Dialogs();
+        var main = new MainWindowViewModel(dialogs: dialogs, services: TestServices.Create(
+            settings: UserSettings.Default with { LastAuthor = "Previous" }));
+        Assert.True(await main.NewAsync());
+        dialogs.EditInfo = editor =>
+        {
+            Assert.Equal("Previous", editor.AuthorInput.Text);
+            editor.ReferenceInput.Text = "Transient";
+            return false;
+        };
+        Assert.False(await main.EditInformationAsync());
+        Assert.False(main.Setup.HasPendingChanges);
+        Assert.Null(main.Setup.Draft.Author);
+        main.Setup.LengthInput.Begin(); main.Setup.LengthInput.Text = "1000";
+        main.Setup.SelectedSection = ProjectTemplates.Section;
+        main.Setup.SelectedMaterial = ProjectTemplates.Material;
+        Assert.True(await main.Setup.ConfirmAsync());
+        Assert.Equal("Previous", main.Settings.LastAuthor);
+        Assert.Null(main.Session!.CurrentRevision.State.Info);
+    }
+
+    [Fact]
+    public async Task OptionalInformationIsTransactionalAndMechanicalEditsPreserveIt()
+    {
+        var app = new App(create: false);
+        Assert.True(await app.Main.NewAsync());
+        var setup = app.Main.Setup;
+        setup.LengthInput.Begin(); setup.LengthInput.Text = "1000";
+        setup.SelectedSection = ProjectTemplates.Section; setup.SelectedMaterial = ProjectTemplates.Material;
+        Assert.True(await setup.ConfirmAsync());
+        var session = app.Main.Session!;
+        Assert.Null(session.CurrentRevision.State.Info);
+        var calls = app.Analyses;
+        app.Dialogs.EditInfo = input => { input.ReferenceInput.Text = " cancel "; return false; };
+        Assert.False(await app.Main.EditInformationAsync()); Assert.Empty(session.UndoHistory);
+        app.Dialogs.EditInfo = input => { input.ReferenceInput.Text = " Ref "; return true; };
+        Assert.True(await app.Main.EditInformationAsync());
+        var expected = new ProjectInfo(null, null, "Ref", null);
+        Assert.Equal(expected, session.CurrentRevision.State.Info);
+        Assert.Single(session.UndoHistory); Assert.Equal(calls, app.Analyses);
+        app.Main.EditProject();
+        app.Main.Setup.LengthInput.Begin(); app.Main.Setup.LengthInput.Text = "1500";
+        Assert.True(await app.Main.Setup.ConfirmAsync());
+        Assert.Equal(expected, session.CurrentRevision.State.Info);
+        Assert.True(app.Main.Undo()); Assert.Equal(expected, session.CurrentRevision.State.Info);
+        Assert.True(app.Main.Undo()); Assert.Null(session.CurrentRevision.State.Info);
+    }
+
     public static IEnumerable<object[]> CreateFields() => Enumerable.Range(0, 32).Select(i => new object[] { i });
 
     [Theory]
     [MemberData(nameof(CreateFields))]
-    public async Task CreateRequiresTechnicalValuesAndTitleButAuthorIsOptional(int fields)
+    public async Task CreateOnlyRequiresTechnicalValues(int fields)
     {
         var app = new App(create: false); Assert.True(await app.Main.NewAsync()); var setup = app.Main.Setup;
         if ((fields & 1) != 0) { setup.LengthInput.Begin(); setup.LengthInput.Text = "1500"; }
@@ -30,12 +137,12 @@ public sealed class ProjectSetupIntegrationTests
         if ((fields & 4) != 0) setup.SelectedMaterial = ProjectTemplates.Material;
         if ((fields & 8) != 0) setup.CalculationTitleInput.Text = "Calculation";
         if ((fields & 16) != 0) setup.AuthorInput.Text = "Author";
-        Assert.Equal((fields & 15) == 15, setup.CanApply); Assert.Equal((fields & 15) == 15, setup.ApplyCommand.CanExecute(null));
-        Assert.Equal((fields & 15) == 15, await setup.ConfirmAsync());
-        if ((fields & 15) == 15)
+        Assert.Equal((fields & 7) == 7, setup.CanApply); Assert.Equal((fields & 7) == 7, setup.ApplyCommand.CanExecute(null));
+        Assert.Equal((fields & 7) == 7, await setup.ConfirmAsync());
+        if ((fields & 7) == 7)
         {
             Assert.Equal(M(1.5), app.Main.Editor!.Document.Length);
-            Assert.Equal(new ProjectInfo("Calculation", null, null, (fields & 16) != 0 ? "Author" : null), app.Main.Session!.CurrentRevision.State.Info);
+            Assert.Equal(ProjectInfo.Normalize(new((fields & 8) != 0 ? "Calculation" : null, null, null, (fields & 16) != 0 ? "Author" : null)), app.Main.Session!.CurrentRevision.State.Info);
         }
         else { Assert.Null(app.Main.Editor); Assert.Null(app.Main.Session); Assert.Equal(0, app.Analyses); }
     }
@@ -53,7 +160,7 @@ public sealed class ProjectSetupIntegrationTests
             else setup.CalculationTitleInput.Text = "Calculation";
         }
         foreach (int field in Enumerable.Range(0, 4).Where(i => i != last)) SetField(field);
-        Assert.False(setup.CanApply); bool enabled = false;
+        Assert.Equal(last == 3, setup.CanApply); bool enabled = false;
         setup.ApplyCommand.CanExecuteChanged += (_, _) => enabled = setup.ApplyCommand.CanExecute(null);
         SetField(last); Assert.True(enabled); Assert.True(setup.CanApply);
     }
@@ -460,19 +567,22 @@ public sealed class ProjectSetupIntegrationTests
     }
 
     [Fact]
-    public async Task ExistingTitleCannotBeClearedAndCancelPreservesTheRevision()
+    public async Task ExistingTitleCanBeClearedAndCancelPreservesTheRevision()
     {
         var app = new App(); var revision = app.Main.Session!.CurrentRevision;
         app.Main.EditProject(); var setup = app.Main.Setup;
         var input = setup.CalculationTitleInput;
-        input.Begin(); input.Text = " "; Assert.False(setup.CanApply);
-        Assert.False(await setup.ConfirmAsync()); Assert.True(input.HasError);
+        input.Begin(); input.Text = " "; Assert.True(setup.CanApply);
+        Assert.True(input.Confirm()); Assert.False(input.HasError);
         Assert.Same(revision, app.Main.Session.CurrentRevision);
         setup.CancelCommand.Execute(null); Assert.Same(revision, app.Main.Session.CurrentRevision);
+        app.Main.EditProject(); app.Main.Setup.SetInformation(null);
+        Assert.True(await app.Main.Setup.ConfirmAsync()); Assert.Null(app.Main.Session.CurrentRevision.State.Info);
+        Assert.True(app.Main.Undo()); Assert.Same(revision, app.Main.Session.CurrentRevision);
     }
 
     [Fact]
-    public async Task LegacyCanBeOpenedEditedAndSavedWithoutInfoButPartialInfoIsRejected()
+    public async Task LegacyCanBeOpenedEditedAndSavedWithOptionalInfo()
     {
         var app = new App(create: false); var path = TestPath("legacy.spandraft");
         var json = AsHistorical(JsonNode.Parse(ProjectFileCodec.Serialize(State()))!, 2);
@@ -486,8 +596,9 @@ public sealed class ProjectSetupIntegrationTests
         Assert.True(await app.Main.SaveAsync()); Assert.False(app.Main.Session.IsDirty);
         Assert.Equal(ProjectFileCodec.Version, JsonNode.Parse(app.Files.Data[path])!["formatVersion"]!.GetValue<int>());
         app.Main.EditProject(); setup = app.Main.Setup;
-        setup.ReferenceInput.Text = "Drawing"; Assert.False(setup.CanApply);
-        Assert.False(await setup.ConfirmAsync()); Assert.True(setup.CalculationTitleInput.HasError); Assert.False(setup.AuthorInput.HasError);
+        setup.ReferenceInput.Text = "Drawing"; Assert.True(setup.CanApply);
+        Assert.True(await setup.ConfirmAsync()); Assert.Equal("Drawing", app.Main.Session.CurrentRevision.State.Info!.Reference);
+        Assert.True(app.Main.Undo()); app.Main.EditProject(); setup = app.Main.Setup;
         Assert.Null(app.Main.Session.CurrentRevision.State.Info);
         setup.ReferenceInput.Text = " "; Assert.True(await setup.ConfirmAsync()); Assert.False(app.Main.Session.IsDirty);
         app.Main.EditProject(); setup = app.Main.Setup;
@@ -503,18 +614,18 @@ public sealed class ProjectSetupIntegrationTests
         var files = new Files(); var store = new LocalSettingsStore(files, "settings");
         var dialogs = new Dialogs { Leave = LeaveDecision.Discard };
         var main = new MainWindowViewModel(files: files, dialogs: dialogs, services: TestServices.Create(settingsStore: store));
-        Assert.True(await main.NewAsync()); Assert.Empty(main.Setup.AuthorInput.Text);
+        Assert.True(await main.NewAsync()); Assert.Empty(main.CreateInformationEditor().AuthorInput.Text);
         CompleteSetup(main); main.Setup.AuthorInput.Text = " First author ";
         Assert.Null(main.Settings.LastAuthor); Assert.True(await main.Setup.ConfirmAsync());
         Assert.Equal("First author", main.Session!.CurrentRevision.State.Info!.Author);
         Assert.Equal("First author", main.Settings.LastAuthor);
         Assert.Equal("First author", (await store.LoadAsync()).LastAuthor);
-        Assert.True(await main.NewAsync()); Assert.Equal("First author", main.Setup.AuthorInput.Text);
+        Assert.True(await main.NewAsync()); Assert.Equal("First author", main.CreateInformationEditor().AuthorInput.Text);
         CompleteSetup(main); main.Setup.AuthorInput.Text = " Second author ";
         Assert.True(await main.Setup.ConfirmAsync());
         Assert.Equal("Second author", main.Settings.LastAuthor);
         Assert.Equal("Second author", (await store.LoadAsync()).LastAuthor);
-        Assert.True(await main.NewAsync()); Assert.Equal("Second author", main.Setup.AuthorInput.Text);
+        Assert.True(await main.NewAsync()); Assert.Equal("Second author", main.CreateInformationEditor().AuthorInput.Text);
     }
 
     [Theory]
@@ -527,12 +638,12 @@ public sealed class ProjectSetupIntegrationTests
         var main = new MainWindowViewModel(files: files,
             dialogs: new Dialogs { Leave = LeaveDecision.Discard },
             userNameProvider: () => "windows.user", services: TestServices.Create(settingsStore: store, settings: UserSettings.Default with { LastAuthor = "Previous author" }));
-        Assert.True(await main.NewAsync()); Assert.Equal("Previous author", main.Setup.AuthorInput.Text);
+        Assert.True(await main.NewAsync()); Assert.Equal("Previous author", main.CreateInformationEditor().AuthorInput.Text);
         CompleteSetup(main); main.Setup.AuthorInput.Text = author;
         Assert.True(main.Setup.CanApply); Assert.True(await main.Setup.ConfirmAsync());
         Assert.Null(main.Session!.CurrentRevision.State.Info!.Author);
         Assert.Null(main.Settings.LastAuthor); Assert.Null((await store.LoadAsync()).LastAuthor);
-        Assert.True(await main.NewAsync()); Assert.Equal("windows.user", main.Setup.AuthorInput.Text);
+        Assert.True(await main.NewAsync()); Assert.Equal("windows.user", main.CreateInformationEditor().AuthorInput.Text);
     }
 
     [Theory]
@@ -572,7 +683,7 @@ public sealed class ProjectSetupIntegrationTests
         Assert.Equal("Previous author", main.Settings.LastAuthor);
         Assert.False(await setup.ConfirmAsync()); Assert.Equal("Previous author", main.Settings.LastAuthor);
         Assert.True(await main.CancelSetupAsync()); Assert.Equal("Previous author", main.Settings.LastAuthor);
-        Assert.Empty(files.Writes); Assert.True(await main.NewAsync()); Assert.Equal("Previous author", main.Setup.AuthorInput.Text);
+        Assert.Empty(files.Writes); Assert.True(await main.NewAsync()); Assert.Equal("Previous author", main.CreateInformationEditor().AuthorInput.Text);
     }
 
     [Theory]
@@ -602,7 +713,7 @@ public sealed class ProjectSetupIntegrationTests
         Assert.Empty(storage.Slots(RecoverySlotKind.Setup)); Assert.False(files.Data.ContainsKey("settings"));
         delay.ReleaseAll(); await WaitFor(recovery.DrainAsync());
         Assert.True(session.CurrentRevision.State.ContentEquals((await recovery.ReadAsync())!.State));
-        Assert.True(await main.NewAsync()); Assert.Equal(expected ?? "", main.Setup.AuthorInput.Text);
+        Assert.True(await main.NewAsync()); Assert.Equal(expected ?? "", main.CreateInformationEditor().AuthorInput.Text);
     }
 
     [Fact]
@@ -619,7 +730,7 @@ public sealed class ProjectSetupIntegrationTests
         Assert.True(main.Undo()); Assert.True(main.Redo());
         Assert.True(await main.SaveAsync()); Assert.True(await main.SaveAsync(saveAs: true));
         Assert.Equal("Local author", main.Settings.LastAuthor); Assert.False(files.Data.ContainsKey("settings"));
-        Assert.True(await main.NewAsync()); Assert.Equal("Local author", main.Setup.AuthorInput.Text);
+        Assert.True(await main.NewAsync()); Assert.Equal("Local author", main.CreateInformationEditor().AuthorInput.Text);
     }
 
     [Theory]
@@ -635,7 +746,7 @@ public sealed class ProjectSetupIntegrationTests
         Assert.Equal(info, main.Session!.CurrentRevision.State.Info);
         Assert.Equal("Local author", main.Settings.LastAuthor);
         Assert.False(files.Data.ContainsKey("settings"));
-        Assert.True(await main.NewAsync()); Assert.Equal("Local author", main.Setup.AuthorInput.Text);
+        Assert.True(await main.NewAsync()); Assert.Equal("Local author", main.CreateInformationEditor().AuthorInput.Text);
     }
 
     [Fact]
@@ -646,19 +757,20 @@ public sealed class ProjectSetupIntegrationTests
         var main = new MainWindowViewModel(files: files,
             dialogs: new Dialogs { Leave = LeaveDecision.Discard }, userNameProvider: () => windowsUserName, services: TestServices.Create(settingsStore: store));
         Assert.True(await main.NewAsync());
-        Assert.Equal("windows.user", main.Setup.AuthorInput.Text);
-        Assert.Equal("windows.user", main.Setup.Draft.Author);
+        Assert.Equal("windows.user", main.CreateInformationEditor().AuthorInput.Text);
+        Assert.Null(main.Setup.Draft.Author);
         Assert.Null(main.Settings.LastAuthor); Assert.Empty(files.Writes);
         Assert.False(await main.Setup.ConfirmAsync()); Assert.Null(main.Settings.LastAuthor);
         Assert.True(await main.CancelSetupAsync()); Assert.Null(main.Settings.LastAuthor); Assert.Empty(files.Writes);
         Assert.True(await main.NewAsync());
+        main.Setup.SetInformation(main.CreateInformationEditor().Value);
         CompleteSetup(main); Assert.True(await main.Setup.ConfirmAsync());
         Assert.Equal("windows.user", main.Session!.CurrentRevision.State.Info!.Author);
         Assert.Equal("windows.user", main.Settings.LastAuthor);
         Assert.Equal("windows.user", (await store.LoadAsync()).LastAuthor);
         windowsUserName = "another.login";
-        Assert.True(await main.NewAsync()); Assert.Equal("windows.user", main.Setup.AuthorInput.Text);
-        main.Setup.AuthorInput.Text = " Changed author "; CompleteSetup(main);
+        Assert.True(await main.NewAsync()); Assert.Equal("windows.user", main.CreateInformationEditor().AuthorInput.Text);
+        CompleteSetup(main); main.Setup.AuthorInput.Text = " Changed author ";
         Assert.True(await main.Setup.ConfirmAsync());
         Assert.Equal("Changed author", main.Session!.CurrentRevision.State.Info!.Author);
         Assert.Equal("Changed author", main.Settings.LastAuthor);
@@ -671,7 +783,7 @@ public sealed class ProjectSetupIntegrationTests
         int lookups = 0;
         var main = new MainWindowViewModel(userNameProvider: () => { lookups++; return "windows.user"; }, services: TestServices.Create(settings: UserSettings.Default with { LastAuthor = "Local author" }));
         Assert.True(await main.NewAsync());
-        Assert.Equal("Local author", main.Setup.AuthorInput.Text); Assert.Equal(0, lookups);
+        Assert.Equal("Local author", main.CreateInformationEditor().AuthorInput.Text); Assert.Equal(0, lookups);
     }
 
     [Theory]
@@ -679,7 +791,7 @@ public sealed class ProjectSetupIntegrationTests
     public async Task UnavailableWindowsUserNameLeavesTheAuthorEmpty(string? userName)
     {
         var main = new MainWindowViewModel(userNameProvider: () => userName);
-        Assert.True(await main.NewAsync()); Assert.Empty(main.Setup.AuthorInput.Text);
+        Assert.True(await main.NewAsync()); Assert.Empty(main.CreateInformationEditor().AuthorInput.Text);
         Assert.Null(main.Setup.Draft.Author); Assert.Null(main.Settings.LastAuthor);
     }
 
@@ -695,7 +807,7 @@ public sealed class ProjectSetupIntegrationTests
             "access" => new UnauthorizedAccessException("Injected"),
             _ => (Exception)new System.ComponentModel.Win32Exception()
         }));
-        Assert.True(await main.NewAsync()); Assert.Empty(main.Setup.AuthorInput.Text);
+        Assert.True(await main.NewAsync()); Assert.Empty(main.CreateInformationEditor().AuthorInput.Text);
         Assert.Null(main.Settings.LastAuthor); Assert.Empty(dialogs.Errors);
     }
 
@@ -718,7 +830,7 @@ public sealed class ProjectSetupIntegrationTests
         main.EditProject(); Assert.Equal(info?.Author ?? "", main.Setup.AuthorInput.Text);
         Assert.True(await main.CancelSetupAsync()); Assert.True(await main.SaveAsync());
         Assert.Null(main.Settings.LastAuthor);
-        Assert.True(await main.NewAsync()); Assert.Equal("windows.user", main.Setup.AuthorInput.Text);
+        Assert.True(await main.NewAsync()); Assert.Equal("windows.user", main.CreateInformationEditor().AuthorInput.Text);
     }
 
 }

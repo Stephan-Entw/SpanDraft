@@ -4,7 +4,7 @@
 
 A `.spandraft` file is indented UTF-8 JSON with `format` set to
 `SpanDraft.Project`, a `formatVersion`, `document`, `presentation` and
-optional `info`. V9 is the only write version. The reader accepts V1–V9.
+optional `info`. V10 is the only write version. The reader accepts V1–V10.
 The desktop save operation adds the extension if absent, ignoring case.
 Writes use LF on every platform and are deterministic for the same content.
 The reader accepts CRLF and other JSON whitespace. Physical quantities are
@@ -27,7 +27,7 @@ remain persistable.
 
 Opening a file leaves it untouched. Automatic format migration alone leaves
 the session clean. Confirmed identifier resolution makes the session dirty
-without creating an Undo entry. Saving writes V9. An older reader may reject a V9 file. The
+without creating an Undo entry. Saving writes V10. Older versions cannot open V10 files. The
 document stores unrounded inputs, entity identity and order, naming state,
 project metadata and presentation. Analysis results, savepoint and revision
 history, file path and transient UI state are rebuilt or omitted. Opening
@@ -123,11 +123,11 @@ fields remain readable in V2–V6.
 
 ## Bending representation
 
-V8 and V9 have one document mechanics contract: global bending. Each geometric
+V8 through V10 have one document mechanics contract: global bending. Each geometric
 segment states an `installation` object with both `quarterTurns` (0–3)
 and `offsetRadians` (a finite dyadic offset in (−π, π) with no negative
 zero). Each manual segment states an available `bendingAxis`. These choices
-are mutually exclusive. The V8 and V9 documents and their segments reject historical
+are mutually exclusive. The V8 through V10 documents and their segments reject historical
 `mechanics` and `installationAngleRadians` fields. The installed angle
 and compatibility rules are defined in [COUPLED_BENDING.md](COUPLED_BENDING.md)
 and [DOMAIN.md](DOMAIN.md#segment-bending).
@@ -150,13 +150,12 @@ comparison, history and recovery.
 
 ## Project information
 
-When `info` is present, its trimmed `calculationTitle` is required.
-`projectTitle` and `reference` are optional. Optional blank fields are
-normalized to null. V3 also requires a nonblank
-`author` when `info` exists. Starting with V4 the author is optional,
-with blanks read as null. V1 and V2 start with no `info`. Newly created
-projects have a calculation title. A legacy project with no information
-may retain null, including on a current save, until information is supplied.
+V10 retains the V9 document and V2 presentation. The four fields
+`calculationTitle`, `projectTitle`, `reference` and `author` are independently
+optional. Trim each field and treat blanks as null. Omit `info` when all
+fields are absent. File and report title fallbacks never become project data.
+V1 and V2 have no information. When `info` exists, V3 requires a title
+and author and V4 through V9 require a title.
 
 ## Recovery
 
@@ -180,7 +179,7 @@ available. A discarded slot does not reappear in discovery.
 
 A project slot uses envelope `recoveryVersion: 1`, UTC `writtenAtUtc`
 and optional original path. Its embedded project uses the project codec,
-with V9 writes and V1–V9 reads. The restored project is dirty. A matching
+with V10 writes and V1–V10 reads. The restored project is dirty. A matching
 user file makes a slot redundant only after a successful full-content
 comparison. Attempts are time-bounded. An unreadable or unreachable
 original keeps its candidate.
@@ -224,9 +223,9 @@ historical `defaultAuthor` spelling when `lastAuthor` is absent.
 A present `lastAuthor` takes precedence even if null. Blank values are
 normalized to null.
 
-Successful new project creation updates the in-memory remembered author,
-including null, and persists it on a best-effort basis. A fresh setup
-takes a copy when opened. Windows can suggest the login name if there is
-no value. Opening, editing or recovering an existing project does not
-update or fill its author. Setup recovery preserves its own author input,
-including absence.
+Only opening the information dialog in a fresh setup before explicit
+acceptance suggests the remembered author or, on Windows, the login
+name as fallback. Recovery preserves the original fields. Successful
+creation with accepted information remembers the author (including
+null) and persists it on a best-effort basis. Creating without information
+leaves the preference unchanged.

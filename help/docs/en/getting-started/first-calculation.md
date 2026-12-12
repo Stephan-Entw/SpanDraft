@@ -4,7 +4,7 @@ This example walks through the complete SpanDraft workflow using a simply suppor
 
 ## 1. Define the project
 
-A new beam project first requires a calculation title, beam length, material, and cross-section. **Created by**, **Project**, and **Reference** are optional. A suggested value for **Created by** can be changed or removed completely.
+A new beam project requires a length, material and cross-section. Under **File → Project information** you can optionally enter a calculation title, author, project and reference.
 
 For this example, use:
 

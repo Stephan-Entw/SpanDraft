@@ -60,6 +60,7 @@
     <DataTemplate x:Key="SegmentRowTemplate" x:DataType="state:ProjectOverviewSegment">
       <!-- A block per segment: its title with the range beside it, then the section and material, wrapped between words
            but never between a number and its unit, and never shortened. -->
+      <Button Classes="ghost" Click="SegmentClicked" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Height="NaN" Padding="0" AutomationProperties.Name="{Binding Title}">
       <StackPanel x:Name="SegmentBlock" Spacing="2" Margin="0,6">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <controls:TechnicalTextBlock x:Name="SegmentBlockTitle" Text="{Binding Title}" Classes="bodyStrong" />
@@ -68,6 +69,7 @@
         <controls:TechnicalTextBlock x:Name="SegmentBlockDescription" Text="{Binding Description, Converter={x:Static presentation:TechnicalLineBreaks.UnitsConverter}}"
                                      Classes="secondary" TextWrapping="Wrap" />
       </StackPanel>
+      </Button>
     </DataTemplate>
   </UserControl.Resources>
   <UserControl.Styles>

@@ -12,12 +12,19 @@ public partial class ProjectSetupView : UserControl
 {
     private ProjectSetupViewModel? _model;
     private ProjectSetupPage _observedPage;
+    private int _focusRequest;
     public ProjectSetupView()
     {
         InitializeComponent();
         DataContextChanged += (_, _) => Observe();
         AttachedToVisualTree += (_, _) => Observe();
-        DetachedFromVisualTree += (_, _) => { if (_model is not null) _model.PropertyChanged -= ModelChanged; _model = null; };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            if (_model is null) return;
+            _model.ScrollOffset = SetupScroll.Offset.Y;
+            _model.PropertyChanged -= ModelChanged;
+            _model = null;
+        };
         AddHandler(KeyDownEvent, SetupKeyDown, RoutingStrategies.Bubble);
     }
     private void Observe()
@@ -39,14 +46,23 @@ public partial class ProjectSetupView : UserControl
     private void FocusStep(string? preferred = null)
     {
         var model = _model; var page = model?.Page;
+        int request = ++_focusRequest;
         Dispatcher.UIThread.Post(() =>
         {
-            if (model is null || model != _model || page != model.Page) return;
+            if (model is null || model != _model || page != model.Page || request != _focusRequest) return;
+            if (model.IsOverview && model.ReturnField is not null)
+            {
+                preferred = model.ReturnField;
+                model.ReturnField = null;
+                SetupScroll.Offset = new(0, model.ScrollOffset);
+            }
             var controls = this.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible && c.IsEffectivelyEnabled).ToArray();
             // After a step the focus returns to the card of the segment that was edited.
             var control = controls.FirstOrDefault(c => preferred is not null && c.Name == preferred && c.DataContext is SetupSegmentCard { IsSelected: true })
                 ?? controls.FirstOrDefault(c => preferred is not null && c.Name == preferred)
+                ?? controls.FirstOrDefault(c => c is TextBox && c.DataContext is SetupSegmentCard { IsSelected: true })
                 ?? controls.FirstOrDefault(c => c is TextBox) ?? controls.FirstOrDefault(c => c.Focusable);
+            control?.BringIntoView();
             control?.Focus(NavigationMethod.Tab);
         });
     }

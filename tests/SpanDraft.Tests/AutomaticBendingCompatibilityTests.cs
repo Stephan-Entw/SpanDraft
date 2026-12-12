@@ -743,6 +743,10 @@ public sealed class AutomaticBendingCompatibilityTests
         Assert.False(definition.HasDefinition);
         definition.CancelCommand.Execute(null);
         Assert.Throws<ArgumentException>(() => main.Setup.SelectedSection = Manual());
+        var previous = main.Setup.SelectedSection;
+        Assert.NotNull(main.Setup.SectionRejection(Manual()));
+        Assert.False(main.Setup.PickSection(new("Manual", Manual())));
+        Assert.Same(previous, main.Setup.SelectedSection);
 
         // Replacing the coupled section itself is not restricted by it.
         main.Setup.SelectedSegmentIndex = 0;

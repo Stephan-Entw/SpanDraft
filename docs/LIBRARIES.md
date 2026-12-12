@@ -7,6 +7,17 @@ namespaces are independent and can contain the same name.
 
 ## Entry identity and project snapshots
 
+Edit opens either library independently of a project. The segment pickers
+also open these management pages. Returning preserves the project draft
+and the selected segment. A library write never updates or selects a
+project copy. Selecting a preset or material is a separate action.
+
+New definitions in a picker start locally. Writing them to a library
+requires an explicit action. Local creation works even if the user
+library is unavailable. Each candidate must meet the applicable bending
+or material requirements. Missing lengths or unrelated position conflicts
+do not block a definition change.
+
 An entry has no persistent technical ID. Its trimmed, nonblank name is
 unique within its library using ordinal case-insensitive comparison.
 Renaming an entry changes its key. Replacement preserves its list position.
