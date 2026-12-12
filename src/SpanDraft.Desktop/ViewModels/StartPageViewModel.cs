@@ -6,8 +6,10 @@ namespace SpanDraft.Desktop.ViewModels;
 
 public sealed class StartPageViewModel(AsyncActionCommand newCommand, AsyncActionCommand openCommand,
     AsyncActionCommand userManualCommand, Func<string, Task<bool>> openRecent, Func<bool> canOpen,
-    AsyncActionCommand showRecoveryCommand) : ObservableObject
+    AsyncActionCommand showRecoveryCommand, ActionCommand profilesCommand, ActionCommand materialsCommand) : ObservableObject
 {
+    public ActionCommand ProfilesCommand { get; } = profilesCommand;
+    public ActionCommand MaterialsCommand { get; } = materialsCommand;
     public AsyncActionCommand NewCommand { get; } = newCommand;
     public AsyncActionCommand OpenCommand { get; } = openCommand;
     public AsyncActionCommand UserManualCommand { get; } = userManualCommand;

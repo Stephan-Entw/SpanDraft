@@ -45,7 +45,7 @@ public sealed partial class MainWindowViewModel
     {
         if (Editor is { } editor) editor.IsProjectSetupOpen = Mode == MainViewMode.ProjectSetup || IsLibraryOpen;
         Notify(nameof(IsLibraryOpen));
-        Notify(nameof(CurrentViewModel));
+        NotifyWorkspaceContent();
         NotifySession();
     }
 

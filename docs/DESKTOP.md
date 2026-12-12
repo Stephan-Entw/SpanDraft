@@ -16,6 +16,30 @@ existing dialog with its current owner. A modal dialog blocks only that
 owner, so other workspaces stay usable. Project-specific dialogs belong
 to their workspace.
 
+## Editing a project
+
+Creation and editing share an in-window segment dialog. Start or the
+beam editor stays mounted behind it with input disabled. The workspace
+menu remains available. Only the dialog body scrolls. The model
+panel opens the selected segment by identity. Length fields retain their
+buffers across navigation. The proposed chain uses current inputs and
+exact SI values. Each binary64 boundary must be finite and strictly
+greater than the preceding boundary. An unknown length makes downstream
+ranges and the total unknown. Apply validates the complete chain against
+the [position contract](DOMAIN.md#segments-and-position-references).
+Conflicts identify affected objects and block the change.
+
+File → Project information opens an independent dialog. Acceptance during
+setup changes the draft. In the main editor it commits a metadata revision
+without analysis. Applying an edited setup commits its mechanics and
+information together. Cancelling leaves the revision and redo history
+intact. See [optional fields](PROJECT_FORMAT.md#project-information).
+
+The [libraries](LIBRARIES.md#entry-identity-and-project-snapshots) can
+temporarily cover Start, the beam editor or segment setup. The owner
+retains its recovery context. The visible page owns keyboard history.
+A covered Start window is unavailable for routing open requests.
+
 ## Installed geometry
 
 New projects use global bending. The type of each section decides its
@@ -28,7 +52,11 @@ geometry. The section dialog shows a dimensioned unrotated definition and,
 for geometric profiles with relevant orientation, a separate undimensioned
 installed preview with fixed global axes through the centroid. Round bars
 and concentric round tubes omit the orientation controls; squares retain them.
-Manual profiles keep their tabulated axis and no fictitious geometry.
+Segment cards group rotationally equivalent quarter turns, retain the exact
+stored installation and preview custom angles in an anchored editor. Squares
+offer a diagonal preset and L-sections expose their principal axes. A custom angle remains exact
+until explicitly changed. Manual profiles expose only their tabulated axes.
+All orientation changes belong to the segment draft and apply with it.
 
 Compatibility is evaluated against the other confirmed segments, including
 partial setup. An incompatible manual choice cannot be confirmed beside coupled
@@ -332,6 +360,14 @@ cancellation or failure. A successful save during the decision remains
 committed. Close Project returns to Start unless another workspace owns
 the Start slot, in which case it closes the window. User close of the last
 window also arbitrates application exit and pending requests.
+
+Before deciding whether to save the committed project, ask about all
+changed setup and template drafts together. Compare content, including
+unconfirmed edits, against the original state. Treat populated restored
+creation drafts as unsaved input. Discard takes effect on successful
+close only. Cancellation and failed save or recovery preparation keep
+the live editors and buffers. Crash recovery covers confirmed creation
+values or the committed project. It excludes transient editor buffers.
 
 A busy workspace or a noninterruptible dialog can prevent user quit and
 is surfaced to the user. A quit reserves the application, attempts a

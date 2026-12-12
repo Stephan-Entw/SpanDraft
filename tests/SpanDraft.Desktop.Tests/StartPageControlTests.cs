@@ -45,6 +45,14 @@ public sealed class StartPageControlTests
         Assert.Equal(280, create.Bounds.Width); Assert.Equal((double)Application.Current!.FindResource("StandardControl")!, create.Bounds.Height);
         Assert.Equal(create.Bounds.Size, open.Bounds.Size); Assert.Equal((double)Application.Current!.FindResource("CompactControl")!, manual.Bounds.Height);
         Assert.Same(main.NewCommand, create.Command); Assert.Same(main.OpenCommand, open.Command);
+        foreach (var (name, command) in new[] { ("SectionLibraryButton", main.ProfilesCommand), ("MaterialLibraryButton", main.MaterialsCommand) })
+        {
+            var library = view.FindControl<Button>(name)!;
+            Assert.Same(command, library.Command);
+            Assert.Equal(open.Bounds.Size, library.Bounds.Size);
+            Assert.Contains("secondary", library.Classes);
+            Assert.True(library.IsEffectivelyEnabled);
+        }
         Assert.Same(main.UserManualCommand, manual.Command);
         Assert.Same(main.UserManualCommand, shell.FindControl<MenuItem>("UserManualMenuItem")!.Command);
         Assert.True(view.FindControl<TextBlock>("EmptyRecentProjects")!.IsEffectivelyVisible);
@@ -77,7 +85,11 @@ public sealed class StartPageControlTests
         }
         Assert.True(create.Focus(NavigationMethod.Tab)); Assert.True(create.IsFocused);
         Assert.True(DesktopControlEnvironment.MoveFocus(window, create, NavigationDirection.Next)); Assert.True(open.IsFocused);
-        Assert.True(DesktopControlEnvironment.MoveFocus(window, open, NavigationDirection.Next)); Assert.True(manual.IsFocused);
+        var profiles = view.FindControl<Button>("SectionLibraryButton")!;
+        var materials = view.FindControl<Button>("MaterialLibraryButton")!;
+        Assert.True(DesktopControlEnvironment.MoveFocus(window, open, NavigationDirection.Next)); Assert.True(profiles.IsFocused);
+        Assert.True(DesktopControlEnvironment.MoveFocus(window, profiles, NavigationDirection.Next)); Assert.True(materials.IsFocused);
+        Assert.True(DesktopControlEnvironment.MoveFocus(window, materials, NavigationDirection.Next)); Assert.True(manual.IsFocused);
         Assert.True(DesktopControlEnvironment.MoveFocus(window, manual, NavigationDirection.Next)); Assert.True(rows[0].IsFocused);
         Assert.True(Assert.Single(rows[0].GetVisualDescendants().OfType<Border>(), b => b.Name == "FocusRing").IsVisible);
         Capture(window, culture, width, height, "recents");

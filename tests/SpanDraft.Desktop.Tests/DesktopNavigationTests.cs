@@ -303,8 +303,11 @@ public sealed class DesktopNavigationTests
             var window = new MainWindow { DataContext = model };
             Layout(window);
             Assert.Single(window.GetVisualDescendants().OfType<ProjectSetupView>());
-            var host = Assert.Single(((Grid)window.Content!).Children.OfType<ContentControl>());
-            Assert.Same(model.Setup, host.Content);
+            var host = window.FindControl<ContentControl>("WorkspacePage")!;
+            var overlay = window.FindControl<ContentControl>("SetupHost")!;
+            Assert.Same(model.Setup, overlay.Content);
+            Assert.Same(model.StartPage, host.Content);
+            Assert.False(host.IsEffectivelyEnabled);
 
             ProjectTestSupport.CompleteSetup(model); model.Setup.ApplyCommand.Execute(null);
             Layout(window);
@@ -313,6 +316,8 @@ public sealed class DesktopNavigationTests
             Assert.Same(editor, model.Editor);
             Assert.Same(editor.Session, model.Session);
             Assert.Same(editor, host.Content);
+            Assert.True(host.IsEffectivelyEnabled);
+            Assert.Null(overlay.Content);
             Assert.Empty(window.GetVisualDescendants().OfType<ProjectSetupView>());
             var view = Assert.Single(window.GetVisualDescendants().OfType<EditorView>());
             Assert.Same(editor, view.DataContext);
@@ -353,12 +358,17 @@ public sealed class DesktopNavigationTests
             Assert.Same(revision, editor.Session.CurrentRevision);
             Layout(window);
             Assert.Single(window.GetVisualDescendants().OfType<ProjectSetupView>());
+            Assert.Same(view, Assert.Single(window.GetVisualDescendants().OfType<EditorView>()));
+            Assert.False(view.IsEffectivelyEnabled);
+            Assert.Same(model.Setup, overlay.Content);
             Assert.Contains(window.GetVisualDescendants().OfType<Button>(),
                 b => Equals(b.Content, culture == "de-DE" ? "Übernehmen" : "Apply"));
             Assert.Equal(culture == "de-DE" ? "Rückgängig" : "Undo", window.FindControl<MenuItem>("UndoMenuItem")!.Header);
             model.Setup.CancelCommand.Execute(null);
             Layout(window);
             Assert.Same(editor, host.Content);
+            Assert.True(host.IsEffectivelyEnabled);
+            Assert.Null(overlay.Content);
             Assert.Same(revision, editor.Session.CurrentRevision);
             Assert.Single(window.GetVisualDescendants().OfType<BeamCanvas>());
             Assert.Equal(1, analyses);

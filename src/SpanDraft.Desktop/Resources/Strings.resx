@@ -21,7 +21,7 @@
   <data name="EditProject" xml:space="preserve"><value>Project properties</value></data>
   <data name="Section" xml:space="preserve"><value>Section</value></data>
   <data name="Material" xml:space="preserve"><value>Material</value></data>
-  <data name="CreateProject" xml:space="preserve"><value>Create Project</value></data>
+  <data name="CreateProject" xml:space="preserve"><value>Create</value></data>
   <data name="Apply" xml:space="preserve"><value>Apply</value></data>
   <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="Change" xml:space="preserve"><value>Change</value></data>
@@ -459,7 +459,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="SegmentInsertBefore" xml:space="preserve"><value>Insert segment before</value></data>
   <data name="SegmentInsertAfter" xml:space="preserve"><value>Insert segment after</value></data>
   <data name="SegmentDuplicate" xml:space="preserve"><value>Duplicate</value></data>
-  <data name="SegmentRemove" xml:space="preserve"><value>Delete</value></data>
+  <data name="SegmentRemove" xml:space="preserve"><value>Remove</value></data>
   <data name="SegmentMenu" xml:space="preserve"><value>More options</value></data>
   <data name="SegmentLength" xml:space="preserve"><value>Segment length</value></data>
   <data name="SegmentChangeBlocked" xml:space="preserve"><value>This change is not possible because it would make these elements invalid: {0}.</value></data>
@@ -578,4 +578,17 @@ Remove the entry from Recent projects?</value></data>
   <data name="PickerProject" xml:space="preserve"><value>In project</value></data>
   <data name="PickerLoading" xml:space="preserve"><value>Loading entries …</value></data>
   <data name="PickerChanged" xml:space="preserve"><value>The entry changed. Select it again.</value></data>
+  <data name="Libraries" xml:space="preserve"><value>Libraries</value></data>
+  <data name="SingleBeam" xml:space="preserve"><value>Beam</value></data>
+  <data name="EditLocalSection" xml:space="preserve"><value>Edit project section</value></data>
+  <data name="EditLocalMaterial" xml:space="preserve"><value>Edit project material</value></data>
+  <data name="StructuralSteelShort" xml:space="preserve"><value>St</value></data>
+  <data name="StainlessSteelShort" xml:space="preserve"><value>SS</value></data>
+  <data name="AlloySteelShort" xml:space="preserve"><value>AS</value></data>
+  <data name="AluminiumShort" xml:space="preserve"><value>AL</value></data>
+  <data name="OtherShort" xml:space="preserve"><value>Ot</value></data>
+  <data name="SegmentOrientation" xml:space="preserve"><value>Orientation</value></data>
+  <data name="SetupSubtitle" xml:space="preserve"><value>Set the length, cross-section, orientation and material for each beam segment.</value></data>
+  <data name="EditSetupSubtitle" xml:space="preserve"><value>Set the length, section, orientation and material per segment. The pencil edits the project copy.</value></data>
+  <data name="OtherAngle" xml:space="preserve"><value>Other angle…</value></data>
 </root>
