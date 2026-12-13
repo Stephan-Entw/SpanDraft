@@ -91,9 +91,6 @@
       <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
     </Style>
-    <Style Selector="controls|ModelGroup">
-      <Setter Property="BorderThickness" Value="0,1,0,0" />
-    </Style>
     <Style Selector=".tableHeader :is(TextBlock)">
       <Setter Property="FontSize" Value="11.5" />
       <Setter Property="FontWeight" Value="Medium" />
