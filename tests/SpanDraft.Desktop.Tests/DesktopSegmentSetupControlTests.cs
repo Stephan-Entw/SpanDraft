@@ -100,12 +100,17 @@ public sealed class DesktopSegmentSetupControlTests
         Capture("normal");
         var rows = Rows(window);
         Assert.Equal(3, rows.Length);
+        var supportTable = Named<ItemsControl>(window, "SupportTable")!;
+        var supportName = Find<OverviewEntityName>(supportTable, "EntityName");
+        var supportLeft = supportName.TranslatePoint(default, window)!.Value.X;
         foreach (var block in window.GetVisualDescendants().OfType<StackPanel>().Where(x => x.Name == "SegmentBlock"))
         {
             var title = Find<TextBlock>(block, "SegmentBlockTitle");
             var range = Find<TextBlock>(block, "SegmentBlockRange");
             var description = Find<TextBlock>(block, "SegmentBlockDescription");
             var icon = block.GetVisualDescendants().OfType<SpanDraft.Desktop.Controls.SectionShapeIcon>().Single();
+            Assert.Equal(supportLeft, title.TranslatePoint(default, window)!.Value.X, .5);
+            Assert.Null(Assert.IsType<Border>(icon.Parent).Background);
             Assert.Single(range.TextLayout.TextLines);
             Assert.False(range.TextLayout.TextLines[0].HasCollapsed);
             Assert.Equal(title.TranslatePoint(new Rect(title.Bounds.Size).Center, block)!.Value.Y,
@@ -637,7 +642,7 @@ public sealed class DesktopSegmentSetupControlTests
         // Blocks stack without overlap and stay inside the overview block.
         for (int i = 1; i < blocks.Length; i++)
             Assert.True(blocks[i].TranslatePoint(default, window)!.Value.Y >= blocks[i - 1].TranslatePoint(default, window)!.Value.Y + blocks[i - 1].Bounds.Height - 0.5);
-        Assert.All(blocks, b => Assert.True(b.Bounds.Right <= block.Bounds.Width + 0.5));
+        Assert.All(blocks, b => Assert.True(b.TranslatePoint(new Point(b.Bounds.Width, 0), block)!.Value.X <= block.Bounds.Width + 0.5));
         if (segments > 1)
         {
             var governing = Assert.Single(editor.Overview.SegmentAssessments, assessment => assessment.IsGoverning);

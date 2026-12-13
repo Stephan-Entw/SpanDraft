@@ -59,7 +59,7 @@
     </DataTemplate>
     <DataTemplate x:Key="SegmentRowTemplate" x:DataType="state:ISegmentRow">
       <Grid ColumnDefinitions="*,28">
-        <Button x:Name="SegmentRowButton" Margin="0" Classes="overviewEntityAction" Classes.selected="{Binding IsSelected}" Click="SegmentClicked" ContextRequested="SegmentContextRequested"
+        <Button x:Name="SegmentRowButton" Margin="-7,0,0,0" Classes="overviewEntityAction" Classes.selected="{Binding IsSelected}" Click="SegmentClicked" ContextRequested="SegmentContextRequested"
                 Grid.ColumnSpan="2" AutomationProperties.Name="{Binding RowTitle}">
           <StackPanel x:Name="SegmentBlock" Spacing="4" Margin="0,6,-7,6">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" Margin="0,0,28,0">
@@ -68,7 +68,7 @@
                                            TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RowRange}" />
             </Grid>
             <Grid ColumnDefinitions="36,*" ColumnSpacing="8">
-              <Border Width="36" Height="36" CornerRadius="4" Background="{DynamicResource SurfacePressed}">
+              <Border Width="36" Height="36">
                 <controls:SectionShapeIcon Width="24" Height="24" Type="{Binding SectionType}" Profile="{Binding Profile}">
                   <controls:SectionShapeIcon.RenderTransform><RotateTransform Angle="{Binding IconRotation}" /></controls:SectionShapeIcon.RenderTransform>
                 </controls:SectionShapeIcon>
