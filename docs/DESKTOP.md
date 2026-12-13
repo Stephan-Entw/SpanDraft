@@ -29,7 +29,21 @@ ranges and the total unknown. Apply validates the complete chain against
 the [position contract](DOMAIN.md#segments-and-position-references).
 Conflicts identify affected objects and block the change.
 
-File → Project information opens an independent dialog. Acceptance during
+The material list shows project snapshots first. The user's and built-in
+materials share collapsible category groups; a collapsed group shows its
+count. A search keeps every group with a match open without changing the
+stored state, which lasts as long as the view. A material that is not visible
+is never selected, and a group header is never a selection.
+
+Material editing and File → Project information share an in-window form.
+The form disables the owning workspace and its menu. The page it was
+opened from stays visible behind it: the material list, or the segment
+cards when a card opens the form. Opening it from a card does not change
+the setup page; the setup tracks the open form itself, so input buffers
+survive. The section editor uses a full page. Returning to a segment restores
+the invoking field and the scroll offset.
+
+Accepting project information during
 setup changes the draft. In the main editor it commits a metadata revision
 without analysis. Applying an edited setup commits its mechanics and
 information together. Cancelling leaves the revision and redo history

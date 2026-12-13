@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
+             x:Class="SpanDraft.Desktop.Views.WorkspaceForm" Background="#550F1B2A" KeyboardNavigation.TabNavigation="Cycle">
+  <Border x:Name="Frame" VerticalAlignment="Center" Margin="16" Background="{DynamicResource Surface}"
+          CornerRadius="{StaticResource RadiusM}" BorderThickness="1" BorderBrush="{DynamicResource BorderStrong}" ClipToBounds="True">
+    <Grid RowDefinitions="Auto,*,Auto">
+      <Border Padding="24,16" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
+        <StackPanel Spacing="4"><TextBlock x:Name="Heading" Classes="sectionTitle" FontWeight="SemiBold" TextWrapping="Wrap" /><TextBlock x:Name="ScopeHint" Classes="secondary" TextWrapping="Wrap" /></StackPanel>
+      </Border>
+      <ContentControl Grid.Row="1" x:Name="Body" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+      <Border Grid.Row="2" Classes="dialogFooter">
+        <StackPanel Classes="dialogButtons">
+          <Button x:Name="Dismiss" AutomationProperties.Name="{x:Static resources:Strings.Cancel}" Content="{x:Static resources:Strings.Cancel}" Classes="secondary" />
+          <Button x:Name="Accept" AutomationProperties.Name="{Binding #Accept.Content}" Classes="primary" IsDefault="True" />
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Border>
+</UserControl>

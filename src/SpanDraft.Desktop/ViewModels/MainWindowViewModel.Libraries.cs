@@ -27,10 +27,18 @@ public sealed partial class MainWindowViewModel
     private bool CanChangeLibraryUnits(UnitProfile profile) =>
         _libraryEditor?.CanApplyInputUnits(profile) != false && _libraryPage is not MaterialSelectionViewModel { IsEditing: true };
 
-    internal void OpenLibrary(bool sections)
+    internal void OpenLibrary(bool sections, bool forSelection = false)
     {
         if (!CanOpenLibrary) return;
-        _libraryPage = sections ? new SectionLibraryViewModel(this) : new MaterialSelectionViewModel(this);
+        _libraryPage = sections ? new SectionLibraryViewModel(this, forSelection && Mode == MainViewMode.ProjectSetup ? Setup : null) : new MaterialSelectionViewModel(this);
+        ChangeLibraryPage();
+    }
+
+    internal void ResumeLibrary(SectionLibraryViewModel library)
+    {
+        if (!CanOpenLibrary || !Setup.IsOverview) return;
+        _libraryPage = library;
+        library.Refresh();
         ChangeLibraryPage();
     }
 
@@ -56,7 +64,7 @@ public sealed partial class MainWindowViewModel
         _libraryEditor?.RefreshLibraryState();
     }
 
-    internal void EditTemplate(SectionLibraryEntry? original)
+    internal void EditTemplate(SectionLibraryEntry? original, bool copy = false)
     {
         if (_libraryPage is not SectionLibraryViewModel list || _libraryEditor is not null || IsWorkspaceBusy) return;
         var editor = new SectionDefinitionViewModel(ResultPresentation, showLibraryOption: false,
@@ -64,7 +72,7 @@ public sealed partial class MainWindowViewModel
                 new SegmentBending.PlanarAxis(original.Section.Axes[0].AxisDesignation), original.Name),
             preserveInputs: () => _mainMenuOpen || _settingsDialogOpen,
             isWorkspaceBusy: () => IsBusy,
-            saveTemplate: candidate => SaveSectionAsync(candidate, original));
+            saveTemplate: candidate => SaveSectionAsync(candidate, copy ? null : original));
         editor.RequestBack = async () =>
         {
             if (IsWorkspaceBusy || editor != _libraryEditor) return;

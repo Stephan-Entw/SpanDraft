@@ -28,7 +28,8 @@
     <DataTemplate DataType="{x:Type vm:SectionDefinitionViewModel}"><views:SectionDefinitionView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:SectionLibraryViewModel}"><views:SectionLibraryView /></DataTemplate>
   </Window.DataTemplates>
-  <Grid RowDefinitions="Auto,Auto,*">
+  <Grid>
+  <Grid RowDefinitions="Auto,Auto,*" IsEnabled="{Binding !#EditorOverlay.IsVisible}">
     <Menu x:Name="MainMenu" KeyboardNavigation.TabNavigation="None" KeyboardNavigation.IsTabStop="False">
       <MenuItem Header="{x:Static resources:Strings.File}">
         <MenuItem x:Name="NewMenuItem" Header="{x:Static resources:Strings.NewProject}" Command="{Binding NewCommand}" />
@@ -90,5 +91,7 @@
         <ContentControl x:Name="SetupHost" Content="{Binding SetupOverlay}" IsVisible="{Binding IsSetupVisible}" />
       </Grid>
     </ContentControl>
+  </Grid>
+    <ContentControl x:Name="EditorOverlay" IsVisible="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
   </Grid>
 </Window>

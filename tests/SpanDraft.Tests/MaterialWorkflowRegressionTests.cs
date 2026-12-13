@@ -20,6 +20,53 @@ namespace SpanDraft.Tests;
 
 public sealed class MaterialWorkflowRegressionTests
 {
+    [Fact]
+    public async Task AllProjectMaterialsStayLocalWhenDuplicatingOrSelectingFromAnotherSegment()
+    {
+        var f = new Fixture();
+        await f.Load(MaterialTestEntries.Entry("Source"));
+        var setup = f.Main.Setup;
+        var first = MaterialTestEntries.Entry("Shared");
+        setup.SelectedMaterial = first;
+        setup.AddSegmentCommand.Execute(null);
+        setup.SelectedSegmentIndex = 1;
+        setup.SelectedMaterial = MaterialTestEntries.Entry("Shared");
+        setup.AddSegmentCommand.Execute(null);
+        setup.SelectedSegmentIndex = 2;
+        setup.SelectedMaterial = MaterialTestEntries.Entry("Target");
+        f.Main.MaterialsCommand.Execute(null);
+        var management = Assert.IsType<MaterialSelectionViewModel>(f.Main.CurrentViewModel);
+        Assert.True(management.IsManagement);
+        management.SourceFilter = management.ProjectFilter;
+        Assert.Equal(2, management.FilteredEntries.Count);
+        management.SelectedEntry = management.FilteredEntries[0];
+        Assert.Contains(setup.Cards[1].Title, management.SelectedEntry.Usage);
+        Assert.False(management.CanUseSelected);
+        Assert.False(management.CanDeleteSelected);
+        management.SourceFilter = management.UserFilter;
+        management.SelectedEntry = Assert.Single(management.FilteredEntries);
+        management.DuplicateCommand.Execute(null);
+        var editor = Assert.IsType<MaterialEditorViewModel>(management.Editor);
+        Assert.Equal(SetupEditorMode.UserLibraryCreate, editor.Mode);
+        Assert.False(await editor.ConfirmAsync());
+        editor.Name = "Duplicate";
+        Assert.True(await editor.ConfirmAsync());
+        Assert.Equal(2, f.Main.UserMaterials.All.Count);
+        management.BackCommand.Execute(null);
+        Assert.Equal("Target", setup.SelectedMaterial!.Name);
+        var selection = f.Select();
+        selection.SourceFilter = selection.ProjectFilter;
+        selection.SelectedEntry = selection.FilteredEntries.Single(e => e.Name == "Shared");
+        selection.UseSelected();
+        Assert.Same(first, setup.SelectedMaterial);
+        Assert.Equal(2, setup.SelectedSegmentIndex);
+        Assert.True(setup.IsOverview);
+        Assert.Equal(3, Assert.Single(setup.Definitions.MaterialSnapshots()).Segments.Count);
+        var separate = new Fixture();
+        await separate.Load();
+        Assert.DoesNotContain(separate.Select().AllEntries, e => e.IsProject);
+    }
+
     [Theory]
     [InlineData("de-DE")] [InlineData("en-US")]
     public async Task NotesPreserveProjectSnapshotsAndFlattenOnlyAtUserBoundaries(string culture)

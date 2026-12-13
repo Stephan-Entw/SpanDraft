@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using SpanDraft.Core.Materials;
 using SpanDraft.Desktop.State;
@@ -12,8 +13,42 @@ public enum MaterialSelectionKind { BuiltIn, User, Project }
 public enum MaterialFilterKind { All, Category, Project, BuiltIn, User }
 public sealed record MaterialFilter(MaterialFilterKind Kind, string Label, MaterialCategory? Category = null);
 
+/// <summary>One line of the material list: a group header or a material.</summary>
+public interface IMaterialListRow { string AccessibleName { get; } }
+
+/// <summary>A group header. It is never a material selection. The project group has no category and does not collapse.</summary>
+public sealed class MaterialGroupRow : ObservableObject, IMaterialListRow
+{
+    private bool _isExpanded = true;
+    private int _count;
+
+    internal MaterialGroupRow(string title, MaterialCategory? category, Action<MaterialGroupRow> toggle)
+    {
+        Title = title;
+        Category = category;
+        ToggleCommand = new(() => toggle(this));
+    }
+
+    public string Title { get; }
+    public MaterialCategory? Category { get; }
+    public bool CanCollapse => Category is not null;
+    public bool IsExpanded { get => _isExpanded; private set => Set(ref _isExpanded, value); }
+    public bool IsCollapsed => !IsExpanded;
+    public int Count { get => _count; private set => Set(ref _count, value); }
+    public string AccessibleName => IsExpanded ? Title : $"{Title} ({Count})";
+    public ActionCommand ToggleCommand { get; }
+
+    internal void Update(bool expanded, int count)
+    {
+        IsExpanded = expanded;
+        Count = count;
+        Notify(nameof(IsCollapsed));
+        Notify(nameof(AccessibleName));
+    }
+}
+
 /// <summary>Origin is transient browser state; all values belong to the material snapshot.</summary>
-public sealed class MaterialSelectionItem(Material material, MaterialSelectionKind kind, Func<ResultPresentationOptions>? readPresentation = null) : ObservableObject
+public sealed class MaterialSelectionItem(Material material, MaterialSelectionKind kind, Func<ResultPresentationOptions>? readPresentation = null) : ObservableObject, IMaterialListRow
 {
     private ResultPresentationOptions Presentation => readPresentation?.Invoke() ?? ResultPresentationOptions.Default;
     public string YoungsModulusUnit => Presentation.Profile[QuantityKind.YoungsModulus].Symbol;
@@ -24,9 +59,21 @@ public sealed class MaterialSelectionItem(Material material, MaterialSelectionKi
     public bool IsProject => Kind == MaterialSelectionKind.Project;
     public bool IsUser => Kind == MaterialSelectionKind.User;
     public bool IsBuiltIn => Kind == MaterialSelectionKind.BuiltIn;
-    public string? OriginLabel => IsProject ? Strings.MaterialCurrentEntry : IsBuiltIn ? Strings.BuiltInMaterialReadOnly : null;
-    public string? ProjectSuffix => IsProject ? Strings.MaterialProjectSuffix : null;
+    public bool IsCurrent { get; init; }
+    public bool IsAdjusted { get; init; }
+    public string Source => IsProject ? (IsAdjusted ? Strings.AdjustedCopy : Strings.ProjectMaterialOrigin)
+        : IsUser ? Strings.MyMaterials : Strings.BuiltInMaterialReadOnly;
+    public string OriginLabel => IsCurrent ? Strings.MaterialCurrentEntry : Source;
+    public string? ProjectSuffix => IsAdjusted ? Strings.AdjustedCopy :
+        IsCurrent ? $"{Usage} · {Strings.CurrentDefinition}" : Usage;
+    public bool HasUsage => Usage is not null;
+    public string UsageLabel => Usage == Strings.SingleBeam ? Strings.SingleBeam : string.Format(CultureInfo.CurrentUICulture, Strings.MaterialUsage, Usage);
+    public string StandardsValue => HasOtherStandards ? OtherStandards : "—";
+    public string DensityValue => HasDensity ? $"{Density} {DensityUnit}" : "—";
+    public string PoissonValue => PoissonRatio ?? "—";
     public string Name => Material.Name;
+    public string? Usage { get; init; }
+    public string CategoryCode => MaterialDisplay.CategoryCode(Material.Category);
     public string DisplayName => MaterialDisplay.Format(Material);
     public string? Note => MaterialNoteDisplay.Resolve(Material.Note, CultureInfo.CurrentUICulture);
     public bool HasNote => Material.Note is not null;
@@ -51,7 +98,7 @@ public sealed class MaterialSelectionItem(Material material, MaterialSelectionKi
     public string? Density => Material.Density is { } rho ? Given(rho.KilogramsPerCubicMeter, QuantityKind.Density) : null;
     internal void Refresh()
     {
-        foreach (string name in new[] { nameof(Note), nameof(YoungsModulus), nameof(StrengthValue), nameof(StrengthSummaryText), nameof(StrengthSummary), nameof(Density), nameof(PoissonRatio), nameof(AccessibleName), nameof(YoungsModulusUnit), nameof(StrengthUnit), nameof(DensityUnit) }) Notify(name);
+        foreach (string name in new[] { nameof(DensityValue), nameof(PoissonValue), nameof(Note), nameof(YoungsModulus), nameof(StrengthValue), nameof(StrengthSummaryText), nameof(StrengthSummary), nameof(Density), nameof(PoissonRatio), nameof(AccessibleName), nameof(YoungsModulusUnit), nameof(StrengthUnit), nameof(DensityUnit) }) Notify(name);
     }
     public string? PoissonRatio => Material.PoissonRatio is { } nu ? Given(nu.Value, QuantityKind.PoissonRatio) : null;
     private string Given(double si, QuantityKind kind) => QuantityFormatter.FormatInputNumber(si, Presentation.Profile[kind], Presentation);
@@ -65,8 +112,17 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
     private UserMaterialLibrary? _shownLibrary;
     private IReadOnlyList<MaterialSelectionItem> _users = [], _entries = [], _filtered = [];
     private MaterialSelectionItem? _currentEntry, _selected;
+    // Both live as long as the view: the collapsed state is not persisted.
+    private readonly HashSet<MaterialCategory> _collapsed = [];
+    private readonly Dictionary<object, MaterialGroupRow> _groups = [];
+    private static readonly object ProjectGroup = new();
+    private readonly Guid? _target;
+    private readonly List<MaterialSelectionItem> _snapshots = [];
     private string _search = "";
     private MaterialFilter _filter;
+    private MaterialFilter _category;
+    private MaterialFilter _source;
+    private readonly MaterialFilter _allSources = new(MaterialFilterKind.All, Strings.AllSources);
     private string? _error;
     private MaterialEditorViewModel? _editor;
     private bool _actionBusy;
@@ -76,19 +132,36 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
 
     private MaterialSelectionViewModel(ProjectSetupViewModel? setup, MainWindowViewModel? owner) : base(setup, owner)
     {
-        _currentEntry = setup?.SelectedMaterial is { } material ? new(material, MaterialSelectionKind.Project, () => Presentation) : null;
+        _target = setup?.Cards[setup.SelectedSegmentIndex].Id;
+        var context = setup?.Definitions ?? ProjectDefinitions.From(owner);
+        HasContext = context is not null;
+        if (context is not null)
+        {
+            foreach (var snapshot in context.MaterialSnapshots())
+            {
+                var item = new MaterialSelectionItem(snapshot.Value, MaterialSelectionKind.Project, () => Presentation)
+                    { Usage = context.Usage(snapshot.Segments), IsCurrent = _target is { } id && snapshot.Segments.Contains(id) };
+                if (item.IsCurrent)
+                    _currentEntry = item;
+                _snapshots.Add(item);
+            }
+        }
         _builtIns = (Libraries?.BuiltInMaterials?.All ?? []).Select(m => new MaterialSelectionItem(m, MaterialSelectionKind.BuiltIn, () => Presentation)).ToArray();
-        Filters = new[] { new MaterialFilter(MaterialFilterKind.All, Strings.AllMaterials) }
+        Filters = new[] { new MaterialFilter(MaterialFilterKind.All, Strings.AllMaterialCategories) }
             .Concat(Categories().Select(c => new MaterialFilter(MaterialFilterKind.Category, c.Label, c.Value)))
-            .Append(new(MaterialFilterKind.Project, Strings.MaterialCurrentEntry))
+            .Append(new(MaterialFilterKind.Project, Strings.PickerProject))
             .Append(new(MaterialFilterKind.BuiltIn, Strings.BuiltInMaterials))
             .Append(new(MaterialFilterKind.User, Strings.MyMaterials)).ToArray();
-        _filter = Filters[0];
+        _category = _filter = Filters[0];
+        _source = _allSources;
         BackCommand = new(setup is null ? owner!.CloseLibrary : setup.ShowOverview, () => CanBrowse);
+        CreateLocalCommand = new(() => BeginEdit(null, SetupEditorMode.ProjectDraft, useOnAccept: true), () => !IsManagement && CanBrowse);
         NewCommand = new(() => BeginEdit(null, SetupEditorMode.UserLibraryCreate), () => CanBrowse && CanSaveLibrary);
         UseSelectedCommand = new(UseSelected, () => CanUseSelected);
         EditSelectedCommand = new(EditSelected, () => CanEditSelected);
         SaveSelectedCommand = new(SaveSelectedAsync, () => CanSaveSelected);
+        DuplicateCommand = new(() => BeginEdit(SelectedEntry!.Material, SetupEditorMode.UserLibraryCreate),
+            () => CanBrowse && CanSaveLibrary && SelectedEntry?.IsUser == true);
         DeleteSelectedCommand = new(DeleteSelectedAsync, () => CanDeleteSelected);
         ShowUserCommand = new(() => SelectedFilter = UserFilter, () => CanBrowse);
         ShowBuiltInCommand = new(() => SelectedFilter = BuiltInFilter, () => CanBrowse);
@@ -99,7 +172,7 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
     }
     public IReadOnlyList<MaterialFilter> Filters { get; }
     public IReadOnlyList<MaterialFilter> CategoryFilters => Filters.Where(f => f.Kind is MaterialFilterKind.All or MaterialFilterKind.Category).ToArray();
-    public IReadOnlyList<MaterialFilter> SourceFilters => IsManagement ? [BuiltInFilter, UserFilter] : [ProjectFilter, BuiltInFilter, UserFilter];
+    public IReadOnlyList<MaterialFilter> SourceFilters => HasContext ? [_allSources, ProjectFilter, UserFilter, BuiltInFilter] : [_allSources, UserFilter, BuiltInFilter];
     public MaterialFilter UserFilter => Filters.Single(f => f.Kind == MaterialFilterKind.User);
     public MaterialFilter BuiltInFilter => Filters.Single(f => f.Kind == MaterialFilterKind.BuiltIn);
     public MaterialFilter ProjectFilter => Filters.Single(f => f.Kind == MaterialFilterKind.Project);
@@ -114,6 +187,14 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
     internal bool HasPendingCopy => Project is { } setup && _currentEntry is { } copy &&
         (setup.SelectedMaterial is not { } current || !ProjectState.MaterialContentEquals(current, copy.Material));
     public bool IsManagement => Project is null;
+    public bool HasContext { get; }
+    public string CreateHint => IsManagement ? Strings.NewLibraryMaterial : Strings.ScopeFor(TargetTitle);
+    public string UseLabel => Strings.UseFor(TargetTitle);
+    public string? TargetTitle => Project?.Cards[Project.SelectedSegmentIndex].Title;
+    public string AdjustLabel => TargetTitle == Strings.SingleBeam ? Strings.MaterialCustomize : string.Format(CultureInfo.CurrentUICulture, Strings.AdjustForTarget, TargetTitle);
+    public bool ShowMenu => !IsManagement && (ShowEdit || ShowSave);
+    public bool HasActions => IsManagement && (ShowEdit || ShowSave);
+    public bool ShowEdit => SelectedEntry is { IsProject: false };
     public string BackLabel => IsManagement ? Strings.Back : Strings.Cancel;
     public string Title => IsManagement ? Strings.MaterialLibrary : Strings.MaterialSelection;
     public IReadOnlyList<MaterialSelectionItem> AllEntries => _entries;
@@ -122,29 +203,70 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
     public MaterialSelectionItem? CurrentEntry => _currentEntry;
     public IReadOnlyList<MaterialSelectionItem> FilteredEntries => _filtered;
     public bool IsEmpty => _filtered.Count == 0;
+    /// <summary>The list as shown: group headers and the materials of the expanded groups.</summary>
+    public ObservableCollection<IMaterialListRow> Rows { get; } = [];
+    public IEnumerable<MaterialSelectionItem> VisibleEntries => Rows.OfType<MaterialSelectionItem>();
+    /// <summary>The list control's selection. A header is never accepted as a selection.</summary>
+    public object? SelectedRow
+    {
+        get => SelectedEntry;
+        set
+        {
+            if (value is MaterialGroupRow) Notify();
+            else SelectedEntry = value as MaterialSelectionItem;
+        }
+    }
+    private bool IsSearching => SearchText.Trim().Length > 0;
     public string SearchText { get => _search; set { if (CanBrowse && Set(ref _search, value)) RebuildVisible(); } }
     public MaterialFilter SelectedFilter
     {
         get => _filter;
-        set { if (CanBrowse && value is not null && Filters.Contains(value) && Set(ref _filter, value)) RebuildVisible(); }
+        set
+        {
+            if (!CanBrowse || value is null || !Filters.Contains(value)) return;
+            bool category = CategoryFilters.Contains(value);
+            ApplyFilters(category ? value : Filters[0], category ? _allSources : value);
+        }
+    }
+    public MaterialFilter CategoryFilter
+    {
+        get => _category;
+        set { if (CanBrowse && value is not null && CategoryFilters.Contains(value)) ApplyFilters(value, _source); }
+    }
+    public MaterialFilter SourceFilter
+    {
+        get => _source;
+        set { if (CanBrowse && value is not null && SourceFilters.Contains(value)) ApplyFilters(_category, value); }
+    }
+    private void ApplyFilters(MaterialFilter category, MaterialFilter source)
+    {
+        if (_category == category && _source == source) return;
+        _category = category;
+        _source = source;
+        _filter = source.Kind == MaterialFilterKind.All ? category : source;
+        Notify(nameof(CategoryFilter)); Notify(nameof(SourceFilter)); Notify(nameof(SelectedFilter));
+        RebuildVisible();
     }
     public MaterialSelectionItem? SelectedEntry
     {
         get => _selected;
         set
         {
-            if (value is not null && !_filtered.Contains(value) || !Set(ref _selected, value)) return;
+            if (value is not null && !Rows.Contains(value) || !Set(ref _selected, value)) return;
+            Notify(nameof(SelectedRow));
             NotifySelection();
         }
     }
     public bool HasSelection => SelectedEntry is not null;
-    public bool CanUseSelected => !IsManagement && CanBrowse && HasSelection;
-    public bool CanEditSelected => CanBrowse && SelectedEntry is { } selected && (selected.IsProject || CanSaveLibrary);
+    public bool CanUseSelected => Project is { } setup && CanBrowse && HasSelection &&
+        setup.Cards[setup.SelectedSegmentIndex].Id == _target;
+    public bool CanEditSelected => CanBrowse && SelectedEntry is { } selected && (selected.IsProject ? !IsManagement : CanSaveLibrary);
     public bool CanDeleteSelected => CanBrowse && SelectedEntry?.IsUser == true && CanSaveLibrary;
     public bool ShowDelete => SelectedEntry?.IsUser == true;
     public bool ShowSave => SelectedEntry?.IsProject == true && !_builtIns.Concat(_users).Any(e => MaterialSnapshotComparison.Equals(e.Material, SelectedEntry.Material));
     public bool CanSaveSelected => CanBrowse && ShowSave && CanSaveLibrary;
-    public string EditLabel => SelectedEntry?.IsBuiltIn == true ? Strings.CopyMaterial : Strings.Customize;
+    public string EditLabel => SelectedEntry?.IsBuiltIn == true ? Strings.CopyMaterial :
+        SelectedEntry?.IsProject == true ? AdjustLabel : Strings.EditEntry;
     public string? BuiltInError => Libraries?.BuiltInError;
     public bool HasBuiltInError => BuiltInError is not null;
     public string? LibraryError => Libraries?.MaterialLibraryError;
@@ -152,10 +274,13 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
     public string? Error => _error;
     public bool HasError => Error is not null;
     public ActionCommand BackCommand { get; }
+    public ActionCommand CreateLocalCommand { get; }
+    public ActionCommand CreateCommand => IsManagement ? NewCommand : CreateLocalCommand;
     public ActionCommand NewCommand { get; }
     public ActionCommand UseSelectedCommand { get; }
     public ActionCommand EditSelectedCommand { get; }
     public AsyncActionCommand SaveSelectedCommand { get; }
+    public ActionCommand DuplicateCommand { get; }
     public AsyncActionCommand DeleteSelectedCommand { get; }
     public ActionCommand ShowUserCommand { get; }
     public ActionCommand ShowBuiltInCommand { get; }
@@ -173,7 +298,7 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
         _error = null;
         if (selected.Material.StrengthType is null)
         {
-            BeginEdit(selected.Material, selected.IsUser ? SetupEditorMode.UserLibraryEdit : SetupEditorMode.ProjectDraft);
+            BeginEdit(selected.Material, SetupEditorMode.ProjectDraft, useOnAccept: true);
             return;
         }
         Project!.SelectedMaterial = selected.Material;
@@ -182,12 +307,12 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
     private void EditSelected()
     {
         if (!CanEditSelected || SelectedEntry is not { } selected) return;
-        BeginEdit(selected.Material, selected.IsProject ? SetupEditorMode.ProjectDraft
+        BeginEdit(selected.Material, selected.IsProject && !IsManagement ? SetupEditorMode.ProjectDraft
             : selected.IsUser ? SetupEditorMode.UserLibraryEdit : SetupEditorMode.UserLibraryCreate);
     }
-    internal void EditProjectCopy(Material? material) => BeginEdit(material, SetupEditorMode.ProjectDraft, returnToCard: true);
+    internal void EditProjectCopy(Material? material) => BeginEdit(material, SetupEditorMode.ProjectDraft, fromCard: true);
 
-    private void BeginEdit(Material? material, SetupEditorMode mode, bool keepProjectSelection = false, bool returnToCard = false)
+    private void BeginEdit(Material? material, SetupEditorMode mode, bool keepProjectSelection = false, bool fromCard = false, bool useOnAccept = false)
     {
         if (!CanBrowse) return;
         // The editor keeps the entry it started from; the save is checked against it, not against whatever the library holds later.
@@ -208,7 +333,8 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
             {
                 if (mode == SetupEditorMode.ProjectDraft)
                 {
-                    _currentEntry = new(result, MaterialSelectionKind.Project, () => Presentation);
+                    _currentEntry = _snapshots.FirstOrDefault(e => ProjectState.MaterialContentEquals(e.Material, result))
+                        ?? new(result, MaterialSelectionKind.Project, () => Presentation) { IsAdjusted = true };
                     SelectVisible(_currentEntry);
                     Notify(nameof(CurrentEntry));
                 }
@@ -223,11 +349,10 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
                 }
             }
             NotifyMode();
-            if (returnToCard)
-            {
-                if (accepted && editor.Draft is { } copy) Project!.SelectedMaterial = copy;
-                Project!.ShowOverview();
-            }
+            bool use = useOnAccept && accepted && Project is { } setup && setup.Cards[setup.SelectedSegmentIndex].Id == _target;
+            if ((fromCard || use) && accepted && editor.Draft is { } copy) Project!.SelectedMaterial = copy;
+            // A form opened from a card never left the overview, so there is nothing to return from.
+            if (use) Project!.ShowOverview();
         }
     }
     private async Task ShowEditorAsync(MaterialEditorViewModel editor)
@@ -239,6 +364,7 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
     {
         foreach (var name in new[] { nameof(Editor), nameof(IsEditing), nameof(CanBrowse), nameof(IsActionBusy) }) Notify(name);
         Refresh();
+        Project?.MaterialFormChanged();
         Libraries?.RefreshWorkspaceState();
     }
     public async Task<bool> SaveSelectedAsync()
@@ -247,7 +373,7 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
         if (selected.Material.StrengthType is null)
         {
             // Resolve the local snapshot first; saving still requires a separate explicit action.
-            BeginEdit(selected.Material, SetupEditorMode.ProjectDraft);
+            BeginEdit(selected.Material, IsManagement ? SetupEditorMode.UserLibraryCreate : SetupEditorMode.ProjectDraft);
             return false;
         }
         var material = selected.Material;
@@ -284,11 +410,14 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
     public async Task<bool> DeleteSelectedAsync()
     {
         if (!CanDeleteSelected || SelectedEntry is not { } selected) return false;
-        int index = _filtered.ToList().IndexOf(selected);
+        int index = VisibleEntries.ToList().IndexOf(selected);
         _error = await Libraries!.DeleteMaterialAsync(selected.Material);
         Refresh();
         if (_error is null && !_filtered.Contains(selected))
-            SelectedEntry = _filtered.FirstOrDefault(e => e.IsProject) ?? _filtered.ElementAtOrDefault(Math.Min(index, _filtered.Count - 1));
+        {
+            var visible = VisibleEntries.ToList();
+            SelectedEntry = visible.FirstOrDefault(e => e.IsProject) ?? visible.ElementAtOrDefault(Math.Min(index, visible.Count - 1));
+        }
         Notify(nameof(Error)); Notify(nameof(HasError));
         return _error is null;
     }
@@ -303,6 +432,7 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
     {
         if (!MatchesFilter(replacement)) SelectedFilter = Filters[0];
         if (!MatchesSearch(replacement)) SearchText = "";
+        if (!replacement.IsProject) _collapsed.Remove(replacement.Material.Category);
         RebuildVisible(replacement);
     }
     private void RebuildEntries()
@@ -310,24 +440,77 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
         var previous = SelectedEntry;
         _shownLibrary = Libraries?.UserMaterials;
         _users = (_shownLibrary?.All ?? []).Select(m => new MaterialSelectionItem(m, MaterialSelectionKind.User, () => Presentation)).ToArray();
-        var preferred = previous?.IsProject == true ? _currentEntry : _builtIns.Concat(_users).FirstOrDefault(e => e.Kind == previous?.Kind && e.Material == previous.Material);
+        var preferred = previous?.IsProject == true ? previous : _builtIns.Concat(_users).FirstOrDefault(e => e.Kind == previous?.Kind && e.Material == previous.Material);
         RebuildVisible(preferred);
         Notify(nameof(UserEntries));
     }
     private void RebuildVisible(MaterialSelectionItem? preferred = null)
     {
-        var entries = (_currentEntry is null ? Enumerable.Empty<MaterialSelectionItem>() : [_currentEntry]).Concat(_builtIns).Concat(_users).ToArray();
+        IEnumerable<MaterialSelectionItem> project = _snapshots;
+        if (_currentEntry is { } current)
+            project = new[] { current }.Concat(_snapshots.Where(s => !ProjectState.MaterialContentEquals(s.Material, current.Material)));
+        var entries = project.Concat(_users).Concat(_builtIns).ToArray();
         if (!_entries.SequenceEqual(entries)) { _entries = entries; Notify(nameof(AllEntries)); }
         var filtered = _entries.Where(e => MatchesFilter(e) && MatchesSearch(e)).ToArray();
-        if (!_filtered.SequenceEqual(filtered)) { _filtered = filtered; Notify(nameof(FilteredEntries)); }
+        // Read before the rows change: the list control clears its selection when the selected row leaves.
         var selection = preferred ?? SelectedEntry;
-        SelectedEntry = selection is not null && _filtered.Contains(selection) ? selection : null;
+        if (!_filtered.SequenceEqual(filtered)) { _filtered = filtered; Notify(nameof(FilteredEntries)); }
+        ShowRows(BuildRows());
+        // The one place that keeps a hidden material from staying selected, and so from being acted on.
+        SelectedEntry = selection is not null && Rows.Contains(selection) ? selection : null;
+        Notify(nameof(SelectedRow));
         Notify(nameof(IsEmpty)); Notify(nameof(IsUserFilter)); Notify(nameof(IsBuiltInFilter)); Notify(nameof(IsProjectFilter));
     }
-    private bool MatchesFilter(MaterialSelectionItem entry) => _filter.Kind switch
+    private List<IMaterialListRow> BuildRows()
+    {
+        var rows = new List<IMaterialListRow>();
+        var project = _filtered.Where(e => e.IsProject).ToArray();
+        if (project.Length > 0)
+        {
+            rows.Add(Group(ProjectGroup, Strings.PickerProject, null, true, project.Length));
+            rows.AddRange(project);
+        }
+        foreach (var category in Categories())
+        {
+            // _filtered already lists the user's materials before the built-in ones.
+            var members = _filtered.Where(e => !e.IsProject && e.Material.Category == category.Value).ToArray();
+            if (members.Length == 0) continue;
+            // A search opens every group with a match and leaves the stored state alone.
+            bool expanded = IsSearching || !_collapsed.Contains(category.Value);
+            rows.Add(Group(category.Value, category.Label, category.Value, expanded, members.Length));
+            if (expanded) rows.AddRange(members);
+        }
+        return rows;
+    }
+    private MaterialGroupRow Group(object key, string title, MaterialCategory? category, bool expanded, int count)
+    {
+        if (!_groups.TryGetValue(key, out var group)) _groups[key] = group = new(title, category, ToggleGroup);
+        group.Update(expanded, count);
+        return group;
+    }
+    private void ToggleGroup(MaterialGroupRow group)
+    {
+        if (!CanBrowse || IsSearching || group.Category is not { } category) return;
+        if (!_collapsed.Remove(category)) _collapsed.Add(category);
+        RebuildVisible();
+    }
+    /// <summary>Changes the rows in place, so the focused header and the selected row keep their containers.</summary>
+    private void ShowRows(List<IMaterialListRow> target)
+    {
+        var keep = new HashSet<IMaterialListRow>(target);
+        for (int i = Rows.Count - 1; i >= 0; i--)
+            if (!keep.Contains(Rows[i])) Rows.RemoveAt(i);
+        for (int i = 0; i < target.Count; i++)
+        {
+            if (i < Rows.Count && ReferenceEquals(Rows[i], target[i])) continue;
+            int current = Rows.IndexOf(target[i]);
+            if (current < 0) Rows.Insert(i, target[i]);
+            else Rows.Move(current, i);
+        }
+    }
+    private bool MatchesFilter(MaterialSelectionItem entry) => (_category.Category is null || _category.Category == entry.Material.Category) && _source.Kind switch
     {
         MaterialFilterKind.All => true,
-        MaterialFilterKind.Category => entry.Material.Category == _filter.Category,
         MaterialFilterKind.Project => entry.IsProject,
         MaterialFilterKind.BuiltIn => entry.IsBuiltIn,
         MaterialFilterKind.User => entry.IsUser,
@@ -337,8 +520,8 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
     private bool Contains(string? text) => text?.Contains(SearchText.Trim(), StringComparison.OrdinalIgnoreCase) == true;
     private void NotifySelection()
     {
-        foreach (var name in new[] { nameof(HasSelection), nameof(CanUseSelected), nameof(CanEditSelected), nameof(CanDeleteSelected), nameof(ShowDelete), nameof(ShowSave), nameof(CanSaveSelected), nameof(EditLabel) }) Notify(name);
-        UseSelectedCommand.Refresh(); EditSelectedCommand.Refresh(); SaveSelectedCommand.Refresh(); DeleteSelectedCommand.Refresh();
+        foreach (var name in new[] { nameof(HasActions), nameof(ShowMenu), nameof(ShowEdit), nameof(HasSelection), nameof(CanUseSelected), nameof(CanEditSelected), nameof(CanDeleteSelected), nameof(ShowDelete), nameof(ShowSave), nameof(CanSaveSelected), nameof(EditLabel) }) Notify(name);
+        UseSelectedCommand.Refresh(); DuplicateCommand.Refresh(); EditSelectedCommand.Refresh(); SaveSelectedCommand.Refresh(); DeleteSelectedCommand.Refresh();
     }
     public override void Refresh()
     {
@@ -348,7 +531,7 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
         foreach (var entry in _entries) entry.Refresh();
         if (!ReferenceEquals(_shownLibrary, Libraries?.UserMaterials)) RebuildEntries();
         foreach (var name in new[] { nameof(BuiltInError), nameof(HasBuiltInError), nameof(LibraryError), nameof(HasLibraryError), nameof(CanBrowse), nameof(Error), nameof(HasError) }) Notify(name);
-        BackCommand.Refresh(); NewCommand.Refresh(); ShowUserCommand.Refresh(); ShowBuiltInCommand.Refresh(); ShowProjectCommand.Refresh(); NotifySelection();
+        BackCommand.Refresh(); CreateLocalCommand.Refresh(); NewCommand.Refresh(); ShowUserCommand.Refresh(); ShowBuiltInCommand.Refresh(); ShowProjectCommand.Refresh(); NotifySelection();
     }
     internal static IReadOnlyList<SetupChoice<MaterialCategory>> Categories() =>
     [

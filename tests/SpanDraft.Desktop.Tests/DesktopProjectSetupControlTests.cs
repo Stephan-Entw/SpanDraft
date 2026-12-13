@@ -288,7 +288,7 @@ public sealed class DesktopProjectSetupControlTests
         Assert.True(DesktopControlEnvironment.MoveFocus(window, section, NavigationDirection.Next)); Assert.True(material.IsFocused);
         material.Focus(); Press(material, Key.Space);
         material.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = Key.Space });
-        Choose(material, Strings.MaterialSelection);
+        Choose(material, Strings.MaterialsMenu);
         Assert.Equal(ProjectSetupPage.MaterialSelection, main.Setup.Page);
         main.Setup.Escape(); Arrange(window, 1100, 650);
         Assert.True(material.IsFocused);

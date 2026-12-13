@@ -192,7 +192,15 @@ public sealed class ProjectSetupViewModel : ObservableObject
     public ProjectSetupPage Page => _page;
     public object? CurrentStep => _step;
     public SectionDefinitionViewModel? Definition => CurrentStep as SectionDefinitionViewModel;
-    public bool IsOverview => Page == ProjectSetupPage.Overview;
+    /// <summary>The overview is the current page. It stays on screen behind a material form opened from a card.</summary>
+    public bool ShowsOverview => Page == ProjectSetupPage.Overview;
+    /// <summary>The overview is the current page and no form is open over it, so it accepts input.</summary>
+    public bool IsOverview => ShowsOverview && !IsEditingMaterial;
+    /// <summary>The material selection that is the current page, or the one holding a form opened from a card.</summary>
+    internal MaterialSelectionViewModel? ActiveMaterials =>
+        CurrentStep as MaterialSelectionViewModel ?? (_materials?.IsEditing == true ? _materials : null);
+    public MaterialEditorViewModel? MaterialEditor => ActiveMaterials?.Editor;
+    public bool IsEditingMaterial => MaterialEditor is not null;
     public bool IsSectionDefinition => Page == ProjectSetupPage.SectionDefinition;
     public string Title => IsEdit ? Strings.BeamSections : Strings.NewProject;
     public string Subtitle => IsEdit ? Strings.EditSetupSubtitle : Strings.SetupSubtitle;
@@ -546,10 +554,14 @@ public sealed class ProjectSetupViewModel : ObservableObject
             : BendingCompatibility.IsManual(section) ? Strings.ManualBlockedByCoupled : Strings.CoupledWithManualBlocked;
     }
 
-    internal bool PickSection(Libraries.SectionLibraryEntry entry)
+    internal ProjectDefinitions Definitions => new(AllSegments());
+
+    internal bool PickSection(Libraries.SectionLibraryEntry entry) => PickSection(entry.Section, entry.Name);
+
+    internal bool PickSection(ISectionDefinition section, string? name)
     {
-        var candidate = Candidate(entry.Section);
-        return !IsBusy && AcceptSection(candidate.Section, candidate.Bending, entry.Name);
+        var candidate = Candidate(section);
+        return !IsBusy && AcceptSection(candidate.Section, candidate.Bending, name);
     }
 
     private bool AcceptSection(ISectionDefinition section, SegmentBending bending, string? name)
@@ -659,7 +671,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
     }
     public void ShowMaterials()
     {
-        if (IsBusy) return;
+        if (IsBusy || IsEditingMaterial) return;
         if (IsOverview || _materials is null) _materials = new MaterialSelectionViewModel(this);
         _materials.Refresh();
         Navigate(ProjectSetupPage.MaterialSelection, _materials);
@@ -667,8 +679,15 @@ public sealed class ProjectSetupViewModel : ObservableObject
     internal void EditMaterial(Material? source)
     {
         if (IsBusy || !IsOverview) return;
-        ShowMaterials();
-        _materials!.EditProjectCopy(source);
+        // The form opens over the cards: no page change, the selection only owns the form.
+        _materials = new MaterialSelectionViewModel(this);
+        _materials.EditProjectCopy(source);
+    }
+
+    internal void MaterialFormChanged()
+    {
+        foreach (var name in new[] { nameof(MaterialEditor), nameof(IsEditingMaterial), nameof(IsOverview), nameof(CanApply) }) Notify(name);
+        ApplyCommand.Refresh();
     }
 
     internal bool PickMaterial(Material material)
@@ -680,18 +699,34 @@ public sealed class ProjectSetupViewModel : ObservableObject
     }
 
     public void ShowSections() => ShowSections(false);
-    internal void ShowSections(bool createNew)
+    internal void ShowSections(bool createNew) => OpenDefinition(!createNew && SelectedSection is { } section
+        ? new(section, Bending, SectionDisplayName) : null);
+
+    internal void ConfigureNewSection(Action resume)
     {
-        if (IsBusy || IsSectionDefinition) return;
+        _resumeSelection = resume;
+        ShowSections(true);
+    }
+    private Action? _resumeSelection;
+    internal void ConfigureSection(ISectionDefinition section, string? name, Action? resumeSelection = null)
+    {
+        var candidate = Candidate(section);
+        _resumeSelection = resumeSelection;
+        OpenDefinition(new(candidate.Section, candidate.Bending, name));
+    }
+
+    private void OpenDefinition(SectionDefinitionInitialState? initial)
+    {
+        if (IsBusy || IsSectionDefinition || IsEditingMaterial) return;
         var library = Libraries is { } main ? new SectionDefinitionLibrary(main) : null;
         var others = _mechanics == BeamMechanics.GlobalBending
             ? Descriptions(AllSegments().Where((_, index) => index != _selectedSegment)).ToArray() : null;
         var definition = new SectionDefinitionViewModel(ResultPresentation, library,
-            initialState: !createNew && SelectedSection is { } section ? new(section, Bending, SectionDisplayName) : null,
+            initialState: initial,
             preserveInputs: () => Libraries?.PreserveSetupInputs == true,
             isWorkspaceBusy: () => Libraries?.IsBusy == true,
-            installation: createNew || SelectedSection is null ? (_bending as SegmentBending.InstalledGeometry)?.Installation : null,
-            otherSections: others);
+            installation: initial is null ? (_bending as SegmentBending.InstalledGeometry)?.Installation : null,
+            otherSections: others) { TargetTitle = Cards[SelectedSegmentIndex].Title };
         definition.CloseRequested += FinishDefinition;
         definition.PropertyChanged += DefinitionChanged;
         Navigate(ProjectSetupPage.SectionDefinition, definition);
@@ -702,7 +737,10 @@ public sealed class ProjectSetupViewModel : ObservableObject
         // The definition does not confirm an incompatible section; the chain is checked again at the point of entry.
         if (result is not null && !AcceptSection(result.Section, result.Bending,
             result.IsAutomaticName ? null : result.DisplayName)) return;
+        var resume = _resumeSelection;
+        _resumeSelection = null;
         ShowOverview();
+        if (result is null) resume?.Invoke();
     }
     private void DefinitionChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -716,10 +754,11 @@ public sealed class ProjectSetupViewModel : ObservableObject
     public void Escape()
     {
         if (IsBusy) return;
+        if (ActiveMaterials is { IsEditing: true } editing) { editing.EndEdit(); return; }
         switch (Page)
         {
             case ProjectSetupPage.MaterialSelection:
-                if (_materials?.IsEditing == true) _materials.EndEdit(); else ShowOverview();
+                ShowOverview();
                 break;
             case ProjectSetupPage.SectionDefinition: Definition?.CancelCommand.Execute(null); break;
             default: CancelCommand.Execute(null); break;
@@ -727,7 +766,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
     }
     public async Task<bool> ConfirmAsync()
     {
-        if (CurrentStep is MaterialSelectionViewModel { Editor: { } material }) return await material.ConfirmAsync();
+        if (MaterialEditor is { } material) return await material.ConfirmAsync();
         if (Definition is { } definition) return await definition.ConfirmAsync();
         return await ConfirmOverviewAsync();
     }
@@ -761,13 +800,13 @@ public sealed class ProjectSetupViewModel : ObservableObject
         }
         _page = page; _step = step; _definitionBusy = false;
         RefreshUpgradeCommand();
-        foreach (var name in new[] { nameof(Page), nameof(CurrentStep), nameof(IsOverview), nameof(IsSectionDefinition), nameof(CanApply) }) Notify(name);
+        foreach (var name in new[] { nameof(Page), nameof(CurrentStep), nameof(ShowsOverview), nameof(IsOverview), nameof(IsSectionDefinition), nameof(CanApply) }) Notify(name);
         ApplyCommand.Refresh(); Libraries?.RefreshWorkspaceState();
     }
     public bool CanApplyInputUnits(UnitProfile profile) => (Cards.All(card => !card.LengthInput.IsEditing)
         || profile[QuantityKind.BeamLength].Id == ResultPresentation.Profile[QuantityKind.BeamLength].Id)
         && (Definition?.CanApplyInputUnits(profile) ?? true)
-        && (CurrentStep is not MaterialSelectionViewModel { Editor: not null }
+        && (!IsEditingMaterial
             || new[] { QuantityKind.YoungsModulus, QuantityKind.MaterialStrength, QuantityKind.Density, QuantityKind.PoissonRatio }
                 .All(kind => profile[kind].Id == ResultPresentation.Profile[kind].Id));
     internal void ApplyResultPresentation(ResultPresentationOptions options)
@@ -777,7 +816,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
         RefreshSection();
         Definition?.ApplyResultPresentation(options);
         foreach (var name in new[] { nameof(MaterialSummary), nameof(MaterialSummaryText), nameof(YoungsModulus), nameof(YieldStrength), nameof(Density), nameof(PoissonRatio) }) Notify(name);
-        if (CurrentStep is MaterialSelectionViewModel materials) materials.Refresh();
+        ActiveMaterials?.Refresh();
     }
     private void RefreshSection()
     {
@@ -792,7 +831,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
     {
         foreach (var name in new[] { nameof(IsBusy), nameof(CanApply), nameof(CanCancel), nameof(MaterialName), nameof(StartupError), nameof(HasStartupError) }) Notify(name);
         RefreshBusyDependentCommands();
-        if (CurrentStep is SetupStepViewModel step) step.Refresh();
+        ActiveMaterials?.Refresh();
         Definition?.RefreshLibraryState();
     }
     /// <summary>

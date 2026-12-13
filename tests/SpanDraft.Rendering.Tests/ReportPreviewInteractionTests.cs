@@ -203,12 +203,10 @@ public sealed class ReportPreviewInteractionTests : ProjectReportTestSupport
 
         void Resize(int width, int height)
         {
-            window.Width = width; window.Height = height;
-            window.Measure(new(width, height)); window.Arrange(new Rect(0, 0, width, height));
+            // Change only the size of the window content; the layout system propagates it through every layer.
             var content = (Control)window.Content!;
-            content.InvalidateMeasure(); content.Measure(new(width, height));
-            content.InvalidateArrange(); content.Arrange(new Rect(0, 0, width, height));
-            Dispatcher.UIThread.RunJobs(); CheckZoomLabel();
+            content.Width = width; content.Height = height;
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); CheckZoomLabel();
         }
     }
 

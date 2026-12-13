@@ -444,8 +444,8 @@
     <Setter Property="FontSize" Value="{DynamicResource BodySize}" />
   </Style>
   <Style Selector="controls|MaterialTableColumns.materialHeading :is(TextBlock)">
-    <Setter Property="FontWeight" Value="Medium" />
-    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
   <Style Selector="Grid.materialInputRow">
     <Setter Property="Margin" Value="0,0,0,12" />
@@ -576,5 +576,9 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource TextDisabled}" />
     <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="FlyoutPresenter.definitionPicker">
+    <Setter Property="MaxWidth" Value="520" />
+    <Setter Property="Padding" Value="12" />
   </Style>
 </Styles>

@@ -17,6 +17,98 @@ namespace SpanDraft.Tests;
 public sealed class DesktopProjectSetupWorkflowTests
 {
     [Fact]
+    public async Task IncompatiblePresetRequiresAnExplicitCompatibleOrientationAndCanBeCancelled()
+    {
+        var f = new Fixture();
+        await f.Load();
+        Assert.Null(await f.Main.SaveSectionAsync(new("Angle", new AngleSectionGeometry(M(.1), M(.06), M(.008), M(.01)))));
+        var setup = f.Main.Setup;
+        var original = Rectangle();
+        setup.SelectedSection = original;
+        setup.AddSegmentCommand.Execute(null);
+        setup.SelectedSegmentIndex = 1;
+        setup.SelectedSection = new ManualSectionDefinition(Area.FromSquareMeters(.003),
+            new ManualSectionAxis(SectionAxisDesignation.Y, SecondMomentOfArea.FromMetersToTheFourth(1e-5),
+                SectionModulus.FromCubicMeters(1e-4)));
+        setup.SelectedSegmentIndex = 0;
+        foreach (bool accept in new[] { false, true })
+        {
+            f.Main.OpenLibrary(true, forSelection: true);
+            var list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
+            list.Selected = Assert.Single(list.Entries, item => !item.IsProject);
+            Assert.Equal(Strings.CoupledWithManualBlocked, list.Message);
+            list.UseCommand.Execute(null);
+            var definition = Assert.IsType<SectionDefinitionViewModel>(setup.CurrentStep);
+            Assert.False(definition.CanConfirm);
+            Assert.Same(original, setup.SelectedSection);
+            if (!accept)
+            {
+                definition.CancelCommand.Execute(null);
+                Assert.Same(original, setup.SelectedSection);
+                continue;
+            }
+            var choice = definition.OrientationChoices.First();
+            definition.ChooseOrientation(choice);
+            Assert.True(await definition.ConfirmAsync());
+            Assert.Equal(new SegmentBending.InstalledGeometry(choice.Installation), setup.Bending);
+            Assert.IsType<AngleSectionGeometry>(setup.SelectedSection);
+        }
+    }
+
+    [Fact]
+    public async Task SectionLibraryUsesTheCallingDraftAndRetainsTargetAngleAndPendingText()
+    {
+        var f = new Fixture();
+        await f.Load();
+        var setup = f.Main.Setup;
+        Assert.True(setup.PickSection(Rectangle(), "Same"));
+        setup.LengthInput.Begin();
+        setup.LengthInput.Text = "-";
+        setup.AddSegmentCommand.Execute(null);
+        setup.SelectedSegmentIndex = 1;
+        Assert.True(setup.PickSection(new RectangleSectionGeometry(M(.3), M(.4)), "Same"));
+        var angle = new SegmentBending.InstalledGeometry(SectionInstallation.FromParts(1, .123456789012345));
+        setup.Bending = angle;
+        f.Main.OpenLibrary(true, forSelection: true);
+        var list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
+        Assert.True(list.IsSelection);
+        Assert.Equal(2, list.Entries.Count);
+        Assert.Same(list.Entries[1], list.Selected);
+        list.Selected = list.Entries[0];
+        Assert.False(list.DeleteCommand.CanExecute(null));
+        Assert.False(list.EditCommand.CanExecute(null));
+        list.UseCommand.Execute(null);
+        Assert.Same(setup, f.Main.CurrentViewModel);
+        Assert.Same(list.Entries[0].Entry.Section, setup.SelectedSection);
+        Assert.Equal(angle, setup.Bending);
+        Assert.Equal("-", setup.LengthInput.Text);
+        Assert.Empty(f.Main.UserSections.All);
+        f.Main.ProfilesCommand.Execute(null);
+        list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
+        Assert.False(list.IsSelection);
+        Assert.False(list.UseCommand.CanExecute(null));
+        Assert.Single(list.Entries);
+        list.CopyCommand.Execute(null);
+        var editor = Assert.IsType<SectionDefinitionViewModel>(f.Main.CurrentViewModel);
+        Assert.False(editor.RequiresAxisSelection);
+        Assert.False(editor.IsInstalled);
+        Assert.True(await editor.ConfirmAsync());
+        Assert.Equal("Same", Assert.Single(f.Main.UserSections.All).Name);
+        Assert.Equal(angle, setup.Bending);
+        Assert.Equal(2, list.Entries.Count);
+        Assert.False(list.Selected!.IsProject);
+        list.CopyCommand.Execute(null);
+        var copy = Assert.IsType<SectionDefinitionViewModel>(f.Main.CurrentViewModel);
+        Assert.False(await copy.ConfirmAsync());
+        copy.BeginNameEdit();
+        copy.PendingName = "Other";
+        Assert.True(copy.CommitName());
+        Assert.True(await copy.ConfirmAsync());
+        Assert.Equal(2, f.Main.UserSections.All.Count);
+        Assert.Equal("Same", setup.SectionDisplayName);
+    }
+
+    [Fact]
     public async Task TemplateManagementKeepsNestedDraftAndRenamesWithoutChangingProjectCopy()
     {
         var f = new Fixture();
@@ -28,7 +120,8 @@ public sealed class DesktopProjectSetupWorkflowTests
         f.Main.ProfilesCommand.Execute(null);
         var list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
         list.Search = "Mi";
-        Assert.Single(list.Entries);
+        Assert.Single(list.Entries, item => item.IsProject);
+        list.Selected = Assert.Single(list.Entries, item => !item.IsProject);
         list.EditCommand.Execute(null);
         var editor = Assert.IsType<SectionDefinitionViewModel>(f.Main.CurrentViewModel);
         Assert.False(editor.IsInstalled);
@@ -55,7 +148,7 @@ public sealed class DesktopProjectSetupWorkflowTests
         var f = new Fixture();
         await f.Load();
         f.Main.Setup.EditMaterial(null);
-        var editor = Assert.IsType<MaterialSelectionViewModel>(f.Main.Setup.CurrentStep).Editor!;
+        var editor = Assert.IsType<MaterialEditorViewModel>(f.Main.Setup.MaterialEditor);
         editor.Name = "Local";
         editor.Inputs[0].Text = "210"; editor.Inputs[1].Text = "355"; editor.StrengthType = editor.StrengthTypes[0];
         Assert.True(await editor.ConfirmAsync());

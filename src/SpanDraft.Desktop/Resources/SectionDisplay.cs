@@ -9,6 +9,24 @@ namespace SpanDraft.Desktop.Resources;
 /// <summary>Names actual loaded geometry instead of assuming the initial square-tube template.</summary>
 public static class SectionDisplay
 {
+    internal static string SectionMetrics(ISectionDefinition section, ResultPresentationOptions presentation)
+    {
+        string Range(IEnumerable<double> values, QuantityKind kind)
+        {
+            var unit = presentation.Profile[kind];
+            var min = values.Min();
+            var max = values.Max();
+            if (min == max) return SectionDisplay.Property(section, min, kind, presentation);
+            string Number(double value) => SectionDefinitionCompatibility.Normalize(section) is ManualSectionDefinition
+                ? QuantityFormatter.FormatInputNumber(value, unit, presentation)
+                : QuantityFormatter.FormatResultNumber(value, kind, presentation);
+            return $"{Number(min)} – {Number(max)} {unit.Symbol}";
+        }
+        var inertia = Range(section.Axes.Select(a => a.SecondMomentOfArea.MetersToTheFourth), QuantityKind.SecondMomentOfArea);
+        var modulus = Range(section.Axes.SelectMany(a => new[] { a.PositiveSectionModulus.CubicMeters, a.NegativeSectionModulus.CubicMeters }), QuantityKind.SectionModulus);
+        return $"I  {inertia}\nW  {modulus}";
+    }
+
     public static string Name(ISectionDefinition section, ResultPresentationOptions? options = null)
     {
         options ??= ResultPresentationOptions.Default;

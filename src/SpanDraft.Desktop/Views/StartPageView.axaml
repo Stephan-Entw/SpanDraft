@@ -54,10 +54,22 @@
         <StackPanel Spacing="{StaticResource Space8}">
           <Button x:Name="SectionLibraryButton" Command="{Binding ProfilesCommand}" Classes="secondary"
                   Height="{DynamicResource StandardControl}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                  Content="{x:Static resources:Strings.ProfilesMenu}" />
+                  AutomationProperties.Name="{x:Static resources:Strings.SectionCatalog}">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space12}">
+              <PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.IProfile}"
+                  Foreground="{Binding Foreground, ElementName=SectionLibraryButton}" VerticalAlignment="Center" />
+              <TextBlock Text="{x:Static resources:Strings.SectionCatalog}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
           <Button x:Name="MaterialLibraryButton" Command="{Binding MaterialsCommand}" Classes="secondary"
                   Height="{DynamicResource StandardControl}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                  Content="{x:Static resources:Strings.MaterialsMenu}" />
+                  AutomationProperties.Name="{x:Static resources:Strings.MaterialLibrary}">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space12}">
+              <PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.HatchedBlock}"
+                  Foreground="{Binding Foreground, ElementName=MaterialLibraryButton}" VerticalAlignment="Center" />
+              <TextBlock Text="{x:Static resources:Strings.MaterialLibrary}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
         </StackPanel>
         <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" />
         <Button x:Name="UserManualButton" Command="{Binding UserManualCommand}" Classes="ghost"

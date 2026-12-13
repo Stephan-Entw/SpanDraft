@@ -346,7 +346,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     private static bool HaveEquivalentAxes(ISectionDefinition section) => section.Axes.Count == 2
         && HaveEquivalentProperties(section.Axes[0], section.Axes[1]);
     private static bool NeedsAxisSelection(ISectionDefinition section) => section.Axes.Count > 1 && !HaveEquivalentAxes(section);
-    public bool RequiresAxisSelection => !IsInstalled && HasDefinition && _draftSection is not null && NeedsAxisSelection(_draftSection);
+    public bool RequiresAxisSelection => !IsManagement && !IsInstalled && HasDefinition && _draftSection is not null && NeedsAxisSelection(_draftSection);
     public static bool NearlyEqual(double first, double second) => first == second || Math.Abs(first - second) / Math.Max(Math.Abs(first), Math.Abs(second)) <= 1e-9;
     public static bool HaveEquivalentProperties(SectionAxisProperties first, SectionAxisProperties second) =>
         NearlyEqual(first.SecondMomentOfArea.MetersToTheFourth, second.SecondMomentOfArea.MetersToTheFourth)
@@ -405,7 +405,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     }
     public bool CanConfirm => HasCommittedInputs && !IsBusy && !_editingName && !string.IsNullOrWhiteSpace(DisplayName)
         && (ActiveInstallation is not { } angle || !angle.IsPending && !angle.HasError)
-        && (IsInstalled || !NeedsAxisSelection(_section!) || Current.Axis is not null) && IsPendingCompatible;
+        && (IsManagement || IsInstalled || !NeedsAxisSelection(_section!) || Current.Axis is not null) && IsPendingCompatible;
     private bool CanApply()
     {
         if (ActiveInstallation is { } angle && (angle.IsPending ? !angle.TryParsePendingValue(out _) : angle.HasError))
@@ -631,7 +631,9 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     internal Func<Task>? RequestBack { get; set; }
     internal bool IsWriting => _busy;
     public bool IsManagement => _saveTemplate is not null;
-    public string ConfirmLabel => IsManagement ? Strings.Save : Strings.Apply;
+    internal string? TargetTitle { get; init; }
+    public string ConfirmLabel => IsManagement ? Strings.Save : Strings.UseFor(TargetTitle);
+    public string Scope => Strings.ScopeFor(TargetTitle);
 
     public async Task<bool> ConfirmAsync()
     {

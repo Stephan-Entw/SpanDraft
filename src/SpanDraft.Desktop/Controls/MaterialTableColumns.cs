@@ -7,8 +7,11 @@ public sealed class MaterialTableColumns : Grid
 {
     public MaterialTableColumns()
     {
-        ColumnDefinitions = new("*,120,80,120");
+        ColumnDefinitions = new("50*,18*,12*,20*");
         ColumnDefinitions[0].MinWidth = 200;
+        ColumnDefinitions[1].MinWidth = 120;
+        ColumnDefinitions[2].MinWidth = 80;
+        ColumnDefinitions[3].MinWidth = 120;
         ColumnSpacing = 8;
     }
 }

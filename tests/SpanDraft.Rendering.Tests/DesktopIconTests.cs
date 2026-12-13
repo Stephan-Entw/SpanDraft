@@ -13,7 +13,7 @@ namespace SpanDraft.Tests;
 [Collection("Avalonia")]
 public sealed class DesktopIconTests : DesktopIconTestSupport
 {
-    private static readonly string[] Fluent = ["DocumentAdd", "FolderOpen", "BookOpen", "Document", "Info", "Edit", "Star", "ErrorCircle", "Delete",
+    private static readonly string[] Fluent = ["DocumentAdd", "FolderOpen", "BookOpen", "Document", "DocumentText", "Library", "Info", "Edit", "Star", "ErrorCircle", "Delete",
         "ZoomIn", "ZoomOut", "Add", "Subtract", "Print", "DocumentPdf", "ChevronLeft", "ChevronRight", "CheckmarkCircle", "LockClosed", "Eye", "EyeOff"];
     private static readonly string[] Fluent24 = ["DocumentFit", "DocumentWidth", "DocumentData"];
 
