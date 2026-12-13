@@ -79,6 +79,17 @@ public static class Strings
     public static string ReportManualSection => Get(nameof(ReportManualSection));
 
     public static string ProjectInformation => Get(nameof(ProjectInformation));
+    public static string ReportDialogTitle => Get(nameof(ReportDialogTitle));
+    public static string ReportDialogSubtitle => Get(nameof(ReportDialogSubtitle));
+    public static string ProjectPlaceholder => Get(nameof(ProjectPlaceholder));
+    public static string ReferencePlaceholder => Get(nameof(ReferencePlaceholder));
+    public static string ReportInfoHint => Get(nameof(ReportInfoHint));
+    public static string ReportContent => Get(nameof(ReportContent));
+    public static string ReportContentModel => Get(nameof(ReportContentModel));
+    public static string ReportContentDiagrams => Get(nameof(ReportContentDiagrams));
+    public static string ReportContentReactions => Get(nameof(ReportContentReactions));
+    public static string ReportContentAssessment => Get(nameof(ReportContentAssessment));
+    public static string ReportContentHint => Get(nameof(ReportContentHint));
     public static string Optional => Get(nameof(Optional));
     public static string CalculationTitle => Get(nameof(CalculationTitle));
     public static string Author => Get(nameof(Author));

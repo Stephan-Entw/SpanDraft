@@ -613,4 +613,15 @@ Remove the entry from Recent projects?</value></data>
   <data name="CreateLocalMaterial" xml:space="preserve"><value>Create material…</value></data>
   <data name="UseBeam" xml:space="preserve"><value>Use for beam</value></data>
   <data name="BeamScope" xml:space="preserve"><value>Only for this beam. The library remains unchanged.</value></data>
+  <data name="ReportDialogTitle" xml:space="preserve"><value>Create report</value></data>
+  <data name="ReportDialogSubtitle" xml:space="preserve"><value>Project information and contents of the PDF report.</value></data>
+  <data name="ProjectPlaceholder" xml:space="preserve"><value>e.g. Conveyor system, hall 3</value></data>
+  <data name="ReferencePlaceholder" xml:space="preserve"><value>e.g. drawing or order number</value></data>
+  <data name="ReportInfoHint" xml:space="preserve"><value>All details are optional. They are saved in the project file and appear in the report header.</value></data>
+  <data name="ReportContent" xml:space="preserve"><value>Contents</value></data>
+  <data name="ReportContentModel" xml:space="preserve"><value>Model, supports and loads</value></data>
+  <data name="ReportContentDiagrams" xml:space="preserve"><value>Diagrams w, V, M</value></data>
+  <data name="ReportContentReactions" xml:space="preserve"><value>Reactions and hinge results</value></data>
+  <data name="ReportContentAssessment" xml:space="preserve"><value>Key figures and stress check</value></data>
+  <data name="ReportContentHint" xml:space="preserve"><value>The report currently always contains all parts.</value></data>
 </root>

@@ -87,6 +87,10 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
         [new(Strings.Cancel, false, DialogRole.Cancel), new(Strings.Apply, true, DialogRole.Primary)],
         new Views.ProjectInfoSetupCard { DataContext = editor, Margin = new Thickness(24) });
 
+    public Task<bool> CreateReportAsync(ProjectInfoEditor editor) =>
+        Overlay is { } host ? new Views.CreateReportDialog().Open(host, editor)
+            : throw new InvalidOperationException("The report needs a workspace window.");
+
     public Task<bool> ConfirmDiscardDraftAsync(string names) => ShowAsync<bool>(
         string.Format(CultureInfo.CurrentUICulture, Strings.DraftDiscard, names),
         [new(Strings.Discard, true, DialogRole.Destructive), new(Strings.Back, false, DialogRole.Cancel)]);

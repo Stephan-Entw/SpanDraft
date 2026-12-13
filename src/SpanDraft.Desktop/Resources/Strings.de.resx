@@ -613,4 +613,15 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CreateLocalMaterial" xml:space="preserve"><value>Neuen Werkstoff erstellen…</value></data>
   <data name="UseBeam" xml:space="preserve"><value>Am Balken verwenden</value></data>
   <data name="BeamScope" xml:space="preserve"><value>Gilt nur für diesen Balken. Die Bibliothek bleibt unverändert.</value></data>
+  <data name="ReportDialogTitle" xml:space="preserve"><value>Bericht erstellen</value></data>
+  <data name="ReportDialogSubtitle" xml:space="preserve"><value>Projektangaben und Inhalt des PDF-Berichts.</value></data>
+  <data name="ProjectPlaceholder" xml:space="preserve"><value>z. B. Förderanlage Halle 3</value></data>
+  <data name="ReferencePlaceholder" xml:space="preserve"><value>z. B. Zeichnungs- oder Auftragsnr.</value></data>
+  <data name="ReportInfoHint" xml:space="preserve"><value>Alle Angaben sind optional. Sie werden in der Projektdatei gespeichert und stehen im Kopf des Berichts.</value></data>
+  <data name="ReportContent" xml:space="preserve"><value>Inhalt</value></data>
+  <data name="ReportContentModel" xml:space="preserve"><value>Modell, Lager und Lasten</value></data>
+  <data name="ReportContentDiagrams" xml:space="preserve"><value>Verläufe w, V, M</value></data>
+  <data name="ReportContentReactions" xml:space="preserve"><value>Reaktionen und Gelenkgrößen</value></data>
+  <data name="ReportContentAssessment" xml:space="preserve"><value>Kennwerte und Spannungsnachweis</value></data>
+  <data name="ReportContentHint" xml:space="preserve"><value>Der Bericht enthält derzeit immer alle Inhalte.</value></data>
 </root>

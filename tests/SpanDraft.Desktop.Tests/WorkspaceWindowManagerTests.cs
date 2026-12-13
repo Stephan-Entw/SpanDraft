@@ -503,7 +503,15 @@ public sealed partial class WorkspaceWindowManagerTests
             default:
                 Assert.True(Run(() => model.OpenAsync(Project(files, "report-project.spandraft"))));
                 Assert.True(model.CanReport);
-                Assert.True(Run(() => model.ReportAsync()));
+                // The report first asks for the project information; confirming it opens the preview.
+                Assert.True(Run(() =>
+                {
+                    var report = model.ReportAsync(); Flush();
+                    var dialog = Assert.Single(source.Window.GetVisualDescendants().OfType<SpanDraft.Desktop.Views.CreateReportDialog>());
+                    Avalonia.Controls.ControlExtensions.FindControl<Avalonia.Controls.Button>(dialog, "CreateButton")!
+                        .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+                    return report;
+                }));
                 break;
         }
         var content = model.CurrentViewModel;

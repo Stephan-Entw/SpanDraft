@@ -252,7 +252,7 @@
                 AutomationProperties.Name="{x:Static resources:Strings.CreateReport}"
                 ToolTip.Tip="{x:Static resources:Strings.ReportHeading}">
           <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
-            <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.DocumentData}" Width="16" Height="16" />
+            <PathIcon Classes="fluentIcon fluentIcon24" Data="{StaticResource FluentIcon.DocumentData}" Width="16" Height="16" />
             <TextBlock Text="{x:Static resources:Strings.CreateReport}" />
           </StackPanel>
         </Button>
