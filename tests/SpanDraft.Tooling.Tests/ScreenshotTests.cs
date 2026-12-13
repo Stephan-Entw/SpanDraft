@@ -1,3 +1,4 @@
+using Avalonia.VisualTree;
 using System.Globalization;
 using System.Security;
 using System.Runtime.InteropServices;
@@ -492,7 +493,20 @@ public sealed class DesktopIsolatedStartupTests
             Assert.NotNull(main.Setup.Definition);
             main.Setup.Definition!.CancelCommand.Execute(null);
             Assert.True(await main.CancelSetupAsync());
-            Assert.True(await main.ReportAsync());
+            // The report first asks for the project information; confirming the unchanged fields opens the preview.
+            var previousContext = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(new Avalonia.Threading.AvaloniaSynchronizationContext());
+            try
+            {
+                var report = main.ReportAsync(); Dispatcher.UIThread.RunJobs();
+                var dialog = Assert.Single(window.GetVisualDescendants().OfType<SpanDraft.Desktop.Views.CreateReportDialog>());
+                Avalonia.Controls.ControlExtensions.FindControl<Avalonia.Controls.Button>(dialog, "CreateButton")!
+                    .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(report.IsCompleted);
+                Assert.True(report.Result);
+            }
+            finally { SynchronizationContext.SetSynchronizationContext(previousContext); }
             Assert.Equal(MainWorkspaceKind.ReportPreview, main.Workspace);
             Assert.True(main.CloseReport());
             Assert.Equal(MainWorkspaceKind.BeamEditor, main.Workspace);

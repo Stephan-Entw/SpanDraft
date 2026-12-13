@@ -1,0 +1,77 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
+             x:Class="SpanDraft.Desktop.Views.CreateReportDialog" Focusable="True">
+  <UserControl.Styles>
+    <Style Selector="Border.reportCard">
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusM}" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
+  </UserControl.Styles>
+  <Grid Background="#550F1B2A">
+    <Border x:Name="Sheet" MaxWidth="620" Margin="16" VerticalAlignment="Center"
+            Background="{DynamicResource SurfaceSubtle}" CornerRadius="{StaticResource RadiusM}"
+            BorderThickness="1" BorderBrush="{DynamicResource BorderStrong}" ClipToBounds="True">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <Border Padding="24,16" Background="{DynamicResource Surface}"
+                BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
+          <StackPanel Spacing="4">
+            <TextBlock x:Name="Heading" Text="{x:Static resources:Strings.ReportDialogTitle}" Classes="sectionTitle" />
+            <TextBlock Text="{x:Static resources:Strings.ReportDialogSubtitle}" Classes="secondary" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="24,16" Spacing="{StaticResource Space12}">
+            <Border Classes="reportCard">
+              <StackPanel Spacing="{StaticResource Space12}">
+                <TextBlock Classes="bodyStrong" Text="{x:Static resources:Strings.ProjectInformation}" />
+                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource Space16}" RowSpacing="{StaticResource Space12}">
+                  <StackPanel Spacing="{StaticResource Space4}">
+                    <TextBlock Classes="secondary" Text="{x:Static resources:Strings.CalculationTitle}" />
+                    <TextBox x:Name="TitleInput" AutomationProperties.Name="{x:Static resources:Strings.CalculationTitle}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="{StaticResource Space4}">
+                    <TextBlock Classes="secondary" Text="{x:Static resources:Strings.Author}" />
+                    <TextBox x:Name="AuthorInput" AutomationProperties.Name="{x:Static resources:Strings.Author}" />
+                  </StackPanel>
+                  <StackPanel Grid.Row="1" Spacing="{StaticResource Space4}">
+                    <TextBlock Classes="secondary" Text="{x:Static resources:Strings.Project}" />
+                    <TextBox x:Name="ProjectInput" PlaceholderText="{x:Static resources:Strings.ProjectPlaceholder}"
+                             AutomationProperties.Name="{x:Static resources:Strings.Project}" />
+                  </StackPanel>
+                  <StackPanel Grid.Row="1" Grid.Column="1" Spacing="{StaticResource Space4}">
+                    <TextBlock Classes="secondary" Text="{x:Static resources:Strings.Reference}" />
+                    <TextBox x:Name="ReferenceInput" PlaceholderText="{x:Static resources:Strings.ReferencePlaceholder}"
+                             AutomationProperties.Name="{x:Static resources:Strings.Reference}" />
+                  </StackPanel>
+                </Grid>
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{x:Static resources:Strings.ReportInfoHint}" />
+              </StackPanel>
+            </Border>
+            <!-- Placeholder: the report cannot be composed from parts yet, so every part is shown as included and fixed. -->
+            <Border x:Name="ContentCard" Classes="reportCard">
+              <StackPanel Spacing="{StaticResource Space8}">
+                <TextBlock Classes="bodyStrong" Text="{x:Static resources:Strings.ReportContent}" />
+                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource Space16}">
+                  <CheckBox IsChecked="True" IsEnabled="False" Content="{x:Static resources:Strings.ReportContentModel}" />
+                  <CheckBox Grid.Column="1" IsChecked="True" IsEnabled="False" Content="{x:Static resources:Strings.ReportContentDiagrams}" />
+                  <CheckBox Grid.Row="1" IsChecked="True" IsEnabled="False" Content="{x:Static resources:Strings.ReportContentReactions}" />
+                  <CheckBox Grid.Row="1" Grid.Column="1" IsChecked="True" IsEnabled="False" Content="{x:Static resources:Strings.ReportContentAssessment}" />
+                </Grid>
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{x:Static resources:Strings.ReportContentHint}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+        <Border Grid.Row="2" Classes="dialogFooter">
+          <StackPanel Classes="dialogButtons">
+            <Button x:Name="CancelButton" Classes="secondary" Content="{x:Static resources:Strings.Cancel}" />
+            <Button x:Name="CreateButton" Classes="primary" Content="{x:Static resources:Strings.ReportDialogTitle}" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

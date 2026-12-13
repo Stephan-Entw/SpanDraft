@@ -351,14 +351,41 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         && (Workspace == MainWorkspaceKind.BeamEditor || _recovery?.Fault == RecoveryFault.Project);
     public bool CanCloseProject => !IsWorkspaceBusy && Workspace == MainWorkspaceKind.BeamEditor && Session is not null;
     public bool CanReport => !IsWorkspaceBusy && Workspace == MainWorkspaceKind.BeamEditor && Editor?.Presentation.IsSuccess == true;
-    public Task<bool> ReportAsync() => !CanReport ? Task.FromResult(false) : RunOperationAsync(async () =>
+    /// <summary>
+    /// Opens the report preview. The user first checks the project information; a change made there is one undo step
+    /// of the project, and cancelling leaves the project untouched.
+    /// </summary>
+    public async Task<bool> ReportAsync()
     {
+        if (!CanReport) return false;
         var editor = Editor!;
         if (editor.Document.Segments.Any(segment => segment.Material.StrengthType is null))
         {
-            if (_dialogs is not null) await _dialogs.ShowErrorAsync(Strings.MaterialStrengthResolve);
+            if (_dialogs is not null) await RunOperationAsync(async () =>
+            {
+                await _dialogs.ShowErrorAsync(Strings.MaterialStrengthResolve);
+                return true;
+            });
             return false;
         }
+        if (_dialogs is not null && !await ConfirmReportInformationAsync()) return false;
+        return await OpenReportAsync();
+    }
+
+    private async Task<bool> ConfirmReportInformationAsync()
+    {
+        var session = Session!;
+        var form = new ProjectInfoEditor(session.CurrentRevision.State.Info);
+        if (!await RunOperationAsync(() => _dialogs!.CreateReportAsync(form)) || _disposed || Session != session || !CanReport)
+            return false;
+        if (form.Value != session.CurrentRevision.State.Info)
+            session.Commit(session.CurrentRevision.State with { Info = form.Value });
+        return true;
+    }
+
+    private Task<bool> OpenReportAsync() => !CanReport ? Task.FromResult(false) : RunOperationAsync(async () =>
+    {
+        var editor = Editor!;
         editor.IsReportOpen = true;
         try
         {

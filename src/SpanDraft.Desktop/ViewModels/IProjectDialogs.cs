@@ -7,6 +7,8 @@ public enum LeaveDecision { Cancel, Save, Discard }
 public interface IProjectDialogs
 {
     Task<bool> EditInformationAsync(ProjectInfoEditor editor) => Task.FromResult(false);
+    /// <summary>Lets the user check and complete the project information before the report; false cancels the report.</summary>
+    Task<bool> CreateReportAsync(ProjectInfoEditor editor) => Task.FromResult(true);
     Task<bool> ConfirmDiscardDraftAsync(string names) => Task.FromResult(false);
     Task<string?> PickOpenPathAsync();
     Task<string?> PickSavePathAsync(string? currentFilePath, string? calculationTitle);

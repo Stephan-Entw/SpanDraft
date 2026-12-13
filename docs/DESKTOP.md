@@ -49,6 +49,11 @@ without analysis. Applying an edited setup commits its mechanics and
 information together. Cancelling leaves the revision and redo history
 intact. See [optional fields](PROJECT_FORMAT.md#project-information).
 
+Creating a report first asks for the same four fields in a sheet over the
+editor. All four are optional.
+Confirming commits one metadata revision if anything changed and opens the
+report preview; cancelling leaves the project unchanged.
+
 The [libraries](LIBRARIES.md#entry-identity-and-project-snapshots) can
 temporarily cover Start, the beam editor or segment setup. The owner
 retains its recovery context. The visible page owns keyboard history.
