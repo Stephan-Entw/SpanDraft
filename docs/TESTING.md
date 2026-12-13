@@ -21,7 +21,7 @@ result. GitHub CI supplies the complete cross-platform gate.
 | Affected inputs | Additional completion check |
 | --- | --- |
 | Desktop dependencies or bundled font license notices | `./scripts/agent verify notices` |
-| Toolbar or Fluent SVG sources | `./scripts/agent icons --check` |
+| Toolbar, Fluent or Own SVG sources, or the icon generator | `./scripts/agent icons --check` |
 | Help asset PNGs, example projects or `tools/SpanDraft.HelpAssets` | `./scripts/agent verify help-assets` |
 | Core or Solver sources | [Independent solver validation](../validation/README.md) |
 
@@ -155,7 +155,7 @@ run this class with its own minimum of executed cases.
 `main` and manual dispatch. Its independent jobs are:
 
 - Windows Product builds and runs Product, Numerics, Desktop, Platform,
-  Rendering and Tooling tests and checks generated Toolbar and Fluent icons.
+  Rendering and Tooling tests and checks generated Toolbar, Fluent and Own icons.
   It may reuse an exact Numerics marker. The marker is a GitHub Actions
   cache entry without restore keys. Its key covers the following inputs:
   - the Numerics, Core and Solver sources and project files and the two
@@ -173,7 +173,7 @@ run this class with its own minimum of executed cases.
   dependency closure inside the key. It also checks that the solution's
   test modules are exactly the listed five plus Numerics. Release never
   uses this marker ([RELEASING.md](RELEASING.md)).
-- macOS platform contracts checks the generated app and document icons,
+- macOS platform contracts checks the generated icon resources, app and document icons,
   builds Release, runs the complete Platform module and runs only the
   selected Product, Numerics, Desktop, Rendering and Tooling cases whose
   contract needs macOS, Unix or ARM64 semantics. A test runs on macOS only
