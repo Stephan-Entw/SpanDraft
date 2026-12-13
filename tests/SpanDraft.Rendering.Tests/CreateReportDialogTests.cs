@@ -2,7 +2,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SpanDraft.Desktop;
@@ -111,15 +110,32 @@ public sealed class CreateReportDialogTests : ProjectReportTestSupport
         var (window, main) = Show(new ProjectInfo("Alt", null, null, null));
         try
         {
+            var session = main.Session!;
+            Assert.True(session.Commit(session.CurrentRevision.State with { Info = new ProjectInfo("Alt", null, null, "Autor") }));
+            Assert.True(session.Commit(session.CurrentRevision.State with { Info = new ProjectInfo("Alt", null, null, "Anderer Autor") }));
+            Assert.True(main.Undo());
+            session.MarkSaved(session.CurrentRevision, session.FilePath!);
+            Assert.Single(session.UndoHistory);
+            Assert.Single(session.RedoHistory);
+            Assert.False(session.IsDirty);
+
+            var revision = session.CurrentRevision;
+            var undo = session.UndoHistory.ToArray();
+            var redo = session.RedoHistory.ToArray();
+            var savedRevision = session.SavedRevisionId;
+            var filePath = session.FilePath;
+
             var (result, dialog) = Request(window, main);
-            using (var image = new RenderTargetBitmap(new(2500, 1600), new Vector(192, 192)))
-            {
-                image.Render(window);
-                image.Save("/private/tmp/claude-501/s/441141585181/scratchpad/dialog.png", PngBitmapEncoderOptions.Default);
-            }
             Action(dialog, "CreateButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs();
             Assert.True(result.GetAwaiter().GetResult());
-            Assert.False(main.Session!.IsDirty);
+            Assert.Equal("Alt", main.ReportPreview!.Report.Data.Title);
+            Assert.Same(session, main.Session);
+            Assert.Same(revision, session.CurrentRevision);
+            Assert.Equal(undo, session.UndoHistory);
+            Assert.Equal(redo, session.RedoHistory);
+            Assert.Equal(savedRevision, session.SavedRevisionId);
+            Assert.Equal(filePath, session.FilePath);
+            Assert.False(session.IsDirty);
         }
         finally { Close(window); }
     }
