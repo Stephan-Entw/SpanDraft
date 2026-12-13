@@ -184,7 +184,8 @@ public sealed class MaterialWorkflowControlTests
             selection.EditSelectedCommand.Execute(null); Dispatcher.UIThread.RunJobs();
             selection.Editor!.Name = new string('W', 160); Assert.True(await selection.Editor.ConfirmAsync()); Arrange(owner);
             var list = view.FindControl<ListBox>("MaterialEntries")!;
-            Assert.Same(selection.CurrentEntry, list.Items[0]);
+            Assert.IsType<MaterialGroupRow>(list.Items[0]);
+            Assert.Same(selection.CurrentEntry, list.Items[1]);
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b => b.Name == "ProjectMaterialEntry");
             var header = Assert.Single(list.GetVisualDescendants().OfType<MaterialTableColumns>(), c => c.Name == "MaterialTableHeader");
             double nameStart = header.Children[0].TranslatePoint(default, list)!.Value.X;
@@ -203,26 +204,36 @@ public sealed class MaterialWorkflowControlTests
                 Assert.True(slot.IsHitTestVisible); Assert.False(slot.Focusable);
                 Assert.InRange(Math.Abs(nameStart - name.TranslatePoint(default, list)!.Value.X), 0, 1);
                 Assert.Equal(item.IsProject, projectIcon.IsVisible); Assert.Equal(item.IsBuiltIn, builtInIcon.IsVisible);
-                Assert.Same(Application.Current!.FindResource("FluentIcon.CheckmarkCircle"), projectIcon.Data);
+                var userIcon = row.GetVisualDescendants().OfType<PathIcon>().Single(i => i.Name == "MaterialUserIcon");
+                Assert.Equal(item.IsUser, userIcon.IsVisible);
+                Assert.Single(new[] { userIcon, projectIcon, builtInIcon }, icon => icon.IsVisible);
+                Assert.Same(Application.Current!.FindResource("FluentIcon.Library"), userIcon.Data);
+                Assert.Same(Application.Current!.FindResource("FluentIcon.DocumentText"), projectIcon.Data);
                 Assert.Same(Application.Current!.FindResource("FluentIcon.LockClosed"), builtInIcon.Data);
-                foreach (var icon in new[] { projectIcon, builtInIcon }) { Assert.False(icon.Focusable); Assert.False(icon.IsHitTestVisible); }
+                foreach (var icon in new[] { projectIcon, builtInIcon, userIcon }) { Assert.False(icon.Focusable); Assert.False(icon.IsHitTestVisible); }
                 Assert.Equal(item.OriginLabel, ToolTip.GetTip(slot)); Assert.Equal(item.OriginLabel, AutomationProperties.GetName(slot));
                 Assert.Equal(item.AccessibleName, AutomationProperties.GetName(row));
                 Assert.Equal(item.DisplayName, ToolTip.GetTip((Control)columns.Children[0]));
                 Assert.Equal(item.Material.Name, name.Text);
                 Assert.StartsWith(item.DisplayName + " · ", item.AccessibleName);
                 Assert.Equal(item.IsProject, suffix.IsVisible);
+                if (!item.IsProject)
+                {
+                    double CenterY(Control cell) => cell.TranslatePoint(new Point(0, cell.Bounds.Height / 2), row)!.Value.Y;
+                    foreach (var cell in columns.Children.Skip(1).Append(slot))
+                        Assert.InRange(Math.Abs(CenterY(name) - CenterY(cell)), 0, 1);
+                }
                 if (item.IsProject)
                 {
-                    Assert.Equal(Strings.MaterialCurrentEntry, item.OriginLabel); Assert.Contains(Strings.MaterialCurrentEntry, item.AccessibleName);
-                    Assert.Equal(Strings.MaterialProjectSuffix, suffix.Text);
+                    Assert.Equal(Strings.AdjustedCopy, item.OriginLabel); Assert.Contains(Strings.AdjustedCopy, item.AccessibleName);
+                    Assert.Equal(Strings.AdjustedCopy, suffix.Text);
                     Assert.Same(Application.Current!.FindResource("TextSecondary"), suffix.Foreground);
-                    Assert.True(name.Bounds.Right <= suffix.Bounds.Left);
+                    Assert.True(name.Bounds.Bottom <= suffix.Bounds.Top);
                     Assert.True(suffix.Bounds.Right <= ((Control)suffix.Parent!).Bounds.Width);
                     Assert.True(suffix.TextLayout.Width <= suffix.Bounds.Width + 1);
                 }
                 else if (item.IsBuiltIn) Assert.Contains(Strings.BuiltInMaterialReadOnly, item.AccessibleName);
-                else { Assert.Null(item.OriginLabel); Assert.Null(item.ProjectSuffix); }
+                else { Assert.Equal(Strings.MyMaterials, item.OriginLabel); Assert.Null(item.ProjectSuffix); }
             }
             VerifyLayout(owner); Assert.Empty(files.Writes);
         }
@@ -248,7 +259,7 @@ public sealed class MaterialWorkflowControlTests
             var search = view.FindControl<TextBox>("MaterialSearchInput")!;
             var list = view.FindControl<ListBox>("MaterialEntries")!; var use = view.FindControl<Button>("UseMaterialButton")!;
             Assert.Equal(SelectionMode.Single, list.SelectionMode);
-            Assert.Same(selection.FilteredEntries, list.ItemsSource);
+            Assert.Same(selection.Rows, list.ItemsSource);
             Assert.Same(selection.CurrentEntry, selection.FilteredEntries[0]); Assert.Same(selection.CurrentEntry, selection.SelectedEntry);
             var project = Assert.IsType<ListBoxItem>(list.ContainerFromItem(selection.CurrentEntry!));
             var projectColumns = Assert.Single(project.GetVisualDescendants().OfType<MaterialTableColumns>());
@@ -279,7 +290,7 @@ public sealed class MaterialWorkflowControlTests
             Assert.Empty(selection.FilteredEntries); Assert.True(selection.IsEmpty); Assert.Null(selection.SelectedEntry); Assert.False(selection.CanUseSelected);
             selection.SearchText = ""; selection.SelectedFilter = selection.Filters[0]; selection.SelectedEntry = selection.CurrentEntry; Arrange(owner, width, height);
             Assert.True(view.FindControl<Button>("SaveProjectMaterialButton")!.IsVisible); Assert.False(view.FindControl<Button>("DeleteSelectedMaterialButton")!.IsVisible);
-            var actions = view.FindControl<StackPanel>("MaterialDetailActions")!; Assert.Equal(Orientation.Horizontal, actions.Orientation);
+            var actions = view.FindControl<Avalonia.Controls.Primitives.UniformGrid>("MaterialDetailActions")!; Assert.Equal(1, actions.Rows);
             Assert.True(actions.Children.Where(c => c.IsVisible).All(c => c.Bounds.Right <= actions.Bounds.Width + 1));
             selection.SelectedEntry = selection.BuiltInEntries[0]; Arrange(owner, width, height);
             Assert.Equal(Strings.CopyMaterial, view.FindControl<Button>("EditSelectedMaterialButton")!.Content);
@@ -291,7 +302,7 @@ public sealed class MaterialWorkflowControlTests
             var editor = selection.Editor!; Assert.Same(editor, modal.DataContext);
             VerifyCompactEditor(modal);
             var buttons = modal.FindControl<StackPanel>("MaterialEditorActions")!.Children.OfType<Button>().ToArray();
-            Assert.Equal(new[] { Strings.Cancel, Strings.OK }, buttons.Select(b => (string)b.Content!));
+            Assert.Equal(new[] { Strings.Cancel, Strings.Save }, buttons.Select(b => (string)b.Content!));
             Assert.Same(editor.ConfirmCommand, buttons[1].Command); Assert.True(buttons[0].Bounds.Right < buttons[1].Bounds.Left);
             foreach (var button in buttons)
             {
@@ -421,7 +432,7 @@ public sealed class MaterialWorkflowControlTests
             selection.SelectedEntry = selection.FilteredEntries[10]; scroll.Offset = new(0, 320); Arrange(owner, width, height);
             Assert.True(scroll.Extent.Height > scroll.Viewport.Height); Assert.True(scroll.Offset.Y > 0);
             var heading = list.GetVisualDescendants().OfType<MaterialTableColumns>().Single(c => c.Name == "MaterialTableHeader");
-            foreach (var row in list.GetVisualDescendants().OfType<ListBoxItem>())
+            foreach (var row in list.GetVisualDescendants().OfType<ListBoxItem>().Where(r => r.DataContext is MaterialSelectionItem))
             {
                 var columns = Assert.Single(row.GetVisualDescendants().OfType<MaterialTableColumns>());
                 var name = row.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "MaterialRowName");
@@ -445,6 +456,91 @@ public sealed class MaterialWorkflowControlTests
             var renamed = Assert.IsType<ListBoxItem>(list.ContainerFromItem(selection.SelectedEntry)); Assert.True(renamed.IsFocused);
             var top = renamed.TranslatePoint(default, scroll)!.Value.Y;
             Assert.True(top >= 0 && top + renamed.Bounds.Height <= scroll.Viewport.Height);
+        }
+        finally { foreach (var modal in owner.OwnedWindows.ToArray()) modal.Close(); owner.Close(); }
+    }
+
+    [Fact]
+    public void CategoryGroupsCollapseOpenForSearchAndNeverKeepAHiddenSelection()
+    {
+        using var environment = new DesktopControlEnvironment(); using var scope = new UiCultureScope("en-US");
+        var files = new Files(); files.Data["materials"] = MaterialLibraryCodec.Serialize(new([MaterialTestEntries.Entry("Own material")]));
+        var (owner, _, selection, _) = Open(files, new Dialogs());
+        try
+        {
+            MaterialGroupRow[] Groups() => selection.Rows.OfType<MaterialGroupRow>().ToArray();
+            var target = selection.BuiltInEntries[0];
+            var group = Groups().Single(g => g.Category == target.Material.Category);
+            var other = Groups().First(g => g != group && g.CanCollapse);
+            selection.SelectedEntry = target;
+            other.ToggleCommand.Execute(null);
+            Assert.Same(target, selection.SelectedEntry);
+
+            group.ToggleCommand.Execute(null);
+            Assert.True(group.IsCollapsed);
+            Assert.Equal(selection.FilteredEntries.Count(e => !e.IsProject && e.Material.Category == group.Category), group.Count);
+            Assert.DoesNotContain(target, selection.Rows);
+            AssertNothingSelected();
+            selection.SelectedEntry = target;
+            AssertNothingSelected();
+            selection.SelectedRow = group;
+            AssertNothingSelected();
+
+            selection.SearchText = target.Name;
+            Assert.True(group.IsExpanded);
+            Assert.Contains(target, selection.Rows);
+            group.ToggleCommand.Execute(null);
+            Assert.True(group.IsExpanded);
+            selection.SelectedEntry = target;
+            selection.SearchText = "";
+            Assert.True(group.IsCollapsed);
+            Assert.True(other.IsCollapsed);
+            AssertNothingSelected();
+
+            void AssertNothingSelected()
+            {
+                Assert.Null(selection.SelectedEntry);
+                Assert.False(selection.CanUseSelected); Assert.False(selection.CanEditSelected);
+                Assert.False(selection.CanDeleteSelected); Assert.False(selection.CanSaveSelected);
+                Assert.False(selection.DuplicateCommand.CanExecute(null));
+            }
+        }
+        finally { foreach (var modal in owner.OwnedWindows.ToArray()) modal.Close(); owner.Close(); }
+    }
+
+    [Fact]
+    public void GroupHeadersAreOperableButNeverSelected()
+    {
+        using var environment = new DesktopControlEnvironment(); using var scope = new UiCultureScope("en-US");
+        var files = new Files(); files.Data["materials"] = MaterialLibraryCodec.Serialize(new([MaterialTestEntries.Entry("Own material")]));
+        var (owner, main, selection, view) = Open(files, new Dialogs());
+        try
+        {
+            var list = view.FindControl<ListBox>("MaterialEntries")!;
+            var group = selection.Rows.OfType<MaterialGroupRow>().Last();
+            int index = selection.Rows.IndexOf(group);
+            var before = Assert.IsType<MaterialSelectionItem>(selection.Rows[index - 1]);
+            var after = Assert.IsType<MaterialSelectionItem>(selection.Rows[index + 1]);
+            selection.SelectedEntry = before; list.ScrollIntoView(before); Arrange(owner);
+            ((Control)list.ContainerFromItem(before)!).Focus(NavigationMethod.Tab);
+
+            Press((Control)TopLevel.GetTopLevel(owner)!.FocusManager!.GetFocusedElement()!, Key.Down); Arrange(owner);
+            var header = (Button)TopLevel.GetTopLevel(owner)!.FocusManager!.GetFocusedElement()!;
+            Assert.Same(group, header.DataContext);
+            Assert.Same(before, selection.SelectedEntry);
+
+            Press((Control)TopLevel.GetTopLevel(owner)!.FocusManager!.GetFocusedElement()!, Key.Enter); Arrange(owner);
+            Assert.True(group.IsCollapsed);
+            Assert.Same(before, selection.SelectedEntry); Assert.False(selection.IsEditing);
+            Press((Control)TopLevel.GetTopLevel(owner)!.FocusManager!.GetFocusedElement()!, Key.Enter); Arrange(owner);
+            Assert.True(group.IsExpanded);
+            // Keyboard focus stays on the header through collapsing and expanding.
+            header = Assert.IsType<Button>(TopLevel.GetTopLevel(owner)!.FocusManager!.GetFocusedElement());
+            Assert.Same(group, header.DataContext);
+
+            header.Focus(NavigationMethod.Tab);
+            Press((Control)TopLevel.GetTopLevel(owner)!.FocusManager!.GetFocusedElement()!, Key.Down); Arrange(owner);
+            Assert.Same(after, selection.SelectedEntry);
         }
         finally { foreach (var modal in owner.OwnedWindows.ToArray()) modal.Close(); owner.Close(); }
     }

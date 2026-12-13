@@ -7,12 +7,33 @@ namespaces are independent and can contain the same name.
 
 ## Entry identity and project snapshots
 
-Edit opens either library independently of a project. The segment pickers
-also open these management pages. Returning preserves the project draft
-and the selected segment. A library write never updates or selects a
-project copy. Selecting a preset or material is a separate action.
+Start and Edit open libraries in management mode. Opening a library
+from a segment picker also enables selection for that segment. A library
+write never updates a project copy. Applying a selection is a separate
+action. The original segment retains its installation when compatible.
+An incompatible geometric preset can be configured explicitly before
+applying it. Cancelling leaves the segment unchanged.
 
-New definitions in a picker start locally. Writing them to a library
+A picker or library captures definitions from the calling workspace.
+An open draft takes precedence over its committed document. Entries group
+exactly equal definitions across segments and retain the segment IDs for
+usage labels. A section's custom name participates in this comparison.
+Its installation and the segment's chosen axis do not. The picker derives
+the ranges of second moments and section moduli from the definition axes,
+including both sides of each section modulus. Display rounding has no
+role in grouping. Material source and category filters intersect with
+the search, which includes alternative standards.
+
+The selected material row controls the detail pane. The current definition
+marker follows the target segment until the user applies a selection.
+Selecting an existing definition returns to the target segment. The
+pencil on that segment edits its local copy. Canceling creation from a
+selection library returns to the selection. The segment dialog commits the draft as a unit. Editing a
+user entry, duplicating it or saving a project definition targets the
+shared library. Management mode has no target segment, even when the
+calling workspace supplies project definitions.
+
+New definitions in a picker or selection library start locally. Writing them to a library
 requires an explicit action. Local creation works even if the user
 library is unavailable. Each candidate must meet the applicable bending
 or material requirements. Missing lengths or unrelated position conflicts

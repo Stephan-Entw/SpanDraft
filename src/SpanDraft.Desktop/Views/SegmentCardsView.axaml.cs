@@ -23,6 +23,16 @@ public partial class SegmentCardsView : UserControl
     private static SetupSegmentCard? CardOf(object? sender) => (sender as Control)?.DataContext as SetupSegmentCard;
     private bool Busy => DataContext is ProjectSetupViewModel { IsBusy: true };
 
+    private void RememberEditorOrigin(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && DataContext is ProjectSetupViewModel { IsBusy: false } setup &&
+            this.FindAncestorOfType<ScrollViewer>() is { } scroll)
+        {
+            setup.ReturnField = button.Name;
+            setup.ScrollOffset = scroll.Offset.Y;
+        }
+    }
+
     private void OpenAngle(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: SetupSegmentCard card } anchor || Busy) return;

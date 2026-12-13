@@ -290,7 +290,7 @@ public partial class MainWindow : Window
 
     private void ProjectKeyDown(object? sender, KeyEventArgs e)
     {
-        if (_initializing || _host.AppDialogs.IsOwnedBy(this)) return;
+        if (_initializing || EditorOverlay.IsVisible || _host.AppDialogs.IsOwnedBy(this)) return;
         bool historyKey = e.Key == Key.Z && (e.KeyModifiers == _primary || e.KeyModifiers == (_primary | KeyModifiers.Shift))
             || e.Key == Key.Y && e.KeyModifiers == KeyModifiers.Control && OperatingSystem.IsWindows();
         if (historyKey && HasEditableTextFocus()) return;

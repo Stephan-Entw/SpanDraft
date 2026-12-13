@@ -337,7 +337,17 @@
   <data name="SectionDefinitionManualFormDescription" xml:space="preserve"><value>Manual section properties</value></data>
   <data name="SectionDefinitionParametricGroup" xml:space="preserve"><value>Parametric sections</value></data>
   <data name="SectionDefinitionAutomatic" xml:space="preserve"><value>Automatic</value></data>
-  <data name="AllMaterials" xml:space="preserve"><value>All materials</value></data>
+  <data name="Identification" xml:space="preserve"><value>Identification</value></data>
+  <data name="MechanicalProperties" xml:space="preserve"><value>Mechanical properties</value></data>
+  <data name="ProjectMaterialOrigin" xml:space="preserve"><value>Project definition</value></data>
+  <data name="CurrentDefinition" xml:space="preserve"><value>current definition</value></data>
+  <data name="AdjustedCopy" xml:space="preserve"><value>Adjusted copy</value></data>
+  <data name="AdjustForTarget" xml:space="preserve"><value>Customize for {0}…</value></data>
+  <data name="MaterialUsage" xml:space="preserve"><value>Used in {0}</value></data>
+  <data name="SelectForDetails" xml:space="preserve"><value>Select a material to view its properties.</value></data>
+  <data name="AllSources" xml:space="preserve"><value>All sources</value></data>
+  <data name="AllMaterialCategories" xml:space="preserve"><value>All categories</value></data>
+  <data name="MaterialSearchHint" xml:space="preserve"><value>Name, material number or standard …</value></data>
   <data name="MaterialSearch" xml:space="preserve"><value>Search materials</value></data>
   <data name="NoMaterialsFound" xml:space="preserve"><value>No library materials match these filters.</value></data>
   <data name="MaterialIdentification" xml:space="preserve"><value>Designation and standards</value></data>
@@ -358,7 +368,7 @@
   <data name="MaterialDefine" xml:space="preserve"><value>Define material</value></data>
   <data name="MaterialCustomize" xml:space="preserve"><value>Customize material</value></data>
   <data name="MaterialCategories" xml:space="preserve"><value>Categories</value></data>
-  <data name="MaterialLibrary" xml:space="preserve"><value>Library</value></data>
+  <data name="MaterialLibrary" xml:space="preserve"><value>Material library</value></data>
   <data name="MaterialDetailsTitle" xml:space="preserve"><value>Properties</value></data>
   <data name="UserManual" xml:space="preserve"><value>User Manual</value></data>
   <data name="WhatsNew" xml:space="preserve"><value>What's new</value></data>
@@ -573,6 +583,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="MaterialsMenu" xml:space="preserve"><value>Material library …</value></data>
   <data name="DraftDiscard" xml:space="preserve"><value>Discard unapplied changes?&#10;{0}</value></data>
   <data name="InvalidBoundary" xml:space="preserve"><value>The end of segment {0} cannot be represented. Check the lengths.</value></data>
+  <data name="SectionSearch" xml:space="preserve"><value>Search cross-sections</value></data>
   <data name="PickerSearch" xml:space="preserve"><value>Search …</value></data>
   <data name="PickerEmpty" xml:space="preserve"><value>No matching entries</value></data>
   <data name="PickerProject" xml:space="preserve"><value>In project</value></data>
@@ -591,4 +602,15 @@ Remove the entry from Recent projects?</value></data>
   <data name="SetupSubtitle" xml:space="preserve"><value>Set the length, cross-section, orientation and material for each beam segment.</value></data>
   <data name="EditSetupSubtitle" xml:space="preserve"><value>Set the length, section, orientation and material per segment. The pencil edits the project copy.</value></data>
   <data name="OtherAngle" xml:space="preserve"><value>Other angle…</value></data>
+  <data name="UseTarget" xml:space="preserve"><value>Use for {0}</value></data>
+  <data name="LocalScope" xml:space="preserve"><value>Only for {0}. Other segments and the library remain unchanged.</value></data>
+  <data name="LibraryScope" xml:space="preserve"><value>Changes are saved in the library.</value></data>
+  <data name="ManageEntry" xml:space="preserve"><value>Library actions</value></data>
+  <data name="NewLibraryMaterial" xml:space="preserve"><value>Add material to library…</value></data>
+  <data name="NewLibrarySection" xml:space="preserve"><value>Add section to library…</value></data>
+  <data name="LibraryCopy" xml:space="preserve"><value>Duplicate material</value></data>
+  <data name="SectionCatalog" xml:space="preserve"><value>Section library</value></data>
+  <data name="CreateLocalMaterial" xml:space="preserve"><value>Create material…</value></data>
+  <data name="UseBeam" xml:space="preserve"><value>Use for beam</value></data>
+  <data name="BeamScope" xml:space="preserve"><value>Only for this beam. The library remains unchanged.</value></data>
 </root>

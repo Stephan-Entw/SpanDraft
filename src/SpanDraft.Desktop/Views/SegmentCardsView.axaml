@@ -54,11 +54,19 @@
                   <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.MoreHorizontal}" />
                   <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                      <MenuItem Header="{x:Static resources:Strings.SegmentInsertBefore}" Command="{Binding InsertBeforeCommand}" />
-                      <MenuItem Header="{x:Static resources:Strings.SegmentInsertAfter}" Command="{Binding InsertAfterCommand}" />
-                      <MenuItem Header="{x:Static resources:Strings.SegmentDuplicate}" Command="{Binding DuplicateCommand}" />
+                      <MenuItem Header="{x:Static resources:Strings.SegmentInsertBefore}" Command="{Binding InsertBeforeCommand}">
+                        <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.InsertAbove}" /></MenuItem.Icon>
+                      </MenuItem>
+                      <MenuItem Header="{x:Static resources:Strings.SegmentInsertAfter}" Command="{Binding InsertAfterCommand}">
+                        <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.InsertBelow}" /></MenuItem.Icon>
+                      </MenuItem>
+                      <MenuItem Header="{x:Static resources:Strings.SegmentDuplicate}" Command="{Binding DuplicateCommand}">
+                        <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Copy}" /></MenuItem.Icon>
+                      </MenuItem>
                       <Separator />
-                      <MenuItem Header="{x:Static resources:Strings.SegmentRemove}" Command="{Binding RemoveCommand}" />
+                      <MenuItem Header="{x:Static resources:Strings.SegmentRemove}" Command="{Binding RemoveCommand}">
+                        <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Delete}" /></MenuItem.Icon>
+                      </MenuItem>
                     </MenuFlyout>
                   </Button.Flyout>
                 </Button>
@@ -85,7 +93,7 @@
                   <PathIcon Grid.Column="3" Classes="fluentIcon" Foreground="{DynamicResource TextMuted}" Data="{StaticResource FluentIcon.ChevronRight}" RenderTransform="rotate(90deg)" VerticalAlignment="Center" />
                 </Grid>
               </Button>
-              <Button x:Name="EditSectionButton" Grid.Row="2" Grid.Column="1" Classes="ghost" HorizontalAlignment="Right"
+              <Button x:Name="EditSectionButton" Click="RememberEditorOrigin" Grid.Row="2" Grid.Column="1" Classes="ghost" HorizontalAlignment="Right"
                       VerticalAlignment="Center" Width="36" Height="34" Padding="0" Margin="0,0,37,0" IsVisible="{Binding HasSection}"
                       Command="{Binding ChangeSectionCommand}" ToolTip.Tip="{x:Static resources:Strings.EditLocalSection}"
                       AutomationProperties.Name="{x:Static resources:Strings.EditLocalSection}">
@@ -159,7 +167,7 @@
                   <PathIcon Grid.Column="4" Classes="fluentIcon" Foreground="{DynamicResource TextMuted}" Data="{StaticResource FluentIcon.ChevronRight}" RenderTransform="rotate(90deg)" VerticalAlignment="Center" />
                 </Grid>
               </Button>
-              <Button x:Name="EditMaterialButton" Grid.Row="4" Grid.Column="1" Classes="ghost" HorizontalAlignment="Right"
+              <Button x:Name="EditMaterialButton" Click="RememberEditorOrigin" Grid.Row="4" Grid.Column="1" Classes="ghost" HorizontalAlignment="Right"
                       VerticalAlignment="Center" Width="36" Height="34" Padding="0" Margin="0,9,37,0" IsVisible="{Binding HasMaterial}"
                       Command="{Binding EditMaterialCommand}" ToolTip.Tip="{x:Static resources:Strings.EditLocalMaterial}"
                       AutomationProperties.Name="{x:Static resources:Strings.EditLocalMaterial}">

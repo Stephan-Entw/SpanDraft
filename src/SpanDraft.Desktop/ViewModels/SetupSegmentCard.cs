@@ -150,6 +150,11 @@ public sealed class SetupSegmentCard : ObservableObject
         _setup.Activate(Id);
         _setup.Bending = option.Bending;
     }
+    internal static SectionPreviewGeometry? Preview(ISectionDefinition? section, SectionEditorType type) =>
+        section is not null && SectionDefinitionCompatibility.Normalize(section) is IParametricSectionDefinition profile
+            ? SectionPreviewGeometryResolver.FromSection(type, SectionDefinitionViewModel.PresetValues(profile), profile)
+            : null;
+
     public SectionPreviewGeometry? Profile { get; private set; }
     public string Orientation { get; private set; } = "";
     public string MaterialLabel { get; private set; } = "";
@@ -170,9 +175,7 @@ public sealed class SetupSegmentCard : ObservableObject
         {
             _section = draft.Section;
             SectionType = ProjectSetupViewModel.SectionTypeOf(_section);
-            Profile = _section is not null && SectionDefinitionCompatibility.Normalize(_section) is IParametricSectionDefinition profile
-                ? SectionPreviewGeometryResolver.FromSection(SectionType, SectionDefinitionViewModel.PresetValues(profile), profile)
-                : null;
+            Profile = Preview(_section, SectionType);
             Notify(nameof(Profile));
             Notify(nameof(HasSection));
         }

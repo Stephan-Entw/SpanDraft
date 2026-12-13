@@ -2,84 +2,138 @@
              xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels" xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
              xmlns:views="clr-namespace:SpanDraft.Desktop.Views" xmlns:controls="clr-namespace:SpanDraft.Desktop.Controls"
              x:Class="SpanDraft.Desktop.Views.MaterialSelectionView" x:DataType="vm:MaterialSelectionViewModel">
-  <UserControl.Resources>
-    <DataTemplate x:Key="MaterialRow" x:DataType="vm:MaterialSelectionItem">
-      <controls:MaterialTableColumns Classes="materialColumns">
-        <Grid x:Name="MaterialDesignationCell" ColumnDefinitions="16,*" ColumnSpacing="8" ToolTip.Tip="{Binding DisplayName}">
-          <Border x:Name="MaterialOriginSlot" Width="16" Height="16" Background="Transparent" VerticalAlignment="Center"
-                  ToolTip.Tip="{Binding OriginLabel}" AutomationProperties.Name="{Binding OriginLabel}">
-            <Grid>
-              <PathIcon x:Name="MaterialProjectIcon" Classes="fluentIcon" Data="{StaticResource FluentIcon.CheckmarkCircle}"
-                        Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding IsProject}" />
-              <PathIcon x:Name="MaterialBuiltInIcon" Classes="fluentIcon" Data="{StaticResource FluentIcon.LockClosed}"
-                        Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding IsBuiltIn}" />
-            </Grid>
-          </Border>
-          <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
-            <controls:TechnicalTextBlock x:Name="MaterialRowName" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-            <controls:TechnicalTextBlock x:Name="MaterialProjectSuffix" Grid.Column="1" Text="{Binding ProjectSuffix}" IsVisible="{Binding IsProject}"
-                       Foreground="{DynamicResource TextSecondary}" Margin="4,0,0,0" />
-          </Grid>
-        </Grid>
-        <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding MaterialNumber, TargetNullValue=—}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MaterialNumber}" />
-        <controls:TechnicalTextBlock Grid.Column="2" Text="{Binding YoungsModulus}" TextAlignment="Right" />
-        <TextBlock Grid.Column="3" controls:TechnicalTextPresenter.Content="{Binding StrengthSummaryText}" TextAlignment="Right" TextWrapping="Wrap" />
-      </controls:MaterialTableColumns>
-    </DataTemplate>
-  </UserControl.Resources>
   <UserControl.Styles>
-    <Style Selector="ListBox.materialEntries ListBoxItem" x:DataType="vm:MaterialSelectionItem">
+    <Style Selector="TextBlock.detailHeading">
+      <Setter Property="FontSize" Value="{DynamicResource SubtitleSize}" />
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="UniformGrid#MaterialDetailActions > Button">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="3,0" />
+      <Setter Property="Margin" Value="4,0" />
+    </Style>
+    <Style Selector="Grid.materialProperties > TextBlock.fieldLabel">
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    </Style>
+    <Style Selector="ListBox.materialEntries ListBoxItem" x:DataType="vm:IMaterialListRow">
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Padding="12,7" MinHeight="42" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
+                            CornerRadius="{StaticResource RadiusXS}" />
+        </ControlTemplate>
+      </Setter>
       <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+    </Style>
+    <Style Selector="ListBox.materialEntries ListBoxItem.groupHeader /template/ ContentPresenter">
+      <Setter Property="Padding" Value="0,6,0,0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.materialGroup">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Height" Value="{DynamicResource StandardControl}" />
+      <Setter Property="Padding" Value="12,0" />
+    </Style>
+    <Style Selector="PathIcon#MaterialGroupChevron.expanded">
+      <Setter Property="RenderTransform" Value="rotate(90deg)" />
+    </Style>
+    <!-- Calmer hierarchy than the shared table and detail styles; applies to this view only. -->
+    <Style Selector="controls|MaterialTableColumns.materialHeading :is(TextBlock)">
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
     </Style>
   </UserControl.Styles>
   <Grid Background="{DynamicResource Surface}" RowDefinitions="Auto,*">
     <Border x:Name="MaterialHeader" Classes="workspaceHeader">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space16}">
-        <controls:TechnicalTextBlock x:Name="MaterialWorkspaceTitle" Text="{Binding Title}" Classes="pageTitle" />
+        <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+          <controls:TechnicalTextBlock x:Name="MaterialWorkspaceTitle" Text="{Binding Title}" Classes="pageTitle" />
+          <TextBlock VerticalAlignment="Center" Text="{Binding TargetTitle}" IsVisible="{Binding !IsManagement}" Classes="secondary" />
+        </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Space8}" VerticalAlignment="Center">
           <Button x:Name="CancelMaterialSelectionButton" Content="{Binding BackLabel}" Command="{Binding BackCommand}" Classes="secondary" Height="{DynamicResource StandardControl}" AutomationProperties.Name="{Binding BackLabel}" />
-          <Button x:Name="UseMaterialButton" IsVisible="{Binding !IsManagement}" Content="{x:Static resources:Strings.Apply}" Command="{Binding UseSelectedCommand}" Classes="primary" AutomationProperties.Name="{x:Static resources:Strings.Apply}" />
+          <Button x:Name="UseMaterialButton" IsVisible="{Binding !IsManagement}" Content="{Binding UseLabel}" Command="{Binding UseSelectedCommand}" Classes="primary" AutomationProperties.Name="{Binding UseLabel}" />
         </StackPanel>
       </Grid>
     </Border>
     <Grid Grid.Row="1">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="200" MinWidth="200" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-      <Border Background="{DynamicResource SurfaceSubtle}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0">
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-          <StackPanel Margin="12,24" Spacing="12" IsEnabled="{Binding CanBrowse}">
-            <TextBlock Text="{x:Static resources:Strings.MaterialCategories}" Classes="sectionTitle" Margin="8,0" />
-            <ListBox x:Name="MaterialFilters" ItemsSource="{Binding CategoryFilters}" SelectedItem="{Binding SelectedFilter, Mode=TwoWay}" Classes="materialFilters" AutomationProperties.Name="{x:Static resources:Strings.MaterialFilters}">
-              <ListBox.ItemTemplate><DataTemplate x:DataType="vm:MaterialFilter"><controls:TechnicalTextBlock Text="{Binding Label}" TextWrapping="Wrap" /></DataTemplate></ListBox.ItemTemplate>
-            </ListBox>
-            <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="8,16,8,0">
-              <TextBlock Text="{x:Static resources:Strings.MaterialSource}" Classes="sectionTitle" />
-            </Border>
-            <!-- Same list type as the categories: one row rhythm, one selection, arrow keys within the group. -->
-            <ListBox x:Name="MaterialSources" ItemsSource="{Binding SourceFilters}" SelectedItem="{Binding SelectedFilter, Mode=TwoWay}" Classes="materialFilters" AutomationProperties.Name="{x:Static resources:Strings.MaterialSource}">
-              <ListBox.ItemTemplate><DataTemplate x:DataType="vm:MaterialFilter"><controls:TechnicalTextBlock Text="{Binding Label}" TextWrapping="Wrap" /></DataTemplate></ListBox.ItemTemplate>
-            </ListBox>
-          </StackPanel>
-        </ScrollViewer>
-      </Border>
-      <Grid x:Name="MaterialBrowser" Grid.Column="1" IsEnabled="{Binding CanBrowse}">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="550" /><ColumnDefinition Width="310" MinWidth="310" /></Grid.ColumnDefinitions>
+      <Grid x:Name="MaterialBrowser" IsEnabled="{Binding CanBrowse}" ColumnDefinitions="*,396">
         <Grid RowDefinitions="Auto,*,Auto">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="12,16">
-            <TextBox x:Name="MaterialSearchInput" Text="{Binding SearchText, Mode=TwoWay}" PlaceholderText="{x:Static resources:Strings.MaterialSearch}" KeyDown="SearchKeyDown" AutomationProperties.Name="{x:Static resources:Strings.MaterialSearch}">
+          <Grid ColumnDefinitions="*,166,194,Auto" ColumnSpacing="8" Margin="12,16">
+            <TextBox x:Name="MaterialSearchInput" Text="{Binding SearchText, Mode=TwoWay}" PlaceholderText="{x:Static resources:Strings.PickerSearch}" ToolTip.Tip="{x:Static resources:Strings.MaterialSearchHint}" KeyDown="SearchKeyDown" AutomationProperties.Name="{x:Static resources:Strings.MaterialSearchHint}">
               <TextBox.InnerLeftContent><PathIcon Width="16" Height="16" Margin="8,0,0,0" Foreground="{DynamicResource TextSecondary}" Data="M 6.5,1 A 5.5,5.5 0 1 0 6.5,12 A 5.5,5.5 0 1 0 6.5,1 Z M 6.5,2.5 A 4,4 0 1 1 6.5,10.5 A 4,4 0 1 1 6.5,2.5 Z M 10,9 L 15,14 L 14,15 L 9,10 Z" /></TextBox.InnerLeftContent>
             </TextBox>
-            <Button x:Name="NewMaterialButton" Grid.Column="1" Content="{x:Static resources:Strings.NewMaterial}" Command="{Binding NewCommand}" Classes="secondary" AutomationProperties.Name="{x:Static resources:Strings.NewMaterial}" />
+            <ComboBox x:Name="MaterialFilters" Grid.Column="1" ItemsSource="{Binding CategoryFilters}" SelectedItem="{Binding CategoryFilter, Mode=TwoWay}"
+                      HorizontalAlignment="Stretch" AutomationProperties.Name="{x:Static resources:Strings.MaterialCategories}">
+              <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:MaterialFilter"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+            <ComboBox x:Name="MaterialSources" Grid.Column="2" ItemsSource="{Binding SourceFilters}" SelectedItem="{Binding SourceFilter, Mode=TwoWay}"
+                      HorizontalAlignment="Stretch" AutomationProperties.Name="{x:Static resources:Strings.MaterialSource}">
+              <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:MaterialFilter"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button x:Name="NewMaterialButton" ToolTip.Tip="{Binding CreateHint}" Grid.Column="3" Command="{Binding CreateCommand}" Classes="secondary" AutomationProperties.Name="{x:Static resources:Strings.NewMaterial}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Add}" />
+                <TextBlock Text="{x:Static resources:Strings.NewMaterial}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
           </Grid>
-          <ListBox x:Name="MaterialEntries" Grid.Row="1" ItemsSource="{Binding FilteredEntries}" SelectedItem="{Binding SelectedEntry, Mode=TwoWay}" SelectionMode="Single"
-              ItemTemplate="{StaticResource MaterialRow}" Classes="materialEntries" DoubleTapped="EntriesDoubleTapped" AutomationProperties.Name="{x:Static resources:Strings.MaterialList}">
+          <ListBox x:Name="MaterialEntries" Grid.Row="1" Margin="12,0" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" SelectionMode="Single"
+              Classes="materialEntries" DoubleTapped="EntriesDoubleTapped" AutomationProperties.Name="{x:Static resources:Strings.MaterialList}">
+            <ListBox.DataTemplates>
+            <DataTemplate DataType="vm:MaterialSelectionItem">
+              <controls:MaterialTableColumns Classes="materialColumns">
+                <Grid x:Name="MaterialDesignationCell" ColumnDefinitions="16,24,*" ColumnSpacing="8" ToolTip.Tip="{Binding DisplayName}">
+                  <Border x:Name="MaterialOriginSlot" Width="16" Height="16" Background="Transparent" VerticalAlignment="Center"
+                          ToolTip.Tip="{Binding OriginLabel}" AutomationProperties.Name="{Binding OriginLabel}">
+                    <Grid>
+                      <PathIcon x:Name="MaterialProjectIcon" Classes="fluentIcon" Data="{StaticResource FluentIcon.DocumentText}"
+                                Foreground="{DynamicResource Accent}" IsVisible="{Binding IsProject}" />
+                      <PathIcon x:Name="MaterialUserIcon" Classes="fluentIcon" Data="{StaticResource FluentIcon.Library}"
+                                Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding IsUser}" />
+                      <PathIcon x:Name="MaterialBuiltInIcon" Classes="fluentIcon" Data="{StaticResource FluentIcon.LockClosed}"
+                                Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding IsBuiltIn}" />
+                    </Grid>
+                  </Border>
+                  <Border Grid.Column="1" Width="24" Height="24" CornerRadius="{StaticResource RadiusXS}" Background="{DynamicResource SurfacePressed}" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1">
+                    <TextBlock Text="{Binding CategoryCode}" FontSize="10" FontWeight="Medium" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" />
+                  </Border>
+                  <Grid Grid.Column="2" VerticalAlignment="Center" RowDefinitions="Auto,Auto">
+                    <controls:TechnicalTextBlock x:Name="MaterialRowName" FontWeight="Normal" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    <controls:TechnicalTextBlock x:Name="MaterialProjectSuffix" Grid.Row="1" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProjectSuffix}" Text="{Binding ProjectSuffix}" IsVisible="{Binding IsProject}"
+                               Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0" />
+                  </Grid>
+                </Grid>
+                <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding MaterialNumber, TargetNullValue=—}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MaterialNumber}" />
+                <controls:TechnicalTextBlock Grid.Column="2" Text="{Binding YoungsModulus}" TextAlignment="Right" />
+                <TextBlock Grid.Column="3" controls:TechnicalTextPresenter.Content="{Binding StrengthSummaryText}" TextAlignment="Right" TextWrapping="Wrap" />
+              </controls:MaterialTableColumns>
+            </DataTemplate>
+            <DataTemplate DataType="vm:MaterialGroupRow">
+              <Button Classes="ghost materialGroup" Command="{Binding ToggleCommand}" AutomationProperties.Name="{Binding AccessibleName}">
+                <Grid ColumnDefinitions="12,Auto,Auto,*" ColumnSpacing="6">
+                  <PathIcon x:Name="MaterialGroupChevron" Data="{StaticResource FluentIcon.ChevronRight}" Width="12" Height="12"
+                            Classes.expanded="{Binding IsExpanded}" IsVisible="{Binding CanCollapse}"
+                            Foreground="{DynamicResource TextSecondary}" />
+                  <TextBlock x:Name="MaterialGroupTitle" Grid.Column="1" Text="{Binding Title}" FontSize="13" FontWeight="Medium"
+                             VerticalAlignment="Center" Foreground="{DynamicResource TextPrimary}" />
+                  <TextBlock x:Name="MaterialGroupCount" Grid.Column="2" Text="{Binding Count}" IsVisible="{Binding IsCollapsed}"
+                             Classes="secondary" VerticalAlignment="Center" />
+                </Grid>
+              </Button>
+            </DataTemplate>
+            </ListBox.DataTemplates>
             <ListBox.Template>
               <ControlTemplate>
                 <Grid RowDefinitions="Auto,*">
                   <!-- The heading uses the actual viewport, including the space reserved by a visible scrollbar. -->
-                  <Border Background="{DynamicResource SurfaceSubtle}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,1">
+                  <Border Background="{DynamicResource SurfaceHover}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,1">
                     <Border Width="{Binding #PART_ScrollViewer.Viewport.Width}" HorizontalAlignment="Left" Padding="12,10">
                       <controls:MaterialTableColumns x:Name="MaterialTableHeader" Classes="materialColumns materialHeading">
-                        <TextBlock Text="{x:Static resources:Strings.MaterialDesignation}" Margin="24,0,0,0" />
+                        <TextBlock Text="{x:Static resources:Strings.MaterialDesignation}" Margin="56,0,0,0" />
                         <TextBlock Grid.Column="1" Text="{x:Static resources:Strings.MaterialNumber}" />
                         <TextBlock Grid.Column="2" controls:TechnicalTextPresenter.Content="{Binding $parent[UserControl].((vm:MaterialSelectionViewModel)DataContext).YoungsModulusHeader}" TextAlignment="Right" />
                         <controls:TechnicalTextBlock Grid.Column="3" Text="{Binding $parent[UserControl].((vm:MaterialSelectionViewModel)DataContext).StrengthHeader}" TextWrapping="Wrap" TextAlignment="Right" />
@@ -96,37 +150,87 @@
           <TextBlock Grid.Row="2" Text="{x:Static resources:Strings.NoMaterialsFound}" IsVisible="{Binding IsEmpty}" Classes="secondary" TextWrapping="Wrap" Margin="12" />
         </Grid>
         <Border Grid.Column="1" Background="{DynamicResource SurfaceSubtle}" BorderBrush="{DynamicResource Border}" BorderThickness="1,0,0,0">
+          <Grid RowDefinitions="*,Auto">
           <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="16,24" Spacing="16">
-              <TextBlock Text="{x:Static resources:Strings.MaterialDetailsTitle}" Classes="sectionTitle" />
+            <StackPanel Margin="20,16" Spacing="16">
+              <TextBlock Text="{x:Static resources:Strings.SelectForDetails}" IsVisible="{Binding !HasSelection}" Classes="secondary" TextWrapping="Wrap" />
               <StackPanel x:Name="MaterialDetails" DataContext="{Binding SelectedEntry}" x:DataType="vm:MaterialSelectionItem" IsVisible="{Binding $parent[UserControl].((vm:MaterialSelectionViewModel)DataContext).HasSelection}" Spacing="12">
-                <controls:TechnicalTextBlock Text="{Binding Name}" FontSize="{DynamicResource SectionTitleSize}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <controls:TechnicalTextBlock Text="{Binding MaterialNumber}" IsVisible="{Binding HasMaterialNumber}" Classes="secondary" TextWrapping="Wrap" />
-                <controls:TechnicalTextBlock Text="{Binding CategoryLabel}" IsVisible="{Binding HasCategory}" Classes="secondary" TextWrapping="Wrap" />
-                <controls:TechnicalTextBlock Text="{Binding OtherStandards}" IsVisible="{Binding HasOtherStandards}" Classes="secondary" TextWrapping="Wrap" />
-                <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="0,16,0,0">
-                  <Grid Classes="materialProperties" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="12">
-                    <TextBlock controls:TechnicalTextPresenter.Content="{Binding YoungsModulusLabel}" /><controls:TechnicalTextBlock Grid.Column="1" TextAlignment="Right"><Run Text="{Binding YoungsModulus}" /><Run Text=" " /><Run Text="{Binding YoungsModulusUnit}" /></controls:TechnicalTextBlock>
-                    <TextBlock Grid.Row="1" controls:TechnicalTextPresenter.Content="{Binding StrengthLabelText}" TextWrapping="Wrap" /><controls:TechnicalTextBlock Grid.Row="1" Grid.Column="1" TextAlignment="Right"><Run Text="{Binding StrengthValue}" /><Run Text=" " /><Run Text="{Binding StrengthUnit}" /></controls:TechnicalTextBlock>
-                    <TextBlock Grid.Row="2" controls:TechnicalTextPresenter.Content="{Binding DensityLabel}" IsVisible="{Binding HasDensity}" /><controls:TechnicalTextBlock Grid.Row="2" Grid.Column="1" IsVisible="{Binding HasDensity}" TextAlignment="Right"><Run Text="{Binding Density}" /><Run Text=" " /><Run Text="{Binding DensityUnit}" /></controls:TechnicalTextBlock>
-                    <TextBlock Grid.Row="3" controls:TechnicalTextPresenter.Content="{Binding PoissonRatioLabel}" IsVisible="{Binding HasPoissonRatio}" /><controls:TechnicalTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PoissonRatio}" IsVisible="{Binding HasPoissonRatio}" TextAlignment="Right" />
+                <Grid ColumnDefinitions="44,*,Auto" ColumnSpacing="12">
+                  <Border Height="44" VerticalAlignment="Top" Background="{DynamicResource AccentSubtle}" BorderBrush="{DynamicResource AccentBorderSubtle}" BorderThickness="1" CornerRadius="{StaticResource RadiusM}">
+                    <TextBlock Text="{Binding CategoryCode}" FontSize="{DynamicResource SubtitleSize}" FontWeight="Medium" Foreground="{DynamicResource AccentHover}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                    <controls:TechnicalTextBlock Text="{Binding Name}" FontSize="{DynamicResource SectionTitleSize}" FontWeight="Medium" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Source}" Classes="secondary" TextWrapping="Wrap" />
+                  </StackPanel>
+              <Button x:Name="MaterialMore" Grid.Column="2" x:DataType="vm:MaterialSelectionViewModel" DataContext="{Binding $parent[UserControl].DataContext}" IsVisible="{Binding ShowMenu}" Classes="secondary" ToolTip.Tip="{x:Static resources:Strings.ManageEntry}" AutomationProperties.Name="{x:Static resources:Strings.ManageEntry}">
+                <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.MoreHorizontal}" />
+                <Button.Flyout>
+                  <MenuFlyout>
+                    <MenuItem Header="{Binding EditLabel}" Command="{Binding EditSelectedCommand}" IsVisible="{Binding ShowEdit}">
+                      <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Edit}" /></MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem Header="{x:Static resources:Strings.SaveProjectMaterial}" Command="{Binding SaveSelectedCommand}" IsVisible="{Binding ShowSave}">
+                      <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Save}" /></MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem Header="{x:Static resources:Strings.SegmentDuplicate}" Command="{Binding DuplicateCommand}" IsVisible="{Binding ShowDelete}">
+                      <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Copy}" /></MenuItem.Icon>
+                    </MenuItem>
+                    <Separator IsVisible="{Binding ShowDelete}" />
+                    <MenuItem Header="{x:Static resources:Strings.Delete}" Command="{Binding DeleteSelectedCommand}" IsVisible="{Binding ShowDelete}">
+                      <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Delete}" /></MenuItem.Icon>
+                    </MenuItem>
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
+                </Grid>
+                <TextBlock IsVisible="{Binding HasUsage}" Text="{Binding UsageLabel}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextSecondary}" FontWeight="Medium" />
+                <StackPanel Spacing="10">
+                  <Border Height="1" Background="{DynamicResource Border}" Margin="0,0,0,4" />
+                  <TextBlock Text="{x:Static resources:Strings.Identification}" Classes="detailHeading" />
+                  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="12">
+                    <TextBlock Text="{x:Static resources:Strings.MaterialCategory}" Classes="propertyLabel" />
+                    <TextBlock Grid.Column="1" Text="{Binding CategoryLabel}" TextAlignment="Right" TextWrapping="Wrap" />
+                    <TextBlock Grid.Row="1" Text="{x:Static resources:Strings.MaterialNumber}" Classes="propertyLabel" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding MaterialNumber, TargetNullValue=—}" TextAlignment="Right" TextWrapping="Wrap" />
+                    <TextBlock Grid.Row="2" Text="{x:Static resources:Strings.OtherStandards}" Classes="propertyLabel" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding StandardsValue}" TextAlignment="Right" TextWrapping="Wrap" />
                   </Grid>
+                </StackPanel>
+                <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+                  <StackPanel Spacing="10">
+                  <TextBlock Text="{x:Static resources:Strings.MechanicalProperties}" Classes="detailHeading" />
+                  <Grid Classes="materialProperties" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="12">
+                    <TextBlock Classes="fieldLabel" controls:TechnicalTextPresenter.Content="{Binding YoungsModulusLabel}" /><controls:TechnicalTextBlock Grid.Column="1" TextAlignment="Right"><Run Text="{Binding YoungsModulus}" /><Run Text=" " /><Run Text="{Binding YoungsModulusUnit}" /></controls:TechnicalTextBlock>
+                    <TextBlock Grid.Row="1" Classes="fieldLabel" controls:TechnicalTextPresenter.Content="{Binding StrengthLabelText}" TextWrapping="Wrap" /><controls:TechnicalTextBlock Grid.Row="1" Grid.Column="1" TextAlignment="Right"><Run Text="{Binding StrengthValue}" /><Run Text=" " /><Run Text="{Binding StrengthUnit}" /></controls:TechnicalTextBlock>
+                    <TextBlock Grid.Row="2" Classes="fieldLabel" controls:TechnicalTextPresenter.Content="{Binding DensityLabel}" /><TextBlock Grid.Row="2" Grid.Column="1" TextAlignment="Right" Text="{Binding DensityValue}" />
+                    <TextBlock Grid.Row="3" Classes="fieldLabel" controls:TechnicalTextPresenter.Content="{Binding PoissonRatioLabel}" /><TextBlock Grid.Row="3" Grid.Column="1" TextAlignment="Right" Text="{Binding PoissonValue}" />
+                  </Grid>
+                  </StackPanel>
                 </Border>
-                <StackPanel x:Name="MaterialNoteDetails" IsVisible="{Binding HasNote}" Spacing="4">
-                  <TextBlock Text="{x:Static resources:Strings.MaterialNote}" Classes="propertyLabel" />
+                <StackPanel x:Name="MaterialNoteDetails" IsVisible="{Binding HasNote}" Spacing="8">
+                  <Border Height="1" Background="{DynamicResource Border}" Margin="0,0,0,4" />
+                  <TextBlock Text="{x:Static resources:Strings.MaterialNote}" Classes="detailHeading" />
                   <TextBlock x:Name="MaterialNoteText" Text="{Binding Note}" TextWrapping="Wrap" />
                 </StackPanel>
-              </StackPanel>
-              <StackPanel x:Name="MaterialDetailActions" Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasSelection}">
-                <Button x:Name="EditSelectedMaterialButton" Content="{Binding EditLabel}" Command="{Binding EditSelectedCommand}" Classes="ghost" AutomationProperties.Name="{Binding EditLabel}" />
-                <Button x:Name="SaveProjectMaterialButton" Content="{x:Static resources:Strings.SaveProjectMaterial}" Command="{Binding SaveSelectedCommand}" IsVisible="{Binding ShowSave}" Classes="ghost" AutomationProperties.Name="{x:Static resources:Strings.SaveProjectMaterial}" />
-                <Button x:Name="DeleteSelectedMaterialButton" Content="{x:Static resources:Strings.Delete}" Command="{Binding DeleteSelectedCommand}" IsVisible="{Binding ShowDelete}" Classes="ghost" AutomationProperties.Name="{x:Static resources:Strings.Delete}" />
               </StackPanel>
               <controls:TechnicalTextBlock Text="{Binding BuiltInError}" IsVisible="{Binding HasBuiltInError}" Classes="validationMessage" />
               <controls:TechnicalTextBlock Text="{Binding LibraryError}" IsVisible="{Binding HasLibraryError}" Classes="validationMessage" />
               <controls:TechnicalTextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Classes="validationMessage" />
             </StackPanel>
           </ScrollViewer>
+          <Border Grid.Row="1" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Background="{DynamicResource Surface}" Padding="20,12" IsVisible="{Binding HasActions}">
+            <StackPanel Spacing="8">
+              <UniformGrid x:Name="MaterialDetailActions" Rows="1" Margin="-4,0" IsVisible="{Binding IsManagement}">
+                <Button x:Name="EditSelectedMaterialButton" IsVisible="{Binding ShowEdit}" Content="{Binding EditLabel}" Command="{Binding EditSelectedCommand}" Classes="secondary" AutomationProperties.Name="{Binding EditLabel}" />
+                <Button x:Name="SaveProjectMaterialButton" Content="{x:Static resources:Strings.SaveProjectMaterial}" Command="{Binding SaveSelectedCommand}" IsVisible="{Binding ShowSave}" Classes="secondary" AutomationProperties.Name="{x:Static resources:Strings.SaveProjectMaterial}" />
+                <Button x:Name="DuplicateMaterialButton" AutomationProperties.Name="{x:Static resources:Strings.SegmentDuplicate}" Content="{x:Static resources:Strings.SegmentDuplicate}" Command="{Binding DuplicateCommand}" IsVisible="{Binding ShowDelete}" Classes="secondary" />
+                <Button x:Name="DeleteSelectedMaterialButton" Content="{x:Static resources:Strings.Delete}" Command="{Binding DeleteSelectedCommand}" IsVisible="{Binding ShowDelete}" Classes="secondary" AutomationProperties.Name="{x:Static resources:Strings.Delete}" />
+              </UniformGrid>
+            </StackPanel>
+          </Border>
+          </Grid>
         </Border>
       </Grid>
     </Grid>

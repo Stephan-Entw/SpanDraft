@@ -170,7 +170,7 @@ public sealed class DesktopDialogConventionTests
             foreach (var window in new Window[] { materialWindow, settingsWindow })
             {
                 var buttons = Actions(window);
-                Assert.Equal(new[] { Strings.Cancel, Strings.OK }, buttons.Select(b => (string)b.Content!));
+                Assert.Equal(new[] { Strings.Cancel, window == materialWindow ? Strings.UseBeam : Strings.OK }, buttons.Select(b => (string)b.Content!));
                 Assert.True(buttons[0].IsCancel); Assert.True(buttons[1].IsDefault);
                 Assert.Contains("secondary", buttons[0].Classes); Assert.Contains("primary", buttons[1].Classes);
                 var reference = Actions(messageWindow)[0];

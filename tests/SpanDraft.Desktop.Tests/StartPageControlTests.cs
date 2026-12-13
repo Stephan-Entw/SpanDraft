@@ -51,6 +51,16 @@ public sealed class StartPageControlTests
             Assert.Same(command, library.Command);
             Assert.Equal(open.Bounds.Size, library.Bounds.Size);
             Assert.Contains("secondary", library.Classes);
+            var label = name == "SectionLibraryButton" ? Strings.SectionCatalog : Strings.MaterialLibrary;
+            Assert.Equal(label, AutomationProperties.GetName(library));
+            Assert.DoesNotContain("…", label);
+            var icon = Assert.Single(library.GetVisualDescendants().OfType<PathIcon>());
+            string key = name == "SectionLibraryButton" ? "OwnIcon.IProfile" : "OwnIcon.HatchedBlock";
+            Assert.Same(Application.Current!.FindResource(key), icon.Data);
+            var text = Assert.Single(library.GetVisualDescendants().OfType<TextBlock>());
+            Assert.Equal(label, text.Text);
+            var reference = Assert.Single(open.GetVisualDescendants().OfType<TextBlock>());
+            Assert.Equal(reference.TranslatePoint(default, view)!.Value.X, text.TranslatePoint(default, view)!.Value.X, 1);
             Assert.True(library.IsEffectivelyEnabled);
         }
         Assert.Same(main.UserManualCommand, manual.Command);

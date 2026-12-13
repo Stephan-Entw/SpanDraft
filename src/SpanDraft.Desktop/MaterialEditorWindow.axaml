@@ -8,10 +8,10 @@
     <views:MaterialEditorView />
     <Border Grid.Row="1" Classes="dialogFooter">
       <StackPanel x:Name="MaterialEditorActions" Classes="dialogButtons">
-        <Button x:Name="CancelMaterialButton" Content="{x:Static resources:Strings.Cancel}" Command="{Binding CancelCommand}"
+        <Button x:Name="CancelMaterialButton" Width="{Binding #ConfirmMaterialButton.Bounds.Width}" Content="{x:Static resources:Strings.Cancel}" Command="{Binding CancelCommand}"
                 IsCancel="True" Classes="secondary" AutomationProperties.Name="{x:Static resources:Strings.Cancel}" />
-        <Button x:Name="ConfirmMaterialButton" Content="{x:Static resources:Strings.OK}" Command="{Binding ConfirmCommand}"
-                IsDefault="True" Classes="primary" AutomationProperties.Name="{x:Static resources:Strings.OK}" />
+        <Button x:Name="ConfirmMaterialButton" Padding="6,0" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}"
+                IsDefault="True" Classes="primary" AutomationProperties.Name="{Binding ConfirmLabel}" />
       </StackPanel>
     </Border>
   </Grid>

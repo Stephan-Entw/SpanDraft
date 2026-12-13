@@ -227,7 +227,7 @@ public sealed partial class MainWindowViewModel
     /// <summary>No operation runs in the workspace apart from a close reservation of its own.</summary>
     internal bool IsOperationIdle => !LibraryHasOperation && !IsOperationBusy && _recoveryCenter?.IsBusy != true
         && !(Mode == MainViewMode.ProjectSetup && (Setup.Definition?.IsWriting == true
-            || Setup.CurrentStep is MaterialSelectionViewModel { IsActionBusy: true } or MaterialSelectionViewModel { IsEditing: true }));
+            || Setup.ActiveMaterials?.IsActionBusy == true || Setup.IsEditingMaterial));
 
     /// <summary>
     /// Runs the close transaction of this workspace without a window: Save/Discard/Cancel, recovery preparation and commit.

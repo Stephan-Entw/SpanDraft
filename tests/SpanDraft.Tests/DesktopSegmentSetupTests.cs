@@ -142,6 +142,33 @@ public sealed class DesktopSegmentSetupTests
     }
 
     [Fact]
+    public void SnapshotGroupsUseExactDraftContentAndKeepTheTargetInstallation()
+    {
+        var main = new MainWindowViewModel();
+        main.NewCommand.Execute(null);
+        var setup = main.Setup;
+        setup.AddSegmentCommand.Execute(null);
+        setup.AddSegmentCommand.Execute(null);
+        var target = new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(.23));
+        for (int i = 0; i < 3; i++)
+        {
+            setup.SelectedSegmentIndex = i;
+            setup.SelectedMaterial = Steel(density: i == 2 ? 7850.0000001 : 7850);
+            Assert.True(setup.PickSection(Rectangle(.1, i == 2 ? .20000000001 : .2), "Shared"));
+            setup.Bending = i == 2 ? target : new SegmentBending.InstalledGeometry(SectionInstallation.Zero.AddQuarterTurns(i));
+        }
+        var sections = setup.Definitions.SectionSnapshots();
+        Assert.Equal(2, sections.Count);
+        Assert.Equal(setup.Cards.Take(2).Select(c => c.Id), sections[0].Segments);
+        Assert.Equal(2, setup.Definitions.MaterialSnapshots().Count);
+        Assert.True(setup.PickSection(sections[0].Value, sections[0].Name));
+        Assert.Equal(target, setup.Bending);
+        Assert.Equal(3, Assert.Single(setup.Definitions.SectionSnapshots()).Segments.Count);
+        Assert.True(setup.PickSection(Rectangle(.3), "Edited"));
+        Assert.Equal(2, setup.Definitions.SectionSnapshots()[0].Segments.Count);
+    }
+
+    [Fact]
     public void FocusingAnUnmodifiedLengthDoesNotCreatePendingWork()
     {
         var setup = Setup(Document());
@@ -180,11 +207,38 @@ public sealed class DesktopSegmentSetupTests
         Assert.False(setup.CanApply);
         Assert.Equal("2000", setup.Cards[0].LengthInput.Text);
         setup.EditMaterial(null);
-        var selection = Assert.IsType<MaterialSelectionViewModel>(setup.CurrentStep);
-        Assert.True(selection.Editor!.IsProjectDraft);
-        selection.Editor.CancelCommand.Execute(null);
+        var editor = Assert.IsType<MaterialEditorViewModel>(setup.MaterialEditor);
+        Assert.True(editor.IsProjectDraft);
+        Assert.True(setup.ShowsOverview);
+        editor.CancelCommand.Execute(null);
         Assert.True(setup.IsOverview);
         Assert.Equal("Steel", setup.SelectedMaterial!.Name);
+    }
+
+    [Fact]
+    public async Task MaterialFormOverTheCardsBlocksTheOverviewWithoutLeavingIt()
+    {
+        var setup = Setup(Document());
+        setup.EditMaterial(setup.SelectedMaterial);
+        Assert.True(setup.IsEditingMaterial);
+        Assert.True(setup.ShowsOverview);
+        Assert.Null(setup.CurrentStep);
+        Assert.False(setup.IsOverview);
+        Assert.False(setup.CanApply);
+        Assert.False(setup.CanApplyInputUnits(SpanDraft.Desktop.Presentation.UnitProfile.UnitedStates));
+        setup.ShowMaterials();
+        setup.ShowSections();
+        Assert.Null(setup.CurrentStep);
+        setup.Escape();
+        Assert.False(setup.IsEditingMaterial);
+        Assert.True(setup.IsOverview);
+        Assert.True(setup.CanApplyInputUnits(SpanDraft.Desktop.Presentation.UnitProfile.UnitedStates));
+
+        setup.EditMaterial(setup.SelectedMaterial);
+        setup.MaterialEditor!.Name = "Confirmed by key";
+        Assert.True(await setup.ConfirmAsync());
+        Assert.True(setup.IsOverview);
+        Assert.Equal("Confirmed by key", setup.SelectedMaterial!.Name);
     }
 
     private static bool SetLength(ProjectSetupViewModel setup, int card, string text)

@@ -337,7 +337,17 @@
   <data name="SectionDefinitionManualFormDescription" xml:space="preserve"><value>Manuelle Querschnittswerte</value></data>
   <data name="SectionDefinitionParametricGroup" xml:space="preserve"><value>Parametrische Querschnitte</value></data>
   <data name="SectionDefinitionAutomatic" xml:space="preserve"><value>Automatisch</value></data>
-  <data name="AllMaterials" xml:space="preserve"><value>Alle Werkstoffe</value></data>
+  <data name="Identification" xml:space="preserve"><value>Identifikation</value></data>
+  <data name="MechanicalProperties" xml:space="preserve"><value>Mechanische Kennwerte</value></data>
+  <data name="ProjectMaterialOrigin" xml:space="preserve"><value>Projektdefinition</value></data>
+  <data name="CurrentDefinition" xml:space="preserve"><value>aktuelle Definition</value></data>
+  <data name="AdjustedCopy" xml:space="preserve"><value>Angepasste Kopie</value></data>
+  <data name="AdjustForTarget" xml:space="preserve"><value>Für {0} anpassen…</value></data>
+  <data name="MaterialUsage" xml:space="preserve"><value>Verwendet in {0}</value></data>
+  <data name="SelectForDetails" xml:space="preserve"><value>Werkstoff für die Detailansicht auswählen.</value></data>
+  <data name="AllSources" xml:space="preserve"><value>Alle Quellen</value></data>
+  <data name="AllMaterialCategories" xml:space="preserve"><value>Alle Kategorien</value></data>
+  <data name="MaterialSearchHint" xml:space="preserve"><value>Bezeichnung, Werkstoffnummer oder Norm …</value></data>
   <data name="MaterialSearch" xml:space="preserve"><value>Werkstoffe durchsuchen</value></data>
   <data name="NoMaterialsFound" xml:space="preserve"><value>Keine Bibliothekswerkstoffe entsprechen diesen Filtern.</value></data>
   <data name="MaterialIdentification" xml:space="preserve"><value>Bezeichnung und Normen</value></data>
@@ -358,7 +368,7 @@
   <data name="MaterialDefine" xml:space="preserve"><value>Werkstoff definieren</value></data>
   <data name="MaterialCustomize" xml:space="preserve"><value>Werkstoff anpassen</value></data>
   <data name="MaterialCategories" xml:space="preserve"><value>Kategorien</value></data>
-  <data name="MaterialLibrary" xml:space="preserve"><value>Bibliothek</value></data>
+  <data name="MaterialLibrary" xml:space="preserve"><value>Werkstoffbibliothek</value></data>
   <data name="MaterialDetailsTitle" xml:space="preserve"><value>Eigenschaften</value></data>
   <data name="UserManual" xml:space="preserve"><value>Benutzerhandbuch</value></data>
   <data name="WhatsNew" xml:space="preserve"><value>Was ist neu?</value></data>
@@ -573,6 +583,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="MaterialsMenu" xml:space="preserve"><value>Werkstoffbibliothek …</value></data>
   <data name="DraftDiscard" xml:space="preserve"><value>Nicht übernommene Änderungen verwerfen?&#10;{0}</value></data>
   <data name="InvalidBoundary" xml:space="preserve"><value>Das Ende von Abschnitt {0} ist nicht darstellbar. Bitte Längen prüfen.</value></data>
+  <data name="SectionSearch" xml:space="preserve"><value>Querschnitte durchsuchen</value></data>
   <data name="PickerSearch" xml:space="preserve"><value>Suchen …</value></data>
   <data name="PickerEmpty" xml:space="preserve"><value>Keine passenden Einträge</value></data>
   <data name="PickerProject" xml:space="preserve"><value>Im Projekt</value></data>
@@ -591,4 +602,15 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="SetupSubtitle" xml:space="preserve"><value>Legen Sie Länge, Querschnitt, Einbaulage und Werkstoff je Abschnitt fest.</value></data>
   <data name="EditSetupSubtitle" xml:space="preserve"><value>Länge, Querschnitt, Einbaulage und Werkstoff je Abschnitt. Der Stift bearbeitet die Projektkopie.</value></data>
   <data name="OtherAngle" xml:space="preserve"><value>Anderer Winkel …</value></data>
+  <data name="UseTarget" xml:space="preserve"><value>Für {0} verwenden</value></data>
+  <data name="LocalScope" xml:space="preserve"><value>Nur für {0}. Andere Abschnitte und die Bibliothek bleiben unverändert.</value></data>
+  <data name="LibraryScope" xml:space="preserve"><value>Änderungen werden in der Bibliothek gespeichert.</value></data>
+  <data name="ManageEntry" xml:space="preserve"><value>Bibliotheksaktionen</value></data>
+  <data name="NewLibraryMaterial" xml:space="preserve"><value>Werkstoff zur Bibliothek hinzufügen…</value></data>
+  <data name="NewLibrarySection" xml:space="preserve"><value>Querschnitt zur Bibliothek hinzufügen…</value></data>
+  <data name="LibraryCopy" xml:space="preserve"><value>Werkstoff duplizieren</value></data>
+  <data name="SectionCatalog" xml:space="preserve"><value>Querschnittsbibliothek</value></data>
+  <data name="CreateLocalMaterial" xml:space="preserve"><value>Neuen Werkstoff erstellen…</value></data>
+  <data name="UseBeam" xml:space="preserve"><value>Am Balken verwenden</value></data>
+  <data name="BeamScope" xml:space="preserve"><value>Gilt nur für diesen Balken. Die Bibliothek bleibt unverändert.</value></data>
 </root>

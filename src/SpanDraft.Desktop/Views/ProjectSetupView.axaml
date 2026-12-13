@@ -7,7 +7,7 @@
     <DataTemplate DataType="{x:Type vm:SectionDefinitionViewModel}"><views:SectionDefinitionView /></DataTemplate>
   </UserControl.DataTemplates>
   <Grid KeyboardNavigation.TabNavigation="Cycle">
-    <Grid IsVisible="{Binding IsOverview}" Background="#550F1B2A">
+    <Grid IsVisible="{Binding ShowsOverview}" Background="#550F1B2A">
       <Border x:Name="SetupDialog" MaxWidth="680" Margin="16" VerticalAlignment="Center"
               Background="{DynamicResource SurfaceSubtle}" CornerRadius="{StaticResource RadiusM}"
               BorderThickness="1" BorderBrush="{DynamicResource BorderStrong}" ClipToBounds="True">
@@ -42,6 +42,6 @@
         </Grid>
       </Border>
     </Grid>
-    <ContentControl IsVisible="{Binding !IsOverview}" Background="{DynamicResource AppBackground}" Content="{Binding CurrentStep}" />
+    <ContentControl IsVisible="{Binding !ShowsOverview}" Background="{DynamicResource AppBackground}" Content="{Binding CurrentStep}" />
   </Grid>
 </UserControl>

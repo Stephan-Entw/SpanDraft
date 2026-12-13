@@ -1,3 +1,4 @@
+using Avalonia.VisualTree;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
@@ -62,7 +63,12 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
     public Task<bool> ConfirmSectionDeleteAsync(string name) => ShowAsync(
         string.Format(CultureInfo.CurrentUICulture, Strings.DeleteSectionQuestion, name), DialogChoices.Delete());
 
+    private ContentControl? Overlay => owner.GetVisualDescendants().OfType<ContentControl>()
+        .FirstOrDefault(c => c.Name == "EditorOverlay");
+
     public Task ShowMaterialEditorAsync(MaterialEditorViewModel editor) =>
+        Overlay is { } host ? new Views.WorkspaceForm().Open(host, editor.Title,
+            new Views.MaterialEditorView { DataContext = editor }, editor, ConfirmDiscardDraftAsync) :
         new MaterialEditorWindow(editor, shutdownAuthorized) { Icon = owner.Icon }.ShowDialog(owner);
 
     public Task<IReadOnlyDictionary<Guid, string>?> ResolveEntityNamesAsync(EntityNamesResolutionViewModel resolution) =>
@@ -75,7 +81,9 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
     public Task<bool> ConfirmMaterialReplaceAsync(string displayName) => ShowAsync(
         string.Format(CultureInfo.CurrentUICulture, Strings.ReplaceMaterialQuestion, displayName), DialogChoices.ReplaceMaterial());
 
-    public Task<bool> EditInformationAsync(ProjectInfoEditor editor) => ShowAsync<bool>("",
+    public Task<bool> EditInformationAsync(ProjectInfoEditor editor) =>
+        Overlay is { } host ? new Views.WorkspaceForm().Open(host, Strings.ProjectInformation,
+            new Views.ProjectInfoSetupCard { DataContext = editor, Margin = new Thickness(24) }) : ShowAsync<bool>("",
         [new(Strings.Cancel, false, DialogRole.Cancel), new(Strings.Apply, true, DialogRole.Primary)],
         new Views.ProjectInfoSetupCard { DataContext = editor, Margin = new Thickness(24) });
 

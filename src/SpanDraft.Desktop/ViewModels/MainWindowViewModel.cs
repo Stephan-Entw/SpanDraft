@@ -328,10 +328,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     private bool HasRunningOperation => _quitFrozen || HasOwnOperation;
     // An operation of this workspace or its close reservation, without the application quit's freeze.
     private bool HasOwnOperation => LibraryHasOperation || IsOperationBusy || _leaveReserved || _recoveryCenter?.IsBusy == true
-        || Mode == MainViewMode.ProjectSetup && (Setup.Definition?.IsWriting == true || Setup.CurrentStep is MaterialSelectionViewModel { IsActionBusy: true });
+        || Mode == MainViewMode.ProjectSetup && (Setup.Definition?.IsWriting == true || Setup.ActiveMaterials?.IsActionBusy == true);
     public bool IsWorkspaceBusy => _quitFrozen || IsOwnWorkspaceBusy;
     private bool IsOwnWorkspaceBusy => HasOwnOperation
-        || Mode == MainViewMode.ProjectSetup && Setup.CurrentStep is MaterialSelectionViewModel { IsEditing: true };
+        || Mode == MainViewMode.ProjectSetup && Setup.IsEditingMaterial;
     public MainWorkspaceKind Workspace => _libraryEditor is not null ? MainWorkspaceKind.SectionDefinition
         : IsLibraryOpen ? MainWorkspaceKind.Library : Mode == MainViewMode.ReportPreview ? MainWorkspaceKind.ReportPreview
         : Mode == MainViewMode.RecoveryCenter ? MainWorkspaceKind.RecoveryCenter

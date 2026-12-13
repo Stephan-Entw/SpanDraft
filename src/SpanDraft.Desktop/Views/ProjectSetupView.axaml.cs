@@ -47,7 +47,10 @@ public partial class ProjectSetupView : UserControl
     }
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(ProjectSetupViewModel.Page) || _model is null) return;
+        if (_model is null) return;
+        // Closing a form opened from a card returns the focus to the field that opened it.
+        if (e.PropertyName == nameof(ProjectSetupViewModel.IsEditingMaterial) && _model.IsOverview) FocusStep("MaterialCardButton");
+        if (e.PropertyName != nameof(ProjectSetupViewModel.Page)) return;
         string? card = _model.IsOverview && _observedPage != ProjectSetupPage.Overview
             ? _observedPage == ProjectSetupPage.SectionDefinition ? "SectionCardButton" : "MaterialCardButton" : null;
         _observedPage = _model.Page;

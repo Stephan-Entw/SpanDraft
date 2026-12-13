@@ -6,6 +6,14 @@ namespace SpanDraft.Desktop.ViewModels;
 
 public sealed record SectionChoice(SectionLibraryEntry Entry, SectionEditorType Type, string Group, string Summary)
 {
+    internal ProjectDefinition<Core.Sections.ISectionDefinition>? Snapshot { get; init; }
+    public bool IsCurrent { get; init; }
+    public bool HasGeometry => Type != SectionEditorType.Manual;
+    public string Origin => IsProject ? $"{Strings.PickerProject} · {Summary}" + (IsCurrent ? $" · {Strings.CurrentDefinition}" : "") : Strings.MySections;
+    public string Metrics { get; init; } = "";
+    public bool IsProject => Snapshot is not null;
+    public SectionPreviewGeometry? Profile => SetupSegmentCard.Preview(Entry.Section, Type);
+
     internal static IEnumerable<SectionChoice> List(MainWindowViewModel main, string search = "")
     {
         var labels = SectionDefinitionViewModel.AvailableForms().ToDictionary(f => f.Value, f => f.Label);

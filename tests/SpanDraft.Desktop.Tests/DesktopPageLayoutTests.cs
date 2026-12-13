@@ -83,52 +83,41 @@ public sealed class DesktopPageLayoutTests
     [Theory]
     [InlineData("de-DE", 1300, 800)] [InlineData("en-US", 1300, 800)]
     [InlineData("de-DE", 1100, 650)] [InlineData("en-US", 1100, 650)]
-    public async Task MaterialCategoriesAndSourcesShareOneRowRhythmAndOneSelection(string culture, int width, int height)
+    public async Task MaterialCategoryAndSourceSelectorsAlignAndFilterIndependently(string culture, int width, int height)
     {
         using var environment = new DesktopControlEnvironment(); using var scope = new UiCultureScope(culture);
         var (window, main) = await Shell(width, height);
         main.NewCommand.Execute(null); main.Setup.ShowMaterials(); Arrange(window, width, height);
         var view = Assert.Single(window.GetVisualDescendants().OfType<MaterialSelectionView>());
         var selection = (MaterialSelectionViewModel)main.Setup.CurrentStep!;
-        var categories = view.FindControl<ListBox>("MaterialFilters")!;
-        var sources = view.FindControl<ListBox>("MaterialSources")!;
-        Assert.Equal(categories.Classes.Where(c => !c.StartsWith(':')), sources.Classes.Where(c => !c.StartsWith(':')));
-        var categoryRows = Rows(categories); var sourceRows = Rows(sources);
-        Assert.Equal(selection.CategoryFilters.Count, categoryRows.Length);
-        Assert.Equal(3, sourceRows.Length);
-        foreach (var row in categoryRows.Concat(sourceRows))
-        {
-            var bounds = In(row, window); var text = Text(row);
-            Assert.Equal(In(categoryRows[0], window).Height, bounds.Height, 0.5);
-            Assert.Equal(In(categoryRows[0], window).Left, bounds.Left, 0.5);
-            Assert.Equal(In(categoryRows[0], window).Right, bounds.Right, 0.5);
-            Assert.Equal(In(Text(categoryRows[0]), window).Left, In(text, window).Left, 0.5);
-            Assert.Single(text.TextLayout.TextLines);
-        }
-        // Each group heading sits the same distance above its first row.
-        var headings = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("sectionTitle") && t.IsEffectivelyVisible)
-            .Where(t => t.Text == Strings.MaterialCategories || t.Text == Strings.MaterialSource).OrderBy(t => In(t, window).Top).ToArray();
-        Assert.Equal(2, headings.Length);
-        Assert.Equal(In(categoryRows[0], window).Top - In(headings[0], window).Bottom, In(sourceRows[0], window).Top - In(headings[1], window).Bottom, 0.5);
-        Assert.Equal(In(headings[0], window).Left, In(headings[1], window).Left, 0.5);
-        // Natural German wording, no anglicism in the source list.
-        Assert.Equal(new[] { Strings.MaterialCurrentEntry, Strings.BuiltInMaterials, Strings.MyMaterials }, sourceRows.Select(r => Text(r).Text));
-        if (culture == "de-DE") Assert.DoesNotContain(sourceRows, r => Text(r).Text!.Contains("Built-in"));
-
-        // One selection across both groups: a source deselects the categories and vice versa; arrow keys move within a group.
-        sources.SelectedItem = selection.BuiltInFilter; Arrange(window, width, height);
-        Assert.Same(selection.BuiltInFilter, selection.SelectedFilter); Assert.Null(categories.SelectedItem);
-        Assert.True(((ListBoxItem)sources.ContainerFromItem(selection.BuiltInFilter)!).IsSelected);
-        var focused = (ListBoxItem)sources.ContainerFromItem(selection.BuiltInFilter)!; focused.Focus();
-        focused.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Down }); Arrange(window, width, height);
-        Assert.Same(selection.UserFilter, selection.SelectedFilter);
-        categories.SelectedItem = selection.CategoryFilters[1]; Arrange(window, width, height);
-        Assert.Same(selection.CategoryFilters[1], selection.SelectedFilter); Assert.Null(sources.SelectedItem);
-        Assert.All(sourceRows, r => Assert.False(((ListBoxItem)r).IsSelected));
+        // The two-column browser replaces the mutually exclusive sidebar with two keyboard selectors.
+        var categories = view.Part<ComboBox>("MaterialFilters");
+        var sources = view.Part<ComboBox>("MaterialSources");
+        Assert.Equal(selection.CategoryFilters, categories.Items.Cast<MaterialFilter>());
+        Assert.Equal(new[] { Strings.AllSources, Strings.PickerProject, Strings.MyMaterials, Strings.BuiltInMaterials },
+            sources.Items.Cast<MaterialFilter>().Select(f => f.Label));
+        Assert.Equal(In(categories, window).Top, In(sources, window).Top, .5);
+        Assert.Equal(categories.Bounds.Height, sources.Bounds.Height, .5);
+        Assert.True(In(categories, window).Right < In(sources, window).Left);
+        Assert.True(In(sources, window).Right < In(view.Part<Button>("NewMaterialButton"), window).Left);
+        Assert.True(sources.Focus());
+        sources.SelectedItem = selection.BuiltInFilter;
+        var category = selection.CategoryFilters.First(f => f.Category == selection.BuiltInEntries[0].Material.Category);
+        categories.SelectedItem = category;
+        Arrange(window, width, height);
+        Assert.Same(selection.BuiltInFilter, sources.SelectedItem);
+        Assert.Same(category, categories.SelectedItem);
+        Assert.Equal(selection.BuiltInEntries.Where(e => e.Material.Category == category.Category), selection.FilteredEntries);
+        sources.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Up });
+        Arrange(window, width, height);
+        Assert.Same(selection.UserFilter, selection.SourceFilter);
+        Assert.Same(category, selection.CategoryFilter);
+        Assert.Empty(selection.FilteredEntries);
+        sources.SelectedIndex = 0;
+        categories.SelectedIndex = 0;
+        Arrange(window, width, height);
+        Assert.Equal(selection.AllEntries, selection.FilteredEntries);
         window.Close();
-
-        static Control[] Rows(ListBox list) => list.GetVisualDescendants().OfType<ListBoxItem>().Where(i => i.IsEffectivelyVisible).ToArray<Control>();
-        static TextBlock Text(Control row) => row.GetVisualDescendants().OfType<TextBlock>().First(t => !string.IsNullOrEmpty(t.Text));
     }
 
     [Theory]
@@ -208,6 +197,35 @@ public sealed class DesktopPageLayoutTests
         setup.SelectedSection = new TSectionGeometry(Mm(60), Mm(60), Mm(7), Mm(7), Mm(0));
         Arrange(window, width, 1000);
         Capture("06-new-project", 1000);
+        var dialogs = new ProjectDialogs(window);
+        var local = new MaterialEditorViewModel(setup, setup.SelectedMaterial, SetupEditorMode.ProjectDraft);
+        var edit = dialogs.ShowMaterialEditorAsync(local);
+        Arrange(window, width, 650);
+        var form = Assert.Single(window.GetVisualDescendants().OfType<WorkspaceForm>());
+        // The page stays behind the form; it is locked, not removed.
+        Assert.True(first.IsEffectivelyVisible);
+        Assert.False(first.IsEffectivelyEnabled);
+        Assert.False(start.IsEffectivelyEnabled);
+        Assert.True(form.Part<TextBox>("MaterialNameInput").IsFocused);
+        Assert.Equal(Strings.UseFor(setup.Cards[0].Title), form.Part<Button>("Accept").Content);
+        Assert.True(In(form.Part<Button>("Accept"), window).Bottom <= 650);
+        Capture("09-material", 650);
+        form.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+        Assert.True(edit.IsCompletedSuccessfully);
+        var information = dialogs.EditInformationAsync(new ProjectInfoEditor(null));
+        Arrange(window, width, 1000);
+        form = Assert.Single(window.GetVisualDescendants().OfType<WorkspaceForm>());
+        Assert.True(form.Part<TextBox>("CalculationTitleInput").IsFocused);
+        Capture("10-info", 1000);
+        form.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+        Assert.False(await information);
+        Arrange(window, width, 1000);
+        Assert.True(first.IsEffectivelyVisible);
+        setup.ShowMaterials();
+        Arrange(window, width, 1000);
+        Capture("13-material-library", 1000);
+        setup.ShowOverview();
+        Arrange(window, width, 1000);
         var other = first.Part<Button>("OtherAngleButton");
         Assert.True(other.Focus());
         other.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
@@ -279,6 +297,36 @@ public sealed class DesktopPageLayoutTests
         Assert.Equal(culture == "de-DE" ? "KS" : "St", main.Setup.Cards[2].CategoryCode);
         Assert.Equal("0°", Assert.Single(chosen.GetVisualDescendants().OfType<TextBlock>()).Text);
         Capture("03-sections", 1000);
+        foreach (bool sections in new[] { true, false })
+        {
+            var anchor = cards[0].Part<Button>(sections ? "SectionCardButton" : "MaterialCardButton");
+            anchor.Focus();
+            anchor.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+            Arrange(window, width, 1000);
+            var popup = Assert.IsType<Flyout>(FlyoutBase.GetAttachedFlyout(anchor));
+            var picker = Assert.IsType<DefinitionPicker>(popup.Content);
+            var pickerScroll = Assert.Single(picker.Children.OfType<ScrollViewer>());
+            Assert.Equal(ScrollBarVisibility.Disabled, pickerScroll.HorizontalScrollBarVisibility);
+            Assert.True(pickerScroll.Extent.Width <= pickerScroll.Viewport.Width + 1);
+            foreach (var outer in picker.GetVisualAncestors().OfType<ScrollViewer>())
+                Assert.True(outer.Extent.Width <= outer.Viewport.Width + 1, "The flyout itself must not scroll horizontally");
+            var presenter = picker.FindAncestorOfType<FlyoutPresenter>()!;
+            Assert.True(picker.Bounds.Width <= presenter.Bounds.Width - 2);
+            Assert.True(Assert.Single(picker.Children.OfType<TextBox>()).IsFocused);
+            Assert.Equal(2, picker.GetVisualDescendants().OfType<Button>().Count(b => b.Content is string));
+            var texts = picker.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
+            Assert.Single(texts, text => text == "✓");
+            Assert.Contains(Strings.PickerProject, texts);
+            if (sections)
+            {
+                Assert.Equal(3, texts.Count(t => t?.StartsWith("I  ") == true && t.Contains("\nW  ")));
+                Assert.Single(texts, t => t?.StartsWith("I  ") == true && t.Contains(" – "));
+            }
+            else Assert.Contains(texts, t => t?.Contains("1.4301") == true && t.Contains(main.Setup.Cards[1].Title));
+            Capture(sections ? "11-sections-picker" : "12-materials-picker", 1000);
+            popup.Hide();
+            Arrange(window, width, 1000);
+        }
         var menu = cards[0].Part<Button>("SegmentMenuButton");
         var flyout = Assert.IsType<MenuFlyout>(menu.Flyout);
         flyout.ShowAt(menu);
@@ -286,10 +334,22 @@ public sealed class DesktopPageLayoutTests
         Assert.True(flyout.IsOpen);
         Capture("05-menu", 1000);
         flyout.Hide();
-        cards[1].Part<Button>("EditMaterialButton").Command!.Execute(null);
+        var pencil = cards[1].Part<Button>("EditMaterialButton");
+        Assert.True(pencil.Focus());
+        pencil.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
         Assert.Equal(1, main.Setup.SelectedSegmentIndex);
-        Assert.True(Assert.IsType<MaterialSelectionViewModel>(main.Setup.CurrentStep).Editor!.IsProjectDraft);
+        Assert.True(main.Setup.MaterialEditor!.IsProjectDraft);
         main.Setup.Escape();
+        Arrange(window, width, 1000);
+        Assert.True(pencil.IsFocused);
+        var sectionPencil = cards[1].Part<Button>("EditSectionButton");
+        Assert.True(sectionPencil.Focus());
+        sectionPencil.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+        Arrange(window, width, 1000);
+        Assert.True(main.Setup.IsSectionDefinition);
+        main.Setup.Escape();
+        Arrange(window, width, 1000);
+        Assert.True(sectionPencil.IsFocused);
         window.Height = 650;
         Arrange(window, width, 650);
         var header = In(window.Part<Border>("SetupHeader"), window);
@@ -309,6 +369,40 @@ public sealed class DesktopPageLayoutTests
         Assert.True(last.IsFocused);
         Assert.True(In(scroll, window).Contains(In(last, window)));
         Capture("04-six", 650);
+        main.OpenLibrary(true, forSelection: true);
+        Arrange(window, width, 650);
+        var library = Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel);
+        Assert.True(library.IsSelection);
+        Assert.Equal(3, library.Entries.Count);
+        Assert.All(library.Entries, item => Assert.True(item.IsProject));
+        Assert.False(library.DeleteCommand.CanExecute(null));
+        Assert.True(library.UseCommand.CanExecute(null));
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), b =>
+            b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) is "Individuell anpassen…" or "Customize locally…");
+        Capture("14-section-library", 650);
+        var selected = library.Selected;
+        Assert.True(selected!.IsCurrent);
+        Assert.Contains("I  ", library.Metrics);
+        Assert.Contains("W  ", library.Metrics);
+        library.CreateCommand.Execute(null);
+        Assert.True(main.Setup.IsSectionDefinition);
+        main.Setup.Escape();
+        Assert.Same(library, main.CurrentViewModel);
+        Assert.Same(selected, library.Selected);
+        library.UseCommand.Execute(null);
+        Assert.True(main.Setup.IsOverview);
+        main.Setup.Cards[1].ChangeSectionCommand.Execute(null);
+        Assert.True(main.Setup.IsSectionDefinition);
+        Assert.True(await main.Setup.Definition!.ConfirmAsync());
+        Assert.Same(main.Setup, main.CurrentViewModel);
+        Assert.True(main.Setup.IsOverview);
+        Assert.Equal(1, main.Setup.SelectedSegmentIndex);
+        main.OpenLibrary(true, forSelection: true);
+        library = Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel);
+        library.BackCommand.Execute(null);
+        Arrange(window, width, 650);
+        Assert.Same(main.Setup, main.CurrentViewModel);
+
         window.Close();
 
         static Length Mm(double value) => Length.FromMillimeters(value);
@@ -319,6 +413,218 @@ public sealed class DesktopPageLayoutTests
             using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(width, height), new Vector(96, 96));
             bitmap.Render(window);
             bitmap.Save(Path.Combine(directory, $"{name}-{culture}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+    }
+
+    [Theory]
+    [InlineData("de-DE", 1300, 800)]
+    [InlineData("en-US", 1300, 800)]
+    [InlineData("de-DE", 1100, 650)]
+    [InlineData("en-US", 1100, 650)]
+    public async Task MaterialLibraryKeepsTargetSeparateFromBrowsing(string culture, int width, int height)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var scope = new UiCultureScope(culture);
+        var (window, main) = await Shell(width, height);
+        Assert.Null(await main.SaveMaterialAsync(MaterialTestEntries.Entry("X2CrNiMo17-12-2 · A")));
+        main.MaterialsCommand.Execute(null);
+        var standalone = Assert.IsType<MaterialSelectionViewModel>(main.CurrentViewModel);
+        standalone.SelectedEntry = Assert.Single(standalone.UserEntries);
+        Arrange(window, width, height);
+        Assert.DoesNotContain(standalone.ProjectFilter, standalone.SourceFilters);
+        Assert.DoesNotContain(standalone.AllEntries, entry => entry.IsProject);
+        Assert.False(standalone.ShowMenu);
+        CheckActions(3);
+        Capture("19-standalone-" + width, height);
+        var search = window.Part<TextBox>("MaterialSearchInput");
+        Assert.Equal(width == 1100 ? Strings.PickerSearch : Strings.MaterialSearchHint, search.PlaceholderText);
+        var allSources = standalone.SourceFilter;
+        standalone.SourceFilter = standalone.UserFilter;
+        Assert.Equal(new[] { Strings.CategoryStainlessSteel }, standalone.Rows.OfType<MaterialGroupRow>().Select(g => g.Title));
+        standalone.SourceFilter = allSources;
+        Assert.Equal(MaterialSelectionViewModel.Categories().Select(c => c.Label).Where(label => standalone.AllEntries.Any(e => e.CategoryLabel == label)),
+            standalone.Rows.OfType<MaterialGroupRow>().Select(g => g.Title));
+        standalone.BackCommand.Execute(null);
+        main.NewCommand.Execute(null);
+        var setup = main.Setup;
+        setup.SelectedMaterial = main.BuiltInMaterials!.Find("S235JR")!;
+        int target = width == 1100 ? 11 : 1;
+        for (int i = 0; i < target; i++) setup.AddSegmentCommand.Execute(null);
+        setup.SelectedSegmentIndex = target;
+        var alloy = main.BuiltInMaterials!.All.First(m => m.Category == Core.Materials.MaterialCategory.AlloySteel);
+        setup.SelectedMaterial = new Core.Materials.Material(alloy.Name, alloy.YoungsModulus, Pressure.FromMegapascals(700),
+            alloy.StrengthType!.Value, alloy.Density, alloy.PoissonRatio, alloy.Category, alloy.MaterialNumber, alloy.OtherStandards, alloy.Note);
+        setup.ShowMaterials();
+
+        Arrange(window, width, height);
+        var materials = Assert.IsType<MaterialSelectionViewModel>(setup.CurrentStep);
+        var current = Assert.Single(materials.FilteredEntries, e => e.IsCurrent);
+        Assert.Same(current, materials.SelectedEntry);
+        // The project snapshots lead; the user's and the built-in materials share the category groups below.
+        Assert.Equal(Strings.PickerProject, Assert.IsType<MaterialGroupRow>(materials.Rows[0]).Title);
+        Assert.Same(current, materials.Rows[1]);
+        var stainless = materials.Rows.SkipWhile(r => r is not MaterialGroupRow { Category: Core.Materials.MaterialCategory.StainlessSteel })
+            .Skip(1).TakeWhile(r => r is MaterialSelectionItem).Cast<MaterialSelectionItem>().ToArray();
+        Assert.Equal(MaterialSelectionKind.User, stainless[0].Kind);
+        Assert.Contains(stainless, e => e.Kind == MaterialSelectionKind.BuiltIn);
+        var actions = window.Part<UniformGrid>("MaterialDetailActions");
+        Assert.All(actions.Children.Where(c => c.IsVisible), c => Assert.True(c.Bounds.Right <= actions.Bounds.Width + 1));
+        Assert.True(In(actions, window).Bottom <= height, In(actions, window).ToString());
+        CheckActions(1, selection: true);
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), b =>
+            b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) is "Individuell anpassen…" or "Customize locally…");
+        Capture("15-project-" + width, height);
+        materials.SelectedEntry = Assert.Single(materials.UserEntries);
+        Arrange(window, width, height);
+        Assert.True(materials.ShowMenu);
+        Assert.True(current.IsCurrent);
+        Assert.False(materials.SelectedEntry.IsCurrent);
+        CheckActions(3, selection: true);
+        Capture("16-user-" + width, height);
+        materials.SelectedEntry = materials.BuiltInEntries.First(e => e.Material == alloy);
+
+        Arrange(window, width, height);
+        Assert.True(materials.UseSelectedCommand.CanExecute(null));
+        Assert.False(materials.ShowDelete);
+        Assert.True(In(actions, window).Bottom <= height, In(actions, window).ToString());
+        CheckActions(1, selection: true);
+        Capture("17-built-in-" + width, height);
+        materials.UseSelectedCommand.Execute(null);
+        Assert.True(setup.IsOverview);
+        Assert.Same(alloy, setup.SelectedMaterial);
+        setup.Cards[target].EditMaterialCommand.Execute(null);
+        var editing = Assert.IsType<MaterialSelectionViewModel>(setup.ActiveMaterials);
+        Assert.True(setup.ShowsOverview);
+        var local = Assert.IsType<MaterialEditorViewModel>(editing.Editor);
+        Assert.True(local.IsProjectDraft);
+        local.Name = "Local copy";
+        Assert.True(await local.ConfirmAsync());
+        Assert.True(editing.SelectedEntry!.IsAdjusted);
+        Assert.Same(current, Assert.Single(materials.FilteredEntries, e => e.IsCurrent));
+        Assert.True(setup.IsOverview);
+        Assert.Equal("Local copy", setup.SelectedMaterial!.Name);
+        Assert.DoesNotContain(main.UserMaterials.All, m => m.Name == "Local copy");
+        setup.SelectedMaterial = current.Material;
+        setup.ShowMaterials();
+        var retry = Assert.IsType<MaterialSelectionViewModel>(setup.CurrentStep);
+        retry.CreateCommand.Execute(null);
+        Assert.True(retry.Editor!.IsProjectDraft);
+        retry.EndEdit();
+        Assert.Same(retry, setup.CurrentStep);
+        retry.BackCommand.Execute(null);
+        Assert.Same(current.Material, setup.SelectedMaterial);
+        main.MaterialsCommand.Execute(null);
+        var management = Assert.IsType<MaterialSelectionViewModel>(main.CurrentViewModel);
+        management.SelectedEntry = management.AllEntries.First(e => e.IsProject && e.Material == setup.SelectedMaterial);
+        Arrange(window, width, height);
+        Assert.False(management.ShowMenu);
+        Assert.False(management.CanUseSelected);
+        Assert.True(management.ShowSave);
+        Assert.DoesNotContain(management.AllEntries, e => e.IsCurrent);
+        CheckActions(1);
+        Capture("18-management-" + width, height);
+        management.BackCommand.Execute(null);
+        Assert.Equal(target, setup.SelectedSegmentIndex);
+        window.Close();
+
+        void CheckActions(int count, bool selection = false)
+        {
+            var bar = window.Part<Panel>("MaterialDetailActions");
+            var buttons = bar.Children.OfType<Button>().Where(b => b.IsVisible).ToArray();
+            Assert.Equal(count, buttons.Length);
+            Assert.Equal(selection, window.Part<Button>("MaterialMore").IsEffectivelyVisible);
+            if (selection)
+            {
+                Assert.False(bar.IsEffectivelyVisible);
+                var more = window.Part<Button>("MaterialMore");
+                Assert.True(In(more, window).Right <= width);
+                Assert.True(In(more, window).Bottom <= height);
+                var menu = Assert.IsType<MenuFlyout>(more.Flyout);
+                menu.ShowAt(more);
+                Arrange(window, width, height);
+                var items = menu.Items.OfType<MenuItem>().Where(i => i.IsVisible).ToArray();
+                Assert.Equal(count, items.Length);
+                Assert.All(items, item => Assert.NotNull(item.Command));
+                menu.Hide();
+                Arrange(window, width, height);
+                return;
+            }
+            Assert.All(buttons, button =>
+            {
+                Assert.True(button.Bounds.Right <= bar.Bounds.Width + 1);
+                Assert.InRange(Math.Abs(button.Bounds.Width - buttons[0].Bounds.Width), 0, 1);
+                Assert.InRange(Math.Abs(button.Bounds.Top - buttons[0].Bounds.Top), 0, 1);
+            });
+            Assert.InRange(Math.Abs(bar.Bounds.Width - buttons[^1].Bounds.Right - buttons[0].Bounds.Left), 0, 1);
+            Assert.True(In(bar, window).Bottom <= height);
+        }
+
+        void Capture(string name, int height)
+        {
+            if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is not { Length: > 0 } directory) return;
+            Directory.CreateDirectory(directory);
+            using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(width, height), new Vector(96, 96));
+            bitmap.Render(window);
+            bitmap.Save(Path.Combine(directory, $"{name}-{culture}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MaterialFormKeepsThePageItWasOpenedFromBehindIt(bool fromSelection)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var scope = new UiCultureScope("de-DE");
+        const int width = 1300, height = 1000;
+        var (window, main) = await Shell(width, height);
+        main.NewCommand.Execute(null);
+        var setup = main.Setup;
+        setup.SelectedMaterial = main.BuiltInMaterials!.Find("S235JR")!;
+        setup.SelectedSection = new RectangleSectionGeometry(M(0.05), M(0.05));
+        Arrange(window, width, height);
+        MaterialSelectionViewModel? selection = null;
+        Button? pencil = null;
+        if (fromSelection)
+        {
+            setup.ShowMaterials();
+            Arrange(window, width, height);
+            selection = Assert.IsType<MaterialSelectionViewModel>(setup.CurrentStep);
+            selection.CreateCommand.Execute(null);
+        }
+        else
+        {
+            pencil = window.FirstCard().Part<Button>("EditMaterialButton");
+            Assert.True(pencil.Focus());
+            pencil.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+        }
+        var editor = Assert.IsType<MaterialEditorViewModel>(setup.MaterialEditor);
+        var closed = new ProjectDialogs(window).ShowMaterialEditorAsync(editor);
+        Arrange(window, width, height);
+
+        var form = Assert.Single(window.GetVisualDescendants().OfType<WorkspaceForm>());
+        AssertBehind();
+        Assert.True(main.IsWorkspaceBusy);
+        Assert.False(setup.CanApply);
+
+        form.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+        Assert.True(closed.IsCompletedSuccessfully);
+        Arrange(window, width, height);
+        AssertBehind();
+        Assert.False(setup.IsEditingMaterial);
+        Assert.False(main.IsWorkspaceBusy);
+        if (pencil is not null)
+        {
+            Assert.True(setup.IsOverview);
+            Assert.Same(pencil, window.FocusManager!.GetFocusedElement());
+        }
+        window.Close();
+
+        void AssertBehind()
+        {
+            Assert.Equal(!fromSelection, window.Part<Border>("SetupDialog").IsEffectivelyVisible);
+            Assert.Equal(fromSelection,
+                window.GetVisualDescendants().OfType<MaterialSelectionView>().Any(v => v.IsEffectivelyVisible));
         }
     }
 

@@ -35,7 +35,9 @@ public sealed class MaterialEditorViewModel : SetupStepViewModel
         _confirm = confirm ?? (_ => Task.FromResult<string?>(null));
         _originalName = IsLibraryEdit ? material?.Name : null;
         _name = material?.Name ?? "";
-        Title = IsLibraryEdit ? Strings.EditUserMaterial : IsProjectDraft && material is not null ? Strings.MaterialCustomize : Strings.MaterialDefine;
+        Title = IsLibraryEdit ? Strings.EditUserMaterial : IsProjectDraft
+            ? material is null ? Strings.MaterialDefine : Strings.MaterialCustomize
+            : material is null ? Strings.NewLibraryMaterial.TrimEnd('…') : Strings.LibraryCopy;
         _number = material?.MaterialNumber ?? ""; _standards = string.Join("; ", material?.OtherStandards ?? []);
         Categories = MaterialSelectionViewModel.Categories();
         _category = Categories.Single(c => c.Value == (material?.Category ?? MaterialCategory.Other));
@@ -61,6 +63,9 @@ public sealed class MaterialEditorViewModel : SetupStepViewModel
     public event Action<bool>? CloseRequested;
     public SetupEditorMode Mode { get; }
     public bool IsLibraryEdit => Mode == SetupEditorMode.UserLibraryEdit;
+    private string? Target => IsProjectDraft ? Project?.Cards[Project.SelectedSegmentIndex].Title : null;
+    public string Scope => Strings.ScopeFor(Target);
+    public string ConfirmLabel => IsProjectDraft ? Strings.UseFor(Target) : Strings.Save;
     public bool IsProjectDraft => Mode == SetupEditorMode.ProjectDraft;
     public new bool IsBusy => _confirming || base.IsBusy;
     public string Title { get; }
