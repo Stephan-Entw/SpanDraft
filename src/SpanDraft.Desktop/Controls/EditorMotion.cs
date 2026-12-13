@@ -55,6 +55,22 @@ internal static class EditorMotion
         });
     }
 
+    /// <summary>A flyout beside its row slides out of it.</summary>
+    internal static void OpenBeside(Popup popup)
+    {
+        if (popup.Child is not Control child) return;
+        var move = new TranslateTransform();
+        child.RenderTransform = move;
+        Run(child, Enter, progress =>
+        {
+            if (child.RenderTransform != move) return;
+            var remaining = Remaining(progress);
+            move.X = -10 * remaining;
+            child.Opacity = 1 - remaining;
+            if (progress == 1) child.RenderTransform = null;
+        });
+    }
+
     internal static void SetOpen(Popup popup, bool show)
     {
         if (!show && popup.IsOpen && PanelMotion.Enabled && popup.Child is Control child)

@@ -4,7 +4,13 @@ Ein SpanDraft-Balken wird durch seine Länge `L`, den Werkstoff, den Querschnitt
 
 ## Abschnitte
 
-Ein Balken besteht aus einem oder mehreren **Abschnitten**. Jeder Abschnitt hat seinen eigenen Werkstoff, Querschnitt und seine eigene Biegeachse. Innerhalb eines Abschnitts sind sie konstant; an den Abschnittsgrenzen ändern sie sich sprunghaft. Ein neues Projekt beginnt mit einem Abschnitt. Wählen Sie unter **Projekteigenschaften** den Abschnitt in der Liste **Abschnitte** und geben Sie bei **Teilen bei** eine Position ein: Beide Hälften erhalten zunächst alle Eigenschaften des geteilten Abschnitts. Werkstoff, Querschnitt und Achse der Karten gelten für den ausgewählten Abschnitt; der **Beginn des Abschnitts** lässt sich bei Bedarf verschieben, und **Abschnitt entfernen** lässt den linken Nachbarn den Abschnitt übernehmen.
+Wählen Sie unter **Modell** einen Abschnitt aus. Rechts daneben bearbeiten Sie Länge, Querschnitt, Werkstoff und Einbaulage. Mit **+** fügen Sie einen Abschnitt am Balkenende hinzu. Über **…** können Sie davor oder danach einen Abschnitt einfügen, den Abschnitt duplizieren oder entfernen.
+
+Im Balkeneditor wirken **Duplizieren** und **Entfernen** sofort und lassen sich rückgängig machen. Würden dabei Lager, Lasten oder Gelenke ungültig, bleibt der Balken zunächst unverändert: Ein Fenster neben dem Abschnitt nennt alle betroffenen Elemente, in der Zeichnung sind sie rot markiert. Sie können sie verschieben oder löschen; die Liste passt sich an. **Alle entfernen** in diesem Fenster löscht die noch betroffenen Elemente zusammen mit dem Abschnitt, **Abbrechen** oder `Esc` beendet den Vorgang.
+
+Für einen individuellen Winkel öffnen Sie die Winkelvorschau. Der Schieber rastet in der Nähe von 15°-Schritten ein. Zwischenwerte können Sie direkt eingeben. Bei Rundprofilen entfällt die Winkelwahl.
+
+Sie können zwischen Abschnitten wechseln. **Übernehmen** prüft und bestätigt den gesamten Balkenentwurf. **Abbrechen** verwirft alle Änderungen am Entwurf.
 
 Eine Abschnittsgrenze darf an jeder Position liegen, auch auf einem Lager, einem Federlager oder einer Last. Eigengewicht berücksichtigt je Abschnitt dessen Dichte und Fläche und braucht deshalb die Dichte jedes Werkstoffs. Die Grenzen erscheinen als dünne Querstriche im Balken und als gestrichelte Linien in den Ergebnisdiagrammen. Die Balkenlänge muss größer als die letzte Grenze bleiben.
 

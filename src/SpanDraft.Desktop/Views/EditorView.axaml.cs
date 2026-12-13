@@ -37,10 +37,36 @@ public partial class EditorView : UserControl
         if (DataContext is EditorViewModel editor) editor.WorkspaceWidth = e.NewSize.Width;
     }
 
+    // A change of the model rebuilds the panel rows and can leave the focus outside the view; an open refusal
+    // must still end with Escape.
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _topLevel = TopLevel.GetTopLevel(this);
+        _topLevel?.AddHandler(KeyDownEvent, TopLevelKeyDown);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        _topLevel?.RemoveHandler(KeyDownEvent, TopLevelKeyDown);
+        _topLevel = null;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private TopLevel? _topLevel;
+
+    private void TopLevelKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Handled || e.Key != Key.Escape || !IsEffectivelyVisible || !IsEffectivelyEnabled ||
+            DataContext is not EditorViewModel { SegmentRejection: not null } editor) return;
+        editor.EscapeEditor();
+        e.Handled = true;
+    }
+
     private void EditorKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape || DataContext is not EditorViewModel editor) return;
-        editor.CancelEditorInteraction();
+        editor.EscapeEditor();
         if (editor.DimensionLength.IsEditing || editor.DimensionLength.HasError || editor.ConstraintConflict is not null)
             editor.DimensionLength.Cancel();
         e.Handled = true;

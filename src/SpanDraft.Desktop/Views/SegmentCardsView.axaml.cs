@@ -18,7 +18,18 @@ namespace SpanDraft.Desktop.Views;
 /// <summary>The segment cards of the project setup: one per segment, with the length, section, material and a menu.</summary>
 public partial class SegmentCardsView : UserControl
 {
-    public SegmentCardsView() => InitializeComponent();
+    private bool _draggingAngle;
+    public SegmentCardsView()
+    {
+        InitializeComponent();
+        AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            _draggingAngle = e.Source is Visual visual &&
+                visual.GetSelfAndVisualAncestors().OfType<Slider>().Any(s => s.Name == "DraftAngleSlider");
+        }, RoutingStrategies.Tunnel);
+        AddHandler(PointerReleasedEvent, (_, _) => _draggingAngle = false, RoutingStrategies.Tunnel);
+        AddHandler(PointerCaptureLostEvent, (_, _) => _draggingAngle = false, RoutingStrategies.Tunnel);
+    }
 
     private static SetupSegmentCard? CardOf(object? sender) => (sender as Control)?.DataContext as SetupSegmentCard;
     private bool Busy => DataContext is ProjectSetupViewModel { IsBusy: true };
@@ -33,9 +44,22 @@ public partial class SegmentCardsView : UserControl
         }
     }
 
+    private void SliderMoved(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (sender is Slider slider && slider.DataContext is SetupSegmentCard { Expanded: true } card &&
+            slider.IsEffectivelyVisible && slider.Bounds.Width > 0 && e.NewValue != card.Degrees &&
+            (_draggingAngle || slider.IsKeyboardFocusWithin))
+            card.Slide(e.NewValue, _draggingAngle ? slider.Bounds.Width * (TopLevel.GetTopLevel(slider)?.RenderScaling ?? 1) : 0);
+    }
+
     private void OpenAngle(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: SetupSegmentCard card } anchor || Busy) return;
+        if (card.Docked)
+        {
+            card.Expanded = !card.Expanded || card.HasAngleError;
+            return;
+        }
         var original = card.Installation;
         var initial = InputQuantityFormatter.FormatAngle(original.Radians);
         var field = new TextBox { Text = initial, Width = 104, Name = "AngleInput" };

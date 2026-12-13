@@ -20,6 +20,8 @@ public sealed class ModelGroup : ContentControl
     public static readonly StyledProperty<bool> IsCollapsedProperty = AvaloniaProperty.Register<ModelGroup, bool>(nameof(IsCollapsed));
     public static readonly StyledProperty<bool> ShowActionProperty = AvaloniaProperty.Register<ModelGroup, bool>(nameof(ShowAction));
     public static readonly StyledProperty<string?> ActionTextProperty = AvaloniaProperty.Register<ModelGroup, string?>(nameof(ActionText));
+    public static readonly StyledProperty<string?> ActionLabelProperty = AvaloniaProperty.Register<ModelGroup, string?>(nameof(ActionLabel));
+    public string? ActionLabel { get => GetValue(ActionLabelProperty); set => SetValue(ActionLabelProperty, value); }
     public static readonly StyledProperty<ICommand?> ActionCommandProperty = AvaloniaProperty.Register<ModelGroup, ICommand?>(nameof(ActionCommand));
 
     internal static readonly StyledProperty<double> ProgressProperty =

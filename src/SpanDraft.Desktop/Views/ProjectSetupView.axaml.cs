@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -43,8 +44,31 @@ public partial class ProjectSetupView : UserControl
             _model.PropertyChanged += ModelChanged;
             _model.SegmentAdded += FocusNewSegment;
         }
+        if (_model is { IsDocked: true } setup && DraftPanel.Content is null)
+        {
+            var panel = new ModelPanelView();
+            panel.ShowDraft(setup);
+            DraftPanel.Content = panel;
+            SetupWorkspace.Background = Avalonia.Media.Brush.Parse("#26243B51");
+            SetupDialog.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+            SetupDialog.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top;
+            SetupDialog.Margin = default;
+            SetupDialog.CornerRadius = new(0, 0, 6, 0);
+            SetupDialog.Bind(Border.BackgroundProperty, DockHeader.GetObservable(Border.BackgroundProperty));
+            SetupDialog.BorderThickness = new(0, 0, 1, 1);
+            SetupWorkspace.SizeChanged += (_, _) => SizeDock();
+            SizeDock();
+        }
         FocusStep();
     }
+    private void SizeDock()
+    {
+        double width = SetupWorkspace.Bounds.Width;
+        if (width <= 0) return;
+        DraftPanel.Width = EditorViewModel.OpenModelPanelWidth(width);
+        SetupDialog.Width = Math.Min(Math.Max(0, width - DraftPanel.Width), Math.Clamp(width * .45, 560, 600));
+    }
+
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (_model is null) return;
@@ -72,6 +96,8 @@ public partial class ProjectSetupView : UserControl
                 SetupScroll.Offset = new(0, model.ScrollOffset);
             }
             var controls = this.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible && c.IsEffectivelyEnabled).ToArray();
+            if (model.IsDocked && model.IsOverview)
+                ((ModelPanelView)DraftPanel.Content!).RevealSegment(model.SelectedSegmentIndex);
             if (segment is { } id)
             {
                 var length = controls.OfType<TextBox>().FirstOrDefault(c => c.Name == "SetupLengthInput"

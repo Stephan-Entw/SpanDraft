@@ -539,6 +539,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     {
         if (!CanSaveProject || IsRecoveryFaulted || Workspace != MainWorkspaceKind.BeamEditor || Editor is null) return;
         Editor.CancelEditorInteraction();
+        Editor.ClearSegmentRejection();
         _setupReturnMode = MainViewMode.Editor;
         var first = Editor.Document.Segments[0];
         _setup = new(ProjectSetupMode.Edit, first.Section, first.Bending, first.Material,

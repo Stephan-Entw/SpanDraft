@@ -1,4 +1,5 @@
 using SpanDraft.Core.Beams;
+using SpanDraft.Desktop.Sections;
 using System.Globalization;
 using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
@@ -9,9 +10,29 @@ using SpanDraft.Reporting.Notation;
 
 namespace SpanDraft.Desktop.State;
 
-/// <summary>One beam segment of the overview: its range in the display length unit, section, material and bending axis.</summary>
-public sealed record ProjectOverviewSegment(int Number, string Range, string Section, string Material, string Axis)
+public interface ISegmentRow
 {
+    Guid Id { get; }
+    string RowTitle { get; }
+    string RowRange { get; }
+    string Description { get; }
+    SectionEditorType SectionType { get; }
+    SectionPreviewGeometry? Profile { get; }
+    double IconRotation { get; }
+    bool IsSelected { get; }
+    SetupSegmentCard? Draft { get; }
+}
+
+/// <summary>One beam segment of the overview: its range in the display length unit, section, material and bending axis.</summary>
+public sealed record ProjectOverviewSegment(int Number, string Range, string Section, string Material, string Axis) : ISegmentRow
+{
+    public string RowTitle => Title;
+    public string RowRange => Range;
+    public bool IsSelected => false;
+    public SetupSegmentCard? Draft => null;
+    public SectionEditorType SectionType { get; init; }
+    public SectionPreviewGeometry? Profile { get; init; }
+    public double IconRotation { get; init; }
     /// <summary>"Abschnitt n", the heading of the segment's block.</summary>
     public Guid Id { get; init; }
     public string Title => SegmentLabels.Title(Number);
@@ -96,6 +117,9 @@ public sealed class ProjectOverviewState
                 segment.Bending is SegmentBending.PlanarAxis planar ? planar.Axis.ToString().ToLowerInvariant() : "—")
             {
                 Id = segment.Id,
+                SectionType = ProjectSetupViewModel.SectionTypeOf(segment.Section),
+                Profile = SetupSegmentCard.Preview(segment.Section, ProjectSetupViewModel.SectionTypeOf(segment.Section)),
+                IconRotation = segment.Bending is SegmentBending.InstalledGeometry rotation ? -rotation.Installation.Radians * 180 / Math.PI : 0,
                 Installation = segment.Bending is SegmentBending.InstalledGeometry installed
                     ? QuantityFormatter.FormatInstallationAngle(installed.Installation.Radians, analysis.Options) : null
             };

@@ -307,6 +307,23 @@ public sealed class DesktopPositionReferenceTests
     // ---- Remove ----
 
     [Fact]
+    public void ARefusalNamesEveryElementInTheWayAtOnce()
+    {
+        EditorSegment s1 = Segment(2), s2 = Segment(2), s3 = Segment(1);
+        EditorDistributedLoad Line(string name, double start, double end, PositionRef? from = null, PositionRef? to = null) =>
+            new(Guid.NewGuid(), M(start), M(end), ForcePerLength.FromNewtonsPerMeter(-500), name)
+            { StartReference = from, EndReference = to };
+        // F hangs on the removed segment, B and q lie beyond the shorter beam, and r loses its extent.
+        var document = Chain([s1, s2, s3], [Support("A", 0), Support("B", 4)], [Force("F", 0, From(s2, 0.5))],
+            [Line("q", 1, 4), Line("r", 3.5, 0, to: End(s3))]);
+
+        var change = document.RemoveSegment(s2.Id);
+
+        Assert.False(change.IsAccepted);
+        Assert.Equal(["B", "F", "q", "r"], change.Conflicts.Select(c => c.EntityName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void RemovingASegmentMovesSegmentReferencesLeftAndKeepsBeamStartDistances()
     {
         EditorSegment s1 = Segment(2), s2 = Segment(3), s3 = Segment(2);

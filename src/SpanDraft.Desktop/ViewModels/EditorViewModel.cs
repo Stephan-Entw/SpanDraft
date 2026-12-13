@@ -170,7 +170,9 @@ public sealed partial class EditorViewModel : ObservableObject
     public EditorPresentationState RenderPresentation => _annotationPreview ?? EditorPresentation;
     public LengthInputViewModel DimensionLength { get; }
     public ConstraintConflictState? ConstraintConflict => _constraintConflict;
-    public IReadOnlyList<Guid> ConflictEntityIds => ConstraintConflict?.BlockingEntityIds ?? Array.Empty<Guid>();
+    public IReadOnlyList<Guid> ConflictEntityIds =>
+        SegmentRejection is { EntityIds.Count: > 0 } segment ? segment.EntityIds
+            : ConstraintConflict?.BlockingEntityIds ?? Array.Empty<Guid>();
     public ActionCommand ChangeProjectCommand { get; }
     public ActionCommand FixedToolCommand { get; }
     public ActionCommand PinnedToolCommand { get; }
@@ -627,7 +629,11 @@ public sealed partial class EditorViewModel : ObservableObject
             DimensionLength.Refresh(preserveError: ConstraintConflict is not null);
         }
         else _performance?.PresentationStarting();
-        if (documentChanged) _overview = ProjectOverviewState.From(next.Document, _presentation);
+        if (documentChanged)
+        {
+            FollowSegmentRejection(next.Document);
+            _overview = ProjectOverviewState.From(next.Document, _presentation);
+        }
         if (change == EditorChangeKind.Mechanical)
         {
             Notify(nameof(Presentation));

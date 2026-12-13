@@ -281,25 +281,38 @@ public sealed class DesktopPageLayoutTests
         Assert.Same(editor, Assert.Single(window.GetVisualDescendants().OfType<EditorView>()));
         Assert.False(editor.IsEffectivelyEnabled);
         Assert.True(window.Part<Border>("SetupDialog").Bounds.Width <= 680);
-        var cards = window.Cards();
-        Assert.Equal(3, cards.Count);
-        Assert.False(cards[1].Part<Grid>("OrientationRow").IsEffectivelyVisible);
-        var icon = cards[0].Part<Control>("InstalledIcon");
+        // D1 keeps all segment actions in the model panel, with one active form.
+        var draftPanel = window.Part<ContentControl>("DraftPanel");
+        Button[] Menus() => draftPanel.GetVisualDescendants().OfType<Button>().Where(b => b.Name == "RowMenu").ToArray();
+        Border Select(int index)
+        {
+            main.Setup.SelectedSegmentIndex = index;
+            Arrange(window, width, 1000);
+            var active = Assert.Single(window.Cards(), c => c.IsEffectivelyVisible);
+            Assert.Same(main.Setup.Cards[index], active.DataContext);
+            return active;
+        }
+        Assert.Equal(3, Menus().Length);
+        Assert.Equal(3, window.Cards().Count);
+        Assert.False(Select(1).Part<Grid>("OrientationRow").IsEffectivelyVisible);
+        var installed = Select(0);
+        var icon = installed.Part<Control>("InstalledIcon");
         Assert.True(icon.IsEffectivelyVisible);
         Assert.Equal(-30, Assert.IsType<RotateTransform>(icon.RenderTransform).Angle, 8);
         Assert.Equal(culture == "de-DE" ? "ES" : "SS", main.Setup.Cards[0].CategoryCode);
-        Assert.Equal("30°", cards[0].Part<TextBlock>("SectionAxisDescription").Text);
-        Assert.Equal(FontWeight.SemiBold, cards[0].Part<TextBlock>("SectionDescription").FontWeight);
-        var chosen = Assert.Single(cards[2].GetVisualDescendants().OfType<Button>(), b => b.Classes.Contains("orientation") && b.Classes.Contains("selected"));
+        Assert.Equal("30°", installed.Part<TextBlock>("SectionAxisDescription").Text);
+        Assert.Equal(FontWeight.SemiBold, installed.Part<TextBlock>("SectionDescription").FontWeight);
+        var chosen = Assert.Single(Select(2).GetVisualDescendants().OfType<Button>(), b => b.Classes.Contains("orientation") && b.Classes.Contains("selected"));
         Assert.Contains("selected", chosen.Classes);
         var square = Assert.Single(chosen.GetVisualDescendants().OfType<SpanDraft.Desktop.Controls.SectionShapeIcon>()).Profile!;
         Assert.Equal(square.Width, square.Height);
         Assert.Equal(culture == "de-DE" ? "KS" : "St", main.Setup.Cards[2].CategoryCode);
         Assert.Equal("0°", Assert.Single(chosen.GetVisualDescendants().OfType<TextBlock>()).Text);
+        installed = Select(0);
         Capture("03-sections", 1000);
         foreach (bool sections in new[] { true, false })
         {
-            var anchor = cards[0].Part<Button>(sections ? "SectionCardButton" : "MaterialCardButton");
+            var anchor = installed.Part<Button>(sections ? "SectionCardButton" : "MaterialCardButton");
             anchor.Focus();
             anchor.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
             Arrange(window, width, 1000);
@@ -327,14 +340,15 @@ public sealed class DesktopPageLayoutTests
             popup.Hide();
             Arrange(window, width, 1000);
         }
-        var menu = cards[0].Part<Button>("SegmentMenuButton");
+        var menu = Menus()[0];
         var flyout = Assert.IsType<MenuFlyout>(menu.Flyout);
         flyout.ShowAt(menu);
         Arrange(window, width, 1000);
         Assert.True(flyout.IsOpen);
         Capture("05-menu", 1000);
         flyout.Hide();
-        var pencil = cards[1].Part<Button>("EditMaterialButton");
+        var round = Select(1);
+        var pencil = round.Part<Button>("EditMaterialButton");
         Assert.True(pencil.Focus());
         pencil.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
         Assert.Equal(1, main.Setup.SelectedSegmentIndex);
@@ -342,7 +356,7 @@ public sealed class DesktopPageLayoutTests
         main.Setup.Escape();
         Arrange(window, width, 1000);
         Assert.True(pencil.IsFocused);
-        var sectionPencil = cards[1].Part<Button>("EditSectionButton");
+        var sectionPencil = round.Part<Button>("EditSectionButton");
         Assert.True(sectionPencil.Focus());
         sectionPencil.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
         Arrange(window, width, 1000);
@@ -352,7 +366,10 @@ public sealed class DesktopPageLayoutTests
         Assert.True(sectionPencil.IsFocused);
         window.Height = 650;
         Arrange(window, width, 650);
-        var header = In(window.Part<Border>("SetupHeader"), window);
+        // Compare equal content heights. The round profile above has no orientation controls.
+        main.Setup.SelectedSegmentIndex = main.Setup.Cards.Count - 1;
+        Arrange(window, width, 650);
+        var header = In(window.Part<Border>("DockHeader"), window);
         var footer = In(window.Part<Border>("SetupFooter"), window);
         for (int i = 0; i < 3; i++)
         {
@@ -361,9 +378,13 @@ public sealed class DesktopPageLayoutTests
         }
         var scroll = window.Part<ScrollViewer>("SetupScroll");
         Assert.Equal(6, window.Cards().Count);
-        Assert.True(scroll.Offset.Y > 0);
+        Assert.Equal(6, Menus().Length);
+        Assert.Same(main.Setup.Cards[^1], Assert.Single(window.Cards(), c => c.IsEffectivelyVisible).DataContext);
+        var list = draftPanel.Part<ScrollViewer>("ModelScroll");
+        Assert.True(In(list, window).Contains(In(Menus()[^1], window)), $"List {In(list, window)} menu {In(Menus()[^1], window)} offset {list.Offset} extent {list.Extent}");
+        if (list.Extent.Height > list.Viewport.Height) Assert.True(list.Offset.Y > 0);
         Assert.Equal(ScrollBarVisibility.Disabled, scroll.HorizontalScrollBarVisibility);
-        Assert.Equal(header, In(window.Part<Border>("SetupHeader"), window));
+        Assert.Equal(header, In(window.Part<Border>("DockHeader"), window));
         Assert.Equal(footer, In(window.Part<Border>("SetupFooter"), window));
         var last = window.Cards()[^1].Part<TextBox>("SetupLengthInput");
         Assert.True(last.IsFocused);
