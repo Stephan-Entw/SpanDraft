@@ -406,3 +406,17 @@ for disk I/O. The platform controls when the process exits. Use the
 platform window-closing reason to distinguish a macOS user quit from
 Windows logoff and operating-system shutdown. Late continuations cannot
 publish new decisions for a disposed workspace.
+
+## Icon resources
+
+SVGs in `Assets/Icons/Toolbar`, `Fluent` and `Own` are the design sources.
+Run `./scripts/agent icons` to regenerate the native resources and
+`./scripts/agent icons --check` to verify them. Toolbar icons use the pinned
+SvgToXaml converter; Fluent and Own paths are copied directly.
+
+Monochrome SVGs must contain one `path` in an SVG root with positive unitless
+`width` and `height` and a matching `viewBox="0 0 width height"`. The path
+must have `d` and an opaque `#RRGGBB` fill. The root may specify `fill="none"`;
+`fill-rule` may be `nonzero` or `evenodd` on the root or path, and the path may
+include `clip-rule` with either value. No clipping is performed. Other elements
+or attributes, including transforms, strokes, styles and opacity, are rejected.

@@ -7,7 +7,7 @@ Usage: ./scripts/agent <command>
   build                                      Build the product solution in Release
   test [module] [-class NAME | -method NAME]   Build and run xUnit Release tests
   help [--regenerate-assets]                  Build offline help
-  icons [--check]                            Update or check generated Toolbar and Fluent icons
+  icons [--check]                            Update or check generated Toolbar, Fluent and Own icons
   app-icons [--check]                        Update or check app icons and the macOS project icon
   ui-launch                                  Build and launch a fresh macOS development instance
                                              Sandboxed agents must use escalated execution with host GUI access
