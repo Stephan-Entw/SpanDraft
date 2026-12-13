@@ -92,7 +92,7 @@
       <!-- A floating rounded rail inset in its own column; it is as tall as its tools, not a full-height column. -->
       <!-- The rail floats on the drawing area's background: the column has no background of its own. -->
       <Grid Grid.Column="1" Width="{x:Static vm:EditorViewModel.RailColumnWidth}" Background="{DynamicResource CanvasBackground}">
-      <Border x:Name="ToolRail" Width="46" VerticalAlignment="Top" Margin="10,10,0,0" CornerRadius="{DynamicResource RadiusM}"
+      <Border x:Name="ToolRail" IsVisible="{Binding !$parent[Window].((vm:MainWindowViewModel)DataContext).IsSetupVisible, FallbackValue=True}" Width="46" VerticalAlignment="Top" Margin="10,10,0,0" CornerRadius="{DynamicResource RadiusM}"
               Background="{DynamicResource SurfaceSubtle}" BorderBrush="{DynamicResource Border}" BorderThickness="1" Padding="3,6"
               BoxShadow="0 1 3 0 #08000000">
         <ScrollViewer x:Name="ToolRailScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

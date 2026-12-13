@@ -4,7 +4,13 @@ A SpanDraft beam is defined by its length `L`, material, cross-section, and sele
 
 ## Segments
 
-A beam consists of one or more **segments**. Each segment has its own material, cross-section, and bending axis. They are constant within a segment and change abruptly at the segment boundaries. A new project starts with one segment. Under **Project properties**, select a segment in the **Segments** list and enter a position under **Split at**: both halves first receive all properties of the segment that was split. The material, cross-section, and axis cards apply to the selected segment; the **Start of the segment** can be moved if needed, and **Remove segment** lets the left neighbour take it over.
+Select a segment in the **Model** panel. Edit its length, section, material and orientation beside the panel. Use **+** to append a segment. Use **…** to insert a segment before or after the selected one, duplicate it or remove it.
+
+In the beam editor, **Duplicate** and **Remove** take effect at once and can be undone. If supports, loads or hinges would become invalid, the beam stays unchanged at first: a flyout beside the segment names all affected elements, and they are marked red in the drawing. You can move or delete them; the list follows. **Remove all** in that flyout deletes the elements still affected together with the segment, **Cancel** or `Esc` ends the operation.
+
+For a custom angle, expand the orientation preview. The slider snaps near 15° intervals. Type an intermediate value for precise adjustment. Circular profiles have no angle control.
+
+You can switch segments while editing. **Apply** checks and commits the entire beam draft. **Cancel** discards all changes to the draft.
 
 A segment boundary may be at any position, including on a support, a spring support, or a load. Self-weight uses the density and area of each segment and therefore needs the density of every material. Boundaries appear as thin cross lines on the beam and as dashed lines in the result diagrams. The beam length must stay greater than the last boundary.
 

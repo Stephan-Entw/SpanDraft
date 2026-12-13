@@ -15,7 +15,7 @@ namespace SpanDraft.Desktop.ViewModels;
 /// One segment of the beam in the project setup: its length, section and material, and the actions on it. The card
 /// keeps its identity, and with it its input session, for as long as its segment exists.
 /// </summary>
-public sealed class SetupSegmentCard : ObservableObject
+public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
 {
     private readonly ProjectSetupViewModel _setup;
     private int _number = 1;
@@ -49,7 +49,65 @@ public sealed class SetupSegmentCard : ObservableObject
     public int Number { get => _number; private set { if (Set(ref _number, value)) { Notify(nameof(Title)); Notify(nameof(Index)); } } }
     private int Index => _number - 1;
     public string Range => _setup.Range(Index);
-    internal void RefreshRange() => Notify(nameof(Range));
+    internal void RefreshRange() { Notify(nameof(Range)); Notify(nameof(RowRange)); }
+    public string RowTitle => SegmentLabels.Title(Number);
+    public string RowRange => Range.Replace(" … ", "…").Replace(" ", "\u00a0");
+    public string Description => SegmentLabels.Description(SectionName, MaterialName)
+        + (ShowAngles ? SegmentLabels.Separator + QuantityFormatter.FormatInstallationAngle(Installation.Radians, _setup.ResultPresentation) : "");
+    public SetupSegmentCard Draft => this;
+    public Avalonia.Thickness CardPadding => Docked ? default : new(16, 10, 16, 15);
+    public int MaterialRow => Docked ? 3 : 4;
+    public int OrientationRow => Docked ? 4 : 3;
+    private bool _negativeHalfTurn;
+    public double Degrees => _negativeHalfTurn && Installation == SectionInstallation.HalfTurn ? -180 : -IconRotation;
+    public string AngleText
+    {
+        get => _angleBuffer ?? InputQuantityFormatter.FormatAngle(Installation.Radians);
+        set
+        {
+            if (!Docked || !Expanded || value == AngleText) return;
+            _angleBuffer = value;
+            if (!InputQuantityFormatter.TryParse(value, UnitCatalog.Degree, out var radians) || Math.Abs(radians) > Math.PI)
+            {
+                AngleError = Strings.InvalidInstallationAngle;
+                return;
+            }
+            _negativeHalfTurn = radians < 0;
+            SetAngle(SectionInstallation.FromRadians(radians));
+        }
+    }
+
+    private void SetAngle(SectionInstallation angle)
+    {
+        AngleError = Allowed(angle) ? null : Strings.OrientationCoupled;
+        if (AngleError is null) ApplyAngle(angle);
+    }
+
+    internal void Slide(double degrees, double width)
+    {
+        var tick = Math.Round(degrees / 15) * 15;
+        if (width > 0 && Math.Abs(degrees - tick) * width / 360 <= 6) degrees = tick;
+        _negativeHalfTurn = degrees < 0;
+        _angleBuffer = degrees == -180 ? "-180" : null;
+        SetAngle(SectionInstallation.FromRadians(degrees * Math.PI / 180));
+        Notify(nameof(AngleText));
+        Notify(nameof(Degrees));
+    }
+
+    public bool Visible => !Docked || IsSelected;
+    public bool Docked => _setup.IsDocked;
+    internal void Select() => _setup.Activate(Id);
+
+    private bool _expanded;
+    public bool Expanded { get => Docked && ShowAngles && _expanded; set => Set(ref _expanded, value); }
+    private string? _angleError;
+    public string? AngleError
+    {
+        get => _angleError;
+        internal set { if (Set(ref _angleError, value)) { Notify(nameof(HasAngleError)); _setup.RefreshInfo(); } }
+    }
+    public bool HasAngleError => AngleError is not null;
+    private string? _angleBuffer;
     public string Title => !HasSeveralSegments ? Strings.SingleBeam : string.Format(CultureInfo.CurrentUICulture, Strings.SegmentSelected, Number);
 
     public bool HasSeveralSegments
@@ -146,7 +204,10 @@ public sealed class SetupSegmentCard : ObservableObject
 
     internal void Choose(SegmentOrientationOption option)
     {
-        if (!_setup.IsOverview || _setup.IsBusy || !Orientations.Contains(option) || option.Selected) return;
+        if (!_setup.IsOverview || _setup.IsBusy || !Orientations.Contains(option)) return;
+        Expanded = false;
+        _angleBuffer = AngleError = null;
+        if (option.Selected) { Notify(nameof(AngleText)); return; }
         _setup.Activate(Id);
         _setup.Bending = option.Bending;
     }
@@ -169,10 +230,13 @@ public sealed class SetupSegmentCard : ObservableObject
 
     internal void Update(int number, int count, bool selected, SegmentDraft draft, ResultPresentationOptions presentation, SegmentDraft? manual)
     {
+        bool entering = selected && !IsSelected;
         Number = number; HasSeveralSegments = count > 1; IsSelected = selected;
         bool changed = !ReferenceEquals(_section, draft.Section);
         if (changed)
         {
+            _angleBuffer = AngleError = null;
+            _negativeHalfTurn = false;
             _section = draft.Section;
             SectionType = ProjectSetupViewModel.SectionTypeOf(_section);
             Profile = Preview(_section, SectionType);
@@ -197,7 +261,7 @@ public sealed class SetupSegmentCard : ObservableObject
         MaterialNumber = draft.Material?.MaterialNumber;
         Notify(nameof(MaterialLabel));
         Notify(nameof(MaterialNumber));
-        Notify(nameof(IconRotation));
+        Notify(nameof(IconRotation)); Notify(nameof(Degrees)); Notify(nameof(AngleText));
         Notify(nameof(InstalledSize));
         Notify(nameof(ShowOrientation));
         Notify(nameof(ShowInstalledIcon));
@@ -206,6 +270,8 @@ public sealed class SetupSegmentCard : ObservableObject
         HasMaterial = draft.Material is not null;
         MaterialName = draft.Material is { } material ? MaterialDisplay.Format(material) : Strings.SelectMaterialRequired;
         MaterialSummaryText = draft.Material is { } m ? ProjectSetupViewModel.MaterialSummaryTextOf(m, presentation) : (TechnicalText)"";
+        if (changed || entering) Expanded = ShowInstalledIcon || HasAngleError;
+        Notify(nameof(Expanded)); Notify(nameof(Visible)); Notify(nameof(RowTitle)); Notify(nameof(Description));
         Notify(nameof(LengthError)); Notify(nameof(HasLengthError));
         RefreshCommands();
     }

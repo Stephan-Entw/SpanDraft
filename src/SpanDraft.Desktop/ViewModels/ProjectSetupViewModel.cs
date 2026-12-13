@@ -137,6 +137,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
             if (InfoInputs.Any(i => ProjectInfo.Optional(i.Text) != i.ConfirmedValue)) return true;
             for (int i = 0; i < Cards.Count; i++)
             {
+                if (Cards[i].HasAngleError) return true;
                 var input = Cards[i].LengthInput;
                 if (!input.IsEditing) continue;
                 if (!input.TryGetLength(out var value))
@@ -186,6 +187,10 @@ public sealed class ProjectSetupViewModel : ObservableObject
     internal double ScrollOffset { get; set; }
     internal MainWindowViewModel? Libraries { get; }
     public ProjectSetupMode Mode { get; }
+    public EditorViewModel? HostEditor => IsEdit ? Libraries?.Editor : null;
+    public bool IsDocked => HostEditor is not null;
+    public SetupSegmentCard SelectedCard => Cards[_selectedSegment];
+    public double CardSpacing => IsDocked ? 0 : 12;
     public bool IsEdit => Mode == ProjectSetupMode.Edit;
     public bool CanCancel => IsEdit || _canCancel;
     public bool IsBusy => Libraries?.IsBusy == true || Definition?.IsBusy == true;
@@ -232,7 +237,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
     public bool CanApply => IsOverview && !IsBusy && CanConfirm(ChainWithBuffers());
 
     private bool CanConfirm(List<SegmentDraft> chain) =>
-        chain.All(g => g.Section is not null && g.Material?.StrengthType is not null && ValidateProjectMaterial(g.Material) is null)
+        Cards.All(c => c.AngleError is null) && chain.All(g => g.Section is not null && g.Material?.StrengthType is not null && ValidateProjectMaterial(g.Material) is null)
         && IsCompatible(chain) && Evaluate(chain) is { Total: not null, Error: null };
 
     private List<SegmentDraft> ChainWithBuffers()
@@ -280,6 +285,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
     }
 
     // ---- Segments: the beam is a chain of segments, each with its own card (Create and Edit) ----
+    public bool ShowFooterLength => !IsDocked && HasSeveralSegments;
     public bool HasSeveralSegments => _segments.Count > 1;
     public string SelectedSegmentTitle => string.Format(CultureInfo.CurrentUICulture, Strings.SegmentSelected, _selectedSegment + 1);
     public System.Collections.ObjectModel.ObservableCollection<SetupSegmentCard> Cards { get; } = [];
@@ -347,7 +353,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
     private void RefreshSegments()
     {
         RefreshCards();
-        foreach (var name in new[] { nameof(SelectedSegmentIndex), nameof(SelectedSegmentTitle), nameof(HasSeveralSegments),
+        foreach (var name in new[] { nameof(SelectedSegmentIndex), nameof(SelectedCard), nameof(SelectedSegmentTitle), nameof(HasSeveralSegments), nameof(ShowFooterLength),
             nameof(TotalLength), nameof(SelectedLength), nameof(CanApply) }) Notify(name);
         RefreshLength();
     }
@@ -464,7 +470,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
         var all = AllSegments();
         all.Insert(index, new(Guid.NewGuid(), null, null, null, ProjectSetupDraft.EmptyBending(_mechanics), null));
         SegmentError = null;
-        ReplaceSegments(all, all[Math.Min(_selectedSegment + (index <= _selectedSegment ? 1 : 0), all.Count - 1)].Id);
+        ReplaceSegments(all, IsDocked ? all[index].Id : all[Math.Min(_selectedSegment + (index <= _selectedSegment ? 1 : 0), all.Count - 1)].Id);
         SegmentAdded?.Invoke(all[index].Id);
     }
 
@@ -483,7 +489,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
         all.Insert(index + 1, copy);
         if (Evaluate(proposed).Error is { } error) { SegmentError = error; return; }
         SegmentError = null;
-        ReplaceSegments(all, keep);
+        ReplaceSegments(all, IsDocked ? copy.Id : keep);
         SegmentAdded?.Invoke(copy.Id);
     }
 
@@ -499,8 +505,8 @@ public sealed class ProjectSetupViewModel : ObservableObject
         all.RemoveAt(index);
         if (Evaluate(proposed).Error is { } error) { SegmentError = error; return; }
         SegmentError = null;
-        // The neighbour in front of the removed segment (or the first) takes over the selection.
-        ReplaceSegments(all, selected == id ? all[Math.Max(0, index - 1)].Id : selected);
+        // The dock follows the next row, or the preceding one at the end.
+        ReplaceSegments(all, selected == id ? all[IsDocked ? Math.Min(index, all.Count - 1) : Math.Max(0, index - 1)].Id : selected);
     }
 
     /// <summary>Makes the segment the one whose section and material the steps edit.</summary>
@@ -659,8 +665,10 @@ public sealed class ProjectSetupViewModel : ObservableObject
 
     private void RefreshLength()
     {
+        var previous = _preview;
         _preview = Evaluate(ChainWithBuffers());
-        SegmentError = _preview.Error;
+        // Focusing a length field refreshes too; that must not erase why a removal or a copy was refused.
+        if (_preview.Error != previous.Error || !_preview.Ends.SequenceEqual(previous.Ends)) SegmentError = _preview.Error;
         foreach (var card in Cards)
         {
             card.RefreshRange();

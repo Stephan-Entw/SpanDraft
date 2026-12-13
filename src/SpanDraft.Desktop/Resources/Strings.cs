@@ -566,6 +566,13 @@ public static class Strings
     public static string SegmentInsertAfter => Get(nameof(SegmentInsertAfter));
     public static string SegmentDuplicate => Get(nameof(SegmentDuplicate));
     public static string SegmentRemove => Get(nameof(SegmentRemove));
+    public static string SegmentRemoveBlocked => Get(nameof(SegmentRemoveBlocked));
+    public static string SegmentRemoveBlockedOne => Get(nameof(SegmentRemoveBlockedOne));
+    public static string SegmentRemoveAll => Get(nameof(SegmentRemoveAll));
+    public static string SegmentRemoveUnblocked => Get(nameof(SegmentRemoveUnblocked));
+    public static string SegmentRemoveTitle => Get(nameof(SegmentRemoveTitle));
+    public static string SegmentDuplicateTitle => Get(nameof(SegmentDuplicateTitle));
+    public static string SegmentDuplicateBlocked => Get(nameof(SegmentDuplicateBlocked));
     public static string SegmentMenu => Get(nameof(SegmentMenu));
     public static string SegmentLength => Get(nameof(SegmentLength));
     public static string SegmentChangeBlocked => Get(nameof(SegmentChangeBlocked));

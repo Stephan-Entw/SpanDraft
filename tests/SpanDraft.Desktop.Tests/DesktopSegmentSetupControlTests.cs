@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Threading;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using SpanDraft.Core.Beams;
@@ -11,6 +12,8 @@ using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
+using SpanDraft.Desktop;
+using SpanDraft.Desktop.Controls;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Desktop.State;
@@ -54,6 +57,329 @@ public sealed class DesktopSegmentSetupControlTests
         window.Measure(new Size(width, height));
         window.Arrange(new Rect(0, 0, width, height));
         window.UpdateLayout();
+    }
+
+    [Theory]
+    [InlineData(1100, 650)]
+    [InlineData(1300, 800)]
+    public void DockedEditorKeepsSegmentRowsStableAndPreservesTheDraft(int width, int height)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
+        var main = new MainWindowViewModel();
+        main.NewCommand.Execute(null);
+        ProjectTestSupport.CompleteSetup(main);
+        main.Setup.SelectedSection = new ISectionGeometry(M(.1), M(.1), M(.012), M(.01), M(.005));
+        main.Setup.DuplicateSegment(main.Setup.Cards[0].Id);
+        main.Setup.DuplicateSegment(main.Setup.Cards[1].Id);
+        main.Setup.Activate(main.Setup.Cards[1].Id);
+        main.Setup.SelectedSection = new CircleSectionGeometry(M(.05));
+        main.Setup.ApplyCommand.Execute(null);
+        var editor = main.Editor!;
+        var document = editor.Document.WithSupports([new(Guid.NewGuid(), M(0), SupportType.Fixed, "A")])
+            .WithLoads([new EditorPointForce(Guid.NewGuid(), M(2), Force.FromNewtons(-1000), "F1")]);
+        Assert.True(editor.Session.Commit(new(document, editor.EditorPresentation)));
+        var shell = new MainWindow(); var content = shell.Content; shell.Content = null;
+        var window = new Window { Content = content, DataContext = main, Width = width, Height = height };
+        foreach (var template in shell.DataTemplates) window.DataTemplates.Add(template);
+        window.Show();
+        void Capture(string name)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Arrange(window, width, height);
+            if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is not { Length: > 0 } directory) return;
+            Directory.CreateDirectory(directory);
+            using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(width, height), new Vector(96, 96));
+            bitmap.Render(window);
+            bitmap.Save(Path.Combine(directory, $"dock-{name}{width}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+        T Find<T>(Control root, string name) where T : Control =>
+            root.GetVisualDescendants().OfType<T>().Single(x => x.Name == name && x.IsEffectivelyVisible);
+        Rect[] Rows(Control root) => root.GetVisualDescendants().OfType<StackPanel>()
+            .Where(x => x.Name == "SegmentBlock").Select(x => new Rect(x.TranslatePoint(default, window)!.Value, x.Bounds.Size)).ToArray();
+        Capture("normal");
+        var rows = Rows(window);
+        Assert.Equal(3, rows.Length);
+        foreach (var block in window.GetVisualDescendants().OfType<StackPanel>().Where(x => x.Name == "SegmentBlock"))
+        {
+            var title = Find<TextBlock>(block, "SegmentBlockTitle");
+            var range = Find<TextBlock>(block, "SegmentBlockRange");
+            var description = Find<TextBlock>(block, "SegmentBlockDescription");
+            var icon = block.GetVisualDescendants().OfType<SpanDraft.Desktop.Controls.SectionShapeIcon>().Single();
+            Assert.Single(range.TextLayout.TextLines);
+            Assert.False(range.TextLayout.TextLines[0].HasCollapsed);
+            Assert.Equal(title.TranslatePoint(new Rect(title.Bounds.Size).Center, block)!.Value.Y,
+                range.TranslatePoint(new Rect(range.Bounds.Size).Center, block)!.Value.Y, 1);
+            Assert.True(title.TranslatePoint(new Point(0, title.Bounds.Height), block)!.Value.Y <= icon.TranslatePoint(default, block)!.Value.Y);
+            Assert.True(icon.TranslatePoint(new Point(icon.Bounds.Width, 0), block)!.Value.X <= description.TranslatePoint(default, block)!.Value.X);
+        }
+        var normalMenu = Assert.IsType<MenuFlyout>(window.GetVisualDescendants().OfType<Button>().First(b => b.Name == "RowMenu").Flyout);
+        normalMenu.ShowAt(window.GetVisualDescendants().OfType<Button>().First(b => b.Name == "RowMenu"));
+        Capture("normalmenu");
+        Assert.Equal(MainViewMode.Editor, main.Mode);
+        normalMenu.Hide();
+        Assert.IsType<MenuItem>(normalMenu.Items[2]).Command!.Execute(null);
+        Assert.Equal(MainViewMode.Editor, main.Mode);
+        Assert.Equal(4, editor.Document.Segments.Count);
+        Assert.True(editor.Undo());
+        Capture("restored");
+        Assert.Same(document, editor.Document);
+        main.EditProject();
+        Capture("standard");
+        var setup = main.Setup;
+        var view = window.GetVisualDescendants().OfType<ProjectSetupView>().Single();
+        var panel = Find<ContentControl>(view, "DraftPanel");
+        var dialog = Find<Border>(view, "SetupDialog");
+        Assert.Equal(rows, Rows(panel));
+        Assert.Equal(panel.Bounds.Right, dialog.Bounds.Left, .5);
+        var material = Find<Button>(view, "MaterialCardButton").TranslatePoint(default, window);
+        var card = setup.SelectedCard;
+        var menuButton = panel.GetVisualDescendants().OfType<Button>().First(b => b.Name == "RowMenu");
+        var menu = Assert.IsType<MenuFlyout>(menuButton.Flyout);
+        menu.ShowAt(menuButton);
+        Capture("menu");
+        Assert.All(menu.Items.OfType<MenuItem>(), item => Assert.IsType<PathIcon>(item.Icon));
+        Assert.Same(card.DuplicateCommand, Assert.IsType<MenuItem>(menu.Items[2]).Command);
+        menu.Hide();
+        Find<Button>(view, "OtherAngleButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.True(card.Expanded);
+        card.AngleText = "32,5";
+        Capture("angle");
+        Assert.Equal(material, Find<Button>(view, "MaterialCardButton").TranslatePoint(default, window));
+        Assert.True(card.ShowInstalledIcon);
+        setup.SelectedSegmentIndex = 1;
+        Capture("round");
+        Assert.False(setup.SelectedCard.ShowOrientation);
+        setup.SelectedSegmentIndex = 0;
+        Assert.True(card.Expanded);
+        card.AngleText = "-";
+        Assert.False(setup.CanApply);
+        setup.SelectedSegmentIndex = 1;
+        Assert.False(setup.CanApply);
+        setup.SelectedSegmentIndex = 0;
+        Assert.Equal("-", card.AngleText);
+        card.Slide(-180, 300);
+        Assert.Equal(-180, card.Degrees);
+        card.Slide(44, 300);
+        Assert.Equal(45, card.Degrees);
+        card.Slide(89, 300);
+        Assert.True(setup.CanApply);
+        Assert.Contains(card.Orientations, option => option.Selected);
+        Assert.True(card.Expanded);
+        card.AngleText = "37,5";
+        Assert.Equal(37.5, card.Degrees, 8);
+        setup.SelectedSection = new AngleSectionGeometry(M(.1), M(.06), M(.008), M(.01));
+        card.Expanded = true;
+        Capture("max");
+        Assert.True(dialog.Bounds.Bottom <= view.Bounds.Height);
+        setup.CancelCommand.Execute(null);
+        Capture("cancel");
+        Assert.Equal(rows, Rows(window));
+        Assert.Same(document, editor.Document);
+        Button MenuAt(Control root, int index) => root.GetVisualDescendants().OfType<Button>().Where(b => b.Name == "RowMenu").ElementAt(index);
+        void Remove(Control root, int index)
+        {
+            var button = MenuAt(root, index);
+            var menu = Assert.IsType<MenuFlyout>(button.Flyout);
+            menu.ShowAt(button);
+            Dispatcher.UIThread.RunJobs();
+            var remove = Assert.IsType<MenuItem>(menu.Items[4]);
+            Assert.True(remove.IsEffectivelyEnabled);
+            Assert.True(remove.Command!.CanExecute(null));
+            remove.Command.Execute(null);
+            menu.Hide();
+            Capture("removed");
+        }
+        Remove(window, 1);
+        Assert.Equal(MainViewMode.Editor, main.Mode);
+        Assert.Null(editor.SegmentRejection);
+        Assert.Equal(2, editor.Document.Segments.Count);
+        Assert.DoesNotContain(editor.Document.Segments, c => c.Id == document.Segments[1].Id);
+        Assert.True(editor.Undo());
+        Assert.Same(document, editor.Document);
+        Capture("undoRemove");
+        main.EditProject();
+        Capture("beforeRemove");
+        Remove(window.GetVisualDescendants().OfType<ProjectSetupView>().Single(), 2);
+        Assert.Null(main.Setup.SegmentError);
+        Assert.Equal(2, main.Setup.Cards.Count);
+        main.Setup.ApplyCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, editor.Document.Segments.Count);
+        window.Close();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RefusedRemovalSaysWhyBelowTheSegmentAndMarksTheElements(bool inDock)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
+        var main = new MainWindowViewModel();
+        main.NewCommand.Execute(null);
+        ProjectTestSupport.CompleteSetup(main);
+        main.Setup.DuplicateSegment(main.Setup.Cards[0].Id);
+        main.Setup.DuplicateSegment(main.Setup.Cards[1].Id);
+        main.Setup.ApplyCommand.Execute(null);
+        var editor = main.Editor!;
+        var roller = new EditorSupport(Guid.NewGuid(), editor.Document.Length, SupportType.Roller, "B");
+        var force = new EditorPointForce(Guid.NewGuid(), M(1.5), Force.FromNewtons(-1000), "F1")
+        { Reference = new PositionRef.FromSegmentStart(editor.Document.Segments[1].Id, M(.5)) };
+        var document = editor.Document.WithSupports([new(Guid.NewGuid(), M(0), SupportType.Fixed, "A"), roller])
+            .WithLoads([force]);
+        Assert.True(editor.Session.Commit(new(document, editor.EditorPresentation)));
+        var shell = new MainWindow(); var content = shell.Content; shell.Content = null;
+        var window = new Window { Content = content, DataContext = main, Width = 1600, Height = 900 };
+        foreach (var template in shell.DataTemplates) window.DataTemplates.Add(template);
+        window.Show();
+        void Settle() { Dispatcher.UIThread.RunJobs(); Arrange(window, 1600, 900); Dispatcher.UIThread.RunJobs(); }
+        Settle();
+        if (inDock) { main.EditProject(); Settle(); }
+        Control Root() => inDock ? window.GetVisualDescendants().OfType<ProjectSetupView>().Single() : window;
+        MenuFlyout Open(int row)
+        {
+            var button = Root().GetVisualDescendants().OfType<Button>().Where(b => b.Name == "RowMenu").ElementAt(row);
+            var menu = Assert.IsType<MenuFlyout>(button.Flyout);
+            button.Focus();
+            menu.ShowAt(button);
+            Settle();
+            return menu;
+        }
+        void Remove(int row)
+        {
+            var menu = Open(row);
+            Assert.IsType<MenuItem>(menu.Items[4]).Command!.Execute(null);
+            menu.Hide();
+            Settle();
+        }
+
+        Remove(1);
+
+        if (inDock)
+        {
+            // Giving a length field the focus, as opening the dock does, must not erase the reason.
+            var field = Root().GetVisualDescendants().OfType<TextBox>().First(b => b.IsEffectivelyVisible);
+            field.Focus();
+            Settle();
+            Assert.Equal(3, main.Setup.Cards.Count);
+            Assert.NotNull(main.Setup.SegmentError);
+            window.Close();
+            return;
+        }
+        Assert.Equal(MainViewMode.Editor, main.Mode);
+        Assert.Same(document, editor.Document);
+        Guid[] both = [force.Id, roller.Id];
+        Assert.Equal(both, editor.ConflictEntityIds);
+        Assert.Equal(both, window.GetVisualDescendants().OfType<BeamCanvas>().Single().ConflictEntityIds);
+        TextBlock[] Messages() => window.GetVisualDescendants().OfType<TextBlock>()
+            .Where(t => t.Name == "SegmentRejectionText" && t.IsEffectivelyVisible).ToArray();
+        Button[] Buttons(string name) => window.GetVisualDescendants().OfType<Button>()
+            .Where(x => x.Name == name && x.IsEffectivelyVisible).ToArray();
+        void Click(string name)
+        {
+            Assert.Single(Buttons(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Settle();
+        }
+        void Escape(Control target)
+        {
+            target.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+            Settle();
+        }
+        string[] Named() => window.GetVisualDescendants().OfType<ItemsControl>().Single(x => x.Name == "SegmentRejectionElements")
+            .ItemsSource!.Cast<string>().ToArray();
+        var popup = window.GetVisualDescendants().OfType<ModelPanelView>().Single().FindControl<Popup>("SegmentRejectionPopup")!;
+        var message = Assert.Single(Messages());
+        Assert.Equal(Strings.SegmentRemoveBlocked, message.Text);
+        Assert.Equal([Strings.PointForce + " F1", Strings.Support + " B"], Named());
+
+        // Beside its row, which stays marked; Cancel has the focus and only the removal is destructive.
+        var row = Assert.IsType<Button>(popup.PlacementTarget);
+        Assert.Equal(document.Segments[1].Id, Assert.IsAssignableFrom<ISegmentRow>(row.DataContext).Id);
+        Assert.Contains("pending", row.Classes);
+        Assert.False(popup.IsLightDismissEnabled);
+        var card = Assert.IsType<Border>(popup.Child);
+        Assert.True(card.TranslatePoint(default, window)!.Value.X >= row.TranslatePoint(new Point(row.Bounds.Width, 0), window)!.Value.X);
+        var confirm = Assert.Single(Buttons("ConfirmSegmentRemovalButton"));
+        Assert.Contains("destructive", confirm.Classes);
+        Assert.Equal(Strings.SegmentRemoveAll, confirm.Content);
+        var keep = Assert.Single(Buttons("CancelSegmentRejectionButton"));
+        Assert.True(confirm.TranslatePoint(new Point(confirm.Bounds.Width, 0), card)!.Value.X <= keep.TranslatePoint(default, card)!.Value.X);
+        Assert.True(Assert.Single(Buttons("CancelSegmentRejectionButton")).IsFocused);
+
+        // It steps aside for the flyout of one of the elements and comes back.
+        editor.EditSupport(roller.Id);
+        Settle();
+        Assert.False(popup.IsOpen);
+        editor.CancelEditorInteraction();
+        Settle();
+        Assert.True(popup.IsOpen);
+
+        // With the panel closed there is no row to stand beside.
+        editor.ToggleModelPanelCommand.Execute(null);
+        Settle();
+        Assert.False(popup.IsOpen);
+        editor.ToggleModelPanelCommand.Execute(null);
+        Settle();
+        Assert.True(popup.IsOpen);
+
+        // Working on the elements keeps the refusal open: other menus, ending an interaction, changing the model.
+        Open(0).Hide();
+        editor.CancelEditorInteraction();
+        Settle();
+        Assert.Single(Messages());
+        Assert.True(editor.Session.Commit(new(document.WithLoads([]), editor.EditorPresentation)));
+        Settle();
+        Assert.Equal([Strings.Support + " B"], Named());
+        Assert.Equal(Strings.SegmentRemoveBlockedOne, Assert.Single(Messages()).Text);
+        Assert.Equal([roller.Id], editor.ConflictEntityIds);
+        Assert.True(editor.Session.Commit(new(editor.Document.WithSupports([editor.Document.Supports[0]]), editor.EditorPresentation)));
+        Settle();
+        Assert.Equal(Strings.SegmentRemoveUnblocked, Assert.Single(Messages()).Text);
+        Assert.Equal(Strings.SegmentRemove, Assert.Single(Buttons("ConfirmSegmentRemovalButton")).Content);
+        Assert.Empty(Named());
+        Assert.Empty(editor.ConflictEntityIds);
+        Assert.Equal(3, editor.Document.Segments.Count);
+        Assert.True(editor.Undo());
+        Assert.True(editor.Undo());
+        Settle();
+        Assert.Equal(both, editor.ConflictEntityIds);
+
+        // Cancel ends it without touching the model.
+        Click("CancelSegmentRejectionButton");
+        Assert.Empty(Messages());
+        Assert.Empty(editor.ConflictEntityIds);
+        Assert.Same(document, editor.Document);
+
+        // Escape first ends the running tool, then the refusal, also with the focus outside the editor.
+        Remove(1);
+        editor.ForceToolCommand.Execute(null);
+        Escape(Assert.Single(Buttons("CancelSegmentRejectionButton")));
+        Assert.Single(Messages());
+        Escape(Assert.Single(Buttons("CancelSegmentRejectionButton")));
+        Assert.Empty(Messages());
+        Remove(1);
+        Escape(window);
+        Assert.Empty(Messages());
+
+        // Confirming deletes the elements in the way and the segment in one undo step.
+        Remove(1);
+        Click("ConfirmSegmentRemovalButton");
+        Assert.Null(editor.SegmentRejection);
+        Assert.Equal(2, editor.Document.Segments.Count);
+        Assert.DoesNotContain(editor.Document.Segments, x => x.Id == document.Segments[1].Id);
+        Assert.Empty(editor.Document.Loads);
+        Assert.Equal("A", Assert.Single(editor.Document.Supports).Name);
+        Assert.True(editor.Undo());
+        Settle();
+        Assert.Same(document, editor.Document);
+        Assert.Empty(Messages());
+
+        // The project setup ends it.
+        Remove(1);
+        main.EditProject();
+        Assert.Null(editor.SegmentRejection);
+        window.Close();
     }
 
     [Fact]

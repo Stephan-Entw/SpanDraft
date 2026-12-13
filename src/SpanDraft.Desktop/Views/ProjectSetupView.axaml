@@ -7,29 +7,37 @@
     <DataTemplate DataType="{x:Type vm:SectionDefinitionViewModel}"><views:SectionDefinitionView /></DataTemplate>
   </UserControl.DataTemplates>
   <Grid KeyboardNavigation.TabNavigation="Cycle">
-    <Grid IsVisible="{Binding ShowsOverview}" Background="#550F1B2A">
-      <Border x:Name="SetupDialog" MaxWidth="680" Margin="16" VerticalAlignment="Center"
+    <Grid x:Name="SetupWorkspace" IsVisible="{Binding ShowsOverview}" Background="#550F1B2A" ColumnDefinitions="Auto,*">
+      <ContentControl x:Name="DraftPanel" IsVisible="{Binding IsDocked}" />
+      <Border Grid.Column="1" x:Name="SetupDialog" MaxWidth="680" Margin="16" VerticalAlignment="Center"
               Background="{DynamicResource SurfaceSubtle}" CornerRadius="{StaticResource RadiusM}"
               BorderThickness="1" BorderBrush="{DynamicResource BorderStrong}" ClipToBounds="True">
-        <Grid RowDefinitions="Auto,*,Auto">
-          <Border x:Name="SetupHeader" Padding="24,16" Background="{DynamicResource Surface}"
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
+          <Border IsVisible="{Binding !IsDocked}" x:Name="SetupHeader" Padding="24,16" Background="{DynamicResource Surface}"
                   BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
             <StackPanel Spacing="4">
               <controls:TechnicalTextBlock x:Name="SetupTitle" Text="{Binding Title}" Classes="sectionTitle" FontWeight="SemiBold" />
               <TextBlock Text="{Binding Subtitle}" Classes="secondary" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
-          <ScrollViewer x:Name="SetupScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <Border x:Name="DockHeader" Background="{DynamicResource Surface}" Grid.Row="1" IsVisible="{Binding IsDocked}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Border}" Height="52" Padding="20,0">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+              <TextBlock Text="{Binding SelectedSegmentTitle}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Text="{Binding SelectedCard.Range}" Classes="secondary" VerticalAlignment="Center"/>
+              <Button Grid.Column="2" Classes="ghost" Content="×" Command="{Binding CancelCommand}" AutomationProperties.Name="{x:Static resources:Strings.Cancel}" />
+            </Grid>
+          </Border>
+          <ScrollViewer x:Name="SetupScroll" Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="24,18" Spacing="{StaticResource Space12}">
               <controls:TechnicalTextBlock Text="{Binding StartupError}" IsVisible="{Binding HasStartupError}" Classes="validationMessage" TextWrapping="Wrap" />
               <views:SegmentCardsView x:Name="SegmentCards" />
               <controls:TechnicalTextBlock Text="{Binding MaterialError}" IsVisible="{Binding HasMaterialError}" Classes="validationMessage" TextWrapping="Wrap" />
             </StackPanel>
           </ScrollViewer>
-          <Border x:Name="SetupFooter" Grid.Row="2" Padding="24,12" Background="{DynamicResource Surface}"
+          <Border x:Name="SetupFooter" Grid.Row="3" Padding="24,12" Background="{DynamicResource Surface}"
                   BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Space8}">
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding HasSeveralSegments}" VerticalAlignment="Center">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding ShowFooterLength}" VerticalAlignment="Center">
                 <TextBlock x:Name="SegmentsTitle" Text="{x:Static resources:Strings.BeamTotalLength}" Classes="propertyLabel" VerticalAlignment="Center" />
                 <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding TotalText}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding TotalText}" />
               </Grid>

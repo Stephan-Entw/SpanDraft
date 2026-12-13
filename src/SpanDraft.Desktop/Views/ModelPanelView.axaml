@@ -57,19 +57,49 @@
         </controls:OverviewTableRow>
       </Button>
     </DataTemplate>
-    <DataTemplate x:Key="SegmentRowTemplate" x:DataType="state:ProjectOverviewSegment">
-      <!-- A block per segment: its title with the range beside it, then the section and material, wrapped between words
-           but never between a number and its unit, and never shortened. -->
-      <Button Classes="ghost" Click="SegmentClicked" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Height="NaN" Padding="0" AutomationProperties.Name="{Binding Title}">
-      <StackPanel x:Name="SegmentBlock" Spacing="2" Margin="0,6">
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <controls:TechnicalTextBlock x:Name="SegmentBlockTitle" Text="{Binding Title}" Classes="bodyStrong" />
-          <controls:TechnicalTextBlock x:Name="SegmentBlockRange" Text="{Binding Range}" Classes="secondary" FontSize="11" VerticalAlignment="Center" />
-        </StackPanel>
-        <controls:TechnicalTextBlock x:Name="SegmentBlockDescription" Text="{Binding Description, Converter={x:Static presentation:TechnicalLineBreaks.UnitsConverter}}"
-                                     Classes="secondary" TextWrapping="Wrap" />
-      </StackPanel>
-      </Button>
+    <DataTemplate x:Key="SegmentRowTemplate" x:DataType="state:ISegmentRow">
+      <Grid ColumnDefinitions="*,28">
+        <Button x:Name="SegmentRowButton" Margin="0" Classes="overviewEntityAction" Classes.selected="{Binding IsSelected}" Click="SegmentClicked" ContextRequested="SegmentContextRequested"
+                Grid.ColumnSpan="2" AutomationProperties.Name="{Binding RowTitle}">
+          <StackPanel x:Name="SegmentBlock" Spacing="4" Margin="0,6,-7,6">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" Margin="0,0,28,0">
+              <controls:TechnicalTextBlock x:Name="SegmentBlockTitle" Text="{Binding RowTitle}" Classes="bodyStrong" TextWrapping="NoWrap" />
+              <controls:TechnicalTextBlock Grid.Column="1" x:Name="SegmentBlockRange" Text="{Binding RowRange}" Classes="secondary" FontSize="11"
+                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RowRange}" />
+            </Grid>
+            <Grid ColumnDefinitions="36,*" ColumnSpacing="8">
+              <Border Width="36" Height="36" CornerRadius="4" Background="{DynamicResource SurfacePressed}">
+                <controls:SectionShapeIcon Width="24" Height="24" Type="{Binding SectionType}" Profile="{Binding Profile}">
+                  <controls:SectionShapeIcon.RenderTransform><RotateTransform Angle="{Binding IconRotation}" /></controls:SectionShapeIcon.RenderTransform>
+                </controls:SectionShapeIcon>
+              </Border>
+              <controls:TechnicalTextBlock Grid.Column="1" x:Name="SegmentBlockDescription" Text="{Binding Description, Converter={x:Static presentation:TechnicalLineBreaks.UnitsConverter}}"
+                                           Classes="secondary" TextWrapping="Wrap" />
+            </Grid>
+          </StackPanel>
+        </Button>
+        <Button x:Name="RowMenu" Grid.Column="1" VerticalAlignment="Top" Margin="0,2,0,0" AttachedToVisualTree="BindSegmentMenu" Classes="ghost" Width="28" Height="28"
+            AutomationProperties.Name="{x:Static resources:Strings.SegmentMenu}" ToolTip.Tip="{x:Static resources:Strings.SegmentMenu}">
+          <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.MoreHorizontal}" />
+          <Button.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+              <MenuItem Header="{x:Static resources:Strings.SegmentInsertBefore}" Tag="InsertBefore">
+                <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.InsertAbove}" /></MenuItem.Icon>
+              </MenuItem>
+              <MenuItem Header="{x:Static resources:Strings.SegmentInsertAfter}" Tag="InsertAfter">
+                <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.InsertBelow}" /></MenuItem.Icon>
+              </MenuItem>
+              <MenuItem Header="{x:Static resources:Strings.SegmentDuplicate}" Tag="Duplicate">
+                <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Copy}" /></MenuItem.Icon>
+              </MenuItem>
+              <Separator />
+              <MenuItem Header="{x:Static resources:Strings.SegmentRemove}" Tag="Remove">
+                <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Delete}" /></MenuItem.Icon>
+              </MenuItem>
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
+      </Grid>
     </DataTemplate>
   </UserControl.Resources>
   <UserControl.Styles>
@@ -114,7 +144,7 @@
     <Style Selector="Button.overviewEntityAction:pressed:not(:disabled)">
       <Setter Property="Background" Value="{DynamicResource SurfacePressed}" />
     </Style>
-    <Style Selector="Button.overviewEntityAction.selected">
+    <Style Selector="Button.overviewEntityAction.selected, Button.overviewEntityAction.pending">
       <Setter Property="Background" Value="{DynamicResource AccentSubtle}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderSubtle}" />
     </Style>
@@ -170,11 +200,11 @@
              position in gray). Every list lays out its own columns by their roles (OverviewTableScope). -->
         <StackPanel Margin="15,0,15,15">
           <controls:ModelGroup x:Name="BeamGroup" Title="{x:Static resources:Strings.BeamModel}"
-                               ShowAction="True" ActionText="{x:Static resources:Strings.Edit}" ActionCommand="{Binding ChangeProjectCommand}">
+                               ShowAction="True" ActionLabel="{x:Static resources:Strings.Edit}" ActionText="{x:Static resources:Strings.Edit}" ActionCommand="{Binding ChangeProjectCommand}">
             <Grid x:Name="ProjectBlock" RowDefinitions="Auto,Auto">
               <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,7">
                 <TextBlock Text="{x:Static resources:Strings.BeamTotalLength}" FontSize="12" Foreground="{DynamicResource TextSecondary}" />
-                <TextBlock Grid.Column="1" Text="{Binding Overview.LengthValue}" FontSize="12" FontWeight="SemiBold"
+                <TextBlock Grid.Column="1" x:Name="PanelLength" Text="{Binding Overview.LengthValue}" FontSize="12" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimary}" />
               </Grid>
               <ItemsControl x:Name="SegmentTable" Grid.Row="1" ItemsSource="{Binding Overview.Segments}"
@@ -221,6 +251,36 @@
           </controls:ModelGroup>
         </StackPanel>
       </ScrollViewer>
+      <!-- An open refusal of a segment change, beside its row. It stays while the user works on the elements in the
+           way, so a click elsewhere does not close it. -->
+      <Popup x:Name="SegmentRejectionPopup" Placement="RightEdgeAlignedTop" HorizontalOffset="8"
+             IsLightDismissEnabled="False" ShouldUseOverlayLayer="True">
+        <Border x:Name="SegmentRejectionCard" Classes="supportFlyout" Width="280" x:DataType="vm:SegmentRejection"
+                KeyDown="SegmentRejectionKeyDown" KeyboardNavigation.TabNavigation="Cycle" AutomationProperties.Name="{Binding Title}">
+          <StackPanel Spacing="8">
+            <TextBlock x:Name="SegmentRejectionTitle" Text="{Binding Title}" Classes="bodyStrong" />
+            <controls:TechnicalTextBlock x:Name="SegmentRejectionText" Text="{Binding Message}" TextWrapping="Wrap" />
+            <ScrollViewer MaxHeight="160" IsVisible="{Binding HasElements}">
+              <ItemsControl x:Name="SegmentRejectionElements" ItemsSource="{Binding Elements}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <Grid ColumnDefinitions="14,*">
+                      <TextBlock Text="•" />
+                      <controls:TechnicalTextBlock Grid.Column="1" Text="{Binding}" TextWrapping="Wrap" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            <!-- The destructive action stands left of Cancel, never at the far right. -->
+            <StackPanel Classes="dialogButtons" Margin="0,4,0,0">
+              <Button x:Name="ConfirmSegmentRemovalButton" Classes="destructive" Content="{Binding ConfirmLabel}"
+                      Click="ConfirmSegmentRemovalClicked" IsVisible="{Binding CanRemove}" />
+              <Button x:Name="CancelSegmentRejectionButton" Content="{x:Static resources:Strings.Cancel}" Click="CancelSegmentRejectionClicked" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Popup>
     </Grid>
   </Border>
 </UserControl>

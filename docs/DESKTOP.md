@@ -18,10 +18,12 @@ to their workspace.
 
 ## Editing a project
 
-Creation and editing share an in-window segment dialog. Start or the
-beam editor stays mounted behind it with input disabled. The workspace
-menu remains available. Only the dialog body scrolls. The model
-panel opens the selected segment by identity. Length fields retain their
+Creation keeps the segment cards over Start. Editing an existing beam
+uses the docked editor.
+The underlying editor stays mounted with input disabled. The dock uses
+the model panel's row template with the draft as its source. Segment IDs
+identify the edit target across insertions and library visits.
+Length fields retain their
 buffers across navigation. The proposed chain uses current inputs and
 exact SI values. Each binary64 boundary must be finite and strictly
 greater than the preceding boundary. An unknown length makes downstream
@@ -72,7 +74,8 @@ for geometric profiles with relevant orientation, a separate undimensioned
 installed preview with fixed global axes through the centroid. Round bars
 and concentric round tubes omit the orientation controls; squares retain them.
 Segment cards group rotationally equivalent quarter turns, retain the exact
-stored installation and preview custom angles in an anchored editor. Squares
+stored installation and preview custom angles inline when editing an existing
+project. Project creation retains the anchored angle editor. Squares
 offer a diagonal preset and L-sections expose their principal axes. A custom angle remains exact
 until explicitly changed. Manual profiles expose only their tabulated axes.
 All orientation changes belong to the segment draft and apply with it.

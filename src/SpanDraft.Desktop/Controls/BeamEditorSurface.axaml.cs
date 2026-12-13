@@ -214,7 +214,7 @@ public partial class BeamEditorSurface : UserControl
         if (e.PropertyName is nameof(EditorViewModel.IsResultProbeTool) or nameof(EditorViewModel.ResultPresentation) or nameof(EditorViewModel.IsBusy) or nameof(EditorViewModel.Document) or nameof(EditorViewModel.EditorPresentation) or nameof(EditorViewModel.RenderPresentation) or nameof(EditorViewModel.SupportDraft)
             or nameof(EditorViewModel.IsSupportFlyoutVisible) or nameof(EditorViewModel.Preview)
             or nameof(EditorViewModel.HoveredSupportId) or nameof(EditorViewModel.HasSupportFeedback)
-            or nameof(EditorViewModel.ConstraintConflict) or nameof(EditorViewModel.LoadPreview)
+            or nameof(EditorViewModel.ConstraintConflict) or nameof(EditorViewModel.ConflictEntityIds) or nameof(EditorViewModel.LoadPreview)
             or nameof(EditorViewModel.LoadDraft) or nameof(EditorViewModel.IsLoadFlyoutVisible)
             or nameof(EditorViewModel.HoveredLoadId) or nameof(EditorViewModel.HasLoadFeedback)
             or nameof(EditorViewModel.DistributedLoadPreview) or nameof(EditorViewModel.DistributedLoadDraft)
@@ -641,7 +641,7 @@ public partial class BeamEditorSurface : UserControl
         if (e.Key != Key.Escape) return;
         if (CancelLabelGesture()) { e.Handled = true; return; }
         ReleaseGesture();
-        _editor?.CancelEditorInteraction();
+        _editor?.EscapeEditor();
         if (_editor is { } editor && (editor.DimensionLength.IsEditing || editor.DimensionLength.HasError
             || editor.ConstraintConflict is not null)) editor.DimensionLength.Cancel();
         e.Handled = true;

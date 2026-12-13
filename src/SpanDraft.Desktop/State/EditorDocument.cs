@@ -434,7 +434,13 @@ public sealed record EditorDocument
             Check(l.Id, l.Name, l.EndReference, DistributedLoadEndpoint.End);
         }
         foreach (var r in MomentReleases) Check(r.Id, r.Name, r.Reference);
-        if (conflicts.Count > 0) return GeometryChange.Blocked(conflicts);
+        if (conflicts.Count > 0)
+        {
+            // The elements that do resolve are checked too: one attempt names everything that stands in the way.
+            var unresolved = conflicts.Select(c => c.EntityId).ToHashSet();
+            conflicts.AddRange(Without(chain, unresolved, target).PositionRuleConflicts());
+            return GeometryChange.Blocked(conflicts);
+        }
 
         var changed = new EditorDocument(chain, Supports, Loads, NamingState, DistributedLoads, SelfWeight, MomentReleases, target);
         var broken = changed.PositionRuleConflicts();
@@ -475,6 +481,17 @@ public sealed record EditorDocument
         return WithSegmentChain(_segments.Where((_, i) => i != index));
     }
 
+    /// <summary>
+    /// Removes a segment together with every element that would become invalid by it. Only for an explicit request:
+    /// no other change of the geometry deletes anything.
+    /// </summary>
+    public GeometryChange RemoveSegmentWithBlockers(Guid id)
+    {
+        var change = RemoveSegment(id);
+        return change.Rejection != GeometryRejection.Conflicts ? change
+            : Without(_segments, change.Conflicts.Select(c => c.EntityId).ToHashSet(), Mechanics).RemoveSegment(id);
+    }
+
     /// <summary>Gives a segment another length; everything behind it moves by the difference.</summary>
     public GeometryChange ResizeSegment(Guid id, Length length)
     {
@@ -497,7 +514,13 @@ public sealed record EditorDocument
         foreach (var l in DistributedLoads)
             if (!(l.StartPosition.Meters < l.EndPosition.Meters))
                 conflicts.Add(new(l.Id, l.Name, GeometryConflictKind.RuleViolation, DistributedLoadEndpoint.End));
-        if (conflicts.Count > 0) return conflicts;
+        if (conflicts.Count > 0)
+        {
+            // Such a load has no beam model; everything else is still checked.
+            var degenerate = conflicts.Select(c => c.EntityId).ToHashSet();
+            conflicts.AddRange(Without(_segments, degenerate, Mechanics).PositionRuleConflicts());
+            return conflicts;
+        }
 
         // Several supports share a station only as one translational and one rotational spring; the rest is for Core.
         foreach (var support in SupportStations.Violations(Supports))
@@ -533,6 +556,12 @@ public sealed record EditorDocument
         }
         return conflicts;
     }
+
+    /// <summary>The same beam without some elements.</summary>
+    private EditorDocument Without(IEnumerable<EditorSegment> chain, HashSet<Guid> excluded, BeamMechanics mechanics) =>
+        new(chain, Supports.Where(x => !excluded.Contains(x.Id)), Loads.Where(x => !excluded.Contains(x.Id)), NamingState,
+            DistributedLoads.Where(x => !excluded.Contains(x.Id)), SelfWeight,
+            MomentReleases.Where(x => !excluded.Contains(x.Id)), mechanics);
 
     private NamingState NextNamingState(NamingState? requested)
     {

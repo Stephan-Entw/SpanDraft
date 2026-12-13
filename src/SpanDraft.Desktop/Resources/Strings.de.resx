@@ -470,6 +470,13 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="SegmentInsertAfter" xml:space="preserve"><value>Abschnitt danach einfügen</value></data>
   <data name="SegmentDuplicate" xml:space="preserve"><value>Duplizieren</value></data>
   <data name="SegmentRemove" xml:space="preserve"><value>Entfernen</value></data>
+  <data name="SegmentRemoveBlocked" xml:space="preserve"><value>Folgende Elemente müssen gelöscht oder verschoben werden:</value></data>
+  <data name="SegmentRemoveTitle" xml:space="preserve"><value>{0} entfernen?</value></data>
+  <data name="SegmentDuplicateTitle" xml:space="preserve"><value>{0} duplizieren</value></data>
+  <data name="SegmentRemoveBlockedOne" xml:space="preserve"><value>Folgendes Element muss gelöscht oder verschoben werden:</value></data>
+  <data name="SegmentRemoveAll" xml:space="preserve"><value>Alle entfernen</value></data>
+  <data name="SegmentRemoveUnblocked" xml:space="preserve"><value>Der Abschnitt kann jetzt entfernt werden.</value></data>
+  <data name="SegmentDuplicateBlocked" xml:space="preserve"><value>Diese Elemente würden ungültig:</value></data>
   <data name="SegmentMenu" xml:space="preserve"><value>Weitere Optionen</value></data>
   <data name="SegmentLength" xml:space="preserve"><value>Abschnittslänge</value></data>
   <data name="SegmentChangeBlocked" xml:space="preserve"><value>Die Änderung ist nicht möglich, weil sonst diese Elemente ungültig würden: {0}.</value></data>

@@ -330,7 +330,7 @@ public sealed class DesktopNavigationTests
             Assert.True(canvas.Bounds.Width > 0 && canvas.Bounds.Height > 0);
             Assert.Equal(11, view.GetVisualDescendants().OfType<ToggleButton>().Count(b => b.Command is not null));
             Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == editor.Presentation.StatusText);
-            Assert.Single(ModelPanelButtons(view));
+            AssertSingleSegmentActions(view);
             var properties = window.FindControl<MenuItem>("ProjectPropertiesMenuItem")!;
             Assert.Same(editor.ChangeProjectCommand, properties.Command);
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b => !b.IsEnabled);
@@ -448,7 +448,9 @@ public sealed class DesktopNavigationTests
         var materialBounds = new Rect(materialDescription.TranslatePoint(default, modelPanel)!.Value, materialDescription.Bounds.Size);
         Assert.True(new Rect(modelPanel.Bounds.Size).Contains(materialBounds));
         var projectBlock = Named<Grid>(overview, "ProjectBlock")!;
-        Assert.True(Assert.Single(projectBlock.GetVisualDescendants().OfType<Button>()).Focusable);
+        var rowButtons = projectBlock.GetVisualDescendants().OfType<Button>().ToArray();
+        Assert.True(Assert.Single(rowButtons, b => b.Name != "RowMenu").Focusable);
+        Assert.True(Assert.Single(rowButtons, b => b.Name == "RowMenu").Focusable);
         Assert.Empty(projectBlock.ColumnDefinitions);
         // The block uses the full width of the side bar: there is no position column.
         Assert.True(materialDescription.TranslatePoint(new Point(materialDescription.Bounds.Width, 0), projectBlock)!.Value.X >= projectBlock.Bounds.Width - 1);
@@ -694,7 +696,7 @@ public sealed class DesktopNavigationTests
         Assert.True(view.FindControl<Grid>("ResultStatus")!.IsVisible);
         Assert.True(status.IsVisible);
         Assert.Equal(model.Editor!.Presentation.StatusText, status.Text);
-        Assert.Single(ModelPanelButtons(window));
+        AssertSingleSegmentActions(window);
     }
 
     [Theory]
@@ -849,6 +851,14 @@ public sealed class DesktopNavigationTests
         list.GetLogicalAncestors().TakeWhile(a => a is not UserControl).OfType<Control>().Any(c => !c.IsVisible);
 
     // The model panel's only button is its collapse control; entities are not buttons in an empty model.
+    private static void AssertSingleSegmentActions(Visual root)
+    {
+        var buttons = ModelPanelButtons(root);
+        Assert.Single(buttons, b => b.Name != "RowMenu");
+        var menu = Assert.IsType<MenuFlyout>(Assert.Single(buttons, b => b.Name == "RowMenu").Flyout);
+        Assert.False(Assert.IsType<MenuItem>(menu.Items[4]).Command!.CanExecute(null));
+    }
+
     private static Button[] ModelPanelButtons(Visual root) =>
         root.GetVisualDescendants().OfType<ModelPanelView>().Single().GetVisualDescendants().OfType<Button>()
             .Where(b => b.Name is not ("ModelPanelCollapseButton" or "PART_Header" or "PART_Action")).ToArray();
