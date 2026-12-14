@@ -1,12 +1,13 @@
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Desktop.State;
+using SpanDraft.Desktop.Sections;
 
 namespace SpanDraft.Desktop.ViewModels;
 
 public sealed partial class SectionDefinitionViewModel
 {
-    private sealed record DraftSnapshot(string? CustomName, ManualAxisConfiguration Configuration,
+    private sealed record DraftSnapshot(string? CustomName, SectionInstallation? Installation, ManualAxisConfiguration Configuration,
         SectionAxisDesignation? Axis, Dictionary<ManualAxisConfiguration, SectionAxisDesignation?> ManualAxes,
         Dictionary<string, SectionDefinitionInput.Snapshot> Inputs);
     private sealed record HistoryState(SectionEditorType? Type, SectionDefinitionInput.Snapshot? Installation,
@@ -61,18 +62,17 @@ public sealed partial class SectionDefinitionViewModel
     }
     public void MoveInstallation(double degrees)
     {
-        if (IsBusy || !ShowInstallationControls || InstallationInput is null) return;
+        if (IsBusy || !HasDefinition || !ShowInstallationControls || InstallationInput is null) return;
         SectionInstallation next;
         if (DiscreteInstallation)
         {
             if (OrientationChoices.Count == 0) return;
-            next = OrientationChoices.MinBy(c => Math.Abs(Math.IEEERemainder(c.Installation.Radians * 180 / Math.PI - degrees, 360)))!.Installation;
+            next = InstallationSelection.Nearest(OrientationChoices, degrees).Installation;
         }
         else next = SectionInstallation.FromRadians(degrees * Math.PI / 180);
         if (_confirmedInstallation == next && !InstallationInput.IsPending && !InstallationInput.HasError) return;
         var before = _installationGesture is null ? CaptureHistory() : null;
-        _confirmedInstallation = next;
-        InstallationInput.Load(next.Radians);
+        LoadInstallation(next);
         Refresh(refreshLibraryEntries: false);
         if (before is not null) RecordHistory(before);
     }
@@ -80,10 +80,7 @@ public sealed partial class SectionDefinitionViewModel
     {
         if (IsBusy || !DiscreteInstallation || OrientationChoices.Count == 0) return;
         double current = PreviewInstallation?.Radians ?? 0;
-        var choices = OrientationChoices;
-        var next = direction > 0 ? choices.FirstOrDefault(c => c.Installation.Radians > current) ?? choices[0]
-            : choices.LastOrDefault(c => c.Installation.Radians < current) ?? choices[^1];
-        ChooseOrientation(next);
+        ChooseOrientation(InstallationSelection.Step(OrientationChoices, current, direction));
     }
     internal bool PreserveInputs => _restoringHistory || IsBusy || _preserveInputs?.Invoke() == true;
     private bool CanUseHistory => !_restoringHistory && !IsBusy && !IsEditingName
@@ -93,13 +90,13 @@ public sealed partial class SectionDefinitionViewModel
     public bool CanRedo => CanUseHistory && _redo.Count > 0;
 
     private HistoryState CaptureHistory() => new(_type, InstallationInput?.Capture(), _confirmedInstallation, _drafts.ToDictionary(p => p.Key, p =>
-        new DraftSnapshot(p.Value.CustomName, p.Value.Configuration, p.Value.Axis,
+        new DraftSnapshot(p.Value.CustomName, p.Value.Installation, p.Value.Configuration, p.Value.Axis,
             new(p.Value.ManualAxisSelections), p.Value.Inputs.ToDictionary(i => i.Key, i => i.Value.Capture()))));
 
     private static bool SameState(HistoryState a, HistoryState b) => a.Type == b.Type && a.Installation == b.Installation
         && a.ConfirmedInstallation == b.ConfirmedInstallation
         && a.Drafts.Count == b.Drafts.Count && a.Drafts.All(p => b.Drafts.TryGetValue(p.Key, out var d)
-            && p.Value.CustomName == d.CustomName && p.Value.Configuration == d.Configuration && p.Value.Axis == d.Axis
+            && p.Value.CustomName == d.CustomName && p.Value.Installation == d.Installation && p.Value.Configuration == d.Configuration && p.Value.Axis == d.Axis
             && p.Value.ManualAxes.Count == d.ManualAxes.Count
             && p.Value.ManualAxes.All(x => d.ManualAxes.TryGetValue(x.Key, out var axis) && axis == x.Value)
             && p.Value.Inputs.Count == d.Inputs.Count
@@ -130,7 +127,7 @@ public sealed partial class SectionDefinitionViewModel
             _drafts.Clear();
             foreach (var (type, snapshot) in next.Drafts)
             {
-                var draft = new FormDraft { CustomName = snapshot.CustomName, Configuration = snapshot.Configuration, Axis = snapshot.Axis };
+                var draft = new FormDraft { CustomName = snapshot.CustomName, Installation = snapshot.Installation, Configuration = snapshot.Configuration, Axis = snapshot.Axis };
                 foreach (var pair in snapshot.ManualAxes) draft.ManualAxisSelections.Add(pair.Key, pair.Value);
                 _drafts.Add(type, draft);
                 _type = type;

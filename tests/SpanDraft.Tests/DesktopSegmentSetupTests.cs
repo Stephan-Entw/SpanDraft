@@ -82,7 +82,7 @@ public sealed class DesktopSegmentSetupTests
             Assert.Equal(2, card.Orientations.Count);
             var option = card.Orientations[0];
             Assert.True(option.Selected);
-            Assert.Equal($"{90 * turn}°", option.Label);
+            Assert.Equal(new[] { "0°", "90°", "180°", "−90°" }[turn], option.Label);
             option.Command.Execute(null);
             Assert.Equal(stored, setup.Bending);
         }
@@ -127,7 +127,32 @@ public sealed class DesktopSegmentSetupTests
         Assert.Equal(2, manual.Orientations.Count);
         manual.Orientations[1].Command.Execute(null);
         Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), setup.Bending);
-        Assert.Equal(6, setup.Cards[0].Orientations.Count);
+        var restricted = setup.Cards[0];
+        Assert.True(restricted.CanChooseAngle);
+        Assert.True(restricted.DiscreteInstallation);
+        Assert.Equal(6, restricted.Orientations.Count);
+        Assert.Equal(new[] { "U", "V" }, restricted.Orientations.Where(o => o.ShowLabel).Select(o => o.Label));
+        var other = new SectionDescription(setup.SelectedSection!, setup.Bending);
+        var definition = new SectionDefinitionViewModel(initialState: new(angle, new SegmentBending.InstalledGeometry(principal)),
+            otherSections: [other]);
+        Assert.True(definition.DiscreteInstallation);
+        foreach (var option in restricted.Orientations)
+        {
+            var installed = Assert.IsType<SegmentBending.InstalledGeometry>(option.Bending);
+            bool compatible = BendingCompatibility.Evaluate(BeamMechanics.GlobalBending, [other, new(angle, installed)]).IsValid;
+            Assert.Equal(compatible, option.Command.CanExecute(null));
+            Assert.Equal(compatible, definition.OrientationChoices.Any(c => c.Installation == installed.Installation));
+        }
+        Assert.Equal(definition.OrientationChoices, restricted.Choices);
+        setup.SelectedSegmentIndex = 0;
+        foreach (var turn in Enumerable.Range(0, 4))
+        {
+            var target = new SegmentBending.InstalledGeometry(principal.AddQuarterTurns(turn));
+            restricted.Slide(target.Installation.Radians * 180 / Math.PI, 300);
+            Assert.Equal(target, setup.Bending);
+        }
+        restricted.Orientations.Single(o => o.Bending == new SegmentBending.InstalledGeometry(principal)).Command.Execute(null);
+        setup.SelectedSegmentIndex = 1;
         Assert.All(setup.Cards[0].Orientations.Skip(4), option => Assert.True(option.Command.CanExecute(null)));
         Assert.All(setup.Cards[0].Orientations.Take(4), option =>
         {
@@ -139,6 +164,94 @@ public sealed class DesktopSegmentSetupTests
         manual.RemoveCommand.Execute(null);
         Assert.Equal(new SegmentBending.InstalledGeometry(principal), setup.Bending);
         Assert.All(setup.Cards[0].Orientations, option => Assert.True(option.Command.CanExecute(null)));
+    }
+
+    [Fact]
+    public void ManualReplacementUpdatesEveryCardAndPreservesCompatibleSpecialAngles()
+    {
+        var main = new MainWindowViewModel();
+        main.NewCommand.Execute(null);
+        var setup = main.Setup;
+        var existing = SectionInstallation.FromParts(0, double.Epsilon);
+        setup.SelectedSection = new ISectionGeometry(M(.1), M(.1), M(.008), M(.01), M(0));
+        setup.Bending = new SegmentBending.InstalledGeometry(existing);
+        var beam = setup.Cards[0];
+        Assert.True(beam.CanChooseAngle);
+        foreach (var square in new[] { Rectangle(.05, .05),
+            new RectangularHollowSectionGeometry(M(.05), M(.05), M(.004), M(.004)),
+            Rectangle(.05, Math.BitIncrement(.05)) })
+        {
+            setup.AddSegmentCommand.Execute(null);
+            setup.SelectedSegmentIndex = setup.Cards.Count - 1;
+            setup.SelectedSection = square;
+            setup.Bending = new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(.37));
+        }
+        setup.AddSegmentCommand.Execute(null);
+        setup.SelectedSegmentIndex = setup.Cards.Count - 1;
+        var manual = new ManualSectionDefinition(Area.FromSquareMeters(.003),
+            new ManualSectionAxis(SectionAxisDesignation.Y, SecondMomentOfArea.FromMetersToTheFourth(1e-5), SectionModulus.FromCubicMeters(1e-4)));
+        setup.SelectedSection = manual;
+        Assert.True(beam.DiscreteInstallation);
+        Assert.True(beam.CanChooseAngle);
+        Assert.Equal(Strings.DiscreteAnglesOnly, beam.AngleHint);
+        Assert.Equal(existing, beam.Installation);
+        Assert.Equal(5, beam.Choices.Count);
+        Assert.Contains(beam.Choices, c => c.Installation == existing);
+        Assert.True(beam.ShowInstalledIcon);
+        Assert.Equal(new[] { "0°", "90°" }, beam.Orientations.Select(o => o.Label));
+        Assert.All(beam.Orientations, o => Assert.True(o.ShowLabel));
+        Assert.All(setup.Cards.Skip(1).Take(3), square =>
+        {
+            Assert.True(square.CanChooseAngle);
+            Assert.False(square.DiscreteInstallation);
+            square.ApplyAngle(SectionInstallation.FromRadians(.716));
+            Assert.Equal(.716, square.Installation.Radians);
+        });
+        beam.ApplyAngle(SectionInstallation.FromRadians(.37));
+        Assert.False(beam.HasAngleError);
+        Assert.Equal(existing, beam.Installation);
+        setup.SelectedSegmentIndex = setup.Cards.Count - 1;
+        setup.SelectedSection = Rectangle();
+        Assert.True(beam.CanChooseAngle);
+        Assert.False(beam.DiscreteInstallation);
+        setup.SelectedSection = manual;
+        Assert.True(beam.DiscreteInstallation);
+        Assert.True(beam.CanChooseAngle);
+        setup.SelectedCard.RemoveCommand.Execute(null);
+        Assert.True(beam.CanChooseAngle);
+        Assert.False(beam.DiscreteInstallation);
+        Assert.Equal(existing, beam.Installation);
+    }
+
+    [Theory]
+    [InlineData(45)]
+    [InlineData(-45)]
+    public void EqualLegAnglePresetsStayAvailableWhenTheSameAngleIsStoredDifferently(double degrees)
+    {
+        var main = new MainWindowViewModel();
+        main.NewCommand.Execute(null);
+        var setup = main.Setup;
+        var profile = new AngleSectionGeometry(M(.05), M(.05), M(.005), M(.006));
+        setup.SelectedSection = profile;
+        var stored = SectionInstallation.FromRadians(degrees * Math.PI / 180);
+        setup.Bending = new SegmentBending.InstalledGeometry(stored);
+        setup.AddSegmentCommand.Execute(null);
+        setup.SelectedSegmentIndex = 1;
+        setup.SelectedSection = new ManualSectionDefinition(Area.FromSquareMeters(.003),
+            new ManualSectionAxis(SectionAxisDesignation.Y, SecondMomentOfArea.FromMetersToTheFourth(1e-5), SectionModulus.FromCubicMeters(1e-4)));
+        var card = setup.Cards[0];
+        Assert.Equal(stored, card.Installation);
+        // U, V and their half turns are the four decoupled orientations of the profile.
+        var principal = card.Orientations.Skip(card.Orientations.Count - 2).ToArray();
+        Assert.All(principal, option => Assert.True(option.Command.CanExecute(null)));
+        setup.SelectedSegmentIndex = 0;
+        foreach (var option in principal)
+        {
+            var target = Assert.IsType<SegmentBending.InstalledGeometry>(option.Bending);
+            card.Expanded = true;
+            option.Command.Execute(null);
+            Assert.Equal(target.Installation.Radians, card.Installation.Radians);
+        }
     }
 
     [Fact]
@@ -540,6 +653,108 @@ public sealed class DesktopSegmentSetupTests
         Assert.Equal("Second", further.Material!.Name);
         Assert.True(draft.ContentEquals(draft with { FurtherSegments = draft.FurtherSegments!.ToArray() }));
         Assert.False(draft.ContentEquals(draft with { FurtherSegments = [] }));
+    }
+
+    [Fact]
+    public async Task DiscreteSliderMovementLeavesTheHorizontalISectionValidWithCircleAndManualSection()
+    {
+        var main = new MainWindowViewModel();
+        main.NewCommand.Execute(null);
+        ProjectTestSupport.CompleteSetup(main);
+        main.Setup.SelectedSection = new ISectionGeometry(M(.1), M(.1), M(.012), M(.01), M(.005));
+        Assert.True(await main.Setup.ConfirmAsync());
+        main.EditProject();
+        var setup = main.Setup;
+        var card = setup.SelectedCard;
+        card.Expanded = true;
+        card.Slide(-90, 300);
+        setup.DuplicateSegment(card.Id);
+        setup.SelectedSection = new CircleSectionGeometry(M(.08));
+        setup.DuplicateSegment(setup.SelectedCard.Id);
+        setup.SelectedSection = new ManualSectionDefinition(Area.FromSquareMeters(.003),
+            new ManualSectionAxis(SectionAxisDesignation.Y, SecondMomentOfArea.FromMetersToTheFourth(1e-5), SectionModulus.FromCubicMeters(1e-4)));
+        setup.SelectedSegmentIndex = 0;
+        Assert.True(card.CanChooseAngle);
+        Assert.True(card.DiscreteInstallation);
+        Assert.True(card.Expanded);
+        card.Slide(-89, 0);
+        card.Slide(-80, 300);
+        Assert.Equal(-90, card.Degrees);
+        Assert.Equal("−90", card.AngleText);
+        Assert.Equal("−90°", Assert.Single(card.Orientations, o => o.Selected).Label);
+        Assert.Equal("−90°", card.Orientation);
+        Assert.Equal(90, card.IconRotation);
+        Assert.Equal(new SegmentBending.InstalledGeometry(SectionInstallation.Zero.AddQuarterTurns(3)), setup.Bending);
+        Assert.Null(card.AngleError);
+        Assert.True(setup.CanApply);
+    }
+
+    [Fact]
+    public void RestrictedRectangleKeepsTwoLabelledPresetsAndFourSliderPositions()
+    {
+        var main = new MainWindowViewModel();
+        main.NewCommand.Execute(null);
+        var setup = main.Setup;
+        setup.SelectedSection = Rectangle(.07, .1);
+        var card = setup.SelectedCard;
+        setup.AddSegmentCommand.Execute(null);
+        setup.SelectedSegmentIndex = 1;
+        setup.SelectedSection = new ManualSectionDefinition(Area.FromSquareMeters(.003),
+            new ManualSectionAxis(SectionAxisDesignation.Y, SecondMomentOfArea.FromMetersToTheFourth(1e-5), SectionModulus.FromCubicMeters(1e-4)));
+        Assert.Equal(new[] { "0°", "90°" }, card.Orientations.Select(o => o.Label));
+        Assert.All(card.Orientations, o => Assert.True(o.ShowLabel));
+        Assert.Equal(4, card.Choices.Count);
+        foreach (var turn in Enumerable.Range(0, 4))
+        {
+            var angle = SectionInstallation.Zero.AddQuarterTurns(turn);
+            card.Slide(angle.Radians * 180 / Math.PI, 300);
+            Assert.Equal(angle, card.Installation);
+            Assert.Equal(2, card.Orientations.Count);
+            Assert.Same(card.Orientations[turn % 2], Assert.Single(card.Orientations, o => o.Selected));
+            Assert.Equal(card.AngleText + "°", card.Orientations[turn % 2].Label);
+        }
+    }
+
+    [Fact]
+    public async Task RestrictionClearsPendingAngleAndTracksUndoRedoOfTheWholeEdit()
+    {
+        var main = new MainWindowViewModel();
+        main.NewCommand.Execute(null);
+        ProjectTestSupport.CompleteSetup(main);
+        main.Setup.SelectedSection = Rectangle();
+        Assert.True(await main.Setup.ConfirmAsync());
+        main.EditProject();
+        var setup = main.Setup;
+        var card = setup.SelectedCard;
+        card.Expanded = true;
+        card.AngleText = "-180";
+        Assert.Equal(-180, card.Degrees);
+        card.AngleText = "180";
+        Assert.Equal(180, card.Degrees);
+        card.AngleText = "-180";
+        card.AngleText = "-";
+        Assert.True(card.HasAngleError);
+        setup.DuplicateSegment(card.Id);
+        setup.SelectedSection = new ManualSectionDefinition(Area.FromSquareMeters(.003),
+            new ManualSectionAxis(SectionAxisDesignation.Y, SecondMomentOfArea.FromMetersToTheFourth(1e-5), SectionModulus.FromCubicMeters(1e-4)));
+        Assert.True(card.Expanded);
+        Assert.False(card.HasAngleError);
+        Assert.True(card.CanChooseAngle);
+        Assert.True(card.DiscreteInstallation);
+        card.Slide(167, 300);
+        Assert.Equal("180", card.AngleText);
+        Assert.Equal(180, card.Degrees);
+        Assert.True(await setup.ConfirmAsync());
+        Assert.True(main.Undo());
+        main.EditProject();
+        Assert.True(main.Setup.SelectedCard.CanChooseAngle);
+        Assert.False(main.Setup.SelectedCard.DiscreteInstallation);
+        main.Setup.CancelCommand.Execute(null);
+        Assert.True(main.Redo());
+        main.EditProject();
+        Assert.True(main.Setup.Cards[0].CanChooseAngle);
+        Assert.True(main.Setup.Cards[0].DiscreteInstallation);
+        Assert.Equal(SectionInstallation.HalfTurn, main.Setup.Cards[0].Installation);
     }
 
     [Fact]

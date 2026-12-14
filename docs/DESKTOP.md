@@ -67,24 +67,29 @@ New projects use global bending. The type of each section decides its
 representation: geometric sections have a segment-specific angle in degrees
 with global y/z properties, manual sections a tabulated axis. The section
 selection allows only choices that are
-[compatible](DOMAIN.md#segment-bending) with the other segments and
-never rotates a section on its own. Section presets contain the original
+[compatible](DOMAIN.md#segment-bending) with the other segments.
+Selecting a section of the same profile form retains the segment's exact
+installation if it is compatible. Otherwise, and for a different profile form,
+the section starts at zero degrees, or aligned with the first principal axis if
+manual sections preclude that.
+Section presets contain the original
 geometry. The section dialog shows a dimensioned unrotated definition and,
 for geometric profiles with relevant orientation, a separate undimensioned
 installed preview with fixed global axes through the centroid. Round bars
 and concentric round tubes omit the orientation controls; squares retain them.
 Segment cards group rotationally equivalent quarter turns, retain the exact
-stored installation and preview custom angles inline when editing an existing
-project. Project creation retains the anchored angle editor. Squares
+stored installation and preview custom angles inline. Creation embeds the same
+segment editor in each card that the model panel uses for the selected segment.
+Squares
 offer a diagonal preset and L-sections expose their principal axes. A custom angle remains exact
 until explicitly changed. Manual profiles expose only their tabulated axes.
 All orientation changes belong to the segment draft and apply with it.
 
 Compatibility is evaluated against the other confirmed segments, including
 partial setup. An incompatible manual choice cannot be confirmed beside coupled
-geometry. With manual sections present, the angle editor offers compatible
-orientations for anisotropic shapes and allows confirmation only of a compatible
-candidate. Isotropic canonical tensors allow free rotation. Existing compatible
+geometry. With manual sections present, anisotropic shapes are restricted to
+their decoupled orientations; no other angle can be applied. Isotropic canonical
+tensors allow free rotation. Existing compatible
 orientations are preserved, including exact installation parts, when no angle
 edit was made. A complete angle-slider interaction is one local history edit;
 confirmation applies the section atomically. Replacement, undo and redo evaluate

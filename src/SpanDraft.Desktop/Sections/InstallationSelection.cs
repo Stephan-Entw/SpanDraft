@@ -1,0 +1,55 @@
+using SpanDraft.Core.Beams;
+using SpanDraft.Core.Sections;
+using SpanDraft.Desktop.Presentation;
+using SpanDraft.Desktop.ViewModels;
+
+namespace SpanDraft.Desktop.Sections;
+
+internal static class InstallationSelection
+{
+    // A new form starts upright unless manual sections require principal-axis alignment.
+    // Keep an existing compatible installation, including its exact quarter-turn parts.
+    internal static SectionInstallation Initial(IGeometricSectionDefinition geometry, bool hasManual,
+        SectionInstallation? existing = null)
+    {
+        var angle = existing ?? SectionInstallation.Zero;
+        if (!hasManual || InstalledSectionTensor.For(geometry, angle).IsDecoupled) return angle;
+        if (angle != SectionInstallation.Zero && InstalledSectionTensor.For(geometry, SectionInstallation.Zero).IsDecoupled)
+            return SectionInstallation.Zero;
+        return SectionInstallation.FromRadians(geometry.GeometryProperties.PrincipalAxisAngleRadians).Negated();
+    }
+
+    internal static bool RequiresDiscrete(bool hasManual, ISectionDefinition? section) =>
+        hasManual && section is IGeometricSectionDefinition geometry && !ContinuouslyCompatible(geometry);
+
+    private static bool ContinuouslyCompatible(IGeometricSectionDefinition section)
+    {
+        var tensor = InstalledSectionTensor.For(section, SectionInstallation.Zero);
+        // The normalized coupling is largest at equal direction components.
+        return InstalledSectionTensor.IsRoundoffCoupling(tensor.I1.MetersToTheFourth, tensor.I2.MetersToTheFourth, 1, 1);
+    }
+
+    internal static InstallationChoice Nearest(IReadOnlyList<InstallationChoice> choices, double degrees) =>
+        choices.MinBy(c => Math.Abs(Math.IEEERemainder(c.Installation.Radians * 180 / Math.PI - degrees, 360)))!;
+
+    internal static InstallationChoice Step(IReadOnlyList<InstallationChoice> choices, double current, int direction) =>
+        direction > 0 ? choices.FirstOrDefault(c => c.Installation.Radians > current) ?? choices[0]
+            : choices.LastOrDefault(c => c.Installation.Radians < current) ?? choices[^1];
+
+    // The other sections already form a valid chain with a manual section. Only
+    // this tensor can introduce coupling. The full chain is checked on commit.
+    internal static IReadOnlyList<InstallationChoice> Choices(IGeometricSectionDefinition geometric,
+        SectionInstallation? existing, ResultPresentationOptions presentation)
+    {
+        var bases = geometric.Axes.Select(a => SectionInstallation.FromPlanarAxis(geometric, a.AxisDesignation))
+            .Prepend(SectionInstallation.Zero);
+        return (existing is { } current ? new[] { current } : [])
+            .Concat(bases.SelectMany(angle => Enumerable.Range(0, 4).Select(angle.AddQuarterTurns)))
+            .Distinct()
+            .Where(angle => InstalledSectionTensor.For(geometric, angle).IsDecoupled)
+            .OrderBy(installation => installation.Radians)
+            .DistinctBy(installation => installation.Radians)
+            .Select(angle => new InstallationChoice(angle, QuantityFormatter.FormatInstallationAngle(angle.Radians, presentation)))
+            .ToArray();
+    }
+}

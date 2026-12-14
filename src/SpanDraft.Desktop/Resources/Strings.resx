@@ -320,7 +320,7 @@
   <data name="ManualBlockedByCoupled" xml:space="preserve"><value>Manual values are not available while another segment has a section that couples the vertical and lateral directions.</value></data>
   <data name="ManualIdealization" xml:space="preserve"><value>Manual values are idealized as decoupled: the selected axis resists vertical bending, and lateral deflection stays zero.</value></data>
   <data name="CompatibleOrientations" xml:space="preserve"><value>Orientations compatible with the manual segments:</value></data>
-  <data name="OrientationCoupled" xml:space="preserve"><value>This orientation couples the vertical and lateral directions. The manual segments require a decoupled orientation.</value></data>
+  <data name="OrientationCoupled" xml:space="preserve"><value>This orientation couples bending in both directions. Choose an orientation with decoupled bending.</value></data>
   <data name="NoCompatibleOrientation" xml:space="preserve"><value>No compatible orientation is available. Choose another section or remove the manual segment.</value></data>
   <data name="GlobalAxesNote" xml:space="preserve"><value>Global axes: x along the beam, z vertical, y lateral. Pinned and roller supports act in y and z.</value></data>
   <data name="SectionDefinitionEquivalent" xml:space="preserve"><value>equivalent</value></data>
@@ -606,8 +606,9 @@ Remove the entry from Recent projects?</value></data>
   <data name="AluminiumShort" xml:space="preserve"><value>AL</value></data>
   <data name="OtherShort" xml:space="preserve"><value>Ot</value></data>
   <data name="SegmentOrientation" xml:space="preserve"><value>Orientation</value></data>
-  <data name="SetupSubtitle" xml:space="preserve"><value>Set the length, cross-section, orientation and material for each beam segment.</value></data>
-  <data name="EditSetupSubtitle" xml:space="preserve"><value>Set the length, section, orientation and material per segment. The pencil edits the project copy.</value></data>
+  <data name="SetupSubtitle" xml:space="preserve"><value>Set the length, cross-section, material and orientation for each beam segment.</value></data>
+  <data name="EditSetupSubtitle" xml:space="preserve"><value>Set the length, section, material and orientation per segment. The pencil edits the project copy.</value></data>
+  <data name="DiscreteAnglesOnly" xml:space="preserve"><value>A manually defined section limits the available orientations to those with decoupled bending.</value></data>
   <data name="OtherAngle" xml:space="preserve"><value>Other angle…</value></data>
   <data name="UseTarget" xml:space="preserve"><value>Use for {0}</value></data>
   <data name="LocalScope" xml:space="preserve"><value>Only for {0}. Other segments and the library remain unchanged.</value></data>

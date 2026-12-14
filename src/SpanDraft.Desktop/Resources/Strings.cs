@@ -8,6 +8,7 @@ public static class Strings
     public static string Libraries => Get(nameof(Libraries));
     public static string EditSetupSubtitle => Get(nameof(EditSetupSubtitle));
     public static string SetupSubtitle => Get(nameof(SetupSubtitle));
+    public static string DiscreteAnglesOnly => Get(nameof(DiscreteAnglesOnly));
     public static string OtherAngle => Get(nameof(OtherAngle));
     public static string SegmentOrientation => Get(nameof(SegmentOrientation));
     public static string SingleBeam => Get(nameof(SingleBeam));

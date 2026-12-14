@@ -161,7 +161,18 @@
               <TextBlock x:Name="ManualIdealizationHint" Text="{x:Static resources:Strings.ManualIdealization}" IsVisible="{Binding ShowManualIdealization}"
                   Classes="caption" TextWrapping="Wrap" />
               <TextBlock x:Name="CompatibilityHint" Text="{Binding CompatibilityMessage}" IsVisible="{Binding HasCompatibilityMessage}"
-                  Classes="caption validationMessage" TextWrapping="Wrap" />
+                  Classes="caption" Classes.validationMessage="{Binding !NeedsOrientationChoice}" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding OrientationChoices}" IsVisible="{Binding NeedsOrientationChoice}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:InstallationChoice">
+                    <Button Classes="secondary" Content="{Binding Label}" HorizontalAlignment="Stretch" Margin="0,0,6,6" Click="ChooseOrientation"
+                            AutomationProperties.Name="{Binding Label}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
               <StackPanel IsVisible="{Binding IsManual}" Spacing="12">
                 <TextBlock Text="{x:Static resources:Strings.SectionDefinitionAxisConfiguration}" Classes="definitionLabel" TextWrapping="Wrap" />
                 <StackPanel x:Name="ConfigurationOptions" Spacing="8" />

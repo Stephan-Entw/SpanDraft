@@ -320,7 +320,7 @@
   <data name="ManualBlockedByCoupled" xml:space="preserve"><value>Manuelle Werte sind nicht verfügbar, solange ein anderes Segment die vertikale und seitliche Richtung koppelt.</value></data>
   <data name="ManualIdealization" xml:space="preserve"><value>Manuelle Werte gelten als entkoppelt: Die gewählte Achse trägt die vertikale Biegung, die seitliche Durchbiegung bleibt null.</value></data>
   <data name="CompatibleOrientations" xml:space="preserve"><value>Mit den manuellen Segmenten verträgliche Ausrichtungen:</value></data>
-  <data name="OrientationCoupled" xml:space="preserve"><value>Diese Ausrichtung koppelt die vertikale und seitliche Richtung. Die manuellen Segmente verlangen eine entkoppelte Ausrichtung.</value></data>
+  <data name="OrientationCoupled" xml:space="preserve"><value>Diese Einbaulage koppelt die Biegung in beiden Richtungen. Wählen Sie eine entkoppelte Einbaulage.</value></data>
   <data name="NoCompatibleOrientation" xml:space="preserve"><value>Keine verträgliche Ausrichtung verfügbar. Wählen Sie einen anderen Querschnitt oder entfernen Sie das manuelle Segment.</value></data>
   <data name="GlobalAxesNote" xml:space="preserve"><value>Globale Achsen: x längs des Balkens, z vertikal, y seitlich. Gelenkige und verschiebliche Lager wirken in y und z.</value></data>
   <data name="SectionDefinitionEquivalent" xml:space="preserve"><value>gleichwertig</value></data>
@@ -606,8 +606,9 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="AluminiumShort" xml:space="preserve"><value>AL</value></data>
   <data name="OtherShort" xml:space="preserve"><value>So</value></data>
   <data name="SegmentOrientation" xml:space="preserve"><value>Einbaulage</value></data>
-  <data name="SetupSubtitle" xml:space="preserve"><value>Legen Sie Länge, Querschnitt, Einbaulage und Werkstoff je Abschnitt fest.</value></data>
-  <data name="EditSetupSubtitle" xml:space="preserve"><value>Länge, Querschnitt, Einbaulage und Werkstoff je Abschnitt. Der Stift bearbeitet die Projektkopie.</value></data>
+  <data name="SetupSubtitle" xml:space="preserve"><value>Legen Sie Länge, Querschnitt, Werkstoff und Einbaulage je Abschnitt fest.</value></data>
+  <data name="EditSetupSubtitle" xml:space="preserve"><value>Länge, Querschnitt, Werkstoff und Einbaulage je Abschnitt. Der Stift bearbeitet die Projektkopie.</value></data>
+  <data name="DiscreteAnglesOnly" xml:space="preserve"><value>Aufgrund eines manuell definierten Querschnitts sind nur entkoppelte Einbaulagen verfügbar.</value></data>
   <data name="OtherAngle" xml:space="preserve"><value>Anderer Winkel …</value></data>
   <data name="UseTarget" xml:space="preserve"><value>Für {0} verwenden</value></data>
   <data name="LocalScope" xml:space="preserve"><value>Nur für {0}. Andere Abschnitte und die Bibliothek bleiben unverändert.</value></data>

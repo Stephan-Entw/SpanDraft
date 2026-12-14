@@ -33,7 +33,7 @@ public sealed class SectionLibraryViewModel : ObservableObject
         CopyCommand = new(() => owner.EditTemplate(Selected!.Entry, copy: true),
             () => !owner.IsBusy && owner.CanSaveSections && Selected is not null);
         UseCommand = new(Use, () => !owner.IsWorkspaceBusy && Selected is not null && HasTarget &&
-            (Rejection is null || CanConfigure));
+            Rejection is null);
         if (_target is { } id) _selected = _snapshots.FirstOrDefault(e => e.Snapshot!.Segments.Contains(id));
         Refresh();
     }
@@ -43,10 +43,8 @@ public sealed class SectionLibraryViewModel : ObservableObject
     public string BackLabel => IsSelection ? Strings.Cancel : Strings.Back;
     private bool HasTarget => _target is { } id && _setup!.Cards[_setup.SelectedSegmentIndex].Id == id;
     private string? Rejection => Selected is { } item ? _setup?.SectionRejection(item.Entry.Section) : null;
-    private bool CanConfigure => Rejection is not null && Selected is { } item &&
-        !Core.Beams.BendingCompatibility.IsManual(item.Entry.Section);
     public string? TargetTitle => _setup?.Cards[_setup.SelectedSegmentIndex].Title;
-    public string UseLabel => CanConfigure ? Strings.Customize : Strings.UseFor(TargetTitle);
+    public string UseLabel => Strings.UseFor(TargetTitle);
     public bool HasSelection => Selected is not null;
     public bool CanManageEntry => Selected is { IsProject: false };
     public bool ShowManagementActions => !IsSelection && HasSelection;
@@ -62,12 +60,6 @@ public sealed class SectionLibraryViewModel : ObservableObject
     }
     public string CreateLabel => IsSelection ? Strings.NewSection : Strings.NewLibrarySection;
     public ActionCommand CreateCommand { get; }
-    private void ConfigureIncompatibleSection()
-    {
-        if (!HasTarget || Selected is not { } item || _owner.CurrentViewModel != this) return;
-        _owner.CloseLibrary();
-        _setup!.ConfigureSection(item.Entry.Section, item.IsProject ? item.Snapshot!.Name : item.Entry.Name, () => _owner.ResumeLibrary(this));
-    }
     public string CopyLabel => Selected?.IsProject == true ? Strings.SaveToLibrary : Strings.SegmentDuplicate;
     public ActionCommand CopyCommand { get; }
     public ActionCommand UseCommand { get; }
@@ -82,11 +74,7 @@ public sealed class SectionLibraryViewModel : ObservableObject
             return;
         }
         var name = item.IsProject ? item.Snapshot!.Name : item.Entry.Name;
-        if (CanConfigure)
-        {
-            ConfigureIncompatibleSection();
-        }
-        else if (_setup!.PickSection(item.Entry.Section, name)) _owner.CloseLibrary();
+        if (_setup!.PickSection(item.Entry.Section, name)) _owner.CloseLibrary();
     }
 
     public ActionCommand BackCommand { get; }
