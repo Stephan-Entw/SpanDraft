@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SpanDraft.Core.Beams;
+using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop;
@@ -233,8 +234,14 @@ public sealed class DesktopPageLayoutTests
         Assert.True(setup.IsOverview);
         var angle = Assert.IsType<TextBox>(window.FocusManager!.GetFocusedElement());
         Assert.Equal("AngleInput", angle.Name);
+        Assert.Null(FlyoutBase.GetAttachedFlyout(other));
+        Assert.Same(Assert.Single(first.GetVisualDescendants().OfType<SegmentEditor>()), angle.FindAncestorOfType<SegmentEditor>());
+        Assert.True(In(first.Part<Button>("MaterialCardButton"), window).Bottom <= In(other, window).Top);
+        Assert.True(In(other, window).Bottom <= In(angle, window).Top);
+        Capture("create-inline", 1000);
         var original = setup.Bending;
         angle.Text = "45";
+        Assert.Equal("45°", setup.SelectedCard.Orientation);
         angle.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
         Arrange(window, width, 1000);
         Assert.Equal(original, setup.Bending);
@@ -256,6 +263,61 @@ public sealed class DesktopPageLayoutTests
         Assert.True(diagonal.Bounds.Width * Math.Sqrt(2) <= upright.Bounds.Width + 1);
         Capture("08-diagonal", 1000);
         setup.Cards[0].Orientations[0].Command.Execute(null);
+        setup.AddSegmentCommand.Execute(null);
+        setup.SelectedSegmentIndex = 1;
+        setup.SelectedSection = new ManualSectionDefinition(Area.FromSquareMeters(.003),
+            new ManualSectionAxis(SectionAxisDesignation.Y, SecondMomentOfArea.FromMetersToTheFourth(1e-5), SectionModulus.FromCubicMeters(1e-4)));
+        setup.SelectedSegmentIndex = 0;
+        Arrange(window, width, 1000);
+        Assert.True(other.Focus());
+        other.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+        Arrange(window, width, 1000);
+        angle = Assert.IsType<TextBox>(window.FocusManager!.GetFocusedElement());
+        var presetLabels = first.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("orientation"))
+            .SelectMany(b => b.GetVisualDescendants().OfType<TextBlock>()).Where(t => t.IsEffectivelyVisible);
+        Assert.Equal(new[] { "0°", "90°" }, presetLabels.Select(t => t.Text));
+        Assert.Equal(2, window.GetVisualDescendants().OfType<SegmentEditor>().Count());
+        var slider = first.Part<Slider>("DraftAngleSlider");
+        Assert.True(slider.Focus());
+        slider.SetCurrentValue(RangeBase.ValueProperty, 77d);
+        Assert.Equal(90, slider.Value);
+        Assert.Equal("90", angle.Text);
+        Assert.Equal(SectionInstallation.QuarterTurn, setup.Cards[0].Installation);
+        Capture("create-discrete", 1000);
+        Assert.True(angle.Focus());
+        angle.Text = "-82";
+        Assert.Equal(-90, slider.Value);
+        angle.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+        Arrange(window, width, 1000);
+        Assert.Equal(SectionInstallation.Zero.AddQuarterTurns(3), setup.Cards[0].Installation);
+        setup.Cards[1].RemoveCommand.Execute(null);
+        Assert.False(setup.Cards[0].DiscreteInstallation);
+        window.Height = 650;
+        setup.DuplicateSegment(setup.Cards[0].Id);
+        Arrange(window, width, 650);
+        var second = window.Cards()[1];
+        var openSecond = second.Part<Button>("OtherAngleButton");
+        openSecond.Focus();
+        openSecond.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+        Arrange(window, width, 650);
+        var secondAngle = second.Part<TextBox>("AngleInput");
+        Assert.True(secondAngle.IsFocused);
+        Assert.True(In(window.Part<ScrollViewer>("SetupScroll"), window).Contains(In(second.Part<Border>("AnglePanel"), window)));
+        secondAngle.Text = "32";
+        Arrange(window, width, 650);
+        Assert.Equal(32, setup.Cards[1].Degrees, 8);
+        Assert.Equal(-90, setup.Cards[0].Degrees);
+        Assert.True(first.Part<Border>("AnglePanel").IsVisible);
+        Capture("create-two-editors", 650);
+        secondAngle.Text = "-";
+        Assert.True(setup.Cards[1].HasAngleError);
+        Assert.False(setup.Cards[0].HasAngleError);
+        secondAngle.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+        Assert.False(setup.Cards[1].HasAngleError);
+        Assert.Equal(-90, setup.Cards[1].Degrees);
+        setup.Cards[1].RemoveCommand.Execute(null);
+        window.Height = 1000;
+        Arrange(window, width, 1000);
         for (int i = 0; i < 3; i++)
         {
             if (i > 0) setup.AddSegmentCommand.Execute(null);
@@ -293,7 +355,9 @@ public sealed class DesktopPageLayoutTests
             return active;
         }
         Assert.Equal(3, Menus().Length);
-        Assert.Equal(3, window.Cards().Count);
+        Assert.Equal(3, main.Setup.Cards.Count);
+        Assert.Single(window.Cards());
+        Assert.Single(window.GetVisualDescendants().OfType<SegmentEditor>());
         Assert.False(Select(1).Part<Grid>("OrientationRow").IsEffectivelyVisible);
         var installed = Select(0);
         var icon = installed.Part<Control>("InstalledIcon");
@@ -377,7 +441,9 @@ public sealed class DesktopPageLayoutTests
             Arrange(window, width, 650);
         }
         var scroll = window.Part<ScrollViewer>("SetupScroll");
-        Assert.Equal(6, window.Cards().Count);
+        Assert.Equal(6, main.Setup.Cards.Count);
+        Assert.Single(window.Cards());
+        Assert.Single(window.GetVisualDescendants().OfType<SegmentEditor>());
         Assert.Equal(6, Menus().Length);
         Assert.Same(main.Setup.Cards[^1], Assert.Single(window.Cards(), c => c.IsEffectivelyVisible).DataContext);
         var list = draftPanel.Part<ScrollViewer>("ModelScroll");

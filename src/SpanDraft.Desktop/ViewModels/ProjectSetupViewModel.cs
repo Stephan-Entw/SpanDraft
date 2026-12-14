@@ -190,7 +190,6 @@ public sealed class ProjectSetupViewModel : ObservableObject
     public EditorViewModel? HostEditor => IsEdit ? Libraries?.Editor : null;
     public bool IsDocked => HostEditor is not null;
     public SetupSegmentCard SelectedCard => Cards[_selectedSegment];
-    public double CardSpacing => IsDocked ? 0 : 12;
     public bool IsEdit => Mode == ProjectSetupMode.Edit;
     public bool CanCancel => IsEdit || _canCancel;
     public bool IsBusy => Libraries?.IsBusy == true || Definition?.IsBusy == true;
@@ -369,9 +368,9 @@ public sealed class ProjectSetupViewModel : ObservableObject
             else if (at != i) Cards.Move(at, i);
         }
         while (Cards.Count > all.Count) Cards.RemoveAt(Cards.Count - 1);
-        var manual = all.FirstOrDefault(g => g.Section is { } section && BendingCompatibility.IsManual(section));
+        bool hasManual = all.Any(g => g.Section is { } section && BendingCompatibility.IsManual(section));
         for (int i = 0; i < all.Count; i++)
-            Cards[i].Update(i + 1, all.Count, i == _selectedSegment, all[i], ResultPresentation, manual);
+            Cards[i].Update(i + 1, all.Count, i == _selectedSegment, all[i], ResultPresentation, hasManual);
     }
 
     private SetupSegmentCard NewCard(Guid id)
@@ -542,8 +541,14 @@ public sealed class ProjectSetupViewModel : ObservableObject
             if (!BendingCompatibility.IsManual(section))
             {
                 section = SectionDefinitionCompatibility.Normalize(section);
-                if (bending is not SegmentBending.InstalledGeometry)
-                    bending = new SegmentBending.InstalledGeometry(SectionInstallation.Zero);
+                if (section is IGeometricSectionDefinition geometry)
+                {
+                    var existing = SectionTypeOf(section) == SectionTypeOf(_selectedSection)
+                        ? (bending as SegmentBending.InstalledGeometry)?.Installation : null;
+                    bool othersManual = _segments.Where((_, i) => i != _selectedSegment)
+                        .Any(g => g.Section is { } other && BendingCompatibility.IsManual(other));
+                    bending = new SegmentBending.InstalledGeometry(InstallationSelection.Initial(geometry, othersManual, existing));
+                }
             }
             else if (bending is not SegmentBending.PlanarAxis axis || !section.Axes.Any(a => a.AxisDesignation == axis.Axis))
                 bending = new SegmentBending.PlanarAxis(section.Axes[0].AxisDesignation);
@@ -557,7 +562,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
     {
         var candidate = Candidate(section);
         return FitsSelected(candidate.Section, candidate.Bending) ? null
-            : BendingCompatibility.IsManual(section) ? Strings.ManualBlockedByCoupled : Strings.CoupledWithManualBlocked;
+            : BendingCompatibility.IsManual(section) ? Strings.ManualBlockedByCoupled : Strings.NoCompatibleOrientation;
     }
 
     internal ProjectDefinitions Definitions => new(AllSegments());
@@ -716,12 +721,6 @@ public sealed class ProjectSetupViewModel : ObservableObject
         ShowSections(true);
     }
     private Action? _resumeSelection;
-    internal void ConfigureSection(ISectionDefinition section, string? name, Action? resumeSelection = null)
-    {
-        var candidate = Candidate(section);
-        _resumeSelection = resumeSelection;
-        OpenDefinition(new(candidate.Section, candidate.Bending, name));
-    }
 
     private void OpenDefinition(SectionDefinitionInitialState? initial)
     {
@@ -733,7 +732,6 @@ public sealed class ProjectSetupViewModel : ObservableObject
             initialState: initial,
             preserveInputs: () => Libraries?.PreserveSetupInputs == true,
             isWorkspaceBusy: () => Libraries?.IsBusy == true,
-            installation: initial is null ? (_bending as SegmentBending.InstalledGeometry)?.Installation : null,
             otherSections: others) { TargetTitle = Cards[SelectedSegmentIndex].Title };
         definition.CloseRequested += FinishDefinition;
         definition.PropertyChanged += DefinitionChanged;

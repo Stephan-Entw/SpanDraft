@@ -185,8 +185,7 @@ internal sealed class DefinitionPicker : Grid
             ProjectSetupViewModel.MaterialSummaryTextOf(material, _setup.ResultPresentation));
         SetColumn(values, 3);
         content.Children.Add(values);
-        bool configurable = section is not null && reason is not null && !Core.Beams.BendingCompatibility.IsManual(section);
-        var button = MakeButton(content, reason is null || configurable ? select : null);
+        var button = MakeButton(content, reason is null ? select : null);
         button.Bind(Button.ForegroundProperty, this.GetResourceObservable("TextPrimary"));
         if (selected) button.Bind(Button.BackgroundProperty, this.GetResourceObservable("AccentSubtle"));
         AutomationProperties.SetName(button, full);
@@ -194,7 +193,7 @@ internal sealed class DefinitionPicker : Grid
         if (reason is not null)
         {
             content.RowDefinitions = new("Auto,Auto");
-            var warning = new TextBlock { Text = configurable ? $"{reason}  {Strings.Customize}" : reason, TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+            var warning = new TextBlock { Text = reason, TextWrapping = TextWrapping.Wrap, FontSize = 12 };
             SetRow(warning, 1);
             SetColumn(warning, 2);
             SetColumnSpan(warning, 2);
@@ -223,23 +222,16 @@ internal sealed class DefinitionPicker : Grid
         var target = _setup.Cards[_setup.SelectedSegmentIndex].Id;
         if (_sections)
         {
-            bool Choose(ISectionDefinition section, string? name)
-            {
-                if (_setup.SectionRejection(section) is null) return _setup.PickSection(section, name);
-                if (Core.Beams.BendingCompatibility.IsManual(section)) return false;
-                _setup.ConfigureSection(section, name);
-                return true;
-            }
             foreach (var entry in definitions.SectionSnapshots())
                 Row(Strings.PickerProject, entry.Name ?? SectionDisplay.Name(entry.Value, _setup.ResultPresentation),
                     definitions.Usage(entry.Segments), SectionDisplay.SectionMetrics(entry.Value, _setup.ResultPresentation),
-                    () => SelectCurrent(() => Choose(entry.Value, entry.Name)),
+                    () => SelectCurrent(() => _setup.PickSection(entry.Value, entry.Name)),
                     _setup.SectionRejection(entry.Value), entry.Segments.Contains(target), entry.Value);
             if (main is not null)
                 foreach (var item in SectionChoice.List(main))
                     Row(Strings.MySections, item.Entry.Name, item.Entry.Name == item.Summary ? "" : item.Summary,
                         SectionDisplay.SectionMetrics(item.Entry.Section, _setup.ResultPresentation), () => SelectCurrent(() =>
-                            ReferenceEquals(main.UserSections.Find(item.Entry.Name), item.Entry) && Choose(item.Entry.Section, item.Entry.Name)),
+                            ReferenceEquals(main.UserSections.Find(item.Entry.Name), item.Entry) && _setup.PickSection(item.Entry.Section, item.Entry.Name)),
                         _setup.SectionRejection(item.Entry.Section), false, item.Entry.Section);
         }
         else

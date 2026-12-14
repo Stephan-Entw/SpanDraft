@@ -649,6 +649,40 @@ public sealed class AutomaticBendingCompatibilityTests
         Assert.Equal(end, model.PreviewInstallation);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NewProfileStartsOnItsOwnAxesAndUndoRestoresThePreviousInstallation(bool manual)
+    {
+        var before = SectionInstallation.Zero.AddQuarterTurns(3);
+        var model = new SectionDefinitionViewModel(initialState: new(Rectangle, new SegmentBending.InstalledGeometry(before)),
+            otherSections: manual ? [ManualDescription] : []);
+        model.SelectForm(SectionEditorType.Angle);
+        var expected = manual ? SectionInstallation.FromPlanarAxis(Angle, SectionAxisDesignation.U) : SectionInstallation.Zero;
+        foreach (var input in model.Parameters)
+        {
+            input.PendingText = input.Key switch { "b" => "100", "h" => "60", "t" => "8", "r" => "10", _ => throw new InvalidOperationException() };
+            if (input == model.Parameters.Last())
+            {
+                Assert.Equal(expected, model.PreviewInstallation);
+                Assert.False(model.HasCompatibilityMessage);
+            }
+            Assert.True(input.Commit());
+        }
+        Assert.Equal(expected, model.PreviewInstallation);
+        Assert.True(model.CanConfirm);
+        while (model.Type == SectionEditorType.Angle) Assert.True(model.Undo());
+        Assert.Equal(before, model.PreviewInstallation);
+        while (model.CanRedo) Assert.True(model.Redo());
+        Assert.Equal(expected, model.PreviewInstallation);
+        var chosen = expected.AddQuarterTurns(2);
+        model.MoveInstallation(chosen.Radians * 180 / Math.PI);
+        model.SelectForm(SectionEditorType.Rectangle);
+        Assert.Equal(before, model.PreviewInstallation);
+        model.SelectForm(SectionEditorType.Angle);
+        Assert.Equal(chosen, model.PreviewInstallation);
+    }
+
     [Fact]
     public void ContinuousCompatibilityUsesTheAuthoritativeCriterion()
     {

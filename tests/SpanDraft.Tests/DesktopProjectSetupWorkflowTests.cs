@@ -17,7 +17,7 @@ namespace SpanDraft.Tests;
 public sealed class DesktopProjectSetupWorkflowTests
 {
     [Fact]
-    public async Task IncompatiblePresetRequiresAnExplicitCompatibleOrientationAndCanBeCancelled()
+    public async Task AnglePresetStartsOnAPrincipalAxisAndLibrarySelectionCanBeCancelled()
     {
         var f = new Fixture();
         await f.Load();
@@ -36,22 +36,23 @@ public sealed class DesktopProjectSetupWorkflowTests
             f.Main.OpenLibrary(true, forSelection: true);
             var list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
             list.Selected = Assert.Single(list.Entries, item => !item.IsProject);
-            Assert.Equal(Strings.CoupledWithManualBlocked, list.Message);
-            list.UseCommand.Execute(null);
-            var definition = Assert.IsType<SectionDefinitionViewModel>(setup.CurrentStep);
-            Assert.False(definition.CanConfirm);
-            Assert.Same(original, setup.SelectedSection);
+            Assert.Null(list.Message);
+            Assert.True(list.UseCommand.CanExecute(null));
             if (!accept)
             {
-                definition.CancelCommand.Execute(null);
+                list.BackCommand.Execute(null);
                 Assert.Same(original, setup.SelectedSection);
                 continue;
             }
-            var choice = definition.OrientationChoices.First();
-            definition.ChooseOrientation(choice);
-            Assert.True(await definition.ConfirmAsync());
-            Assert.Equal(new SegmentBending.InstalledGeometry(choice.Installation), setup.Bending);
-            Assert.IsType<AngleSectionGeometry>(setup.SelectedSection);
+            list.UseCommand.Execute(null);
+            Assert.True(setup.IsOverview);
+            var profile = Assert.IsType<AngleSectionGeometry>(setup.SelectedSection);
+            var principal = SectionInstallation.FromPlanarAxis(profile, SectionAxisDesignation.U);
+            Assert.Equal(new SegmentBending.InstalledGeometry(principal), setup.Bending);
+            var chosen = new SegmentBending.InstalledGeometry(principal.AddQuarterTurns(3));
+            setup.Bending = chosen;
+            Assert.True(setup.PickSection(profile, "Angle"));
+            Assert.Equal(chosen, setup.Bending);
         }
     }
 

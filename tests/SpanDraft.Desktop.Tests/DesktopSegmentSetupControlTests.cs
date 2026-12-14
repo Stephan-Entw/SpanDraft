@@ -59,6 +59,50 @@ public sealed class DesktopSegmentSetupControlTests
         window.UpdateLayout();
     }
 
+    [Fact]
+    public void EscapeRestoresTheAngleLastConfirmedByEnterOrByLeavingTheAnglePanel()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var setup = Setup(1);
+        var view = new ProjectSetupView { DataContext = setup };
+        var window = new Window { Content = view, Width = 1100, Height = 900 };
+        window.Show();
+        var card = setup.Cards[0];
+        T Find<T>(string name) where T : Control =>
+            view.GetVisualDescendants().OfType<T>().Single(x => x.Name == name && x.IsEffectivelyVisible);
+        void Settle() { Dispatcher.UIThread.RunJobs(); Arrange(window, 1100, 900); }
+        static void Press(TextBox box, Key key) =>
+            box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key });
+        TextBox Open()
+        {
+            card.Expanded = true;
+            Settle();
+            var box = Find<TextBox>("AngleInput");
+            Assert.True(box.Focus());
+            return box;
+        }
+        Settle();
+        card.ApplyAngle(SectionInstallation.FromRadians(Math.PI / 6));
+
+        var input = Open();
+        input.Text = "50";
+        Press(input, Key.Enter);
+        input.Text = "60";
+        Press(input, Key.Escape);
+        Settle();
+        Assert.Equal(50, card.Degrees, 8);
+
+        input = Open();
+        input.Text = "70";
+        Assert.True(Find<TextBox>("SetupLengthInput").Focus());
+        Assert.True(input.Focus());
+        input.Text = "80";
+        Press(input, Key.Escape);
+        Settle();
+        Assert.Equal(70, card.Degrees, 8);
+        window.Close();
+    }
+
     [Theory]
     [InlineData(1100, 650)]
     [InlineData(1300, 800)]
@@ -152,6 +196,60 @@ public sealed class DesktopSegmentSetupControlTests
         Capture("angle");
         Assert.Equal(material, Find<Button>(view, "MaterialCardButton").TranslatePoint(default, window));
         Assert.True(card.ShowInstalledIcon);
+        var slider = Find<Slider>(view, "DraftAngleSlider");
+        var input = Find<TextBox>(view, "AngleInput");
+        slider.Focus();
+        slider.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Right });
+        Assert.Equal(33.5, slider.Value, 8);
+        Assert.Equal(slider.Value, card.Degrees);
+        Assert.Equal(card.AngleText, input.Text);
+        var pointer = new Pointer(74, PointerType.Mouse, true);
+        var point = slider.TranslatePoint(new Point(slider.Bounds.Width / 2, slider.Bounds.Height / 2), window)!.Value;
+        slider.RaiseEvent(new PointerPressedEventArgs(slider, pointer, window, point, 0,
+            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, 1));
+        slider.SetCurrentValue(RangeBase.ValueProperty, 89d);
+        slider.SetCurrentValue(RangeBase.ValueProperty, 91d);
+        Assert.Equal(90, slider.Value);
+        Assert.Equal("90", input.Text);
+        Assert.Equal(-90, card.IconRotation);
+        Assert.Equal(new SegmentBending.InstalledGeometry(SectionInstallation.QuarterTurn), setup.Bending);
+        pointer.Capture(null);
+        setup.SelectedSegmentIndex = 2;
+        var third = setup.SelectedSection!;
+        setup.SelectedSection = new ManualSectionDefinition(Area.FromSquareMeters(.003),
+            new ManualSectionAxis(SectionAxisDesignation.Y, SecondMomentOfArea.FromMetersToTheFourth(1e-5), SectionModulus.FromCubicMeters(1e-4)));
+        setup.SelectedSegmentIndex = 0;
+        Capture("manual");
+        var info = Find<TextBlock>(view, "DiscreteAngleInfo");
+        Assert.Equal("Aufgrund eines manuell definierten Querschnitts sind nur entkoppelte Einbaulagen verfügbar.", info.Text);
+        Assert.True(info.Bounds.Height > 0);
+        Assert.True(card.DiscreteInstallation);
+        slider.Focus();
+        foreach (var degrees in new[] { -180, -90, 0, 90, 180, -180, 180 })
+        {
+            slider.SetCurrentValue(RangeBase.ValueProperty, (double)degrees);
+            Capture($"quarter-{degrees}");
+            var presets = Find<Grid>(view, "OrientationRow").GetVisualDescendants().OfType<Button>()
+                .Where(b => b.Classes.Contains("orientation")).ToArray();
+            Assert.Equal(2, presets.Length);
+            var active = Assert.Single(presets, b => b.Classes.Contains("selected"));
+            var label = Assert.Single(active.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible);
+            string expected = degrees.ToString(System.Globalization.CultureInfo.InvariantCulture).Replace("-", "−");
+            Assert.Equal(expected + "°", label.Text);
+            Assert.Equal(expected, input.Text!.Replace("-", "−"));
+            Assert.Equal(degrees, slider.Value);
+            Assert.Contains(expected + " °", card.Description);
+            Assert.False(card.HasAngleError);
+        }
+        setup.SelectedSegmentIndex = 2;
+        setup.SelectedSection = third;
+        setup.SelectedSegmentIndex = 0;
+        card.Expanded = true;
+        Capture("continuous");
+        Assert.False(info.IsEffectivelyVisible);
+        Assert.False(card.DiscreteInstallation);
+        card.AngleText = "32,5";
+        Assert.Equal(32.5, slider.Value, 8);
         setup.SelectedSegmentIndex = 1;
         Capture("round");
         Assert.False(setup.SelectedCard.ShowOrientation);
@@ -176,6 +274,41 @@ public sealed class DesktopSegmentSetupControlTests
         setup.SelectedSection = new AngleSectionGeometry(M(.1), M(.06), M(.008), M(.01));
         card.Expanded = true;
         Capture("max");
+        var profile = Assert.IsType<AngleSectionGeometry>(setup.SelectedSection);
+        setup.Bending = new SegmentBending.InstalledGeometry(SectionInstallation.FromPlanarAxis(profile, SectionAxisDesignation.U));
+        setup.SelectedSegmentIndex = 1;
+        setup.SelectedSection = new ManualSectionDefinition(Area.FromSquareMeters(.003),
+            new ManualSectionAxis(SectionAxisDesignation.Y, SecondMomentOfArea.FromMetersToTheFourth(1e-5), SectionModulus.FromCubicMeters(1e-4)));
+        setup.SelectedSegmentIndex = 0;
+        Capture("restricted");
+        var other = Find<Button>(view, "OtherAngleButton");
+        Assert.True(other.IsEffectivelyEnabled);
+        Assert.Equal(Strings.DiscreteAnglesOnly, ToolTip.GetTip(other));
+        if (!card.Expanded) other.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Capture("discrete-slider");
+        Assert.True(card.Expanded);
+        slider = Find<Slider>(view, "DraftAngleSlider");
+        input = Find<TextBox>(view, "AngleInput");
+        slider.Focus();
+        var principal = card.Installation;
+        slider.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Right });
+        Assert.Equal(principal.AddQuarterTurns(1), card.Installation);
+        Assert.Equal(card.Degrees, slider.Value);
+        Assert.Equal(card.AngleText, input.Text);
+        slider.SetCurrentValue(RangeBase.ValueProperty, principal.Radians * 180 / Math.PI + 4);
+        Assert.Equal(principal, card.Installation);
+        Assert.Equal(card.Degrees, slider.Value);
+        input.Text = "15";
+        input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+        Assert.Equal(principal.AddQuarterTurns(1), card.Installation);
+        Assert.Equal(card.FormatAngle(card.Installation), input.Text);
+        Assert.Equal(card.Degrees, slider.Value);
+        Assert.False(card.HasAngleError);
+        var buttons = Find<Grid>(view, "OrientationRow").GetVisualDescendants().OfType<Button>()
+            .Where(b => b.Classes.Contains("orientation") && b.IsEffectivelyEnabled).ToArray();
+        Assert.Equal(4, card.Choices.Count);
+        Assert.Equal(2, buttons.Length);
+        Assert.All(buttons, b => Assert.True(b.Bounds.Width > 0 && b.IsEffectivelyVisible));
         Assert.True(dialog.Bounds.Bottom <= view.Bounds.Height);
         setup.CancelCommand.Execute(null);
         Capture("cancel");

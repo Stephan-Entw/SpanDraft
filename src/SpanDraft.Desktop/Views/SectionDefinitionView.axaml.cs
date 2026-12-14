@@ -205,6 +205,11 @@ public partial class SectionDefinitionView : UserControl
             _model.SelectAxis(block.Axis);
     }
     private void SelectForm(object? sender,RoutedEventArgs e) { if (sender is Button { Tag: SectionEditorType type }) _model?.SelectForm(type); }
+    private void ChooseOrientation(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: InstallationChoice choice }) _model?.ChooseOrientation(choice);
+    }
+
     private void LoadPreset(object? sender, RoutedEventArgs e)
     { if (sender is Button { DataContext: SectionDefinitionPreset preset }) _model?.LoadPreset(preset.Entry); }
     private async void DeletePreset(object? sender, RoutedEventArgs e)

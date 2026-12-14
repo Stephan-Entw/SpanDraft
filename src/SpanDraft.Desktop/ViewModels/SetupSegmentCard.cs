@@ -1,4 +1,5 @@
 using System.Globalization;
+using Avalonia.Collections;
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
@@ -53,53 +54,110 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
     public string RowTitle => SegmentLabels.Title(Number);
     public string RowRange => Range.Replace(" … ", "…").Replace(" ", "\u00a0");
     public string Description => SegmentLabels.Description(SectionName, MaterialName)
-        + (ShowAngles ? SegmentLabels.Separator + QuantityFormatter.FormatInstallationAngle(Installation.Radians, _setup.ResultPresentation) : "");
+        + (ShowAngles ? SegmentLabels.Separator + QuantityFormatter.FormatInstallationAngle(DisplayRadians, _setup.ResultPresentation) : "");
     public SetupSegmentCard Draft => this;
-    public Avalonia.Thickness CardPadding => Docked ? default : new(16, 10, 16, 15);
-    public int MaterialRow => Docked ? 3 : 4;
-    public int OrientationRow => Docked ? 4 : 3;
-    private bool _negativeHalfTurn;
-    public double Degrees => _negativeHalfTurn && Installation == SectionInstallation.HalfTurn ? -180 : -IconRotation;
+    internal ProjectSetupViewModel Setup => _setup;
+    private bool _editingAngle, _negativeHalfTurn;
+    // The two slider endpoints share one stored installation, but have opposite display signs.
+    private double DisplayRadians => _negativeHalfTurn && Installation == SectionInstallation.HalfTurn
+        ? -Math.PI : Installation.Radians;
+    public double Degrees => DisplayRadians * 180 / Math.PI;
+    internal string FormatAngle(SectionInstallation angle) => DiscreteInstallation
+        ? QuantityFormatter.Input(angle.Radians, UnitCatalog.Degree, _setup.ResultPresentation).Number
+        : InputQuantityFormatter.FormatAngle(angle.Radians);
+
     public string AngleText
     {
-        get => _angleBuffer ?? InputQuantityFormatter.FormatAngle(Installation.Radians);
+        get => _angleBuffer ?? FormatAngle(Installation);
         set
         {
-            if (!Docked || !Expanded || value == AngleText) return;
-            _angleBuffer = value;
+            if (!CanChooseAngle || !Expanded || value == AngleText) return;
             if (!InputQuantityFormatter.TryParse(value, UnitCatalog.Degree, out var radians) || Math.Abs(radians) > Math.PI)
             {
+                _angleBuffer = value;
                 AngleError = Strings.InvalidInstallationAngle;
                 return;
             }
-            _negativeHalfTurn = radians < 0;
-            SetAngle(SectionInstallation.FromRadians(radians));
+            if (DiscreteInstallation)
+            {
+                if (Choices.Count != 0) ApplyAngle(Nearest(radians * 180 / Math.PI), value, radians < 0);
+            }
+            else SetAngle(radians, value);
         }
     }
 
-    private void SetAngle(SectionInstallation angle)
+    internal void FinishAngleInput()
     {
-        AngleError = Allowed(angle) ? null : Strings.OrientationCoupled;
-        if (AngleError is null) ApplyAngle(angle);
+        if (!DiscreteInstallation || HasAngleError || _angleBuffer is null) return;
+        _angleBuffer = _negativeHalfTurn ? "-180" : null;
+        Notify(nameof(AngleText));
     }
 
-    internal void Slide(double degrees, double width)
+    private void ResetAngleInput()
     {
-        var tick = Math.Round(degrees / 15) * 15;
-        if (width > 0 && Math.Abs(degrees - tick) * width / 360 <= 6) degrees = tick;
-        _negativeHalfTurn = degrees < 0;
-        _angleBuffer = degrees == -180 ? "-180" : null;
-        SetAngle(SectionInstallation.FromRadians(degrees * Math.PI / 180));
+        _negativeHalfTurn = false;
+        _angleBuffer = AngleError = null;
+    }
+
+    private void SetAngle(double radians, string? text) =>
+        ApplyAngle(SectionInstallation.FromRadians(radians), text, radians < 0);
+
+    internal void ApplyAngle(SectionInstallation angle, string? text = null, bool negative = false)
+    {
+        if (!CanChooseAngle || !_setup.IsOverview || !_setup.Cards.Contains(this)) return;
+        if (DiscreteInstallation && !IsChoice(angle)) return;
+        _setup.Activate(Id);
+        _negativeHalfTurn = negative && angle == SectionInstallation.HalfTurn;
+        _angleBuffer = text ?? (_negativeHalfTurn ? "-180" : null);
+        AngleError = null;
+        if (angle != Installation)
+        {
+            // RefreshCards runs synchronously. Keep the exact edit text through this update only.
+            _editingAngle = true;
+            try { _setup.Bending = new SegmentBending.InstalledGeometry(angle); }
+            finally { _editingAngle = false; }
+            return;
+        }
+        RefreshOrientation(_setup.Bending);
         Notify(nameof(AngleText));
         Notify(nameof(Degrees));
     }
 
-    public bool Visible => !Docked || IsSelected;
-    public bool Docked => _setup.IsDocked;
+    internal void Slide(double degrees, double width)
+    {
+        if (DiscreteInstallation)
+        {
+            if (Choices.Count != 0) ApplyAngle(Nearest(degrees), negative: degrees < 0);
+            return;
+        }
+        var tick = Math.Round(degrees / 15) * 15;
+        if (width > 0 && Math.Abs(degrees - tick) * width / 360 <= 6) degrees = tick;
+        SetAngle(degrees * Math.PI / 180, null);
+    }
+
     internal void Select() => _setup.Activate(Id);
 
     private bool _expanded;
-    public bool Expanded { get => Docked && ShowAngles && _expanded; set => Set(ref _expanded, value); }
+    private SectionInstallation _confirmedAngle;
+    public bool Expanded
+    {
+        get => ShowAngles && _expanded;
+        set
+        {
+            if (value && !_expanded) _confirmedAngle = Installation;
+            Set(ref _expanded, value);
+        }
+    }
+
+    // Escape returns here: the angle at opening, after Enter, or when focus last left the angle panel.
+    internal void KeepAngle() => _confirmedAngle = Installation;
+
+    internal void CancelAngleEdit()
+    {
+        if (!Expanded || !CanChooseAngle) return;
+        ApplyAngle(_confirmedAngle);
+        Expanded = false;
+    }
     private string? _angleError;
     public string? AngleError
     {
@@ -139,7 +197,9 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
     public bool ShowSingleAxis => ShowOrientation && Orientations.Count == 0;
     public bool ShowInstalledIcon => ShowAngles && !Orientations.Any(option => option.Selected);
     internal SectionInstallation Installation { get; private set; }
-    private SegmentDraft? _manual;
+    private bool _hasManual;
+    public bool CanChooseAngle => CanPick && ShowAngles;
+    public string AngleHint => DiscreteInstallation ? Strings.DiscreteAnglesOnly : Strings.OtherAngle;
     private int _period;
     public double InstalledSize => IconSize(IconRotation);
 
@@ -149,21 +209,10 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
         return 22 / (Math.Abs(Math.Cos(radians)) + Math.Abs(Math.Sin(radians)));
     }
 
-    internal bool Allowed(SectionInstallation angle) => _manual is null ||
-        BendingCompatibility.Evaluate(_setup.Mechanics,
-            [new(_manual.Section!, _manual.Bending), new(_section!, new SegmentBending.InstalledGeometry(angle))]).IsValid;
-
-    internal void ApplyAngle(SectionInstallation angle)
-    {
-        if (!_setup.IsOverview || _setup.IsBusy || !ShowAngles || !_setup.Cards.Contains(this) ||
-            angle == Installation || !Allowed(angle)) return;
-        _setup.Activate(Id);
-        _setup.Bending = new SegmentBending.InstalledGeometry(angle);
-    }
-
     internal int Period => _period;
     private IEnumerable<SegmentOrientationOption> Presets(ISectionDefinition section)
     {
+        // Shape symmetry determines the presets. The slider retains every exact installation.
         _period = DistinctTurns(section);
         for (int i = 0; i < _period; i++)
             yield return Option(SectionInstallation.Zero.AddQuarterTurns(i), $"{90 * i}°");
@@ -173,10 +222,18 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
                 yield return Option(SectionInstallation.FromPlanarAxis(l, axis.AxisDesignation), axis.AxisDesignation.ToString());
 
         SegmentOrientationOption Option(SectionInstallation angle, string label) =>
-            new(this, new SegmentBending.InstalledGeometry(angle), label, -angle.Radians * 180 / Math.PI, Allowed(angle));
+            new(this, new SegmentBending.InstalledGeometry(angle), label, -angle.Radians * 180 / Math.PI,
+                !DiscreteInstallation || IsChoice(angle));
     }
     public IReadOnlyList<SegmentOrientationOption> Orientations { get; private set; } = [];
-    private bool _restricted;
+    public bool DiscreteInstallation { get; private set; }
+    internal IReadOnlyList<InstallationChoice> Choices { get; private set; } = [];
+    public AvaloniaList<double> AngleTicks { get; private set; } = [];
+    // Equal radians can have different exact parts, e.g. a typed 45° and the V axis of an equal-leg angle.
+    private bool IsChoice(SectionInstallation angle) => Choices.Any(c => c.Installation.Radians == angle.Radians);
+    internal SectionInstallation Nearest(double degrees) => InstallationSelection.Nearest(Choices, degrees).Installation;
+    internal SectionInstallation Step(SectionInstallation current, int direction) =>
+        InstallationSelection.Step(Choices, current.Radians, direction).Installation;
 
     // Count distinct shapes under quarter turns. Equal bounding dimensions alone
     // do not make a profile (e.g. an I-section) invariant under a quarter turn.
@@ -189,9 +246,22 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
             _ => 4
         };
 
-    private void BuildOrientations(SegmentDraft draft, SegmentDraft? manual)
+    private void BuildOrientations(SegmentDraft draft, bool hasManual)
     {
-        _restricted = manual is not null;
+        _confirmedAngle = Installation;
+        bool wasDiscrete = DiscreteInstallation;
+        _hasManual = hasManual;
+        DiscreteInstallation = ShowAngles && InstallationSelection.RequiresDiscrete(hasManual, draft.Section);
+        Choices = DiscreteInstallation && draft.Section is IGeometricSectionDefinition geometry
+            ? InstallationSelection.Choices(geometry, Installation, _setup.ResultPresentation)
+            : [];
+        AngleTicks = DiscreteInstallation
+            ? new(Choices.Select(c => c.Installation.Radians * 180 / Math.PI))
+            : new(Enumerable.Range(-12, 25).Select(i => i * 15d));
+        if (wasDiscrete != DiscreteInstallation) ResetAngleInput();
+        Notify(nameof(AngleTicks));
+        Notify(nameof(DiscreteInstallation));
+        Notify(nameof(AngleHint));
         Orientations = ShowAngles
             ? Presets(draft.Section!).ToArray()
             : ShowOrientation && draft.Section is { Axes.Count: > 1 } section && draft.Bending is SegmentBending.PlanarAxis
@@ -206,8 +276,14 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
     {
         if (!_setup.IsOverview || _setup.IsBusy || !Orientations.Contains(option)) return;
         Expanded = false;
-        _angleBuffer = AngleError = null;
-        if (option.Selected) { Notify(nameof(AngleText)); return; }
+        ResetAngleInput();
+        Notify(nameof(Degrees));
+        if (option.Selected)
+        {
+            if (ShowAngles) RefreshOrientation(new SegmentBending.InstalledGeometry(Installation));
+            Notify(nameof(AngleText));
+            return;
+        }
         _setup.Activate(Id);
         _setup.Bending = option.Bending;
     }
@@ -218,6 +294,17 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
 
     public SectionPreviewGeometry? Profile { get; private set; }
     public string Orientation { get; private set; } = "";
+
+    private void RefreshOrientation(SegmentBending bending)
+    {
+        Orientation = bending is SegmentBending.InstalledGeometry
+            ? QuantityFormatter.Input(DisplayRadians, UnitCatalog.Degree, _setup.ResultPresentation).Number + "°"
+            : AxisSummary;
+        foreach (var option in Orientations) option.Update(bending);
+        Notify(nameof(Orientation));
+        Notify(nameof(Description));
+    }
+
     public string MaterialLabel { get; private set; } = "";
     public string? MaterialNumber { get; private set; }
     public double IconRotation { get; private set; }
@@ -228,31 +315,30 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
     public ActionCommand DuplicateCommand { get; }
     public ActionCommand RemoveCommand { get; }
 
-    internal void Update(int number, int count, bool selected, SegmentDraft draft, ResultPresentationOptions presentation, SegmentDraft? manual)
+    internal void Update(int number, int count, bool selected, SegmentDraft draft, ResultPresentationOptions presentation, bool hasManual)
     {
         bool entering = selected && !IsSelected;
         Number = number; HasSeveralSegments = count > 1; IsSelected = selected;
         bool changed = !ReferenceEquals(_section, draft.Section);
         if (changed)
         {
-            _angleBuffer = AngleError = null;
-            _negativeHalfTurn = false;
+            ResetAngleInput();
             _section = draft.Section;
             SectionType = ProjectSetupViewModel.SectionTypeOf(_section);
             Profile = Preview(_section, SectionType);
             Notify(nameof(Profile));
             Notify(nameof(HasSection));
         }
-        _manual = manual;
-        Installation = draft.Bending is SegmentBending.InstalledGeometry current ? current.Installation : default;
-        if (changed || _restricted != (manual is not null)) BuildOrientations(draft, manual);
-        foreach (var option in Orientations) option.Update(draft.Bending);
+        var installation = draft.Bending is SegmentBending.InstalledGeometry current ? current.Installation : default;
+        bool moved = installation != Installation;
+        Installation = installation;
+        if (!changed && moved && !_editingAngle) ResetAngleInput();
+        if (changed || _hasManual != hasManual ||
+            (DiscreteInstallation && moved && !IsChoice(installation)))
+            BuildOrientations(draft, hasManual);
         SectionName = draft.Section is { } section ? draft.Name ?? SectionDisplay.Name(section, presentation) : Strings.SectionSelection;
         AxisSummary = ProjectSetupViewModel.AxisSummaryOf(draft.Section, draft.Bending, presentation);
-        Orientation = draft.Bending is SegmentBending.InstalledGeometry geometry
-            ? QuantityFormatter.Input(geometry.Installation.Radians, UnitCatalog.Degree, presentation).Number + "°"
-            : AxisSummary;
-        Notify(nameof(Orientation));
+        RefreshOrientation(draft.Bending);
         // Profile coordinates have +z up, screen coordinates have +Y down.
         IconRotation = draft.Bending is SegmentBending.InstalledGeometry installed
             ? -installed.Installation.Radians * 180 / Math.PI : 0;
@@ -270,8 +356,9 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
         HasMaterial = draft.Material is not null;
         MaterialName = draft.Material is { } material ? MaterialDisplay.Format(material) : Strings.SelectMaterialRequired;
         MaterialSummaryText = draft.Material is { } m ? ProjectSetupViewModel.MaterialSummaryTextOf(m, presentation) : (TechnicalText)"";
-        if (changed || entering) Expanded = ShowInstalledIcon || HasAngleError;
-        Notify(nameof(Expanded)); Notify(nameof(Visible)); Notify(nameof(RowTitle)); Notify(nameof(Description));
+        if (changed || (entering && !_editingAngle && !DiscreteInstallation && !_expanded))
+            Expanded = ShowInstalledIcon || HasAngleError;
+        Notify(nameof(Expanded)); Notify(nameof(RowTitle));
         Notify(nameof(LengthError)); Notify(nameof(HasLengthError));
         RefreshCommands();
     }
@@ -281,6 +368,7 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
     internal void RefreshCommands()
     {
         Notify(nameof(CanPick));
+        Notify(nameof(CanChooseAngle));
         foreach (var option in Orientations) option.Command.Refresh();
         foreach (var command in new[] { ChangeSectionCommand, ChangeMaterialCommand, EditMaterialCommand, InsertBeforeCommand, InsertAfterCommand,
             DuplicateCommand, RemoveCommand }) command.Refresh();
@@ -311,7 +399,7 @@ public sealed class SegmentOrientationOption : ObservableObject
     public double Rotation { get; }
     public double Size => SetupSegmentCard.IconSize(Rotation);
     public bool ShowLabel => !Card.ShowAngles || Card.Period < 4 || _defaultLabel is "U" or "V";
-    public double ButtonWidth => !ShowLabel ? 44 : Card.Period < 4 ? 72 : 54;
+    public double ButtonWidth => !ShowLabel ? 44 : Card.Period < 4 ? 84 : 54;
     public ActionCommand Command { get; }
     public bool Selected => _selected;
     internal void Update(SegmentBending current)
@@ -324,7 +412,7 @@ public sealed class SegmentOrientationOption : ObservableObject
             angle.OffsetRadians == 0 && Bending is SegmentBending.InstalledGeometry option && option.Installation.OffsetRadians == 0)
         {
             selected = angle.QuarterTurns % Card.Period == option.Installation.QuarterTurns;
-            if (selected) label = $"{angle.QuarterTurns * 90}°";
+            if (selected) label = Card.Orientation;
         }
         if (Set(ref _label, label, nameof(Label))) Notify(nameof(Hint));
         Set(ref _selected, selected, nameof(Selected));

@@ -37,6 +37,95 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
         return (view, window);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AngleProfileIsPickedInOneStepWithItsOwnInitialOrientation(bool withManual)
+    {
+        using var environment = new DesktopControlEnvironment();
+        var main = new MainWindowViewModel();
+        main.NewCommand.Execute(null);
+        var setup = main.Setup;
+        var original = new ISectionGeometry(M(.1), M(.1), M(.012), M(.01), M(.005));
+        setup.SelectedSection = original;
+        setup.Bending = new SegmentBending.InstalledGeometry(SectionInstallation.Zero.AddQuarterTurns(3));
+        setup.AddSegmentCommand.Execute(null);
+        setup.SelectedSegmentIndex = 1;
+        var profile = new AngleSectionGeometry(M(.12), M(.1), M(.008), M(.01));
+        setup.SelectedSection = profile;
+        setup.Bending = new SegmentBending.InstalledGeometry(SectionInstallation.FromPlanarAxis(profile, SectionAxisDesignation.U));
+        setup.AddSegmentCommand.Execute(null);
+        setup.SelectedSegmentIndex = 2;
+        if (withManual) setup.SelectedSection = Manual;
+        setup.SelectedSegmentIndex = 0;
+        var anchor = new Button { Width = 440 };
+        var owner = new Window { Content = anchor };
+        owner.Show();
+        ArrangeSection(owner, 1100, 650);
+        var picker = new DefinitionPicker(anchor, setup, true);
+        picker.Open();
+        ArrangeSection(owner, 1100, 650);
+        if (withManual && Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } output)
+        {
+            Directory.CreateDirectory(output);
+            using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(
+                PixelSize.FromSize(picker.Bounds.Size, 1), new Vector(96, 96));
+            bitmap.Render(picker);
+            bitmap.Save(Path.Combine(output, "profile-picker.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+        var rows = picker.GetVisualDescendants().OfType<Button>().ToArray();
+        Assert.DoesNotContain(rows, b => b.Tag is InstallationChoice);
+        var row = Assert.Single(rows, b => b.GetVisualDescendants().OfType<SpanDraft.Desktop.Controls.SectionShapeIcon>()
+            .Any(icon => icon.Type == SectionEditorType.Angle));
+        Assert.True(row.IsEffectivelyEnabled);
+        row.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.True(setup.IsOverview);
+        Assert.IsType<AngleSectionGeometry>(setup.SelectedSection);
+        var target = withManual ? SectionInstallation.FromPlanarAxis(profile, SectionAxisDesignation.U) : SectionInstallation.Zero;
+        Assert.Equal(new SegmentBending.InstalledGeometry(target), setup.Bending);
+        Assert.Equal(withManual, setup.SelectedCard.DiscreteInstallation);
+        owner.Close();
+    }
+
+    [Fact]
+    public void ExplicitlyIncompatibleAngleCanStillBeCorrectedInTheDefinition()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var profile = new AngleSectionGeometry(M(.12), M(.1), M(.008), M(.01));
+        var target = SectionInstallation.FromPlanarAxis(profile, SectionAxisDesignation.U);
+        var model = new SectionDefinitionViewModel(initialState: new(profile, new SegmentBending.InstalledGeometry(target)),
+            otherSections: [new SectionDescription(Manual, new SegmentBending.PlanarAxis(SectionAxisDesignation.Y))]);
+        model.InstallationInput!.PendingText = "-90";
+        model.InstallationInput.Commit();
+        var (view, window) = Show(model);
+        Assert.False(model.CanConfirm);
+        if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
+        {
+            Directory.CreateDirectory(directory);
+            using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(1100, 650), new Vector(96, 96));
+            bitmap.Render(view);
+            bitmap.Save(Path.Combine(directory, "principal-angles.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+        var buttons = view.GetVisualDescendants().OfType<Button>()
+            .Where(b => b.DataContext is InstallationChoice && b.IsEffectivelyVisible).ToArray();
+        Assert.Equal(4, buttons.Length);
+        var scroll = view.FindControl<ScrollViewer>("InputScroll")!;
+        Assert.All(buttons, b => Assert.True(b.TranslatePoint(new Point(0, b.Bounds.Height), scroll)!.Value.Y <= scroll.Bounds.Height));
+        var principal = Assert.Single(buttons, b => ((InstallationChoice)b.DataContext!).Installation == target);
+        Assert.True(principal.IsEffectivelyEnabled);
+        principal.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ArrangeSection(window, 1100, 650);
+        Assert.True(model.CanConfirm);
+        Assert.Equal(target, model.PreviewInstallation);
+        Assert.False(model.HasCompatibilityMessage);
+        Assert.True(model.Undo());
+        Assert.False(model.CanConfirm);
+        Assert.True(model.Redo());
+        Assert.Equal(target, model.PreviewInstallation);
+        Assert.True(model.CanConfirm);
+        window.Close();
+    }
+
     [Fact]
     public void RestrictedSliderReturnsVisiblyToTheSameExactChoice()
     {

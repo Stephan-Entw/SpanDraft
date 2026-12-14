@@ -30,7 +30,25 @@
           <ScrollViewer x:Name="SetupScroll" Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="24,18" Spacing="{StaticResource Space12}">
               <controls:TechnicalTextBlock Text="{Binding StartupError}" IsVisible="{Binding HasStartupError}" Classes="validationMessage" TextWrapping="Wrap" />
-              <views:SegmentCardsView x:Name="SegmentCards" />
+              <ContentControl Classes="segmentHost" Content="{Binding}" Classes.docked="{Binding IsDocked}" HorizontalContentAlignment="Stretch">
+                <ContentControl.Styles>
+                  <Style Selector="ContentControl.segmentHost">
+                    <Setter Property="ContentTemplate">
+                      <DataTemplate x:DataType="vm:ProjectSetupViewModel"><views:SegmentCardsView /></DataTemplate>
+                    </Setter>
+                  </Style>
+                  <Style Selector="ContentControl.segmentHost.docked">
+                    <Setter Property="ContentTemplate">
+                      <DataTemplate x:DataType="vm:ProjectSetupViewModel">
+                        <Border x:Name="BeamCardSurface" DataContext="{Binding SelectedCard}">
+                          <views:SegmentEditor />
+                        </Border>
+                      </DataTemplate>
+                    </Setter>
+                  </Style>
+                </ContentControl.Styles>
+              </ContentControl>
+              <controls:TechnicalTextBlock x:Name="SegmentErrorText" Text="{Binding SegmentError}" IsVisible="{Binding HasSegmentError}" Classes="validationMessage" TextWrapping="Wrap" />
               <controls:TechnicalTextBlock Text="{Binding MaterialError}" IsVisible="{Binding HasMaterialError}" Classes="validationMessage" TextWrapping="Wrap" />
             </StackPanel>
           </ScrollViewer>
