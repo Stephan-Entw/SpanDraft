@@ -632,4 +632,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="ReportContentReactions" xml:space="preserve"><value>Reactions and hinge results</value></data>
   <data name="ReportContentAssessment" xml:space="preserve"><value>Key figures and stress check</value></data>
   <data name="ReportContentHint" xml:space="preserve"><value>The report currently always contains all parts.</value></data>
+  <data name="MenuWindow" xml:space="preserve"><value>Window</value></data>
+  <data name="Minimize" xml:space="preserve"><value>Minimize</value></data>
+  <data name="MenuZoom" xml:space="preserve"><value>Zoom</value></data>
 </root>

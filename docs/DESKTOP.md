@@ -16,6 +16,15 @@ existing dialog with its current owner. A modal dialog blocks only that
 owner, so other workspaces stay usable. Project-specific dialogs belong
 to their workspace.
 
+On macOS the menu lives in the system menu bar and the window shows no menu
+row. The system menu is mirrored from the window's in-window menu, which
+remains the only definition of commands, states and gestures. Settings,
+About and Quit move to the application menu, and a Window menu lists the
+open workspaces. Entries are disabled while the shell is blocked. Undo and
+Redo act on a focused editable input instead of the model. Only a real
+desktop session uses the system menu; tests and tools keep the in-window
+menu.
+
 ## Editing a project
 
 Creation keeps the segment cards over Start. Editing an existing beam
