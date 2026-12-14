@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SpanDraft.Desktop.Diagnostics;
 using SpanDraft.Desktop.Persistence;
+using SpanDraft.Desktop.Platforms.MacOS;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Desktop.ViewModels;
@@ -21,6 +22,7 @@ public partial class MainWindow : Window
     private AvaloniaInteractionFrameProbe? _frameProbe;
     private readonly KeyModifiers _primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
     private ProjectDialogs _dialogs = null!;
+    private MacMenu? _nativeMenu;
     private readonly DesktopApplicationHost _host;
     private readonly WorkspaceWindowHandle _handle;
     internal WindowId WindowId => _handle.WindowId;
@@ -135,6 +137,7 @@ public partial class MainWindow : Window
                 if (_handle.IsFinalized || host.Workspaces.IsShuttingDown) { _initialization.TrySetCanceled(); return; }
                 DataContext = _model;
                 _initializing = false;
+                if (Avalonia.Application.Current is App { NativeMenuEnabled: true }) AttachNativeMenu();
                 // The bindings above evaluated the commands while the window was not ready yet.
                 _model.RefreshWorkspaceState();
                 quitCommand.Refresh();
@@ -290,12 +293,12 @@ public partial class MainWindow : Window
 
     private void ProjectKeyDown(object? sender, KeyEventArgs e)
     {
-        if (_initializing || EditorOverlay.IsVisible || _host.AppDialogs.IsOwnedBy(this)) return;
+        if (IsMenuBlocked) return;
         bool historyKey = e.Key == Key.Z && (e.KeyModifiers == _primary || e.KeyModifiers == (_primary | KeyModifiers.Shift))
             || e.Key == Key.Y && e.KeyModifiers == KeyModifiers.Control && OperatingSystem.IsWindows();
-        if (historyKey && HasEditableTextFocus()) return;
+        if (historyKey && EditableTextFocus() is not null) return;
         // Keyboard menu activation must protect drafts before focus leaves their input.
-        if (e.Key == Key.F10 && e.KeyModifiers == KeyModifiers.None)
+        if (e.Key == Key.F10 && e.KeyModifiers == KeyModifiers.None && _nativeMenu is null)
         {
             _model.SetMainMenuOpen(true);
             MainMenu.Open();
@@ -327,12 +330,36 @@ public partial class MainWindow : Window
         if (command.CanExecute(null)) command.Execute(null);
     }
 
-    private bool HasEditableTextFocus()
+    private TextBox? EditableTextFocus()
     {
         var focused = FocusManager?.GetFocusedElement();
         var textBox = focused as TextBox ?? (focused as Control)?.FindAncestorOfType<TextBox>();
-        return textBox is { IsReadOnly: false };
+        return textBox is { IsReadOnly: false } ? textBox : null;
     }
+
+    private bool IsMenuBlocked => _initializing || EditorOverlay.IsVisible || _host.AppDialogs.IsOwnedBy(this);
+
+    internal MacMenu? NativeMenuMirror => _nativeMenu;
+
+    /// <summary>Moves the menu to the system menu bar; the in-window menu stays as its hidden definition.</summary>
+    internal void AttachNativeMenu()
+    {
+        _nativeMenu = MacMenu.Attach(this, MainMenu, UndoMenuItem, RedoMenuItem,
+            [QuitMenuItem, SettingsMenuItem, AboutMenuItem],
+            new(() => IsMenuBlocked, _model.SetMainMenuOpen, EditableTextFocus, OpenWorkspaces));
+        MainMenu.IsVisible = false;
+        EditorOverlay.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) _nativeMenu.Refresh(); };
+    }
+
+    private IReadOnlyList<(string, bool, Action)> OpenWorkspaces() =>
+        [.. _host.Workspaces.Handles.Where(static h => !h.IsClosing && h.Window.IsVisible)
+            .Select(h => (h.Window.Title ?? Strings.ApplicationTitle, ReferenceEquals(h, _handle),
+                (Action)(() => _host.Workspaces.Activate(h.WindowId))))];
+
+    /// <summary>Settings and About of the application menu act on the workspace that would take a request.</summary>
+    internal void ShowSettingsFromApplicationMenu() => ShowSettings(this, new RoutedEventArgs());
+
+    internal void ShowAboutFromApplicationMenu() => ShowAbout(this, new RoutedEventArgs());
 
     private async Task OpenUserManualAsync()
     {

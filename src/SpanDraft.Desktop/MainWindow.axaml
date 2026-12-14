@@ -53,7 +53,7 @@
         <MenuItem Header="{x:Static resources:Strings.ProfilesMenu}" Command="{Binding ProfilesCommand}" />
         <MenuItem Header="{x:Static resources:Strings.MaterialsMenu}" Command="{Binding MaterialsCommand}" />
         <Separator />
-        <MenuItem Header="{x:Static resources:Strings.Settings}" IsEnabled="{Binding !IsWorkspaceBusy}" Click="ShowSettings" />
+        <MenuItem x:Name="SettingsMenuItem" Header="{x:Static resources:Strings.Settings}" IsEnabled="{Binding !IsWorkspaceBusy}" Click="ShowSettings" />
       </MenuItem>
       <MenuItem Header="{x:Static resources:Strings.View}">
         <MenuItem x:Name="ModelPanelMenuItem" Header="{x:Static resources:Strings.ModelPanelTitle}" ToggleType="CheckBox"
@@ -66,7 +66,7 @@
         <MenuItem x:Name="WhatsNewMenuItem" Header="{x:Static resources:Strings.WhatsNew}" Click="ShowWhatsNew" />
         <MenuItem x:Name="DiagnosticsMenuItem" Header="{x:Static resources:Strings.Diagnostics}" Click="ShowDiagnostics" />
         <Separator />
-        <MenuItem Header="{x:Static resources:Strings.About}" IsEnabled="{Binding !IsWorkspaceBusy}" Click="ShowAbout" />
+        <MenuItem x:Name="AboutMenuItem" Header="{x:Static resources:Strings.About}" IsEnabled="{Binding !IsWorkspaceBusy}" Click="ShowAbout" />
       </MenuItem>
     </Menu>
     <!-- Only while the recovery of this workspace is faulted; it cannot be dismissed and takes no space otherwise. -->

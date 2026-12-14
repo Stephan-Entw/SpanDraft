@@ -221,6 +221,9 @@ public static class Strings
     public static string SaveAs => Get(nameof(SaveAs));
     public static string CloseProject => Get(nameof(CloseProject));
     public static string Quit => Get(nameof(Quit));
+    public static string MenuWindow => Get(nameof(MenuWindow));
+    public static string Minimize => Get(nameof(Minimize));
+    public static string MenuZoom => Get(nameof(MenuZoom));
     public static string Untitled => Get(nameof(Untitled));
     public static string ProjectFileFilter => Get(nameof(ProjectFileFilter));
     public static string ProjectFileError => Get(nameof(ProjectFileError));

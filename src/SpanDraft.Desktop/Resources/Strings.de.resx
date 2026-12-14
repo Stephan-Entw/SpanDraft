@@ -632,4 +632,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="ReportContentReactions" xml:space="preserve"><value>Reaktionen und Gelenkgrößen</value></data>
   <data name="ReportContentAssessment" xml:space="preserve"><value>Kennwerte und Spannungsnachweis</value></data>
   <data name="ReportContentHint" xml:space="preserve"><value>Der Bericht enthält derzeit immer alle Inhalte.</value></data>
+  <data name="MenuWindow" xml:space="preserve"><value>Fenster</value></data>
+  <data name="Minimize" xml:space="preserve"><value>Im Dock ablegen</value></data>
+  <data name="MenuZoom" xml:space="preserve"><value>Zoomen</value></data>
 </root>
