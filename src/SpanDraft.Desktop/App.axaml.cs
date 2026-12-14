@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using SpanDraft.Desktop.Activation;
+using SpanDraft.Desktop.Platforms.Windows;
 using SpanDraft.Desktop.Resources;
 
 namespace SpanDraft.Desktop;
@@ -19,11 +20,16 @@ public partial class App : Application
     /// <summary>Set only by a real macOS desktop session; tests and tools keep the in-window menu.</summary>
     internal bool NativeMenuEnabled { get; private set; }
 
+    /// <summary>Set only by a real Windows desktop session; tests keep the menu row under the system title bar.</summary>
+    internal bool WindowsTitleBarEnabled { get; private set; }
+
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
         NativeMenuEnabled = OperatingSystem.IsMacOS() && ApplicationLifetime is IClassicDesktopStyleApplicationLifetime;
         if (NativeMenuEnabled) AttachApplicationMenu();
+        WindowsTitleBarEnabled = OperatingSystem.IsWindows() && ApplicationLifetime is IClassicDesktopStyleApplicationLifetime;
+        if (WindowsTitleBarEnabled) Styles.Add(WindowsTitleBar.CaptionButtonStyles());
     }
 
     // The system adds Services, Hide and Quit; Quit reaches the workspaces through their Closing event.
