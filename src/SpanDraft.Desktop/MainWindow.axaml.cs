@@ -8,6 +8,7 @@ using Avalonia.VisualTree;
 using SpanDraft.Desktop.Diagnostics;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.Platforms.MacOS;
+using SpanDraft.Desktop.Platforms.Windows;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Desktop.ViewModels;
@@ -55,6 +56,8 @@ public partial class MainWindow : Window
     internal MainWindow(DesktopApplicationHost host, WorkspaceWindowHandle handle)
     {
         InitializeComponent();
+        // Before the window opens, so that it never shows the system title bar first.
+        if (Avalonia.Application.Current is App { WindowsTitleBarEnabled: true }) AttachTitleBar();
         _host = host;
         _handle = handle;
         var files = host.Files;
@@ -350,6 +353,9 @@ public partial class MainWindow : Window
         MainMenu.IsVisible = false;
         EditorOverlay.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) _nativeMenu.Refresh(); };
     }
+
+    /// <summary>Puts the menu into the window's own title bar.</summary>
+    internal WindowsTitleBar AttachTitleBar() => WindowsTitleBar.Attach(this, MainMenu, EditorOverlay);
 
     private IReadOnlyList<(string, bool, Action)> OpenWorkspaces() =>
         [.. _host.Workspaces.Handles.Where(static h => !h.IsClosing && h.Window.IsVisible)

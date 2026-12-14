@@ -1,0 +1,44 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- The caption buttons Avalonia draws into the extended title bar, in the look of Windows. The bar has its own
+       centered document name and there is no full screen mode. The decoration template sets several of these values
+       itself; only a conditional style outranks a template value, hence the always true :not(.none). -->
+  <!-- The panel around the text binds its own visibility, so the text itself is hidden. -->
+  <Style Selector="Panel#PART_TitleTextPanel > TextBlock">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Button#PART_FullScreenButton">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="StackPanel#PART_OverlayPanel:not(.none)">
+    <Setter Property="Spacing" Value="0" />
+  </Style>
+  <Style Selector="Button#PART_MinimizeButton:not(.none), Button#PART_MaximizeButton:not(.none), Button#PART_CloseButton:not(.none)">
+    <Setter Property="Width" Value="46" />
+    <Setter Property="Height" Value="NaN" />
+    <!-- The divider under the title bar stays visible. -->
+    <Setter Property="Margin" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <!-- The caption button theme paints the pressed state with the border brush. -->
+    <Setter Property="BorderBrush" Value="{DynamicResource SurfacePressed}" />
+  </Style>
+  <Style Selector="Button#PART_MinimizeButton:pointerover, Button#PART_MaximizeButton:pointerover">
+    <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+  </Style>
+  <Style Selector="Button#PART_CloseButton:pointerover">
+    <Setter Property="Background" Value="#C42B1C" />
+    <Setter Property="BorderBrush" Value="#C8463A" />
+  </Style>
+  <Style Selector="Button#PART_MinimizeButton Path, Button#PART_MaximizeButton Path, Button#PART_CloseButton Path">
+    <Setter Property="Fill" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button#PART_MinimizeButton.inactive Path, Button#PART_MaximizeButton.inactive Path, Button#PART_CloseButton.inactive Path">
+    <Setter Property="Fill" Value="{DynamicResource TextDisabled}" />
+  </Style>
+  <Style Selector="Button#PART_CloseButton:pointerover Path">
+    <Setter Property="Fill" Value="White" />
+  </Style>
+</Styles>

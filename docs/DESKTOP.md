@@ -25,6 +25,15 @@ Redo act on a focused editable input instead of the model. Only a real
 desktop session uses the system menu; tests and tools keep the in-window
 menu.
 
+On Windows the menu lives in the title bar, one 38 px row with the
+application icon, the same in-window menu, the centered document name and
+the caption buttons that Avalonia draws for the extended client area. The
+rest of the row moves the window. The recovery notice and the editor
+overlay start below it; the overlay disables the menu but not the window
+controls. Only a real desktop session uses this title bar, including the
+screenshot tool; tests keep the menu row. Linux keeps the system title bar
+and the menu row.
+
 ## Editing a project
 
 Creation keeps the segment cards over Start. Editing an existing beam
