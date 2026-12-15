@@ -136,9 +136,15 @@ public sealed class SectionLibraryService(SectionLibraryStore? store)
     {
         ArgumentNullException.ThrowIfNull(group);
         ArgumentNullException.ThrowIfNull(expectedOrder);
+        int offset = move switch
+        {
+            SectionGroupMove.Earlier => -1,
+            SectionGroupMove.Later => 1,
+            _ => throw new ArgumentOutOfRangeException(nameof(move), move, "Unknown group move direction.")
+        };
         if (!current.Groups.SequenceEqual(expectedOrder, ReferenceEqualityComparer.Instance)) return LibraryConflictKind.GroupOrderChanged;
         if (!current.Groups.Contains(group)) return LibraryConflictKind.GroupMissing;
-        work.MoveGroup(group, move == SectionGroupMove.Earlier ? -1 : 1);
+        work.MoveGroup(group, offset);
         return null;
     });
 

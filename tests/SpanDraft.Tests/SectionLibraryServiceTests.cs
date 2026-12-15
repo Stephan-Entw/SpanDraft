@@ -182,19 +182,6 @@ public sealed class SectionLibraryServiceTests
     }
 
     [Fact]
-    public async Task NewGroupsMustBeUniqueAlsoWhenCreatedConcurrently()
-    {
-        var (service, _, revisions) = await Observed();
-        var results = await Task.WhenAll(service.AddAsync("A", Entry("x").Section, new SectionGroupTarget.New("Wellen")),
-            service.AddAsync("B", Entry("x").Section, new SectionGroupTarget.New("WELLEN")));
-        Assert.Equal(1, results.Count(r => r.Succeeded));
-        Assert.Equal(LibraryConflictKind.GroupAlreadyExists, results.Single(r => !r.Succeeded).Conflict);
-        Assert.Single(Lib(service).All); Assert.Single(Lib(service).Groups); Assert.Equal([1L], revisions);
-        var equalNames = await Task.WhenAll(service.AddAsync("C", Entry("x").Section), service.AddAsync("c", Entry("x").Section));
-        Assert.Equal(LibraryConflictKind.AlreadyExists, equalNames.Single(r => !r.Succeeded).Conflict);
-    }
-
-    [Fact]
     public async Task FavoritesAndGroupsAreIndependentAndFavoritesKeepTheirGroup()
     {
         var (service, files, revisions) = await Observed(Entry("A"));
@@ -443,7 +430,7 @@ public sealed class SectionLibraryServiceTests
     }
 
     [Fact]
-    public async Task ADeletedEntryIsMissingForEveryOperationAndConcurrentWritersSerialize()
+    public async Task ADeletedEntryIsMissingForEveryOperation()
     {
         var (service, _, _) = await Observed(Entry("A"), Entry("B", .12));
         var a = Lib(service).Find("A")!;
@@ -452,10 +439,6 @@ public sealed class SectionLibraryServiceTests
         Assert.Equal(LibraryConflictKind.OriginalMissing, (await service.AssignGroupAsync(a, SectionGroupTarget.Shape)).Conflict);
         Assert.Equal(LibraryConflictKind.OriginalMissing, (await service.ReplaceDefinitionAsync(a, "A", a.Section)).Conflict);
         Assert.Equal(LibraryConflictKind.OriginalMissing, (await service.RenameAsync(a, "Z")).Conflict);
-        // Two windows delete the same entry at once: exactly one wins.
-        var b = Lib(service).Find("B")!;
-        var both = await Task.WhenAll(service.DeleteAsync(b), service.DeleteAsync(b));
-        Assert.Equal(1, both.Count(r => r.Succeeded)); Assert.Equal(LibraryConflictKind.OriginalMissing, both.Single(r => !r.Succeeded).Conflict);
     }
 
     [Fact]
@@ -534,5 +517,155 @@ public sealed class SectionLibraryServiceTests
         var service = Create(files);
         Assert.True(Lib(service).IsFrozen); Assert.Equal(2, Lib(service).Groups.Count); Assert.True(Lib(service).All[0].IsFavorite);
         await Task.CompletedTask;
+    }
+
+    // ---- Overlapping mutations: the first write is held, the second mutation starts meanwhile -----------------------
+
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
+
+    /// <summary>Holds only the first write before the atomic store, so an unprotected second mutation would pass it.</summary>
+    private sealed class FirstWriteGate
+    {
+        private readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _calls;
+        public int WriteAttempts => Volatile.Read(ref _calls);
+        public Task Reached => _reached.Task.WaitAsync(Limit);
+        public void Release() => _release.TrySetResult();
+        public Task Hook(string path, byte[] bytes, CancellationToken token)
+        {
+            if (Interlocked.Increment(ref _calls) != 1) return Task.CompletedTask;
+            _reached.TrySetResult();
+            return _release.Task.WaitAsync(Limit, token);
+        }
+    }
+
+    public static IEnumerable<object[]> OverlappingScenarios() =>
+        new[] { "SameGroupCreated", "DifferentEntries", "SameEntryEditedDifferently", "SameEntryDeleted" }.Select(name => new object[] { name });
+
+    [Theory]
+    [MemberData(nameof(OverlappingScenarios))]
+    public async Task OverlappingMutationsAreSerializedByTheWriteLock(string scenario)
+    {
+        var files = new Files(); var gate = new FirstWriteGate(); files.BeforeWrite = gate.Hook;
+        var service = Create(files, Entry("A"), Entry("B", .12));
+        var a = Lib(service).Find("A")!; var b = Lib(service).Find("B")!; var before = Lib(service);
+        byte[] original = files.Data[Path_].ToArray();
+        var events = new List<long>(); service.Changed += e => events.Add(e.Revision);
+        var changed = Entry("x", .3).Section;
+        (Func<Task<LibraryMutationResult>> First, Func<Task<LibraryMutationResult>> Second, LibraryConflictKind? Conflict) plan = scenario switch
+        {
+            "SameGroupCreated" => (() => service.AssignGroupAsync(a, new SectionGroupTarget.New("Wellen")),
+                () => service.AssignGroupAsync(b, new SectionGroupTarget.New("WELLEN")), LibraryConflictKind.GroupAlreadyExists),
+            "DifferentEntries" => (() => service.SetFavoriteAsync(a, true),
+                () => service.ReplaceDefinitionAsync(b, "B", changed), null),
+            "SameEntryEditedDifferently" => (() => service.SetFavoriteAsync(a, true),
+                () => service.ReplaceDefinitionAsync(a, "A", changed), LibraryConflictKind.OriginalChanged),
+            _ => (() => service.DeleteAsync(a), () => service.DeleteAsync(a), LibraryConflictKind.OriginalMissing)
+        };
+        Task<LibraryMutationResult>? first = null, second = null;
+        try
+        {
+            first = plan.First();
+            await gate.Reached;
+            second = plan.Second();
+            // The first mutation sits in front of the atomic write. The second must neither finish nor reach the store:
+            // without the lock it would run straight through, because it hits no hook.
+            Assert.False(first.IsCompleted); Assert.False(second.IsCompleted);
+            Assert.Equal(1, gate.WriteAttempts); Assert.Empty(files.Writes);
+            Assert.Same(before, Lib(service)); Assert.Equal(0, service.Revision); Assert.Empty(events);
+            Assert.Equal(original, files.Data[Path_]);
+        }
+        finally { gate.Release(); }
+        var firstResult = await first!.WaitAsync(Limit); var secondResult = await second!.WaitAsync(Limit);
+        var persisted = SectionLibraryCodec.Deserialize(files.Data[Path_]);
+        Assert.True(firstResult.Succeeded); Assert.Equal(1L, firstResult.Revision);
+        if (plan.Conflict is { } conflict)
+        {
+            Assert.Equal(LibraryMutationOutcome.Conflict, secondResult.Outcome); Assert.Equal(conflict, secondResult.Conflict);
+            Assert.Single(files.Writes); Assert.Equal(1, service.Revision); Assert.Equal([1L], events);
+            Assert.Equal(1, gate.WriteAttempts);
+        }
+        else
+        {
+            Assert.True(secondResult.Succeeded); Assert.Equal(2L, secondResult.Revision);
+            Assert.Equal(2, files.Writes.Count); Assert.Equal(2, service.Revision); Assert.Equal([1L, 2L], events);
+        }
+        Assert.Equal(SectionLibraryCodec.Serialize(Lib(service)), files.Data[Path_]);
+        Assert.Equal(SectionLibraryCodec.Serialize(persisted), files.Data[Path_]);
+        switch (scenario)
+        {
+            case "SameGroupCreated":
+                Assert.Equal("Wellen", Assert.Single(Lib(service).Groups).Name);
+                Assert.Equal("Wellen", Lib(service).Find("A")!.GroupName); Assert.Null(Lib(service).Find("B")!.GroupName); break;
+            case "DifferentEntries":
+                Assert.True(Lib(service).Find("A")!.IsFavorite);
+                Assert.True(SectionLibraryEntry.SameDefinition(changed, Lib(service).Find("B")!.Section)); break;
+            case "SameEntryEditedDifferently":
+                Assert.True(Lib(service).Find("A")!.IsFavorite);
+                Assert.True(SectionLibraryEntry.SameDefinition(a.Section, Lib(service).Find("A")!.Section)); break;
+            default:
+                Assert.Null(Lib(service).Find("A")); Assert.NotNull(Lib(service).Find("B")); break;
+        }
+    }
+
+    // ---- Moving groups ---------------------------------------------------------------------------------------------
+
+    private static async Task<(SectionLibraryService Service, Files Files, List<long> Events, SectionLibraryGroup[] Order)> ThreeGroups()
+    {
+        var files = new Files();
+        var service = Create(files, Entry("A"), Entry("B", .12), Entry("C", .13));
+        foreach (var name in new[] { "A", "B", "C" }) await service.AssignGroupAsync(Lib(service).Find(name)!, new SectionGroupTarget.New("G" + name));
+        await service.SetFavoriteAsync(Lib(service).Find("B")!, true);
+        var events = new List<long>(); service.Changed += e => events.Add(e.Revision);
+        return (service, files, events, Lib(service).Groups.ToArray());
+    }
+
+    [Fact]
+    public async Task AFailedMoveOfAGroupLeavesNothingBehindAndTheSameMoveSucceedsAfterwards()
+    {
+        var (service, files, events, order) = await ThreeGroups();
+        var snapshot = Lib(service); byte[] file = files.Data[Path_].ToArray(); long revision = service.Revision;
+        var entries = snapshot.All.ToArray();
+        files.Writes.Clear(); events.Clear();
+        files.FailWritePath = Path_;
+        var failed = await service.MoveGroupAsync(order[1], SectionGroupMove.Earlier, order);
+        Assert.Equal(LibraryMutationOutcome.PersistFailed, failed.Outcome);
+        Assert.Same(snapshot, Lib(service));
+        Assert.Equal(order, Lib(service).Groups); Assert.True(order.Zip(Lib(service).Groups).All(p => ReferenceEquals(p.First, p.Second)));
+        Assert.Equal(entries.Select(e => (e.Name, e.GroupName, e.IsFavorite)), Lib(service).All.Select(e => (e.Name, e.GroupName, e.IsFavorite)));
+        Assert.True(entries.Zip(Lib(service).All).All(p => ReferenceEquals(p.First, p.Second)));
+        Assert.Equal(file, files.Data[Path_]); Assert.Equal(revision, service.Revision);
+        Assert.Empty(events); Assert.Empty(files.Writes);
+
+        files.FailWritePath = null;
+        var retried = await service.MoveGroupAsync(order[1], SectionGroupMove.Earlier, order);
+        Assert.True(retried.Succeeded); Assert.Equal(revision + 1, retried.Revision);
+        Assert.Equal(new[] { order[1], order[0], order[2] }, Lib(service).Groups);
+        Assert.Equal(entries.Select(e => (e.Name, e.GroupName, e.IsFavorite)), Lib(service).All.Select(e => (e.Name, e.GroupName, e.IsFavorite)));
+        Assert.Single(files.Writes); Assert.Equal([revision + 1], events);
+        Assert.Equal(new[] { "GB", "GA", "GC" }, SectionLibraryCodec.Deserialize(files.Data[Path_]).Groups.Select(g => g.Name));
+    }
+
+    public static IEnumerable<object[]> InvalidMoves() =>
+        from index in new[] { 0, 1, 2 }
+        from value in new[] { -1, 2, 3, int.MinValue, int.MaxValue }
+        select new object[] { index, value };
+
+    [Theory]
+    [MemberData(nameof(InvalidMoves))]
+    public async Task AnUndefinedMoveDirectionIsInvalidAndChangesNothing(int index, int value)
+    {
+        var (service, files, events, order) = await ThreeGroups();
+        var snapshot = Lib(service); byte[] file = files.Data[Path_].ToArray(); long revision = service.Revision;
+        files.Writes.Clear(); events.Clear();
+        var result = await service.MoveGroupAsync(order[index], (SectionGroupMove)value, order);
+        Assert.Equal(LibraryMutationOutcome.Invalid, result.Outcome);
+        Assert.IsType<ArgumentOutOfRangeException>(result.Failure);
+        Assert.Same(snapshot, Lib(service)); Assert.Equal(order, Lib(service).Groups);
+        Assert.Equal(file, files.Data[Path_]); Assert.Equal(revision, service.Revision);
+        Assert.Empty(files.Writes); Assert.Empty(events);
+        // A defined direction at the same place still works, so the test does not pass for the wrong reason.
+        Assert.Equal(LibraryMutationOutcome.Committed, (await service.MoveGroupAsync(order[index], SectionGroupMove.Later, order)).Outcome);
     }
 }
