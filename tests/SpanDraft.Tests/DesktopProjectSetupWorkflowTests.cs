@@ -159,6 +159,101 @@ public sealed class DesktopProjectSetupWorkflowTests
         Assert.Empty(f.Files.Writes);
     }
 
+    // ---- Library metadata through the existing editing, copying and saving paths ----------------------------------
+
+    private static async Task<Fixture> FixtureWithFullLibrary()
+    {
+        var f = new Fixture();
+        f.Files.Data["sections"] = SpanDraft.Desktop.Persistence.SectionLibraryCodec.Serialize(new(
+            [new("Welle", Rectangle(), "Wellen", true), new("Rund", new CircleSectionGeometry(M(.04))), new("Winkel", new AngleSectionGeometry(M(.1), M(.06), M(.008), M(.01)), "Wellen")],
+            [new SpanDraft.Desktop.Libraries.SectionLibraryGroup("Wellen"), new("Leer")]));
+        await f.Load();
+        Assert.Equal(3, f.Main.UserSections.All.Count);
+        return f;
+    }
+
+    [Fact]
+    public async Task EditingRenamingAndChangingTheShapeOfAnEntryKeepsItsGroupAndFavorite()
+    {
+        var f = await FixtureWithFullLibrary();
+        var welle = f.Main.UserSections.Find("Welle")!;
+        Assert.Null(await f.Main.SaveSectionAsync(new("Welle", new RectangleSectionGeometry(M(.12), M(.2))), welle));            // geometry
+        Assert.True(f.Main.UserSections.Find("Welle") is { GroupName: "Wellen", IsFavorite: true });
+        Assert.Null(await f.Main.SaveSectionAsync(new("Welle 2", f.Main.UserSections.Find("Welle")!.Section), f.Main.UserSections.Find("Welle")));   // name
+        Assert.True(f.Main.UserSections.Find("Welle 2") is { GroupName: "Wellen", IsFavorite: true });
+        Assert.Null(await f.Main.SaveSectionAsync(new("Welle 2", new CircleSectionGeometry(M(.05))), f.Main.UserSections.Find("Welle 2")));       // other shape
+        var after = f.Main.UserSections.Find("Welle 2")!;
+        Assert.True(after is { GroupName: "Wellen", IsFavorite: true }); Assert.IsType<CircleSectionGeometry>(after.Section);
+        Assert.Equal(new[] { "Wellen", "Leer" }, f.Main.UserSections.Groups.Select(g => g.Name));
+        Assert.Equal(3, f.Main.UserSections.All.Count);
+    }
+
+    [Fact]
+    public async Task ADuplicateTakesTheGroupButNotTheFavoriteAndANewSectionStartsInItsShapeGroup()
+    {
+        var f = await FixtureWithFullLibrary();
+        f.Main.ProfilesCommand.Execute(null);
+        var list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
+        list.Selected = Assert.Single(list.Entries, item => !item.IsProject && item.Entry.Name == "Welle");
+        list.CopyCommand.Execute(null);
+        var copy = Assert.IsType<SectionDefinitionViewModel>(f.Main.CurrentViewModel);
+        copy.BeginNameEdit(); copy.PendingName = "Welle Kopie"; Assert.True(copy.CommitName());
+        Assert.True(await copy.ConfirmAsync());
+        Assert.True(f.Main.UserSections.Find("Welle Kopie") is { GroupName: "Wellen", IsFavorite: false });
+        Assert.True(f.Main.UserSections.Find("Welle") is { GroupName: "Wellen", IsFavorite: true });
+        // A copy of an entry that has no own group stays in its shape group.
+        list.Selected = Assert.Single(list.Entries, item => !item.IsProject && item.Entry.Name == "Rund");
+        list.CopyCommand.Execute(null);
+        copy = Assert.IsType<SectionDefinitionViewModel>(f.Main.CurrentViewModel);
+        copy.BeginNameEdit(); copy.PendingName = "Rund Kopie"; Assert.True(copy.CommitName());
+        Assert.True(await copy.ConfirmAsync());
+        Assert.True(f.Main.UserSections.Find("Rund Kopie") is { GroupName: null, IsFavorite: false });
+        // A new section and a project snapshot saved into the library start by shape and are no favorites.
+        Assert.Null(await f.Main.SaveSectionAsync(new("Neu", Rectangle())));
+        Assert.True(f.Main.UserSections.Find("Neu") is { GroupName: null, IsFavorite: false });
+    }
+
+    [Fact]
+    public async Task ACopyOfAnEntryWhoseGroupVanishedWhileEditingDoesNotSilentlyLandElsewhere()
+    {
+        var f = await FixtureWithFullLibrary();
+        f.Main.ProfilesCommand.Execute(null);
+        var list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
+        list.Selected = Assert.Single(list.Entries, item => !item.IsProject && item.Entry.Name == "Welle");
+        list.CopyCommand.Execute(null);
+        var copy = Assert.IsType<SectionDefinitionViewModel>(f.Main.CurrentViewModel);
+        var group = f.Main.UserSections.Groups[0];
+        Assert.True((await f.Main.Services.Sections.DeleteGroupAsync(group, ["Welle", "Winkel"])).Succeeded);   // another window
+        copy.BeginNameEdit(); copy.PendingName = "Kopie"; Assert.True(copy.CommitName());
+        Assert.False(await copy.ConfirmAsync());
+        Assert.NotNull(copy.LibraryError); Assert.Null(f.Main.UserSections.Find("Kopie"));
+    }
+
+    [Fact]
+    public async Task ARenameThroughTheServiceAndADeleteLeaveTheProjectDefinitionAndTheOtherMetadataAlone()
+    {
+        var f = await FixtureWithFullLibrary();
+        var setup = f.Main.Setup;
+        Assert.True(setup.PickSection(f.Main.UserSections.Find("Welle")!));
+        var section = setup.SelectedSection; string? name = setup.SectionDisplayName;
+        Assert.True((await f.Main.Services.Sections.RenameAsync(f.Main.UserSections.Find("Welle")!, "Umbenannt")).Succeeded);
+        Assert.True((await f.Main.Services.Sections.DeleteAsync(f.Main.UserSections.Find("Winkel")!)).Succeeded);
+        Assert.Same(section, setup.SelectedSection); Assert.Equal(name, setup.SectionDisplayName);
+        Assert.True(f.Main.UserSections.Find("Umbenannt") is { GroupName: "Wellen", IsFavorite: true });
+        Assert.Equal(new[] { "Wellen", "Leer" }, f.Main.UserSections.Groups.Select(g => g.Name));
+    }
+
+    [Fact]
+    public async Task TheListShowsEveryEntryOfAFullVersion2LibraryAndSelectionStillWorks()
+    {
+        var f = await FixtureWithFullLibrary();
+        f.Main.ProfilesCommand.Execute(null);
+        var list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
+        Assert.Equal(new[] { "Rund", "Welle", "Winkel" }.Order(), list.Entries.Where(i => !i.IsProject).Select(i => i.Entry.Name).Order());
+        Assert.Equal(3, SectionChoice.List(f.Main).Count());
+        Assert.Single(SectionChoice.List(f.Main, "Winkel"));
+    }
+
     private sealed class Fixture
     {
         public Files Files { get; } = new();

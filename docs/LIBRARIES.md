@@ -70,9 +70,11 @@ User files are relative to the [local data area](DESKTOP.md#local-data-area).
 | User section presets | `section-library.json` | `SpanDraft.SectionLibrary` |
 | Built-in materials | Embedded catalog | `SpanDraft.MaterialCatalog` |
 
-Each file uses `formatVersion: 1` and a required `entries` array, which may
-be empty. The libraries have separate codecs and versions from project
-files. They use indented UTF-8 JSON, stable string enum values and canonical
+The material files use `formatVersion: 1`. The section library is written
+as `formatVersion: 2` and still reads version 1 (see
+[Section library format](#section-library-format)). Each file has a required
+`entries` array, which may be empty. The libraries have separate codecs and
+versions from project files. They use indented UTF-8 JSON, stable string enum values and canonical
 SI numbers. Unknown extra fields are accepted. Missing or null optional
 material values remain unknown. Required fields, finite values, unique
 properties and entry names, supported formats, versions and types, and valid
@@ -90,6 +92,123 @@ Parametric presets store the shape and original dimensions, including
 independent radii. Manual presets store the supplied table values.
 The geometry kernel recomputes derived properties. Writes normalize
 legacy section objects to canonical parametric or manual definitions.
+
+## Section library format
+
+Version 2 adds own groups and favorites to the version 1 entries:
+
+```json
+{
+  "format": "SpanDraft.SectionLibrary",
+  "formatVersion": 2,
+  "groups": [{ "name": "Wellen" }],
+  "entries": [
+    {
+      "name": "Welle W2",
+      "section": { "type": "circle", "diameter": 0.03 },
+      "group": "Wellen",
+      "favorite": true
+    }
+  ]
+}
+```
+
+The section objects are the version 1 objects, with the original parameters
+and manual values only; derived properties are never stored. `groups` is
+required and ordered. `group` is optional, `favorite` is an optional boolean.
+`favorite` is written for every entry.
+
+| Input | Reading |
+| --- | --- |
+| Valid version 1 file | No own groups, no favorites |
+| `group` missing or null | Shape group |
+| `favorite` missing | `false`; an explicit `null` or a non-boolean rejects the file |
+| Well-formed `group` that names no group | Shape group |
+| `group` in another letter case | Normalized to the stored group name |
+| `group` that is not a valid name (blank, untrimmed, not text) | File rejected |
+| `groups` missing or not an array in version 2 | File rejected |
+| Invalid, duplicate or reserved group name | File rejected |
+| Unknown `formatVersion` | File rejected |
+| Unknown extra JSON fields | Accepted |
+
+**Migration.** Loading a version 1 file never changes it. The first
+successful change that alters the library writes version 2 through the usual
+atomic write; an operation that leaves the library as it is writes nothing.
+A failed write leaves the version 1 file, the published snapshot and the
+revision untouched. A corrupt, unsupported or inaccessible file is never
+overwritten. **Version 2 files cannot be read by earlier versions of
+SpanDraft**: there is no backward-compatible writing mode (see the release
+notes).
+
+### Groups and favorites
+
+- Shape groups are derived from the section shape and never stored. Own
+  groups are a flat, ordered list; an entry belongs to at most one of them or
+  to its shape group. Favorite status and group are independent.
+- Entry names are unique in the library and group names in the group list,
+  both by `StringComparer.OrdinalIgnoreCase`, independent of the UI language.
+  Names are nonblank and trimmed.
+- A group name may not equal a shape group, the favorites or project
+  snapshot group, or the planned custom group, in German or English, or a
+  former label of the manual shape. The list is fixed in code
+  (`SectionLibraryGroupNames`), so a file means the same on every machine.
+- Empty groups are kept. Groups have no persistent identifier.
+- Every stored group reference uses the canonical group name. The model
+  enforces this, not only the codec.
+- Behavior of metadata: editing geometry, renaming and changing the shape keep
+  group and favorite. A duplicate takes the group but not the favorite. A new
+  section and a project snapshot saved to the library start in their shape
+  group without favorite. Deleting a group returns its members to their shape
+  groups and keeps their favorites.
+
+### Identity and equality
+
+Three comparisons are kept apart. Name keys compare case-insensitively.
+Definition equality is `ProjectState.SectionContentEquals` alone, without
+name, library metadata or installation angle, and without tolerance. Entry
+equality compares the exact name, the complete definition, the exact group
+name and the favorite flag, so a change of letter case alone is a change.
+Entries have no identity beyond that: deleting and re-creating an identical
+entry gives the same state. Group objects are immutable instances that are
+kept across unchanged snapshots; a deleted and later re-created group of the
+same name is a different instance.
+
+### Transactions and conflicts
+
+Every mutation of the section library runs in one transaction on a private
+working copy: take the write lock, check the expected state, apply the whole
+operation, validate the model, write atomically, freeze and publish the copy
+with the next revision, release the lock and raise `Changed` once. Conflicts,
+validation errors and failed writes discard the copy. An operation whose result
+equals the published state commits without a write, a revision or an event; the
+conflict check always comes first, so a stale expectation is never an unchanged
+operation.
+
+The assignment of a section to a group is decided only by the typed target
+(shape group, existing group or new group); a group is created in the same
+transaction as the assignment. Expectations are objects, not the revision, so
+independent changes to different entries do not block each other and nothing
+is merged silently:
+
+| Operation | Expected state |
+| --- | --- |
+| Change, rename, favorite, delete, assign | The entry as the caller saw it |
+| Assign to or duplicate into a group | The same group instance |
+| Rename a group | The same group instance |
+| Delete a group | The same instance and the same set of member names; geometry and favorite changes of members do not block |
+| Move a group | The same order of group instances |
+
+A new group conflicts with any group of the same name, including one created
+concurrently.
+
+### Published snapshots
+
+The service publishes frozen libraries only: the entry and group lists are
+read-only views and the mutating members are internal to the service and
+codec. A library created on its own, for the codec or tests, can still be
+built. Published snapshots never change; changes are made on a copy that
+shares the immutable entries and groups. A library change never alters a
+project's section, its installation or any result.
 
 ## Shared updates and failures
 

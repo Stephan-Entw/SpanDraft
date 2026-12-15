@@ -67,12 +67,13 @@ public sealed partial class MainWindowViewModel
     internal void EditTemplate(SectionLibraryEntry? original, bool copy = false)
     {
         if (_libraryPage is not SectionLibraryViewModel list || _libraryEditor is not null || IsWorkspaceBusy) return;
+        var duplicateGroup = copy && original is not null ? UserSections.GroupOf(original) : null;
         var editor = new SectionDefinitionViewModel(ResultPresentation, showLibraryOption: false,
             initialState: original is null ? null : new(original.Section,
                 new SegmentBending.PlanarAxis(original.Section.Axes[0].AxisDesignation), original.Name),
             preserveInputs: () => _mainMenuOpen || _settingsDialogOpen,
             isWorkspaceBusy: () => IsBusy,
-            saveTemplate: candidate => SaveSectionAsync(candidate, copy ? null : original));
+            saveTemplate: candidate => SaveSectionAsync(candidate, copy ? null : original, duplicateGroup));
         editor.RequestBack = async () =>
         {
             if (IsWorkspaceBusy || editor != _libraryEditor) return;
@@ -131,11 +132,17 @@ public sealed partial class MainWindowViewModel
         return Describe(result, Strings.MaterialLibraryUnavailable);
     });
 
-    public Task<string?> SaveSectionAsync(SectionLibraryEntry entry, SectionLibraryEntry? expectedOriginal = null) => LibraryOperationAsync(async () =>
+    /// <summary>
+    /// Adds the section (a copy continues in <paramref name="duplicateGroup"/>, the group of its source as the user saw it), or
+    /// changes the definition of <paramref name="expectedOriginal"/>. Only name and definition come from <paramref name="entry"/>:
+    /// the group and favorite flag of an existing entry are kept by the service, a new entry starts in its shape group.
+    /// </summary>
+    public Task<string?> SaveSectionAsync(SectionLibraryEntry entry, SectionLibraryEntry? expectedOriginal = null, SectionLibraryGroup? duplicateGroup = null) => LibraryOperationAsync(async () =>
     {
         if (!CanSaveSections) return Strings.SectionLibraryUnavailable;
-        var result = expectedOriginal is null ? await _services.Sections.AddAsync(entry)
-            : await _services.Sections.ReplaceAsync(expectedOriginal, entry);
+        var result = expectedOriginal is null
+            ? await _services.Sections.AddAsync(entry.Name, entry.Section, duplicateGroup is null ? null : new SectionGroupTarget.Existing(duplicateGroup))
+            : await _services.Sections.ReplaceDefinitionAsync(expectedOriginal, entry.Name, entry.Section);
         return Describe(result, Strings.SectionLibraryUnavailable);
     });
 
@@ -159,7 +166,7 @@ public sealed partial class MainWindowViewModel
     {
         LibraryMutationOutcome.Committed => null,
         LibraryMutationOutcome.Unavailable => unavailable,
-        LibraryMutationOutcome.Conflict => result.Conflict is LibraryConflictKind.AlreadyExists or LibraryConflictKind.TargetNameTaken
+        LibraryMutationOutcome.Conflict => result.Conflict is LibraryConflictKind.AlreadyExists or LibraryConflictKind.TargetNameTaken or LibraryConflictKind.GroupAlreadyExists
             ? Strings.LibraryNameConflict : Strings.LibraryEntryMissing,
         LibraryMutationOutcome.Invalid => result.Failure is KeyNotFoundException ? Strings.LibraryEntryMissing : Strings.LibraryNameConflict,
         _ => Strings.LibrarySaveFailed
