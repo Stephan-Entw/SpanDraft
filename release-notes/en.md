@@ -4,6 +4,8 @@
 
 Project information is optional. Saving writes format V10, which older versions cannot open.
 
+The cross-section library file uses format version 2. SpanDraft reads existing version 1 files and converts them the first time the library changes. Earlier versions of SpanDraft cannot open the converted file.
+
 ## 1.2.0
 
 SpanDraft 1.2.0 expands the beam model with multiple beam segments, elastic supports, internal hinges and varying distributed loads. It also brings more control over number formatting and several improvements to reports and editing.

@@ -50,6 +50,19 @@ public sealed class SectionDefinitionRedesignTests : SectionDefinitionRedesignTe
         Assert.Equal(M(.04), Assert.IsType<CircleSectionGeometry>(entry.Section).Diameter);
     }
     [Fact]
+    public void AnIdenticalDefinitionUnderADifferentSpellingOfTheNameIsTheSameLibraryEntryNotANameConflict()
+    {
+        var library = new Library(); var entry = new SectionLibraryEntry("Library profile", new CircleSectionGeometry(M(.04)), "Wellen", true);
+        library.Source.AddGroup(new SectionLibraryGroup("Wellen")); library.Source.Add(entry);
+        var vm = new SectionDefinitionViewModel(library: library); vm.SelectForm(SectionEditorType.Circle); vm.LoadPreset(entry);
+        vm.BeginNameEdit(); vm.PendingName = "LIBRARY PROFILE"; Assert.True(vm.CommitName());
+        Assert.True(vm.IsInLibrary); Assert.False(vm.HasLibraryNameConflict); Assert.Null(vm.LibraryMessage);
+        Assert.False(vm.CanSaveLibrary);
+        // A different definition under that spelling is still a conflict.
+        var diameter = vm.Parameters.Single(); diameter.PendingText = "120"; Assert.True(diameter.Commit());
+        Assert.False(vm.IsInLibrary); Assert.True(vm.HasLibraryNameConflict);
+    }
+    [Fact]
     public async Task SaveUsesCurrentAutomaticNameAndDuplicateNeverOverwrites()
     {
         var library = new Library(); var vm = new SectionDefinitionViewModel(library: library);
