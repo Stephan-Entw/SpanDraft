@@ -42,8 +42,9 @@ public sealed class SectionLibraryCodecTests
         var library = new UserSectionLibrary([new("Fixture section", section)]);
         var bytes = SectionLibraryCodec.Serialize(library); var root = JsonNode.Parse(bytes)!;
         Assert.Equal("SpanDraft.SectionLibrary", root["format"]!.GetValue<string>());
-        Assert.Equal(1, root["formatVersion"]!.GetValue<int>());
-        Assert.Equal(new[] { "name", "section" }, root["entries"]![0]!.AsObject().Select(p => p.Key).Order());
+        Assert.Equal(2, root["formatVersion"]!.GetValue<int>());
+        Assert.Empty(root["groups"]!.AsArray());
+        Assert.Equal(new[] { "favorite", "name", "section" }, root["entries"]![0]!.AsObject().Select(p => p.Key).Order());
         var wire = root["entries"]![0]!["section"]!;
         Assert.Equal(Types[kind], wire["type"]!.GetValue<string>());
         Assert.Equal(Fields[kind].Append("type").Order(), wire.AsObject().Select(p => p.Key).Order());
@@ -217,5 +218,182 @@ public sealed class SectionLibraryCodecTests
         var root = Json(); root["future"] = true; root["entries"]![0]!["section"]!["future"] = 42;
         Assert.Equivalent(SectionLibraryCodec.Deserialize(Bytes(Json())).All,
             SectionLibraryCodec.Deserialize(Bytes(root)).All, strict: true);
+    }
+
+    // ---- Format version 1 (historical, read-only) and version 2 -------------------------------------------------
+
+    private static byte[] V1Bytes() => Encoding.UTF8.GetBytes(SectionLibraryV1Fixture);
+
+    private static JsonNode V2Json(string entryExtras = "", string groups = "[{ \"name\": \"Wellen\" }]") => JsonNode.Parse($$"""
+        { "format": "SpanDraft.SectionLibrary", "formatVersion": 2, "groups": {{groups}},
+          "entries": [ { "name": "Welle W2", "section": { "type": "circle", "diameter": 0.03 }{{entryExtras}} } ] }
+        """)!;
+
+    [Fact]
+    public void AHistoricalVersion1FileLoadsAllNineTypesLosslesslyWithoutGroupsOrFavorites()
+    {
+        var library = SectionLibraryCodec.Deserialize(V1Bytes());
+        var expected = SectionLibraryV1Expected();
+        Assert.Empty(library.Groups);
+        Assert.Equal(expected.Select(e => e.Name), library.All.Select(e => e.Name));
+        Assert.Equal(9, library.All.Count);
+        foreach (var (entry, (_, section)) in library.All.Zip(expected))
+        {
+            Assert.Equal(section.GetType(), entry.Section.GetType());
+            Assert.True(SectionLibraryEntry.SameDefinition(section, entry.Section), entry.Name);
+            Assert.Null(entry.GroupName); Assert.False(entry.IsFavorite);
+        }
+    }
+
+    // Numbers compare as the doubles they stand for, not as text.
+    private static bool SameWire(JsonNode? a, JsonNode? b) => (a, b) switch
+    {
+        (JsonObject x, JsonObject y) => x.Select(p => p.Key).Order().SequenceEqual(y.Select(p => p.Key).Order())
+            && x.All(p => SameWire(p.Value, y[p.Key])),
+        (JsonArray x, JsonArray y) => x.Count == y.Count && x.Zip(y).All(p => SameWire(p.First, p.Second)),
+        (JsonValue x, JsonValue y) when x.TryGetValue<double>(out var dx) && y.TryGetValue<double>(out var dy) =>
+            BitConverter.DoubleToInt64Bits(dx) == BitConverter.DoubleToInt64Bits(dy),
+        (JsonValue x, JsonValue y) => x.ToJsonString() == y.ToJsonString(),
+        _ => false
+    };
+
+    [Fact]
+    public void ResavingAVersion1LibraryWritesVersion2WithoutLosingAnyParameter()
+    {
+        var loaded = SectionLibraryCodec.Deserialize(V1Bytes());
+        var written = SectionLibraryCodec.Serialize(loaded);
+        var root = JsonNode.Parse(written)!;
+        Assert.Equal(2, root["formatVersion"]!.GetValue<int>());
+        var v1 = JsonNode.Parse(V1Bytes())!["entries"]!.AsArray(); var v2 = root["entries"]!.AsArray();
+        // The geometry objects are identical on the wire, field by field and value by value (not necessarily in property order).
+        for (int i = 0; i < v1.Count; i++)
+            Assert.True(SameWire(v1[i]!["section"], v2[i]!["section"]), v1[i]!["name"]!.GetValue<string>());
+        var again = SectionLibraryCodec.Deserialize(written);
+        foreach (var (entry, (_, section)) in again.All.Zip(SectionLibraryV1Expected()))
+            Assert.True(SectionLibraryEntry.SameDefinition(section, entry.Section));
+        Assert.Equal(written, SectionLibraryCodec.Serialize(again));
+    }
+
+    [Fact]
+    public void Version2RoundtripKeepsGroupsTheirOrderEmptyGroupsReferencesAndFavorites()
+    {
+        var a = new SectionLibraryGroup("Wellen"); var b = new SectionLibraryGroup("Leer"); var c = new SectionLibraryGroup("Achsen");
+        var section = new CircleSectionGeometry(Length.FromMeters(.03));
+        var library = new UserSectionLibrary([new("W1", section, "Wellen", true), new("W2", section, null, true),
+            new("W3", section, "Achsen"), new("W4", section)], [a, b, c]);
+        var bytes = SectionLibraryCodec.Serialize(library); var root = JsonNode.Parse(bytes)!;
+        Assert.Equal(new[] { "Wellen", "Leer", "Achsen" }, root["groups"]!.AsArray().Select(g => g!["name"]!.GetValue<string>()));
+        var entries = root["entries"]!.AsArray();
+        Assert.Equal("Wellen", entries[0]!["group"]!.GetValue<string>()); Assert.True(entries[0]!["favorite"]!.GetValue<bool>());
+        Assert.Null(entries[1]!["group"]); Assert.True(entries[1]!["favorite"]!.GetValue<bool>());
+        Assert.False(entries[3]!["favorite"]!.GetValue<bool>());
+        var loaded = SectionLibraryCodec.Deserialize(bytes);
+        Assert.Equal(new[] { "Wellen", "Leer", "Achsen" }, loaded.Groups.Select(g => g.Name));
+        Assert.Equal(new string?[] { "Wellen", null, "Achsen", null }, loaded.All.Select(e => e.GroupName));
+        Assert.Equal(new[] { true, true, false, false }, loaded.All.Select(e => e.IsFavorite));
+        Assert.Empty(loaded.MembersOf(loaded.FindGroup("Leer")!));
+        Assert.Equal(bytes, SectionLibraryCodec.Serialize(loaded));
+    }
+
+    [Fact]
+    public void GroupReferencesFollowTheReadRules()
+    {
+        var sample = SectionLibraryCodec.Deserialize(Bytes(V2Json(", \"group\": \"Wellen\", \"favorite\": true")));
+        Assert.Equal("Wellen", sample.All[0].GroupName); Assert.True(sample.All[0].IsFavorite);
+        // Missing or null group, missing favorite.
+        var plain = SectionLibraryCodec.Deserialize(Bytes(V2Json()));
+        Assert.Null(plain.All[0].GroupName); Assert.False(plain.All[0].IsFavorite);
+        var nulled = SectionLibraryCodec.Deserialize(Bytes(V2Json(", \"group\": null")));
+        Assert.Null(nulled.All[0].GroupName);
+        // A well-formed reference to an unknown group means the shape group; a differing letter case means the stored group.
+        Assert.Null(SectionLibraryCodec.Deserialize(Bytes(V2Json(", \"group\": \"Unbekannt\""))).All[0].GroupName);
+        var recased = SectionLibraryCodec.Deserialize(Bytes(V2Json(", \"group\": \"wELLEN\"")));
+        Assert.Equal("Wellen", recased.All[0].GroupName); Assert.Same(recased.Groups[0], recased.GroupOf(recased.All[0]));
+        // A reference that is no valid name at all is damage.
+        foreach (var bad in new[] { "\"\"", "\" Wellen\"", "5", "true", "{}" })
+            Assert.Throws<LibraryFormatException>(() => SectionLibraryCodec.Deserialize(Bytes(V2Json($", \"group\": {bad}"))));
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("\"yes\"")]
+    [InlineData("1")]
+    [InlineData("0")]
+    [InlineData("[]")]
+    public void AnExplicitNullOrNonBooleanFavoriteIsRejected(string value) =>
+        Assert.Throws<LibraryFormatException>(() => SectionLibraryCodec.Deserialize(Bytes(V2Json($", \"favorite\": {value}"))));
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public void BooleanFavoritesAreValid(string value, bool expected) =>
+        Assert.Equal(expected, SectionLibraryCodec.Deserialize(Bytes(V2Json($", \"favorite\": {value}"))).All[0].IsFavorite);
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("\"Wellen\"")]
+    [InlineData("[null]")]
+    [InlineData("[\"Wellen\"]")]
+    [InlineData("[{}]")]
+    [InlineData("[{ \"name\": null }]")]
+    [InlineData("[{ \"name\": \"\" }]")]
+    [InlineData("[{ \"name\": \" Wellen\" }]")]
+    [InlineData("[{ \"name\": \"Wellen \" }]")]
+    [InlineData("[{ \"name\": \"Wellen\" }, { \"name\": \"WELLEN\" }]")]
+    [InlineData("[{ \"name\": \"Wellen\" }, { \"name\": \"Wellen\" }]")]
+    public void InvalidOrDuplicateGroupDefinitionsRejectTheFile(string groups) =>
+        Assert.Throws<LibraryFormatException>(() => SectionLibraryCodec.Deserialize(Bytes(V2Json(groups: groups))));
+
+    [Fact]
+    public void AVersion2FileWithoutAGroupsArrayIsRejected()
+    {
+        var root = V2Json(); root.AsObject().Remove("groups");
+        Assert.Throws<LibraryFormatException>(() => SectionLibraryCodec.Deserialize(Bytes(root)));
+    }
+
+    [Theory]
+    [InlineData("Rechteck")] [InlineData("circle")] [InlineData("I/H section")] [InlineData("Manuell A/I/W")]
+    [InlineData("Favoriten")] [InlineData("FAVORITES")] [InlineData("Projektsnapshots")] [InlineData("Im Projekt")]
+    [InlineData("Benutzerdefiniert")] [InlineData("custom")] [InlineData("Custom (A/I/W)")]
+    public void ReservedGroupNamesRejectTheFile(string name) =>
+        Assert.Throws<LibraryFormatException>(() => SectionLibraryCodec.Deserialize(Bytes(V2Json(groups: $"[{{ \"name\": \"{name}\" }}]"))));
+
+    [Theory]
+    [InlineData(0)] [InlineData(3)] [InlineData(99)] [InlineData(-1)]
+    public void UnknownFormatVersionsAreRejected(int version)
+    {
+        var root = V2Json(); root["formatVersion"] = version;
+        Assert.Throws<LibraryFormatException>(() => SectionLibraryCodec.Deserialize(Bytes(root)));
+        var text = Encoding.UTF8.GetString(Bytes(root)).Replace("\"formatVersion\":" + version, "\"formatVersion\":\"2\"");
+        Assert.Throws<LibraryFormatException>(() => SectionLibraryCodec.Deserialize(Encoding.UTF8.GetBytes(text)));
+    }
+
+    [Fact]
+    public void UnknownAdditionalFieldsAreAcceptedInEveryVersion()
+    {
+        var root = V2Json(", \"group\": \"Wellen\", \"future\": [1]", "[{ \"name\": \"Wellen\", \"color\": \"red\" }]");
+        root["extra"] = new JsonObject { ["a"] = 1 };
+        var library = SectionLibraryCodec.Deserialize(Bytes(root));
+        Assert.Equal("Wellen", library.All[0].GroupName);
+        var v1 = JsonNode.Parse(V1Bytes())!; v1["future"] = true; v1["entries"]![0]!["future"] = 1;
+        Assert.Equal(9, SectionLibraryCodec.Deserialize(Bytes(v1)).All.Count);
+    }
+
+    [Fact]
+    public void Version1ReadingStaysStrictAboutItsOwnDefects()
+    {
+        var v1 = JsonNode.Parse(V1Bytes())!; v1["entries"]![0]!["section"]!["width"] = null;
+        Assert.Throws<LibraryFormatException>(() => SectionLibraryCodec.Deserialize(Bytes(v1)));
+        v1 = JsonNode.Parse(V1Bytes())!; v1["entries"]!.AsArray().Add(v1["entries"]![0]!.DeepClone());
+        Assert.Throws<LibraryFormatException>(() => SectionLibraryCodec.Deserialize(Bytes(v1)));
+    }
+
+    [Fact]
+    public void AnEntryNameMayNotBeReservedButMayEqualAGroupNameInDifferentCase()
+    {
+        // Reserved names apply to groups only; entries and groups are separate name spaces.
+        var library = SectionLibraryCodec.Deserialize(Bytes(V2Json(groups: "[{ \"name\": \"Welle W2\" }]")));
+        Assert.Equal("Welle W2", library.Groups[0].Name); Assert.Equal("Welle W2", library.All[0].Name);
     }
 }

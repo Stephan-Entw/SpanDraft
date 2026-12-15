@@ -11,27 +11,53 @@ namespace SpanDraft.Desktop.Persistence;
 public static class SectionLibraryCodec
 {
     public const string Format = "SpanDraft.SectionLibrary";
-    public const int Version = 1;
+    /// <summary>The version this build writes. Version 1 files are still read; they are migrated by the next save.</summary>
+    public const int Version = 2;
+    private const int FirstVersion = 1;
 
     public static byte[] Serialize(UserSectionLibrary library)
     {
         ArgumentNullException.ThrowIfNull(library);
-        return JsonSerializer.SerializeToUtf8Bytes(new SectionLibraryV1
+        return JsonSerializer.SerializeToUtf8Bytes(new SectionLibraryV2
         {
             Format = Format, FormatVersion = Version,
-            Entries = library.All.Select(entry => new SectionLibraryEntryV1
-                { Name = entry.Name, Section = SectionToDto(entry.Section) }).ToArray()
+            Groups = library.Groups.Select(group => new SectionLibraryGroupV2 { Name = group.Name }).ToArray(),
+            Entries = library.All.Select(entry => new SectionLibraryEntryV2
+                { Name = entry.Name, Section = SectionToDto(entry.Section), Group = entry.GroupName, Favorite = entry.IsFavorite }).ToArray()
         }, Options);
     }
 
     public static UserSectionLibrary Deserialize(ReadOnlySpan<byte> bytes) =>
-        Read<SectionLibraryV1, UserSectionLibrary>(bytes, Format, Version, file =>
-            new(Required(file.Entries, "entries").Select(entry =>
+        Read(bytes, Format, [FirstVersion, Version], (version, root) => version == FirstVersion
+            ? FromV1(ReadFile<SectionLibraryV1>(root))
+            : FromV2(ReadFile<SectionLibraryV2>(root)));
+
+    private static UserSectionLibrary FromV1(SectionLibraryV1 file) =>
+        new(Required(file.Entries, "entries").Select(entry =>
+        {
+            Required(entry, "entry");
+            return new SectionLibraryEntry(Required(entry.Name, "name"), SectionFromDto(Required(entry.Section, "section")));
+        }));
+
+    private static UserSectionLibrary FromV2(SectionLibraryV2 file)
+    {
+        var groups = Required(file.Groups, "groups").Select(group => new SectionLibraryGroup(Required(Required(group, "group").Name, "name"))).ToArray();
+        var canonical = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in groups)
+            if (!canonical.TryAdd(group.Name, group.Name)) throw new LibraryFormatException("Group names must be unique.");
+        return new(Required(file.Entries, "entries").Select(entry =>
+        {
+            Required(entry, "entry");
+            // A reference that names no group falls back to the shape group; a differing letter case names the stored group.
+            string? group = null;
+            if (entry.Group is not null)
             {
-                Required(entry, "entry");
-                return new SectionLibraryEntry(Required(entry.Name, "name"),
-                    SectionFromDto(Required(entry.Section, "section")));
-            })));
+                LibraryNames.Validate(entry.Group);
+                group = canonical.GetValueOrDefault(entry.Group);
+            }
+            return new SectionLibraryEntry(Required(entry.Name, "name"), SectionFromDto(Required(entry.Section, "section")), group, entry.Favorite);
+        }), groups);
+    }
 
     private static Length L(double value, string field) => Length.FromMeters(Number(value, field));
 

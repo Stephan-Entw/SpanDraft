@@ -17,12 +17,18 @@ internal static class LibraryJson
     };
 
     internal static TResult Read<TFile, TResult>(ReadOnlySpan<byte> bytes, string expectedFormat, int expectedVersion,
-        Func<TFile, TResult> map) where TFile : class
+        Func<TFile, TResult> map) where TFile : class =>
+        Read(bytes, expectedFormat, [expectedVersion],
+            (_, root) => map(Required(root.Deserialize<TFile>(Options), "library")));
+
+    /// <summary>Reads a file whose format is known in several versions; <paramref name="map"/> receives the version found.</summary>
+    internal static TResult Read<TResult>(ReadOnlySpan<byte> bytes, string expectedFormat, IReadOnlyCollection<int> supportedVersions,
+        Func<int, JsonElement, TResult> map)
     {
         try
         {
-            var root = ReadHeader(bytes, expectedFormat, expectedVersion);
-            return map(Required(root.Deserialize<TFile>(Options), "library"));
+            var root = ReadHeader(bytes, expectedFormat, supportedVersions, out int version);
+            return map(version, root);
         }
         catch (Exception e) when (e is JsonException or ArgumentException or OverflowException)
         {
@@ -30,9 +36,11 @@ internal static class LibraryJson
         }
     }
 
+    internal static TFile ReadFile<TFile>(JsonElement root) where TFile : class => Required(root.Deserialize<TFile>(Options), "library");
+
     // The only place that reads JsonElement values by hand: invalid UTF-8 or a lone surrogate surfaces here as an
     // InvalidOperationException, while the serializer reports the same defect as a JsonException.
-    private static JsonElement ReadHeader(ReadOnlySpan<byte> bytes, string expectedFormat, int expectedVersion)
+    private static JsonElement ReadHeader(ReadOnlySpan<byte> bytes, string expectedFormat, IReadOnlyCollection<int> supportedVersions, out int version)
     {
         try
         {
@@ -40,8 +48,8 @@ internal static class LibraryJson
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("format", out var format)
                 || format.ValueKind != JsonValueKind.String || format.GetString() != expectedFormat)
                 throw new LibraryFormatException("Not a " + expectedFormat + " file.");
-            if (!root.TryGetProperty("formatVersion", out var version) || version.ValueKind != JsonValueKind.Number
-                || !version.TryGetInt32(out var number) || number != expectedVersion)
+            if (!root.TryGetProperty("formatVersion", out var versionElement) || versionElement.ValueKind != JsonValueKind.Number
+                || !versionElement.TryGetInt32(out version) || !supportedVersions.Contains(version))
                 throw new LibraryFormatException("Missing or unsupported library format version.");
             return root;
         }
