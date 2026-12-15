@@ -68,7 +68,7 @@ public sealed class LibraryStoreTests
         {
             "byte" or "surrogate" => UnreadableFormat(files.Data["library"], failure),
             "broken" => Encoding.UTF8.GetBytes("{"),
-            "version" => Encoding.UTF8.GetBytes(json.Replace("\"formatVersion\": 1", "\"formatVersion\": 99")),
+            "version" => Encoding.UTF8.GetBytes(System.Text.RegularExpressions.Regex.Replace(json, "\"formatVersion\": \\d+", "\"formatVersion\": 99")),
             _ => Encoding.UTF8.GetBytes(material ? json.Replace("\"yieldStrength\": 2345678.901234567", "\"yieldStrength\": -1")
                 : json.Replace("\"radius\": 0.5", "\"radius\": -1"))
         };
@@ -255,5 +255,93 @@ public sealed class LibraryStoreTests
         string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SpanDraft");
         Assert.Equal(Path.Combine(directory, "material-library.json"), MaterialLibraryStore.Local(new Files()).FilePath);
         Assert.Equal(Path.Combine(directory, "section-library.json"), SectionLibraryStore.Local(new Files()).FilePath);
+    }
+
+    // ---- Section library migration from format version 1 ---------------------------------------------------------
+
+    private static SectionLibraryService LoadedService(Files files, string path = "sections")
+    {
+        var service = new SectionLibraryService(new SectionLibraryStore(files, path));
+        service.LoadAsync().GetAwaiter().GetResult();
+        return service;
+    }
+
+    [Fact]
+    public async Task LoadingAVersion1FileNeverRewritesItAndTheFirstChangeMigratesItLosslessly()
+    {
+        var files = new Files(); byte[] v1 = Encoding.UTF8.GetBytes(SectionLibraryV1Fixture);
+        files.Data["sections"] = v1.ToArray();
+        var service = LoadedService(files);
+        Assert.True(service.CanMutate); Assert.Equal(9, service.State.Snapshot!.All.Count);
+        Assert.Equal(v1, files.Data["sections"]); Assert.Empty(files.Writes);
+        // A change that decides to do nothing writes nothing either.
+        Assert.True((await service.SetFavoriteAsync(service.State.Snapshot.Find("Circle")!, false)).Succeeded);
+        Assert.Equal(v1, files.Data["sections"]); Assert.Empty(files.Writes); Assert.Equal(0, service.Revision);
+
+        Assert.True((await service.SetFavoriteAsync(service.State.Snapshot.Find("Circle")!, true)).Succeeded);
+        var migrated = SectionLibraryCodec.Deserialize(files.Data["sections"]);
+        Assert.Equal(2, System.Text.Json.Nodes.JsonNode.Parse(files.Data["sections"])!["formatVersion"]!.GetValue<int>());
+        Assert.Equal(new[] { "Circle" }, migrated.All.Where(e => e.IsFavorite).Select(e => e.Name));
+        foreach (var (entry, (_, section)) in migrated.All.Zip(SectionLibraryV1Expected()))
+            Assert.True(SectionLibraryEntry.SameDefinition(section, entry.Section), entry.Name);
+        Assert.Single(files.Writes);
+    }
+
+    [Fact]
+    public async Task AFailedMigrationKeepsTheOriginalFileThePublishedStateAndTheRevision()
+    {
+        var files = new Files(); byte[] v1 = Encoding.UTF8.GetBytes(SectionLibraryV1Fixture);
+        files.Data["sections"] = v1.ToArray();
+        var service = LoadedService(files); var before = service.State.Snapshot; int events = 0; service.Changed += _ => events++;
+        files.FailWritePath = "sections";
+        var result = await service.AddAsync("New", SectionLibraryV1Expected()[0].Section);
+        Assert.Equal(LibraryMutationOutcome.PersistFailed, result.Outcome);
+        Assert.Equal(v1, files.Data["sections"]); Assert.Same(before, service.State.Snapshot); Assert.Equal(0, service.Revision); Assert.Equal(0, events);
+        files.FailWritePath = null;
+        Assert.True((await service.AddAsync("New", SectionLibraryV1Expected()[0].Section)).Succeeded);
+        Assert.Equal(10, SectionLibraryCodec.Deserialize(files.Data["sections"]).All.Count);
+    }
+
+    [Theory]
+    [InlineData("future")]
+    [InlineData("broken")]
+    public async Task AnUnsupportedOrDamagedSectionFileIsNeverOverwrittenByAMigrationAttempt(string defect)
+    {
+        var files = new Files(); var v2 = SectionLibraryCodec.Serialize(new([new("A", SectionTestShapes.Shape(0))]));
+        files.Data["sections"] = defect == "broken" ? Encoding.UTF8.GetBytes("{")
+            : Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(v2).Replace("\"formatVersion\": 2", "\"formatVersion\": 3"));
+        byte[] original = files.Data["sections"].ToArray();
+        var service = LoadedService(files);
+        Assert.False(service.CanMutate);
+        Assert.Equal(LibraryMutationOutcome.Unavailable, (await service.AddAsync("B", SectionTestShapes.Shape(1))).Outcome);
+        // Even a store that was created later refuses to replace the file.
+        await Assert.ThrowsAsync<LibraryFormatException>(() => new SectionLibraryStore(files, "sections")
+            .SaveAsync(new([new("B", SectionTestShapes.Shape(1))]), TestContext.Current.CancellationToken));
+        Assert.Equal(original, files.Data["sections"]); Assert.Empty(files.Writes);
+    }
+
+    [Fact]
+    public async Task AVersion2FileWithGroupsAndFavoritesSurvivesALoadAndChangeRoundtripUnchangedElsewhere()
+    {
+        var files = new Files();
+        var seed = new UserSectionLibrary([new("A", SectionTestShapes.Shape(0), "Wellen", true), new("B", SectionTestShapes.Shape(1))],
+            [new SectionLibraryGroup("Wellen"), new("Leer")]);
+        files.Data["sections"] = SectionLibraryCodec.Serialize(seed);
+        var service = LoadedService(files);
+        await service.AddAsync("C", SectionTestShapes.Shape(2));
+        var saved = SectionLibraryCodec.Deserialize(files.Data["sections"]);
+        Assert.Equal(new[] { "Wellen", "Leer" }, saved.Groups.Select(g => g.Name));
+        Assert.Equal(new string?[] { "Wellen", null, null }, saved.All.Select(e => e.GroupName));
+        Assert.Equal(new[] { true, false, false }, saved.All.Select(e => e.IsFavorite));
+    }
+
+    [Fact]
+    public void TheMaterialLibraryFileContractIsUnchangedAndStillRejectsVersion2()
+    {
+        Assert.Equal(1, MaterialLibraryCodec.Version);
+        var json = MaterialLibraryCodec.Serialize(new([MaterialEntry()]));
+        Assert.Contains("\"formatVersion\": 1", Encoding.UTF8.GetString(json));
+        Assert.Throws<LibraryFormatException>(() => MaterialLibraryCodec.Deserialize(
+            Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(json).Replace("\"formatVersion\": 1", "\"formatVersion\": 2"))));
     }
 }
