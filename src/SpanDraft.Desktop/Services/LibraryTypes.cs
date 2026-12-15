@@ -23,7 +23,18 @@ public sealed record LibraryState<TLibrary>(TLibrary? Snapshot, long Revision, L
     public bool IsAvailable => Failure is null;
 }
 
-public enum LibraryConflictKind { AlreadyExists, OriginalMissing, OriginalChanged, TargetNameTaken }
+public enum LibraryConflictKind
+{
+    AlreadyExists, OriginalMissing, OriginalChanged, TargetNameTaken,
+    /// <summary>The expected group instance is no longer in the library (deleted, renamed or replaced).</summary>
+    GroupMissing,
+    /// <summary>A group of that name exists already, also when it was created concurrently.</summary>
+    GroupAlreadyExists,
+    /// <summary>The set of member names differs from the one the user confirmed.</summary>
+    GroupMembersChanged,
+    /// <summary>The order of the group instances differs from the one the move started from.</summary>
+    GroupOrderChanged
+}
 
 public enum LibraryMutationOutcome { Committed, Unavailable, Conflict, Invalid, PersistFailed }
 

@@ -37,6 +37,32 @@ public sealed class LibrarySnapshotTests
         Assert.NotNull(ProjectFileCodec.Deserialize(snapshot).Document.Material.PoissonRatio);
     }
 
+    [Theory]
+    [MemberData(nameof(Definitions))]
+    public async Task SectionSnapshotIsIndependentOfEveryLibraryOperationOfTheService(int kind)
+    {
+        var section = Definition(kind); var files = new Files();
+        var service = new Desktop.Services.SectionLibraryService(new SectionLibraryStore(files, "sections"));
+        await service.LoadAsync();
+        await service.AddAsync("Fixture section", section, new SectionGroupTarget.New("Group"));
+        var state = CalculableState();
+        state = state with { Document = state.Document.WithSection(service.State.Snapshot!.Find("Fixture section")!.Section,
+            section.Axes[0].AxisDesignation) };
+        byte[] snapshot = ProjectFileCodec.Serialize(state); var result = Analyze(state);
+        var entry = () => service.State.Snapshot!.Find("Fixture section") ?? service.State.Snapshot.Find("Renamed")!;
+        await service.SetFavoriteAsync(entry(), true);
+        await service.ReplaceDefinitionAsync(entry(), "Fixture section", SectionTestShapes.Shape(2));
+        await service.RenameAsync(entry(), "Renamed");
+        await service.RenameGroupAsync(service.State.Snapshot!.Groups[0], "Other group");
+        await service.AssignGroupAsync(entry(), SectionGroupTarget.Shape);
+        await service.DeleteGroupAsync(service.State.Snapshot!.Groups[0], []);
+        Assert.Equal(snapshot, ProjectFileCodec.Serialize(state));
+        Assert.True((await service.DeleteAsync(entry())).Succeeded); Assert.Empty(service.State.Snapshot!.All);
+        Assert.Equal(snapshot, ProjectFileCodec.Serialize(state));
+        AssertIndependentWire(snapshot);
+        await VerifyProject(files, state, snapshot, result);
+    }
+
     public static IEnumerable<object[]> Definitions() => Enumerable.Range(0, 11).Select(kind => new object[] { kind });
 
     [Theory]
