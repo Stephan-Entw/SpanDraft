@@ -11,7 +11,7 @@ public partial class SectionLibraryMask : UserControl
     public SectionLibraryMask() => InitializeComponent();
     private SectionDefinitionViewModel? Editor => (DataContext as SectionLibraryViewModel)?.Editor;
 
-    private void InputKeyDown(object? sender, KeyEventArgs e) => EditorInput.KeyDown(sender, e);
+    private void InputKeyDown(object? sender, KeyEventArgs e) => EditorInput.KeyDown(Editor, sender, e);
     private void InputLostFocus(object? sender, RoutedEventArgs e) => EditorInput.LostFocus(Editor, sender);
     private void InputGotFocus(object? sender, RoutedEventArgs e) => EditorInput.GotFocus(Editor, sender);
     private void NameKeyDown(object? sender, KeyEventArgs e) => EditorInput.NameKeyDown(Editor, e);
@@ -21,16 +21,16 @@ public partial class SectionLibraryMask : UserControl
 /// <summary>Input behaviour shared by the mask and the manual panel: commit on Enter and blur, highlight the dimension in the sketch.</summary>
 internal static class EditorInput
 {
-    public static void KeyDown(object? sender, KeyEventArgs e)
+    public static void KeyDown(SectionDefinitionViewModel? editor, object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && sender is TextBox { DataContext: SectionDefinitionInput input })
-        { e.Handled = true; input.Commit(); }
+        { e.Handled = true; editor?.CommitInput(input); }
     }
 
     public static void LostFocus(SectionDefinitionViewModel? editor, object? sender)
     {
         if (editor is null || editor.PreserveInputs || sender is not TextBox { DataContext: SectionDefinitionInput input }) return;
-        input.Commit();
+        editor.CommitInput(input);
         editor.HighlightedParameter = null;
     }
 

@@ -25,10 +25,10 @@ public enum SectionDefinitionLayout { FormSelection, ParametricDraft, Parametric
 
 public sealed partial class SectionDefinitionViewModel : ObservableObject
 {
+    // A section and the sketch drawn from it, always from the same evaluation.
+    private sealed record ValidState(ISectionDefinition Section, SectionPreviewGeometry Preview, double[]? ConfirmedValues = null);
     private sealed class FormDraft
     {
-        public SectionInstallation? Installation { get; set; }
-        public string? CustomName { get; set; }
         public string AutomaticName { get; set; } = "";
         public Dictionary<string, SectionDefinitionInput> Inputs { get; } = [];
         public Dictionary<ManualAxisConfiguration, SectionAxisDesignation?> ManualAxisSelections { get; } = [];
@@ -37,6 +37,9 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         public Dictionary<string, SectionDefinitionAxisValue> Blocks { get; } = [];
         public SectionPreviewGeometry? Preview { get; set; }
         public SectionPreviewGeometry? PendingPreview { get; set; }
+        // The last valid state shown for this form, and the last one of its confirmed values alone.
+        public ValidState? LastValid { get; set; }
+        public ValidState? ConfirmedValid { get; set; }
     }
     private readonly Dictionary<SectionEditorType, FormDraft> _drafts = [];
     private readonly ISectionDefinitionLibrary? _library;
@@ -49,23 +52,27 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     private ISectionDefinition? _section;
     private ISectionDefinition? _draftSection;
     private string? _draftName;
+    // The name belongs to the entry, not to one of its forms.
+    private string? _customName;
     private int _pendingCount;
     private bool _draftValueChanged, _previewIsStale;
     private IReadOnlyList<SectionDefinitionAxisValue> _axisValues = [];
     private IReadOnlyList<SectionDefinitionPreset> _libraryEntries = [];
-    public SectionDefinitionInput? InstallationInput { get; }
-    private SectionInstallation? _confirmedInstallation;
+    // Installed geometry instead of a chosen bending axis, and what the session was opened with.
+    private readonly bool _installed;
+    private SectionEditorType? _openedForm;
+    private SectionInstallation? _openedInstallation;
     // Global bending: the confirmed sections of the other segments. Null for the single representation of a legacy
     // project or of a session without a project.
     private readonly IReadOnlyList<SectionDescription>? _otherSections;
     private readonly bool _othersManual, _othersCoupled;
-    public bool CanChooseManual => _otherSections is null ? InstallationInput is null : !_othersCoupled;
+    public bool CanChooseManual => _otherSections is null ? !_installed : !_othersCoupled;
     public bool IsManualBlocked => _otherSections is not null && _othersCoupled;
     public bool ShowManualIdealization => _otherSections is not null && IsManual;
 
     public SectionDefinitionViewModel(ResultPresentationOptions? presentation = null, ISectionDefinitionLibrary? library = null,
         bool showLibraryOption = true, SectionDefinitionInitialState? initialState = null, Func<bool>? preserveInputs = null,
-        Func<bool>? isWorkspaceBusy = null, SectionInstallation? installation = null,
+        Func<bool>? isWorkspaceBusy = null,
         IReadOnlyList<SectionDescription>? otherSections = null,
         Func<SectionLibraryEntry, Task<string?>>? saveTemplate = null, SectionEditorMode mode = SectionEditorMode.ProjectDefinition)
     {
@@ -78,9 +85,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             var others = BendingCompatibility.Evaluate(BeamMechanics.GlobalBending, otherSections);
             if (!others.IsValid) throw new ArgumentException("The other sections do not form a compatible beam.", nameof(otherSections));
             (_othersManual, _othersCoupled) = (others.HasManual, others.HasCoupled);
-            // One session offers manual values and installed geometry; a new geometric section is installed at zero.
-            installation ??= SectionInstallation.Zero;
         }
+        _installed = otherSections is not null || initialState?.Bending is SegmentBending.InstalledGeometry;
         _presentation = presentation ?? ResultPresentationOptions.Default; _library = library;
         _preserveInputs = preserveInputs;
         _isWorkspaceBusy = isWorkspaceBusy;
@@ -93,37 +99,14 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             new(ManualAxisConfiguration.U, "u-u"), new(ManualAxisConfiguration.V, "v-v"),
             new(ManualAxisConfiguration.YZ, "y-y / z-z"), new(ManualAxisConfiguration.UV, "u-u / v-v")
         };
-        ChangeFormCommand = new(() => { EndInstallationGesture(); if (CommitName()) { _choosing = true; Refresh(); } }, () => !IsBusy);
+        ChangeFormCommand = new(() => { if (CommitName()) { _choosing = true; Refresh(); } }, () => !IsBusy);
         EditNameCommand = new(BeginNameEdit, () => HasDefinition && !IsBusy);
         ResetNameCommand = new(ResetName, () => HasDefinition && !IsBusy);
         SaveLibraryCommand = new(SaveLibraryAsync, () => CanSaveLibrary);
         ConfirmCommand = new(ConfirmAsync, CanApply);
-        CancelCommand = new(() => { EndInstallationGesture(); CancelErrorReveal(); CloseRequested?.Invoke(null); }, () => !IsBusy);
-        installation = (initialState?.Bending as SegmentBending.InstalledGeometry)?.Installation ?? installation;
-        if (installation is { } installed)
-        {
-            InstallationInput = new("installation", UnitCatalog.Degree, InstallationChanged,
-                displayLabel: Strings.InstallationAngle, isBusy: () => IsBusy)
-            { Normalize = radians => SectionInstallation.FromRadians(radians).Radians,
-              FormatValue = radians => FormatInstallationAngle(radians) };
-            _confirmedInstallation = installed;
-            InstallationInput.CommittingValidEdit += radians =>
-            {
-                _beforeInputChange = CaptureHistory();
-                _confirmedInstallation = SectionInstallation.FromRadians(radians);
-                if (_type is not null) Current.Installation = _confirmedInstallation;
-            };
-            InstallationInput.Load(installed.Radians);
-        }
+        CancelCommand = new(() => { CancelErrorReveal(); CloseRequested?.Invoke(null); }, () => !IsBusy);
         if (initialState is not null) Initialize(initialState);
         _baseline = CaptureHistory();
-    }
-
-    private string FormatInstallationAngle(double radians)
-    {
-        string number = QuantityFormatter.Input(radians, UnitCatalog.Degree, Presentation).Number;
-        return InputQuantityFormatter.TryParse(number, UnitCatalog.Degree, out _) ? number
-            : InputQuantityFormatter.FormatAngle(radians);
     }
 
     private void Initialize(SectionDefinitionInitialState initial)
@@ -137,8 +120,9 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         _type = FormOf(section); _choosing = false;
         _drafts[_type.Value] = new() { Configuration = section is ManualSectionDefinition
             ? ManualConfiguration(section) : ManualAxisConfiguration.Y, Axis = (initial.Bending as SegmentBending.PlanarAxis)?.Axis };
-        Current.Installation = _confirmedInstallation;
-        Current.CustomName = initial.DisplayName;
+        _openedForm = _type;
+        _openedInstallation = (initial.Bending as SegmentBending.InstalledGeometry)?.Installation;
+        _customName = initial.DisplayName;
         EnsureInputs();
         foreach (var value in PresetValues(section)) Current.Inputs[value.Key].Load(value.Value);
         if (IsManual && initial.Bending is SegmentBending.PlanarAxis manualPlanar)
@@ -156,7 +140,6 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     internal void ApplyResultPresentation(ResultPresentationOptions options)
     {
         _presentation = options;
-        InstallationInput?.RefreshFormattedValue();
         if (_type is not null)
             UpdateAutomaticName(Parameters.Where(p => p.ConfirmedValue is not null).ToDictionary(p => p.Key, p => p.ConfirmedValue!.Value));
         UpdateDraft(); Notify(nameof(Presentation)); Refresh();
@@ -219,7 +202,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     public string SelectedFormName => IsManual ? Strings.SectionDefinitionManualChoice : Forms.FirstOrDefault(f => f.Value == _type)?.Label ?? "";
     public bool IsBusy => _busy || _isWorkspaceBusy?.Invoke() == true;
     public bool IsEditingName => _editingName;
-    public string DisplayName => _type is null ? Strings.SectionDefinitionTitle : Current.CustomName ?? _draftName ?? Current.AutomaticName;
+    public string DisplayName => _type is null ? Strings.SectionDefinitionTitle : _customName ?? _draftName ?? Current.AutomaticName;
     public string PendingName
     {
         get => _pendingName;
@@ -234,7 +217,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     public string? NameError => _nameError;
     public bool HasNameError => NameError is not null;
     public bool ShowLibraryOption { get; }
-    public bool HasCustomName => _type is not null && Current.CustomName is not null;
+    public bool HasCustomName => _type is not null && _customName is not null;
     public bool ShowResetName => HasDefinition && IsEditingName;
     public string HeaderTitle => IsChoosingForm ? Strings.SectionDefinitionChooseTitle : DisplayName;
     public string? LibraryError => _saveError;
@@ -294,69 +277,37 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     }
     public SectionAxisDesignation ResultAxis => SelectedAxis is { } selected && AxesForCurrent().Contains(selected)
         ? selected : AxesForCurrent()[0];
-    private void InstallationChanged(SectionDefinitionInput input, bool committed)
-    {
-        var before = committed ? _beforeInputChange : null;
-        if (committed) _beforeInputChange = null;
-        Refresh(refreshLibraryEntries: false);
-        if (before is not null) RecordHistory(before);
-    }
-    public bool IsInstalled => InstallationInput is not null && !IsManual;
+    public bool IsInstalled => _installed && !IsManual;
     public bool ShowLegacyAxisValues => !IsManual && !IsInstalled;
-    public bool ShowInstallationControls => IsInstalled && _type is not (SectionEditorType.Circle or SectionEditorType.CircularHollow);
-    public bool DiscreteInstallation { get; private set; }
-    // The angle input while it describes the current form.
-    private SectionDefinitionInput? ActiveInstallation => IsInstalled ? InstallationInput : null;
-    public SectionInstallation? PreviewInstallation => ActiveInstallation is { } input
-        ? ShowInstallationControls && input.IsPending && input.TryParsePendingValue(out var pending)
-            ? SectionInstallation.FromRadians(pending) : _confirmedInstallation
-        : null;
 
     // Whether the section and its description may join the other segments; the single rule is Core's.
     private bool Fits(ISectionDefinition section, SegmentBending bending) => _otherSections is null
         || BendingCompatibility.Evaluate(BeamMechanics.GlobalBending, _otherSections.Append(new(section, bending))).IsValid;
-    private SegmentBending PendingBending => PreviewInstallation is { } angle
-        ? new SegmentBending.InstalledGeometry(angle) : new SegmentBending.PlanarAxis(ResultAxis);
-    private bool IsPendingCompatible => _draftSection is null || Fits(_draftSection, PendingBending);
 
-    /// <summary>
-    /// The validated orientations offered while a manual section elsewhere requires a decoupled one. Principal and
-    /// quarter-turn candidates are re-evaluated by their actual tensor; none is applied without being chosen.
-    /// </summary>
-    public IReadOnlyList<InstallationChoice> OrientationChoices { get; private set; } = [];
+    // The installation is derived, never chosen here: the segment card is the one place that turns a section.
+    private SectionInstallation? OpenedInstallation => _type == _openedForm ? _openedInstallation : null;
+    private SectionInstallation? InstallationFor(ISectionDefinition section) => section is IGeometricSectionDefinition geometry
+        ? InstallationSelection.Compatible(geometry, _othersManual, OpenedInstallation,
+            angle => Fits(section, new SegmentBending.InstalledGeometry(angle)))
+        : null;
+    /// <summary>The installation the draft would be applied with; null without installed geometry or a compatible one.</summary>
+    public SectionInstallation? PreviewInstallation { get; private set; }
+    private bool IsDraftCompatible => _draftSection is null || (IsInstalled ? PreviewInstallation is not null
+        : Fits(_draftSection, new SegmentBending.PlanarAxis(ResultAxis)));
     public string? CompatibilityMessage { get; private set; }
     public bool HasCompatibilityMessage => CompatibilityMessage is not null;
-    public bool NeedsOrientationChoice => HasCompatibilityMessage && OrientationChoices.Count > 0;
+    /// <summary>The message blocks applying; otherwise it only announces the adjusted orientation.</summary>
+    public bool IsCompatibilityBlocking { get; private set; }
 
     private void RefreshCompatibility()
     {
-        DiscreteInstallation = ShowInstallationControls && InstallationSelection.RequiresDiscrete(_othersManual, _draftSection);
-        IReadOnlyList<InstallationChoice> choices = [];
-        string? message = null;
-        if (HasDefinition && DiscreteInstallation && _draftSection is IGeometricSectionDefinition geometric)
-            choices = InstallationSelection.Choices(geometric, PreviewInstallation, Presentation);
-        if (HasDefinition && !IsPendingCompatible)
-            message = IsManual ? Strings.ManualBlockedByCoupled
-                : choices.Count > 0 ? Strings.OrientationCoupled : Strings.NoCompatibleOrientation;
-        if (!OrientationChoices.SequenceEqual(choices)) { OrientationChoices = choices; Notify(nameof(OrientationChoices)); }
-        CompatibilityMessage = message;
-        foreach (var name in new[] { nameof(CompatibilityMessage), nameof(HasCompatibilityMessage), nameof(NeedsOrientationChoice) }) Notify(name);
-    }
-
-    private void LoadInstallation(SectionInstallation angle)
-    {
-        Current.Installation = _confirmedInstallation = angle;
-        InstallationInput!.Load(angle.Radians);
-    }
-
-    public void ChooseOrientation(InstallationChoice choice)
-    {
-        if (IsBusy || !IsInstalled || !OrientationChoices.Contains(choice)) return;
-        EndInstallationGesture();
-        var before = CaptureHistory();
-        LoadInstallation(choice.Installation);
-        Refresh(refreshLibraryEntries: false);
-        RecordHistory(before);
+        PreviewInstallation = IsInstalled && HasDefinition && _draftSection is { } section ? InstallationFor(section) : null;
+        IsCompatibilityBlocking = HasDefinition && !IsDraftCompatible;
+        CompatibilityMessage = IsCompatibilityBlocking ? IsManual ? Strings.ManualBlockedByCoupled : Strings.NoCompatibleOrientation
+            : PreviewInstallation is { } derived && OpenedInstallation is { } opened && derived != opened ? Strings.OrientationAdjusted : null;
+        foreach (var name in new[] { nameof(PreviewInstallation), nameof(CompatibilityMessage), nameof(HasCompatibilityMessage), nameof(IsCompatibilityBlocking) }) Notify(name);
+        InstalledProjection = PreviewInstallation is { } angle && _draftSection is IGeometricSectionDefinition geometric
+            ? InstalledSectionTensor.For(geometric, angle).Projection : null;
     }
     public InstalledSectionProjection? InstalledProjection { get; private set; }
     public TechnicalText InstalledIyLabel => Strings.SectionDefinitionInertia + " " + TechnicalSymbols.Inertia("y");
@@ -382,9 +333,12 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         _type is SectionEditorType.Rectangle or SectionEditorType.RectangularHollow ? p.Key == "h" ? 0 : p.Key == "b" ? 1 : 2 : 0).ToArray();
     public IReadOnlyList<SectionDefinitionInput> ManualAreaInputs => IsManual ? [Current.Inputs["A"]] : [];
     public IReadOnlyList<SectionDefinitionInput> ManualInputs => IsManual ? Parameters : [];
-    public SectionPreviewGeometry? Preview => _type is null ? null : Current.PendingPreview ?? Current.Preview;
-    public bool PreviewIsStale => ShowPreview && Preview is not null && (_previewIsStale
-        || ActiveInstallation is { } input && (input.IsPending ? !input.TryParsePendingValue(out _) : input.HasError));
+    /// <summary>The sketch of the last valid state of this form; before a first one its template or partial sketch.</summary>
+    public SectionPreviewGeometry? Preview => _type is null ? null : Current.LastValid?.Preview ?? Current.PendingPreview ?? Current.Preview;
+    /// <summary>The section whose values go with <see cref="Preview"/>; null while this form was never valid.</summary>
+    internal ISectionDefinition? ShownSection => _draftSection ?? (_type is null ? null : Current.LastValid?.Section);
+    internal bool ShowsLastValid => _type is not null && _draftSection is null && Current.LastValid is not null;
+    public bool PreviewIsStale => ShowPreview && Preview is not null && _previewIsStale;
     public ISectionDefinition? Section => _section;
     public bool HasValidSection => HasDefinition && _section is not null;
     public TechnicalText AreaLabel => Strings.SectionDefinitionArea + " " + TechnicalSymbols.Area;
@@ -428,27 +382,30 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         if (!_axisValues.SequenceEqual(blocks)) { _axisValues = blocks; Notify(nameof(AxisValues)); }
     }
     public bool CanConfirm => HasCommittedInputs && !IsBusy && !_editingName && !string.IsNullOrWhiteSpace(DisplayName) && !DraftNameIsTaken
-        && (ActiveInstallation is not { } angle || !angle.IsPending && !angle.HasError)
-        && (IsManagement || IsInstalled || !NeedsAxisSelection(_section!) || Current.Axis is not null) && IsPendingCompatible;
+        && (IsManagement || IsInstalled || !NeedsAxisSelection(_section!) || Current.Axis is not null) && IsDraftCompatible;
     private bool CanApply()
     {
-        if (ActiveInstallation is { } angle && (angle.IsPending ? !angle.TryParsePendingValue(out _) : angle.HasError))
-            return false;
-        if (_pendingCount == 0 && ActiveInstallation?.IsPending != true) return CanConfirm;
+        if (_pendingCount == 0) return CanConfirm;
         return HasDefinition && !IsBusy && !_editingName && !string.IsNullOrWhiteSpace(DisplayName) && !DraftNameIsTaken
-            && (MultiInput || _pendingCount <= 1) && _draftSection is not null && (!RequiresAxisSelection || SelectedAxis is not null)
-            && IsPendingCompatible;
+            && _draftSection is not null && (!RequiresAxisSelection || SelectedAxis is not null) && IsDraftCompatible;
     }
     private bool CommitPendingInput()
     {
         var pending = Parameters.Where(p => p.IsPending).ToArray();
-        if (MultiInput && pending.Length > 1) return CommitPendingInputsJointly(pending);
-        return pending.Length == 0 || pending.Length == 1 && pending[0].Commit();
+        if (pending.Length > 1) return CommitPendingInputsJointly(pending);
+        return pending.Length == 0 || pending[0].Commit();
+    }
+
+    /// <summary>Enter or leaving a field: one typed value is confirmed on its own, several at once as one set.</summary>
+    internal bool CommitInput(SectionDefinitionInput input)
+    {
+        var pending = Parameters.Where(p => p.IsPending).ToArray();
+        return !IsBusy && pending.Length > 1 ? CommitPendingInputsJointly(pending) : input.Commit();
     }
 
     /// <summary>
-    /// The library editor validates all typed texts as one set of values before any of them is confirmed, so a change of
-    /// several dimensions never depends on the order in which they were typed. One history step covers the whole change.
+    /// All typed texts are validated as one set of values before any of them is confirmed, so a change of several
+    /// dimensions never depends on the order in which they were typed. One history step covers the whole change.
     /// </summary>
     private bool CommitPendingInputsJointly(SectionDefinitionInput[] pending)
     {
@@ -464,20 +421,20 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             foreach (var input in pending.Where(i => !i.TryParsePendingValue(out _))) input.Commit();
             return false;
         }
+        // A confirmed unreadable text is not covered by the older value it left behind.
+        if (Parameters.Any(p => !p.IsPending && p.HasParseError)) return false;
         try { EvaluateValues(values); }
         catch (PreviewGeometryException error) { MarkGeometryError(error.Key, pending[0]); return false; }
         catch (ArgumentException error) { MarkGeometryError(error.ParamName, pending[0]); return false; }
-        var before = CaptureHistory();
+        var before = CaptureHistory(pending);
         _batchCommit = true;
         try { foreach (var input in pending) input.Commit(); }
         finally { _batchCommit = false; _beforeInputChange = null; }
         Recalculate(null);
-        RecordHistory(before);
+        if (pending.Any(p => p.LastCommitChangedValue)) RecordHistory(before);
         return !Parameters.Any(p => p.HasError);
     }
 
-    /// <summary>The library editor accepts several pending inputs at once; the project editor confirms them one by one.</summary>
-    private bool MultiInput => IsManagement;
     private bool _batchCommit;
     public ActionCommand ChangeFormCommand { get; }
     public ActionCommand EditNameCommand { get; }
@@ -486,25 +443,24 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     public AsyncActionCommand ConfirmCommand { get; }
     public ActionCommand CancelCommand { get; }
 
+    private bool CanShow(SectionEditorType type) => !IsBusy && Enum.IsDefined(type) && (type != SectionEditorType.Manual || CanChooseManual);
     public void SelectForm(SectionEditorType type)
     {
-        if (IsBusy || !Enum.IsDefined(type) || type == SectionEditorType.Manual && !CanChooseManual || !CommitName()) return;
-        EndInstallationGesture(); CancelErrorReveal(); _pendingGeometryParameter = null;
-        if (type is SectionEditorType.Circle or SectionEditorType.CircularHollow && InstallationInput is { } hidden && _confirmedInstallation is { } last)
-            hidden.Load(last.Radians);
-        // A typed angle is settled before its field disappears with the geometric form.
-        if (type == SectionEditorType.Manual && ActiveInstallation?.IsPending == true) InstallationInput!.Commit();
+        // A refused switch leaves the form as it is; a shape list that already moved has to show it again.
+        if (!CanShow(type) || !CommitName()) { Notify(nameof(SelectedShape)); return; }
         var before = CaptureHistory();
-        bool switching = _type != type;
+        ShowForm(type);
+        Recalculate(null);
+        RecordHistory(before);
+        RevealTypedInput();
+    }
+    // The switch without its history step: the caller records one for its whole action.
+    private void ShowForm(SectionEditorType type)
+    {
+        CancelErrorReveal(); _pendingGeometryParameter = null;
         _type = type; _choosing = false; _highlight = null; _saveError = null;
         if (!_drafts.ContainsKey(type)) _drafts[type] = new();
-        if (switching && ShowInstallationControls)
-        {
-            _confirmedInstallation = Current.Installation ?? SectionInstallation.Zero;
-            InstallationInput!.Load(_confirmedInstallation.Value.Radians);
-        }
-        EnsureInputs(); NormalizeAxis(); RefreshInputs(); Recalculate(null);
-        RecordHistory(before);
+        EnsureInputs(); NormalizeAxis(); RefreshInputs();
     }
     private void NormalizeAxis() { if (Current.Axis is { } axis && !AxesForCurrent().Contains(axis)) Current.Axis = null; }
     private IReadOnlyList<SectionAxisDesignation> AxesForCurrent() => IsManual ? Current.Configuration switch
@@ -519,12 +475,14 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     {
         foreach (var key in Keys())
         {
-            if (Current.Inputs.ContainsKey(key)) continue;
-            var quantity = !IsManual ? QuantityKind.SectionDimension : key == "A" ? QuantityKind.Area
-                : key.StartsWith('I') ? QuantityKind.SecondMomentOfArea : QuantityKind.SectionModulus;
-            Current.Inputs[key] = new(key, Presentation.Profile[quantity], InputChanged, key == "r", InputLabel(key), () => IsBusy);
-            Current.Inputs[key].BeforeCommittedValueChange += () => _beforeInputChange = CaptureHistory();
+            if (!Current.Inputs.ContainsKey(key)) Current.Inputs[key] = CreateInput(key);
         }
+    }
+    private SectionDefinitionInput CreateInput(string key)
+    {
+        var input = new SectionDefinitionInput(key, Presentation.Profile[QuantityOf(key)], InputChanged, key == "r", InputLabel(key), () => IsBusy);
+        input.BeforeCommittedValueChange += () => _beforeInputChange = CaptureHistory([input]);
+        return input;
     }
     private TechnicalText InputLabel(string key)
     {
@@ -543,7 +501,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         };
         return description + " " + symbol;
     }
-    // ---- delayed error display (library editor) ---------------------------------------------------------------------------
+    // ---- delayed error display --------------------------------------------------------------------------------------------
 
     /// <summary>The typing pause after which an invalid value is shown as an error. One constant for the whole editor.</summary>
     internal static readonly TimeSpan ErrorRevealDelay = TimeSpan.FromMilliseconds(500);
@@ -557,7 +515,6 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
 
     private void ScheduleErrorReveal()
     {
-        if (!IsManagement) return;
         CancelErrorReveal();
         int generation = _revealGeneration;
         // The timer fires on a pool thread: the state change itself always happens in the UI context, and only when this
@@ -569,6 +526,12 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         }, null, ErrorRevealDelay, Timeout.InfiniteTimeSpan);
     }
 
+    // Typed text that came back with a form or a history step gets its pause again.
+    private void RevealTypedInput()
+    {
+        if (Parameters.Any(p => p.IsPending)) ScheduleErrorReveal();
+    }
+
     /// <summary>Ends a pending reveal: disposes the timer and invalidates a callback that is already queued.</summary>
     internal void CancelErrorReveal() { _revealGeneration++; _revealTimer?.Dispose(); _revealTimer = null; }
 
@@ -576,7 +539,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     internal void RevealErrorsNow()
     {
         _revealTimer?.Dispose(); _revealTimer = null;
-        if (!HasDefinition || IsBusy || !IsManagement) return;
+        if (!HasDefinition || IsBusy) return;
         var pending = Parameters.Where(p => p.IsPending).ToArray();
         foreach (var input in pending) input.RevealParseError();
         if (pending.Length > 0 && pending.All(p => p.TryParsePendingValue(out _)) && _draftSection is null && _pendingGeometryParameter is { } parameter)
@@ -634,16 +597,32 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         Current.PendingPreview = null;
         foreach (var input in Parameters) input.SetGeometryError(null);
         var values = Parameters.Where(p => p.ConfirmedValue is not null).ToDictionary(p => p.Key, p => p.ConfirmedValue!.Value);
-        if (Parameters.Any(p => p.HasParseError)) { UpdateDraft(); Refresh(); return; }
+        if (Parameters.Any(p => p.HasParseError)) { EnsureTemplate(values); UpdateDraft(); Refresh(); return; }
         try
         {
             var result = EvaluateValues(values);
             _section = result.Section; Current.Preview = result.Preview;
+            if (result is { Section: { } valid, Preview: { } preview })
+            {
+                // Only newly confirmed values replace the pair: revisiting a form keeps the last valid state it showed.
+                var confirmed = Parameters.Select(p => p.ConfirmedValue!.Value).ToArray();
+                if (Current.ConfirmedValid?.ConfirmedValues?.SequenceEqual(confirmed) != true)
+                    Current.ConfirmedValid = Current.LastValid = new(valid, preview, confirmed);
+            }
             UpdateAutomaticName(values);
         }
         catch (PreviewGeometryException error) { MarkGeometryError(error.Key, source); }
         catch (ArgumentException error) { MarkGeometryError(error.ParamName, source); }
+        EnsureTemplate(values);
         UpdateDraft(); Refresh();
+    }
+    // A form restored or revisited without a valid state still shows its template.
+    private void EnsureTemplate(Dictionary<string, double> values)
+    {
+        if (IsManual || Current.Preview is not null) return;
+        try { Current.Preview = SectionPreviewGeometryResolver.Resolve(_type!.Value, values); }
+        catch (Exception error) when (error is PreviewGeometryException or ArgumentException)
+        { Current.Preview = SectionPreviewGeometryResolver.Resolve(_type!.Value, new Dictionary<string, double>()); }
     }
     private (ISectionDefinition? Section, SectionPreviewGeometry? Preview) EvaluateValues(Dictionary<string, double> values)
     {
@@ -660,9 +639,15 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         var pending = parameters.Where(p => p.IsPending).ToArray();
         _pendingCount = pending.Length;
         _previewIsStale = parameters.Any(p => p.HasError);
-        if (pending.Length == 0) { if (_type is not null) Current.PendingPreview = null; return; }
+        if (pending.Length == 0)
+        {
+            if (_type is null) return;
+            Current.PendingPreview = null;
+            // Text typed back to the confirmed value brings the confirmed pair back.
+            if (_section is not null && Current.Preview is { } confirmed) Current.LastValid = new(_section, confirmed);
+            return;
+        }
         _draftSection = null; _previewIsStale = true; _pendingGeometryParameter = null;
-        if (!MultiInput && pending.Length != 1) return;
         // All typed texts are evaluated together as one set of values. Only changed texts are parsed again; the confirmed
         // SI values of the unchanged inputs are used exactly as they are.
         if (parameters.Any(p => !p.IsPending && p.HasParseError)) return;
@@ -680,12 +665,15 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             _draftValueChanged = pending.Any(input => input.TryParsePendingValue(out var value) && input.ConfirmedValue != value);
             _draftName = AutomaticName(values, _draftSection);
             if (result.Preview is { } preview)
+            {
                 Current.PendingPreview = preview with { Dimensions = preview.Dimensions.ToDictionary(p => p.Key,
                     p => pending.Any(input => input.Key == p.Key) ? p.Value with { IsConfirmed = false, IsPending = true } : p.Value) };
+                if (result.Section is { } valid) Current.LastValid = new(valid, Current.PendingPreview);
+            }
             _previewIsStale = false;
             _pendingGeometryParameter = null;
             // A revealed geometry error disappears as soon as the typed set of values is valid again.
-            if (IsManagement) foreach (var input in parameters) input.SetGeometryError(null);
+            foreach (var input in parameters) input.SetGeometryError(null);
         }
         catch (PreviewGeometryException error) { _pendingGeometryParameter = error.Key; }
         catch (ArgumentException error) { _pendingGeometryParameter = error.ParamName; }
@@ -697,10 +685,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             "width" => "b", "height" => "h", "diameter" => "d", "outerDiameter" => "D", "wallThickness" or "thickness" => "t",
             "webThickness" => "tw", "flangeThickness" => "tf", "radius" or "outerRadius" or "innerRadius" => "r", _ => parameter
         };
-        // The library editor marks the offending field itself (Z5: the web thickness, wherever the user is typing); the project editor
-        // keeps marking the field being committed.
-        var offending = Parameters.FirstOrDefault(p => p.Key == key);
-        var input = IsManagement ? offending ?? source ?? Parameters.FirstOrDefault(p => p.HasInteracted) : source ?? offending ?? Parameters.FirstOrDefault(p => p.HasInteracted);
+        // The offending field itself is marked (Z5: the web thickness), wherever the user is typing.
+        var input = Parameters.FirstOrDefault(p => p.Key == key) ?? source ?? Parameters.FirstOrDefault(p => p.HasInteracted);
         if (input is null) return;
         var message = key switch
         {
@@ -755,7 +741,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         ShowNameTakenIfAny();
         if (string.IsNullOrWhiteSpace(name)) { _nameError = Strings.SectionDefinitionNameRequired; Refresh(); return false; }
         var before = CaptureHistory();
-        if (!string.Equals(name, DisplayName, StringComparison.Ordinal)) Current.CustomName = name;
+        if (!string.Equals(name, DisplayName, StringComparison.Ordinal)) _customName = name;
         _editingName = false; _nameError = null; _saveError = null; Refresh(); RecordHistory(before); return true;
     }
     public void CancelNameEdit() { if (IsBusy) return; _editingName = false; _nameError = null; Refresh(); }
@@ -763,7 +749,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     {
         if (!HasDefinition || IsBusy) return;
         var before = CaptureHistory();
-        Current.CustomName = null; _editingName = false; _nameError = null; _saveError = null;
+        _customName = null; _editingName = false; _nameError = null; _saveError = null;
         UpdateAutomaticName(Parameters.Where(p => p.ConfirmedValue is not null).ToDictionary(p => p.Key, p => p.ConfirmedValue!.Value));
         Refresh(); RecordHistory(before);
     }
@@ -779,12 +765,12 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
 
     public async Task<bool> ConfirmAsync()
     {
-        EndInstallationGesture();
-        if (!CanApply() || !CommitPendingInput() || ActiveInstallation?.Commit() == false) return false;
+        if (!CanApply() || !CommitPendingInput()) return false;
         if (!CanConfirm || _section is not { } section) return false;
-        SegmentBending bending = ActiveInstallation is not null && _confirmedInstallation is { } angle
-            ? new SegmentBending.InstalledGeometry(angle)
-            : new SegmentBending.PlanarAxis(ResultAxis);
+        SegmentBending bending;
+        if (!IsInstalled) bending = new SegmentBending.PlanarAxis(ResultAxis);
+        else if (InstallationFor(section) is { } angle) bending = new SegmentBending.InstalledGeometry(angle);
+        else return false;
         if (!Fits(section, bending)) return false;
         if (_saveTemplate is not null)
         {
@@ -794,6 +780,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             finally { _busy = false; Refresh(); }
             if (_saveError is not null) return false;
         }
+        CancelErrorReveal();
         CloseRequested?.Invoke(new SectionDefinitionResult(section, bending, DisplayName, !HasCustomName));
         return true;
     }
@@ -827,20 +814,30 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         if (IsBusy || !HasDefinition || _library?.Entries.Contains(entry) != true) return;
         var section = SectionDefinitionCompatibility.Normalize(entry.Section);
         if (FormOf(section) != _type) return;
+        var before = CaptureHistory();
         LoadValues(section, entry.Name);
+        RecordHistory(before with { Replaced = _type });
     }
-    /// <summary>Takes a listed definition over as the starting point of this project definition, whatever its shape.</summary>
-    public void LoadTemplate(ISectionDefinition source, string? name)
+    /// <summary>
+    /// Takes a listed definition over as the starting point of this project definition, whatever its shape, as one history
+    /// step. False when it was refused and nothing was taken over.
+    /// </summary>
+    public bool LoadTemplate(ISectionDefinition source, string? name)
     {
-        if (IsBusy) return;
+        if (IsBusy) return false;
         var section = SectionDefinitionCompatibility.Normalize(source);
         var form = FormOf(section);
-        if (form != _type || _choosing) SelectForm(form);
-        if (_type == form && !_choosing) LoadValues(section, name);
+        bool switching = form != _type || _choosing;
+        if (switching && (!CanShow(form) || !CommitName())) return false;
+        var before = CaptureHistory();
+        if (switching) ShowForm(form);
+        LoadValues(section, name);
+        RecordHistory(before with { Replaced = form });
+        return true;
     }
     private void LoadValues(ISectionDefinition section, string? name)
     {
-        var before = CaptureHistory();
+        CancelErrorReveal(); _pendingGeometryParameter = null;
         var values = PresetValues(section);
         if (IsManual)
         {
@@ -851,14 +848,14 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         foreach (var value in values) Current.Inputs[value.Key].Load(value.Value);
         NormalizeAxis();
         if (IsManual) Current.ManualAxisSelections[Current.Configuration] = Current.Axis;
-        if (ShowInstallationControls && section is IGeometricSectionDefinition geometry)
-            LoadInstallation(InstallationSelection.Initial(geometry, _othersManual, Current.Installation));
-        Current.CustomName = name;
+        _customName = name;
         _editingName = false; _nameError = null;
         _highlight = null; _saveError = null;
         RefreshInputs();
         if (name is null) UpdateAutomaticName(values);
-        Recalculate(null); RecordHistory(before);
+        // The new definition brings its own valid state; nothing of the replaced one stays on screen.
+        Current.LastValid = Current.ConfirmedValid = null; Current.PendingPreview = null;
+        Recalculate(null);
     }
     private static ManualAxisConfiguration ManualConfiguration(ISectionDefinition section) => section.Axes.Count == 2
         ? section.Axes[0].AxisDesignation == SectionAxisDesignation.Y ? ManualAxisConfiguration.YZ : ManualAxisConfiguration.UV
@@ -914,25 +911,9 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     }
     private void Refresh(bool refreshLibraryEntries = true)
     {
-        // Preview the default as soon as the last dimension parses. Once the form is
-        // complete, further dimension edits must not silently rotate the installation.
-        if (HasDefinition && ShowInstallationControls && Current.Installation is null &&
-            InstallationInput is { IsPending: false, HasError: false } input)
-        {
-            var initial = _draftSection is IGeometricSectionDefinition geometry
-                ? InstallationSelection.Initial(geometry, _othersManual) : SectionInstallation.Zero;
-            if (_confirmedInstallation != initial)
-            {
-                _confirmedInstallation = initial;
-                input.Load(initial.Radians);
-            }
-            if (_section is not null && _pendingCount == 0) Current.Installation = initial;
-        }
-        InstalledProjection = PreviewInstallation is { } angle && _draftSection is IGeometricSectionDefinition section
-            ? InstalledSectionTensor.For(section, angle).Projection : null;
+        RefreshCompatibility();
         RefreshAxisValues();
         if (refreshLibraryEntries) RefreshLibraryEntries();
-        RefreshCompatibility();
         foreach (var property in new[] { nameof(Type), nameof(IsChoosingForm), nameof(HasDefinition), nameof(IsManual), nameof(HasPreview),
             nameof(ValuesTitle), nameof(SelectedFormName), nameof(SelectedFormType), nameof(IsBusy), nameof(IsEditingName), nameof(DisplayName), nameof(PendingName), nameof(NameError),
             nameof(HasNameError), nameof(SaveErrorShort), nameof(LibraryError), nameof(HasLibraryError), nameof(Configuration), nameof(AvailableAxes), nameof(SelectedAxis),
@@ -940,8 +921,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             nameof(Area), nameof(CanConfirm), nameof(LayoutState), nameof(ShowPreview), nameof(ShowValues),
             nameof(ShowConfirm), nameof(IsLibraryEmpty),
             nameof(HasCustomName), nameof(ShowResetName), nameof(HeaderTitle), nameof(AxesEquivalent), nameof(RequiresAxisSelection),
-            nameof(IsInstalled), nameof(ShowLegacyAxisValues), nameof(ShowInstallationControls), nameof(DiscreteInstallation), nameof(CanChooseManual), nameof(IsManualBlocked), nameof(ShowManualIdealization),
-            nameof(NameText), nameof(NameMessage), nameof(HasNameMessage), nameof(FirstError), nameof(SelectedShape), nameof(ShapeChoices), nameof(DraftSection), nameof(PreviewInstallation), nameof(InstalledProjection), nameof(InstalledIy), nameof(InstalledIz), nameof(InstalledIyz) }) Notify(property);
+            nameof(IsInstalled), nameof(ShowLegacyAxisValues), nameof(CanChooseManual), nameof(IsManualBlocked), nameof(ShowManualIdealization),
+            nameof(NameText), nameof(NameMessage), nameof(HasNameMessage), nameof(FirstError), nameof(SelectedShape), nameof(ShapeChoices), nameof(DraftSection), nameof(InstalledProjection), nameof(InstalledIy), nameof(InstalledIz), nameof(InstalledIyz) }) Notify(property);
         ChangeFormCommand.Refresh(); EditNameCommand.Refresh(); ResetNameCommand.Refresh();
         RefreshLibraryAction(); ConfirmCommand.Refresh(); CancelCommand.Refresh();
         RefreshHistoryAvailability();

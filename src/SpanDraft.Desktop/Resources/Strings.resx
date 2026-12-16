@@ -322,6 +322,7 @@
   <data name="CompatibleOrientations" xml:space="preserve"><value>Orientations compatible with the manual segments:</value></data>
   <data name="OrientationCoupled" xml:space="preserve"><value>This orientation couples bending in both directions. Choose an orientation with decoupled bending.</value></data>
   <data name="NoCompatibleOrientation" xml:space="preserve"><value>No compatible orientation is available. Choose another section or remove the manual segment.</value></data>
+  <data name="OrientationAdjusted" xml:space="preserve"><value>The installation orientation is adjusted when the section is applied. You can change it afterwards on the segment card.</value></data>
   <data name="GlobalAxesNote" xml:space="preserve"><value>Global axes: x along the beam, z vertical, y lateral. Pinned and roller supports act in y and z.</value></data>
   <data name="SectionDefinitionEquivalent" xml:space="preserve"><value>equivalent</value></data>
   <data name="SectionDefinitionStrongAxis" xml:space="preserve"><value>strong axis</value></data>

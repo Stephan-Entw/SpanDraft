@@ -11,8 +11,6 @@ namespace SpanDraft.Desktop.ViewModels;
 public sealed partial class SectionLibraryViewModel
 {
     private string _draftSignature = "";
-    private ISectionDefinition? _lastValidSection;
-    private SectionPreviewGeometry? _lastValidPreview;
     private double _listWidth = double.PositiveInfinity;
 
     /// <summary>Every mutation of the library (and a second editing session) waits until the open session ended.</summary>
@@ -61,8 +59,6 @@ public sealed partial class SectionLibraryViewModel
 
     private void EditorChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (Editor is { DraftSection: { } valid, Preview: { } preview } && (!ReferenceEquals(valid, _lastValidSection) || !ReferenceEquals(preview, _lastValidPreview)))
-        { _lastValidSection = valid; _lastValidPreview = preview; }
         switch (e.PropertyName)
         {
             case nameof(SectionDefinitionViewModel.DisplayName) or nameof(SectionDefinitionViewModel.GroupTarget)
@@ -143,16 +139,15 @@ public sealed partial class SectionLibraryViewModel
     public bool ShowOrigin => !IsEditing && Selected is { IsProject: true };
     public bool HasDetail => IsEditing || HasSelection;
     public string? DetailTitle => IsEditing ? SectionDisplay.NonBreaking(Editor!.DisplayName) : SelectedTitle;
-    /// <summary>The sketch of the draft: the current valid one, otherwise the last valid one; nothing before a first valid state.</summary>
-    // While editing, the project editor's own preview is shown unchanged (template of the form before any value, pending values, last valid state).
-    public SectionPreviewGeometry? DetailGeometry => IsEditing ? Editor?.Preview ?? _lastValidPreview : Selected?.Profile;
+    // While editing, sketch, values and caption all come from the editor's one state of the current form.
+    public SectionPreviewGeometry? DetailGeometry => IsEditing ? Editor?.Preview : Selected?.Profile;
     /// <summary>The value table has nothing to show before a first valid state: no empty heading.</summary>
     public bool ShowDetailValues => DetailProperties is not null;
     public bool ShowDrawing => IsEditing ? IsEditingParametric && DetailGeometry is not null : Selected?.HasGeometry == true;
     /// <summary>Sketch and values show the last valid state while the typed values are not valid: one quiet caption says so.</summary>
-    public bool ShowLastValidCaption => IsEditing && IsEditingParametric && Editor!.DraftSection is null && _lastValidSection is not null;
+    public bool ShowLastValidCaption => IsEditing && IsEditingParametric && Editor!.ShowsLastValid;
     public Sections.SectionPropertiesView? DetailProperties => IsEditing
-        ? (Editor!.DraftSection ?? _lastValidSection) is { } draft ? SectionPropertyPresenter.Present(SectionPropertyModel.Of(draft), _owner.ResultPresentation) : null
+        ? Editor!.ShownSection is { } draft ? SectionPropertyPresenter.Present(SectionPropertyModel.Of(draft), _owner.ResultPresentation) : null
         : Properties;
     public string? DetailShape => IsEditing ? Editor!.Type is { } type ? ShapeLabel(type) : null : ShapeName;
     public bool ShowDetailFavorite => IsEditing ? IsLibraryDraft : CanFavorite;

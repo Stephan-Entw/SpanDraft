@@ -63,8 +63,6 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
         editor.PropertyChanged += EditorChanged;
         if (session.Original is null && editor.IsManagement) { _selectedKey = "draft"; _expanded.Add(DraftBlockKey()); }
         _draftSignature = DraftSignature();
-        _lastValidSection = editor.DraftSection ?? editor.Section;
-        _lastValidPreview = _lastValidSection is null ? null : editor.Preview;
         Refresh();
         NotifyEditing();
         RefreshCommands();
@@ -236,8 +234,11 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
             if (IsProjectEdit)
             {
                 if (Editor!.IsBusy || value.Choice is not { } template) return;
+                var (previousRow, previousKey) = (_selectedRow, _selectedKey);
                 _selectedRow = value; _selectedKey = value.EntryKey;
-                Editor.LoadTemplate(template.Entry.Section, template.IsProject ? template.Snapshot!.Name : template.Entry.Name);
+                // A refused template is not shown as taken over: the list goes back to what it showed.
+                if (!Editor.LoadTemplate(template.Entry.Section, template.IsProject ? template.Snapshot!.Name : template.Entry.Name))
+                { _selectedRow = previousRow; _selectedKey = previousKey; }
                 Notify(nameof(SelectedRow)); SelectionChanged();
                 return;
             }

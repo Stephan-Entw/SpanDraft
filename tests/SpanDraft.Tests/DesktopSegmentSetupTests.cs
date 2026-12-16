@@ -135,15 +135,16 @@ public sealed class DesktopSegmentSetupTests
         var other = new SectionDescription(setup.SelectedSection!, setup.Bending);
         var definition = new SectionDefinitionViewModel(initialState: new(angle, new SegmentBending.InstalledGeometry(principal)),
             otherSections: [other]);
-        Assert.True(definition.DiscreteInstallation);
+        // The editor offers no orientation of its own: it applies the stored one, which the card lists as a choice.
+        Assert.Equal(principal, definition.PreviewInstallation);
+        Assert.Contains(restricted.Choices, c => c.Installation == principal);
         foreach (var option in restricted.Orientations)
         {
             var installed = Assert.IsType<SegmentBending.InstalledGeometry>(option.Bending);
             bool compatible = BendingCompatibility.Evaluate(BeamMechanics.GlobalBending, [other, new(angle, installed)]).IsValid;
             Assert.Equal(compatible, option.Command.CanExecute(null));
-            Assert.Equal(compatible, definition.OrientationChoices.Any(c => c.Installation == installed.Installation));
+            Assert.Equal(compatible, restricted.Choices.Any(c => c.Installation == installed.Installation));
         }
-        Assert.Equal(definition.OrientationChoices, restricted.Choices);
         setup.SelectedSegmentIndex = 0;
         foreach (var turn in Enumerable.Range(0, 4))
         {

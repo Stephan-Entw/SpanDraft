@@ -8,79 +8,107 @@ using Xunit;
 
 namespace SpanDraft.Tests;
 
-/// <summary>The library editor validates and confirms several typed dimensions as one set; the project editor keeps its one-by-one contract.</summary>
+/// <summary>Both editor modes validate and confirm several typed dimensions as one set.</summary>
 public sealed class SectionDefinitionMultiInputTests : SectionDefinitionRedesignTestSupport
 {
     private static Length Mm(double v) => Length.FromMillimeters(v);
 
-    private static (SectionDefinitionViewModel Vm, List<SectionLibraryEntry> Saved) LibraryEditor()
+    // Applied holds what left the editor: the saved entry of the library or the result handed to the project.
+    private static (SectionDefinitionViewModel Vm, List<ISectionDefinition> Applied) Editor(bool library)
     {
-        var saved = new List<SectionLibraryEntry>();
-        var vm = new SectionDefinitionViewModel(saveTemplate: entry => { saved.Add(entry); return Task.FromResult<string?>(null); }, mode: SectionEditorMode.LibraryEntry);
+        var applied = new List<ISectionDefinition>();
+        var vm = library ? new SectionDefinitionViewModel(saveTemplate: entry => { applied.Add(entry.Section); return Task.FromResult<string?>(null); }, mode: SectionEditorMode.LibraryEntry)
+            : new SectionDefinitionViewModel();
+        if (!library) vm.CloseRequested += result => { if (result is not null) applied.Add(result.Section); };
         vm.SelectForm(SectionEditorType.RectangularHollow);
         foreach (var (key, text) in new[] { ("b", "100"), ("h", "100"), ("t", "40"), ("r", "0") })
         {
             var input = vm.Parameters.Single(p => p.Key == key); input.PendingText = text; Assert.True(input.Commit());
         }
         Assert.True(vm.CanConfirm);
-        return (vm, saved);
+        return (vm, applied);
+    }
+
+    private static SectionDefinitionInput Field(SectionDefinitionViewModel vm, string key) => vm.Parameters.Single(p => p.Key == key);
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task SeveralPendingDimensionsAreValidatedTogetherWhateverTheTypingOrder(bool library, bool heightFirst)
+    {
+        var (vm, applied) = Editor(library);
+        var h = Field(vm, "h"); var t = Field(vm, "t");
+        // The result stays square, so that the project editor asks for no bending axis.
+        if (heightFirst) { h.PendingText = "50"; t.PendingText = "20"; Field(vm, "b").PendingText = "50"; }
+        else { Field(vm, "b").PendingText = "50"; t.PendingText = "20"; h.PendingText = "50"; }
+        // Neither h = 50 with t = 40 nor the other single changes are valid on their own; the set is.
+        Assert.True(vm.ConfirmCommand.CanExecute(null));
+        Assert.True(await vm.ConfirmAsync());
+        var section = Assert.IsType<RectangularHollowSectionGeometry>(Assert.Single(applied));
+        Assert.Equal(Mm(50), section.Height); Assert.Equal(Mm(20), section.WallThickness); Assert.Equal(Mm(50), section.Width);
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task SeveralPendingDimensionsAreValidatedTogetherWhateverTheTypingOrder(bool heightFirst)
+    public async Task AnInvalidSetConfirmsNothingAndKeepsTheConfirmedValues(bool library)
     {
-        var (vm, saved) = LibraryEditor();
-        var h = vm.Parameters.Single(p => p.Key == "h"); var t = vm.Parameters.Single(p => p.Key == "t");
-        if (heightFirst) { h.PendingText = "50"; t.PendingText = "20"; } else { t.PendingText = "20"; h.PendingText = "50"; }
-        // Neither h = 50 with t = 40 nor the other single change is valid on its own; the set is.
-        Assert.True(vm.ConfirmCommand.CanExecute(null));
-        Assert.True(await vm.ConfirmAsync());
-        var section = Assert.IsType<RectangularHollowSectionGeometry>(Assert.Single(saved).Section);
-        Assert.Equal(Mm(50), section.Height); Assert.Equal(Mm(20), section.WallThickness); Assert.Equal(Mm(100), section.Width);
-    }
-
-    [Fact]
-    public void AnInvalidSetConfirmsNothingAndKeepsTheConfirmedValues()
-    {
-        var (vm, saved) = LibraryEditor();
-        var h = vm.Parameters.Single(p => p.Key == "h"); var t = vm.Parameters.Single(p => p.Key == "t");
-        h.PendingText = "50"; t.PendingText = "40"; // wall thickness 40 in a height of 50 is impossible
+        var (vm, applied) = Editor(library);
+        Field(vm, "h").PendingText = "50"; Field(vm, "t").PendingText = "45"; // wall thickness 45 in a height of 50 is impossible
         Assert.False(vm.ConfirmCommand.CanExecute(null));
-        Assert.False(vm.ConfirmAsync().GetAwaiter().GetResult());
-        Assert.Empty(saved);
+        Assert.False(await vm.ConfirmAsync());
+        Assert.False(vm.CommitInput(Field(vm, "t")));
+        Assert.Empty(applied);
         Assert.Equal(Mm(100), Assert.IsType<RectangularHollowSectionGeometry>(vm.Section).Height);
+        Assert.Equal(Mm(100).Meters, Field(vm, "h").ConfirmedValue); Assert.Equal(Mm(40).Meters, Field(vm, "t").ConfirmedValue);
+        Assert.True(Field(vm, "h").IsPending); Assert.True(Field(vm, "t").IsPending);
+        Assert.True(Field(vm, "t").HasError);
     }
 
-    [Fact]
-    public void AJointChangeIsOneUndoStep()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AConfirmedUnreadableTextIsNotCoveredByAValidSet(bool library)
     {
-        var (vm, _) = LibraryEditor();
-        var h = vm.Parameters.Single(p => p.Key == "h"); var t = vm.Parameters.Single(p => p.Key == "t");
-        h.PendingText = "50"; t.PendingText = "20";
-        Assert.True(vm.ConfirmCommand.CanExecute(null));
-        vm.ConfirmCommand.Execute(null);
-        // ConfirmAsync leaves through the template; the dimensions were committed together.
-        Assert.Equal(Mm(50), ((RectangularHollowSectionGeometry)vm.Section!).Height);
-        Assert.True(vm.CanUndo);
-        vm.Undo();
-        var restored = (RectangularHollowSectionGeometry)vm.Section!;
-        Assert.Equal(Mm(100), restored.Height); Assert.Equal(Mm(40), restored.WallThickness);
+        var (vm, applied) = Editor(library);
+        Field(vm, "b").PendingText = "7x"; Assert.False(Field(vm, "b").Commit());
+        Field(vm, "h").PendingText = "50"; Field(vm, "t").PendingText = "20";
+        Assert.False(vm.ConfirmCommand.CanExecute(null));
+        Assert.False(vm.CommitInput(Field(vm, "t")));
+        Assert.Empty(applied);
+        Assert.Equal(Mm(100).Meters, Field(vm, "h").ConfirmedValue); Assert.Equal(Mm(40).Meters, Field(vm, "t").ConfirmedValue);
     }
 
-    [Fact]
-    public void TheProjectEditorKeepsItsOneAtATimeContract()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EnterOrBlurWithSeveralPendingFieldsConfirmsThemAsOneStep(bool library)
     {
-        var vm = new SectionDefinitionViewModel();
-        vm.SelectForm(SectionEditorType.RectangularHollow);
-        foreach (var (key, text) in new[] { ("b", "100"), ("h", "100"), ("t", "40"), ("r", "0") })
-        {
-            var input = vm.Parameters.Single(p => p.Key == key); input.PendingText = text; Assert.True(input.Commit());
-        }
-        vm.Parameters.Single(p => p.Key == "h").PendingText = "50";
-        vm.Parameters.Single(p => p.Key == "t").PendingText = "20";
-        Assert.False(vm.ConfirmCommand.CanExecute(null)); // two pending inputs are not accepted together here
+        var (vm, _) = Editor(library);
+        Field(vm, "h").PendingText = "50"; Field(vm, "t").PendingText = "20";
+        Assert.True(vm.CommitInput(Field(vm, "h")));
+        Assert.Equal(Mm(50).Meters, Field(vm, "h").ConfirmedValue); Assert.Equal(Mm(20).Meters, Field(vm, "t").ConfirmedValue);
+        Assert.True(vm.Undo());
+        Assert.Equal(Mm(100).Meters, Field(vm, "h").ConfirmedValue); Assert.Equal(Mm(40).Meters, Field(vm, "t").ConfirmedValue);
+        Assert.False(Field(vm, "h").IsPending); Assert.False(Field(vm, "t").IsPending);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UndoOfOneCommitKeepsTheOtherTypedTextAndNotTheConfirmedOne(bool library)
+    {
+        var (vm, _) = Editor(library);
+        Field(vm, "b").PendingText = "12x";
+        Field(vm, "h").PendingText = "120"; Assert.True(Field(vm, "h").Commit());
+        Assert.True(vm.Undo());
+        Assert.Equal("100", Field(vm, "h").PendingText); Assert.False(Field(vm, "h").IsPending);
+        Assert.Equal("12x", Field(vm, "b").PendingText); Assert.True(Field(vm, "b").IsPending);
+        Assert.True(vm.Redo());
+        Assert.Equal(Mm(120).Meters, Field(vm, "h").ConfirmedValue); Assert.False(Field(vm, "h").IsPending);
+        Assert.Equal("12x", Field(vm, "b").PendingText);
     }
 
     [Fact]
@@ -155,13 +183,13 @@ public sealed class SectionDefinitionMultiInputTests : SectionDefinitionRedesign
     {
         var (vm, group) = EditorOfExistingEntry();
         double original = Height(vm);
-        var t = vm.Parameters.Single(p => p.Key == "b"); t.PendingText = "7x";
+        vm.Parameters.Single(p => p.Key == "b").PendingText = "7x";
         SetHeight(vm, "120");
         vm.SetGroupTarget(new SectionGroupTarget.Existing(group));
         vm.SetFavorite(true);
-        for (int i = 0; i < 3; i++) { Assert.True(vm.Undo()); Assert.Equal("7x", t.PendingText); }
+        for (int i = 0; i < 3; i++) { Assert.True(vm.Undo()); Assert.Equal("7x", Field(vm, "b").PendingText); }
         Assert.Equal(original, Height(vm));
-        for (int i = 0; i < 3; i++) { Assert.True(vm.Redo()); Assert.Equal("7x", t.PendingText); }
+        for (int i = 0; i < 3; i++) { Assert.True(vm.Redo()); Assert.Equal("7x", Field(vm, "b").PendingText); }
         Assert.True(vm.IsFavorite); Assert.Equal(.12, Height(vm), 9);
         Assert.True(vm.HasPendingChanges);
     }
@@ -195,12 +223,11 @@ public sealed class SectionDefinitionMultiInputTests : SectionDefinitionRedesign
         SetHeight(vm, "120");
         vm.SetGroupTarget(new SectionGroupTarget.Existing(group));
         vm.SetFavorite(true);
-        var b = vm.Parameters.Single(p => p.Key == "b");
-        b.PendingText = "7x";                       // typed, never committed: still pending
-        Assert.True(b.IsPending);
-        for (int i = 0; i < 3; i++) { Assert.True(vm.Undo()); Assert.Equal("7x", b.PendingText); Assert.True(b.IsPending); }
+        Field(vm, "b").PendingText = "7x";          // typed, never committed: still pending
+        Assert.True(Field(vm, "b").IsPending);
+        for (int i = 0; i < 3; i++) { Assert.True(vm.Undo()); Assert.Equal("7x", Field(vm, "b").PendingText); Assert.True(Field(vm, "b").IsPending); }
         Assert.Equal(original, Height(vm));
-        for (int i = 0; i < 3; i++) { Assert.True(vm.Redo()); Assert.Equal("7x", b.PendingText); }
-        Assert.True(vm.IsFavorite); Assert.Equal(.07, b.ConfirmedValue!.Value, 9);
+        for (int i = 0; i < 3; i++) { Assert.True(vm.Redo()); Assert.Equal("7x", Field(vm, "b").PendingText); }
+        Assert.True(vm.IsFavorite); Assert.Equal(.07, Field(vm, "b").ConfirmedValue!.Value, 9);
     }
 }

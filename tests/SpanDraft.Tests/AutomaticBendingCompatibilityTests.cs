@@ -588,6 +588,28 @@ public sealed class AutomaticBendingCompatibilityTests
 
     private static void Type(SectionDefinitionInput input, string text) { input.PendingText = text; input.Commit(); }
 
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public void ARestrictedOrientationUsesResultPrecisionOnTheSegmentCardWithoutChangingTheExactChoice(string language)
+    {
+        using var culture = new UiCultureScope(language);
+        var main = TwoSegments(Manual());
+        main.Setup.SelectedSection = Angle;
+        var card = main.Setup.SelectedCard;
+        Assert.True(card.DiscreteInstallation);
+        var exact = card.Choices.First(c => c.Installation.OffsetRadians != 0).Installation;
+        card.ApplyAngle(exact);
+        var coarse = card.AngleText;
+        Assert.DoesNotContain("≈", coarse);
+
+        main.Setup.ApplyResultPresentation(new SpanDraft.Desktop.Presentation.ResultPresentationOptions(significantDigits: 5));
+
+        Assert.NotEqual(coarse, card.AngleText);
+        Assert.DoesNotContain("≈", card.AngleText);
+        Assert.Equal(exact, Assert.IsType<SegmentBending.InstalledGeometry>(main.Setup.Bending).Installation);
+    }
+
     [Fact]
     public async Task ReopeningAndChangingDisplayPrecisionPreserveTheExactInstallation()
     {
@@ -606,47 +628,39 @@ public sealed class AutomaticBendingCompatibilityTests
         }
     }
 
-    [Theory]
-    [InlineData("invalid", true)]
-    [InlineData("invalid", false)]
-    [InlineData("37", false)]
-    public async Task HiddenAngleInputDoesNotChangeTheExactInstalledState(string input, bool commit)
+    [Fact]
+    public async Task AnotherFormGetsItsStandardOrientationAndTheOpenedFormKeepsItsExactInstallation()
     {
         var exact = SectionInstallation.FromParts(1, .123456789012345);
         var model = new SectionDefinitionViewModel(initialState: new(Rectangle, new SegmentBending.InstalledGeometry(exact)), otherSections: []);
-        model.InstallationInput!.PendingText = input;
-        if (commit) model.InstallationInput.Commit();
         model.SelectForm(SectionEditorType.Circle);
         Type(model.Parameters.Single(p => p.Key == "d"), "60");
-        Assert.False(model.ShowInstallationControls);
-        Assert.True(model.CanConfirm);
+        Assert.Equal(SectionInstallation.Zero, model.PreviewInstallation);
+        model.SelectForm(SectionEditorType.Rectangle);
+        Assert.Equal(exact, model.PreviewInstallation);
+        Assert.False(model.HasCompatibilityMessage);
+        model.SelectForm(SectionEditorType.Circle);
         SectionDefinitionResult? result = null;
         model.CloseRequested += value => result = value;
         Assert.True(await model.ConfirmAsync());
-        Assert.Equal(exact, Assert.IsType<SegmentBending.InstalledGeometry>(result!.Bending).Installation);
+        Assert.Equal(SectionInstallation.Zero, Assert.IsType<SegmentBending.InstalledGeometry>(result!.Bending).Installation);
     }
 
     [Fact]
-    public void SliderGestureUsesOneHistoryEntryAndRestoresExactInstallation()
+    public async Task DimensionHistoryKeepsTheExactInstallationOfTheOpenedSection()
     {
         var exact = SectionInstallation.FromParts(1, .123456789012345);
         var model = new SectionDefinitionViewModel(initialState: new(Rectangle, new SegmentBending.InstalledGeometry(exact)), otherSections: []);
-        model.BeginInstallationGesture();
-        model.MoveInstallation(10);
-        model.MoveInstallation(20);
-        model.EndInstallationGesture();
-        var end = model.PreviewInstallation;
+        Type(model.Parameters.Single(p => p.Key == "h"), "90");
+        Assert.Equal(exact, model.PreviewInstallation);
         Assert.True(model.Undo());
         Assert.Equal(exact, model.PreviewInstallation);
         Assert.False(model.CanUndo);
         Assert.True(model.Redo());
-        Assert.Equal(end, model.PreviewInstallation);
-        model.BeginInstallationGesture();
-        model.MoveInstallation(25);
-        model.EndInstallationGesture();
-        model.EndInstallationGesture();
-        Assert.True(model.Undo());
-        Assert.Equal(end, model.PreviewInstallation);
+        SectionDefinitionResult? result = null;
+        model.CloseRequested += value => result = value;
+        Assert.True(await model.ConfirmAsync());
+        Assert.Equal(exact, Assert.IsType<SegmentBending.InstalledGeometry>(result!.Bending).Installation);
     }
 
     [Theory]
@@ -675,52 +689,56 @@ public sealed class AutomaticBendingCompatibilityTests
         Assert.Equal(before, model.PreviewInstallation);
         while (model.CanRedo) Assert.True(model.Redo());
         Assert.Equal(expected, model.PreviewInstallation);
-        var chosen = expected.AddQuarterTurns(2);
-        model.MoveInstallation(chosen.Radians * 180 / Math.PI);
         model.SelectForm(SectionEditorType.Rectangle);
         Assert.Equal(before, model.PreviewInstallation);
         model.SelectForm(SectionEditorType.Angle);
-        Assert.Equal(chosen, model.PreviewInstallation);
+        Assert.Equal(expected, model.PreviewInstallation);
     }
 
     [Fact]
     public void ContinuousCompatibilityUsesTheAuthoritativeCriterion()
     {
         var square = new SectionDefinitionViewModel(initialState: new(Square, Turned(.3)), otherSections: [ManualDescription]);
-        Assert.False(square.DiscreteInstallation);
-        square.MoveInstallation(43.2);
+        Assert.False(InstallationSelection.RequiresDiscrete(true, Square));
+        Assert.Equal(Turned(.3).Installation, square.PreviewInstallation);
         Assert.True(square.CanConfirm);
-        var rectangle = new SectionDefinitionViewModel(initialState: new(Rectangle, Turned(0)), otherSections: [ManualDescription]);
-        Assert.True(rectangle.DiscreteInstallation);
-        rectangle.MoveInstallation(87);
-        Assert.Equal(SectionInstallation.QuarterTurn, rectangle.PreviewInstallation);
+        var rectangle = new SectionDefinitionViewModel(initialState: new(Rectangle, Turned(.3)), otherSections: [ManualDescription]);
+        Assert.True(InstallationSelection.RequiresDiscrete(true, Rectangle));
+        Assert.Equal(SectionInstallation.Zero, rectangle.PreviewInstallation);
         Assert.True(rectangle.CanConfirm);
         var nearSquare = new RectangleSectionGeometry(M(.05), M(Math.BitIncrement(.05)));
         var tensor = InstalledSectionTensor.For(nearSquare, SectionInstallation.Zero);
         Assert.NotEqual(tensor.I1, tensor.I2);
         Assert.True(InstalledSectionTensor.IsRoundoffCoupling(tensor.I1.MetersToTheFourth, tensor.I2.MetersToTheFourth, 1, 1));
         var near = new SectionDefinitionViewModel(initialState: new(nearSquare, Turned(.3)), otherSections: [ManualDescription]);
-        Assert.False(near.DiscreteInstallation);
+        Assert.False(InstallationSelection.RequiresDiscrete(true, nearSquare));
+        Assert.Equal(Turned(.3).Installation, near.PreviewInstallation);
     }
 
     [Fact]
-    public void CompatibleNoncanonicalChoiceIsKeptAndDimensionChangesNeverRealign()
+    public void ACompatibleInstallationIsKeptAndAnIncompatibleOneIsReplacedWithANotice()
     {
         var existing = SectionInstallation.FromParts(0, double.Epsilon);
         var model = new SectionDefinitionViewModel(initialState: new(Rectangle, new SegmentBending.InstalledGeometry(existing)), otherSections: [ManualDescription]);
-        Assert.Contains(model.OrientationChoices, c => c.Installation == existing);
+        Assert.Equal(existing, model.PreviewInstallation);
+        Assert.False(model.HasCompatibilityMessage);
         Assert.True(model.CanConfirm);
 
         var angle = SectionInstallation.FromRadians(.3);
         var square = new SectionDefinitionViewModel(initialState: new(Square, new SegmentBending.InstalledGeometry(angle)), otherSections: [ManualDescription]);
         Type(square.Parameters.Single(p => p.Key == "h"), "80");
-        Assert.True(square.DiscreteInstallation);
+        Assert.Equal(SectionInstallation.Zero, square.PreviewInstallation);
+        Assert.Equal(Strings.OrientationAdjusted, square.CompatibilityMessage);
+        Assert.False(square.IsCompatibilityBlocking);
+        Assert.True(square.CanConfirm);
+        // Back at the stored shape the stored angle applies again.
+        Assert.True(square.Undo());
         Assert.Equal(angle, square.PreviewInstallation);
-        Assert.False(square.CanConfirm);
+        Assert.False(square.HasCompatibilityMessage);
     }
 
     [Fact]
-    public async Task NextToAManualSectionOnlyDecoupledOrientationsCanBeConfirmed()
+    public async Task NextToAManualSectionOnlyDecoupledOrientationsReachTheProject()
     {
         var main = TwoSegments(Manual());
         main.Setup.ShowSections();
@@ -729,24 +747,17 @@ public sealed class AutomaticBendingCompatibilityTests
         Type(definition.Parameters.Single(p => p.Key == "b"), "40");
         Type(definition.Parameters.Single(p => p.Key == "h"), "80");
         Assert.True(definition.CanConfirm);
-        Type(definition.InstallationInput!, "30");
-        Assert.False(definition.CanConfirm);
-        Assert.False(definition.ConfirmCommand.CanExecute(null));
-        Assert.False(await definition.ConfirmAsync());
-        Assert.Equal(Strings.OrientationCoupled, definition.CompatibilityMessage);
-        // The preview still shows the pending angle; nothing is rotated on the user's behalf.
-        Assert.Equal(Turned(Math.PI / 6).Installation, definition.PreviewInstallation);
+        Assert.Equal(SectionInstallation.Zero, definition.PreviewInstallation);
         Assert.Null(main.Setup.Draft.FurtherSegments![0].Section);
-
-        var choice = definition.OrientationChoices.Single(c => c.Installation.Radians == Quarter);
-        definition.ChooseOrientation(choice);
-        Assert.Null(definition.CompatibilityMessage);
-        Assert.True(definition.Undo());
-        Assert.False(definition.CanConfirm);
-        Assert.True(definition.Redo());
         Assert.True(await definition.ConfirmAsync());
-        var confirmed = Assert.IsType<SegmentBending.InstalledGeometry>(main.Setup.Bending);
-        Assert.Equal(BitConverter.DoubleToInt64Bits(Quarter), BitConverter.DoubleToInt64Bits(confirmed.Installation.Radians));
+
+        var card = main.Setup.SelectedCard;
+        Assert.True(card.DiscreteInstallation);
+        card.ApplyAngle(Turned(Math.PI / 6).Installation);
+        Assert.Equal(SectionInstallation.Zero, Assert.IsType<SegmentBending.InstalledGeometry>(main.Setup.Bending).Installation);
+        card.Slide(90, 300);
+        var turned = Assert.IsType<SegmentBending.InstalledGeometry>(main.Setup.Bending);
+        Assert.Equal(BitConverter.DoubleToInt64Bits(Quarter), BitConverter.DoubleToInt64Bits(turned.Installation.Radians));
     }
 
     [Fact]

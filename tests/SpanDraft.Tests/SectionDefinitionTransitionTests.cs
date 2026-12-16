@@ -159,14 +159,14 @@ public sealed class SectionDefinitionTransitionTests : SectionDefinitionPrototyp
 
     [Theory]
     [InlineData("invalid")] [InlineData("40")]
-    public async Task ValidPendingCorrectionLeavesExistingErrorUntouchedUntilApply(string invalid)
+    public async Task ValidPendingCorrectionHidesTheErrorAtOnceAndConfirmsOnlyOnApply(string invalid)
     {
         var vm = new SectionDefinitionViewModel(); vm.SelectForm(SectionEditorType.CircularHollow); Fill(vm, false);
         var input = Input(vm, "t"); input.PendingText = invalid; Assert.False(input.Commit());
-        var error = input.Error; bool parseError = input.HasParseError; var confirmed = input.ConfirmedValue;
+        bool parseError = input.HasParseError; var confirmed = input.ConfirmedValue; Assert.True(input.HasError);
         input.PendingText = "6"; var preview = vm.Preview;
         Assert.True(vm.ConfirmCommand.CanExecute(null)); Assert.True(vm.ConfirmCommand.CanExecute(null));
-        Assert.Equal(error, input.Error); Assert.Equal(parseError, input.HasParseError);
+        Assert.Null(input.Error); Assert.Equal(parseError, input.HasParseError);
         Assert.Equal(confirmed, input.ConfirmedValue); Assert.Null(vm.Section); Assert.Same(preview, vm.Preview);
         Assert.True(input.IsPending); Assert.False(vm.CanConfirm);
 
@@ -177,12 +177,19 @@ public sealed class SectionDefinitionTransitionTests : SectionDefinitionPrototyp
     }
 
     [Fact]
-    public async Task ApplyDoesNotBulkCommitMultiplePendingFields()
+    public async Task ApplyCommitsAllPendingFieldsAsOneSet()
     {
         var vm = new SectionDefinitionViewModel(); vm.SelectForm(SectionEditorType.Rectangle);
-        Input(vm, "b").PendingText = "120"; Input(vm, "h").PendingText = "120";
+        Input(vm, "b").PendingText = "120"; Input(vm, "h").PendingText = "x";
         Assert.False(vm.ConfirmCommand.CanExecute(null)); Assert.False(await vm.ConfirmAsync());
         Assert.All(vm.Parameters, input => { Assert.True(input.IsPending); Assert.Null(input.ConfirmedValue); Assert.False(input.HasError); });
+        Input(vm, "h").PendingText = "120";
+        SpanDraft.Desktop.Sections.SectionDefinitionResult? result = null; vm.CloseRequested += value => result = value;
+        Assert.True(vm.ConfirmCommand.CanExecute(null)); Assert.True(await vm.ConfirmAsync());
+        var section = Assert.IsType<RectangleSectionGeometry>(result!.Section);
+        Assert.Equal(.12, section.Width.Meters); Assert.Equal(.12, section.Height.Meters);
+        Assert.True(vm.Undo()); Assert.All(vm.Parameters, input => Assert.Null(input.ConfirmedValue));
+        Assert.True(vm.Undo()); Assert.Null(vm.Type);
     }
 
     [Fact]

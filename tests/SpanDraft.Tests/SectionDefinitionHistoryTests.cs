@@ -125,16 +125,20 @@ public sealed class SectionDefinitionHistoryTests
         Assert.True(vm.Redo()); Assert.Equal(SectionEditorType.ISection, vm.Type);
     }
     [Fact]
-    public void EveryFormRetainsItsOwnNameAndDraftAcrossMultipleUndoRedoSteps()
+    public void OneNameBelongsToTheEntryWhileEveryFormRetainsItsDraftAcrossMultipleUndoRedoSteps()
     {
-        var vm = Rectangle(); Name(vm, "A"); vm.SelectForm(SectionEditorType.ISection); Fill(vm); Name(vm, "B");
-        vm.SelectForm(SectionEditorType.Rectangle); Assert.Equal("A", vm.DisplayName);
-        Assert.True(vm.Undo()); Assert.Equal("B", vm.DisplayName);
-        Assert.True(vm.Undo()); Assert.False(vm.HasCustomName);
+        var vm = Rectangle(); Name(vm, "A"); vm.SelectForm(SectionEditorType.ISection); Assert.Equal("A", vm.DisplayName);
+        Fill(vm); Name(vm, "B");
+        vm.SelectForm(SectionEditorType.Rectangle); Assert.Equal("B", vm.DisplayName);
+        Assert.True(vm.Undo()); Assert.Equal(SectionEditorType.ISection, vm.Type); Assert.Equal("B", vm.DisplayName);
+        Assert.True(vm.Undo()); Assert.Equal("A", vm.DisplayName);
         Assert.True(vm.Redo()); Assert.Equal("B", vm.DisplayName);
-        Assert.True(vm.Redo()); Assert.Equal("A", vm.DisplayName);
+        Assert.True(vm.Redo()); Assert.Equal(SectionEditorType.Rectangle, vm.Type); Assert.Equal("B", vm.DisplayName);
         vm.SelectForm(SectionEditorType.ISection); Assert.Equal("B", vm.DisplayName); Assert.Equal(.15, Input(vm, "h").ConfirmedValue);
-        vm.SelectForm(SectionEditorType.Rectangle); Assert.Equal("A", vm.DisplayName); Assert.Equal(.1, Input(vm, "h").ConfirmedValue);
+        vm.SelectForm(SectionEditorType.Rectangle); Assert.Equal("B", vm.DisplayName); Assert.Equal(.1, Input(vm, "h").ConfirmedValue);
+        vm.ResetName(); Assert.False(vm.HasCustomName);
+        vm.SelectForm(SectionEditorType.ISection); Assert.False(vm.HasCustomName);
+        Assert.True(vm.Undo()); Assert.True(vm.Undo()); Assert.Equal("B", vm.DisplayName);
     }
     [Theory]
     [InlineData(false)] [InlineData(true)]
@@ -221,7 +225,7 @@ public sealed class SectionDefinitionHistoryTests
     public void TypingErrorsUnchangedCommitsAndPresentationNeverCreateHistoryOrEraseRedo()
     {
         var vm = Rectangle(); Commit(vm, "h", "150"); Assert.True(vm.Undo());
-        Input(vm, "h").PendingText = "bad"; Assert.False(vm.CanRedo); Assert.False(vm.CanUndo);
+        Input(vm, "h").PendingText = "bad"; Assert.True(vm.CanRedo); Assert.False(vm.CanUndo);
         Assert.False(Input(vm, "h").Commit()); Assert.True(vm.CanRedo);
         Assert.True(Input(vm, "h").HasParseError); Assert.False(Input(vm, "h").LastCommitChangedValue);
         Assert.Equal(.1, Input(vm, "h").ConfirmedValue); Assert.False(vm.CanUndo);
@@ -234,12 +238,46 @@ public sealed class SectionDefinitionHistoryTests
         Commit(vm, "h", "175"); Assert.False(vm.CanRedo);
     }
     [Fact]
-    public void PendingInputInInactiveFormAlsoBlocksHistory()
+    public void TypedTextInAnInactiveFormDoesNotBlockHistoryAndSurvivesIt()
     {
         var vm = Rectangle(); Input(vm, "h").PendingText = "12";
-        vm.SelectForm(SectionEditorType.Circle); Assert.False(vm.CanUndo); Assert.False(vm.Undo());
-        vm.SelectForm(SectionEditorType.Rectangle); Assert.False(vm.CanUndo);
+        vm.SelectForm(SectionEditorType.Circle);
+        Assert.True(vm.CanUndo); Assert.True(vm.Undo()); Assert.Equal(SectionEditorType.Rectangle, vm.Type);
+        Assert.Equal("12", Input(vm, "h").PendingText); Assert.True(Input(vm, "h").IsPending);
+        Assert.True(vm.Redo()); Assert.Equal(SectionEditorType.Circle, vm.Type);
+        vm.SelectForm(SectionEditorType.Rectangle);
+        Assert.Equal("12", Input(vm, "h").PendingText); Assert.Equal(.1, Input(vm, "h").ConfirmedValue);
         Commit(vm, "h", "120"); Assert.True(vm.CanUndo);
+    }
+    [Fact]
+    public void TypedTextInAFieldTheManualConfigurationHidesNeitherBlocksApplyingNorIsLost()
+    {
+        var vm = new SectionDefinitionViewModel(); vm.SelectForm(SectionEditorType.Manual);
+        vm.Configuration = vm.Configurations.Single(c => c.Value == ManualAxisConfiguration.YZ); Fill(vm);
+        vm.SelectedAxis = SectionAxisDesignation.Y;
+        Input(vm, "IZ").PendingText = "7x";
+        vm.Configuration = vm.Configurations.Single(c => c.Value == ManualAxisConfiguration.Y);
+        Assert.True(vm.CanConfirm);
+        Assert.True(vm.Undo()); Assert.Equal(ManualAxisConfiguration.YZ, vm.Configuration.Value);
+        Assert.Equal("7x", Input(vm, "IZ").PendingText); Assert.False(vm.CanConfirm);
+    }
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EveryFormShowsOnlyItsOwnLastValidPreview(bool library)
+    {
+        var vm = library
+            ? new SectionDefinitionViewModel(mode: SectionEditorMode.LibraryEntry, saveTemplate: _ => Task.FromResult<string?>(null))
+            : new SectionDefinitionViewModel();
+        vm.SelectForm(SectionEditorType.Rectangle); Commit(vm, "b", "100"); Commit(vm, "h", "150");
+        Input(vm, "h").PendingText = "200";
+        var valid = vm.Preview;
+        Input(vm, "h").PendingText = "7x";
+        Assert.Same(valid, vm.Preview); Assert.True(vm.ShowsLastValid);
+        vm.SelectForm(SectionEditorType.Circle);
+        Assert.False(vm.ShowsLastValid); Assert.NotSame(valid, vm.Preview);
+        vm.SelectForm(SectionEditorType.Rectangle);
+        Assert.Same(valid, vm.Preview); Assert.True(vm.ShowsLastValid);
     }
     [Fact]
     public void HistoryIsBoundedToTwoHundredSteps()
@@ -287,11 +325,11 @@ public sealed class SectionDefinitionHistoryTests
         var main = new MainWindowViewModel(); main.NewCommand.Execute(null); ProjectTestSupport.CompleteSetup(main); Assert.True(await main.Setup.ConfirmAsync());
         var session = main.Session!; var original = session.CurrentRevision;
         main.EditProject(); main.Setup.ShowSections(); var vm = main.Setup.Definition!;
-        Commit(vm, "h", "150"); Commit(vm, "h", "175"); Name(vm, "Changed");
-        vm.InstallationInput!.PendingText = "90"; Assert.True(vm.InstallationInput.Commit());
+        double width = Input(vm, "b").ConfirmedValue!.Value;
+        Commit(vm, "h", "150"); Commit(vm, "h", "175"); Name(vm, "Changed"); Commit(vm, "b", "120");
         Assert.Same(original, session.CurrentRevision); Assert.True(main.UndoCommand.CanExecute(null));
-        main.UndoCommand.Execute(null); Assert.Equal("Changed", vm.DisplayName); Assert.Equal(0, vm.InstallationInput.ConfirmedValue);
-        main.RedoCommand.Execute(null); Assert.Equal(SectionInstallation.FromRadians(Math.PI / 2).Radians, vm.InstallationInput.ConfirmedValue);
+        main.UndoCommand.Execute(null); Assert.Equal("Changed", vm.DisplayName); Assert.Equal(width, Input(vm, "b").ConfirmedValue);
+        main.RedoCommand.Execute(null); Assert.Equal(.12, Input(vm, "b").ConfirmedValue);
         Assert.True(await vm.ConfirmAsync()); Assert.Empty(session.UndoHistory);
         Assert.True(await main.Setup.ConfirmAsync()); Assert.Single(session.UndoHistory);
         Assert.True(main.Undo()); Assert.Same(original, session.CurrentRevision);

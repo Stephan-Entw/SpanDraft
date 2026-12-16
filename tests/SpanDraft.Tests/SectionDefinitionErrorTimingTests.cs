@@ -33,11 +33,14 @@ public sealed class SectionDefinitionErrorTimingTests
 
     private static Length Mm(double v) => Length.FromMillimeters(v);
 
-    private static (SectionDefinitionViewModel Vm, ManualTime Time) Hollow(Func<string, bool>? nameTaken = null)
+    private static SectionDefinitionViewModel Editor(bool library, ManualTime time, Func<string, bool>? nameTaken = null) => library
+        ? new(saveTemplate: _ => Task.FromResult<string?>(null), mode: SectionEditorMode.LibraryEntry) { TimeSource = time, NameTaken = nameTaken }
+        : new() { TimeSource = time, NameTaken = nameTaken };
+
+    private static (SectionDefinitionViewModel Vm, ManualTime Time) Hollow(bool library, Func<string, bool>? nameTaken = null)
     {
         var time = new ManualTime();
-        var vm = new SectionDefinitionViewModel(saveTemplate: _ => Task.FromResult<string?>(null), mode: SectionEditorMode.LibraryEntry)
-        { TimeSource = time, NameTaken = nameTaken };
+        var vm = Editor(library, time, nameTaken);
         vm.StartWithForm(SectionEditorType.RectangularHollow);
         foreach (var (key, text) in new[] { ("b", "100"), ("h", "100"), ("t", "10"), ("r", "0") })
         {
@@ -49,11 +52,13 @@ public sealed class SectionDefinitionErrorTimingTests
 
     private static SectionDefinitionInput Input(SectionDefinitionViewModel vm, string key) => vm.Parameters.Single(p => p.Key == key);
 
-    [Fact]
-    public void AnInconsistentGeometryMarksTheOffendingFieldNotTheOneBeingTyped()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnInconsistentGeometryMarksTheOffendingFieldNotTheOneBeingTyped(bool library)
     {
         var time = new ManualTime();
-        var vm = new SectionDefinitionViewModel(saveTemplate: _ => Task.FromResult<string?>(null), mode: SectionEditorMode.LibraryEntry) { TimeSource = time };
+        var vm = Editor(library, time);
         vm.StartWithForm(SectionEditorType.TSection);
         foreach (var (key, text) in new[] { ("h", "60"), ("b", "60"), ("tw", "70"), ("tf", "7") })
             { var input = Input(vm, key); input.PendingText = text; input.Commit(); }
@@ -64,10 +69,12 @@ public sealed class SectionDefinitionErrorTimingTests
         Assert.False(vm.CanConfirm);
     }
 
-    [Fact]
-    public void AnInvalidTextBlocksSavingAtOnceButItsErrorAppearsOnlyAfterThePause()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnInvalidTextBlocksSavingAtOnceButItsErrorAppearsOnlyAfterThePause(bool library)
     {
-        var (vm, time) = Hollow();
+        var (vm, time) = Hollow(library);
         Input(vm, "h").PendingText = "7x";
         Assert.False(vm.ConfirmCommand.CanExecute(null));          // validity is immediate
         Assert.Null(vm.FirstError); Assert.False(Input(vm, "h").HasError);
@@ -78,10 +85,12 @@ public sealed class SectionDefinitionErrorTimingTests
         Assert.True(Input(vm, "h").HasError);
     }
 
-    [Fact]
-    public void AVisibleErrorStaysWhileInvalidAndGoesAtOnceWhenTheTextBecomesValid()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AVisibleErrorStaysWhileInvalidAndGoesAtOnceWhenTheTextBecomesValid(bool library)
     {
-        var (vm, time) = Hollow();
+        var (vm, time) = Hollow(library);
         Input(vm, "h").PendingText = "7x"; time.Advance(500);
         Assert.NotNull(vm.FirstError);
         Input(vm, "h").PendingText = "7xx";                        // still invalid: no flicker
@@ -90,19 +99,23 @@ public sealed class SectionDefinitionErrorTimingTests
         Assert.Null(vm.FirstError); Assert.False(Input(vm, "h").HasError);
     }
 
-    [Fact]
-    public void AQuickCorrectionRestartsThePauseSoTheErrorNeverShows()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AQuickCorrectionRestartsThePauseSoTheErrorNeverShows(bool library)
     {
-        var (vm, time) = Hollow();
+        var (vm, time) = Hollow(library);
         Input(vm, "h").PendingText = "7x"; time.Advance(300);
         Input(vm, "h").PendingText = "70"; time.Advance(1000);
         Assert.Null(vm.FirstError);
     }
 
-    [Fact]
-    public void AnInconsistentSetShowsTheFirstFieldErrorAfterThePauseAndClearsWhenConsistent()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnInconsistentSetShowsTheFirstFieldErrorAfterThePauseAndClearsWhenConsistent(bool library)
     {
-        var (vm, time) = Hollow();
+        var (vm, time) = Hollow(library);
         Input(vm, "t").PendingText = "60";                         // wall thicker than half of the section
         Assert.False(vm.ConfirmCommand.CanExecute(null));
         Assert.Null(vm.FirstError);
@@ -113,20 +126,24 @@ public sealed class SectionDefinitionErrorTimingTests
         Assert.True(vm.ConfirmCommand.CanExecute(null));
     }
 
-    [Fact]
-    public void ChangingTheFormWhileWaitingCancelsTheStaleReveal()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ChangingTheFormWhileWaitingCancelsTheStaleReveal(bool library)
     {
-        var (vm, time) = Hollow();
+        var (vm, time) = Hollow(library);
         Input(vm, "h").PendingText = "7x";
         vm.SelectForm(SectionEditorType.Rectangle);
         time.Advance(1000);
         Assert.Null(vm.FirstError);
     }
 
-    [Fact]
-    public void LeavingTheFieldRevealsTheErrorWithoutWaiting()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LeavingTheFieldRevealsTheErrorWithoutWaiting(bool library)
     {
-        var (vm, _) = Hollow();
+        var (vm, _) = Hollow(library);
         Input(vm, "h").PendingText = "7x";
         Assert.True(!Input(vm, "h").Commit());
         Assert.StartsWith("h: ", vm.FirstError);
@@ -135,7 +152,7 @@ public sealed class SectionDefinitionErrorTimingTests
     [Fact]
     public void ATakenNameBlocksSavingAtOnceAndShowsItsMessageAfterThePauseOnly()
     {
-        var (vm, time) = Hollow(name => name == "Vorhanden");
+        var (vm, time) = Hollow(true, name => name == "Vorhanden");
         vm.NameText = "Vorhanden";
         Assert.False(vm.ConfirmCommand.CanExecute(null));
         Assert.Null(vm.NameMessage);
@@ -147,6 +164,51 @@ public sealed class SectionDefinitionErrorTimingTests
         Assert.True(vm.ConfirmCommand.CanExecute(null));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ACommittedErrorGoesWithTheCorrectionAndComesBackWithTheRejectedText(bool library)
+    {
+        var (vm, _) = Hollow(library);
+        Input(vm, "h").PendingText = "7x"; Assert.False(Input(vm, "h").Commit());
+        Input(vm, "h").PendingText = "70";
+        Assert.False(Input(vm, "h").HasError);
+        Input(vm, "h").PendingText = "7x";
+        Assert.True(Input(vm, "h").HasError);
+        Assert.False(vm.ConfirmCommand.CanExecute(null));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARevealedErrorStaysWhenAnotherFieldIsConfirmed(bool library)
+    {
+        var (vm, time) = Hollow(library);
+        Input(vm, "h").PendingText = "7x"; time.Advance(500);
+        Input(vm, "b").PendingText = "120"; Assert.True(Input(vm, "b").Commit());
+        Assert.True(Input(vm, "h").HasError);
+        Assert.False(vm.ConfirmCommand.CanExecute(null));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TypedTextThatComesBackWithAFormOrAHistoryStepGetsItsPauseAgain(bool library)
+    {
+        var (vm, time) = Hollow(library);
+        Input(vm, "h").PendingText = "7x";
+        vm.SelectForm(SectionEditorType.Rectangle);
+        vm.SelectForm(SectionEditorType.RectangularHollow);
+        Assert.Null(vm.FirstError);
+        time.Advance(500);
+        Assert.StartsWith("h: ", vm.FirstError);
+        Assert.True(vm.Undo());
+        Assert.Null(vm.FirstError);
+        Assert.True(vm.Redo());
+        time.Advance(500);
+        Assert.StartsWith("h: ", vm.FirstError);
+    }
+
     /// <summary>A UI context that queues posted work, so a test can decide when (and whether) it still arrives.</summary>
     private sealed class QueueContext : SynchronizationContext
     {
@@ -155,22 +217,24 @@ public sealed class SectionDefinitionErrorTimingTests
         public void Run() { var work = Queue.ToArray(); Queue.Clear(); foreach (var (callback, state) in work) callback(state); }
     }
 
-    private static (SectionDefinitionViewModel Vm, ManualTime Time, QueueContext Ui) HollowOnQueuedContext()
+    private static (SectionDefinitionViewModel Vm, ManualTime Time, QueueContext Ui) HollowOnQueuedContext(bool library)
     {
         var ui = new QueueContext(); var previous = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(ui);
         try
         {
-            var (vm, time) = Hollow();
+            var (vm, time) = Hollow(library);
             return (vm, time, ui);
         }
         finally { SynchronizationContext.SetSynchronizationContext(previous); }
     }
 
-    [Fact]
-    public void TheRevealRunsInTheUiContextNotOnTheTimerThread()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheRevealRunsInTheUiContextNotOnTheTimerThread(bool library)
     {
-        var (vm, time, ui) = HollowOnQueuedContext();
+        var (vm, time, ui) = HollowOnQueuedContext(library);
         Input(vm, "h").PendingText = "7x"; time.Advance(500);
         Assert.Null(vm.FirstError);                 // the timer fired, but nothing changed yet: the work is queued for the UI
         Assert.Single(ui.Queue);
@@ -178,13 +242,16 @@ public sealed class SectionDefinitionErrorTimingTests
         Assert.StartsWith("h: ", vm.FirstError);
     }
 
-    [Fact]
-    public void AReleaseAlreadyQueuedIsIgnoredAfterAFormChangeUndoOrClose()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AReleaseAlreadyQueuedIsIgnoredAfterAFormChangeUndoOrClose(bool library)
     {
         foreach (var interrupt in new Action<SectionDefinitionViewModel>[]
-            { vm => vm.SelectForm(SectionEditorType.Rectangle), vm => vm.CancelErrorReveal(), vm => Assert.True(vm.Undo()), vm => vm.CancelCommand.Execute(null) })
+            { vm => vm.SelectForm(SectionEditorType.Rectangle), vm => vm.CancelErrorReveal(), vm => Assert.True(vm.Undo()), vm => vm.CancelCommand.Execute(null),
+              vm => Assert.True(vm.LoadTemplate(new SpanDraft.Core.Sections.Parametric.RectangularHollowSectionGeometry(Mm(80), Mm(60), Mm(5), Mm(0)), "Template")) })
         {
-            var (vm, time, ui) = HollowOnQueuedContext();
+            var (vm, time, ui) = HollowOnQueuedContext(library);
             Input(vm, "h").PendingText = "7x"; time.Advance(500);
             Assert.Single(ui.Queue);
             interrupt(vm);

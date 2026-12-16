@@ -47,7 +47,8 @@ public sealed class SectionProjectEditorControlTests : SectionDefinitionPrototyp
         await main.Services.InitializeAsync();
         main.NewCommand.Execute(null);
         prepare?.Invoke(main);
-        main.Setup.ShowSections();
+        // As in the application the editor is created on the UI context, so its delayed error reveal returns to it.
+        DesktopControlEnvironment.RunOnDispatcher(() => { main.Setup.ShowSections(); return Task.CompletedTask; });
         var editor = main.Setup.Definition!;
         var view = new SectionLibraryView { DataContext = editor.Host };
         var window = new Window { Content = view };
@@ -127,6 +128,83 @@ public sealed class SectionProjectEditorControlTests : SectionDefinitionPrototyp
         page.Window.Close();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EnterOrLeavingOneOfSeveralTypedFieldsConfirmsThemTogetherAsOneStep(bool enter)
+    {
+        using var environment = new DesktopControlEnvironment();
+        var page = await Open();
+        page.Editor.SelectForm(SectionEditorType.Rectangle);
+        page.Layout();
+        Input(page.Editor, "h").PendingText = "200";
+        var width = page.Box("b");
+        Assert.True(width.Focus());
+        width.Text = "100";
+
+        if (enter) Enter(width);
+        else Assert.True(page.Box("h").Focus());
+
+        Assert.Equal(.2, Input(page.Editor, "h").ConfirmedValue!.Value, 12);
+        Assert.Equal(.1, Input(page.Editor, "b").ConfirmedValue!.Value, 12);
+        Assert.True(page.Editor.Undo());
+        Assert.All(page.Editor.Parameters, input => Assert.Null(input.ConfirmedValue));
+        page.Window.Close();
+    }
+
+    [Fact]
+    public async Task ARefusedFormSwitchLeavesTheShapeListOnTheActiveForm()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var page = await Open();
+        page.Editor.SelectForm(SectionEditorType.Rectangle);
+        page.Layout();
+        var shapes = Assert.Single(page.View.GetVisualDescendants().OfType<ComboBox>(),
+            c => c.IsEffectivelyVisible && AutomationProperties.GetName(c) == Strings.SectionFormLabel);
+        page.Editor.BeginNameEdit();
+        page.Editor.PendingName = "";
+
+        shapes.SelectedItem = page.Editor.ShapeChoices.Single(f => f.Value == SectionEditorType.Circle);
+        page.Layout();
+
+        Assert.Equal(SectionEditorType.Rectangle, page.Editor.Type);
+        Assert.Equal(SectionEditorType.Rectangle, Assert.IsType<SectionDefinitionForm>(shapes.SelectedItem).Value);
+        page.Window.Close();
+    }
+
+    [Fact]
+    public async Task ARefusedTemplateIsNotShownAsTakenOverByTheList()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var files = new Files();
+        var main = new MainWindowViewModel(files: files, dialogs: new Dialogs(),
+            services: TestServices.Create(sectionStore: new(files, "sections")));
+        await main.Services.InitializeAsync();
+        await main.SaveSectionAsync(new("Listed", new CircleSectionGeometry(M(.06))));
+        main.NewCommand.Execute(null);
+        DesktopControlEnvironment.RunOnDispatcher(() => { main.Setup.ShowSections(); return Task.CompletedTask; });
+        var editor = main.Setup.Definition!;
+        var list = editor.Host!;
+        foreach (var header in list.Rows.Where(r => r.IsHeader && !r.Expanded).ToList()) list.ToggleBlock(header.BlockKey);
+        var view = new SectionLibraryView { DataContext = list };
+        var window = new Window { Content = view };
+        window.Show();
+        ArrangeSection(window, 1300, 800);
+        editor.SelectForm(SectionEditorType.Rectangle);
+        editor.BeginNameEdit();
+        editor.PendingName = "";
+        var entries = Assert.Single(view.GetVisualDescendants().OfType<ListBox>(), c => c.Name == "SectionEntries");
+        var before = list.SelectedRow;
+
+        entries.SelectedItem = list.Rows.First(r => r.Choice is not null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(SectionEditorType.Rectangle, editor.Type);
+        Assert.Same(before, list.SelectedRow);
+        Assert.Same(before, entries.SelectedItem);
+        window.Close();
+    }
+
     [Fact]
     public async Task TheOpenMainMenuProtectsATypedDimensionOnFocusLoss()
     {
@@ -198,13 +276,11 @@ public sealed class SectionProjectEditorControlTests : SectionDefinitionPrototyp
     }
 
     [Fact]
-    public async Task ACoupledAngleNextToManualValuesShowsTheReasonAndAnAppliedOrientationUnlocksIt()
+    public async Task ACoupledAngleNextToManualValuesAppliesTheCompatibleOrientationWithANotice()
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
         var profile = new AngleSectionGeometry(M(.12), M(.1), M(.008), M(.01));
-        var files = new Files();
-        var target = SectionInstallation.FromPlanarAxis(profile, SectionAxisDesignation.U);
         var model = new SectionDefinitionViewModel(initialState: new(profile, new SegmentBending.InstalledGeometry(SectionInstallation.Zero)),
             otherSections: [new SectionDescription(Manual, new SegmentBending.PlanarAxis(SectionAxisDesignation.Y))]);
         var constraints = new SectionProjectConstraints { DataContext = model };
@@ -212,25 +288,22 @@ public sealed class SectionProjectEditorControlTests : SectionDefinitionPrototyp
         window.Show();
         ArrangeSection(window, 320, 600);
 
-        Assert.False(model.CanConfirm);
         var hint = constraints.FindControl<TextBlock>("CompatibilityHint")!;
         Assert.True(hint.IsEffectivelyVisible);
-        Assert.Equal(Strings.OrientationCoupled, hint.Text);
-        var buttons = constraints.GetVisualDescendants().OfType<Button>()
-            .Where(b => b.DataContext is InstallationChoice && b.IsEffectivelyVisible).ToArray();
-        Assert.Equal(4, buttons.Length);
-        var principal = Assert.Single(buttons, b => ((InstallationChoice)b.DataContext!).Installation == target);
-        principal.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        ArrangeSection(window, 320, 600);
+        Assert.Equal(Strings.OrientationAdjusted, hint.Text);
+        Assert.DoesNotContain("validationMessage", hint.Classes);
+        Assert.DoesNotContain(constraints.GetVisualDescendants().OfType<Button>(), b => b.DataContext is InstallationChoice);
+        Assert.Empty(constraints.GetVisualDescendants().OfType<Slider>());
+        var installation = Assert.IsType<SectionInstallation>(model.PreviewInstallation);
+        Assert.True(BendingCompatibility.Evaluate(BeamMechanics.GlobalBending,
+            [new SectionDescription(Manual, new SegmentBending.PlanarAxis(SectionAxisDesignation.Y)),
+             new SectionDescription(profile, new SegmentBending.InstalledGeometry(installation))]).IsValid);
 
         Assert.True(model.CanConfirm);
-        Assert.Equal(target, model.PreviewInstallation);
-        Assert.False(hint.IsEffectivelyVisible);
-        Assert.True(model.Undo());
-        Assert.False(model.CanConfirm);
-        Assert.True(model.Redo());
-        Assert.Equal(target, model.PreviewInstallation);
-        Assert.True(model.CanConfirm);
+        SectionDefinitionResult? result = null;
+        model.CloseRequested += value => result = value;
+        model.ConfirmCommand.Execute(null);
+        Assert.Equal(installation, Assert.IsType<SegmentBending.InstalledGeometry>(result!.Bending).Installation);
         window.Close();
     }
 
@@ -521,7 +594,7 @@ public sealed class SectionProjectEditorControlTests : SectionDefinitionPrototyp
         Assert.True(box.IsFocused);
 
         // A click on the error mark is a click into the field: it confirms nothing.
-        box.Text = "12";
+        box.Text = "12x";
         page.Layout();
         int lost = 0;
         box.LostFocus += (_, _) => lost++;
@@ -564,42 +637,6 @@ public sealed class SectionProjectEditorControlTests : SectionDefinitionPrototyp
         Assert.False(ToolTip.GetIsOpen(hint));
         Assert.Equal(ProjectSetupPage.SectionDefinition, page.Main.Setup.Page);
         page.Window.Close();
-    }
-
-    [Theory]
-    [InlineData("de-DE")]
-    [InlineData("en-US")]
-    public void ARestrictedOrientationUsesResultPrecisionWithoutChangingTheExactChoice(string language)
-    {
-        using var environment = new DesktopControlEnvironment();
-        using var culture = new UiCultureScope(language);
-        var section = new AngleSectionGeometry(M(.1), M(.06), M(.008), M(.01));
-        var model = new SectionDefinitionViewModel(initialState: new(section, new SegmentBending.InstalledGeometry(SectionInstallation.Zero)),
-            otherSections: [new SectionDescription(Manual, new SegmentBending.PlanarAxis(SectionAxisDesignation.Y))]);
-        var constraints = new SectionProjectConstraints { DataContext = model };
-        var window = new Window { Content = constraints };
-        window.Show();
-        ArrangeSection(window, 320, 600);
-        string[] Labels() => constraints.GetVisualDescendants().OfType<Button>()
-            .Where(b => b.DataContext is InstallationChoice).Select(b => (string)b.Content!).ToArray();
-        var coarse = Labels();
-        Assert.All(coarse, label => Assert.DoesNotContain("≈", label));
-        var button = constraints.GetVisualDescendants().OfType<Button>()
-            .First(b => b.DataContext is InstallationChoice { Installation.OffsetRadians: not 0 });
-        var exact = ((InstallationChoice)button.DataContext!).Installation;
-        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-
-        model.ApplyResultPresentation(new(significantDigits: 5));
-        ArrangeSection(window, 320, 600);
-
-        Assert.NotEqual(coarse, Labels());
-        Assert.All(Labels(), label => Assert.DoesNotContain("≈", label));
-        Assert.Equal(exact, model.PreviewInstallation);
-        SectionDefinitionResult? result = null;
-        model.CloseRequested += value => result = value;
-        model.ConfirmCommand.Execute(null);
-        Assert.Equal(exact, Assert.IsType<SegmentBending.InstalledGeometry>(result!.Bending).Installation);
-        window.Close();
     }
 
     public static TheoryData<string, int, int, bool> PageSizes()
