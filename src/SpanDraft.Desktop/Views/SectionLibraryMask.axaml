@@ -36,7 +36,7 @@
         </StackPanel>
         <StackPanel Spacing="8">
           <TextBlock Text="{x:Static resources:Strings.SectionFormLabel}" FontWeight="Medium" FontSize="{DynamicResource SubtitleSize}" />
-          <ComboBox Height="32" HorizontalAlignment="Stretch" ItemsSource="{Binding Editor.ShapeChoices}" SelectedItem="{Binding Editor.SelectedShape, Mode=TwoWay}"
+          <ComboBox Height="32" HorizontalAlignment="Stretch" ItemsSource="{Binding Editor.ShapeChoices}" SelectedItem="{Binding Editor.SelectedShape, Mode=TwoWay}" SelectionChanged="ShapeSelectionChanged"
               AutomationProperties.Name="{x:Static resources:Strings.SectionFormLabel}">
             <ComboBox.ItemTemplate>
               <DataTemplate x:DataType="vm:SectionDefinitionForm">

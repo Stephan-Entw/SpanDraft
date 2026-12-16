@@ -93,6 +93,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         _saveTemplate = saveTemplate;
         ShowLibraryOption = showLibraryOption;
         Forms = AvailableForms();
+        _choicesWithManual = [.. Forms, new(SectionEditorType.Manual, Strings.ShapeManual)];
         Configurations = new[]
         {
             new SetupChoice<ManualAxisConfiguration>(ManualAxisConfiguration.Y, "y-y"), new(ManualAxisConfiguration.Z, "z-z"),
@@ -158,13 +159,40 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     public IReadOnlyList<SectionDefinitionForm> Forms { get; }
     /// <summary>All shapes of the library editor: the parametric forms and "Benutzerdefiniert".</summary>
     public IReadOnlyList<SectionDefinitionForm> ShapeChoices => IsManagement || CanChooseManual || IsManual
-        ? [.. Forms, new(SectionEditorType.Manual, Strings.ShapeManual)] : Forms;
+        ? _choicesWithManual : Forms;
+    // Both lists and their entries live as long as the editor: a ComboBox keeps its selection only for the same objects.
+    private readonly IReadOnlyList<SectionDefinitionForm> _choicesWithManual;
+    private IReadOnlyList<SectionDefinitionForm>? _publishedChoices;
+    private SectionDefinitionForm? _publishedShape;
+    private bool _publishingShape;
     /// <summary>The library page that shows a project definition; null for library entries and without a main window.</summary>
     public SectionLibraryViewModel? Host { get; internal set; }
     public SectionDefinitionForm? SelectedShape
     {
         get => ShapeChoices.FirstOrDefault(f => f.Value == _type);
-        set { if (value is not null && value.Value != _type) SelectForm(value.Value); }
+        set
+        {
+            // What a control writes back while the shape is being published or restored is an echo, not a choice.
+            if (!_publishingShape && !_restoringHistory && value is not null && value.Value != _type) SelectForm(value.Value);
+        }
+    }
+    /// <summary>Tells the views about a different list or selection only; the list goes first.</summary>
+    /// <param name="restoreSelection">A refused choice: the control has moved and has to show the unchanged form again.</param>
+    private void PublishShape(bool restoreSelection = false)
+    {
+        var choices = ShapeChoices;
+        var shape = SelectedShape;
+        bool listChanged = !ReferenceEquals(choices, _publishedChoices);
+        if (!listChanged && !restoreSelection && ReferenceEquals(shape, _publishedShape)) return;
+        bool outer = _publishingShape;
+        _publishingShape = true;
+        try
+        {
+            (_publishedChoices, _publishedShape) = (choices, shape);
+            if (listChanged) Notify(nameof(ShapeChoices));
+            Notify(nameof(SelectedShape));
+        }
+        finally { _publishingShape = outer; }
     }
     /// <summary>The name field of the library mask: the shown name, or the text being typed while the name is edited.</summary>
     public string NameText
@@ -172,7 +200,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         get => IsEditingName ? PendingName : DisplayName;
         set
         {
-            if (IsBusy) return;
+            // A control that writes the shown name back has not started an edit.
+            if (IsBusy || (!IsEditingName && value == DisplayName)) return;
             if (!IsEditingName) BeginNameEdit();
             PendingName = value;
             // The taken-name message appears after the typing pause and disappears at once when the name is free again.
@@ -399,9 +428,13 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     /// <summary>Enter or leaving a field: one typed value is confirmed on its own, several at once as one set.</summary>
     internal bool CommitInput(SectionDefinitionInput input)
     {
+        // A field of another form or configuration can report late; it must not confirm anything.
+        if (IsBusy || _restoringHistory || !IsActiveInput(input)) return false;
         var pending = Parameters.Where(p => p.IsPending).ToArray();
-        return !IsBusy && pending.Length > 1 ? CommitPendingInputsJointly(pending) : input.Commit();
+        return pending.Length > 1 ? CommitPendingInputsJointly(pending) : input.Commit();
     }
+
+    internal bool IsActiveInput(SectionDefinitionInput input) => Parameters.Any(p => ReferenceEquals(p, input));
 
     /// <summary>
     /// All typed texts are validated as one set of values before any of them is confirmed, so a change of several
@@ -447,7 +480,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     public void SelectForm(SectionEditorType type)
     {
         // A refused switch leaves the form as it is; a shape list that already moved has to show it again.
-        if (!CanShow(type) || !CommitName()) { Notify(nameof(SelectedShape)); return; }
+        if (!CanShow(type) || !CommitName()) { PublishShape(restoreSelection: true); return; }
         var before = CaptureHistory();
         ShowForm(type);
         Recalculate(null);
@@ -481,7 +514,10 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     private SectionDefinitionInput CreateInput(string key)
     {
         var input = new SectionDefinitionInput(key, Presentation.Profile[QuantityOf(key)], InputChanged, key == "r", InputLabel(key), () => IsBusy);
-        input.BeforeCommittedValueChange += () => _beforeInputChange = CaptureHistory([input]);
+        input.BeforeCommittedValueChange += () =>
+        {
+            if (!_restoringHistory && IsActiveInput(input)) _beforeInputChange = CaptureHistory([input]);
+        };
         return input;
     }
     private TechnicalText InputLabel(string key)
@@ -568,6 +604,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
 
     private void InputChanged(SectionDefinitionInput input, bool committed)
     {
+        // Only the fields on screen may change history, axis, errors or the sketch.
+        if (_restoringHistory || !IsActiveInput(input)) return;
         if (!committed) ScheduleErrorReveal(); else CancelErrorReveal();
         if (committed)
         {
@@ -922,7 +960,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             nameof(ShowConfirm), nameof(IsLibraryEmpty),
             nameof(HasCustomName), nameof(ShowResetName), nameof(HeaderTitle), nameof(AxesEquivalent), nameof(RequiresAxisSelection),
             nameof(IsInstalled), nameof(ShowLegacyAxisValues), nameof(CanChooseManual), nameof(IsManualBlocked), nameof(ShowManualIdealization),
-            nameof(NameText), nameof(NameMessage), nameof(HasNameMessage), nameof(FirstError), nameof(SelectedShape), nameof(ShapeChoices), nameof(DraftSection), nameof(InstalledProjection), nameof(InstalledIy), nameof(InstalledIz), nameof(InstalledIyz) }) Notify(property);
+            nameof(NameText), nameof(NameMessage), nameof(HasNameMessage), nameof(FirstError), nameof(DraftSection), nameof(InstalledProjection), nameof(InstalledIy), nameof(InstalledIz), nameof(InstalledIyz) }) Notify(property);
+        PublishShape();
         ChangeFormCommand.Refresh(); EditNameCommand.Refresh(); ResetNameCommand.Refresh();
         RefreshLibraryAction(); ConfirmCommand.Refresh(); CancelCommand.Refresh();
         RefreshHistoryAvailability();

@@ -12,6 +12,7 @@ public partial class SectionLibraryManualPanel : UserControl
     private SectionDefinitionViewModel? Editor => (DataContext as SectionLibraryViewModel)?.Editor;
 
     private void InputKeyDown(object? sender, KeyEventArgs e) => EditorInput.KeyDown(Editor, sender, e);
+    private void ShapeSelectionChanged(object? sender, SelectionChangedEventArgs e) => EditorInput.ShapeSelectionChanged(Editor, sender);
     private void InputLostFocus(object? sender, RoutedEventArgs e) => EditorInput.LostFocus(Editor, sender);
     private void NameKeyDown(object? sender, KeyEventArgs e) => EditorInput.NameKeyDown(Editor, e);
     private void NameLostFocus(object? sender, RoutedEventArgs e) => EditorInput.NameLostFocus(Editor);
