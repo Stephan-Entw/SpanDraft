@@ -22,6 +22,8 @@ public sealed record PreviewDrawingDimension(string Key, TechnicalText Content, 
 }
 public sealed record PreviewDrawingAxis(SectionAxisDesignation Axis, Point Start, Point End, Rect LabelBounds, bool IsReference = false)
 {
+    /// <summary>A principal axis drawn dashed next to the y/z axes (both axis pairs); it has no arrow head.</summary>
+    public bool IsPrincipal { get; init; }
     public Point LabelPosition => LabelBounds.TopLeft;
     internal const double ArrowLength = 12, ArrowHalfWidth = 3;
     internal Vector Direction { get { Vector direction = End - Start; return direction / direction.Length; } }
@@ -33,6 +35,9 @@ public sealed record PreviewDrawingAxis(SectionAxisDesignation Axis, Point Start
         ArrowPoints.Max(p => p.X) - ArrowPoints.Min(p => p.X), ArrowPoints.Max(p => p.Y) - ArrowPoints.Min(p => p.Y));
     internal Point SolidEnd(bool compact) => compact ? ArrowBase : End;
 }
+
+/// <summary>The arc of the principal-axis angle from +y to +u with its caption; Sweep is the signed screen sweep in radians.</summary>
+public sealed record PreviewDrawingArc(Point Center, double Radius, Point Start, Point End, bool CounterClockwise, Rect LabelBounds);
 
 /// <summary>Screen-space annotation layout. Physical contours, thicknesses and engineering values are never changed.</summary>
 public sealed class SectionPreviewDrawingLayout
@@ -55,6 +60,46 @@ public sealed class SectionPreviewDrawingLayout
     public Rect ProfileBounds { get; }
     public IReadOnlyList<PreviewDrawingDimension> Dimensions { get; private set; } = [];
     public IReadOnlyList<PreviewDrawingAxis> Axes { get; private set; } = [];
+    /// <summary>Angle sections with both axis pairs: u and v dashed in addition to y and z.</summary>
+    public IReadOnlyList<PreviewDrawingAxis> PrincipalAxes { get; private set; } = [];
+
+    /// <summary>The rectangle actually covered by the profile, the dimensions, the axes and the angle arc.</summary>
+    public Rect ContentBounds()
+    {
+        var content = ProfileBounds;
+        void Add(Rect rect) => content = content.Union(rect);
+        void Point(Point point) => Add(new Rect(point, new Size(.5, .5)));
+        foreach (var dimension in Dimensions)
+        {
+            Add(dimension.TextBounds);
+            foreach (var line in dimension.Lines) { Point(line.Start); Point(line.End); }
+            foreach (var arrow in dimension.Arrows) Add(arrow.Bounds);
+        }
+        foreach (var axis in Axes.Concat(PrincipalAxes)) { Point(axis.Start); Point(axis.End); Add(axis.LabelBounds); }
+        foreach (var axis in Axes) Add(axis.ArrowBounds);
+        if (AngleArc is { } arc) { Point(arc.Start); Point(arc.End); Add(arc.LabelBounds); }
+        return content;
+    }
+
+    /// <summary>
+    /// The largest drawing whose content still fits <paramref name="height"/>: the margins the layout reserves but does not use
+    /// are given to the profile. The drawing itself is unchanged; the returned offset centres its content in the available height.
+    /// </summary>
+    public static (SectionPreviewDrawingLayout Layout, double OffsetY) Fit(Func<double, SectionPreviewDrawingLayout> create, double height)
+    {
+        double low = height, high = height + 300;
+        var best = create(height);
+        for (int step = 0; step < 12; step++)
+        {
+            double middle = (low + high) / 2;
+            var candidate = create(middle);
+            if (candidate.ContentBounds().Height <= height) { low = middle; best = candidate; }
+            else high = middle;
+        }
+        var content = best.ContentBounds();
+        return (best, content.Height <= height ? (height - content.Height) / 2 - content.Top : 0);
+    }
+    public PreviewDrawingArc? AngleArc { get; private set; }
     public Point Project(Point point) => new(ProfileBounds.Left + point.X * Scale, ProfileBounds.Top + (_height - point.Y) * Scale);
 
     internal static (SectionPreviewGeometry Geometry, Func<Point, Point> Project) Orient(
@@ -79,7 +124,8 @@ public sealed class SectionPreviewDrawingLayout
     }
 
     public static SectionPreviewDrawingLayout Create(SectionPreviewGeometry geometry, Size size, UnitDefinition unit, Func<TechnicalText, Size> measure, bool compact = false,
-        ResultPresentationOptions? presentation = null, bool orientationPreview = false, bool alignOrientationTopLeft = false)
+        ResultPresentationOptions? presentation = null, bool orientationPreview = false, bool alignOrientationTopLeft = false,
+        bool bothAxisPairs = false)
     {
         presentation ??= ResultPresentationOptions.Default;
         TechnicalText Label(PreviewDimension dimension) => (dimension.Key is "d" or "D" ? TechnicalSymbols.Diameter : TechnicalSymbols.SectionInput(dimension.Key))
@@ -163,7 +209,7 @@ public sealed class SectionPreviewDrawingLayout
             // never as a calculated centroid or principal-axis result.
             bool reference = geometry.Centroid is null;
             Point center = geometry.Centroid is { } centroid ? Project(centroid) : bounds.Center;
-            bool principal = !reference && geometry.Type == SectionEditorType.Angle && geometry.PrincipalAngle is not null;
+            bool principal = !bothAxisPairs && !reference && geometry.Type == SectionEditorType.Angle && geometry.PrincipalAngle is not null;
             double angle = principal ? geometry.PrincipalAngle!.Value : 0;
             var axes = new List<PreviewDrawingAxis>();
             PreviewDrawingAxis Axis(SectionAxisDesignation axis, Vector direction)
@@ -436,7 +482,66 @@ public sealed class SectionPreviewDrawingLayout
             PlaceAxisLabels();
         }
         layout.Dimensions = dimensions;
+        if (bothAxisPairs && geometry.Type == SectionEditorType.Angle && geometry.PrincipalAngle is { } alpha && geometry.Centroid is { } centroidPoint)
+            layout.AddPrincipalAnnotations(Project(centroidPoint), alpha, bounds, size, measure);
         return layout;
+    }
+
+    /// <summary>
+    /// Principal axes u and v (dashed) and the angle arc from +y to +u. The angle is the signed one of the properties: the arc
+    /// turns the same way and ends on the drawn +u axis. Captions avoid the existing dimension texts and axis labels.
+    /// </summary>
+    private void AddPrincipalAnnotations(Point center, double alpha, Rect bounds, Size size, Func<TechnicalText, Size> measure)
+    {
+        var uDirection = new Vector(Math.Cos(alpha), -Math.Sin(alpha));
+        var vDirection = new Vector(-Math.Sin(alpha), -Math.Cos(alpha));
+        var occupied = new List<Rect>(Dimensions.Select(d => d.TextBounds.Inflate(2)));
+        occupied.AddRange(Axes.Select(a => a.LabelBounds.Inflate(2)));
+        Rect? Place(Point anchor, Vector direction, Size label, double[] distances, double[] offsets, bool required = true)
+        {
+            var normal = new Vector(-direction.Y, direction.X);
+            Rect first = default;
+            foreach (var distance in distances)
+            foreach (var offset in offsets)
+            {
+                var c = anchor + direction * distance + normal * offset;
+                var rect = FitText(new Rect(c - new Vector(label.Width / 2, label.Height / 2), label), size);
+                if (first == default) first = rect;
+                if (!occupied.Any(o => o.Intersects(rect)) && !Dimensions.Any(d => d.Lines.Any(line => IntersectsText(line, rect.Inflate(2)))
+                    || d.Arrows.Any(arrow => arrow.Bounds.Intersects(rect))))
+                { occupied.Add(rect.Inflate(2)); return rect; }
+            }
+            if (!required) return null;
+            occupied.Add(first.Inflate(2));
+            return first;
+        }
+        double Edge(Vector ray)
+        {
+            double horizontal = Math.Abs(ray.X) < 1e-12 ? double.PositiveInfinity : ((ray.X > 0 ? bounds.Right : bounds.Left) - center.X) / ray.X;
+            double vertical = Math.Abs(ray.Y) < 1e-12 ? double.PositiveInfinity : ((ray.Y > 0 ? bounds.Bottom : bounds.Top) - center.Y) / ray.Y;
+            return Math.Min(horizontal, vertical);
+        }
+        var axes = new List<PreviewDrawingAxis>();
+        foreach (var (designation, direction) in new[] { (SectionAxisDesignation.U, uDirection), (SectionAxisDesignation.V, vDirection) })
+        {
+            Point start = center - direction * (Edge(-direction) + AxisStartOverhang);
+            Point end = center + direction * (Edge(direction) + AxisEndOverhang);
+            var text = TechnicalSymbols.Axis(designation.ToString().ToLowerInvariant());
+            // The caption belongs to the positive end unless that end is crowded: the height dimension sits at the left, so an axis
+            // pointing left carries its caption at the free negative end (lower right), as in the reference.
+            var size2 = measure(text);
+            var ends = direction.X < -.3 ? new[] { (start, -direction), (end, direction) } : new[] { (end, direction), (start, -direction) };
+            var label = Place(ends[0].Item1, ends[0].Item2, size2, [10, 22], [0, 14, -14], required: false)
+                ?? Place(ends[1].Item1, ends[1].Item2, size2, [10, 22], [0, 14, -14], required: false)
+                ?? Place(end, direction, size2, [10, 22, 34], [0, 14, -14]);
+            axes.Add(new PreviewDrawingAxis(designation, start, end, label!.Value) { IsPrincipal = true });
+        }
+        PrincipalAxes = axes;
+        double radius = Math.Clamp(Math.Min(bounds.Width, bounds.Height) * .5, 22, 34);
+        var alphaText = new TechnicalText(new TechnicalRun("α", Role: TechnicalRole.Variable));
+        var middle = new Vector(Math.Cos(alpha / 2), -Math.Sin(alpha / 2));
+        var captionRect = Place(center, middle, measure(alphaText), [radius + 9, radius + 16, radius + 24], [0, 8, -8])!.Value;
+        AngleArc = new(center, radius, center + new Vector(radius, 0), center + uDirection * radius, alpha > 0, captionRect);
     }
     private static bool IsDetail(PreviewDimension dimension) => dimension.Key is "t" or "tw" or "tf" or "r";
     private static Rect FitText(Rect rect, Size viewport) => new(new Point(

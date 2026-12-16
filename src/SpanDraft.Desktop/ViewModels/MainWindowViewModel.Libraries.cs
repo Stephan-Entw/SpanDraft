@@ -1,3 +1,4 @@
+using SpanDraft.Core.Sections;
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Materials;
 using SpanDraft.Desktop.Libraries;
@@ -15,17 +16,18 @@ public sealed partial class MainWindowViewModel
 {
     // The calling mode stays live, including its project recovery slot.
     private ObservableObject? _libraryPage;
-    private SectionDefinitionViewModel? _libraryEditor;
+    /// <summary>The editing session of the open section library, if any; it lives in the library page.</summary>
+    private SectionDefinitionViewModel? LibraryEditor => (_libraryPage as SectionLibraryViewModel)?.Editor;
     public ActionCommand ProfilesCommand { get; }
     public ActionCommand MaterialsCommand { get; }
     public bool IsLibraryOpen => _libraryPage is not null;
     private bool CanOpenLibrary => !_disposed && !IsWorkspaceBusy && !IsRecoveryFaulted &&
         Workspace is MainWorkspaceKind.Start or MainWorkspaceKind.BeamEditor or MainWorkspaceKind.ProjectSetup;
-    private bool LibraryHasOperation => _libraryEditor?.IsWriting == true ||
+    private bool LibraryHasOperation => LibraryEditor?.IsWriting == true ||
         _libraryPage is MaterialSelectionViewModel { IsActionBusy: true } or MaterialSelectionViewModel { IsEditing: true };
-    private SectionDefinitionViewModel? ActiveDefinition => _libraryEditor ?? Setup.Definition;
+    private SectionDefinitionViewModel? ActiveDefinition => LibraryEditor ?? Setup.Definition;
     private bool CanChangeLibraryUnits(UnitProfile profile) =>
-        _libraryEditor?.CanApplyInputUnits(profile) != false && _libraryPage is not MaterialSelectionViewModel { IsEditing: true };
+        LibraryEditor?.CanApplyInputUnits(profile) != false && _libraryPage is not MaterialSelectionViewModel { IsEditing: true };
 
     internal void OpenLibrary(bool sections, bool forSelection = false)
     {
@@ -44,12 +46,28 @@ public sealed partial class MainWindowViewModel
 
     internal void CloseLibrary()
     {
-        if (IsWorkspaceBusy || _libraryEditor is not null) return;
+        if (IsWorkspaceBusy) return;
+        if (LibraryEditor is not null) { _ = CloseLibraryAsync(); return; }
         _libraryPage = null;
         ChangeLibraryPage();
     }
 
-    private void ChangeLibraryPage()
+    /// <summary>Closes the library; an open editing session is left through the one shared confirmation.</summary>
+    internal async Task<bool> CloseLibraryAsync()
+    {
+        if (IsWorkspaceBusy) return false;
+        if (_libraryPage is SectionLibraryViewModel { Editor: not null } list && !await list.TryLeaveEditAsync()) return false;
+        if (IsWorkspaceBusy) return false;
+        _libraryPage = null;
+        ChangeLibraryPage();
+        return true;
+    }
+
+    /// <summary>The single confirmation before an unsaved library draft is given up.</summary>
+    internal Task<bool> ConfirmDiscardLibraryDraftAsync() =>
+        _dialogs is null ? Task.FromResult(true) : RunOperationAsync(() => _dialogs.ConfirmDiscardDraftAsync(Strings.MySections));
+
+    internal void ChangeLibraryPage()
     {
         if (Editor is { } editor) editor.IsProjectSetupOpen = Mode == MainViewMode.ProjectSetup || IsLibraryOpen;
         Notify(nameof(IsLibraryOpen));
@@ -61,38 +79,38 @@ public sealed partial class MainWindowViewModel
     {
         if (_libraryPage is MaterialSelectionViewModel materials) materials.Refresh();
         if (_libraryPage is SectionLibraryViewModel sections) sections.Refresh();
-        _libraryEditor?.RefreshLibraryState();
+        LibraryEditor?.RefreshLibraryState();
     }
 
-    internal void EditTemplate(SectionLibraryEntry? original, bool copy = false)
+    internal void EditTemplate(SectionLibraryEntry? original, bool copy = false, SectionEditorType? form = null)
     {
-        if (_libraryPage is not SectionLibraryViewModel list || _libraryEditor is not null || IsWorkspaceBusy) return;
+        if (_libraryPage is not SectionLibraryViewModel list || list.Editor is not null || IsWorkspaceBusy) return;
         var duplicateGroup = copy && original is not null ? UserSections.GroupOf(original) : null;
+        SectionDefinitionViewModel? self = null;
         var editor = new SectionDefinitionViewModel(ResultPresentation, showLibraryOption: false,
             initialState: original is null ? null : new(original.Section,
                 new SegmentBending.PlanarAxis(original.Section.Axes[0].AxisDesignation), original.Name),
             preserveInputs: () => _mainMenuOpen || _settingsDialogOpen,
             isWorkspaceBusy: () => IsBusy,
-            saveTemplate: candidate => SaveSectionAsync(candidate, copy ? null : original, duplicateGroup));
-        editor.RequestBack = async () =>
-        {
-            if (IsWorkspaceBusy || editor != _libraryEditor) return;
-            if (!editor.HasPendingChanges || _dialogs is not null &&
-                await RunOperationAsync(() => _dialogs.ConfirmDiscardDraftAsync(Strings.MySections)))
-                editor.CancelCommand.Execute(null);
-        };
+            saveTemplate: candidate => SaveLibraryEntryAsync(candidate.Name, candidate.Section, self!.GroupTarget, self.IsFavorite, copy ? null : original),
+            mode: SectionEditorMode.LibraryEntry) { NameTaken = name => UserSections.Find(name) is { } other && !ReferenceEquals(other, copy ? null : original) };
+        self = editor;
+        editor.BeginLibraryEntry(original is { } source && !copy ? UserSections.GroupOf(source) is { } own ? new SectionGroupTarget.Existing(own) : SectionGroupTarget.Shape
+            : duplicateGroup is { } group ? new SectionGroupTarget.Existing(group) : SectionGroupTarget.Shape,
+            original is not null && !copy && original.IsFavorite);
+        if (form is { } start && original is null) editor.StartWithForm(start);
+        editor.RequestBack = async () => { await list.TryLeaveEditAsync(); };
         editor.CloseRequested += result =>
         {
-            if (editor != _libraryEditor) return;
-            _libraryEditor = null;
-            list.Refresh(result?.DisplayName);
+            if (editor != list.Editor) return;
+            list.DetachEditor(result?.DisplayName);
             ChangeLibraryPage();
         };
         editor.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(editor.CanUndo) or nameof(editor.CanRedo)) RefreshHistoryState();
         };
-        _libraryEditor = editor;
+        list.AttachEditor(editor, new SectionEditSession(copy ? null : original, copy, duplicateGroup, list.Selected is { IsProject: false } current ? current.Entry : null));
         ChangeLibraryPage();
     }
 
@@ -146,6 +164,21 @@ public sealed partial class MainWindowViewModel
         return Describe(result, Strings.SectionLibraryUnavailable);
     });
 
+    /// <summary>
+    /// The complete library-entry save of the editor: a new entry (<paramref name="expectedOriginal"/> null) is added with the
+    /// chosen group and favorite flag, an existing one is replaced as a whole (name, definition, group, favorite) against the
+    /// original the session started from. Existing callers of <see cref="SaveSectionAsync"/> keep their definition-only contract.
+    /// </summary>
+    public Task<string?> SaveLibraryEntryAsync(string name, ISectionDefinition section, SectionGroupTarget group, bool isFavorite,
+        SectionLibraryEntry? expectedOriginal = null) => LibraryOperationAsync(async () =>
+    {
+        if (!CanSaveSections) return Strings.SectionLibraryUnavailable;
+        var result = expectedOriginal is null
+            ? await _services.Sections.AddAsync(name, section, group, isFavorite)
+            : await _services.Sections.ReplaceAsync(expectedOriginal, name, section, group, isFavorite);
+        return Describe(result, Strings.SectionLibraryUnavailable);
+    });
+
     public Task<string?> DeleteMaterialAsync(Material expectedOriginal) => LibraryOperationAsync(async () =>
     {
         if (!CanSaveMaterials) return Strings.MaterialLibraryUnavailable;
@@ -161,13 +194,47 @@ public sealed partial class MainWindowViewModel
         return Describe(await _services.Sections.DeleteAsync(expectedOriginal), Strings.SectionLibraryUnavailable);
     });
 
+    public Task<string?> SetSectionFavoriteAsync(SectionLibraryEntry expectedOriginal, bool isFavorite) => LibraryOperationAsync(async () =>
+        CanSaveSections ? Describe(await _services.Sections.SetFavoriteAsync(expectedOriginal, isFavorite), Strings.SectionLibraryUnavailable) : Strings.SectionLibraryUnavailable);
+
+    public Task<string?> AssignSectionGroupAsync(SectionLibraryEntry expectedOriginal, SectionGroupTarget target) => LibraryOperationAsync(async () =>
+        CanSaveSections ? Describe(await _services.Sections.AssignGroupAsync(expectedOriginal, target), Strings.SectionLibraryUnavailable) : Strings.SectionLibraryUnavailable);
+
+    public Task<string?> RenameSectionGroupAsync(SectionLibraryGroup expectedGroup, string newName) => LibraryOperationAsync(async () =>
+        CanSaveSections ? Describe(await _services.Sections.RenameGroupAsync(expectedGroup, newName), Strings.SectionLibraryUnavailable) : Strings.SectionLibraryUnavailable);
+
+    public Task<string?> MoveSectionGroupAsync(SectionLibraryGroup group, SectionGroupMove move, IReadOnlyList<SectionLibraryGroup> expectedOrder) => LibraryOperationAsync(async () =>
+        CanSaveSections ? Describe(await _services.Sections.MoveGroupAsync(group, move, expectedOrder), Strings.SectionLibraryUnavailable) : Strings.SectionLibraryUnavailable);
+
+    /// <summary>Confirms and deletes an own group; the confirmed member names are the expected state of the transaction.</summary>
+    public Task<string?> DeleteSectionGroupAsync(SectionLibraryGroup group) => LibraryOperationAsync(async () =>
+    {
+        if (!CanSaveSections) return Strings.SectionLibraryUnavailable;
+        var current = UserSections;
+        if (!current.Groups.Contains(group)) return Strings.GroupChangedConflict;
+        var members = current.MembersOf(group).Select(entry => entry.Name).ToArray();
+        if (_dialogs is null || !await _dialogs.ConfirmGroupDeleteAsync(group.Name, members.Length)) return null;
+        return Describe(await _services.Sections.DeleteGroupAsync(group, members), Strings.SectionLibraryUnavailable);
+    });
+
+    /// <summary>Asks for a name; null when cancelled.</summary>
+    internal Task<string?> PromptGroupNameAsync(string title, string initial) => _dialogs?.PromptGroupNameAsync(title, initial) ?? Task.FromResult<string?>(null);
+
     // The services report technical outcomes; the existing messages are chosen here.
     private static string? Describe(LibraryMutationResult result, string unavailable) => result.Outcome switch
     {
         LibraryMutationOutcome.Committed => null,
         LibraryMutationOutcome.Unavailable => unavailable,
-        LibraryMutationOutcome.Conflict => result.Conflict is LibraryConflictKind.AlreadyExists or LibraryConflictKind.TargetNameTaken or LibraryConflictKind.GroupAlreadyExists
-            ? Strings.LibraryNameConflict : Strings.LibraryEntryMissing,
+        LibraryMutationOutcome.Conflict => result.Conflict switch
+        {
+            LibraryConflictKind.AlreadyExists or LibraryConflictKind.TargetNameTaken => Strings.LibraryNameConflict,
+            LibraryConflictKind.GroupAlreadyExists => Strings.GroupNameExists,
+            LibraryConflictKind.GroupMissing => Strings.GroupChangedConflict,
+            LibraryConflictKind.GroupOrderChanged => Strings.GroupOrderChanged,
+            LibraryConflictKind.GroupMembersChanged => Strings.GroupMembersChanged,
+            LibraryConflictKind.OriginalChanged => Strings.EntryChangedConflict,
+            _ => Strings.LibraryEntryMissing
+        },
         LibraryMutationOutcome.Invalid => result.Failure is KeyNotFoundException ? Strings.LibraryEntryMissing : Strings.LibraryNameConflict,
         _ => Strings.LibrarySaveFailed
     };

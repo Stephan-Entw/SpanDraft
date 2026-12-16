@@ -191,24 +191,6 @@ public sealed class DesktopShellCommandTests
             return e;
         }
     }
-    [Fact]
-    public void MainMenuProtectsSectionNumericAndNameDraftsOnFocusLoss()
-    {
-        using var environment = new DesktopControlEnvironment();
-        var main = new MainWindowViewModel(); main.NewCommand.Execute(null); ProjectTestSupport.CompleteSetup(main); main.Setup.ShowSections(); var vm = main.Setup.Definition!;
-        var view = new SpanDraft.Desktop.Views.SectionDefinitionView { DataContext = vm };
-        var host = new Window { Content = view, Width = 1100, Height = 650 }; host.Show();
-        host.Measure(new Size(1100, 650)); host.Arrange(new Rect(0, 0, 1100, 650));
-        var field = vm.Parameters.First(); var original = field.ConfirmedValue; field.PendingText = "150";
-        main.SetMainMenuOpen(true);
-        var input = new TextBox { DataContext = field };
-        typeof(SpanDraft.Desktop.Views.SectionDefinitionView).GetMethod("InputLostFocus", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, [input, new RoutedEventArgs()]);
-        Assert.Equal(original, field.ConfirmedValue); Assert.True(field.IsPending);
-        vm.BeginNameEdit(); vm.PendingName = "Pending name";
-        typeof(SpanDraft.Desktop.Views.SectionDefinitionView).GetMethod("NameLostFocus", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, [view, new RoutedEventArgs()]);
-        Dispatcher.UIThread.RunJobs(); Assert.True(vm.IsEditingName); Assert.NotEqual("Pending name", vm.DisplayName);
-        main.SetMainMenuOpen(false); host.Close();
-    }
     [Theory]
     [InlineData("de-DE", "Benutzerhandbuch", "de")]
     [InlineData("de-CH", "Benutzerhandbuch", "de")]

@@ -1,5 +1,6 @@
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
+using SpanDraft.Desktop.Libraries;
 using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.Sections;
 
@@ -12,29 +13,73 @@ public sealed partial class SectionDefinitionViewModel
         Dictionary<string, SectionDefinitionInput.Snapshot> Inputs);
     private sealed record HistoryState(SectionEditorType? Type, SectionDefinitionInput.Snapshot? Installation,
         SectionInstallation? ConfirmedInstallation,
-        Dictionary<SectionEditorType, DraftSnapshot> Drafts);
+        Dictionary<SectionEditorType, DraftSnapshot> Drafts, LibraryMeta Meta);
 
-    private readonly HistoryState _baseline;
+    /// <summary>The library-only part of the draft that is not a dimension: the group the entry is filed in and its favorite flag.</summary>
+    internal sealed record LibraryMeta(SectionGroupTarget Group, bool IsFavorite);
+
+    private LibraryMeta _meta = new(SectionGroupTarget.Shape, false), _metaBaseline = new(SectionGroupTarget.Shape, false);
+
+    public SectionGroupTarget GroupTarget => _meta.Group;
+    public bool IsFavorite => _meta.IsFavorite;
+    /// <summary>The group instance the entry belonged to when the session started; a stale one is a conflict at save time.</summary>
+    internal SectionLibraryGroup? OriginalGroup => (_metaBaseline.Group as SectionGroupTarget.Existing)?.Group;
+
+    /// <summary>Sets the starting point of a library entry session; it is the reference of "unsaved changes" and not a history step.</summary>
+    internal void BeginLibraryEntry(SectionGroupTarget group, bool isFavorite)
+    {
+        _meta = _metaBaseline = new(group, isFavorite);
+        Notify(nameof(GroupTarget)); Notify(nameof(IsFavorite));
+    }
+
+    public bool SetGroupTarget(SectionGroupTarget group) => ChangeMeta(_meta with { Group = group });
+    public bool SetFavorite(bool isFavorite) => ChangeMeta(_meta with { IsFavorite = isFavorite });
+
+    private bool ChangeMeta(LibraryMeta next)
+    {
+        if (!IsManagement || IsBusy || next == _meta) return false;
+        // Valid typed values become part of the draft first; unreadable ones stay typed and are untouched by the change.
+        CommitPendingInput();
+        var before = CaptureHistory();
+        _meta = next;
+        Notify(nameof(GroupTarget)); Notify(nameof(IsFavorite));
+        RecordHistory(before);
+        Refresh(refreshLibraryEntries: false);
+        return true;
+    }
+
+    private HistoryState _baseline;
+
+    /// <summary>Starts a new library entry with its form already chosen; the choice is the starting point, not a history step.</summary>
+    internal void StartWithForm(SectionEditorType type)
+    {
+        SelectForm(type);
+        _undo.Clear(); _redo.Clear();
+        _baseline = CaptureHistory();
+        RefreshHistoryAvailability();
+    }
 
     // History contains interaction flags. Closing compares content, including text not committed yet.
-    internal bool HasPendingChanges
+    internal bool HasPendingChanges => FirstChange() is not null;
+
+    /// <summary>Names the first difference to the starting point (for diagnostics); null when the draft equals the original.</summary>
+    internal string? FirstChange()
     {
-        get
+        if (_editingName && PendingName.Trim() != DisplayName) return "name";
+        if (_meta != _metaBaseline) return "meta";
+        if (_baseline.Type is not null && _type != _baseline.Type) return "form";
+        if (_confirmedInstallation != _baseline.ConfirmedInstallation) return "installation";
+        if (InstallationInput is { } angle && Changed(angle, _baseline.Installation)) return "angle";
+        foreach (var (type, draft) in _drafts)
         {
-            if (_editingName && PendingName.Trim() != DisplayName) return true;
-            if (_baseline.Type is not null && _type != _baseline.Type ||
-                _confirmedInstallation != _baseline.ConfirmedInstallation) return true;
-            if (InstallationInput is { } angle && Changed(angle, _baseline.Installation)) return true;
-            foreach (var (type, draft) in _drafts)
-            {
-                _baseline.Drafts.TryGetValue(type, out var before);
-                if (draft.CustomName != before?.CustomName || before is not null &&
-                    (draft.Axis != before.Axis || draft.Configuration != before.Configuration)) return true;
-                foreach (var (key, input) in draft.Inputs)
-                    if (Changed(input, before?.Inputs.GetValueOrDefault(key))) return true;
-            }
-            return false;
+            _baseline.Drafts.TryGetValue(type, out var before);
+            if (draft.CustomName != before?.CustomName) return "customName";
+            // A library entry has no bending axis: its selection is normalized by the editor and never a change of content.
+            if (before is not null && ((!IsManagement && draft.Axis != before.Axis) || draft.Configuration != before.Configuration)) return "axis/configuration";
+            foreach (var (key, input) in draft.Inputs)
+                if (Changed(input, before?.Inputs.GetValueOrDefault(key))) return "input " + key;
         }
+        return null;
     }
 
     private static bool Changed(SectionDefinitionInput input, SectionDefinitionInput.Snapshot? original)
@@ -85,15 +130,16 @@ public sealed partial class SectionDefinitionViewModel
     internal bool PreserveInputs => _restoringHistory || IsBusy || _preserveInputs?.Invoke() == true;
     private bool CanUseHistory => !_restoringHistory && !IsBusy && !IsEditingName
         && ActiveInstallation?.IsPending != true
-        && !_drafts.Values.SelectMany(d => d.Inputs.Values).Any(i => i.IsPending);
+        // The library editor keeps typed text outside the history: undo and redo never discard or apply it.
+        && (MultiInput || !_drafts.Values.SelectMany(d => d.Inputs.Values).Any(i => i.IsPending));
     public bool CanUndo => CanUseHistory && _undo.Count > 0;
     public bool CanRedo => CanUseHistory && _redo.Count > 0;
 
     private HistoryState CaptureHistory() => new(_type, InstallationInput?.Capture(), _confirmedInstallation, _drafts.ToDictionary(p => p.Key, p =>
         new DraftSnapshot(p.Value.CustomName, p.Value.Installation, p.Value.Configuration, p.Value.Axis,
-            new(p.Value.ManualAxisSelections), p.Value.Inputs.ToDictionary(i => i.Key, i => i.Value.Capture()))));
+            new(p.Value.ManualAxisSelections), p.Value.Inputs.ToDictionary(i => i.Key, i => i.Value.Capture()))), _meta);
 
-    private static bool SameState(HistoryState a, HistoryState b) => a.Type == b.Type && a.Installation == b.Installation
+    private static bool SameState(HistoryState a, HistoryState b) => a.Type == b.Type && a.Installation == b.Installation && a.Meta == b.Meta
         && a.ConfirmedInstallation == b.ConfirmedInstallation
         && a.Drafts.Count == b.Drafts.Count && a.Drafts.All(p => b.Drafts.TryGetValue(p.Key, out var d)
             && p.Value.CustomName == d.CustomName && p.Value.Installation == d.Installation && p.Value.Configuration == d.Configuration && p.Value.Axis == d.Axis
@@ -120,10 +166,17 @@ public sealed partial class SectionDefinitionViewModel
     private bool MoveHistory(List<HistoryState> source, List<HistoryState> target)
     {
         var next = source[^1]; source.RemoveAt(source.Count - 1);
+        CancelErrorReveal(); _pendingGeometryParameter = null;
         Push(target, CaptureHistory());
         _restoringHistory = true;
+        // Typed, not yet confirmed text of the library editor survives every history step.
+        var typed = MultiInput
+            ? _drafts.SelectMany(d => d.Value.Inputs.Where(i => i.Value.IsPending).Select(i => (d.Key, i.Key, i.Value.PendingText))).ToList()
+            : [];
         try
         {
+            _meta = next.Meta;
+            Notify(nameof(GroupTarget)); Notify(nameof(IsFavorite));
             _drafts.Clear();
             foreach (var (type, snapshot) in next.Drafts)
             {
@@ -149,6 +202,8 @@ public sealed partial class SectionDefinitionViewModel
             if (next.Installation is { } installation) InstallationInput!.Restore(installation);
             _editingName = false; _pendingName = ""; _nameError = _saveError = _highlight = null;
             _beforeInputChange = null; _section = null; _axisValues = [];
+            foreach (var (type, key, text) in typed)
+                if (_drafts.TryGetValue(type, out var restored) && restored.Inputs.TryGetValue(key, out var field)) field.RestorePendingText(text);
             RefreshInputs();
             if (_type is not null) { NormalizeAxis(); Recalculate(null); }
             else { UpdateDraft(); Refresh(); }

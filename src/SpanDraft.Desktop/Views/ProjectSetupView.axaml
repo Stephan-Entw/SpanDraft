@@ -4,7 +4,7 @@
              x:Class="SpanDraft.Desktop.Views.ProjectSetupView" x:DataType="vm:ProjectSetupViewModel">
   <UserControl.DataTemplates>
     <DataTemplate DataType="{x:Type vm:MaterialSelectionViewModel}"><views:MaterialSelectionView /></DataTemplate>
-    <DataTemplate DataType="{x:Type vm:SectionDefinitionViewModel}"><views:SectionDefinitionView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SectionDefinitionViewModel}"><views:SectionLibraryView DataContext="{Binding Host}" /></DataTemplate>
   </UserControl.DataTemplates>
   <Grid KeyboardNavigation.TabNavigation="Cycle">
     <Grid x:Name="SetupWorkspace" IsVisible="{Binding ShowsOverview}" Background="#550F1B2A" ColumnDefinitions="Auto,*">

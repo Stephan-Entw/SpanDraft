@@ -19,6 +19,7 @@ public sealed class SectionDefinitionInput : ObservableObject
     private string _pendingText = "", _committedText = "";
     private string? _error;
     private bool _parseError;
+    private bool _revealed;
     public SectionDefinitionInput(string key, UnitDefinition unit, Action<SectionDefinitionInput, bool> changed, bool nonnegative = false, TechnicalText? displayLabel = null, Func<bool>? isBusy = null)
     { Key = key; Unit = unit; _changed = changed; _nonnegative = nonnegative; _isBusy = isBusy; DisplayText = displayLabel ?? TechnicalSymbols.SectionInput(key); }
     public string Key { get; }
@@ -32,7 +33,16 @@ public sealed class SectionDefinitionInput : ObservableObject
     public string PendingText
     {
         get => _pendingText;
-        set { if (_isBusy?.Invoke() != true && Set(ref _pendingText, value)) { Notify(nameof(IsPending)); _changed(this, false); } }
+        set
+        {
+            if (_isBusy?.Invoke() != true && Set(ref _pendingText, value))
+            {
+                Notify(nameof(IsPending));
+                // A revealed error stays while the text is still invalid and disappears the moment it becomes valid.
+                if (_revealed && TryParsePendingValue(out _)) { _revealed = false; SetError(null); }
+                _changed(this, false);
+            }
+        }
     }
     public double? ConfirmedValue { get; private set; }
     public bool IsPending => PendingText != _committedText;
@@ -58,6 +68,14 @@ public sealed class SectionDefinitionInput : ObservableObject
         LastCommitChangedValue = false;
         SetError(null);
         Notify(nameof(PendingText)); Notify(nameof(ConfirmedValue)); Notify(nameof(IsPending)); Notify(nameof(HasInteracted));
+    }
+    /// <summary>Puts typed, unconfirmed text back after a history step restored the confirmed values.</summary>
+    internal void RestorePendingText(string text)
+    {
+        if (text == _pendingText) return;
+        _pendingText = text;
+        _parseError = !TryParsePendingValue(out _);
+        Notify(nameof(PendingText)); Notify(nameof(IsPending));
     }
     // Loading a preset keeps the original SI value; display-unit round trips must not alter it.
     internal void Load(double value)
@@ -103,7 +121,14 @@ public sealed class SectionDefinitionInput : ObservableObject
         _changed(this, true);
         return !HasError;
     }
+    /// <summary>Shows the error of unreadable typed text without confirming anything (the delayed error display of the library editor).</summary>
+    internal void RevealParseError()
+    {
+        if (!IsPending || TryParsePendingValue(out _) || HasError) return;
+        _revealed = true;
+        SetError(Normalize is not null ? Strings.InvalidInstallationAngle : _nonnegative ? Strings.NonnegativeInput : Strings.PositiveInput);
+    }
     internal void SetGeometryError(string? error) { if (!_parseError) SetError(error); }
     private void SetError(string? error)
-    { _error = error; Notify(nameof(Error)); Notify(nameof(HasError)); }
+    { _error = error; if (error is null) _revealed = false; Notify(nameof(Error)); Notify(nameof(HasError)); }
 }

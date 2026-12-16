@@ -9,23 +9,50 @@ namespace SpanDraft.Desktop.Resources;
 /// <summary>Names actual loaded geometry instead of assuming the initial square-tube template.</summary>
 public static class SectionDisplay
 {
-    internal static string SectionMetrics(ISectionDefinition section, ResultPresentationOptions presentation)
+    /// <summary>
+    /// The two lines of the section picker: I and W (smaller modulus) of one axis, so that both values always belong together.
+    /// The axis is y, otherwise the first existing of z, u, v; its letter and the unit are always shown.
+    /// </summary>
+    internal static string PickerValues(ISectionDefinition section, ResultPresentationOptions presentation)
     {
-        string Range(IEnumerable<double> values, QuantityKind kind)
-        {
-            var unit = presentation.Profile[kind];
-            var min = values.Min();
-            var max = values.Max();
-            if (min == max) return SectionDisplay.Property(section, min, kind, presentation);
-            string Number(double value) => SectionDefinitionCompatibility.Normalize(section) is ManualSectionDefinition
-                ? QuantityFormatter.FormatInputNumber(value, unit, presentation)
-                : QuantityFormatter.FormatResultNumber(value, kind, presentation);
-            return $"{Number(min)} – {Number(max)} {unit.Symbol}";
-        }
-        var inertia = Range(section.Axes.Select(a => a.SecondMomentOfArea.MetersToTheFourth), QuantityKind.SecondMomentOfArea);
-        var modulus = Range(section.Axes.SelectMany(a => new[] { a.PositiveSectionModulus.CubicMeters, a.NegativeSectionModulus.CubicMeters }), QuantityKind.SectionModulus);
-        return $"I  {inertia}\nW  {modulus}";
+        var model = Sections.SectionPropertyModel.Of(section);
+        if (model.PickerAxis is not { } axis) return "";
+        string Number(double value, QuantityKind kind) => model.IsGiven
+            ? QuantityFormatter.FormatInputNumber(value, presentation.Profile[kind], presentation)
+            : QuantityFormatter.FormatResultNumber(value, kind, presentation);
+        string letter = axis.Letter;
+        return $"I{letter}  {Number(axis.Inertia, QuantityKind.SecondMomentOfArea)} {presentation.Profile[QuantityKind.SecondMomentOfArea].Symbol}\n"
+            + $"W{letter}  {Number(axis.ModulusMin, QuantityKind.SectionModulus)} {presentation.Profile[QuantityKind.SectionModulus].Symbol}";
     }
+
+    /// <summary>
+    /// Display form of a name: no break between a number and its unit or inside a bracketed suffix such as "(r = 5 mm)".
+    /// Stored names and library keys keep their plain spaces; only the presentation changes.
+    /// </summary>
+    public static string NonBreaking(string text)
+    {
+        var builder = new System.Text.StringBuilder(text.Length);
+        int depth = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '(') depth++;
+            else if (c == ')' && depth > 0) depth--;
+            bool unitGap = c == ' ' && i > 0 && char.IsDigit(text[i - 1]) && IsUnitAt(text, i + 1);
+            builder.Append(c == ' ' && (depth > 0 || unitGap) ? NoBreakSpace : c.ToString());
+        }
+        return builder.ToString();
+    }
+
+    /// <summary>A unit follows: one to three letters (or ° / µ / Ø-free symbols) ending at a space, bracket or the end.</summary>
+    private static bool IsUnitAt(string text, int start)
+    {
+        int end = start;
+        while (end < text.Length && (char.IsLetter(text[end]) || text[end] is '°' or 'µ' or '²' or '³' or '⁴')) end++;
+        return end > start && end - start <= 4 && (end == text.Length || text[end] is ' ' or ')' or ',');
+    }
+
+    internal const string NoBreakSpace = "\u00A0";
 
     public static string Name(ISectionDefinition section, ResultPresentationOptions? options = null)
     {

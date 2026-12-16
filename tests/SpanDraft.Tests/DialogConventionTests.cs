@@ -68,7 +68,7 @@ public sealed class DialogConventionTests
     /// <summary>Every dialog of the application, as declared: the same rules for each, whatever its content.</summary>
     public static IEnumerable<object[]> Dialogs() =>
         from culture in new[] { "de-DE", "en-US" }
-        from dialog in new[] { "leave", "recovery unavailable", "error", "missing recent", "delete", "replace material", "name conflict" }
+        from dialog in new[] { "leave", "recovery unavailable", "error", "missing recent", "delete", "delete group", "replace material", "name conflict" }
         select new object[] { culture, dialog };
 
     [Theory]
@@ -83,6 +83,7 @@ public sealed class DialogConventionTests
             case "error": Check(DialogChoices.Acknowledge(), [Strings.OK], Strings.OK); break;
             case "missing recent": Check(DialogChoices.RemoveMissingRecent(), [Strings.Cancel, Strings.RemoveFromRecent], Strings.RemoveFromRecent); break;
             case "delete": Check(DialogChoices.Delete(), [Strings.Cancel, Strings.Delete], null); break;
+            case "delete group": Check(DialogChoices.DeleteGroup(), [Strings.Cancel, Strings.DeleteGroup], null); break;
             case "replace material": Check(DialogChoices.ReplaceMaterial(), [Strings.Cancel, Strings.ReplaceMaterial], null); break;
             case "name conflict":
                 Check(DialogChoices.MaterialNameConflict(), [Strings.ReplaceMaterial, Strings.Cancel, Strings.RenameMaterial], Strings.RenameMaterial); break;

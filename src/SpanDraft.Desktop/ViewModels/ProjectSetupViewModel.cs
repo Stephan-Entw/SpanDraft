@@ -735,6 +735,10 @@ public sealed class ProjectSetupViewModel : ObservableObject
             otherSections: others) { TargetTitle = Cards[SelectedSegmentIndex].Title };
         definition.CloseRequested += FinishDefinition;
         definition.PropertyChanged += DefinitionChanged;
+        if (Libraries is { } owner)
+        {
+            definition.Host = SectionLibraryViewModel.ForProject(owner, this, definition, initial is null);
+        }
         Navigate(ProjectSetupPage.SectionDefinition, definition);
     }
     private void FinishDefinition(SectionDefinitionResult? result)
@@ -821,6 +825,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
         foreach (var card in Cards) card.LengthInput.Refresh(preserveError: card.LengthInput.IsEditing);
         RefreshSection();
         Definition?.ApplyResultPresentation(options);
+        Definition?.Host?.Refresh();
         foreach (var name in new[] { nameof(MaterialSummary), nameof(MaterialSummaryText), nameof(YoungsModulus), nameof(YieldStrength), nameof(Density), nameof(PoissonRatio) }) Notify(name);
         ActiveMaterials?.Refresh();
     }
@@ -839,6 +844,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
         RefreshBusyDependentCommands();
         ActiveMaterials?.Refresh();
         Definition?.RefreshLibraryState();
+        Definition?.Host?.Refresh();
     }
     /// <summary>
     /// Every command whose availability follows <see cref="IsBusy"/>, the actions of the cards included: the setup

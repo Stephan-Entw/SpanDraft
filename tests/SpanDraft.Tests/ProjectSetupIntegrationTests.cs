@@ -57,7 +57,7 @@ public sealed class ProjectSetupIntegrationTests
         setup.LengthInput.Begin(); setup.LengthInput.Text = "-";
         main.ProfilesCommand.Execute(null);
         main.EditTemplate(null);
-        var editor = Assert.IsType<SectionDefinitionViewModel>(main.CurrentViewModel);
+        var editor = Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel).Editor!;
         editor.SelectForm(SectionEditorType.Rectangle);
         editor.Parameters[0].PendingText = "31";
         app.Dialogs.DiscardDraft = true;
@@ -66,7 +66,7 @@ public sealed class ProjectSetupIntegrationTests
         Assert.False(await main.RequestCloseAsync());
         Assert.Contains(Strings.MySections, Assert.Single(app.Dialogs.DraftQuestions));
         Assert.Single(app.Dialogs.Errors);
-        Assert.Same(editor, main.CurrentViewModel);
+        Assert.Same(editor, Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel).Editor);
         Assert.Equal("31", editor.Parameters[0].PendingText);
         Assert.Same(setup, main.Setup);
         Assert.Equal("-", setup.LengthInput.Text);

@@ -1,3 +1,4 @@
+using Avalonia.Controls.Documents;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -118,45 +119,6 @@ public sealed class DesktopPageLayoutTests
         categories.SelectedIndex = 0;
         Arrange(window, width, height);
         Assert.Equal(selection.AllEntries, selection.FilteredEntries);
-        window.Close();
-    }
-
-    [Theory]
-    [InlineData("de-DE", 1300, 800)] [InlineData("en-US", 1300, 800)]
-    [InlineData("de-DE", 1100, 650)] [InlineData("en-US", 1100, 650)]
-    [InlineData("de-DE", 1600, 900)] [InlineData("en-US", 1600, 900)]
-    public async Task SectionGalleryIsCenteredBelowItsSingleTitle(string culture, int width, int height)
-    {
-        using var environment = new DesktopControlEnvironment(); using var scope = new UiCultureScope(culture);
-        var (window, main) = await Shell(width, height);
-        main.NewCommand.Execute(null); main.Setup.ShowSections(); Arrange(window, width, height);
-        var view = Assert.Single(window.GetVisualDescendants().OfType<SectionDefinitionView>());
-        var title = Assert.Single(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Classes.Contains("pageTitle") && t.IsEffectivelyVisible);
-        var chooser = view.FindControl<StackPanel>("FormChooser")!;
-        var group = view.FindControl<TextBlock>("ParametricGroupTitle")!;
-        Assert.Contains("sectionTitle", group.Classes);
-        var viewport = view.FindControl<ScrollViewer>("GalleryScroll")!.GetVisualDescendants().OfType<ScrollContentPresenter>().Single();
-        var viewportBounds = In(viewport, window);
-        var chooserBounds = In(chooser, window);
-        Assert.Equal(chooserBounds.Left - viewportBounds.Left, viewportBounds.Right - chooserBounds.Right, 0.5);
-        Assert.Equal(chooserBounds.Left, In(group, window).Left, 0.5);
-        Assert.True(In(title, window).Bottom < In(group, window).Top);
-        var grid = Assert.Single(chooser.GetVisualDescendants().OfType<UniformGrid>());
-        Assert.Equal(4, grid.Columns);
-        var tiles = grid.Children.OfType<Control>().Select(c => c.GetVisualDescendants().OfType<Button>().First()).ToArray();
-        Assert.Equal(8, tiles.Length);
-        var manual = view.FindControl<Button>("ManualFormButton")!;
-        foreach (var tile in tiles)
-        {
-            Assert.Equal(tiles[0].Bounds.Size, tile.Bounds.Size);
-            Assert.True(tile.Bounds.Width > tile.Bounds.Height, "tiles stay a landscape gallery, not a compact strip");
-            foreach (var text in tile.GetVisualDescendants().OfType<TextBlock>().Where(t => !string.IsNullOrEmpty(t.Text)))
-                Assert.True(text.TextLayout.Width <= text.Bounds.Width + 0.5);
-        }
-        // The custom entry is a different way in, but it shares the gallery's edges.
-        Assert.Equal(In(tiles[0], window).Left, In(manual, window).Left, 0.5);
-        Assert.Equal(In(tiles[3], window).Right, In(manual, window).Right, 1.0);
-        Assert.True(manual.Bounds.Height < tiles[0].Bounds.Height);
         window.Close();
     }
 
@@ -391,13 +353,15 @@ public sealed class DesktopPageLayoutTests
             Assert.True(picker.Bounds.Width <= presenter.Bounds.Width - 2);
             Assert.True(Assert.Single(picker.Children.OfType<TextBox>()).IsFocused);
             Assert.Equal(2, picker.GetVisualDescendants().OfType<Button>().Count(b => b.Content is string));
-            var texts = picker.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
+            var texts = picker.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Inlines is { Count: > 0 } ? string.Concat(t.Inlines.Select(i => i is LineBreak ? "\n" : (i as Run)?.Text)) : t.Text).ToArray();
             Assert.Single(texts, text => text == "✓");
             Assert.Contains(Strings.PickerProject, texts);
             if (sections)
             {
-                Assert.Equal(3, texts.Count(t => t?.StartsWith("I  ") == true && t.Contains("\nW  ")));
-                Assert.Single(texts, t => t?.StartsWith("I  ") == true && t.Contains(" – "));
+                // DD: two lines of one axis (axis letter and unit always shown), never a min–max range over several axes.
+                var values = texts.Where(t => t is { Length: > 2 } && t[0] == 'I' && char.IsLower(t[1]) && t.Contains("\nW" + t[1] + "  ")).ToArray();
+                Assert.Equal(3, values.Length);
+                Assert.All(values, t => { Assert.DoesNotContain(" – ", t); Assert.Contains("mm⁴", t); Assert.Contains("mm³", t); });
             }
             else Assert.Contains(texts, t => t?.Contains("1.4301") == true && t.Contains(main.Setup.Cards[1].Title));
             Capture(sections ? "11-sections-picker" : "12-materials-picker", 1000);
@@ -469,8 +433,8 @@ public sealed class DesktopPageLayoutTests
         Capture("14-section-library", 650);
         var selected = library.Selected;
         Assert.True(selected!.IsCurrent);
-        Assert.Contains("I  ", library.Metrics);
-        Assert.Contains("W  ", library.Metrics);
+        var shown = Assert.IsType<SpanDraft.Desktop.Sections.SectionPropertiesView>(library.Properties);   // I and W come from the shared property model
+        Assert.NotEmpty(shown.Blocks);
         library.CreateCommand.Execute(null);
         Assert.True(main.Setup.IsSectionDefinition);
         main.Setup.Escape();

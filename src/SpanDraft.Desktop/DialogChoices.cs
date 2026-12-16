@@ -27,6 +27,10 @@ internal static class DialogChoices
     public static DialogChoice<bool>[] Delete() =>
         [new(Strings.Delete, true, DialogRole.Destructive), new(Strings.Cancel, false, DialogRole.Cancel)];
 
+    /// <summary>Deleting an own section group keeps its sections; the group deletion is never the Enter default.</summary>
+    public static DialogChoice<bool>[] DeleteGroup() =>
+        [new(Strings.DeleteGroup, true, DialogRole.Destructive), new(Strings.Cancel, false, DialogRole.Cancel)];
+
     /// <summary>Quitting with confirmed but unopened requests is the user's explicit decision to drop them.</summary>
     public static DialogChoice<bool>[] DiscardPendingRequests() =>
         [new(Strings.Discard, true, DialogRole.Destructive), new(Strings.Cancel, false, DialogRole.Cancel)];

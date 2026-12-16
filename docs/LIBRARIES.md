@@ -232,3 +232,33 @@ Built-in entries are curated SpanDraft reference values checked against
 public technical information. The catalog carries individual verified
 properties and does not import third-party tables or prose. Synthetic
 fixtures belong in tests.
+
+## Section library page (editing and selection)
+
+The section library page hosts three things at once: the list, the detail pane and, during an edit session, the integrated editor.
+The editor is part of the page (`SectionLibraryViewModel.Editor` and `Session`); it never replaces the page. There is no other
+section editor.
+
+- **Project definition.** The segment card and "New section" in the picker open this page for one segment. The setup keeps owning the
+  editor (`ProjectSetupViewModel.Definition`, mode `ProjectDefinition`); the page shows it through `SectionDefinitionViewModel.Host`.
+  The primary button applies the definition to the segment, saving to the library is an extra action, and selecting a listed section
+  takes its values over. The section is shown unrotated; the installation is set in the segment card. The editor offers an orientation
+  only where the other segments leave no compatible one.
+
+- **Session.** One session at a time. While it is open, "New", duplicate, delete, favorite, group moves, drag and drop and sort changes
+  are locked; search, group filter and navigation stay available. Leaving (close, selection change, new, back) goes through
+  `TryLeaveEditAsync`, which asks for confirmation once and only when the draft really differs from its starting state.
+  An external library change never replaces the draft. Saving selects the saved entry; an error or conflict keeps the editor open.
+- **Draft state.** Name, form, axis configuration, typed and unconfirmed texts, group target and favorite live in one history of
+  `SectionDefinitionViewModel`; undo and redo move through them in order. Several typed dimensions are validated together as one set.
+- **Save paths.** New or duplicate: `AddAsync(name, section, target, isFavorite)`. Full edit: `ReplaceAsync(original, name, section, target, isFavorite)`.
+  `SaveSectionAsync` keeps its signature for older callers.
+- **Error display.** Validity is immediate; a visible error appears after a 500 ms typing pause or when the field is left
+  (`SectionDefinitionViewModel.ErrorRevealDelay`, injectable `TimeProvider`). A shown error stays while the text is invalid and
+  disappears as soon as it is valid. A name already used by another entry blocks saving at once and shows its message after the pause.
+  While values are invalid the sketch and values show the last valid state.
+- **Selection mode.** Opened for a segment: "Im Projekt" lists project snapshots (never in the management mode), marked "aktuelle
+  Definition" or "Abweichende Definition" (same name, other definition than the library entry). Snapshots have no star, menu or actions;
+  library entries keep star and menu. Adoption checks that the shown entry is still the published instance.
+- **Picker dropdown.** Im Projekt / Favoriten / Meine Querschnitte, each entry once. A snapshot equal to a library entry of the same
+  name is not listed twice. The values are two lines (I, W) of one axis: y, otherwise the first of z, u, v.

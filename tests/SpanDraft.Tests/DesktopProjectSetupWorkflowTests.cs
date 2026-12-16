@@ -88,18 +88,17 @@ public sealed class DesktopProjectSetupWorkflowTests
         list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
         Assert.False(list.IsSelection);
         Assert.False(list.UseCommand.CanExecute(null));
-        Assert.Single(list.Entries);
-        list.CopyCommand.Execute(null);
-        var editor = Assert.IsType<SectionDefinitionViewModel>(f.Main.CurrentViewModel);
-        Assert.False(editor.RequiresAxisSelection);
-        Assert.False(editor.IsInstalled);
-        Assert.True(await editor.ConfirmAsync());
-        Assert.Equal("Same", Assert.Single(f.Main.UserSections.All).Name);
+        // Project snapshots belong to the selection mode only: the management list shows library entries.
+        Assert.Empty(list.Entries);
+        Assert.DoesNotContain(list.Rows, row => row.GroupKind == SectionGroupKind.Project);
+        Assert.Null(list.Selected);
+        Assert.False(list.CopyCommand.CanExecute(null));
+        Assert.Null(await f.Main.SaveSectionAsync(new("Same", new RectangleSectionGeometry(M(.3), M(.4)))));
         Assert.Equal(angle, setup.Bending);
-        Assert.Equal(2, list.Entries.Count);
+        list.Selected = Assert.Single(list.Entries);
         Assert.False(list.Selected!.IsProject);
         list.CopyCommand.Execute(null);
-        var copy = Assert.IsType<SectionDefinitionViewModel>(f.Main.CurrentViewModel);
+        var copy = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel).Editor!;
         Assert.False(await copy.ConfirmAsync());
         copy.BeginNameEdit();
         copy.PendingName = "Other";
@@ -121,17 +120,17 @@ public sealed class DesktopProjectSetupWorkflowTests
         f.Main.ProfilesCommand.Execute(null);
         var list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
         list.Search = "Mi";
-        Assert.Single(list.Entries, item => item.IsProject);
-        list.Selected = Assert.Single(list.Entries, item => !item.IsProject);
+        Assert.DoesNotContain(list.Entries, item => item.IsProject); // management mode: no project snapshots
+        list.Selected = Assert.Single(list.Entries);
         list.EditCommand.Execute(null);
-        var editor = Assert.IsType<SectionDefinitionViewModel>(f.Main.CurrentViewModel);
+        var editor = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel).Editor!;
         Assert.False(editor.IsInstalled);
         editor.BeginNameEdit(); editor.PendingName = "Mine 2"; Assert.True(editor.CommitName());
         Assert.False(await f.Main.RequestCloseAsync());
         var question = Assert.Single(f.Dialogs.DraftQuestions);
         Assert.Contains(setup.Title, question);
         Assert.Contains(Strings.MySections, question);
-        Assert.Same(editor, f.Main.CurrentViewModel);
+        Assert.Same(editor, Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel).Editor);
         Assert.Equal("12,", setup.LengthInput.Text);
         Assert.True(await editor.ConfirmAsync());
         Assert.Same(list, f.Main.CurrentViewModel);
@@ -196,7 +195,7 @@ public sealed class DesktopProjectSetupWorkflowTests
         var list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
         list.Selected = Assert.Single(list.Entries, item => !item.IsProject && item.Entry.Name == "Welle");
         list.CopyCommand.Execute(null);
-        var copy = Assert.IsType<SectionDefinitionViewModel>(f.Main.CurrentViewModel);
+        var copy = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel).Editor!;
         copy.BeginNameEdit(); copy.PendingName = "Welle Kopie"; Assert.True(copy.CommitName());
         Assert.True(await copy.ConfirmAsync());
         Assert.True(f.Main.UserSections.Find("Welle Kopie") is { GroupName: "Wellen", IsFavorite: false });
@@ -204,7 +203,7 @@ public sealed class DesktopProjectSetupWorkflowTests
         // A copy of an entry that has no own group stays in its shape group.
         list.Selected = Assert.Single(list.Entries, item => !item.IsProject && item.Entry.Name == "Rund");
         list.CopyCommand.Execute(null);
-        copy = Assert.IsType<SectionDefinitionViewModel>(f.Main.CurrentViewModel);
+        copy = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel).Editor!;
         copy.BeginNameEdit(); copy.PendingName = "Rund Kopie"; Assert.True(copy.CommitName());
         Assert.True(await copy.ConfirmAsync());
         Assert.True(f.Main.UserSections.Find("Rund Kopie") is { GroupName: null, IsFavorite: false });
@@ -221,7 +220,7 @@ public sealed class DesktopProjectSetupWorkflowTests
         var list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
         list.Selected = Assert.Single(list.Entries, item => !item.IsProject && item.Entry.Name == "Welle");
         list.CopyCommand.Execute(null);
-        var copy = Assert.IsType<SectionDefinitionViewModel>(f.Main.CurrentViewModel);
+        var copy = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel).Editor!;
         var group = f.Main.UserSections.Groups[0];
         Assert.True((await f.Main.Services.Sections.DeleteGroupAsync(group, ["Welle", "Winkel"])).Succeeded);   // another window
         copy.BeginNameEdit(); copy.PendingName = "Kopie"; Assert.True(copy.CommitName());
@@ -252,6 +251,34 @@ public sealed class DesktopProjectSetupWorkflowTests
         Assert.Equal(new[] { "Rund", "Welle", "Winkel" }.Order(), list.Entries.Where(i => !i.IsProject).Select(i => i.Entry.Name).Order());
         Assert.Equal(3, SectionChoice.List(f.Main).Count());
         Assert.Single(SectionChoice.List(f.Main, "Winkel"));
+    }
+
+    [Fact]
+    public async Task SelectionModeShowsProjectSnapshotsWithoutMenuAndMarksADifferingDefinitionOfTheSameName()
+    {
+        var f = new Fixture(); await f.Load();
+        Assert.Null(await f.Main.SaveSectionAsync(new("Profil", new RectangleSectionGeometry(M(.1), M(.2)))));
+        f.Main.Setup.SelectedSection = new RectangleSectionGeometry(M(.05), M(.06));
+        f.Main.OpenLibrary(true, forSelection: true);
+        var list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
+        var snapshot = Assert.Single(list.Entries, item => item.IsProject);
+        Assert.DoesNotContain(list.Rows, r => r.Differs);                           // no library entry of that name
+        list.Selected = snapshot;
+        Assert.False(list.ShowDetailMenu); Assert.False(list.ShowManagementActions);   // snapshots have no menu or actions
+        list.Selected = Assert.Single(list.Entries, item => !item.IsProject);
+        Assert.True(list.ShowDetailMenu);                                               // library entries keep theirs
+        list.BackCommand.Execute(null);
+        // The same name with another definition in the library is reported on the snapshot.
+        Assert.Null(await f.Main.SaveSectionAsync(new(SectionDisplay.Name(new RectangleSectionGeometry(M(.05), M(.06))), new RectangleSectionGeometry(M(.1), M(.1)))));
+        f.Main.OpenLibrary(true, forSelection: true);
+        list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
+        foreach (var header in list.Rows.Where(r => r.IsHeader && !r.Expanded).ToList()) list.ToggleBlock(header.BlockKey);
+        var differing = Assert.Single(list.Rows, r => r.Differs);                      // the library entry says it differs, the snapshot does not
+        Assert.Equal(Strings.DefinitionDiffers, differing.Second);
+        Assert.False(differing.Choice!.IsProject);
+        Assert.DoesNotContain(Strings.DefinitionDiffers, Assert.Single(list.Rows, r => r.Choice is { IsProject: true }).Second);
+        // The management mode never lists project snapshots.
+        list.BackCommand.Execute(null);
     }
 
     private sealed class Fixture

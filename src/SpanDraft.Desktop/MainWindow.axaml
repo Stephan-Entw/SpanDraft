@@ -25,7 +25,7 @@
       <views:RecoveryCenterView />
     </DataTemplate>
     <DataTemplate DataType="{x:Type vm:MaterialSelectionViewModel}"><views:MaterialSelectionView /></DataTemplate>
-    <DataTemplate DataType="{x:Type vm:SectionDefinitionViewModel}"><views:SectionDefinitionView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SectionDefinitionViewModel}"><views:SectionLibraryView DataContext="{Binding Host}" /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:SectionLibraryViewModel}"><views:SectionLibraryView /></DataTemplate>
   </Window.DataTemplates>
   <Grid>

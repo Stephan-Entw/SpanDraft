@@ -22,6 +22,10 @@ public interface IProjectDialogs
     Task<bool> ConfirmMaterialReplaceAsync(string displayName);
     Task<bool> ConfirmMaterialDeleteAsync(string displayName);
     Task<bool> ConfirmSectionDeleteAsync(string name);
+    /// <summary>Confirms deleting an own section group; its <paramref name="memberCount"/> sections are kept.</summary>
+    Task<bool> ConfirmGroupDeleteAsync(string name, int memberCount) => Task.FromResult(false);
+    /// <summary>Asks for a group name; null cancels. The name is checked by the caller against the library rules.</summary>
+    Task<string?> PromptGroupNameAsync(string title, string initial) => Task.FromResult<string?>(null);
     /// <summary>
     /// Asks for new names of entities whose names are reserved for self-weight. Returns the confirmed mapping from
     /// entity ID to name, or null when the user cancels; the context of the model selects the confirmation label.

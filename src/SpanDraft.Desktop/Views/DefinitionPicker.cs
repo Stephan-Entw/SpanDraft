@@ -3,11 +3,13 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Controls.Templates;
 using Avalonia.VisualTree;
 using SpanDraft.Core.Sections;
 using SpanDraft.Desktop.State;
+using SpanDraft.Desktop.Libraries;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -179,8 +181,9 @@ internal sealed class DefinitionPicker : Grid
         if (details.Length > 0) text.Children.Add(new TextBlock { Text = details, FontSize = 12, Opacity = .8, TextTrimming = TextTrimming.CharacterEllipsis });
         SetColumn(text, 2);
         content.Children.Add(text);
-        var values = new TextBlock { Text = material is null ? metrics : null, FontSize = 12, Opacity = .85, TextAlignment = TextAlignment.Right,
+        var values = new TextBlock { FontSize = 12, Opacity = .85, TextAlignment = TextAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center, MaxWidth = Width * .48, TextWrapping = TextWrapping.Wrap };
+        if (material is null) AddValueLines(values, metrics);
         if (material is not null) TechnicalTextPresenter.SetContent(values,
             ProjectSetupViewModel.MaterialSummaryTextOf(material, _setup.ResultPresentation));
         SetColumn(values, 3);
@@ -205,6 +208,24 @@ internal sealed class DefinitionPicker : Grid
 
 
 
+    /// <summary>
+    /// The two value lines "Iy …" / "Wy …" with the symbol in italics and the axis letter as subscript, as in the technical text
+    /// of the detail table. The plain text stays the same string (accessibility, search).
+    /// </summary>
+    internal static void AddValueLines(TextBlock block, string metrics)
+    {
+        var lines = metrics.Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string line = lines[i];
+            if (i > 0) block.Inlines!.Add(new LineBreak());
+            if (line.Length < 3 || !char.IsLower(line[1])) { block.Inlines!.Add(new Run(line)); continue; }
+            block.Inlines!.Add(new Run(line[..1]) { FontStyle = FontStyle.Italic });
+            block.Inlines.Add(new Run(line[1..2]) { BaselineAlignment = BaselineAlignment.Subscript, FontSize = 9 });
+            block.Inlines.Add(new Run(line[2..]));
+        }
+    }
+
     private void SelectCurrent(Func<bool> select)
     {
         if (select()) return;
@@ -222,17 +243,22 @@ internal sealed class DefinitionPicker : Grid
         var target = _setup.Cards[_setup.SelectedSegmentIndex].Id;
         if (_sections)
         {
-            foreach (var entry in definitions.SectionSnapshots())
-                Row(Strings.PickerProject, entry.Name ?? SectionDisplay.Name(entry.Value, _setup.ResultPresentation),
-                    definitions.Usage(entry.Segments), SectionDisplay.SectionMetrics(entry.Value, _setup.ResultPresentation),
-                    () => SelectCurrent(() => _setup.PickSection(entry.Value, entry.Name)),
-                    _setup.SectionRejection(entry.Value), entry.Segments.Contains(target), entry.Value);
-            if (main is not null)
-                foreach (var item in SectionChoice.List(main))
-                    Row(Strings.MySections, item.Entry.Name, item.Entry.Name == item.Summary ? "" : item.Summary,
-                        SectionDisplay.SectionMetrics(item.Entry.Section, _setup.ResultPresentation), () => SelectCurrent(() =>
-                            ReferenceEquals(main.UserSections.Find(item.Entry.Name), item.Entry) && _setup.PickSection(item.Entry.Section, item.Entry.Name)),
-                        _setup.SectionRejection(item.Entry.Section), false, item.Entry.Section);
+            var ordered = main is null ? [] : SectionChoice.List(main).Select(c => c.Entry).ToList();
+            foreach (var item in DefinitionPickerModel.Build(definitions.SectionSnapshots(), ordered, target, definitions.Usage,
+                section => SectionDisplay.Name(section, _setup.ResultPresentation)))
+            {
+                string values = SectionDisplay.PickerValues(item.Section, _setup.ResultPresentation);
+                if (item.Snapshot is { } snapshot)
+                    Row(item.Group, item.Title, item.Details, values, () => SelectCurrent(() => _setup.PickSection(snapshot.Value, snapshot.Name)),
+                        _setup.SectionRejection(snapshot.Value), item.IsSelected, snapshot.Value);
+                else if (item.Entry is { } entry && main is not null)
+                {
+                    string summary = SectionDisplay.Name(entry.Section, _setup.ResultPresentation);
+                    Row(item.Group, entry.Name, item.Details.Length > 0 ? item.Details : entry.Name == summary ? "" : summary, values, () => SelectCurrent(() =>
+                            ReferenceEquals(main.UserSections.Find(entry.Name), entry) && _setup.PickSection(entry.Section, entry.Name)),
+                        _setup.SectionRejection(entry.Section), item.IsSelected, entry.Section);
+                }
+            }
         }
         else
         {
