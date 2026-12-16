@@ -10,7 +10,10 @@ namespace SpanDraft.Desktop.ViewModels;
 /// <summary>The editing session shown inside the library: draft row, detail pane of the draft and the group choice of the mask.</summary>
 public sealed partial class SectionLibraryViewModel
 {
-    private string _draftSignature = "";
+    /// <summary>What the draft rows show, to publish them only when that changes.</summary>
+    private SectionListRow? _draftPresentation;
+    /// <summary>The block a new or duplicated draft stays in until the session ends, as the header to add if it is not listed.</summary>
+    private SectionListRow? _draftBlock;
     private double _listWidth = double.PositiveInfinity;
 
     /// <summary>Every mutation of the library (and a second editing session) waits until the open session ended.</summary>
@@ -59,18 +62,9 @@ public sealed partial class SectionLibraryViewModel
 
     private void EditorChanged(object? sender, PropertyChangedEventArgs e)
     {
-        switch (e.PropertyName)
-        {
-            case nameof(SectionDefinitionViewModel.DisplayName) or nameof(SectionDefinitionViewModel.GroupTarget)
-                or nameof(SectionDefinitionViewModel.IsFavorite) or nameof(SectionDefinitionViewModel.Type):
-                if (_draftSignature != DraftSignature())
-                {
-                    _draftSignature = DraftSignature();
-                    if (Session?.Original is null) _expanded.Add(DraftBlockKey());
-                    Refresh();
-                }
-                break;
-        }
+        if (e.PropertyName is nameof(SectionDefinitionViewModel.DisplayName) or nameof(SectionDefinitionViewModel.IsFavorite)
+            or nameof(SectionDefinitionViewModel.Type) or nameof(SectionDefinitionViewModel.DraftSection))
+            UpdateDraftRows();
         // The editor's write flag belongs to the workspace state: without this the page stays disabled after a failed save.
         if (e.PropertyName is nameof(SectionDefinitionViewModel.IsBusy) && Editor is { } writing && writing.IsWriting != _announcedWriting)
         { _announcedWriting = writing.IsWriting; _owner.NotifyWorkspaceState(); }
@@ -81,44 +75,101 @@ public sealed partial class SectionLibraryViewModel
             NotifyDetail();
     }
 
-    private string DraftSignature() => Editor is { } e ? $"{e.DisplayName}|{DraftBlockKey()}|{e.Type}|{e.IsFavorite}" : "";
+    /// <summary>The block a new or duplicated draft starts in: its own group, otherwise the shape group of its form.</summary>
+    private static SectionListRow DraftBlock(SectionDefinitionViewModel editor)
+    {
+        if (editor.GroupTarget is SectionGroupTarget.Existing { Group: var group })
+            return new() { GroupKind = SectionGroupKind.User, BlockKey = $"user:{group.Name}", Title = group.Name, UserGroup = group };
+        var type = editor.Type ?? SectionEditorType.Rectangle;
+        return new() { GroupKind = SectionGroupKind.Shape, BlockKey = $"shape:{type}", Title = ShapeLabel(type) };
+    }
 
-    /// <summary>The group block the draft row is listed in: its own group, otherwise the shape group.</summary>
-    private string DraftBlockKey() => Editor is { } e && e.GroupTarget is SectionGroupTarget.Existing { Group: var group }
-        ? $"user:{group.Name}" : $"shape:{Editor?.Type ?? SectionEditorType.Rectangle}";
+    private SectionListRow PresentDraft(SectionDefinitionViewModel editor, SectionEditSession session) => SectionLibraryListBuilder.WithValues(new()
+    {
+        HasDraftPresentation = true, DraftName = editor.DisplayName, DraftType = editor.Type ?? SectionEditorType.Rectangle,
+        DraftFavorite = editor.IsFavorite, Marker = session.Original is null ? Strings.NewNotSaved : Strings.EditingInProgress
+    }, editor.DraftSection, _owner.ResultPresentation);
+
+    /// <summary>The row in its place and with its identity, showing the draft.</summary>
+    private static SectionListRow Show(SectionListRow row, SectionListRow draft) => row with
+    {
+        HasDraftPresentation = true, DraftName = draft.DraftName, DraftType = draft.DraftType, DraftFavorite = draft.DraftFavorite,
+        Marker = draft.Marker, Iy = draft.Iy, Wy = draft.Wy, Iz = draft.Iz, Wz = draft.Wz
+    };
+
+    /// <summary>Replaces only the rows of the draft: typing neither sorts nor rebuilds the list.</summary>
+    private void UpdateDraftRows()
+    {
+        if (Editor is not { } editor || Session is not { } session || IsProjectEdit) return;
+        var draft = PresentDraft(editor, session);
+        if (draft == _draftPresentation) return;
+        _draftPresentation = draft;
+        var rows = _result.Rows.ToList();
+        var selected = _selectedRow;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (!rows[i].HasDraftPresentation) continue;
+            var row = Show(rows[i], draft);
+            if (ReferenceEquals(rows[i], _selectedRow)) selected = row;
+            rows[i] = row;
+        }
+        _refreshing = true;
+        try
+        {
+            // The view puts its selection back while the rows are replaced: it must not ask for a row the list does not hold yet.
+            _selectedRow = null;
+            _result = _result with { Rows = rows };
+            Notify(nameof(Rows));
+            _selectedRow = selected;
+            Notify(nameof(SelectedRow));
+        }
+        finally { _refreshing = false; }
+    }
 
     private SectionListResult WithDraft(SectionListResult result)
     {
         if (Editor is not { } editor || Session is not { } session || IsProjectEdit) return result;
+        var draft = _draftPresentation = PresentDraft(editor, session);
         var rows = result.Rows.ToList();
         if (session.Original is { } original && !session.IsDuplicate)
         {
             for (int i = 0; i < rows.Count; i++)
-                if (rows[i].Choice is { IsProject: false } c && c.Entry.Name == original.Name) rows[i] = rows[i] with { Marker = Strings.EditingInProgress };
+                if (rows[i].Choice is { IsProject: false } c && c.Entry.Name == original.Name) rows[i] = Show(rows[i], draft);
             return result with { Rows = rows };
         }
-        string key = DraftBlockKey();
-        var type = editor.Type ?? SectionEditorType.Rectangle;
-        var draft = new SectionListRow
-        {
-            GroupKind = key.StartsWith("user:", StringComparison.Ordinal) ? SectionGroupKind.User : SectionGroupKind.Shape, BlockKey = key, IsDraft = true, Expanded = true,
-            DraftName = editor.DisplayName, DraftType = type, DraftFavorite = editor.IsFavorite, Marker = Strings.NewNotSaved
-        };
-        int header = rows.FindIndex(r => r.IsHeader && r.BlockKey == key);
+        var block = _draftBlock!;
+        var added = Show(new() { GroupKind = block.GroupKind, BlockKey = block.BlockKey, IsDraft = true, Expanded = true }, draft);
+        int header = rows.FindIndex(r => r.IsHeader && r.BlockKey == block.BlockKey);
         if (header < 0)
         {
-            var group = (editor.GroupTarget as SectionGroupTarget.Existing)?.Group;
-            rows.Add(new SectionListRow { GroupKind = draft.GroupKind, BlockKey = key, Title = group?.Name ?? ShapeLabel(type), UserGroup = group, Count = 1, Expanded = true });
-            rows.Add(draft);
+            int rank = BlockRank(block);
+            header = rows.FindIndex(r => r.IsHeader && BlockRank(r) > rank);
+            if (header < 0) header = rows.Count;
+            rows.InsertRange(header, [block with { Count = 1, Expanded = true }, added]);
         }
         else
         {
             int end = header + 1;
             while (end < rows.Count && !rows[end].IsHeader) end++;
-            rows.Insert(end, draft);
+            rows.Insert(end, added);
             rows[header] = rows[header] with { Count = rows[header].Count + 1, Expanded = true };
         }
         return result with { Rows = rows };
+    }
+
+    /// <summary>The order of the group headers: project, favorites, own groups as stored, forms, custom sections last.</summary>
+    private int BlockRank(SectionListRow header)
+    {
+        var groups = _owner.UserSections.Groups;
+        int Index<T>(IEnumerable<T> items, Func<T, bool> match) => items.TakeWhile(item => !match(item)).Count();
+        return header.GroupKind switch
+        {
+            SectionGroupKind.Project => 0,
+            SectionGroupKind.Favorites => 1,
+            SectionGroupKind.User => 2 + Index(groups, g => $"user:{g.Name}" == header.BlockKey),
+            _ => 3 + groups.Count + Index(SectionDefinitionViewModel.AvailableForms().Select(f => f.Value).Append(SectionEditorType.Manual),
+                type => $"shape:{type}" == header.BlockKey)
+        };
     }
 
     private void NotifyEditing()

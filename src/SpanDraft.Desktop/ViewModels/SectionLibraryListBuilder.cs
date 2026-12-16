@@ -1,3 +1,4 @@
+using SpanDraft.Core.Sections;
 using SpanDraft.Desktop.Libraries;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Desktop.Sections;
@@ -15,14 +16,20 @@ public sealed record SectionListRow
     /// <summary>Stable key of the block ("project", "favorites", "user:name", "shape:type").</summary>
     public string BlockKey { get; init; } = "";
     public bool IsHeader => Choice is null && !IsDraft;
-    /// <summary>The row of the entry being created: its name and shape come from the editor, its values stay empty.</summary>
+    /// <summary>The row of the entry being created (new or duplicated): it has no stored entry yet.</summary>
     public bool IsDraft { get; init; }
+    /// <summary>
+    /// The row shows the open draft (name, shape, favorite, values) instead of a stored entry; an edited entry keeps its
+    /// stored identity and block.
+    /// </summary>
+    public bool HasDraftPresentation { get; init; }
     public string? DraftName { get; init; }
     public SectionEditorType DraftType { get; init; }
     /// <summary>Second line of an entry being edited or created ("Wird bearbeitet" / "Neu · noch nicht gespeichert").</summary>
     public string? Marker { get; init; }
-    public SectionEditorType IconType => IsDraft ? DraftType : Choice?.Type ?? SectionEditorType.Rectangle;
-    public SectionPreviewGeometry? IconProfile => Choice?.Profile;
+    public SectionEditorType IconType => HasDraftPresentation ? DraftType : Choice?.Type ?? SectionEditorType.Rectangle;
+    /// <summary>A draft row shows the neutral icon of its form: the stored profile may belong to another one.</summary>
+    public SectionPreviewGeometry? IconProfile => HasDraftPresentation ? null : Choice?.Profile;
     public string Title { get; init; } = "";
     public int Count { get; init; }
     public bool Expanded { get; init; }
@@ -30,10 +37,10 @@ public sealed record SectionListRow
     /// <summary>The own group instance of a user group header (identity is used by the service operations).</summary>
     public SectionLibraryGroup? UserGroup { get; init; }
     public SectionChoice? Choice { get; init; }
-    public string DisplayName => IsDraft ? Resources.SectionDisplay.NonBreaking(DraftName ?? "") : Choice is null ? Title : Resources.SectionDisplay.NonBreaking(Choice.Entry.Name);
+    public string DisplayName => HasDraftPresentation ? Resources.SectionDisplay.NonBreaking(DraftName ?? "") : Choice is null ? Title : Resources.SectionDisplay.NonBreaking(Choice.Entry.Name);
     public bool ShowStar => Choice is { IsProject: false } || IsDraft;
     public bool DraftFavorite { get; init; }
-    public bool IsFavorite => IsDraft ? DraftFavorite : Choice is { IsProject: false } c && c.Entry.IsFavorite;
+    public bool IsFavorite => HasDraftPresentation ? DraftFavorite : Choice is { IsProject: false } c && c.Entry.IsFavorite;
     public bool IsOwnGroup => UserGroup is not null;
     /// <summary>A library entry whose name a project snapshot also carries, with another definition (selection mode only).</summary>
     public bool Differs { get; init; }
@@ -98,15 +105,12 @@ public static class SectionLibraryListBuilder
             if (!expanded) continue;
             foreach (var item in Sort(items, query, options))
             {
-                var values = SectionPropertyModel.Of(item.Entry.Section).ListAxes;
                 var row = new SectionListRow
                 {
                     GroupKind = header.GroupKind, BlockKey = header.BlockKey, Choice = item, Expanded = true,
-                    Differs = !item.IsProject && snapshots.Any(s => s.Entry.Name == item.Entry.Name && !SpanDraft.Desktop.State.ProjectState.SectionContentEquals(s.Entry.Section, item.Entry.Section)),
-                    Iy = Format(values.Y?.Inertia, Presentation.QuantityKind.SecondMomentOfArea, item, options), Wy = Format(values.Y?.ModulusMin, Presentation.QuantityKind.SectionModulus, item, options),
-                    Iz = Format(values.Z?.Inertia, Presentation.QuantityKind.SecondMomentOfArea, item, options), Wz = Format(values.Z?.ModulusMin, Presentation.QuantityKind.SectionModulus, item, options)
+                    Differs = !item.IsProject && snapshots.Any(s => s.Entry.Name == item.Entry.Name && !SpanDraft.Desktop.State.ProjectState.SectionContentEquals(s.Entry.Section, item.Entry.Section))
                 };
-                rows.Add(row);
+                rows.Add(WithValues(row, item.Entry.Section, options));
             }
         }
         // Count unique library entries that pass search and filter, also inside collapsed groups.
@@ -125,9 +129,20 @@ public static class SectionLibraryListBuilder
         return new(rows, counted.Count, choices.Count, counted, listed);
     }
 
-    private static string? Format(double? value, Presentation.QuantityKind kind, SectionChoice item, Presentation.ResultPresentationOptions options) => value is { } v
-        ? SectionPropertyModel.Of(item.Entry.Section).IsGiven ? Presentation.QuantityFormatter.FormatInputNumber(v, options.Profile[kind], options) : Presentation.QuantityFormatter.FormatResultNumber(v, kind, options)
-        : null;
+    /// <summary>The row with the four list values of the definition; without a definition all four stay empty.</summary>
+    internal static SectionListRow WithValues(SectionListRow row, ISectionDefinition? section, Presentation.ResultPresentationOptions options)
+    {
+        var model = section is null ? null : SectionPropertyModel.Of(section);
+        var (y, z) = model?.ListAxes ?? default;
+        string? Format(double? value, Presentation.QuantityKind kind) => value is { } v
+            ? model!.IsGiven ? Presentation.QuantityFormatter.FormatInputNumber(v, options.Profile[kind], options) : Presentation.QuantityFormatter.FormatResultNumber(v, kind, options)
+            : null;
+        return row with
+        {
+            Iy = Format(y?.Inertia, Presentation.QuantityKind.SecondMomentOfArea), Wy = Format(y?.ModulusMin, Presentation.QuantityKind.SectionModulus),
+            Iz = Format(z?.Inertia, Presentation.QuantityKind.SecondMomentOfArea), Wz = Format(z?.ModulusMin, Presentation.QuantityKind.SectionModulus)
+        };
+    }
 
     private static IEnumerable<SectionChoice> Sort(List<SectionChoice> items, SectionListQuery query, Presentation.ResultPresentationOptions options)
     {
