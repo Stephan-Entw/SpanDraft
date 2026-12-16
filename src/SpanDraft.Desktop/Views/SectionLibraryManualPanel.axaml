@@ -35,7 +35,7 @@
     <Grid ColumnDefinitions="1.4*,*" ColumnSpacing="12">
       <StackPanel Spacing="6">
         <TextBlock Text="{x:Static resources:Strings.SectionFormLabel}" FontWeight="Medium" />
-        <ComboBox Height="32" HorizontalAlignment="Stretch" ItemsSource="{Binding Editor.ShapeChoices}" SelectedItem="{Binding Editor.SelectedShape, Mode=TwoWay}" AutomationProperties.Name="{x:Static resources:Strings.SectionFormLabel}">
+        <ComboBox Height="32" HorizontalAlignment="Stretch" ItemsSource="{Binding Editor.ShapeChoices}" SelectedItem="{Binding Editor.SelectedShape, Mode=TwoWay}" SelectionChanged="ShapeSelectionChanged" AutomationProperties.Name="{x:Static resources:Strings.SectionFormLabel}">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="vm:SectionDefinitionForm">
               <StackPanel Orientation="Horizontal" Spacing="8">
