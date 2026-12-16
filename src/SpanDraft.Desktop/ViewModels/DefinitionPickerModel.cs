@@ -14,8 +14,9 @@ internal sealed record PickerItem(string Group, string Title, string Details, IS
 
 /// <summary>
 /// Grouping and de-duplication of the section picker, free of controls. Every library entry appears once (favorites only under
-/// "Favoriten"); a library entry identical to a project snapshot (same name and definition) is hidden, the snapshot row carries the
-/// selection marker. Same name with another definition: both stay and the library entry says "Abweichende Definition".
+/// "Favoriten"); a library entry identical to a project snapshot (same stored name and definition) is hidden, the snapshot row carries
+/// the selection marker. Same stored name with another definition: both stay and the library entry says "Abweichende Definition".
+/// The label generated for a snapshot without a name is display only.
 /// </summary>
 internal static class DefinitionPickerModel
 {
@@ -24,15 +25,17 @@ internal static class DefinitionPickerModel
         Func<ISectionDefinition, string> displayName)
     {
         string Label(ProjectDefinition<ISectionDefinition> s) => s.Name ?? displayName(s.Value);
+        bool SameName(ProjectDefinition<ISectionDefinition> s, SectionLibraryEntry e) =>
+            string.Equals(s.Name, e.Name, StringComparison.Ordinal);
         bool Same(ProjectDefinition<ISectionDefinition> s, SectionLibraryEntry e) =>
-            Label(s) == e.Name && ProjectState.SectionContentEquals(e.Section, s.Value);
+            SameName(s, e) && ProjectState.SectionContentEquals(e.Section, s.Value);
         var items = new List<PickerItem>();
-        // Snapshots stay; a library entry identical to a snapshot (same name and definition) is hidden: choosing it gives the same result.
+        // Snapshots stay; a library entry identical to a snapshot (same stored name and definition) is hidden: choosing it gives the same result.
         foreach (var snapshot in snapshots)
             items.Add(new(Strings.PickerProject, Label(snapshot), usage(snapshot.Segments), snapshot.Value, snapshot.Segments.Contains(target), snapshot, null));
         var visible = library.Where(e => !snapshots.Any(s => Same(s, e))).ToList();
         // Same name, other definition: both are listed and the library entry says so.
-        string Details(SectionLibraryEntry e) => snapshots.Any(s => Label(s) == e.Name) ? Strings.DefinitionDiffers : "";
+        string Details(SectionLibraryEntry e) => snapshots.Any(s => SameName(s, e)) ? Strings.DefinitionDiffers : "";
         foreach (var e in visible.Where(e => e.IsFavorite))
             items.Add(new(Strings.Favorites, e.Name, Details(e), e.Section, false, null, e));
         foreach (var e in visible.Where(e => !e.IsFavorite))
