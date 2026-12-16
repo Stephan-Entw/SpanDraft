@@ -34,5 +34,7 @@ public sealed class AngleSectionGeometry : IParametricSectionDefinition
     public SectionGeometryProperties GeometryProperties => data.GeometryProperties;
     public Area Area => GeometryProperties.Area;
     public IReadOnlyList<SectionAxisProperties> Axes => data.Axes;
+    /// <summary>Display-only y/z values; <see cref="Axes"/> and the solver keep the principal axes.</summary>
+    public SectionReferenceAxes ReferenceAxes => data.ReferenceAxes;
     public SectionAxisProperties GetAxis(SectionAxisDesignation axisDesignation) => data.GetAxis(axisDesignation);
 }
