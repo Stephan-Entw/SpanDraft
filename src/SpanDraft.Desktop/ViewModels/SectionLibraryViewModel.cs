@@ -61,8 +61,7 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
     {
         Editor = editor; Session = session;
         editor.PropertyChanged += EditorChanged;
-        if (session.Original is null && editor.IsManagement) { _selectedKey = "draft"; _expanded.Add(DraftBlockKey()); }
-        _draftSignature = DraftSignature();
+        if (session.Original is null && editor.IsManagement) { _draftBlock = DraftBlock(editor); _selectedKey = "draft"; _expanded.Add(_draftBlock.BlockKey); }
         Refresh();
         NotifyEditing();
         RefreshCommands();
@@ -74,7 +73,7 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
         if (Editor is { } closing) { closing.PropertyChanged -= EditorChanged; closing.CancelErrorReveal(); }
         if (savedName is null && _selectedKey == "draft")
             _selectedKey = Session?.OriginSelection is { } origin ? $"library:{origin.Name}" : null;
-        Editor = null; Session = null;
+        Editor = null; Session = null; _draftBlock = null; _draftPresentation = null;
         Refresh(savedName);
         NotifyEditing();
         RefreshCommands();
