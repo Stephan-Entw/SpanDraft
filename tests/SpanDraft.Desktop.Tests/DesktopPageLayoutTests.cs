@@ -434,7 +434,9 @@ public sealed class DesktopPageLayoutTests
         var selected = library.Selected;
         Assert.True(selected!.IsCurrent);
         var shown = Assert.IsType<SpanDraft.Desktop.Sections.SectionPropertiesView>(library.Properties);   // I and W come from the shared property model
-        Assert.NotEmpty(shown.Blocks);
+        var labels = shown.Blocks.SelectMany(block => block.Rows).Select(row => row.Label.ToString()!).ToArray();
+        Assert.Contains(labels, label => label.EndsWith(" I", StringComparison.Ordinal));
+        Assert.Contains(labels, label => label.EndsWith(" W", StringComparison.Ordinal));
         library.CreateCommand.Execute(null);
         Assert.True(main.Setup.IsSectionDefinition);
         main.Setup.Escape();

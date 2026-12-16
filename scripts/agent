@@ -201,9 +201,10 @@ check_display() {
 }
 
 launch_ui() {
-    local data_dir=$1 executable pid log attempt
+    # An argument, even an empty one, asks for an isolated data directory.
+    local isolated=$# data_dir=${1-} executable pid log attempt
     local build_args=()
-    if [[ -n "$data_dir" ]]; then
+    if ((isolated)); then
         [[ "$data_dir" == /* && -d "$data_dir" ]] || die "The data directory '$data_dir' must be an existing absolute directory."
         data_dir=$(CDPATH= cd -P -- "$data_dir" && pwd)
         build_args=(-p:SpanDraftIsolatedDataDir=true)
@@ -214,7 +215,7 @@ launch_ui() {
     [[ -x "$executable" ]] || die "Development app executable is missing: $executable"
     mkdir -p .artifacts
     log=$(mktemp "$root/.artifacts/agent-ui.XXXXXXXX")
-    if [[ -n "$data_dir" ]]; then
+    if ((isolated)); then
         SPANDRAFT_DATA_DIR="$data_dir" "$executable" </dev/null >"$log" 2>&1 &
     else
         env -u SPANDRAFT_DATA_DIR "$executable" </dev/null >"$log" 2>&1 &
@@ -297,7 +298,7 @@ case "$command" in
         release_build "$solution" ;;
     ui-launch)
         case "$#" in
-            0) launch_ui '' ;;
+            0) launch_ui ;;
             2) [[ $1 == --data-dir ]] || usage_error 'Use ui-launch [--data-dir DIR].'
                launch_ui "$2" ;;
             *) usage_error 'Use ui-launch [--data-dir DIR].' ;;

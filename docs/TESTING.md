@@ -46,9 +46,12 @@ Native checks that must not touch the user's data use
 `./scripts/agent ui-launch --data-dir /absolute/existing/dir`: that build alone
 honors `SPANDRAFT_DATA_DIR` (build marker `SpanDraftIsolatedDataDir`), uses the
 directory as the complete local data area (libraries, settings, recovery,
-recents, instance election and IPC endpoint), logs it at start and refuses to
-start on an invalid path, an overlap with the regular area or a regular build
-that sees the variable. Never fall back to the regular area.
+recents, instance election and IPC endpoint), logs its physical path at start
+and refuses to start when the variable is empty, the path is invalid or cannot
+be resolved, the directory physically overlaps a regular data area (in either
+direction, through symbolic links or junctions too) or contains a link, the
+process has an MSIX package identity, or a regular build sees the variable.
+Never fall back to the regular area.
 Request host access directly when the sandbox blocks these requirements.
 An explicit sandbox denial identifies an environment failure. A timeout
 or missing broker reply alone is inconclusive. Inspect the log and rerun

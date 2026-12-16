@@ -30,9 +30,9 @@ checkout rules. A change to those inputs requires fresh acceptance and an
 explicit baseline update. Routine runs write local output and leave reviewed
 reports untouched.
 
-[The current source report](../validation/results/acceptance-dev-96-block-5a.json)
+[The current source report](../validation/results/acceptance-angle-reference-axes.json)
 matches the CI pin
-`ee104d00330bba6952df0f3732a88a958c0b7099d91d88bd3b52b72957de36ef`.
+`f7263414273b7ac9e88dbd47b1fc2a884c936ba354067097188f5226672db93f`.
 It passes 40 cases and 33,228 comparisons (including 5,088 external,
 3,137 analytical, 228 metamorphic and 2,765 physical comparisons), with
 six documented nonapplicable comparisons. The catalog primarily checks

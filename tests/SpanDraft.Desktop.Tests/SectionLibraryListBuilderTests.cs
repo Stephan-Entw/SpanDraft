@@ -3,6 +3,7 @@ using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Libraries;
 using SpanDraft.Desktop.Presentation;
+using SpanDraft.Desktop.Resources;
 using SpanDraft.Desktop.ViewModels;
 using Xunit;
 
@@ -29,14 +30,17 @@ public sealed class SectionLibraryListBuilderTests
         Assert.Equal(0, NaturalComparer.Instance.Compare("A 1", "A 01"));
     }
 
-    [Fact]
-    public void BlocksComeInTheDocumentedOrderAndFavoritesStayInTheirGroup()
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public void BlocksComeInTheDocumentedOrderAndFavoritesStayInTheirGroup(string language)
     {
+        using var culture = new UiCultureScope(language);
         var group = new SectionLibraryGroup("Stahlträger");
         var library = new UserSectionLibrary([Rect("B", 20, 30, favorite: true), Rect("A", 10, 10, "Stahlträger"),
             new("C", new CircleSectionGeometry(Mm(40)))], [group, new SectionLibraryGroup("Leer")]);
         var result = Build(library, Query(expanded: ["favorites", "user:Stahlträger", "user:Leer", $"shape:{SectionEditorType.Rectangle}", $"shape:{SectionEditorType.Circle}"]));
-        Assert.Equal(["Favoriten", "Stahlträger", "Leer", "Rechteck", "Kreis"],
+        Assert.Equal([Strings.Favorites, "Stahlträger", "Leer", Strings.ShapeRectangle, Strings.ShapeCircle],
             result.Rows.Where(r => r.IsHeader).Select(r => r.Title).ToArray());
         Assert.Equal(["B", "A", "B", "C"], result.Rows.Where(r => !r.IsHeader).Select(r => r.Choice!.Entry.Name).ToArray());
         Assert.Equal(3, result.VisibleEntries); // B counts once although it appears twice
@@ -54,13 +58,16 @@ public sealed class SectionLibraryListBuilderTests
         Assert.False(header.Expanded);
     }
 
-    [Fact]
-    public void SearchExpandsHitsHidesBlocksWithoutHitsAndMatchesGroupNames()
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public void SearchExpandsHitsHidesBlocksWithoutHitsAndMatchesGroupNames(string language)
     {
+        using var culture = new UiCultureScope(language);
         var library = new UserSectionLibrary([Rect("Welle", 10, 10, "Frästeile"), Rect("Platte", 5, 5), new("Rohr", new CircleSectionGeometry(Mm(40)))],
             [new SectionLibraryGroup("Frästeile")]);
         var byName = Build(library, Query("platte"));
-        Assert.Equal(["Rechteck"], byName.Rows.Where(r => r.IsHeader).Select(r => r.Title).ToArray());
+        Assert.Equal([Strings.ShapeRectangle], byName.Rows.Where(r => r.IsHeader).Select(r => r.Title).ToArray());
         Assert.Equal(["Platte"], byName.Rows.Where(r => !r.IsHeader).Select(r => r.Choice!.Entry.Name).ToArray());
         Assert.Equal(1, byName.VisibleEntries);
         var byGroup = Build(library, Query("fräs"));

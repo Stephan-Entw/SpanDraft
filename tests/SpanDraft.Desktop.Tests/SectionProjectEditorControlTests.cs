@@ -1,5 +1,8 @@
+using System.Reflection;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -7,6 +10,8 @@ using Avalonia.VisualTree;
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
+using SpanDraft.Desktop.Controls;
+using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Desktop.Sections;
 using SpanDraft.Desktop.ViewModels;
@@ -219,10 +224,12 @@ public sealed class SectionProjectEditorControlTests : SectionDefinitionPrototyp
         ArrangeSection(window, 320, 600);
 
         Assert.True(model.CanConfirm);
+        Assert.Equal(target, model.PreviewInstallation);
         Assert.False(hint.IsEffectivelyVisible);
         Assert.True(model.Undo());
         Assert.False(model.CanConfirm);
         Assert.True(model.Redo());
+        Assert.Equal(target, model.PreviewInstallation);
         Assert.True(model.CanConfirm);
         window.Close();
     }
@@ -272,5 +279,399 @@ public sealed class SectionProjectEditorControlTests : SectionDefinitionPrototyp
         Assert.Equal(SectionAxisDesignation.Z, model.SelectedAxis);
         Assert.True(model.CanConfirm);
         window.Close();
+    }
+
+    [Fact]
+    public void APendingDimensionThatMakesTheAxesDifferAsksForTheAxisAndAppliesBoth()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var model = new SectionDefinitionViewModel();
+        model.SelectForm(SectionEditorType.RectangularHollow);
+        Commit(model, "b", "50");
+        Commit(model, "h", "50");
+        Commit(model, "t", "10");
+        Commit(model, "r", "0");
+        var constraints = new SectionProjectConstraints { DataContext = model };
+        var window = new Window { Content = constraints };
+        window.Show();
+        ArrangeSection(window, 320, 600);
+        var choice = constraints.FindControl<ComboBox>("BendingAxisChoice")!;
+        Assert.False(choice.IsEffectivelyVisible);
+        Assert.True(model.CanConfirm);
+
+        Input(model, "b").PendingText = "60";
+        ArrangeSection(window, 320, 600);
+        Assert.True(choice.IsEffectivelyVisible);
+        Assert.False(model.CanConfirm);
+        Assert.False(model.ConfirmCommand.CanExecute(null));
+        choice.SelectedIndex = 1;
+
+        Assert.Equal(SectionAxisDesignation.Z, model.SelectedAxis);
+        Assert.False(Input(model, "b").IsPending);
+        Assert.True(model.CanConfirm);
+        SectionDefinitionResult? result = null;
+        model.CloseRequested += value => result = value;
+        model.ConfirmCommand.Execute(null);
+        Assert.Equal(new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), result!.Bending);
+        Assert.Equal(.06, Assert.IsType<RectangularHollowSectionGeometry>(result.Section).Width.Meters, 12);
+        window.Close();
+    }
+
+    private static TextBox NameBox(Page page) => Assert.Single(page.View.GetVisualDescendants().OfType<TextBox>(),
+        b => b.IsEffectivelyVisible && AutomationProperties.GetName(b) == Strings.SectionNameLabel);
+
+    private static void Press(Control target, Key key) =>
+        target.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key });
+
+    [Theory]
+    [InlineData("de-DE", SectionEditorType.ISection)]
+    [InlineData("en-US", SectionEditorType.ISection)]
+    [InlineData("de-DE", SectionEditorType.Manual)]
+    [InlineData("en-US", SectionEditorType.Manual)]
+    public async Task TypedCharactersKeepTheCaretAtTheInsertionPositionAndTheInputInPlace(string language, SectionEditorType type)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope(language);
+        var page = await Open();
+        page.Editor.SelectForm(type);
+        page.Layout();
+        var box = page.View.GetVisualDescendants().OfType<TextBox>()
+            .First(b => b.IsEffectivelyVisible && b.DataContext is SectionDefinitionInput);
+        var input = (SectionDefinitionInput)box.DataContext!;
+        Assert.True(box.Focus());
+        box.ClearSelection();
+        box.CaretIndex = 0;
+        var presenter = box.GetVisualDescendants().OfType<TextPresenter>().Single();
+        // The drawn caret, not only the logical index; Avalonia keeps these coordinates internal.
+        var points = typeof(TextPresenter).GetMethod("GetCaretPoints", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        void AssertCaret(int index)
+        {
+            Assert.Equal(index, box.CaretIndex);
+            var top = ((ValueTuple<Point, Point>)points.Invoke(presenter, null)!).Item1;
+            Assert.InRange(Math.Abs(top.X - presenter.TextLayout.HitTestTextPosition(index).X), 0, 2);
+        }
+        void Type(string text)
+        {
+            box.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = text });
+            page.Layout();
+            Assert.True(box.IsFocused);
+        }
+
+        foreach (string digit in new[] { "4", "5", "6" }) { Type(digit); AssertCaret(input.PendingText.Length); }
+        Press(box, Key.Left);
+        Type("7");
+        Assert.Equal("4576", input.PendingText);
+        AssertCaret(3);
+        Press(box, Key.Back);
+        page.Layout();
+        Assert.Equal("456", input.PendingText);
+        AssertCaret(2);
+        box.SelectAll();
+        Type("12");
+        Assert.Equal("12", input.PendingText);
+        AssertCaret(2);
+        Assert.Null(input.ConfirmedValue);
+        Press(box, Key.Enter);
+        page.Layout();
+        Assert.NotNull(input.ConfirmedValue);
+        Assert.Equal(2, box.CaretIndex);
+        Assert.True(box.IsFocused);
+        Assert.Contains(box, page.View.GetVisualDescendants().OfType<TextBox>());
+        page.Window.Close();
+    }
+
+    [Fact]
+    public async Task ApplyingAcceptsAPendingDimensionWithoutMovingTheFocus()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var page = await Open();
+        page.Editor.SelectForm(SectionEditorType.Circle);
+        page.Layout();
+        var box = page.Box("d");
+        var confirm = page.Part<Button>("ConfirmButton");
+        int lost = 0;
+        box.LostFocus += (_, _) => lost++;
+        Assert.True(box.Focus());
+        box.Text = "80";
+        page.Layout();
+        Assert.True(Input(page.Editor, "d").IsPending);
+        Assert.True(confirm.IsEffectivelyEnabled);
+
+        confirm.Command!.Execute(confirm.CommandParameter);
+
+        Assert.Equal(0, lost);
+        Assert.Equal(.08, Assert.IsType<CircleSectionGeometry>(page.Main.Setup.SelectedSection).Diameter.Meters, 12);
+        Assert.Equal(ProjectSetupPage.Overview, page.Main.Setup.Page);
+        page.Window.Close();
+    }
+
+    [Fact]
+    public async Task TheOpenMainMenuProtectsATypedNameOnFocusLoss()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var page = await Open();
+        page.Editor.SelectForm(SectionEditorType.Rectangle);
+        page.Layout();
+        var name = NameBox(page);
+        Assert.True(name.Focus());
+        name.Text = "Pending name";
+        page.Main.SetMainMenuOpen(true);
+
+        Assert.True(page.Box("h").Focus());
+        page.Layout();
+
+        Assert.True(page.Editor.IsEditingName);
+        Assert.Equal("Pending name", page.Editor.PendingName);
+        Assert.NotEqual("Pending name", page.Editor.DisplayName);
+        page.Main.SetMainMenuOpen(false);
+        page.Window.Close();
+    }
+
+    [Fact]
+    public async Task TheNameFieldAcceptsWithEnterOrOnLeavingRevertsWithEscapeAndKeepsAnEmptyNameOpen()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var page = await Open();
+        page.Editor.SelectForm(SectionEditorType.Rectangle);
+        page.Layout();
+        var automatic = page.Editor.DisplayName;
+        var name = NameBox(page);
+
+        Assert.True(name.Focus());
+        name.Text = "Temporary";
+        Press(name, Key.Escape);
+        page.Layout();
+        Assert.False(page.Editor.IsEditingName);
+        Assert.Equal(automatic, page.Editor.DisplayName);
+        Assert.Equal(automatic, name.Text);
+        Assert.Equal(ProjectSetupPage.SectionDefinition, page.Main.Setup.Page);
+
+        name.Text = "Kept";
+        Press(name, Key.Enter);
+        Assert.False(page.Editor.IsEditingName);
+        Assert.Equal("Kept", page.Editor.DisplayName);
+        Assert.Equal(ProjectSetupPage.SectionDefinition, page.Main.Setup.Page);
+
+        name.Text = "Left";
+        Assert.True(page.Box("h").Focus());
+        Assert.False(page.Editor.IsEditingName);
+        Assert.Equal("Left", page.Editor.DisplayName);
+
+        Assert.True(name.Focus());
+        name.Text = "  ";
+        Assert.True(page.Box("h").Focus());
+        page.Layout();
+        Assert.True(page.Editor.IsEditingName);
+        Assert.True(page.Editor.HasNameError);
+        Assert.Contains("error", name.Classes);
+        Assert.Equal(page.Editor.NameMessage, ToolTip.GetTip(name));
+
+        page.Editor.ResetName();
+        page.Layout();
+        Assert.Equal(automatic, name.Text);
+
+        // The longest name stays inside its field and moves no command.
+        var confirm = page.Part<Button>("ConfirmButton");
+        var commands = confirm.TranslatePoint(default, page.View);
+        var width = name.Bounds.Width;
+        Assert.True(name.Focus());
+        name.Text = new string('W', 120);
+        Press(name, Key.Enter);
+        page.Layout();
+        Assert.Equal(120, page.Editor.DisplayName.Length);
+        Assert.Equal(width, name.Bounds.Width);
+        Assert.Equal(commands, confirm.TranslatePoint(default, page.View));
+        page.Window.Close();
+    }
+
+    [Theory]
+    [InlineData("de-DE", SectionEditorType.ISection, "tw", "6")]
+    [InlineData("en-US", SectionEditorType.ISection, "tw", "6")]
+    [InlineData("de-DE", SectionEditorType.Manual, "A", "7200")]
+    [InlineData("en-US", SectionEditorType.Manual, "A", "7200")]
+    public async Task AFieldErrorIsDescribedAtItsInputWithoutMovingTheForm(string language, SectionEditorType type, string key, string valid)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope(language);
+        var page = await Open();
+        page.Editor.SelectForm(type);
+        Fill(page.Editor, false);
+        page.Layout();
+        var box = page.Box(key);
+        var input = Input(page.Editor, key);
+        var position = box.TranslatePoint(default, page.View)!.Value;
+        var size = box.Bounds.Size;
+        Assert.Null(box.InnerRightContent);
+
+        Assert.True(box.Focus());
+        box.Text = "invalid";
+        Assert.False(input.HasError);
+        Enter(box);
+        page.Layout();
+
+        Assert.True(input.HasError);
+        Assert.Contains("error", box.Classes);
+        var icon = Assert.IsType<PathIcon>(box.InnerRightContent);
+        Assert.False(icon.Focusable);
+        Assert.False(icon.IsHitTestVisible);
+        Assert.Equal(input.Error, ToolTip.GetTip(box));
+        Assert.Equal(input.Error, AutomationProperties.GetHelpText(box));
+        Assert.Equal(position, box.TranslatePoint(default, page.View)!.Value);
+        Assert.Equal(size, box.Bounds.Size);
+        Assert.True(box.IsFocused);
+
+        // A click on the error mark is a click into the field: it confirms nothing.
+        box.Text = "12";
+        page.Layout();
+        int lost = 0;
+        box.LostFocus += (_, _) => lost++;
+        var point = icon.TranslatePoint(new Point(8, 8), page.Window)!.Value;
+        var hit = page.Window.InputHitTest(point) as Control ?? box;
+        Assert.True(hit == box || box.IsVisualAncestorOf(hit));
+        var pointer = new Avalonia.Input.Pointer(73, PointerType.Mouse, true);
+        hit.RaiseEvent(new PointerPressedEventArgs(hit, pointer, page.Window, point, 0,
+            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, 1));
+        pointer.Capture(null);
+        page.Layout();
+        Assert.True(box.IsFocused);
+        Assert.Equal(0, lost);
+        Assert.True(input.IsPending);
+
+        box.Text = valid;
+        Enter(box);
+        page.Layout();
+        Assert.False(input.HasError);
+        Assert.Null(box.InnerRightContent);
+        Assert.DoesNotContain("error", box.Classes);
+        page.Window.Close();
+    }
+
+    [Fact]
+    public async Task TheRadiusHintOpensWithFocusAndEscapeClosesOnlyTheHint()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var page = await Open();
+        page.Editor.SelectForm(SectionEditorType.ISection);
+        page.Layout();
+        var hint = Assert.Single(page.View.GetVisualDescendants().OfType<SectionInputHint>(), h => h.IsEffectivelyVisible);
+        Assert.Equal(Strings.SectionDefinitionRadiusHint, hint.Message);
+
+        Assert.True(hint.Focus(NavigationMethod.Tab));
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(ToolTip.GetIsOpen(hint));
+        Press(hint, Key.Escape);
+
+        Assert.False(ToolTip.GetIsOpen(hint));
+        Assert.Equal(ProjectSetupPage.SectionDefinition, page.Main.Setup.Page);
+        page.Window.Close();
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public void ARestrictedOrientationUsesResultPrecisionWithoutChangingTheExactChoice(string language)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope(language);
+        var section = new AngleSectionGeometry(M(.1), M(.06), M(.008), M(.01));
+        var model = new SectionDefinitionViewModel(initialState: new(section, new SegmentBending.InstalledGeometry(SectionInstallation.Zero)),
+            otherSections: [new SectionDescription(Manual, new SegmentBending.PlanarAxis(SectionAxisDesignation.Y))]);
+        var constraints = new SectionProjectConstraints { DataContext = model };
+        var window = new Window { Content = constraints };
+        window.Show();
+        ArrangeSection(window, 320, 600);
+        string[] Labels() => constraints.GetVisualDescendants().OfType<Button>()
+            .Where(b => b.DataContext is InstallationChoice).Select(b => (string)b.Content!).ToArray();
+        var coarse = Labels();
+        Assert.All(coarse, label => Assert.DoesNotContain("≈", label));
+        var button = constraints.GetVisualDescendants().OfType<Button>()
+            .First(b => b.DataContext is InstallationChoice { Installation.OffsetRadians: not 0 });
+        var exact = ((InstallationChoice)button.DataContext!).Installation;
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+        model.ApplyResultPresentation(new(significantDigits: 5));
+        ArrangeSection(window, 320, 600);
+
+        Assert.NotEqual(coarse, Labels());
+        Assert.All(Labels(), label => Assert.DoesNotContain("≈", label));
+        Assert.Equal(exact, model.PreviewInstallation);
+        SectionDefinitionResult? result = null;
+        model.CloseRequested += value => result = value;
+        model.ConfirmCommand.Execute(null);
+        Assert.Equal(exact, Assert.IsType<SegmentBending.InstalledGeometry>(result!.Bending).Installation);
+        window.Close();
+    }
+
+    public static TheoryData<string, int, int, bool> PageSizes()
+    {
+        var data = new TheoryData<string, int, int, bool>();
+        foreach (var language in new[] { "de-DE", "en-US" })
+            foreach (var (width, height) in new[] { (1000, 600), (1100, 650), (1300, 800) })
+            {
+                data.Add(language, width, height, false);
+                data.Add(language, width, height, true);
+            }
+        return data;
+    }
+
+    /// <summary>Every form in both unit systems: the commands stay in the window, the mask scrolls to each input and
+    /// nothing is wider than its area or clipped.</summary>
+    [Theory]
+    [MemberData(nameof(PageSizes))]
+    public async Task TheDefinitionPageKeepsCommandsAndInputsReachableInEverySizeAndUnitSystem(string language, int width, int height,
+        bool imperial)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope(language);
+        var page = await Open();
+        page.Editor.ApplyResultPresentation(new(imperial ? UnitProfile.UnitedStates : UnitProfile.Default));
+        void Layout() => ArrangeSection(page.Window, width, height);
+        Rect? commands = null;
+        foreach (var type in page.Editor.ShapeChoices.Select(f => f.Value).ToArray())
+        {
+            page.Editor.SelectForm(type);
+            Layout();
+            Check();
+            Fill(page.Editor);
+            Layout();
+            Check();
+        }
+        page.Window.Close();
+
+        void Check()
+        {
+            var confirm = page.Part<Button>("ConfirmButton");
+            var bounds = new Rect(confirm.TranslatePoint(default, page.View)!.Value, confirm.Bounds.Size);
+            Assert.True(bounds.Left >= 0 && bounds.Right <= width && bounds.Top >= 0 && bounds.Bottom <= height, $"{page.Editor.Type}: {bounds}");
+            Assert.Equal((commands ??= bounds).Position, bounds.Position);
+            var cancel = Assert.Single(page.View.GetVisualDescendants().OfType<Button>(),
+                b => b.IsEffectivelyVisible && ReferenceEquals(b.Command, page.Editor.Host!.BackCommand));
+            Assert.True(cancel.TranslatePoint(default, page.View)!.Value.X + cancel.Bounds.Width <= bounds.Left);
+            var inputs = page.View.GetVisualDescendants().OfType<TextBox>()
+                .Where(b => b.IsEffectivelyVisible && b.DataContext is SectionDefinitionInput).ToArray();
+            Assert.Equal(page.Editor.Parameters.Count, inputs.Length);
+            // Parametric dimensions form one column: every input starts at the same place.
+            if (!page.Editor.IsManual) Assert.Single(inputs.Select(b => b.TranslatePoint(default, page.View)!.Value.X).Distinct());
+            foreach (var box in inputs)
+            {
+                Assert.Equal(88, box.Bounds.Width);
+                box.BringIntoView();
+                Layout();
+                var scroll = box.FindAncestorOfType<ScrollViewer>()!;
+                var at = new Rect(box.TranslatePoint(default, scroll)!.Value, box.Bounds.Size);
+                Assert.True(at.Left >= 0 && at.Right <= scroll.Bounds.Width + .5 && at.Top >= -.5 && at.Bottom <= scroll.Bounds.Height + .5,
+                    $"{page.Editor.Type}: unreachable input {at} in {scroll.Bounds}");
+                var row = Assert.IsType<Grid>(box.Parent);
+                Assert.True(row.Bounds.Width >= row.Children.OfType<Control>().Max(c => c.Bounds.Right) - .5,
+                    $"{page.Editor.Type}: input row overflows");
+            }
+            foreach (var scroll in page.View.GetVisualDescendants().OfType<ScrollViewer>()
+                         .Where(s => s.IsEffectivelyVisible && s.FindAncestorOfType<TextBox>() is null))
+                Assert.True(scroll.Extent.Width <= scroll.Viewport.Width + 1, $"{page.Editor.Type}: horizontal overflow");
+            foreach (var text in inputs.SelectMany(b => ((Grid)b.Parent!).GetVisualDescendants().OfType<TextBlock>())
+                         .Where(t => t.IsEffectivelyVisible && !string.IsNullOrEmpty(t.Text) && t.FindAncestorOfType<TextBox>() is null))
+                Assert.True(text.Bounds.Height + 1 >= text.TextLayout.Height && text.Bounds.Width + 1 >= text.TextLayout.Width,
+                    $"{page.Editor.Type}: clipped {text.Text}");
+        }
     }
 }
