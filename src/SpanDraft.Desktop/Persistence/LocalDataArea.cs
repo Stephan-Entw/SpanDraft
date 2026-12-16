@@ -16,9 +16,13 @@ internal static class LocalDataArea
 
     public static string Directory => s_directory.Value;
 
+    /// <summary>Names the isolated data directory of a native UI check; honored only by an explicitly built development instance.</summary>
+    public const string OverrideVariable = "SPANDRAFT_DATA_DIR";
+
     internal static string Resolve(IDataAreaEnvironment environment)
     {
         string local = Path.GetFullPath(environment.LocalApplicationData);
+        if (environment.DataDirectoryOverride is { } requested) return ResolveOverride(environment, requested, Path.Combine(local, FolderName));
         if (!environment.IsWindows) return Path.Combine(local, FolderName);
         var (result, family) = environment.GetCurrentPackageFamilyName();
         if (result == NativeDataAreaEnvironment.NoPackage) return Path.Combine(local, FolderName);
@@ -37,6 +41,25 @@ internal static class LocalDataArea
                 $"Windows reports '{target}' (result 0x{redirection:X8}) instead of the package-private data area '{expected}'.");
         return Path.Combine(target, FolderName);
     }
+
+    private static string ResolveOverride(IDataAreaEnvironment environment, string requested, string regular)
+    {
+        if (!environment.DataDirectoryOverrideAllowed)
+            throw new DataAreaUnavailableException(
+                $"{OverrideVariable} is set, but this build does not allow a data directory override (only ui-launch --data-dir builds do).");
+        if (!Path.IsPathFullyQualified(requested) || !string.Equals(Path.GetFullPath(requested), requested.TrimEnd(Path.DirectorySeparatorChar), StringComparison.Ordinal))
+            throw new DataAreaUnavailableException($"{OverrideVariable} '{requested}' is not a normalized absolute path.");
+        string full = Path.GetFullPath(requested);
+        if (!System.IO.Directory.Exists(full))
+            throw new DataAreaUnavailableException($"{OverrideVariable} '{full}' is not an existing directory.");
+        string real = Path.GetFullPath(regular);
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        string withSeparator = Path.TrimEndingDirectorySeparator(full) + Path.DirectorySeparatorChar;
+        string realWithSeparator = Path.TrimEndingDirectorySeparator(real) + Path.DirectorySeparatorChar;
+        if (withSeparator.StartsWith(realWithSeparator, comparison) || realWithSeparator.StartsWith(withSeparator, comparison))
+            throw new DataAreaUnavailableException($"{OverrideVariable} '{full}' overlaps the regular data area '{real}'.");
+        return full;
+    }
 }
 
 /// <summary>The local data area cannot be determined safely; SpanDraft does not fall back to a shared area.</summary>
@@ -46,6 +69,10 @@ internal interface IDataAreaEnvironment
 {
     bool IsWindows { get; }
     string LocalApplicationData { get; }
+    /// <summary>The requested isolated data directory (<c>SPANDRAFT_DATA_DIR</c>), or null when none is requested.</summary>
+    string? DataDirectoryOverride => null;
+    /// <summary>True only in a development instance built for native UI checks.</summary>
+    bool DataDirectoryOverrideAllowed => false;
     /// <summary>The Win32 result of <c>GetCurrentPackageFamilyName</c> and, on success, the package family name.</summary>
     (int Result, string? FamilyName) GetCurrentPackageFamilyName();
     /// <summary>The HRESULT of <c>SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_RETURN_FILTER_REDIRECTION_TARGET)</c>
@@ -65,6 +92,10 @@ internal sealed class NativeDataAreaEnvironment : IDataAreaEnvironment
 
     public bool IsWindows => OperatingSystem.IsWindows();
     public string LocalApplicationData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    public string? DataDirectoryOverride => Environment.GetEnvironmentVariable(LocalDataArea.OverrideVariable) is { Length: > 0 } value ? value : null;
+    public bool DataDirectoryOverrideAllowed { get; } = typeof(NativeDataAreaEnvironment).Assembly
+        .GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
+        .Cast<System.Reflection.AssemblyMetadataAttribute>().Any(a => a.Key == "SpanDraft.DataDirOverride" && a.Value == "true");
 
     public (int Result, string? FamilyName) GetCurrentPackageFamilyName()
     {

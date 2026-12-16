@@ -35,6 +35,10 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.3" />
     <PackageReference Include="Markdown.Avalonia.Tight" Version="12.0.2" />
   </ItemGroup>
+  <ItemGroup Condition="'$(SpanDraftIsolatedDataDir)' == 'true'">
+    <!-- Only ./scripts/agent the ui-launch data-dir option sets this property: the build then honors SPANDRAFT_DATA_DIR. -->
+    <AssemblyMetadata Include="SpanDraft.DataDirOverride" Value="true" />
+  </ItemGroup>
   <ItemGroup>
     <AssemblyMetadata Include="LicenseDisplayName" Value="$(LicenseDisplayName)" />
     <AssemblyMetadata Include="LicenseShortName" Value="$(LicenseShortName)" />

@@ -9,7 +9,8 @@ Usage: ./scripts/agent <command>
   help [--regenerate-assets]                  Build offline help
   icons [--check]                            Update or check generated Toolbar, Fluent and Own icons
   app-icons [--check]                        Update or check app icons and the macOS project icon
-  ui-launch                                  Build and launch a fresh macOS development instance
+  ui-launch [--data-dir DIR]                 Build and launch a fresh macOS development instance;
+                                             with --data-dir it uses only the existing directory DIR as its data area
                                              Sandboxed agents must use escalated execution with host GUI access
   verify <step>                              Run one local check
 
@@ -200,14 +201,24 @@ check_display() {
 }
 
 launch_ui() {
-    local executable pid log attempt
+    local data_dir=$1 executable pid log attempt
+    local build_args=()
+    if [[ -n "$data_dir" ]]; then
+        [[ "$data_dir" == /* && -d "$data_dir" ]] || die "The data directory '$data_dir' must be an existing absolute directory."
+        data_dir=$(CDPATH= cd -P -- "$data_dir" && pwd)
+        build_args=(-p:SpanDraftIsolatedDataDir=true)
+    fi
     check_display
-    release_build src/SpanDraft.Desktop/SpanDraft.Desktop.csproj
+    release_build src/SpanDraft.Desktop/SpanDraft.Desktop.csproj "${build_args[@]}"
     executable="$root/src/SpanDraft.Desktop/bin/Release/$framework/SpanDraft.app/Contents/MacOS/SpanDraft.Desktop"
     [[ -x "$executable" ]] || die "Development app executable is missing: $executable"
     mkdir -p .artifacts
     log=$(mktemp "$root/.artifacts/agent-ui.XXXXXXXX")
-    "$executable" </dev/null >"$log" 2>&1 &
+    if [[ -n "$data_dir" ]]; then
+        SPANDRAFT_DATA_DIR="$data_dir" "$executable" </dev/null >"$log" 2>&1 &
+    else
+        env -u SPANDRAFT_DATA_DIR "$executable" </dev/null >"$log" 2>&1 &
+    fi
     pid=$!
     for ((attempt = 0; attempt < 10; attempt++)); do
         kill -0 "$pid" 2>/dev/null || break
@@ -281,11 +292,15 @@ verify() {
 }
 
 case "$command" in
-    build|ui-launch)
-        [[ $# -eq 0 ]] || usage_error "'$command' takes no arguments."
-        case "$command" in
-            build) release_build "$solution" ;;
-            ui-launch) launch_ui ;;
+    build)
+        [[ $# -eq 0 ]] || usage_error "'build' takes no arguments."
+        release_build "$solution" ;;
+    ui-launch)
+        case "$#" in
+            0) launch_ui '' ;;
+            2) [[ $1 == --data-dir ]] || usage_error 'Use ui-launch [--data-dir DIR].'
+               launch_ui "$2" ;;
+            *) usage_error 'Use ui-launch [--data-dir DIR].' ;;
         esac ;;
     verify) verify "$@" ;;
     test) test_command "$@" ;;

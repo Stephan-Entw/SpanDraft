@@ -42,6 +42,13 @@ pipes on macOS, and start separate test processes. One Desktop activation
 test also uses a real broker endpoint; CI runs it on Windows, while the
 Platform module supplies the Unix-domain socket evidence.
 `./scripts/agent ui-launch` needs an interactive macOS display session.
+Native checks that must not touch the user's data use
+`./scripts/agent ui-launch --data-dir /absolute/existing/dir`: that build alone
+honors `SPANDRAFT_DATA_DIR` (build marker `SpanDraftIsolatedDataDir`), uses the
+directory as the complete local data area (libraries, settings, recovery,
+recents, instance election and IPC endpoint), logs it at start and refuses to
+start on an invalid path, an overlap with the regular area or a regular build
+that sees the variable. Never fall back to the regular area.
 Request host access directly when the sandbox blocks these requirements.
 An explicit sandbox denial identifies an environment failure. A timeout
 or missing broker reply alone is inconclusive. Inspect the log and rerun
