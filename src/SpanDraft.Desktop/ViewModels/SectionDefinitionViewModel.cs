@@ -866,7 +866,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         var section = SectionDefinitionCompatibility.Normalize(source);
         var form = FormOf(section);
         bool switching = form != _type || _choosing;
-        if (switching && (!CanShow(form) || !CommitName())) return false;
+        if ((switching && !CanShow(form)) || !CommitName()) return false;
         var before = CaptureHistory();
         if (switching) ShowForm(form);
         LoadValues(section, name);

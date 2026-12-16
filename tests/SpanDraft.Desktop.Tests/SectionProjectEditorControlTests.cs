@@ -172,15 +172,18 @@ public sealed class SectionProjectEditorControlTests : SectionDefinitionPrototyp
         page.Window.Close();
     }
 
-    [Fact]
-    public async Task ARefusedTemplateIsNotShownAsTakenOverByTheList()
+    [Theory]
+    [InlineData(SectionEditorType.Rectangle)]
+    [InlineData(SectionEditorType.Circle)]
+    public async Task ARefusedTemplateIsNotShownAsTakenOverByTheList(SectionEditorType listed)
     {
         using var environment = new DesktopControlEnvironment();
         var files = new Files();
         var main = new MainWindowViewModel(files: files, dialogs: new Dialogs(),
             services: TestServices.Create(sectionStore: new(files, "sections")));
         await main.Services.InitializeAsync();
-        await main.SaveSectionAsync(new("Listed", new CircleSectionGeometry(M(.06))));
+        await main.SaveSectionAsync(new("Listed", listed == SectionEditorType.Circle
+            ? new CircleSectionGeometry(M(.06)) : new RectangleSectionGeometry(M(.05), M(.07))));
         main.NewCommand.Execute(null);
         DesktopControlEnvironment.RunOnDispatcher(() => { main.Setup.ShowSections(); return Task.CompletedTask; });
         var editor = main.Setup.Definition!;
@@ -191,18 +194,37 @@ public sealed class SectionProjectEditorControlTests : SectionDefinitionPrototyp
         window.Show();
         ArrangeSection(window, 1300, 800);
         editor.SelectForm(SectionEditorType.Rectangle);
+        Commit(editor, "b", "100");
+        Commit(editor, "h", "200");
         editor.BeginNameEdit();
         editor.PendingName = "";
         var entries = Assert.Single(view.GetVisualDescendants().OfType<ListBox>(), c => c.Name == "SectionEntries");
         var before = list.SelectedRow;
+        var values = editor.Parameters.Select(p => (p.Key, p.PendingText, p.ConfirmedValue)).ToArray();
+        var steps = UndoSteps(editor);
+        var row = list.Rows.First(r => r.Choice is not null);
 
-        entries.SelectedItem = list.Rows.First(r => r.Choice is not null);
+        entries.SelectedItem = row;
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal(SectionEditorType.Rectangle, editor.Type);
+        Assert.Equal(values, editor.Parameters.Select(p => (p.Key, p.PendingText, p.ConfirmedValue)).ToArray());
         Assert.Same(before, list.SelectedRow);
         Assert.Same(before, entries.SelectedItem);
+        Assert.Equal(steps, UndoSteps(editor));
+
+        editor.PendingName = "Own";
+        entries.SelectedItem = row;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(listed, editor.Type);
+        Assert.Equal("Listed", editor.DisplayName);
+        Assert.Equal(listed == SectionEditorType.Circle ? .06 : .05,
+            Input(editor, listed == SectionEditorType.Circle ? "d" : "b").ConfirmedValue!.Value, 12);
         window.Close();
+
+        static int UndoSteps(SectionDefinitionViewModel vm) => ((System.Collections.ICollection)typeof(SectionDefinitionViewModel)
+            .GetField("_undo", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(vm)!).Count;
     }
 
     [Fact]
