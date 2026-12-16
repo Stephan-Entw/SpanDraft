@@ -12,8 +12,12 @@ public sealed partial class SectionLibraryViewModel
 {
     /// <summary>What the draft rows show, to publish them only when that changes.</summary>
     private SectionListRow? _draftPresentation;
-    /// <summary>The block a new or duplicated draft stays in until the session ends, as the header to add if it is not listed.</summary>
+    /// <summary>The block the draft row stays in until the session ends, as the header to add if it is not listed.</summary>
     private SectionListRow? _draftBlock;
+    /// <summary>The row of the edited entry in that block, shown if search, filter or an external change no longer list it.</summary>
+    private SectionListRow? _anchor;
+    /// <summary>The selected representation before the session, restored when it ends without a save.</summary>
+    private (string Key, string Block)? _origin;
     private double _listWidth = double.PositiveInfinity;
 
     /// <summary>Every mutation of the library (and a second editing session) waits until the open session ended.</summary>
@@ -42,7 +46,7 @@ public sealed partial class SectionLibraryViewModel
     {
         var page = new SectionLibraryViewModel(owner, setup);
         if (isNew) page.ClearSelection();
-        page.AttachEditor(editor, new SectionEditSession(null, false, null, null));
+        page.AttachEditor(editor, new SectionEditSession(null, false, null));
         return page;
     }
 
@@ -73,6 +77,33 @@ public sealed partial class SectionLibraryViewModel
             or nameof(SectionDefinitionViewModel.IsFavorite) or nameof(SectionDefinitionViewModel.GroupTarget) or nameof(SectionDefinitionViewModel.LibraryError)
             or nameof(SectionDefinitionViewModel.IsBusy) or nameof(SectionDefinitionViewModel.CanConfirm))
             NotifyDetail();
+    }
+
+    private string DraftKey => Session is { Original: { } original, IsDuplicate: false } ? $"library:{original.Name}" : "draft";
+
+    /// <summary>Remembers, for this session, the selection it started from and the place of its draft row.</summary>
+    private void CaptureAnchor(SectionDefinitionViewModel editor, SectionEditSession session)
+    {
+        _origin = _selectedRow is { } selected ? (selected.EntryKey, selected.BlockKey) : null;
+        if (session.Original is not { } original || session.IsDuplicate)
+        {
+            _draftBlock = DraftBlock(editor);
+            _selectedRow = null; _selectedKey = "draft";
+            return;
+        }
+        string key = $"library:{original.Name}";
+        var rows = _result.Rows;
+        _anchor = _selectedRow?.EntryKey == key ? _selectedRow : null;
+        if (_anchor is null)
+        {
+            // Without a selected representation the regular group row of the entry is the anchor.
+            var library = _owner.UserSections;
+            var block = GroupBlockKey(library, original);
+            rows = SectionLibraryListBuilder.Build(library, [], new("", null, _column, _descending, new HashSet<string> { block }), _owner.ResultPresentation).Rows;
+            _anchor = rows.FirstOrDefault(r => !r.IsHeader && r.EntryKey == key && r.BlockKey == block);
+        }
+        _draftBlock = rows.FirstOrDefault(r => r.IsHeader && r.BlockKey == _anchor?.BlockKey);
+        _selectedRow = _anchor; _selectedKey = key;
     }
 
     /// <summary>The block a new or duplicated draft starts in: its own group, otherwise the shape group of its form.</summary>
@@ -126,33 +157,45 @@ public sealed partial class SectionLibraryViewModel
         finally { _refreshing = false; }
     }
 
+    /// <summary>
+    /// The list with the open draft: its rows show the draft, and its block holds at least the draft row, whatever search
+    /// and group filter say. Entry count and hits stay those of the stored library.
+    /// </summary>
     private SectionListResult WithDraft(SectionListResult result)
     {
-        if (Editor is not { } editor || Session is not { } session || IsProjectEdit) return result;
+        if (Editor is not { } editor || Session is not { } session || IsProjectEdit || _draftBlock is not { } block) return result;
         var draft = _draftPresentation = PresentDraft(editor, session);
         var rows = result.Rows.ToList();
+        SectionListRow? added = null;
         if (session.Original is { } original && !session.IsDuplicate)
         {
             for (int i = 0; i < rows.Count; i++)
                 if (rows[i].Choice is { IsProject: false } c && c.Entry.Name == original.Name) rows[i] = Show(rows[i], draft);
-            return result with { Rows = rows };
+            if (_anchor is { } anchor && !rows.Any(r => !r.IsHeader && r.EntryKey == anchor.EntryKey && r.BlockKey == anchor.BlockKey))
+                added = Show(anchor, draft) with { IsPinned = true };
         }
-        var block = _draftBlock!;
-        var added = Show(new() { GroupKind = block.GroupKind, BlockKey = block.BlockKey, IsDraft = true, Expanded = true }, draft);
+        else added = Show(new() { GroupKind = block.GroupKind, BlockKey = block.BlockKey, IsDraft = true, Expanded = true }, draft);
         int header = rows.FindIndex(r => r.IsHeader && r.BlockKey == block.BlockKey);
         if (header < 0)
         {
             int rank = BlockRank(block);
             header = rows.FindIndex(r => r.IsHeader && BlockRank(r) > rank);
             if (header < 0) header = rows.Count;
-            rows.InsertRange(header, [block with { Count = 1, Expanded = true }, added]);
+            rows.Insert(header, block with { Count = 0 });
         }
-        else
+        rows[header] = rows[header] with { Count = rows[header].Count + (added is null ? 0 : 1), Expanded = true, Collapsible = false };
+        if (added is not null)
         {
-            int end = header + 1;
-            while (end < rows.Count && !rows[end].IsHeader) end++;
-            rows.Insert(end, added);
-            rows[header] = rows[header] with { Count = rows[header].Count + 1, Expanded = true };
+            var members = rows.Skip(header + 1).TakeWhile(r => !r.IsHeader).ToList();
+            int index = members.Count;
+            if (added.Choice is { } choice)
+            {
+                // The edited entry keeps its place among the stored entries; a new draft stays at the end of its block.
+                var sorted = SectionLibraryListBuilder.Sort([.. members.Select(r => r.Choice!), choice],
+                    new("", null, _column, _descending, _expanded), _owner.ResultPresentation).ToList();
+                index = sorted.FindIndex(c => ReferenceEquals(c, choice));
+            }
+            rows.Insert(header + 1 + index, added);
         }
         return result with { Rows = rows };
     }

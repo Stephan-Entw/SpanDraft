@@ -18,6 +18,8 @@ public sealed record SectionListRow
     public bool IsHeader => Choice is null && !IsDraft;
     /// <summary>The row of the entry being created (new or duplicated): it has no stored entry yet.</summary>
     public bool IsDraft { get; init; }
+    /// <summary>The row of the edited entry that is listed only because its draft is open: it is not a hit of search or filter.</summary>
+    public bool IsPinned { get; init; }
     /// <summary>
     /// The row shows the open draft (name, shape, favorite, values) instead of a stored entry; an edited entry keeps its
     /// stored identity and block.
@@ -144,7 +146,7 @@ public static class SectionLibraryListBuilder
         };
     }
 
-    private static IEnumerable<SectionChoice> Sort(List<SectionChoice> items, SectionListQuery query, Presentation.ResultPresentationOptions options)
+    internal static IEnumerable<SectionChoice> Sort(List<SectionChoice> items, SectionListQuery query, Presentation.ResultPresentationOptions options)
     {
         if (query.Column == SectionListColumn.Name)
         {

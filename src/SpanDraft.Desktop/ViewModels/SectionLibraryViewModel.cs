@@ -61,20 +61,27 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
     {
         Editor = editor; Session = session;
         editor.PropertyChanged += EditorChanged;
-        if (session.Original is null && editor.IsManagement) { _draftBlock = DraftBlock(editor); _selectedKey = "draft"; _expanded.Add(_draftBlock.BlockKey); }
+        if (editor.IsManagement) CaptureAnchor(editor, session);
         Refresh();
         NotifyEditing();
         RefreshCommands();
     }
 
-    /// <summary>Ends the session after the editor closed itself; the entry it saved stays selected and visible.</summary>
+    /// <summary>
+    /// Ends the session after the editor closed itself. A saved entry becomes selected and visible; without a save the
+    /// selection from before the session returns, as far as search and group filter still list it.
+    /// </summary>
     internal void DetachEditor(string? savedName)
     {
         if (Editor is { } closing) { closing.PropertyChanged -= EditorChanged; closing.CancelErrorReveal(); }
-        if (savedName is null && _selectedKey == "draft")
-            _selectedKey = Session?.OriginSelection is { } origin ? $"library:{origin.Name}" : null;
-        Editor = null; Session = null; _draftBlock = null; _draftPresentation = null;
-        Refresh(savedName);
+        var origin = _origin;
+        Editor = null; Session = null; _draftBlock = null; _anchor = null; _origin = null; _draftPresentation = null;
+        if (savedName is null)
+        {
+            _selectedKey = origin?.Key;
+            if (origin is { Block: var block } && (_groupFilter is null || block == "project" || block == _groupFilter)) _expanded.Add(block);
+        }
+        Refresh(savedName, origin?.Block);
         NotifyEditing();
         RefreshCommands();
     }
@@ -88,11 +95,17 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
     public async Task<bool> TryLeaveEditAsync()
     {
         if (Editor is not { } editor) return true;
-        if (editor.IsWriting) return false;
-        if (editor.HasPendingChanges && !await _owner.ConfirmDiscardLibraryDraftAsync()) return false;
-        if (Editor != editor || editor.IsWriting) return false;   // changed while the question was open
-        editor.CancelCommand.Execute(null);
-        return Editor is null;
+        // The first request decides: while its question is open, further ones are ignored.
+        if (_leaving || editor.IsWriting) return false;
+        _leaving = true;
+        try
+        {
+            if (editor.HasPendingChanges && !await _owner.ConfirmDiscardLibraryDraftAsync()) return false;
+            if (Editor != editor || editor.IsWriting) return false;   // changed while the question was open
+            editor.CancelCommand.Execute(null);
+            return Editor is null;
+        }
+        finally { _leaving = false; }
     }
 
     /// <summary>Runs an action that starts something new once an open session was left.</summary>
@@ -167,7 +180,8 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
     public SectionGroupFilter SelectedGroupFilter
     {
         get => GroupFilters.FirstOrDefault(f => f.Key == _groupFilter) ?? GroupFilters[0];
-        set { if (value is not null && value.Key != _groupFilter) { _groupFilter = value.Key; Refresh(); } }
+        // While the list is rebuilt the control only echoes; that is not a choice of the user.
+        set { if (value is not null && !_refreshing && value.Key != _groupFilter) { _groupFilter = value.Key; Refresh(); } }
     }
     public string Search
     {
@@ -215,6 +229,8 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
 
     public void ToggleBlock(string blockKey)
     {
+        // The block of the open draft cannot be collapsed.
+        if (IsLibraryDraft && blockKey == _draftBlock?.BlockKey) return;
         if (!_expanded.Remove(blockKey)) _expanded.Add(blockKey);
         Refresh();
     }
@@ -232,6 +248,8 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
             // In a project session a listed section is the starting point: its values are taken over into the editor.
             if (IsProjectEdit)
             {
+                // The other representation of the selected entry only moves the focus; the entered values stay.
+                if (_selectedRow is not null && value.EntryKey == _selectedKey) { _selectedRow = value; Notify(nameof(SelectedRow)); return; }
                 if (Editor!.IsBusy || value.Choice is not { } template) return;
                 var (previousRow, previousKey) = (_selectedRow, _selectedKey);
                 _selectedRow = value; _selectedKey = value.EntryKey;
@@ -241,11 +259,11 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
                 Notify(nameof(SelectedRow)); SelectionChanged();
                 return;
             }
-            if (Editor is not null && value.EntryKey == _selectedKey) { _selectedRow = value; return; }
-            if (Editor is not null && !_switchingSelection)
+            if (Editor is not null)
             {
+                if (!_leaving && value.EntryKey == _selectedKey) { _selectedRow = value; return; }
                 // A change of entry leaves the session first; until then the selection stays where it is.
-                _ = SwitchSelectionAsync(value);
+                if (!_leaving) SelectionSwitch = SwitchSelectionAsync(value);
                 Notify(nameof(SelectedRow));
                 return;
             }
@@ -255,15 +273,23 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
         }
     }
 
-    private bool _switchingSelection;
+    private bool _leaving;
+
+    /// <summary>The last requested change of entry out of an editing session; it completes with the answer to the question.</summary>
+    internal Task SelectionSwitch { get; private set; } = Task.CompletedTask;
 
     private async Task SwitchSelectionAsync(SectionListRow row)
     {
-        if (!await TryLeaveEditAsync()) return;
-        _switchingSelection = true;
-        try { SelectedRow = Rows.FirstOrDefault(r => !r.IsHeader && r.EntryKey == row.EntryKey) ?? row; }
-        finally { _switchingSelection = false; }
+        var anchorBlock = _draftBlock?.BlockKey;
+        if (!await TryLeaveEditAsync()) { Notify(nameof(SelectedRow)); return; }
+        // A row chosen in the block that the draft held open stays listed.
+        if (row.BlockKey == anchorBlock && _expanded.Add(anchorBlock)) Refresh();
+        // Only a currently listed row is selected; without one the selection stays as the closed session left it.
+        SelectedRow = FindRow(row.EntryKey, row.BlockKey) ?? Rows.FirstOrDefault(r => !r.IsHeader && r.EntryKey == row.EntryKey);
     }
+
+    private SectionListRow? FindRow(string? key, string? block) =>
+        block is null ? null : Rows.FirstOrDefault(r => !r.IsHeader && r.EntryKey == key && r.BlockKey == block);
 
     private void ClearSelection()
     {
@@ -354,15 +380,18 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
 
     private bool _refreshing;
 
-    internal void Refresh(string? preferred = null)
+    /// <param name="preferred">The name of an entry that was just saved: it becomes selected and visible.</param>
+    /// <param name="block">The block whose representation of the selected entry is preferred.</param>
+    internal void Refresh(string? preferred = null, string? block = null)
     {
         _refreshing = true;
-        try { RefreshCore(preferred); }
+        try { RefreshCore(preferred, block); }
         finally { _refreshing = false; }
     }
 
-    private void RefreshCore(string? preferred)
+    private void RefreshCore(string? preferred, string? block)
     {
+        string? fallbackBlock = null;
         if (preferred is not null) { _selectedKey = $"library:{preferred}"; _error = null; }
         var library = _owner.UserSections;
         // A filter whose group no longer exists falls back to all groups; the same for favorites without any favorite.
@@ -380,32 +409,42 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
         }
         else if (preferred is not null && library.Find(preferred) is { } saved)
         {
-            // A saved entry stays selected: reset only the filters that would hide it and open its group.
+            // A saved entry stays selected: reset only the filters that would hide it and open its block.
             if (_search.Trim().Length > 0 && !MatchesSearch(saved)) { _search = ""; Notify(nameof(Search)); }
-            _expanded.Add(library.GroupOf(saved) is { } group ? $"user:{group.Name}" : $"shape:{ProjectSetupViewModel.SectionTypeOf(saved.Section)}");
-            if (_groupFilter is { } active && active != "favorites" && active != (library.GroupOf(saved) is { } g ? $"user:{g.Name}" : $"shape:{ProjectSetupViewModel.SectionTypeOf(saved.Section)}")) _groupFilter = null;
+            fallbackBlock = GroupBlockKey(library, saved);
+            block = null;
+            if (_groupFilter is { } active && (active == "favorites" ? !saved.IsFavorite : active != fallbackBlock)) _groupFilter = null;
+            _expanded.Add(_groupFilter == "favorites" ? "favorites" : fallbackBlock);
         }
-        _result = SectionLibraryListBuilder.Build(library, _snapshots, new(_search, _groupFilter, _column, _descending, _expanded), _owner.ResultPresentation);
+        // The block of the open draft is shown expanded without changing what the user opened.
+        IReadOnlySet<string> expanded = IsLibraryDraft && _draftBlock is { } anchored ? new HashSet<string>(_expanded) { anchored.BlockKey } : _expanded;
+        _result = SectionLibraryListBuilder.Build(library, _snapshots, new(_search, _groupFilter, _column, _descending, expanded), _owner.ResultPresentation);
         _result = WithDraft(_result);
         Entries = _result.Choices;
-        GroupFilters = [new(null, Strings.AllGroups), .. keys.Select(key => new SectionGroupFilter(key, FilterTitle(key, library)))];
-        // The selection survives only while its entry is still listed; nothing else is selected automatically.
-        SectionListRow? row2 = null;
-        if (_selectedKey is { } selected && (IsVisible(selected)))
-            row2 = _result.Rows.FirstOrDefault(r => !r.IsHeader && r.EntryKey == selected && r.BlockKey == _selectedRow?.BlockKey)
-                ?? _result.Rows.FirstOrDefault(r => !r.IsHeader && r.EntryKey == selected);
-        else _selectedKey = null;
-        _selectedRow = row2;
+        // The same filters keep their list and instances, so that the control keeps its selection.
+        SectionGroupFilter[] filters = [.. new[] { new SectionGroupFilter(null, Strings.AllGroups) }
+            .Concat(keys.Select(key => new SectionGroupFilter(key, FilterTitle(key, library))))
+            .Select(filter => GroupFilters.FirstOrDefault(known => known == filter) ?? filter)];
+        bool filtersChanged = !filters.SequenceEqual(GroupFilters);
+        if (filtersChanged) GroupFilters = filters;
+        // An open library draft is always the selection. Otherwise it survives only while a row of its entry is listed;
+        // nothing else is selected automatically.
+        if (IsLibraryDraft) { _selectedKey = DraftKey; fallbackBlock = _draftBlock?.BlockKey; }
+        _selectedRow = FindRow(_selectedKey, block) ?? FindRow(_selectedKey, _selectedRow?.BlockKey) ?? FindRow(_selectedKey, fallbackBlock)
+            ?? Rows.FirstOrDefault(r => !r.IsHeader && r.EntryKey == _selectedKey);
+        if (_selectedRow is null) _selectedKey = null;
         Notify(nameof(ListHint)); Notify(nameof(ListHintIsError)); Notify(nameof(ListHintHasAction));
-        Notify(nameof(Rows)); Notify(nameof(Entries)); Notify(nameof(GroupFilters)); Notify(nameof(SelectedGroupFilter)); Notify(nameof(SelectedRow));
+        Notify(nameof(Rows)); Notify(nameof(Entries));
+        if (filtersChanged) Notify(nameof(GroupFilters));
+        Notify(nameof(SelectedGroupFilter)); Notify(nameof(SelectedRow));
         Notify(nameof(CountText)); Notify(nameof(StatusRightText)); Notify(nameof(StatusError)); Notify(nameof(UnitProfileText));
         SelectionChanged();
         Notify(nameof(Presentation));
         CreateCommand.Refresh(); BackCommand.Refresh(); NewCommand.Refresh();
     }
 
-    private bool IsVisible(string key) => key.StartsWith("library:", StringComparison.Ordinal)
-        ? _result.VisibleNames.Contains(key[8..]) : _result.Rows.Any(r => r.EntryKey == key);
+    private static string GroupBlockKey(UserSectionLibrary library, SectionLibraryEntry entry) =>
+        library.GroupOf(entry) is { } group ? $"user:{group.Name}" : $"shape:{ProjectSetupViewModel.SectionTypeOf(entry.Section)}";
 
     private bool MatchesSearch(SectionLibraryEntry entry) => $"{ShapeLabel(ProjectSetupViewModel.SectionTypeOf(entry.Section))} {entry.Name} {SectionDisplay.Name(entry.Section, _owner.ResultPresentation)} {entry.GroupName}"
         .Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase);

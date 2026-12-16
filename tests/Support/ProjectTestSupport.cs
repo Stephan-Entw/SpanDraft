@@ -215,10 +215,11 @@ internal static class ProjectTestSupport
         }
         public bool DiscardDraft { get; set; }
         public List<string> DraftQuestions { get; } = [];
+        public Func<Task<bool>>? DiscardHook { get; set; }
         public Task<bool> ConfirmDiscardDraftAsync(string names)
         {
             DraftQuestions.Add(names);
-            return Task.FromResult(DiscardDraft);
+            return DiscardHook?.Invoke() ?? Task.FromResult(DiscardDraft);
         }
         public Func<ProjectInfoEditor, bool>? EditInfo { get; set; }
         public Task<bool> EditInformationAsync(ProjectInfoEditor editor) => Task.FromResult(EditInfo?.Invoke(editor) == true);

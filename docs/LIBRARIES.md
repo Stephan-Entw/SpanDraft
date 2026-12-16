@@ -248,6 +248,18 @@ section editor.
   are locked; search, group filter and navigation stay available. Leaving (close, selection change, new, back) goes through
   `TryLeaveEditAsync`, which asks for confirmation once and only when the draft really differs from its starting state.
   An external library change never replaces the draft. Saving selects the saved entry; an error or conflict keeps the editor open.
+- **Search and filter during a session.** The row of the open draft is the one exception: it stays listed and selected in its
+  block, which cannot be collapsed until the session ends. A new or duplicated draft stays at the end of the block it started
+  in; an edited entry keeps the block it was selected in, even if an external change removes it from the library. All other
+  rows, the hit count and the entry count follow search and group filter and the stored library.
+- **Selection and filters.** Saving clears the search text and the group filter only if they would hide the saved entry. Ending
+  without a save restores the previous representation, including a project snapshot or a favorite, if the filters still list
+  it; otherwise nothing is selected. A selection without a listed row is cleared and does not return later. Moving an entry
+  into another group resets no filter.
+- **Change of entry.** The first request decides: while the question is open, further ones are ignored, and after it only a
+  currently listed row is selected. In a project definition, the second representation of the selected entry (favorite and
+  group row) only moves the focus and does not take the values over again. Enter in the search field acts on a hit, never on
+  the draft row.
 - **Draft state.** One `SectionDefinitionViewModel` serves both modes and keeps one draft per form. The custom name, group target
   and favorite belong to the whole entry; automatic names, dimensions and axis choices belong to their form, and nothing is copied
   between forms. Explicitly taking over a listed definition may set the name. A form switch and a template or preset takeover are one

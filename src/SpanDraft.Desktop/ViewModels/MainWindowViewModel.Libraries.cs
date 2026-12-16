@@ -110,7 +110,7 @@ public sealed partial class MainWindowViewModel
         {
             if (e.PropertyName is nameof(editor.CanUndo) or nameof(editor.CanRedo)) RefreshHistoryState();
         };
-        list.AttachEditor(editor, new SectionEditSession(copy ? null : original, copy, duplicateGroup, list.Selected is { IsProject: false } current ? current.Entry : null));
+        list.AttachEditor(editor, new SectionEditSession(copy ? null : original, copy, duplicateGroup));
         ChangeLibraryPage();
     }
 

@@ -140,16 +140,19 @@ public partial class SectionLibraryView : UserControl
         if (command.CanExecute(null)) command.Execute(null);
     }
 
-    private void SearchKeyDown(object? sender, KeyEventArgs e)
+    private async void SearchKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None || DataContext is not SectionLibraryViewModel model) return;
-        int index = model.Rows.ToList().FindIndex(r => !r.IsHeader);
-        if (index < 0) return;
+        // Enter takes a hit, not the draft that is listed beside the hits.
+        if (model.Rows.FirstOrDefault(r => !r.IsHeader && !r.IsDraft && !r.IsPinned) is not { } hit) return;
         e.Handled = true;
-        model.SelectedRow = model.Rows[index];
-        SectionEntries.ScrollIntoView(index);
+        model.SelectedRow = hit;
+        await model.SelectionSwitch;
+        // A refused change stays where it is; after an accepted one the row is looked up in the current list.
+        if (DataContext != model || model.SelectedRow is not { } selected || selected.EntryKey != hit.EntryKey) return;
+        SectionEntries.ScrollIntoView(selected);
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            (SectionEntries.ContainerFromIndex(index) ?? SectionEntries).Focus(NavigationMethod.Tab));
+            ((model.SelectedRow is { } current ? SectionEntries.ContainerFromItem(current) : null) ?? SectionEntries).Focus(NavigationMethod.Tab));
     }
 
     private void RowPrepared(object? sender, ContainerPreparedEventArgs e)
