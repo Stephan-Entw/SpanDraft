@@ -63,6 +63,20 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
     public Task<bool> ConfirmSectionDeleteAsync(string name) => ShowAsync(
         string.Format(CultureInfo.CurrentUICulture, Strings.DeleteSectionQuestion, name), DialogChoices.Delete());
 
+    public Task<bool> ConfirmGroupDeleteAsync(string name, int memberCount) => ShowAsync<bool>(
+        string.Format(CultureInfo.CurrentUICulture, Strings.DeleteGroupQuestion, name) + "\n\n" +
+        string.Format(CultureInfo.CurrentUICulture, Strings.DeleteGroupDetail, memberCount),
+        DialogChoices.DeleteGroup());
+
+    public async Task<string?> PromptGroupNameAsync(string title, string initial)
+    {
+        var box = new TextBox { Text = initial, MaxLength = 80, Margin = new Thickness(24) };
+        AutomationProperties.SetName(box, Strings.GroupNameTitle);
+        box.AttachedToVisualTree += (_, _) => { box.Focus(); box.SelectAll(); };
+        bool accepted = await ShowAsync<bool>(string.Empty, [new(Strings.Cancel, false, DialogRole.Cancel), new(Strings.Apply, true, DialogRole.Primary)], box, title);
+        return accepted ? box.Text?.Trim() : null;
+    }
+
     private ContentControl? Overlay => owner.GetVisualDescendants().OfType<ContentControl>()
         .FirstOrDefault(c => c.Name == "EditorOverlay");
 
@@ -95,12 +109,12 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
         string.Format(CultureInfo.CurrentUICulture, Strings.DraftDiscard, names),
         [new(Strings.Discard, true, DialogRole.Destructive), new(Strings.Back, false, DialogRole.Cancel)]);
 
-    private Task<T> ShowAsync<T>(string message, IReadOnlyList<DialogChoice<T>> choices, Control? form = null)
+    private Task<T> ShowAsync<T>(string message, IReadOnlyList<DialogChoice<T>> choices, Control? form = null, string? title = null)
     {
         var (plan, dismissResult) = DialogConvention.Arrange(choices);
         var dialog = new Window
         {
-            Title = form is null ? Strings.ApplicationTitle : Strings.ProjectInformation, Width = 520, SizeToContent = SizeToContent.Height,
+            Title = title ?? (form is null ? Strings.ApplicationTitle : Strings.ProjectInformation), Width = 520, SizeToContent = SizeToContent.Height,
             CanResize = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Icon = owner.Icon
         };

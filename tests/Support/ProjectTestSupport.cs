@@ -228,6 +228,14 @@ internal static class ProjectTestSupport
         { RecoveryRetryReasons.Add(reason); return Task.FromResult(RetryRecovery); }
         public Task ShowErrorAsync(string message) { Errors.Add(message); return Task.CompletedTask; }
         public bool ConfirmLibraryDelete { get; set; } = true;
+        public string? GroupNameAnswer { get; set; }
+        public List<(string Title, string Initial)> GroupNamePrompts { get; } = [];
+        public Task<string?> PromptGroupNameAsync(string title, string initial)
+        { GroupNamePrompts.Add((title, initial)); return Task.FromResult(GroupNameAnswer); }
+        public bool ConfirmGroupDelete { get; set; } = true;
+        public List<(string Name, int Members)> GroupDeleteQuestions { get; } = [];
+        public Task<bool> ConfirmGroupDeleteAsync(string name, int memberCount)
+        { GroupDeleteQuestions.Add((name, memberCount)); return Task.FromResult(ConfirmGroupDelete); }
         public Func<MaterialEditorViewModel, Task>? MaterialEditorHook { get; set; }
         public MaterialNameConflictDecision MaterialConflict { get; set; }
         public bool ConfirmMaterialReplace { get; set; }

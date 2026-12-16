@@ -249,7 +249,7 @@
   <data name="ShapeU" xml:space="preserve"><value>U section</value></data>
   <data name="ShapeT" xml:space="preserve"><value>T section</value></data>
   <data name="ShapeAngle" xml:space="preserve"><value>Angle</value></data>
-  <data name="ShapeManual" xml:space="preserve"><value>Manual A/I/W</value></data>
+  <data name="ShapeManual" xml:space="preserve"><value>Custom</value></data>
   <data name="OuterRadiusHint" xml:space="preserve"><value>r is the outer corner radius. Zero means sharp corners.</value></data>
   <data name="InnerRadiusHint" xml:space="preserve"><value>r is the inner radius between the legs. Zero means a sharp corner.</value></data>
   <data name="FilletRadiusHint" xml:space="preserve"><value>r is the inner web–flange fillet radius. Zero means sharp corners.</value></data>
@@ -318,7 +318,7 @@
   <data name="InvalidInstallationAngle" xml:space="preserve"><value>Enter a finite angle in degrees.</value></data>
   <data name="CoupledWithManualBlocked" xml:space="preserve"><value>This change is not possible: manual values cannot be combined with a section that couples the vertical and lateral directions.</value></data>
   <data name="ManualBlockedByCoupled" xml:space="preserve"><value>Manual values are not available while another segment has a section that couples the vertical and lateral directions.</value></data>
-  <data name="ManualIdealization" xml:space="preserve"><value>Manual values are idealized as decoupled: the selected axis resists vertical bending, and lateral deflection stays zero.</value></data>
+  <data name="ManualIdealization" xml:space="preserve"><value>Custom values are idealized as decoupled: the selected axis resists vertical bending, and lateral deflection stays zero.</value></data>
   <data name="CompatibleOrientations" xml:space="preserve"><value>Orientations compatible with the manual segments:</value></data>
   <data name="OrientationCoupled" xml:space="preserve"><value>This orientation couples bending in both directions. Choose an orientation with decoupled bending.</value></data>
   <data name="NoCompatibleOrientation" xml:space="preserve"><value>No compatible orientation is available. Choose another section or remove the manual segment.</value></data>
@@ -635,4 +635,53 @@ Remove the entry from Recent projects?</value></data>
   <data name="MenuWindow" xml:space="preserve"><value>Window</value></data>
   <data name="Minimize" xml:space="preserve"><value>Minimize</value></data>
   <data name="MenuZoom" xml:space="preserve"><value>Zoom</value></data>
+  <data name="SectionModulusMinTooltip" xml:space="preserve"><value>Smallest section modulus of this axis.</value></data>
+  <data name="SectionLibraryUnavailableShort" xml:space="preserve"><value>Library unavailable</value></data>
+  <data name="SectionLibraryCount" xml:space="preserve"><value>{0} cross-sections</value></data>
+  <data name="SectionLibraryFilteredCount" xml:space="preserve"><value>{0} of {1} cross-sections</value></data>
+  <data name="ReferenceAxes" xml:space="preserve"><value>Reference axes</value></data>
+  <data name="PrincipalAxes" xml:space="preserve"><value>Principal axes</value></data>
+  <data name="PrincipalAxisAngle" xml:space="preserve"><value>Angle α (y → u)</value></data>
+  <data name="ByShape" xml:space="preserve"><value>by shape</value></data>
+  <data name="ByShapeCaption" xml:space="preserve"><value>By shape</value></data>
+  <data name="UserGroups" xml:space="preserve"><value>Your groups</value></data>
+  <data name="EditingInProgress" xml:space="preserve"><value>Being edited</value></data>
+  <data name="NewNotSaved" xml:space="preserve"><value>New · not saved yet</value></data>
+  <data name="DefinitionDiffers" xml:space="preserve"><value>Different definition</value></data>
+  <data name="SectionDefinitionLastValidPreviewShort" xml:space="preserve"><value>Last valid preview</value></data>
+  <data name="DeleteGroupQuestion" xml:space="preserve"><value>Delete group “{0}”?</value></data>
+  <data name="DeleteGroupDetail" xml:space="preserve"><value>The {0} cross-sections are kept and return to their shape groups.</value></data>
+  <data name="DeleteGroup" xml:space="preserve"><value>Delete group</value></data>
+  <data name="SectionValues" xml:space="preserve"><value>Section properties</value></data>
+  <data name="AxisAnd" xml:space="preserve"><value>and</value></data>
+  <data name="Favorites" xml:space="preserve"><value>Favorites</value></data>
+  <data name="AllGroups" xml:space="preserve"><value>All groups</value></data>
+  <data name="GroupColumnTooltipWMin" xml:space="preserve"><value>Smallest section modulus of the axis.</value></data>
+  <data name="SortBy" xml:space="preserve"><value>Sort by {0}</value></data>
+  <data name="MoveToGroup" xml:space="preserve"><value>Move to group</value></data>
+  <data name="NewGroupEllipsis" xml:space="preserve"><value>New group …</value></data>
+  <data name="RenameGroup" xml:space="preserve"><value>Rename …</value></data>
+  <data name="MoveGroupUp" xml:space="preserve"><value>Move up</value></data>
+  <data name="MoveGroupDown" xml:space="preserve"><value>Move down</value></data>
+  <data name="DeleteGroupEllipsis" xml:space="preserve"><value>Delete group …</value></data>
+  <data name="AddToFavorites" xml:space="preserve"><value>Add to favorites</value></data>
+  <data name="RemoveFromFavorites" xml:space="preserve"><value>Remove from favorites</value></data>
+  <data name="DropInto" xml:space="preserve"><value>Drop into “{0}”</value></data>
+  <data name="GroupFieldLabel" xml:space="preserve"><value>Group</value></data>
+  <data name="StorageHeading" xml:space="preserve"><value>Storage</value></data>
+  <data name="ByShapeSuffix" xml:space="preserve"><value>by shape</value></data>
+  <data name="GroupNameTitle" xml:space="preserve"><value>Group name</value></data>
+  <data name="NewGroupTitle" xml:space="preserve"><value>New group</value></data>
+  <data name="GroupChangedConflict" xml:space="preserve"><value>The group was changed or removed in the meantime. The view was updated.</value></data>
+  <data name="GroupNameExists" xml:space="preserve"><value>A group with this name already exists.</value></data>
+  <data name="GroupOrderChanged" xml:space="preserve"><value>The order of the groups changed in the meantime. The view was updated.</value></data>
+  <data name="GroupMembersChanged" xml:space="preserve"><value>The group content changed in the meantime. Nothing was deleted.</value></data>
+  <data name="EntryChangedConflict" xml:space="preserve"><value>The section was changed in the meantime. The view was updated.</value></data>
+  <data name="NewSectionShort" xml:space="preserve"><value>New section</value></data>
+  <data name="SectionValuesInertia" xml:space="preserve"><value>Second moment of area</value></data>
+  <data name="EditSectionCaption" xml:space="preserve"><value>Edit section</value></data>
+  <data name="SectionNameLabel" xml:space="preserve"><value>Name</value></data>
+  <data name="SectionFormLabel" xml:space="preserve"><value>Shape</value></data>
+  <data name="ParametricShapeCaption" xml:space="preserve"><value>Parametric shape</value></data>
+  <data name="SectionSearchShort" xml:space="preserve"><value>Search</value></data>
 </root>

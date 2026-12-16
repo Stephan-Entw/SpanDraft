@@ -189,8 +189,9 @@ public sealed class DesktopProjectSetupControlTests
                 (c is TextBox || c is ComboBox || c is CheckBox || c is Button { Command: not null } && c.FindAncestorOfType<ProjectSetupView>() is not null));
             Assert.All(interactive, c => Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(c)), name + ": missing automation name"));
             var setup = window.GetVisualDescendants().OfType<ProjectSetupView>().Single();
-            var action = main.Setup.Definition is { IsChoosingForm: true }
-                ? setup.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && b.DataContext is SectionDefinitionForm)
+            // Before a form is chosen the way on is the form list of the input mask.
+            Control action = main.Setup.Definition is { IsChoosingForm: true }
+                ? setup.GetVisualDescendants().OfType<ComboBox>().First(c => c.IsEffectivelyVisible && c.ItemsSource is IEnumerable<SectionDefinitionForm>)
                 : setup.GetVisualDescendants().OfType<Button>().Last(b => b.IsEffectivelyVisible && b.Classes.Contains("primary"));
             var point = action.TranslatePoint(default, setup)!.Value;
             Assert.InRange(point.Y, 0, setup.Bounds.Height - action.Bounds.Height + 1);

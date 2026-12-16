@@ -10,7 +10,6 @@ public sealed record SectionChoice(SectionLibraryEntry Entry, SectionEditorType 
     public bool IsCurrent { get; init; }
     public bool HasGeometry => Type != SectionEditorType.Manual;
     public string Origin => IsProject ? $"{Strings.PickerProject} · {Summary}" + (IsCurrent ? $" · {Strings.CurrentDefinition}" : "") : Strings.MySections;
-    public string Metrics { get; init; } = "";
     public bool IsProject => Snapshot is not null;
     public SectionPreviewGeometry? Profile => SetupSegmentCard.Preview(Entry.Section, Type);
 

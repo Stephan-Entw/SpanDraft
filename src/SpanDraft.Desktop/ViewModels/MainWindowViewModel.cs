@@ -299,7 +299,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         if (_resultPresentation.SignificantDigits == options.SignificantDigits && _resultPresentation.Notation == options.Notation && UserSettings.SameUnits(_resultPresentation.Profile, options.Profile)) return;
         _resultPresentation = options;
         Setup.ApplyResultPresentation(options);
-        _libraryEditor?.ApplyResultPresentation(options);
+        LibraryEditor?.ApplyResultPresentation(options);
         RefreshLibraryPage();
         Editor?.ApplyResultPresentation(options);
         Notify(nameof(ResultPresentation));
@@ -332,7 +332,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     public bool IsWorkspaceBusy => _quitFrozen || IsOwnWorkspaceBusy;
     private bool IsOwnWorkspaceBusy => HasOwnOperation
         || Mode == MainViewMode.ProjectSetup && Setup.IsEditingMaterial;
-    public MainWorkspaceKind Workspace => _libraryEditor is not null ? MainWorkspaceKind.SectionDefinition
+    public MainWorkspaceKind Workspace => LibraryEditor is not null ? MainWorkspaceKind.SectionDefinition
         : IsLibraryOpen ? MainWorkspaceKind.Library : Mode == MainViewMode.ReportPreview ? MainWorkspaceKind.ReportPreview
         : Mode == MainViewMode.RecoveryCenter ? MainWorkspaceKind.RecoveryCenter
         : Mode == MainViewMode.Start ? MainWorkspaceKind.Start
@@ -461,7 +461,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         Notify(nameof(IsSetupVisible));
     }
 
-    public object CurrentViewModel => (object?)_libraryEditor ?? _libraryPage ?? Mode switch
+    public object CurrentViewModel => (object?)_libraryPage ?? Mode switch
     {
         MainViewMode.Start => StartPage,
         MainViewMode.ProjectSetup => Setup,
@@ -1147,6 +1147,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         NotifyWorkspaceContent();
         NotifySession();
     }
+
+    /// <summary>The library editor's own write state is part of the workspace state (busy, editable); it changed.</summary>
+    internal void NotifyWorkspaceState() => NotifySession();
 
     private void NotifySession()
     {

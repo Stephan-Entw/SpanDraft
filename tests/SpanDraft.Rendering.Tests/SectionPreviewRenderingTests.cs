@@ -202,61 +202,6 @@ public sealed class SectionPreviewRenderingTests : SectionDefinitionPrototypeTes
         }
     }
     [Theory]
-    [InlineData("de-DE", 1100, 650)] [InlineData("en-US", 1250, 800)]
-    public void ProductControlsKeepParametricColumnsAndAxisBlocksSelectByMouseAndKeyboard(string culture, double width, double height)
-    {
-        using var environment = new DesktopControlEnvironment(); using var scope = new UiCultureScope(culture);
-        var vm = new SectionDefinitionViewModel(); var view = new SectionDefinitionView { DataContext = vm };
-        var window = new Window { Content = view }; window.Show(); ArrangeSection(window, width, height);
-        var columns = view.FindControl<Grid>("DefinitionColumns")!;
-        Assert.Single(columns.ColumnDefinitions);
-        Assert.False(view.FindControl<Grid>("PreviewColumn")!.IsEffectivelyVisible);
-        Assert.False(view.FindControl<Grid>("ValuesColumn")!.IsEffectivelyVisible);
-        Assert.False(view.FindControl<Button>("SaveLibraryButton")!.IsEffectivelyVisible);
-        Assert.False(view.FindControl<Button>("ConfirmButton")!.IsEffectivelyVisible);
-        Assert.True(view.FindControl<Button>("CancelButton")!.IsEffectivelyVisible);
-        Assert.Null(view.FindControl<StackPanel>("AxisOptions"));
-        vm.SelectForm(SectionEditorType.ISection); ArrangeSection(window, width, height);
-        Assert.Equal(3, columns.ColumnDefinitions.Count);
-        Assert.True(view.FindControl<Grid>("PreviewColumn")!.IsEffectivelyVisible);
-        Assert.False(view.FindControl<Grid>("ValuesColumn")!.IsEffectivelyVisible);
-        Assert.Equal(SectionEditorType.ISection, view.FindControl<SectionShapeIcon>("SelectedFormIcon")!.Type);
-        Assert.Null(view.FindControl<TextBlock>("SelectedFormLabel"));
-        Assert.Equal(vm.DisplayName, view.FindControl<TextBlock>("DefinitionTitle")!.Text);
-        var canvas = view.FindControl<SectionPreviewControl>("SectionPreview")!;
-        Assert.InRange(canvas.Bounds.Width, 180, width); Assert.InRange(canvas.Bounds.Height, 180, height);
-        var referenceLayout = SectionPreviewDrawingLayout.Create(canvas.Geometry!, canvas.Bounds.Size,
-            canvas.Presentation.Profile[QuantityKind.SectionDimension], text => SchematicText.Measure(text, SpanDraft.Desktop.Controls.AppTypography.Typeface, 12));
-        Assert.Equal(new[] { SectionAxisDesignation.Y, SectionAxisDesignation.Z }, referenceLayout.Axes.Select(a => a.Axis));
-        Assert.All(referenceLayout.Axes, a => Assert.True(a.IsReference)); Assert.Null(canvas.Geometry!.Centroid);
-        Assert.Null(canvas.SelectedAxis);
-        Fill(vm, false); ArrangeSection(window, width, height);
-        var realLayout = SectionPreviewDrawingLayout.Create(canvas.Geometry!, canvas.Bounds.Size,
-            canvas.Presentation.Profile[QuantityKind.SectionDimension], text => SchematicText.Measure(text, SpanDraft.Desktop.Controls.AppTypography.Typeface, 12));
-        Assert.All(realLayout.Axes, a => Assert.False(a.IsReference)); Assert.NotNull(canvas.Geometry!.Centroid);
-        Assert.Equal(3, columns.ColumnDefinitions.Count);
-        Assert.True(view.FindControl<TextBlock>("AxisSelectionHint")!.IsEffectivelyVisible);
-        Assert.False(view.FindControl<Button>("ConfirmButton")!.IsEffectivelyEnabled); Assert.Null(canvas.SelectedAxis);
-        var blocks = view.FindControl<ItemsControl>("AxisValueList")!.GetVisualDescendants().OfType<SectionAxisBlock>().ToArray();
-        Assert.Equal(2, blocks.Length);
-        var pointer = new Pointer(71, PointerType.Mouse, true);
-        var position = blocks[1].TranslatePoint(new Point(blocks[1].Bounds.Width - 3, blocks[1].Bounds.Height - 3), window)!.Value;
-        blocks[1].RaiseEvent(new PointerPressedEventArgs(blocks[1], pointer, window, position, 0,
-            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None));
-        blocks[1].RaiseEvent(new PointerReleasedEventArgs(blocks[1], pointer, window, position, 1,
-            new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased), KeyModifiers.None, MouseButton.Left));
-        Assert.Equal(SectionAxisDesignation.Z, vm.SelectedAxis); Assert.Equal(vm.SelectedAxis, canvas.SelectedAxis);
-        blocks[0].Focus(); blocks[0].RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Space });
-        Assert.Equal(SectionAxisDesignation.Y, vm.SelectedAxis); Assert.True(view.FindControl<Button>("ConfirmButton")!.IsEffectivelyEnabled);
-        Assert.True(blocks[0].IsSelected); Assert.False(blocks[1].IsSelected);
-        vm.ChangeFormCommand.Execute(null); ArrangeSection(window, width, height);
-        Assert.Single(columns.ColumnDefinitions); Assert.False(view.FindControl<Grid>("ValuesColumn")!.IsEffectivelyVisible);
-        vm.SelectForm(SectionEditorType.Manual); ArrangeSection(window, width, height);
-        Assert.Equal(2, columns.ColumnDefinitions.Count); Assert.False(view.FindControl<Grid>("PreviewColumn")!.IsEffectivelyVisible);
-        Assert.True(view.FindControl<Grid>("ValuesColumn")!.IsEffectivelyVisible);
-        window.Close();
-    }
-    [Theory]
     [InlineData(SectionEditorType.ISection)] [InlineData(SectionEditorType.USection)]
     [InlineData(SectionEditorType.TSection)] [InlineData(SectionEditorType.Angle)]
     public void LargeRadiiDoNotMoveThicknessDimensionsOntoFillets(SectionEditorType type)

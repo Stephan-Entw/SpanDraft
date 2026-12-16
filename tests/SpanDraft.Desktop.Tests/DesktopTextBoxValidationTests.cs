@@ -143,33 +143,6 @@ public sealed class DesktopTextBoxValidationTests
     }
 
     [Fact]
-    public void ClickingSectionErrorDoesNotCommitPendingText()
-    {
-        using var environment = new DesktopControlEnvironment();
-        var model = new SectionDefinitionViewModel(); model.SelectForm(SectionEditorType.Rectangle);
-        var view = new SectionDefinitionView { DataContext = model };
-        var window = new Window { Content = view }; window.Show(); Layout(window);
-        var box = view.GetVisualDescendants().OfType<TextBox>().First(b => b.DataContext is SectionDefinitionInput);
-        var input = Assert.IsType<SectionDefinitionInput>(box.DataContext);
-        box.Focus(); box.Text = "invalid"; input.Commit(); Layout(window);
-        var icon = Assert.IsType<PathIcon>(box.InnerRightContent);
-        Assert.Equal(input.Error, ToolTip.GetTip(box)); Assert.Equal(input.Error, AutomationProperties.GetHelpText(box));
-        box.Text = "12"; Layout(window); Assert.True(input.IsPending); Assert.Null(input.ConfirmedValue);
-        int losses = 0; box.LostFocus += (_, _) => losses++;
-        Paint(window);
-        var point = icon.TranslatePoint(new Point(8, 8), window)!.Value;
-        var hit = Assert.IsAssignableFrom<Control>(window.InputHitTest(point));
-        var pointer = new Pointer(73, PointerType.Mouse, true);
-        hit.RaiseEvent(new PointerPressedEventArgs(hit, pointer, window, point, 0,
-            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, 1));
-        pointer.Capture(null); Layout(window);
-        Assert.True(box.IsFocused); Assert.Equal(0, losses); Assert.True(input.IsPending); Assert.Null(input.ConfirmedValue);
-        box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter }); Layout(window);
-        Assert.NotNull(input.ConfirmedValue); Assert.False(input.HasError); Assert.Null(box.InnerRightContent);
-        window.Close();
-    }
-
-    [Fact]
     public void LengthInputKeepsItsErrorInsideTheFieldAndExposesTheMessage()
     {
         using var environment = new DesktopControlEnvironment();

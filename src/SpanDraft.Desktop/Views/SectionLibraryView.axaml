@@ -1,8 +1,73 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels" xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
-    xmlns:controls="clr-namespace:SpanDraft.Desktop.Controls"
+    xmlns:controls="clr-namespace:SpanDraft.Desktop.Controls" xmlns:views="clr-namespace:SpanDraft.Desktop.Views"
     x:Class="SpanDraft.Desktop.Views.SectionLibraryView" x:DataType="vm:SectionLibraryViewModel">
-  <Grid RowDefinitions="Auto,*" Background="{DynamicResource Surface}">
+  <UserControl.Styles>
+    <Style Selector="ListBox.sectionRows ListBoxItem">
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Margin" Value="8,0" />
+      <Setter Property="Padding" Value="36,0,16,0" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+    </Style>
+    <Style Selector="ListBox.sectionRows ListBoxItem /template/ ContentPresenter">
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.sectionRows ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderSubtle}" />
+    </Style>
+    <Style Selector="ListBox.sectionRows ListBoxItem.header">
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="24,0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Focusable" Value="False" />
+    </Style>
+    <Style Selector="ListBox.sectionRows ListBoxItem.header:selected /template/ ContentPresenter, ListBox.sectionRows ListBoxItem.header:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.sectionRows ListBoxItem.twin /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSubtle}" />
+    </Style>
+    <Style Selector="Button.star">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+    </Style>
+    <Style Selector="TextBlock.secondary.accent">
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <!-- Flat panes separated by a line, as in the material library: no cards, no gaps. -->
+    <Style Selector="Border.detailPane">
+      <Setter Property="Background" Value="{DynamicResource SurfaceSubtle}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+      <Setter Property="BorderThickness" Value="1,0,0,0" />
+    </Style>
+    <Style Selector="Border.detailPane.editing">
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+    </Style>
+    <Style Selector="ListBox.sectionRows ListBoxItem Button.star.off">
+      <Setter Property="Opacity" Value="0" />
+    </Style>
+    <Style Selector="ListBox.sectionRows ListBoxItem:pointerover Button.star.off">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.sortHeader">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Right" />
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource Surface}">
     <Border Classes="workspaceHeader">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
@@ -11,87 +76,190 @@
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
           <Button Classes="secondary" Command="{Binding BackCommand}" AutomationProperties.Name="{Binding BackLabel}" Content="{Binding BackLabel}"/>
-          <Button Classes="primary" IsVisible="{Binding IsSelection}" Command="{Binding UseCommand}" AutomationProperties.Name="{Binding UseLabel}" Content="{Binding UseLabel}" />
+          <Button Classes="primary" IsVisible="{Binding ShowUse}" Command="{Binding UseCommand}" AutomationProperties.Name="{Binding UseLabel}" Content="{Binding UseLabel}" />
+          <Button x:Name="ConfirmButton" Classes="primary" IsVisible="{Binding IsProjectEdit}" Command="{Binding Editor.ConfirmCommand}"
+              ToolTip.Tip="{Binding Editor.Scope}" Content="{Binding Editor.ConfirmLabel}" AutomationProperties.Name="{Binding Editor.ConfirmLabel}" />
         </StackPanel>
       </Grid>
     </Border>
-    <Grid Grid.Row="1" ColumnDefinitions="*,396">
-      <Grid Margin="12,0" RowDefinitions="Auto,Auto,*">
-        <Grid ColumnDefinitions="*,Auto" Margin="0,16" ColumnSpacing="8">
-          <TextBox x:Name="Search" KeyDown="SearchKeyDown" Text="{Binding Search}" PlaceholderText="{x:Static resources:Strings.SectionSearch}" AutomationProperties.Name="{x:Static resources:Strings.SectionSearch}"/>
-          <Button Grid.Column="1" Classes="secondary" Command="{Binding CreateCommand}" Content="{Binding CreateLabel}" />
+    <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="{Binding DetailWidth}"/></Grid.ColumnDefinitions>
+      <Border x:Name="ListCard" ClipToBounds="True"><Grid RowDefinitions="56,Auto,*">
+        <Grid Margin="16,0" ColumnSpacing="8">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="90" MaxWidth="260"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <TextBox x:Name="Search" HorizontalAlignment="Stretch" Height="32" MinHeight="32" VerticalAlignment="Center" VerticalContentAlignment="Center" KeyDown="SearchKeyDown" Text="{Binding Search}" PlaceholderText="{x:Static resources:Strings.SectionSearchShort}" AutomationProperties.Name="{x:Static resources:Strings.SectionSearch}">
+            <TextBox.InnerLeftContent><PathIcon Classes="fluentIcon" Margin="10,0,0,0" Foreground="{DynamicResource TextMuted}" Data="{StaticResource OwnIcon.Search}"/></TextBox.InnerLeftContent>
+          </TextBox>
+          <ComboBox x:Name="GroupFilter" Grid.Column="1" MinWidth="100" MaxWidth="168" Height="32" MinHeight="32" VerticalAlignment="Center" HorizontalAlignment="Stretch" ItemsSource="{Binding GroupFilters}" SelectedItem="{Binding SelectedGroupFilter}" AutomationProperties.Name="{x:Static resources:Strings.AllGroups}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:SectionGroupFilter">
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <Button x:Name="NewMenuButton" Grid.Column="3" Classes="secondary" Height="32" VerticalAlignment="Center" IsVisible="{Binding HasNewMenu}" IsEnabled="{Binding CanStartNew}" Click="NewMenuClick"
+              AutomationProperties.Name="{Binding CreateLabel}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Add}" />
+              <TextBlock Text="{Binding CreateLabel}" VerticalAlignment="Center" IsVisible="{Binding ShowNewLabel}" />
+              <PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.ChevronDown}" Foreground="{DynamicResource TextSecondary}" />
+            </StackPanel>
+          </Button>
         </Grid>
-        <Border Grid.Row="1" Background="{DynamicResource SurfaceHover}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1" Padding="12,10">
-          <Grid ColumnDefinitions="32,*,2*" ColumnSpacing="8">
-            <TextBlock Grid.Column="1" Text="{x:Static resources:Strings.MaterialDesignation}" FontWeight="SemiBold"/>
-            <TextBlock Grid.Column="2" Text="{x:Static resources:Strings.MechanicalProperties}" TextAlignment="Right" FontWeight="SemiBold"/>
-          </Grid>
+        <Border Grid.Row="1" Background="{DynamicResource SurfaceSubtle}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1" Padding="24,0" Height="30">
+          <Grid x:Name="ColumnHeader" ColumnDefinitions="*,84,84,84,84,28" ColumnSpacing="0"/>
         </Border>
-        <ListBox Grid.Row="2" x:Name="SectionEntries" DoubleTapped="EntriesDoubleTapped" Classes="materialEntries" ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox Grid.Row="2" x:Name="SectionEntries" Classes="materialEntries sectionRows" DoubleTapped="EntriesDoubleTapped" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Margin="0,4" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ContainerPrepared="RowPrepared" DragDrop.AllowDrop="True">
           <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:SectionChoice">
-              <Grid ColumnDefinitions="32,*,Auto" ColumnSpacing="8" Margin="8,6">
-                <controls:SectionShapeIcon Width="26" Height="26" Type="{Binding Type}" Profile="{Binding Profile}"/>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                  <TextBlock Text="{Binding Entry.Name}" FontWeight="SemiBold" ToolTip.Tip="{Binding Entry.Name}" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock Text="{Binding Origin}" Classes="secondary" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Origin}"/>
-                </StackPanel>
-                <TextBlock Grid.Column="2" Text="{Binding Metrics}" TextAlignment="Right" VerticalAlignment="Center"/>
+            <DataTemplate x:DataType="vm:SectionListRow">
+              <Grid>
+                <Grid IsVisible="{Binding IsHeader}" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8" Height="32">
+                  <Button Classes="star" Click="ToggleBlockClick" IsVisible="{Binding Collapsible}" AutomationProperties.Name="{Binding Title}">
+                    <Panel>
+                      <PathIcon Classes="fluentIcon" IsVisible="{Binding Expanded}" Data="{StaticResource OwnIcon.ChevronDown}"/>
+                      <PathIcon Classes="fluentIcon" IsVisible="{Binding !Expanded}" Data="{StaticResource FluentIcon.ChevronRight}"/>
+                    </Panel>
+                  </Button>
+                  <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="Medium" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="360"/>
+                  <TextBlock Grid.Column="2" Text="{Binding Count}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                  <Button Grid.Column="4" Classes="star" IsVisible="{Binding IsOwnGroup}" IsEnabled="{Binding $parent[ListBox].((vm:SectionLibraryViewModel)DataContext).CanMutate}" Click="GroupMenuClick" AutomationProperties.Name="{x:Static resources:Strings.ManageEntry}" ToolTip.Tip="{x:Static resources:Strings.ManageEntry}">
+                    <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.MoreHorizontal}"/>
+                  </Button>
+                </Grid>
+                <Grid IsVisible="{Binding !IsHeader}" ColumnDefinitions="*,Auto,28" MinHeight="32">
+                  <Grid ColumnDefinitions="26,*" ColumnSpacing="10" Margin="0,0,8,0" VerticalAlignment="Center">
+                    <controls:SectionShapeIcon Width="26" Height="26" Type="{Binding IconType}" Profile="{Binding IconProfile}"/>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DisplayName}"/>
+                      <TextBlock Text="{Binding Second}" IsVisible="{Binding Second, Converter={x:Static ObjectConverters.IsNotNull}}" Classes="secondary" Classes.accent="{Binding SecondIsAccent}" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                  </Grid>
+                  <Grid Grid.Column="1" ColumnDefinitions="84,84,84,84" IsVisible="{Binding $parent[ListBox].((vm:SectionLibraryViewModel)DataContext).ShowValueColumns}">
+                    <TextBlock Text="{Binding Iy, TargetNullValue=—}" TextAlignment="Right" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Wy, TargetNullValue=—}" TextAlignment="Right" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Iz, TargetNullValue=—}" TextAlignment="Right" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="3" Text="{Binding Wz, TargetNullValue=—}" TextAlignment="Right" VerticalAlignment="Center"/>
+                  </Grid>
+                  <Button Grid.Column="2" Classes="star" Classes.off="{Binding !IsFavorite}" IsVisible="{Binding ShowStar}" IsEnabled="{Binding $parent[ListBox].((vm:SectionLibraryViewModel)DataContext).CanMutate}" HorizontalAlignment="Right" Click="RowStarClick" AutomationProperties.Name="{x:Static resources:Strings.Favorites}">
+                    <Panel>
+                      <PathIcon Classes="fluentIcon" IsVisible="{Binding IsFavorite}" Data="{StaticResource OwnIcon.StarFilled}"/>
+                      <PathIcon Classes="fluentIcon" IsVisible="{Binding !IsFavorite}" Data="{StaticResource FluentIcon.Star}"/>
+                    </Panel>
+                  </Button>
+                </Grid>
               </Grid>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
-      </Grid>
-      <Border Grid.Column="1" Background="{DynamicResource SurfaceSubtle}" BorderBrush="{DynamicResource Border}" BorderThickness="1,0,0,0">
-        <Grid RowDefinitions="*,Auto">
-          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="20,16" Spacing="14">
-              <StackPanel IsVisible="{Binding HasSelection}" Spacing="12">
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel Spacing="4">
-                <TextBlock Text="{Binding Selected.Entry.Name}" Classes="sectionTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                <TextBlock Text="{Binding Selected.Origin}" Classes="secondary" TextWrapping="Wrap"/>
-                  </StackPanel>
-              <Button Grid.Column="1" Classes="secondary" Margin="8,0,0,0" IsVisible="{Binding IsSelection}" AutomationProperties.Name="{x:Static resources:Strings.ManageEntry}" ToolTip.Tip="{x:Static resources:Strings.ManageEntry}">
-                <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.MoreHorizontal}"/>
-                <Button.Flyout>
-                  <MenuFlyout>
-                    <MenuItem Header="{x:Static resources:Strings.EditEntry}" Command="{Binding EditCommand}" IsVisible="{Binding CanManageEntry}">
-                      <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Edit}" /></MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem Header="{Binding CopyLabel}" Command="{Binding CopyCommand}">
-                      <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Copy}" /></MenuItem.Icon>
-                    </MenuItem>
-                    <Separator IsVisible="{Binding CanManageEntry}"/>
-                    <MenuItem Header="{x:Static resources:Strings.Delete}" Command="{Binding DeleteCommand}" IsVisible="{Binding CanManageEntry}">
-                      <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Delete}" /></MenuItem.Icon>
-                    </MenuItem>
-                  </MenuFlyout>
-                </Button.Flyout>
-              </Button>
-                </Grid>
-                <Border IsVisible="{Binding Selected.HasGeometry}" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource RadiusXS}" Padding="20">
-                  <controls:SectionShapeIcon Width="112" Height="112" Type="{Binding Selected.Type}" Profile="{Binding Selected.Profile}"/>
-                </Border>
-                <TextBlock IsVisible="{Binding Geometry, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Text="{Binding Geometry}" TextWrapping="Wrap"/>
-                <Border Height="1" Background="{DynamicResource Border}"/>
-                <TextBlock Text="{x:Static resources:Strings.MechanicalProperties}" FontWeight="SemiBold" FontSize="{DynamicResource SubtitleSize}"/>
-                <TextBlock Text="{Binding Metrics}" TextWrapping="Wrap" FontWeight="Medium"/>
-              </StackPanel>
-              <TextBlock Text="{Binding Message}" TextWrapping="Wrap"/>
+        <StackPanel Grid.Row="2" IsVisible="{Binding ListHint, Converter={x:Static ObjectConverters.IsNotNull}}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16" MaxWidth="360" Margin="24,0">
+          <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
+            <PathIcon Classes="fluentIcon" IsVisible="{Binding ListHintIsError}" VerticalAlignment="Top" Foreground="{DynamicResource Error}" Data="{StaticResource FluentIcon.ErrorCircle}"/>
+            <TextBlock Text="{Binding ListHint}" Classes="secondary" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="320"/>
+          </StackPanel>
+          <Button Classes="secondary" Height="32" HorizontalAlignment="Center" IsVisible="{Binding ListHintHasAction}" IsEnabled="{Binding CanStartNew}" Click="NewMenuClick" AutomationProperties.Name="{Binding CreateLabel}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Add}" />
+              <TextBlock Text="{Binding CreateLabel}" VerticalAlignment="Center" />
+              <PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.ChevronDown}" Foreground="{DynamicResource TextSecondary}" />
             </StackPanel>
-          </ScrollViewer>
-          <Border Grid.Row="1" IsVisible="{Binding ShowManagementActions}" Padding="20,12" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0">
-            <Grid ColumnDefinitions="*,Auto">
-              <UniformGrid Rows="1" IsVisible="{Binding !IsSelection}" Margin="-4,0">
-                <Button Classes="secondary" Margin="4,0" HorizontalAlignment="Stretch" IsVisible="{Binding CanManageEntry}" Command="{Binding EditCommand}" Content="{x:Static resources:Strings.EditEntry}"/>
-                <Button Classes="secondary" Margin="4,0" HorizontalAlignment="Stretch" Command="{Binding CopyCommand}" Content="{Binding CopyLabel}"/>
-                <Button Classes="secondary" Margin="4,0" HorizontalAlignment="Stretch" IsVisible="{Binding CanManageEntry}" Command="{Binding DeleteCommand}" Content="{x:Static resources:Strings.Delete}"/>
-              </UniformGrid>
-            </Grid>
+          </Button>
+        </StackPanel>
+      </Grid></Border>
+      <Border Grid.Column="1" Classes="detailPane" Classes.editing="{Binding IsEditing}" ClipToBounds="True">
+        <Grid ColumnDefinitions="Auto,*">
+          <Border IsVisible="{Binding ShowMask}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0">
+            <views:SectionLibraryMask />
           </Border>
+          <Grid Grid.Column="1" RowDefinitions="*,Auto">
+            <ScrollViewer x:Name="DetailScroll" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <views:SectionLibraryManualPanel IsVisible="{Binding IsEditingManual}" />
+                <Border x:Name="DetailBody" Padding="20,12,20,0" IsVisible="{Binding ShowDetailBody}">
+                  <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+                    <StackPanel Spacing="8" IsVisible="{Binding HasDetail}">
+                      <Grid ColumnDefinitions="*,Auto,Auto">
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding DetailTitle}" Classes="sectionTitle" FontWeight="Medium" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Selected.Origin}" Classes="secondary" TextWrapping="Wrap" IsVisible="{Binding ShowOrigin}"/>
+                        <TextBlock Text="{Binding DetailShape}" Classes="secondary" TextWrapping="Wrap" IsVisible="{Binding !ShowOrigin}"/>
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="star" x:Name="DetailStar" VerticalAlignment="Top" IsVisible="{Binding ShowDetailFavorite}" Click="DetailStarClick" AutomationProperties.Name="{x:Static resources:Strings.Favorites}">
+                        <Panel>
+                          <PathIcon Classes="fluentIcon" IsVisible="{Binding DetailIsFavorite}" Data="{StaticResource OwnIcon.StarFilled}"/>
+                          <PathIcon Classes="fluentIcon" IsVisible="{Binding !DetailIsFavorite}" Data="{StaticResource FluentIcon.Star}"/>
+                        </Panel>
+                      </Button>
+                      <Button Grid.Column="2" Classes="star" VerticalAlignment="Top" IsVisible="{Binding ShowDetailMenu}" IsEnabled="{Binding !IsEditing}" Click="DetailMenuClick" AutomationProperties.Name="{x:Static resources:Strings.ManageEntry}" ToolTip.Tip="{x:Static resources:Strings.ManageEntry}">
+                        <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.MoreHorizontal}"/>
+                      </Button>
+                    </Grid>
+                      <TextBlock Text="{x:Static resources:Strings.SectionDefinitionLastValidPreviewShort}" Classes="secondary" IsVisible="{Binding ShowLastValidCaption}" />
+                    </StackPanel>
+                    <controls:SectionPreviewControl x:Name="Drawing" Grid.Row="1" Height="240" IsVisible="{Binding ShowDrawing}" BothAxisPairs="True" FitContent="True" Geometry="{Binding DetailGeometry}" HighlightedParameter="{Binding Editor.HighlightedParameter}" Presentation="{Binding Presentation}"/>
+                    <StackPanel Grid.Row="2" Spacing="8" IsVisible="{Binding HasDetail}">
+                      <TextBlock Text="{x:Static resources:Strings.SectionValues}" FontWeight="Medium" FontSize="{DynamicResource SubtitleSize}" IsVisible="{Binding ShowDetailValues}"/>
+                    <controls:SectionPropertiesTable View="{Binding DetailProperties}" IsVisible="{Binding ShowDetailValues}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Row="3" Spacing="4">
+                    <StackPanel IsVisible="{Binding ShowDetailStorage}" Spacing="4">
+                      <TextBlock Text="{x:Static resources:Strings.StorageHeading}" FontWeight="Medium" FontSize="{DynamicResource SubtitleSize}"/>
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                        <TextBlock Text="{x:Static resources:Strings.GroupFieldLabel}" Classes="secondary"/>
+                        <TextBlock Grid.Column="1" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StorageText}">
+                          <Run Text="{Binding StorageName}"/><Run Text="{Binding StorageSuffix}" Foreground="{DynamicResource TextSecondary}"/>
+                        </TextBlock>
+                      </Grid>
+                    </StackPanel>
+                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+            <Border Grid.Row="1" IsVisible="{Binding ShowManagementActions}" Padding="20,12">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                <Button Classes="secondary dangerGhost" IsVisible="{Binding CanManageEntry}" Command="{Binding DeleteCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Delete}"/><TextBlock Text="{x:Static resources:Strings.Delete}"/></StackPanel>
+                </Button>
+                <Button Grid.Column="2" Classes="secondary" Command="{Binding CopyCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Copy}"/><TextBlock Text="{Binding CopyLabel}"/></StackPanel>
+                </Button>
+                <Button Grid.Column="3" Classes="secondary" IsVisible="{Binding CanManageEntry}" Command="{Binding EditCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Edit}"/><TextBlock Text="{x:Static resources:Strings.EditEntry}"/></StackPanel>
+                </Button>
+              </Grid>
+            </Border>
+            <Border Grid.Row="1" IsVisible="{Binding IsProjectEdit}" Padding="20,12">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <Button x:Name="SaveLibraryButton" Classes="secondary" Command="{Binding Editor.SaveLibraryCommand}" AutomationProperties.Name="{Binding Editor.LibraryActionLabel}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Star}" />
+                    <TextBlock Text="{Binding Editor.LibraryActionLabel}" />
+                  </StackPanel>
+                </Button>
+                <controls:TechnicalTextBlock x:Name="LibrarySaveMessage" Grid.Column="1" Text="{Binding Editor.LibraryMessage}" IsVisible="{Binding Editor.HasLibraryMessage}"
+                    TextWrapping="Wrap" VerticalAlignment="Center" Classes="caption" Classes.validationMessage="{Binding Editor.HasLibraryError}" />
+              </Grid>
+            </Border>
+            <Border Grid.Row="1" IsVisible="{Binding IsLibraryDraft}" Padding="20,12">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBlock Text="{Binding Editor.SaveErrorShort}" Classes="validationMessage" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="secondary" Click="CancelEditClick" Content="{x:Static resources:Strings.Cancel}" AutomationProperties.Name="{x:Static resources:Strings.Cancel}"/>
+                <Button Grid.Column="2" Classes="primary" Command="{Binding Editor.ConfirmCommand}" Content="{x:Static resources:Strings.Save}" AutomationProperties.Name="{x:Static resources:Strings.Save}"/>
+              </Grid>
+            </Border>
+          </Grid>
         </Grid>
       </Border>
     </Grid>
+    <Border x:Name="StatusBar" Grid.Row="2" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Background="{DynamicResource AppBackground}" Padding="16,0" Height="28">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space16}">
+        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding StatusError, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <PathIcon Classes="fluentIcon" Foreground="{DynamicResource Error}" Data="{StaticResource FluentIcon.ErrorCircle}"/>
+          <TextBlock x:Name="StatusErrorText" Text="{Binding StatusError}" VerticalAlignment="Center" FontSize="{DynamicResource SecondarySize}" Foreground="{DynamicResource Error}" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+        <TextBlock x:Name="StatusCount" Grid.Column="1" Text="{Binding StatusRightText}" VerticalAlignment="Center" FontSize="{DynamicResource SecondarySize}" Foreground="{DynamicResource TextSecondary}"/>
+      </Grid>
+    </Border>
   </Grid>
 </UserControl>

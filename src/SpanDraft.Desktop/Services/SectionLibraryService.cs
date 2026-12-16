@@ -46,14 +46,14 @@ public sealed class SectionLibraryService(SectionLibraryStore? store)
         return library;
     }
 
-    /// <summary>Adds a section. A new entry is no favorite; <paramref name="target"/> (default: by shape) decides the group.</summary>
-    public Task<LibraryMutationResult> AddAsync(string name, ISectionDefinition section, SectionGroupTarget? target = null) => MutateAsync((current, work) =>
+    /// <summary>Adds a section; <paramref name="target"/> (default: by shape) decides the group. A new entry is no favorite unless asked.</summary>
+    public Task<LibraryMutationResult> AddAsync(string name, ISectionDefinition section, SectionGroupTarget? target = null, bool isFavorite = false) => MutateAsync((current, work) =>
     {
         ArgumentNullException.ThrowIfNull(section);
         LibraryNames.Validate(name);
         if (current.Find(name) is not null) return LibraryConflictKind.AlreadyExists;
         if (Resolve(current, work, target, out var group) is { } conflict) return conflict;
-        work.Add(new(name, section, group));
+        work.Add(new(name, section, group, isFavorite));
         return null;
     });
 

@@ -668,4 +668,30 @@ public sealed class SectionLibraryServiceTests
         // A defined direction at the same place still works, so the test does not pass for the wrong reason.
         Assert.Equal(LibraryMutationOutcome.Committed, (await service.MoveGroupAsync(order[index], SectionGroupMove.Later, order)).Outcome);
     }
+
+    [Fact]
+    public async Task AddingWithFavoriteAndNewGroupIsOneAtomicTransactionAndTheDefaultStaysNoFavorite()
+    {
+        var (service, files, revisions) = await Observed(Entry("A"));
+        Assert.True((await service.AddAsync("Plain", Entry("x").Section)).Succeeded);
+        Assert.False(Lib(service).Find("Plain")!.IsFavorite);
+        revisions.Clear();
+        Assert.True((await service.AddAsync("W", Entry("y").Section, new SectionGroupTarget.New("Wellen"), isFavorite: true)).Succeeded);
+        var w = Lib(service).Find("W")!;
+        Assert.True(w.IsFavorite); Assert.Equal("Wellen", w.GroupName);
+        Assert.Single(revisions);
+        var stored = SectionLibraryCodec.Deserialize(files.Data[Path_]);
+        Assert.True(stored.Find("W")!.IsFavorite); Assert.Equal("Wellen", stored.Find("W")!.GroupName);
+    }
+
+    [Fact]
+    public async Task AFailedAddWithFavoriteAndNewGroupLeavesNeitherEntryNorGroup()
+    {
+        var (service, files, revisions) = await Observed(Entry("A"));
+        var before = Lib(service);
+        files.FailWritePath = Path_;
+        Assert.Equal(LibraryMutationOutcome.PersistFailed,
+            (await service.AddAsync("W", Entry("y").Section, new SectionGroupTarget.New("Wellen"), isFavorite: true)).Outcome);
+        Assert.Same(before, Lib(service)); Assert.Empty(revisions);
+    }
 }

@@ -150,7 +150,7 @@ public sealed partial class MainWindowViewModel
         {
             var drafts = new List<string>();
             if (Mode == MainViewMode.ProjectSetup && Setup.HasPendingChanges) drafts.Add(Setup.Title);
-            if (_libraryEditor?.HasPendingChanges == true) drafts.Add(Strings.MySections);
+            if (LibraryEditor?.HasPendingChanges == true) drafts.Add(Strings.MySections);
             if (drafts.Count > 0 && (_dialogs is null ||
                 !await _dialogs.ConfirmDiscardDraftAsync(string.Join(Environment.NewLine, drafts)))) return LeaveChoice.Cancel;
             return await DecideLeaveAsync(recordRecent);

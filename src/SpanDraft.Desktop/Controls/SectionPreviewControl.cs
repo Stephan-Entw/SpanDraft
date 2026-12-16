@@ -17,6 +17,12 @@ public sealed class SectionPreviewControl : Control
     public bool Compact { get => GetValue(CompactProperty); set => SetValue(CompactProperty, value); }
     public static readonly StyledProperty<bool> HideAxesProperty = AvaloniaProperty.Register<SectionPreviewControl, bool>(nameof(HideAxes));
     public static readonly StyledProperty<bool> OrientationPreviewProperty = AvaloniaProperty.Register<SectionPreviewControl, bool>(nameof(OrientationPreview));
+    /// <summary>Draws both axis pairs: y/z as usual and, for valid angle sections, u/v dashed plus the angle arc.</summary>
+    public static readonly StyledProperty<bool> BothAxisPairsProperty = AvaloniaProperty.Register<SectionPreviewControl, bool>(nameof(BothAxisPairs));
+    public bool BothAxisPairs { get => GetValue(BothAxisPairsProperty); set => SetValue(BothAxisPairsProperty, value); }
+    /// <summary>Crops the unused margins: the drawing is as large as its content allows in the given height.</summary>
+    public static readonly StyledProperty<bool> FitContentProperty = AvaloniaProperty.Register<SectionPreviewControl, bool>(nameof(FitContent));
+    public bool FitContent { get => GetValue(FitContentProperty); set => SetValue(FitContentProperty, value); }
     public bool HideAxes { get => GetValue(HideAxesProperty); set => SetValue(HideAxesProperty, value); }
     public bool OrientationPreview { get => GetValue(OrientationPreviewProperty); set => SetValue(OrientationPreviewProperty, value); }
     public const double AxisDashLength = 20, AxisDashGap = 4, AxisDotLength = 1.6;
@@ -29,7 +35,7 @@ public sealed class SectionPreviewControl : Control
     public static readonly StyledProperty<SectionInstallation?> InstallationProperty =
         AvaloniaProperty.Register<SectionPreviewControl, SectionInstallation?>(nameof(Installation));
     public SectionInstallation? Installation { get => GetValue(InstallationProperty); set => SetValue(InstallationProperty, value); }
-    static SectionPreviewControl() => AffectsRender<SectionPreviewControl>(GeometryProperty, SelectedAxisProperty, HighlightedParameterProperty, PresentationProperty, ShowCanvasBoundsProperty, CompactProperty, InstallationProperty, HideAxesProperty, OrientationPreviewProperty);
+    static SectionPreviewControl() => AffectsRender<SectionPreviewControl>(GeometryProperty, SelectedAxisProperty, HighlightedParameterProperty, PresentationProperty, ShowCanvasBoundsProperty, CompactProperty, InstallationProperty, HideAxesProperty, OrientationPreviewProperty, BothAxisPairsProperty, FitContentProperty);
     internal bool AlignOrientationTopLeft { get; init; }
     public bool ShowCanvasBounds { get => GetValue(ShowCanvasBoundsProperty); set => SetValue(ShowCanvasBoundsProperty, value); }
     public SectionPreviewGeometry? Geometry { get => GetValue(GeometryProperty); set => SetValue(GeometryProperty, value); }
@@ -53,11 +59,13 @@ public sealed class SectionPreviewControl : Control
         var (drawingGeometry, orient) = Installation is { } installation
             ? SectionPreviewDrawingLayout.Orient(geometry, installation)
             : (geometry, (Func<Point, Point>)(point => point));
-        var layout = SectionPreviewDrawingLayout.Create(drawingGeometry, Bounds.Size, Presentation.Profile[QuantityKind.SectionDimension], text =>
-        {
-            using var formatted = SchematicText.Format(text, AppTypography.Typeface, AppTypography.Size("SecondarySize"), foreground);
-            return new Size(formatted.Width, formatted.Height);
-        }, Compact, Presentation, OrientationPreview, AlignOrientationTopLeft);
+        SectionPreviewDrawingLayout layout;
+        double offset = 0;
+        if (FitContent)
+            (layout, offset) = SectionPreviewDrawingLayout.Fit(height => CreateLayout(drawingGeometry, new Size(Bounds.Width, height)),
+                Bounds.Height - ContentPadding - (geometry.Centroid is null ? HintHeight : 0));
+        else layout = CreateLayout(drawingGeometry, Bounds.Size);
+        using var shift = context.PushTransform(Matrix.CreateTranslation(0, FitContent ? offset + ContentPadding / 2 : 0));
         double scale = layout.Scale;
         Point Project(Point p) => layout.Project(orient(p));
         var path = new StreamGeometry();
@@ -115,10 +123,42 @@ public sealed class SectionPreviewControl : Control
             FilledArrow(context, brush, axis.ArrowPoints);
             Text(context, TechnicalSymbols.Axis(axis.Axis.ToString().ToLowerInvariant()), axis.LabelPosition, brush);
         }
+        foreach (var axis in HideAxes ? [] : layout.PrincipalAxes)
+        {
+            context.DrawLine(new Pen(secondary, .9, new DashStyle([5, 4], 0)), axis.Start, axis.End);
+            Text(context, TechnicalSymbols.Axis(axis.Axis.ToString().ToLowerInvariant()), axis.LabelPosition, secondary);
+        }
+        if (layout.AngleArc is { } arc && !HideAxes)
+        {
+            var arcPath = new StreamGeometry();
+            using (var drawing = arcPath.Open())
+            {
+                drawing.BeginFigure(arc.Start, false);
+                drawing.ArcTo(arc.End, new Size(arc.Radius, arc.Radius), 0, false,
+                    arc.CounterClockwise ? SweepDirection.CounterClockwise : SweepDirection.Clockwise);
+                drawing.EndFigure(false);
+            }
+            context.DrawGeometry(null, new Pen(foreground, .9), arcPath);
+            Text(context, new TechnicalText(new TechnicalRun("α", Role: TechnicalRole.Variable)), arc.LabelBounds.TopLeft, foreground);
+        }
         if (geometry.Centroid is { } centroid)
             context.DrawEllipse(foreground, new Pen(Brush("AppBackground", Brushes.White), 1), Project(centroid), 3, 3);
-        else Text(context, Strings.SectionDefinitionPreviewHint, new(8, Bounds.Height - 18), secondary);
+        else Text(context, Strings.SectionDefinitionPreviewHint, new(8, Bounds.Height - HintHeight - (FitContent ? offset + ContentPadding / 2 : 0)), secondary);
     }
+    private const double ContentPadding = 8, HintHeight = 18;
+
+    private SectionPreviewDrawingLayout CreateLayout(SectionPreviewGeometry geometry, Size size) =>
+        SectionPreviewDrawingLayout.Create(geometry, size, Presentation.Profile[QuantityKind.SectionDimension], text =>
+        {
+            using var formatted = SchematicText.Format(text, AppTypography.Typeface, AppTypography.Size("SecondarySize"), Brushes.Black);
+            return new Size(formatted.Width, formatted.Height);
+        }, Compact, Presentation, OrientationPreview, AlignOrientationTopLeft, BothAxisPairs);
+
+    /// <summary>The height the content needs once the drawing has reached the full <paramref name="width"/>; more height only adds blank space.</summary>
+    public double? HeightAtFullWidth(double width) => Geometry is { } geometry && width >= 180
+        ? Math.Ceiling(CreateLayout(geometry, new Size(width, 900)).ContentBounds().Height) + ContentPadding + (geometry.Centroid is null ? HintHeight : 0)
+        : null;
+
     protected override Size MeasureOverride(Size availableSize) => new(Math.Min(520, availableSize.Width), Math.Min(440, availableSize.Height));
     private IBrush Brush(string name, IBrush fallback) => this.TryFindResource(name,out var resource) && resource is IBrush brush ? brush : fallback;
     private static void Text(DrawingContext context,TechnicalText text,Point point,IBrush brush,double? size=null)

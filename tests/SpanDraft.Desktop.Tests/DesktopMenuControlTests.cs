@@ -72,7 +72,7 @@ public sealed class DesktopMenuControlTests
         materials = (MaterialSelectionViewModel)main.Setup.CurrentStep!; materials.EditSelectedCommand.Execute(null); CheckWorkspace(MainWorkspaceKind.MaterialSelection);
         main.Setup.Escape(); main.Setup.ShowOverview();
         main.Setup.ShowSections(); CheckWorkspace(MainWorkspaceKind.SectionDefinition);
-        var definition = Assert.Single(window.GetVisualDescendants().OfType<SectionDefinitionView>());
+        var definition = Assert.Single(window.GetVisualDescendants().OfType<SectionLibraryView>());
         Assert.Empty(definition.GetVisualDescendants().OfType<Menu>());
         main.Setup.Escape(); ProjectTestSupport.CompleteSetup(main); main.Setup.ApplyCommand.Execute(null); CheckWorkspace(MainWorkspaceKind.BeamEditor);
         main.Session!.MarkSaved(main.Session.CurrentRevision, TestPath("closed.spandraft"));
@@ -145,10 +145,13 @@ public sealed class DesktopMenuControlTests
         var list = Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel);
         list.NewCommand.Execute(null);
         Arrange(window, 1100, 650);
-        Assert.Single(window.GetVisualDescendants().OfType<SectionDefinitionView>());
-        var editor = Assert.IsType<SectionDefinitionViewModel>(main.CurrentViewModel);
+        // The editor lives inside the library page now: the list stays, no separate editor page replaces it.
+        Assert.Single(window.GetVisualDescendants().OfType<SectionLibraryView>());
+        Assert.Same(list, main.CurrentViewModel);
+        var editor = Assert.IsType<SectionDefinitionViewModel>(list.Editor);
         Assert.False(editor.ShowLibraryOption);
         editor.CancelCommand.Execute(null);
+        Assert.Null(list.Editor);
         list.BackCommand.Execute(null);
         Arrange(window, 1100, 650);
         Assert.Same(setup, main.CurrentViewModel);
