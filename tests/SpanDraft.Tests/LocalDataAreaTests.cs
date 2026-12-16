@@ -85,4 +85,79 @@ public sealed class LocalDataAreaTests
     }
 
     private static string ThisFile([System.Runtime.CompilerServices.CallerFilePath] string source = "") => source;
+
+    private sealed record OverrideEnvironment(string? Directory, bool Allowed, bool IsWindows = false, int Result = NativeDataAreaEnvironment.NoPackage)
+        : IDataAreaEnvironment
+    {
+        public string LocalApplicationData => Local;
+        public string? DataDirectoryOverride => Directory;
+        public bool DataDirectoryOverrideAllowed => Allowed;
+        public (int Result, string? FamilyName) GetCurrentPackageFamilyName() => (Result, null);
+        public (int Result, string? Path) GetLocalApplicationDataRedirectionTarget() => throw new InvalidOperationException();
+    }
+
+    private static string NewDirectory()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "spandraft-isolated-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    [Fact]
+    public void AnAllowedOverrideUsesExactlyTheRequestedExistingDirectory()
+    {
+        string dir = NewDirectory();
+        try { Assert.Equal(dir, LocalDataArea.Resolve(new OverrideEnvironment(dir, Allowed: true))); }
+        finally { Directory.Delete(dir); }
+    }
+
+    [Fact]
+    public void WithoutAnOverrideTheRegularAreaIsUnchangedEvenInAnOverrideBuild()
+    {
+        Assert.Equal(Path.Combine(Local, "SpanDraft"), LocalDataArea.Resolve(new OverrideEnvironment(null, Allowed: true)));
+    }
+
+    [Fact]
+    public void AnOverrideIsRefusedInEveryRegularBuildIncludingPackagedOnesAndNeverIgnored()
+    {
+        string dir = NewDirectory();
+        try
+        {
+            Assert.Throws<DataAreaUnavailableException>(() => LocalDataArea.Resolve(new OverrideEnvironment(dir, Allowed: false)));
+            Assert.Throws<DataAreaUnavailableException>(() =>
+                LocalDataArea.Resolve(new OverrideEnvironment(dir, Allowed: false, IsWindows: true, Result: 0)));
+        }
+        finally { Directory.Delete(dir); }
+    }
+
+    [Theory]
+    [InlineData("relative/dir")]
+    [InlineData("/definitely/not/existing/spandraft-dir")]
+    [InlineData("/tmp/../tmp/spandraft-unnormalized")]
+    public void AnInvalidOrUnavailableOverrideStopsTheStartWithoutFallback(string requested)
+    {
+        Assert.Throws<DataAreaUnavailableException>(() => LocalDataArea.Resolve(new OverrideEnvironment(requested, Allowed: true)));
+    }
+
+    [Fact]
+    public void AnOverrideOverlappingTheRegularAreaIsRefused()
+    {
+        string regular = Path.Combine(Local, "SpanDraft");
+        Directory.CreateDirectory(regular);
+        try
+        {
+            Assert.Throws<DataAreaUnavailableException>(() => LocalDataArea.Resolve(new OverrideEnvironment(regular, Allowed: true)));
+            string inside = Path.Combine(regular, "nested");
+            Directory.CreateDirectory(inside);
+            Assert.Throws<DataAreaUnavailableException>(() => LocalDataArea.Resolve(new OverrideEnvironment(inside, Allowed: true)));
+            Assert.Throws<DataAreaUnavailableException>(() => LocalDataArea.Resolve(new OverrideEnvironment(Local, Allowed: true)));
+        }
+        finally { Directory.Delete(regular, recursive: true); }
+    }
+
+    [Fact]
+    public void ARegularBuildCarriesNoOverrideMarker()
+    {
+        Assert.False(NativeDataAreaEnvironment.Instance.DataDirectoryOverrideAllowed);
+    }
 }

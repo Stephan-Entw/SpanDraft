@@ -20,6 +20,7 @@ internal static class Program
             StartupErrorReporter.ReportDataAreaUnavailable(error);
             return 1;
         }
+        Console.Error.WriteLine($"SpanDraft data area: {scope.Directory}");
         return DesktopBootstrap.Run(scope, request,
             () =>
             {
