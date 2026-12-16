@@ -52,7 +52,7 @@ public sealed class SectionDefinitionInput : ObservableObject
     private void RefreshParseError()
     {
         if (_parseError && !IsPending) SetError(ParseMessage);
-        else if ((_revealed || _parseError) && TryParsePendingValue(out _)) SetError(null);
+        else if (_error == ParseMessage && TryParsePendingValue(out _)) SetError(null);
     }
     public bool HasInteracted { get; private set; }
     public bool HasParseError => _parseError;
@@ -119,11 +119,12 @@ public sealed class SectionDefinitionInput : ObservableObject
     /// <summary>Shows the error of unreadable typed text without confirming anything (the delayed error display of the library editor).</summary>
     internal void RevealParseError()
     {
-        if (!IsPending || TryParsePendingValue(out _) || HasError) return;
+        if (!IsPending || TryParsePendingValue(out _) || _error == ParseMessage) return;
         _revealed = true;
         SetError(ParseMessage);
     }
-    internal void SetGeometryError(string? error) { if (!_parseError && !_revealed) SetError(error); }
+    internal void SetGeometryError(string? error)
+    { if ((!_parseError && !_revealed) || (IsPending && TryParsePendingValue(out _))) SetError(error); }
     private void SetError(string? error)
     { _error = error; if (error is null) _revealed = false; Notify(nameof(Error)); Notify(nameof(HasError)); }
 }

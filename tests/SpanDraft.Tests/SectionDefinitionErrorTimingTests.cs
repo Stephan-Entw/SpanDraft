@@ -149,6 +149,39 @@ public sealed class SectionDefinitionErrorTimingTests
         Assert.StartsWith("h: ", vm.FirstError);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AReadableTextAfterARejectedOneShowsItsGeometryErrorUntilAnotherErrorOrAValidTextReplacesIt(bool library)
+    {
+        var (vm, time) = Hollow(library);
+        var t = Input(vm, "t");
+        var parseError = "t: " + Strings.PositiveInput; var geometryError = "t: " + Strings.SectionDefinitionThicknessError;
+        t.PendingText = "abc"; Assert.False(t.Commit());
+        Assert.Equal(parseError, vm.FirstError);
+
+        t.PendingText = "60";
+        Assert.False(vm.ConfirmCommand.CanExecute(null));
+        time.Advance(499);
+        Assert.Null(vm.FirstError);
+        time.Advance(1);
+        Assert.Equal(geometryError, vm.FirstError);
+        t.PendingText = "61";
+        Assert.Equal(geometryError, vm.FirstError);
+
+        t.PendingText = "xyz"; time.Advance(500);
+        Assert.Equal(parseError, vm.FirstError);
+
+        t.PendingText = "30";
+        Assert.Null(vm.FirstError);
+        Assert.True(vm.ConfirmCommand.CanExecute(null));
+        Assert.True(t.HasParseError);                              // typing confirms nothing
+        Assert.Equal(.01, t.ConfirmedValue!.Value, 12);
+        Assert.True(t.Commit());
+        Assert.False(t.HasParseError);
+        Assert.Equal(.03, t.ConfirmedValue!.Value, 12);
+    }
+
     [Fact]
     public void ATakenNameBlocksSavingAtOnceAndShowsItsMessageAfterThePauseOnly()
     {
