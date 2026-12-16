@@ -67,10 +67,13 @@ public sealed class SectionLibraryListViewModelTests
         Assert.Null(library.Selected);
     }
 
-    [Fact]
-    public async Task FavoriteAppearsInFavoritesAndStaysInItsGroupWithoutChangingTheCount()
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public async Task FavoriteAppearsInFavoritesAndStaysInItsGroupWithoutChangingTheCount(string language)
     {
         using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope(language);
         var (_, library) = await OpenAsync("Alpha", "Beta");
         ExpandAll(library);
         library.SelectedRow = Entry(library, "Alpha");
@@ -78,7 +81,7 @@ public sealed class SectionLibraryListViewModelTests
         ExpandAll(library);
         Assert.Equal(2, library.Rows.Count(r => r.Choice is { IsProject: false } c && c.Entry.Name == "Alpha"));
         Assert.Equal("Alpha", library.Selected!.Entry.Name);
-        Assert.Contains("2 Querschnitte", library.CountText.Replace("Sections", "Querschnitte"), StringComparison.Ordinal);
+        Assert.Equal(string.Format(Strings.SectionLibraryCount, 2), library.CountText);
         Assert.Equal(2, library.Entries.Count);
     }
 

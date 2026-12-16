@@ -107,7 +107,44 @@ public sealed class LocalDataAreaTests
     public void AnAllowedOverrideUsesExactlyTheRequestedExistingDirectory()
     {
         string dir = NewDirectory();
-        try { Assert.Equal(dir, LocalDataArea.Resolve(new OverrideEnvironment(dir, Allowed: true))); }
+        try
+        {
+            // The result is the physical spelling (on macOS the temporary folder is itself behind a link).
+            string area = LocalDataArea.Resolve(new OverrideEnvironment(dir, Allowed: true));
+            Assert.Equal(Path.GetFileName(dir), Path.GetFileName(area));
+            if (OperatingSystem.IsMacOS()) Assert.StartsWith("/private/", area);
+            File.WriteAllText(Path.Combine(area, "marker"), "");
+            Assert.True(File.Exists(Path.Combine(dir, "marker")));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
+    public void OnlyAnUnsetVariableMeansNoOverride()
+    {
+        Assert.Null(new NativeDataAreaEnvironment(_ => null).DataDirectoryOverride);
+        Assert.Equal("", new NativeDataAreaEnvironment(name => name == LocalDataArea.OverrideVariable ? "" : null).DataDirectoryOverride);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnEmptyOverrideStopsTheStartInsteadOfUsingTheRegularArea(bool allowed)
+    {
+        Assert.Throws<DataAreaUnavailableException>(() => LocalDataArea.Resolve(new OverrideEnvironment("", allowed)));
+    }
+
+    [Theory]
+    [InlineData(0)]   // a package identity
+    [InlineData(87)]  // an identity that cannot be determined
+    internal void APackagedProcessRefusesTheOverrideEvenInAnOverrideBuild(int result)
+    {
+        string dir = NewDirectory();
+        try
+        {
+            Assert.Throws<DataAreaUnavailableException>(() =>
+                LocalDataArea.Resolve(new OverrideEnvironment(dir, Allowed: true, IsWindows: true, result)));
+        }
         finally { Directory.Delete(dir); }
     }
 

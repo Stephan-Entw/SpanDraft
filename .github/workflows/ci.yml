@@ -206,8 +206,8 @@ jobs:
       - name: Verify solver source hash
         shell: bash
         run: |
-          # Reviewed source acceptance: validation/results/acceptance-dev-96-block-5a.json
-          expected_hash='ee104d00330bba6952df0f3732a88a958c0b7099d91d88bd3b52b72957de36ef'
+          # Reviewed source acceptance: validation/results/acceptance-angle-reference-axes.json
+          expected_hash='f7263414273b7ac9e88dbd47b1fc2a884c936ba354067097188f5226672db93f'
           actual_hash=$(jq -er '.solverSourceSha256' \
             "${RUNNER_TEMP}/spandraft-validation-report.json")
 
@@ -281,7 +281,7 @@ jobs:
         run: >-
           dotnet test --project tests/SpanDraft.Platform.Tests/SpanDraft.Platform.Tests.csproj
           --configuration Release --no-build --no-restore --report-xunit-xml --results-directory artifacts/test-results
-          -- --minimum-expected-tests 24
+          -- --minimum-expected-tests 40
       - name: Run macOS path casing and ARM64 product chain Product tests
         run: >-
           dotnet test --project tests/SpanDraft.Tests/SpanDraft.Tests.csproj

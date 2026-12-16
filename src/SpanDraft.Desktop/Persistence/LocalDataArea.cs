@@ -22,7 +22,7 @@ internal static class LocalDataArea
     internal static string Resolve(IDataAreaEnvironment environment)
     {
         string local = Path.GetFullPath(environment.LocalApplicationData);
-        if (environment.DataDirectoryOverride is { } requested) return ResolveOverride(environment, requested, Path.Combine(local, FolderName));
+        if (environment.DataDirectoryOverride is { } requested) return ResolveOverride(environment, requested, local);
         if (!environment.IsWindows) return Path.Combine(local, FolderName);
         var (result, family) = environment.GetCurrentPackageFamilyName();
         if (result == NativeDataAreaEnvironment.NoPackage) return Path.Combine(local, FolderName);
@@ -42,23 +42,67 @@ internal static class LocalDataArea
         return Path.Combine(target, FolderName);
     }
 
-    private static string ResolveOverride(IDataAreaEnvironment environment, string requested, string regular)
+    /// <summary>The physical path of an isolated data directory that shares nothing with the regular data areas.</summary>
+    private static string ResolveOverride(IDataAreaEnvironment environment, string requested, string local)
     {
         if (!environment.DataDirectoryOverrideAllowed)
             throw new DataAreaUnavailableException(
                 $"{OverrideVariable} is set, but this build does not allow a data directory override (only ui-launch --data-dir builds do).");
-        if (!Path.IsPathFullyQualified(requested) || !string.Equals(Path.GetFullPath(requested), requested.TrimEnd(Path.DirectorySeparatorChar), StringComparison.Ordinal))
-            throw new DataAreaUnavailableException($"{OverrideVariable} '{requested}' is not a normalized absolute path.");
-        string full = Path.GetFullPath(requested);
-        if (!System.IO.Directory.Exists(full))
-            throw new DataAreaUnavailableException($"{OverrideVariable} '{full}' is not an existing directory.");
-        string real = Path.GetFullPath(regular);
+        // A packaged process keeps to its package-private area, whatever the build allows.
+        if (environment.IsWindows && environment.GetCurrentPackageFamilyName().Result != NativeDataAreaEnvironment.NoPackage)
+            throw new DataAreaUnavailableException($"{OverrideVariable} is not allowed in a process with a package identity.");
+        try
+        {
+            if (!Path.IsPathFullyQualified(requested)
+                || !string.Equals(Path.GetFullPath(requested), requested.TrimEnd(Path.DirectorySeparatorChar), StringComparison.Ordinal))
+                throw new DataAreaUnavailableException($"{OverrideVariable} '{requested}' is not a normalized absolute path.");
+            if (!System.IO.Directory.Exists(requested))
+                throw new DataAreaUnavailableException($"{OverrideVariable} '{requested}' is not an existing directory.");
+            string physical = PhysicalPath.Of(Path.GetFullPath(requested));
+            foreach (string regular in RegularAreas(environment, local))
+                if (Contains(regular, physical) || Contains(physical, regular))
+                    throw new DataAreaUnavailableException($"{OverrideVariable} '{requested}' overlaps the regular data area '{regular}'.");
+            // A prepared test directory has no links: one could lead writes back to the user's files.
+            if (Links(physical).FirstOrDefault() is { } link)
+                throw new DataAreaUnavailableException($"{OverrideVariable} '{requested}' contains the link '{link}'.");
+            return physical;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException or System.Security.SecurityException)
+        {
+            throw new DataAreaUnavailableException($"{OverrideVariable} '{requested}' cannot be resolved safely: {error.Message}");
+        }
+    }
+
+    /// <summary>Every place that holds regular user data: the area as named, where it physically is, what links inside it
+    /// lead to and, on Windows, the package-private areas of installed editions.</summary>
+    private static IEnumerable<string> RegularAreas(IDataAreaEnvironment environment, string local)
+    {
+        string physicalLocal = PhysicalPath.OfPossiblyMissingDirectory(local);
+        yield return Path.Combine(physicalLocal, FolderName);
+        if (environment.IsWindows) yield return PhysicalPath.OfPossiblyMissingDirectory(Path.Combine(local, "Packages"));
+        string area = PhysicalPath.OfPossiblyMissingDirectory(Path.Combine(local, FolderName));
+        yield return area;
+        if (!System.IO.Directory.Exists(area)) yield break;
+        foreach (string link in Links(area)) yield return PhysicalPath.Of(link);
+    }
+
+    /// <summary>The links below a directory, without following them.</summary>
+    private static IEnumerable<string> Links(string directory)
+    {
+        var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false };
+        var pending = new Stack<DirectoryInfo>([new DirectoryInfo(directory)]);
+        while (pending.Count > 0)
+            foreach (var entry in pending.Pop().EnumerateFileSystemInfos("*", options))
+                if (entry.LinkTarget is not null) yield return entry.FullName;
+                else if (entry is DirectoryInfo child) pending.Push(child);
+    }
+
+    private static bool Contains(string directory, string path)
+    {
         var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        string withSeparator = Path.TrimEndingDirectorySeparator(full) + Path.DirectorySeparatorChar;
-        string realWithSeparator = Path.TrimEndingDirectorySeparator(real) + Path.DirectorySeparatorChar;
-        if (withSeparator.StartsWith(realWithSeparator, comparison) || realWithSeparator.StartsWith(withSeparator, comparison))
-            throw new DataAreaUnavailableException($"{OverrideVariable} '{full}' overlaps the regular data area '{real}'.");
-        return full;
+        return (Path.TrimEndingDirectorySeparator(path) + Path.DirectorySeparatorChar)
+            .StartsWith(Path.TrimEndingDirectorySeparator(directory) + Path.DirectorySeparatorChar, comparison);
     }
 }
 
@@ -69,7 +113,8 @@ internal interface IDataAreaEnvironment
 {
     bool IsWindows { get; }
     string LocalApplicationData { get; }
-    /// <summary>The requested isolated data directory (<c>SPANDRAFT_DATA_DIR</c>), or null when none is requested.</summary>
+    /// <summary>The requested isolated data directory (<c>SPANDRAFT_DATA_DIR</c>), or null when the variable is not set.
+    /// A set but empty variable is a request, and an invalid one.</summary>
     string? DataDirectoryOverride => null;
     /// <summary>True only in a development instance built for native UI checks.</summary>
     bool DataDirectoryOverrideAllowed => false;
@@ -88,11 +133,15 @@ internal sealed class NativeDataAreaEnvironment : IDataAreaEnvironment
     private const uint ReturnFilterRedirectionTarget = 0x00040000;
     private static readonly Guid s_localAppData = new("F1B32785-6FBA-4FCF-9D55-7B8E7F157091");
 
-    public static NativeDataAreaEnvironment Instance { get; } = new();
+    private readonly Func<string, string?> _variable;
+
+    public static NativeDataAreaEnvironment Instance { get; } = new(Environment.GetEnvironmentVariable);
+
+    internal NativeDataAreaEnvironment(Func<string, string?> variable) => _variable = variable;
 
     public bool IsWindows => OperatingSystem.IsWindows();
     public string LocalApplicationData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    public string? DataDirectoryOverride => Environment.GetEnvironmentVariable(LocalDataArea.OverrideVariable) is { Length: > 0 } value ? value : null;
+    public string? DataDirectoryOverride => _variable(LocalDataArea.OverrideVariable);
     public bool DataDirectoryOverrideAllowed { get; } = typeof(NativeDataAreaEnvironment).Assembly
         .GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
         .Cast<System.Reflection.AssemblyMetadataAttribute>().Any(a => a.Key == "SpanDraft.DataDirOverride" && a.Value == "true");
