@@ -486,6 +486,12 @@
     <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
     <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
   </Style>
+  <Style Selector="controls|FlyoutFooterPanel.editorFlyoutFooter">
+    <Setter Property="Orientation" Value="Horizontal" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="Spacing" Value="{StaticResource Space8}" />
+    <Setter Property="Margin" Value="0,8,0,0" />
+  </Style>
   <Style Selector="StackPanel.editorFlyoutFooter">
     <Setter Property="Orientation" Value="Horizontal" />
     <Setter Property="HorizontalAlignment" Value="Right" />

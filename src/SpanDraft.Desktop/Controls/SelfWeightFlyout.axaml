@@ -58,9 +58,14 @@
       </ScrollViewer>
       <TextBlock x:Name="GlobalActionsNote" IsVisible="{Binding HasSegmentedSelfWeight}" TextWrapping="Wrap"
                  Text="{x:Static resources:Strings.SelfWeightActionsApplyToBeam}" Foreground="{DynamicResource TextSecondary}" />
-      <StackPanel x:Name="Footer" Classes="editorFlyoutFooter">
-        <Button x:Name="DeleteAction" Content="{x:Static resources:Strings.Delete}" Classes="ghost dangerGhost"
-                Command="{Binding DisableSelfWeightCommand}" />
+      <controls:FlyoutFooterPanel x:Name="Footer" Classes="editorFlyoutFooter">
+        <Button x:Name="DeleteAction" Classes="secondary dangerGhost" AutomationProperties.Name="{x:Static resources:Strings.Delete}"
+                Command="{Binding DisableSelfWeightCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
+            <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Delete}" />
+            <TextBlock Text="{x:Static resources:Strings.Delete}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
         <Button x:Name="CloseAction" Content="{x:Static resources:Strings.Close}" Classes="secondary" Click="Close" />
         <Button x:Name="VisibilityAction" Classes="primary"
                 AutomationProperties.Name="{Binding SelfWeightVisibilityAction}" Command="{Binding ToggleSelfWeightVisibilityCommand}">
@@ -70,7 +75,7 @@
             <controls:TechnicalTextBlock x:Name="VisibilityText" Text="{Binding SelfWeightVisibilityAction}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-      </StackPanel>
+      </controls:FlyoutFooterPanel>
     </StackPanel>
   </Border>
 </UserControl>

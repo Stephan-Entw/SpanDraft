@@ -52,9 +52,14 @@
                    AutomationProperties.Name="{x:Static resources:Strings.EntityNoteLabel}" />
         </controls:FormWidthPresenter>
       </StackPanel>
-      <StackPanel x:Name="Footer" Classes="editorFlyoutFooter">
-        <Button x:Name="DeleteAction" Content="{x:Static resources:Strings.Delete}" Classes="ghost dangerGhost"
-                IsVisible="{Binding LoadDraft.IsExisting}" Command="{Binding DeleteLoadCommand}" />
+      <controls:FlyoutFooterPanel x:Name="Footer" Classes="editorFlyoutFooter">
+        <Button x:Name="DeleteAction" Classes="secondary dangerGhost" AutomationProperties.Name="{x:Static resources:Strings.Delete}"
+                IsVisible="{Binding LoadDraft.IsExisting}" Command="{Binding DeleteLoadCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
+            <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Delete}" />
+            <TextBlock Text="{x:Static resources:Strings.Delete}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
         <Button x:Name="CancelAction" Content="{x:Static resources:Strings.Cancel}" Classes="secondary" Command="{Binding CancelLoadCommand}" />
         <Button x:Name="ConfirmAction" Classes="primary" AutomationProperties.Name="{x:Static resources:Strings.OK}"
                 IsEnabled="{Binding LoadDraft.IsValid}" Command="{Binding ConfirmLoadCommand}">
@@ -64,7 +69,7 @@
                                       VerticalAlignment="Center" IsHitTestVisible="False" />
           </StackPanel>
         </Button>
-      </StackPanel>
+      </controls:FlyoutFooterPanel>
     </StackPanel>
   </Border>
 </UserControl>

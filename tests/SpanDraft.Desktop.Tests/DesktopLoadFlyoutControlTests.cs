@@ -172,7 +172,7 @@ public sealed class DesktopLoadFlyoutControlTests
     [InlineData("en-US", "support")]
     [InlineData("de-DE", "weight")]
     [InlineData("en-US", "weight")]
-    public void FooterKeepsAllActionsTogetherAtTheRightContentEdge(string culture, string kind)
+    public void FooterSeparatesDeleteAtTheLeftFromTheActionsAtTheRightContentEdge(string culture, string kind)
     {
         using var environment = new DesktopControlEnvironment(); using var scope = new UiCultureScope(culture);
         var editor = new EditorViewModel(kind == "weight" ? SelfWeightTestProjects.Document(true) : SupportedDocument(), () => { });
@@ -220,28 +220,27 @@ public sealed class DesktopLoadFlyoutControlTests
             Assert.Equal(button.Padding.Top, button.Padding.Bottom);
             Assert.Equal(default, button.Margin);
         });
-        (double left, double rightGap, double middleGap, double groupGap, double width) AtWidth(double width)
+        // Delete is an action on the object: its own group at the far left. Cancel/OK stay together at the right content edge.
+        (double deleteLeft, double rightGap, double actionGap, double groupGap, double width) AtWidth(double width)
         {
             flyout.Measure(new Size(width, 400)); flyout.Arrange(new Rect(0, 0, width, 400));
             Dispatcher.UIThread.RunJobs();
             var d = delete.TranslatePoint(new Point(), content)!.Value.X;
             var n = neutral.TranslatePoint(new Point(), content)!.Value.X;
             var p = primary.TranslatePoint(new Point(), content)!.Value.X;
-            Assert.True(d >= 0);
             Assert.All(new[] { delete, neutral, primary }, button =>
                 Assert.True(button.DesiredSize.Width <= button.Bounds.Width));
-            return (d, content.Bounds.Width - p - primary.Bounds.Width, n - d - delete.Bounds.Width,
-                p - n - neutral.Bounds.Width, content.Bounds.Width);
+            return (d, content.Bounds.Width - p - primary.Bounds.Width, p - n - neutral.Bounds.Width, n - d - delete.Bounds.Width, content.Bounds.Width);
         }
         var compact = AtWidth(360); var wide = AtWidth(480);
-        Assert.Equal(footer.Spacing, compact.middleGap, 3);
-        Assert.Equal(footer.Spacing, compact.groupGap, 3);
+        Assert.Equal(0, compact.deleteLeft, 3);
+        Assert.Equal(0, wide.deleteLeft, 3);
+        Assert.Equal(footer.Spacing, compact.actionGap, 3);
+        Assert.Equal(footer.Spacing, wide.actionGap, 3);
         Assert.Equal(0, compact.rightGap, 3);
         Assert.Equal(0, wide.rightGap, 3);
-        Assert.Equal(compact.middleGap, wide.middleGap, 3);
-        Assert.Equal(compact.groupGap, wide.groupGap, 3);
-        Assert.True(wide.width > compact.width);
-        Assert.Equal(wide.width - compact.width, wide.left - compact.left, 3);
+        Assert.True(compact.groupGap >= footer.Spacing - 0.001);                      // never touching the other group
+        Assert.Equal(wide.width - compact.width, wide.groupGap - compact.groupGap, 3); // the extra width opens between the groups
         if (kind == "support") Assert.InRange(flyout.FindControl<TextBox>("PositionInput")!.Bounds.Width, 149, 151);
         window.Close();
     }
