@@ -633,13 +633,13 @@ public sealed class MaterialWorkflowRegressionTests
 
     [Theory]
     [InlineData("de-DE")] [InlineData("en-US")]
-    public async Task InitialExplicitSectionNameBelongsOnlyToItsFormAndResultUsesActiveAxis(string culture)
+    public async Task InitialExplicitSectionNameStaysAcrossFormsAndResultUsesActiveAxis(string culture)
     {
         using var scope = new UiCultureScope(culture);
         var initial = new ISectionGeometry(M(.2), M(.1), M(.005), M(.01), M(0));
         var vm = new SectionDefinitionViewModel(initialState: new(initial, new SegmentBending.PlanarAxis(SectionAxisDesignation.Z), "HEB 200"));
         var inputs = vm.Parameters.ToArray(); Assert.Equal("HEB 200", vm.DisplayName);
-        vm.SelectForm(SectionEditorType.Circle); Assert.False(vm.HasCustomName); Assert.NotEqual("HEB 200", vm.DisplayName);
+        vm.SelectForm(SectionEditorType.Circle); Assert.True(vm.HasCustomName); Assert.Equal("HEB 200", vm.DisplayName);
         vm.SelectForm(SectionEditorType.ISection); Assert.Equal("HEB 200", vm.DisplayName); Assert.Equal(inputs, vm.Parameters); Assert.Equal(SectionAxisDesignation.Z, vm.ResultAxis);
         SpanDraft.Desktop.Sections.SectionDefinitionResult? result = null; vm.CloseRequested += r => result = r;
         Assert.True(await vm.ConfirmAsync()); Assert.Equal("HEB 200", result!.DisplayName); Assert.False(result.IsAutomaticName);

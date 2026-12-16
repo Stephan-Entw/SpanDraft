@@ -483,7 +483,7 @@ public sealed class ProjectSetupIntegrationTests
 
     [Theory]
     [InlineData(false)] [InlineData(true)]
-    public async Task ExplicitAndLibraryNamesRemainFormLocalAndOnlyTheActiveDraftIsPersisted(bool fromLibrary)
+    public async Task TheEntryNameIsSharedByItsFormsAndOnlyTheActiveDraftIsPersisted(bool fromLibrary)
     {
         var files = new Files();
         var ih = new ISectionGeometry(M(.2), M(.1), M(.005), M(.01), M(0));
@@ -496,24 +496,25 @@ public sealed class ProjectSetupIntegrationTests
         if (fromLibrary) vm.LoadPreset(main.UserSections.All.Single());
         else { vm.BeginNameEdit(); vm.PendingName = "HEB 200"; Assert.True(vm.CommitName()); }
         var ihInputs = vm.Parameters.ToArray();
-        vm.SelectForm(SectionEditorType.Circle); Assert.False(vm.HasCustomName); Assert.NotEqual("HEB 200", vm.DisplayName);
+        vm.SelectForm(SectionEditorType.Circle); Assert.True(vm.HasCustomName); Assert.Equal("HEB 200", vm.DisplayName);
         var diameter = Assert.Single(vm.Parameters); diameter.PendingText = "80"; Assert.True(diameter.Commit());
         vm.BeginNameEdit(); vm.PendingName = "Welle 80"; Assert.True(vm.CommitName());
         for (int pass = 0; pass < 3; pass++)
         {
-            vm.SelectForm(SectionEditorType.ISection); Assert.Equal("HEB 200", vm.DisplayName);
+            vm.SelectForm(SectionEditorType.ISection); Assert.Equal("Welle 80", vm.DisplayName);
             Assert.Equal(ihInputs, vm.Parameters); Assert.Equal(installation, vm.PreviewInstallation);
             vm.SelectForm(SectionEditorType.Circle); Assert.Equal("Welle 80", vm.DisplayName); Assert.Same(diameter, Assert.Single(vm.Parameters));
         }
         vm.ResetName(); Assert.False(vm.HasCustomName);
-        vm.SelectForm(SectionEditorType.ISection); Assert.Equal("HEB 200", vm.DisplayName);
+        vm.SelectForm(SectionEditorType.ISection); Assert.False(vm.HasCustomName); Assert.NotEqual("Welle 80", vm.DisplayName);
         vm.SelectForm(SectionEditorType.Circle); vm.BeginNameEdit(); vm.PendingName = "Welle 80"; Assert.True(vm.CommitName());
         Assert.True(await vm.ConfirmAsync()); Assert.True(await main.Setup.ConfirmAsync());
         Assert.IsType<CircleSectionGeometry>(main.Editor!.Document.Section);
-        Assert.Equal(new SegmentBending.InstalledGeometry(installation), main.Editor.Document.Segments[0].Bending); Assert.Equal("Welle 80", main.Editor.Document.SectionDisplayName);
+        // Another form gets its standard orientation.
+        Assert.Equal(new SegmentBending.InstalledGeometry(SectionInstallation.Zero), main.Editor.Document.Segments[0].Bending); Assert.Equal("Welle 80", main.Editor.Document.SectionDisplayName);
         main.EditProject(); main.Setup.ShowSections(); vm = main.Setup.Definition!;
         Assert.Equal("Welle 80", vm.DisplayName);
-        vm.SelectForm(SectionEditorType.ISection); Assert.False(vm.HasCustomName); Assert.NotEqual("HEB 200", vm.DisplayName);
+        vm.SelectForm(SectionEditorType.ISection); Assert.True(vm.HasCustomName); Assert.Equal("Welle 80", vm.DisplayName);
         vm.CancelCommand.Execute(null); Assert.Equal("Welle 80", main.Setup.SectionDisplayName);
         main.Setup.CancelCommand.Execute(null); Assert.False(await main.Setup.ConfirmAsync());
     }

@@ -202,7 +202,7 @@ public sealed class SectionDefinitionRedesignTests : SectionDefinitionRedesignTe
             Assert.True(await vm.SaveLibraryAsync()); Assert.Null(vm.LibraryError);
             Assert.Equal(entry.Name, Assert.Single(library.Entries).Name);
         }
-        vm.SelectForm(SectionEditorType.Circle); Assert.Equal("Circle draft", vm.DisplayName); Assert.True(vm.HasValidSection);
+        vm.SelectForm(SectionEditorType.Circle); Assert.Equal(entry.Name, vm.DisplayName); Assert.True(vm.HasValidSection);
     }
     [Fact]
     public async Task DeleteIgnoresStaleEntriesAndBlocksConcurrentDraftAndLibraryActions()

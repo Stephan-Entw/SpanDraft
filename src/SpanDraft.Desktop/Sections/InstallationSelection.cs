@@ -19,6 +19,17 @@ internal static class InstallationSelection
         return SectionInstallation.FromRadians(geometry.GeometryProperties.PrincipalAxisAngleRadians).Negated();
     }
 
+    // The installation a definition gets without anybody choosing one: the standard orientation above, otherwise the first
+    // decoupled one the chain accepts; null when the chain accepts none.
+    internal static SectionInstallation? Compatible(IGeometricSectionDefinition geometry, bool hasManual,
+        SectionInstallation? existing, Func<SectionInstallation, bool> fits)
+    {
+        var initial = Initial(geometry, hasManual, existing);
+        if (fits(initial)) return initial;
+        foreach (var candidate in Decoupled(geometry, existing)) if (fits(candidate)) return candidate;
+        return null;
+    }
+
     internal static bool RequiresDiscrete(bool hasManual, ISectionDefinition? section) =>
         hasManual && section is IGeometricSectionDefinition geometry && !ContinuouslyCompatible(geometry);
 
@@ -39,7 +50,12 @@ internal static class InstallationSelection
     // The other sections already form a valid chain with a manual section. Only
     // this tensor can introduce coupling. The full chain is checked on commit.
     internal static IReadOnlyList<InstallationChoice> Choices(IGeometricSectionDefinition geometric,
-        SectionInstallation? existing, ResultPresentationOptions presentation)
+        SectionInstallation? existing, ResultPresentationOptions presentation) =>
+        Decoupled(geometric, existing)
+            .Select(angle => new InstallationChoice(angle, QuantityFormatter.FormatInstallationAngle(angle.Radians, presentation)))
+            .ToArray();
+
+    private static IEnumerable<SectionInstallation> Decoupled(IGeometricSectionDefinition geometric, SectionInstallation? existing)
     {
         var bases = geometric.Axes.Select(a => SectionInstallation.FromPlanarAxis(geometric, a.AxisDesignation))
             .Prepend(SectionInstallation.Zero);
@@ -48,8 +64,6 @@ internal static class InstallationSelection
             .Distinct()
             .Where(angle => InstalledSectionTensor.For(geometric, angle).IsDecoupled)
             .OrderBy(installation => installation.Radians)
-            .DistinctBy(installation => installation.Radians)
-            .Select(angle => new InstallationChoice(angle, QuantityFormatter.FormatInstallationAngle(angle.Radians, presentation)))
-            .ToArray();
+            .DistinctBy(installation => installation.Radians);
     }
 }

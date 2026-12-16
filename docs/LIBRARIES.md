@@ -242,23 +242,45 @@ section editor.
 - **Project definition.** The segment card and "New section" in the picker open this page for one segment. The setup keeps owning the
   editor (`ProjectSetupViewModel.Definition`, mode `ProjectDefinition`); the page shows it through `SectionDefinitionViewModel.Host`.
   The primary button applies the definition to the segment, saving to the library is an extra action, and selecting a listed section
-  takes its values over. The section is shown unrotated; the installation is set in the segment card. The editor offers an orientation
-  only where the other segments leave no compatible one.
-
+  takes its values over. A refused takeover leaves the list selection unchanged. The sketch is unrotated and the editor has no angle
+  controls; see [installation orientation](#installation-orientation).
 - **Session.** One session at a time. While it is open, "New", duplicate, delete, favorite, group moves, drag and drop and sort changes
   are locked; search, group filter and navigation stay available. Leaving (close, selection change, new, back) goes through
   `TryLeaveEditAsync`, which asks for confirmation once and only when the draft really differs from its starting state.
   An external library change never replaces the draft. Saving selects the saved entry; an error or conflict keeps the editor open.
-- **Draft state.** Name, form, axis configuration, typed and unconfirmed texts, group target and favorite live in one history of
-  `SectionDefinitionViewModel`; undo and redo move through them in order. Several typed dimensions are validated together as one set.
+- **Draft state.** One `SectionDefinitionViewModel` serves both modes and keeps one draft per form. The custom name, group target
+  and favorite belong to the whole entry; automatic names, dimensions and axis choices belong to their form, and nothing is copied
+  between forms. Explicitly taking over a listed definition may set the name. A form switch and a template or preset takeover are one
+  history step each.
+- **History.** Undo and redo move in order through confirmed values, form, axis configuration, name, group target and favorite.
+  Typed text is not a step of its own. It stays with its field of the same form across history steps and form switches, except in a
+  form that the step replaces by a template or preset. A confirmation records one step: the state before the confirmed fields
+  were typed. Name editing has no global history while the name field is active.
+- **Confirmation.** Several typed dimensions of the active form are validated and confirmed together as one set, on apply, Enter or
+  leaving a field. An invalid set confirms nothing. Typed text in an inactive form or a hidden manual axis field does not block.
 - **Save paths.** New or duplicate: `AddAsync(name, section, target, isFavorite)`. Full edit: `ReplaceAsync(original, name, section, target, isFavorite)`.
   `SaveSectionAsync` keeps its signature for older callers.
 - **Error display.** Validity is immediate; a visible error appears after a 500 ms typing pause or when the field is left
   (`SectionDefinitionViewModel.ErrorRevealDelay`, injectable `TimeProvider`). A shown error stays while the text is invalid and
-  disappears as soon as it is valid. A name already used by another entry blocks saving at once and shows its message after the pause.
-  While values are invalid the sketch and values show the last valid state.
+  disappears as soon as it is valid. A form switch, history step, template takeover or cancel discards a scheduled reveal. A name
+  already used by another library entry blocks saving at once and shows its message after the pause.
+- **Preview.** While values are invalid the sketch and values show the last valid state of the active form, never that of another
+  form. A form that was never valid shows its template or partial sketch without values; manual values have no sketch.
 - **Selection mode.** Opened for a segment: "Im Projekt" lists project snapshots (never in the management mode), marked "aktuelle
   Definition" or "Abweichende Definition" (same name, other definition than the library entry). Snapshots have no star, menu or actions;
   library entries keep star and menu. Adoption checks that the shown entry is still the published instance.
 - **Picker dropdown.** Im Projekt / Favoriten / Meine Querschnitte, each entry once. A snapshot equal to a library entry of the same
   name is not listed twice. The values are two lines (I, W) of one axis: y, otherwise the first of z, u, v.
+
+### Installation orientation
+
+The installation is set on the segment card. When the editor applies a geometric section to a segment with coupled bending, it derives
+the installation with the same rules as the section picker (`InstallationSelection.Compatible`):
+
+- the opened form keeps its exact installation while that stays compatible with the other segments;
+- another form starts from the standard orientation;
+- an incompatible standard or opened orientation is replaced by a deterministic compatible one, and the editor announces that before
+  applying;
+- without a compatible orientation, or with manual values next to a coupled section, applying is blocked with its reason.
+
+The other segments are never rotated. Saving the definition to the library does not depend on this and stores no installation.

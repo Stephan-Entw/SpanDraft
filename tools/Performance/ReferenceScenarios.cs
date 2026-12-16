@@ -158,12 +158,10 @@ internal static class ReferenceActions
                 return main.Setup.ConfirmAsync;
             case ReferenceProtocol.Angle:
                 main.EditProject();
-                main.Setup.SelectedSegmentIndex = 0;
-                main.Setup.ShowSections();
-                var angle = main.Setup.Definition?.InstallationInput
-                    ?? throw new InvalidOperationException("The section has no installation input.");
-                angle.PendingText = angle.ConfirmedValue == 0 ? "30" : "45";
-                if (!angle.Commit() || !await main.Setup.ConfirmAsync() || !main.Setup.IsOverview)
+                var card = main.Setup.Cards[0];
+                var turned = SectionInstallation.FromRadians(card.Degrees == 0 ? Math.PI / 6 : Math.PI / 4);
+                card.ApplyAngle(turned);
+                if (card.Installation != turned)
                     throw new InvalidOperationException("Reference installation draft was rejected.");
                 return main.Setup.ConfirmAsync;
             case "distributed-load-intensity":

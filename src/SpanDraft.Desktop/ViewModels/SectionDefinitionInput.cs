@@ -7,15 +7,17 @@ namespace SpanDraft.Desktop.ViewModels;
 /// <summary>Typing is transient. Only Commit can change the confirmed SI value.</summary>
 public sealed class SectionDefinitionInput : ObservableObject
 {
-    internal sealed record Snapshot(double? ConfirmedValue, bool HasInteracted);
+    /// <summary>
+    /// What history keeps of one field. Typed and rejected texts are kept verbatim; a valid confirmed value only as SI, so
+    /// that it is never parsed back from its formatted text.
+    /// </summary>
+    internal sealed record Snapshot(double? ConfirmedValue, bool HasInteracted, string? PendingText, string? InvalidText);
     internal event Action? BeforeCommittedValueChange;
-    internal event Action<double>? CommittingValidEdit;
     private readonly Action<SectionDefinitionInput, bool> _changed;
     private readonly bool _nonnegative;
     private readonly Func<bool>? _isBusy;
-    internal Func<double, double>? Normalize { get; init; }
-    internal Func<double, string>? FormatValue { get; init; }
-    private string Format(double value) => FormatValue?.Invoke(value) ?? InputQuantityFormatter.FormatExact(value, Unit);
+    private string Format(double value) => InputQuantityFormatter.FormatExact(value, Unit);
+    private string ParseMessage => _nonnegative ? Strings.NonnegativeInput : Strings.PositiveInput;
     private string _pendingText = "", _committedText = "";
     private string? _error;
     private bool _parseError;
@@ -38,35 +40,39 @@ public sealed class SectionDefinitionInput : ObservableObject
             if (_isBusy?.Invoke() != true && Set(ref _pendingText, value))
             {
                 Notify(nameof(IsPending));
-                // A revealed error stays while the text is still invalid and disappears the moment it becomes valid.
-                if (_revealed && TryParsePendingValue(out _)) { _revealed = false; SetError(null); }
+                RefreshParseError();
                 _changed(this, false);
             }
         }
     }
     public double? ConfirmedValue { get; private set; }
     public bool IsPending => PendingText != _committedText;
-    internal void RefreshFormattedValue()
+    // A shown parse error stays while the text is unreadable and disappears the moment it becomes valid. The rejected
+    // text typed again is the confirmed state again, and so is its error.
+    private void RefreshParseError()
     {
-        if (IsPending || HasError || ConfirmedValue is not { } value) return;
-        _pendingText = _committedText = Format(value);
-        Notify(nameof(PendingText));
+        if (_parseError && !IsPending) SetError(ParseMessage);
+        else if ((_revealed || _parseError) && TryParsePendingValue(out _)) SetError(null);
     }
     public bool HasInteracted { get; private set; }
     public bool HasParseError => _parseError;
     public string? Error => _error;
     public bool HasError => Error is not null;
     internal bool TryParsePendingValue(out double value) => InputQuantityFormatter.TryParse(PendingText, Unit, out value)
-        && (Normalize is not null || (_nonnegative ? value >= 0 : value > 0));
-    internal Snapshot Capture() => new(ConfirmedValue, HasInteracted);
+        && (_nonnegative ? value >= 0 : value > 0);
+    /// <param name="committedOnly">Leaves the typed text out: the state the field returns to when its commit is undone.</param>
+    internal Snapshot Capture(bool committedOnly = false) => new(ConfirmedValue, HasInteracted,
+        !committedOnly && IsPending ? PendingText : null, _parseError ? _committedText : null);
     internal void Restore(Snapshot snapshot)
     {
         ConfirmedValue = snapshot.ConfirmedValue;
         HasInteracted = snapshot.HasInteracted;
-        _pendingText = _committedText = ConfirmedValue is { } value ? Format(value) : "";
-        _parseError = false;
+        _parseError = snapshot.InvalidText is not null;
+        _committedText = snapshot.InvalidText ?? (ConfirmedValue is { } value ? Format(value) : "");
+        _pendingText = snapshot.PendingText ?? _committedText;
         LastCommitChangedValue = false;
         SetError(null);
+        RefreshParseError();
         Notify(nameof(PendingText)); Notify(nameof(ConfirmedValue)); Notify(nameof(IsPending)); Notify(nameof(HasInteracted));
     }
     /// <summary>Puts typed, unconfirmed text back after a history step restored the confirmed values.</summary>
@@ -74,7 +80,7 @@ public sealed class SectionDefinitionInput : ObservableObject
     {
         if (text == _pendingText) return;
         _pendingText = text;
-        _parseError = !TryParsePendingValue(out _);
+        RefreshParseError();
         Notify(nameof(PendingText)); Notify(nameof(IsPending));
     }
     // Loading a preset keeps the original SI value; display-unit round trips must not alter it.
@@ -95,25 +101,14 @@ public sealed class SectionDefinitionInput : ObservableObject
         LastCommitChangedValue = false;
         var previousValue = ConfirmedValue;
         bool invalid = !TryParsePendingValue(out var value);
-        if (!invalid && Normalize is { } normalize) value = normalize(value);
-        if (!invalid)
-        {
-            if (ConfirmedValue != value) BeforeCommittedValueChange?.Invoke();
-            if (IsPending) CommittingValidEdit?.Invoke(value);
-        }
+        if (!invalid && ConfirmedValue != value) BeforeCommittedValueChange?.Invoke();
         HasInteracted = true;
         _committedText = PendingText;
         _parseError = invalid;
-        if (_parseError) SetError(Normalize is not null ? Strings.InvalidInstallationAngle
-            : _nonnegative ? Strings.NonnegativeInput : Strings.PositiveInput);
+        if (_parseError) SetError(ParseMessage);
         else
         {
             ConfirmedValue = value;
-            if (Normalize is not null)
-            {
-                _pendingText = _committedText = Format(value);
-                Notify(nameof(PendingText));
-            }
             SetError(null);
         }
         LastCommitChangedValue = previousValue != ConfirmedValue;
@@ -126,9 +121,9 @@ public sealed class SectionDefinitionInput : ObservableObject
     {
         if (!IsPending || TryParsePendingValue(out _) || HasError) return;
         _revealed = true;
-        SetError(Normalize is not null ? Strings.InvalidInstallationAngle : _nonnegative ? Strings.NonnegativeInput : Strings.PositiveInput);
+        SetError(ParseMessage);
     }
-    internal void SetGeometryError(string? error) { if (!_parseError) SetError(error); }
+    internal void SetGeometryError(string? error) { if (!_parseError && !_revealed) SetError(error); }
     private void SetError(string? error)
     { _error = error; if (error is null) _revealed = false; Notify(nameof(Error)); Notify(nameof(HasError)); }
 }

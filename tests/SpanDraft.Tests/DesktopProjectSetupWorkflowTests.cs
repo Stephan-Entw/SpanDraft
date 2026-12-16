@@ -457,12 +457,14 @@ public sealed class DesktopProjectSetupWorkflowTests
         await f.Load();
         var entry = Assert.Single(f.Main.UserSections.All);
         var vm = Sections(f); vm.SelectForm(SectionEditorType.Rectangle); vm.LoadPreset(entry);
-        vm.InstallationInput!.PendingText = "90"; Assert.True(vm.InstallationInput.Commit());
-        var installation = vm.PreviewInstallation;
-        Assert.True(await vm.ConfirmAsync()); CompleteSetup(f.Main); f.Create();
+        Assert.True(await vm.ConfirmAsync());
+        var installation = SectionInstallation.FromRadians(Math.PI / 2);
+        f.Main.Setup.Bending = new SegmentBending.InstalledGeometry(installation);
+        CompleteSetup(f.Main); f.Create();
         var session = f.Main.Session!; var revision = session.CurrentRevision; var document = f.Main.Editor!.Document;
         var undo = session.UndoHistory.ToArray(); var redo = session.RedoHistory.ToArray(); bool dirty = session.IsDirty;
         f.Main.EditProject(); vm = Sections(f);
+        Assert.Equal(installation, vm.PreviewInstallation);
         var draft = vm.Section; var preview = vm.Preview; var bytes = f.Files.Data["sections"].ToArray();
         f.Dialogs.ConfirmLibraryDelete = outcome != "cancel";
         if (outcome == "error") f.Files.FailWritePath = "sections";

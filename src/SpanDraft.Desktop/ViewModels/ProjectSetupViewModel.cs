@@ -547,7 +547,11 @@ public sealed class ProjectSetupViewModel : ObservableObject
                         ? (bending as SegmentBending.InstalledGeometry)?.Installation : null;
                     bool othersManual = _segments.Where((_, i) => i != _selectedSegment)
                         .Any(g => g.Section is { } other && BendingCompatibility.IsManual(other));
-                    bending = new SegmentBending.InstalledGeometry(InstallationSelection.Initial(geometry, othersManual, existing));
+                    // Without a compatible candidate the standard one is kept, so that the check below rejects the section.
+                    var candidate = section;
+                    bending = new SegmentBending.InstalledGeometry(InstallationSelection.Compatible(geometry, othersManual, existing,
+                            angle => FitsSelected(candidate, new SegmentBending.InstalledGeometry(angle)))
+                        ?? InstallationSelection.Initial(geometry, othersManual, existing));
                 }
             }
             else if (bending is not SegmentBending.PlanarAxis axis || !section.Axes.Any(a => a.AxisDesignation == axis.Axis))

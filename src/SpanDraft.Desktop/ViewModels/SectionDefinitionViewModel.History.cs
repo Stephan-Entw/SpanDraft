@@ -2,18 +2,22 @@ using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Desktop.Libraries;
 using SpanDraft.Desktop.State;
-using SpanDraft.Desktop.Sections;
 
 namespace SpanDraft.Desktop.ViewModels;
 
 public sealed partial class SectionDefinitionViewModel
 {
-    private sealed record DraftSnapshot(string? CustomName, SectionInstallation? Installation, ManualAxisConfiguration Configuration,
-        SectionAxisDesignation? Axis, Dictionary<ManualAxisConfiguration, SectionAxisDesignation?> ManualAxes,
-        Dictionary<string, SectionDefinitionInput.Snapshot> Inputs);
-    private sealed record HistoryState(SectionEditorType? Type, SectionDefinitionInput.Snapshot? Installation,
-        SectionInstallation? ConfirmedInstallation,
-        Dictionary<SectionEditorType, DraftSnapshot> Drafts, LibraryMeta Meta);
+    // AutomaticName and the two valid states are derived from the inputs and are not compared as content.
+    private sealed record DraftSnapshot(ManualAxisConfiguration Configuration, SectionAxisDesignation? Axis,
+        Dictionary<ManualAxisConfiguration, SectionAxisDesignation?> ManualAxes,
+        Dictionary<string, SectionDefinitionInput.Snapshot> Inputs,
+        string AutomaticName, ValidState? LastValid, ValidState? ConfirmedValid);
+    private sealed record HistoryState(SectionEditorType? Type, string? CustomName,
+        Dictionary<SectionEditorType, DraftSnapshot> Drafts, LibraryMeta Meta)
+    {
+        /// <summary>Set on the step that loaded a template: undo and redo take this form's draft exactly from the snapshot.</summary>
+        public SectionEditorType? Replaced { get; init; }
+    }
 
     /// <summary>The library-only part of the draft that is not a dimension: the group the entry is filed in and its favorite flag.</summary>
     internal sealed record LibraryMeta(SectionGroupTarget Group, bool IsFavorite);
@@ -68,12 +72,10 @@ public sealed partial class SectionDefinitionViewModel
         if (_editingName && PendingName.Trim() != DisplayName) return "name";
         if (_meta != _metaBaseline) return "meta";
         if (_baseline.Type is not null && _type != _baseline.Type) return "form";
-        if (_confirmedInstallation != _baseline.ConfirmedInstallation) return "installation";
-        if (InstallationInput is { } angle && Changed(angle, _baseline.Installation)) return "angle";
+        if (_customName != _baseline.CustomName) return "customName";
         foreach (var (type, draft) in _drafts)
         {
             _baseline.Drafts.TryGetValue(type, out var before);
-            if (draft.CustomName != before?.CustomName) return "customName";
             // A library entry has no bending axis: its selection is normalized by the editor and never a change of content.
             if (before is not null && ((!IsManagement && draft.Axis != before.Axis) || draft.Configuration != before.Configuration)) return "axis/configuration";
             foreach (var (key, input) in draft.Inputs)
@@ -87,62 +89,30 @@ public sealed partial class SectionDefinitionViewModel
         if (input.HasParseError) return true;
         if (!input.IsPending) return input.ConfirmedValue != original?.ConfirmedValue;
         if (string.IsNullOrWhiteSpace(input.PendingText)) return original?.ConfirmedValue is not null;
-        return !input.TryParsePendingValue(out double value) || (input.Normalize?.Invoke(value) ?? value) != original?.ConfirmedValue;
+        return !input.TryParsePendingValue(out double value) || value != original?.ConfirmedValue;
     }
 
     private readonly List<HistoryState> _undo = [], _redo = [];
     private readonly Func<bool>? _preserveInputs;
     private bool _restoringHistory;
     private HistoryState? _beforeInputChange;
-    private HistoryState? _installationGesture;
-    public void BeginInstallationGesture()
-    {
-        if (!IsBusy && ShowInstallationControls) _installationGesture ??= CaptureHistory();
-    }
-    public void EndInstallationGesture()
-    {
-        var before = _installationGesture;
-        _installationGesture = null;
-        if (before is not null) RecordHistory(before);
-    }
-    public void MoveInstallation(double degrees)
-    {
-        if (IsBusy || !HasDefinition || !ShowInstallationControls || InstallationInput is null) return;
-        SectionInstallation next;
-        if (DiscreteInstallation)
-        {
-            if (OrientationChoices.Count == 0) return;
-            next = InstallationSelection.Nearest(OrientationChoices, degrees).Installation;
-        }
-        else next = SectionInstallation.FromRadians(degrees * Math.PI / 180);
-        if (_confirmedInstallation == next && !InstallationInput.IsPending && !InstallationInput.HasError) return;
-        var before = _installationGesture is null ? CaptureHistory() : null;
-        LoadInstallation(next);
-        Refresh(refreshLibraryEntries: false);
-        if (before is not null) RecordHistory(before);
-    }
-    public void StepInstallation(int direction)
-    {
-        if (IsBusy || !DiscreteInstallation || OrientationChoices.Count == 0) return;
-        double current = PreviewInstallation?.Radians ?? 0;
-        ChooseOrientation(InstallationSelection.Step(OrientationChoices, current, direction));
-    }
     internal bool PreserveInputs => _restoringHistory || IsBusy || _preserveInputs?.Invoke() == true;
-    private bool CanUseHistory => !_restoringHistory && !IsBusy && !IsEditingName
-        && ActiveInstallation?.IsPending != true
-        // The library editor keeps typed text outside the history: undo and redo never discard or apply it.
-        && (MultiInput || !_drafts.Values.SelectMany(d => d.Inputs.Values).Any(i => i.IsPending));
+    // Typed text is part of the history snapshots, so it never blocks undo; only the open name field keeps its own undo.
+    private bool CanUseHistory => !_restoringHistory && !IsBusy && !IsEditingName;
     public bool CanUndo => CanUseHistory && _undo.Count > 0;
     public bool CanRedo => CanUseHistory && _redo.Count > 0;
 
-    private HistoryState CaptureHistory() => new(_type, InstallationInput?.Capture(), _confirmedInstallation, _drafts.ToDictionary(p => p.Key, p =>
-        new DraftSnapshot(p.Value.CustomName, p.Value.Installation, p.Value.Configuration, p.Value.Axis,
-            new(p.Value.ManualAxisSelections), p.Value.Inputs.ToDictionary(i => i.Key, i => i.Value.Capture()))), _meta);
+    /// <param name="committing">Inputs about to be confirmed: the state before the edit, without their typed text.</param>
+    private HistoryState CaptureHistory(IReadOnlyCollection<SectionDefinitionInput>? committing = null) => new(_type, _customName,
+        _drafts.ToDictionary(p => p.Key, p => new DraftSnapshot(p.Value.Configuration, p.Value.Axis, new(p.Value.ManualAxisSelections),
+            p.Value.Inputs.ToDictionary(i => i.Key, i => i.Value.Capture(committing?.Contains(i.Value) == true)),
+            p.Value.AutomaticName,
+            // The values being confirmed are not part of the sketch that undo returns to.
+            committing is not null && p.Key == _type ? p.Value.ConfirmedValid : p.Value.LastValid, p.Value.ConfirmedValid)), _meta);
 
-    private static bool SameState(HistoryState a, HistoryState b) => a.Type == b.Type && a.Installation == b.Installation && a.Meta == b.Meta
-        && a.ConfirmedInstallation == b.ConfirmedInstallation
+    private static bool SameState(HistoryState a, HistoryState b) => a.Type == b.Type && a.CustomName == b.CustomName && a.Meta == b.Meta
         && a.Drafts.Count == b.Drafts.Count && a.Drafts.All(p => b.Drafts.TryGetValue(p.Key, out var d)
-            && p.Value.CustomName == d.CustomName && p.Value.Installation == d.Installation && p.Value.Configuration == d.Configuration && p.Value.Axis == d.Axis
+            && p.Value.Configuration == d.Configuration && p.Value.Axis == d.Axis
             && p.Value.ManualAxes.Count == d.ManualAxes.Count
             && p.Value.ManualAxes.All(x => d.ManualAxes.TryGetValue(x.Key, out var axis) && axis == x.Value)
             && p.Value.Inputs.Count == d.Inputs.Count
@@ -160,27 +130,32 @@ public sealed partial class SectionDefinitionViewModel
         if (stack.Count > ProjectSession.HistoryLimit) stack.RemoveAt(0);
     }
 
-    public bool Undo() { EndInstallationGesture(); return CanUndo && MoveHistory(_undo, _redo); }
-    public bool Redo() { EndInstallationGesture(); return CanRedo && MoveHistory(_redo, _undo); }
+    public bool Undo() => CanUndo && MoveHistory(_undo, _redo);
+    public bool Redo() => CanRedo && MoveHistory(_redo, _undo);
 
     private bool MoveHistory(List<HistoryState> source, List<HistoryState> target)
     {
         var next = source[^1]; source.RemoveAt(source.Count - 1);
         CancelErrorReveal(); _pendingGeometryParameter = null;
-        Push(target, CaptureHistory());
+        // The counter step keeps the complete state that is left, including fields the target does not have.
+        Push(target, CaptureHistory() with { Replaced = next.Replaced });
         _restoringHistory = true;
-        // Typed, not yet confirmed text of the library editor survives every history step.
-        var typed = MultiInput
-            ? _drafts.SelectMany(d => d.Value.Inputs.Where(i => i.Value.IsPending).Select(i => (d.Key, i.Key, i.Value.PendingText))).ToList()
-            : [];
+        // Typed, not yet confirmed text survives a step on the same field of the same form.
+        var typed = _drafts.Where(d => d.Key != next.Replaced)
+            .SelectMany(d => d.Value.Inputs.Where(i => i.Value.IsPending).Select(i => (d.Key, i.Key, i.Value.PendingText))).ToList();
         try
         {
             _meta = next.Meta;
             Notify(nameof(GroupTarget)); Notify(nameof(IsFavorite));
+            _customName = next.CustomName;
             _drafts.Clear();
             foreach (var (type, snapshot) in next.Drafts)
             {
-                var draft = new FormDraft { CustomName = snapshot.CustomName, Installation = snapshot.Installation, Configuration = snapshot.Configuration, Axis = snapshot.Axis };
+                var draft = new FormDraft
+                {
+                    Configuration = snapshot.Configuration, Axis = snapshot.Axis, AutomaticName = snapshot.AutomaticName,
+                    LastValid = snapshot.LastValid, ConfirmedValid = snapshot.ConfirmedValid
+                };
                 foreach (var pair in snapshot.ManualAxes) draft.ManualAxisSelections.Add(pair.Key, pair.Value);
                 _drafts.Add(type, draft);
                 _type = type;
@@ -188,18 +163,11 @@ public sealed partial class SectionDefinitionViewModel
                 // Inactive manual configurations also own confirmed input values.
                 foreach (var (key, input) in snapshot.Inputs)
                 {
-                    if (!draft.Inputs.TryGetValue(key, out var field))
-                    {
-                        field = new(key, Presentation.Profile[QuantityOf(key)], InputChanged, key == "r", InputLabel(key), () => IsBusy);
-                        field.BeforeCommittedValueChange += () => _beforeInputChange = CaptureHistory();
-                        draft.Inputs.Add(key, field);
-                    }
+                    if (!draft.Inputs.TryGetValue(key, out var field)) draft.Inputs.Add(key, field = CreateInput(key));
                     field.Restore(input);
                 }
             }
             _type = next.Type; _choosing = _type is null;
-            _confirmedInstallation = next.ConfirmedInstallation;
-            if (next.Installation is { } installation) InstallationInput!.Restore(installation);
             _editingName = false; _pendingName = ""; _nameError = _saveError = _highlight = null;
             _beforeInputChange = null; _section = null; _axisValues = [];
             foreach (var (type, key, text) in typed)
@@ -210,6 +178,7 @@ public sealed partial class SectionDefinitionViewModel
             Notify(nameof(HighlightedParameter));
         }
         finally { _restoringHistory = false; RefreshHistoryAvailability(); }
+        RevealTypedInput();
         return true;
     }
 

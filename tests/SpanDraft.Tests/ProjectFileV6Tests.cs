@@ -294,7 +294,7 @@ public sealed class ProjectFileV6Tests
         Assert.Equal(MainViewMode.ProjectSetup, main.Mode);
         Assert.False(main.ReportCommand.CanExecute(null));
         main.Setup.ShowSections();
-        Assert.NotNull(main.Setup.Definition!.InstallationInput);
+        Assert.True(main.Setup.Definition!.IsInstalled);
         Assert.True(await main.Setup.Definition.ConfirmAsync());
         Assert.True(await main.Setup.ConfirmAsync());
         Assert.Same(document, main.Session.CurrentRevision.State.Document);

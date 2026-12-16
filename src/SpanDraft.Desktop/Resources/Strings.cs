@@ -138,6 +138,7 @@ public static class Strings
     public static string ManualIdealization => Get(nameof(ManualIdealization));
     public static string CompatibleOrientations => Get(nameof(CompatibleOrientations));
     public static string OrientationCoupled => Get(nameof(OrientationCoupled));
+    public static string OrientationAdjusted => Get(nameof(OrientationAdjusted));
     public static string NoCompatibleOrientation => Get(nameof(NoCompatibleOrientation));
     public static string GlobalAxesNote => Get(nameof(GlobalAxesNote));
     public static string SectionDefinitionEquivalent => Get(nameof(SectionDefinitionEquivalent));
