@@ -57,6 +57,25 @@ public sealed class DesktopProjectSetupWorkflowTests
     }
 
     [Fact]
+    public async Task PickingWithoutAndWithALibraryNameStoresDifferentNamesForTheSameGeometry()
+    {
+        var f = new Fixture();
+        await f.Load();
+        var setup = f.Main.Setup;
+        var entry = new SpanDraft.Desktop.Libraries.SectionLibraryEntry("Mine", Rectangle());
+        Assert.True(setup.PickSection(entry.Section, null));
+        var unnamed = Assert.Single(setup.Definitions.SectionSnapshots());
+        Assert.Null(setup.SectionDisplayName);
+        Assert.Null(unnamed.Name);
+        Assert.True(setup.PickSection(entry.Section, entry.Name));
+        var named = Assert.Single(setup.Definitions.SectionSnapshots());
+        Assert.Equal("Mine", setup.SectionDisplayName);
+        Assert.Equal("Mine", named.Name);
+        Assert.Equal(unnamed.Value, named.Value);
+        Assert.Same(entry.Section, named.Value);
+    }
+
+    [Fact]
     public async Task SectionLibraryUsesTheCallingDraftAndRetainsTargetAngleAndPendingText()
     {
         var f = new Fixture();
@@ -268,8 +287,17 @@ public sealed class DesktopProjectSetupWorkflowTests
         list.Selected = Assert.Single(list.Entries, item => !item.IsProject);
         Assert.True(list.ShowDetailMenu);                                               // library entries keep theirs
         list.BackCommand.Execute(null);
-        // The same name with another definition in the library is reported on the snapshot.
+        // The label generated for an unnamed snapshot is not its name: an entry that happens to carry it does not differ.
         Assert.Null(await f.Main.SaveSectionAsync(new(SectionDisplay.Name(new RectangleSectionGeometry(M(.05), M(.06))), new RectangleSectionGeometry(M(.1), M(.1)))));
+        f.Main.OpenLibrary(true, forSelection: true);
+        list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
+        foreach (var header in list.Rows.Where(r => r.IsHeader && !r.Expanded).ToList()) list.ToggleBlock(header.BlockKey);
+        Assert.Contains(list.Rows, r => r.Choice is { IsProject: false });
+        Assert.DoesNotContain(list.Rows, r => r.Differs);
+        list.BackCommand.Execute(null);
+        // The same stored name with another definition in the library is reported on the library entry.
+        Assert.True(f.Main.Setup.PickSection(new RectangleSectionGeometry(M(.05), M(.06)), "Stored"));
+        Assert.Null(await f.Main.SaveSectionAsync(new("Stored", new RectangleSectionGeometry(M(.1), M(.1)))));
         f.Main.OpenLibrary(true, forSelection: true);
         list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
         foreach (var header in list.Rows.Where(r => r.IsHeader && !r.Expanded).ToList()) list.ToggleBlock(header.BlockKey);

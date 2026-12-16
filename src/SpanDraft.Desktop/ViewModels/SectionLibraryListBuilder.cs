@@ -110,7 +110,7 @@ public static class SectionLibraryListBuilder
                 var row = new SectionListRow
                 {
                     GroupKind = header.GroupKind, BlockKey = header.BlockKey, Choice = item, Expanded = true,
-                    Differs = !item.IsProject && snapshots.Any(s => s.Entry.Name == item.Entry.Name && !SpanDraft.Desktop.State.ProjectState.SectionContentEquals(s.Entry.Section, item.Entry.Section))
+                    Differs = !item.IsProject && snapshots.Any(s => string.Equals(s.Snapshot?.Name, item.Entry.Name, StringComparison.Ordinal) && !SpanDraft.Desktop.State.ProjectState.SectionContentEquals(s.Entry.Section, item.Entry.Section))
                 };
                 rows.Add(WithValues(row, item.Entry.Section, options));
             }

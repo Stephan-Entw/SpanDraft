@@ -73,10 +73,12 @@ public sealed class DefinitionPickerModelTests
     }
 
     [Fact]
-    public void ASnapshotWithoutAStoredNameIsComparedByItsDisplayName()
+    public void ASnapshotWithoutAStoredNameDoesNotHideANamedLibraryEntry()
     {
         var current = Guid.NewGuid();
         var items = DefinitionPickerModel.Build([Snapshot(null, Rect(10, 20), current)], [Entry("auto", Rect(10, 20))], current, _ => "", _ => "auto");
-        Assert.Single(items);
+        Assert.Equal(2, items.Count);
+        Assert.Single(items, i => i.IsSnapshot);
+        Assert.Empty(Assert.Single(items, i => !i.IsSnapshot).Details);
     }
 }

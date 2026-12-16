@@ -279,10 +279,13 @@ section editor.
 - **Preview.** While values are invalid the sketch and values show the last valid state of the active form, never that of another
   form. A form that was never valid shows its template or partial sketch without values; manual values have no sketch.
 - **Selection mode.** Opened for a segment: "Im Projekt" lists project snapshots (never in the management mode), marked "aktuelle
-  Definition" or "Abweichende Definition" (same name, other definition than the library entry). Snapshots have no star, menu or actions;
-  library entries keep star and menu. Adoption checks that the shown entry is still the published instance.
-- **Picker dropdown.** Im Projekt / Favoriten / Meine Querschnitte, each entry once. A snapshot equal to a library entry of the same
-  name is not listed twice. The values are two lines (I, W) of one axis: y, otherwise the first of z, u, v.
+  Definition". A library entry says "Abweichende Definition" when a snapshot has the same stored name (ordinal, case-sensitive) and
+  another definition; a label generated for an unnamed snapshot is display only and never counts. Snapshots have no star, menu or
+  actions; library entries keep star and menu. Adoption checks that the shown entry is still the published instance.
+- **Picker dropdown.** Im Projekt / Favoriten / Meine Querschnitte, each entry once. A library entry is hidden when any project
+  snapshot has the same stored name (ordinal, case-sensitive) and exactly the same definition. A snapshot without a stored name hides
+  no entry: its generated label is display only. A library entry with the same stored name and another definition stays and says
+  "Abweichende Definition". The values are two lines (I, W) of one axis: y, otherwise the first of z, u, v.
 
 ### Installation orientation
 
