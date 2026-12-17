@@ -45,7 +45,7 @@ public partial class SectionGroupField : UserControl
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("20,*,16"), ColumnSpacing = 8 };
         Control icon = shapeIcon is { } type
-            ? new SectionShapeIcon { Width = 18, Height = 18, Type = type }
+            ? new SectionFormIcon { Type = type }
             : new PathIcon { Classes = { "fluentIcon" }, Data = (Avalonia.Media.Geometry)this.FindResource("OwnIcon.Folder")! };
         icon.VerticalAlignment = VerticalAlignment.Center;
         grid.Children.Add(icon);

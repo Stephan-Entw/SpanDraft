@@ -82,11 +82,11 @@ internal sealed class DefinitionPicker : Grid
         });
         if (!sections) ActionButton(Strings.MaterialsMenu, "OwnIcon.HatchedBlock", setup.ShowMaterials);
         else if (setup.Libraries is { } main)
-            ActionButton(Strings.ProfilesMenu, "OwnIcon.IProfile", () =>
+            ActionButton(Strings.ProfilesMenu, SectionFormIcon.ResourceKey(SectionEditorType.ISection), () =>
             {
                 setup.ReturnField = anchor.Name;
                 main.OpenLibrary(sections, forSelection: true);
-            });
+            }, artboard24: true);
     }
 
     internal void Open()
@@ -131,12 +131,14 @@ internal sealed class DefinitionPicker : Grid
         return button;
     }
 
-    private void ActionButton(string label, string icon, Action action)
+    private void ActionButton(string label, string icon, Action action, bool artboard24 = false)
     {
         var button = MakeButton(label, action);
         button.ContentTemplate = new FuncDataTemplate<string>((title, _) =>
         {
             var glyph = new PathIcon { Width = 16, Height = 16, Margin = new Thickness(0, 0, 6, 0) };
+            // The section form icons are drawn on a 24 x 24 artboard that must survive scaling to 16.
+            if (artboard24) { glyph.Classes.Add("fluentIcon"); glyph.Classes.Add("fluentIcon24"); }
             glyph.Bind(PathIcon.DataProperty, this.GetResourceObservable(icon));
             return new DockPanel { Children = { glyph, new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap } } };
         });

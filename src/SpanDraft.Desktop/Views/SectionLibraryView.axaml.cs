@@ -199,20 +199,25 @@ public partial class SectionLibraryView : UserControl
     private void NewMenuClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (sender is not Control anchor || DataContext is not SectionLibraryViewModel model || !model.CanStartNew) return;
+        BuildNewMenu(model).ShowAt(anchor);
+    }
+
+    internal static MenuFlyout BuildNewMenu(SectionLibraryViewModel model)
+    {
         var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
         menu.Items.Add(new MenuItem { Header = Strings.ParametricShapeCaption, IsEnabled = false, FontWeight = Avalonia.Media.FontWeight.SemiBold });
         foreach (var form in model.NewMenuForms)
         {
-            var item = new MenuItem { Header = form.Label, Icon = new SectionShapeIcon { Type = form.Value, Width = 18, Height = 18 } };
+            var item = new MenuItem { Header = form.Label, Icon = new SectionFormIcon { Type = form.Value } };
             var captured = form.Value;
             item.Click += (_, _) => model.StartNew(captured);
             menu.Items.Add(item);
         }
         menu.Items.Add(new Separator());
-        var custom = new MenuItem { Header = model.CustomFormLabel, Icon = new SectionShapeIcon { Type = SectionEditorType.Manual, Width = 18, Height = 18 } };
+        var custom = new MenuItem { Header = model.CustomFormLabel, Icon = new SectionFormIcon { Type = SectionEditorType.Manual } };
         custom.Click += (_, _) => model.StartNew(SectionEditorType.Manual);
         menu.Items.Add(custom);
-        menu.ShowAt(anchor);
+        return menu;
     }
 
     private void GroupMenuClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
