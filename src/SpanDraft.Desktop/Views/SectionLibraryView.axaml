@@ -4,30 +4,22 @@
     x:Class="SpanDraft.Desktop.Views.SectionLibraryView" x:DataType="vm:SectionLibraryViewModel">
   <UserControl.Styles>
     <Style Selector="ListBox.sectionRows ListBoxItem">
-      <Setter Property="MinHeight" Value="34" />
-      <Setter Property="Margin" Value="8,0" />
-      <Setter Property="Padding" Value="36,0,16,0" />
-      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="MinHeight" Value="{DynamicResource TableRowHeight}" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="Padding" Value="45,0,25,0" />
+      <Setter Property="CornerRadius" Value="{DynamicResource TableRowCornerRadius}" />
       <Setter Property="Background" Value="{DynamicResource Surface}" />
-    </Style>
-    <Style Selector="ListBox.sectionRows ListBoxItem /template/ ContentPresenter">
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BorderBrush" Value="Transparent" />
-    </Style>
-    <Style Selector="ListBox.sectionRows ListBoxItem:selected /template/ ContentPresenter">
-      <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderSubtle}" />
     </Style>
     <Style Selector="ListBox.sectionRows ListBoxItem.header">
       <Setter Property="Margin" Value="0" />
-      <Setter Property="MinHeight" Value="32" />
-      <Setter Property="Padding" Value="24,0" />
+      <Setter Property="MinHeight" Value="{DynamicResource StandardControl}" />
+      <Setter Property="Padding" Value="25,0" />
       <Setter Property="CornerRadius" Value="0" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Focusable" Value="False" />
     </Style>
     <Style Selector="ListBox.sectionRows ListBoxItem.header:selected /template/ ContentPresenter, ListBox.sectionRows ListBoxItem.header:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
     <Style Selector="ListBox.sectionRows ListBoxItem.twin /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AccentSubtle}" />
@@ -103,7 +95,7 @@
             </StackPanel>
           </Button>
         </Grid>
-        <Border Grid.Row="1" Background="{DynamicResource SurfaceSubtle}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1" Padding="24,0" Height="30">
+        <Border Grid.Row="1" Background="{DynamicResource TableHeaderBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1" Padding="24,0" Height="{DynamicResource TableHeaderHeight}">
           <Grid x:Name="ColumnHeader" ColumnDefinitions="*,84,84,84,84,28" ColumnSpacing="0"/>
         </Border>
         <ListBox Grid.Row="2" x:Name="SectionEntries" Classes="materialEntries sectionRows" DoubleTapped="EntriesDoubleTapped" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Margin="0,4" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ContainerPrepared="RowPrepared" DragDrop.AllowDrop="True">
@@ -117,7 +109,7 @@
                       <PathIcon Classes="fluentIcon" IsVisible="{Binding !Expanded}" Data="{StaticResource FluentIcon.ChevronRight}"/>
                     </Panel>
                   </Button>
-                  <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="Medium" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="360"/>
+                  <TextBlock Grid.Column="1" Classes="tableGroup" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="360"/>
                   <TextBlock Grid.Column="2" Text="{Binding Count}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                   <Button Grid.Column="4" Classes="star" IsVisible="{Binding IsOwnGroup}" IsEnabled="{Binding $parent[ListBox].((vm:SectionLibraryViewModel)DataContext).CanMutate}" Click="GroupMenuClick" AutomationProperties.Name="{x:Static resources:Strings.ManageEntry}" ToolTip.Tip="{x:Static resources:Strings.ManageEntry}">
                     <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.MoreHorizontal}"/>
@@ -127,7 +119,7 @@
                   <Grid ColumnDefinitions="26,*" ColumnSpacing="10" Margin="0,0,8,0" VerticalAlignment="Center">
                     <controls:SectionFormIcon Type="{Binding IconType}" HorizontalAlignment="Center"/>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DisplayName}"/>
+                      <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DisplayName}"/>
                       <TextBlock Text="{Binding Second}" IsVisible="{Binding Second, Converter={x:Static ObjectConverters.IsNotNull}}" Classes="secondary" Classes.accent="{Binding SecondIsAccent}" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                   </Grid>

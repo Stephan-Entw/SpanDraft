@@ -101,8 +101,7 @@ public partial class SectionLibraryView : UserControl
         for (int i = 0; i < columns.Length; i++)
         {
             var column = columns[i];
-            var text = new TextBlock { FontWeight = column == SectionListColumn.Name ? Avalonia.Media.FontWeight.SemiBold : Avalonia.Media.FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
-            if (column != SectionListColumn.Name) text.Foreground = Avalonia.Application.Current!.FindResource("TextSecondary") as Avalonia.Media.IBrush;
+            var text = new TextBlock { Classes = { "tableHeader" }, VerticalAlignment = VerticalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
             if (column == SectionListColumn.Name) text.Text = Strings.MaterialDesignation;
             else TechnicalTextPresenter.SetContent(text, Label(column, _model.Presentation));
             var icon = new PathIcon { Width = 12, Height = 12, Margin = column == SectionListColumn.Name ? new Thickness(4, 0, 0, 0) : new Thickness(0, 0, 4, 0), Foreground = Avalonia.Application.Current!.FindResource(column == _model.SortColumn ? "TextPrimary" : "TextMuted") as Avalonia.Media.IBrush,
