@@ -21,19 +21,27 @@ public partial class SectionDetailView : UserControl
     }
 
     private SectionLibraryViewModel? _model;
+    private bool _nameEditing;
     private SectionDefinitionViewModel? Editor => (DataContext as SectionLibraryViewModel)?.Editor;
 
     private void Attach()
     {
         if (_model is not null) _model.PropertyChanged -= ModelChanged;
         _model = DataContext as SectionLibraryViewModel;
+        _nameEditing = _model?.IsNameEditing == true;
         if (_model is not null) _model.PropertyChanged += ModelChanged;
     }
 
     /// <summary>The pencil starts the name edit: the field takes the focus with its text selected.</summary>
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(SectionLibraryViewModel.IsNameEditing) || _model is not { IsNameEditing: true }) return;
+        if (e.PropertyName != nameof(SectionLibraryViewModel.IsNameEditing) || _model is null) return;
+        // The property is notified with every change of the draft, so only the start of the edit counts: selecting the text
+        // again while typing would let each character replace the one before.
+        bool editing = _model.IsNameEditing;
+        bool started = editing && !_nameEditing;
+        _nameEditing = editing;
+        if (!started) return;
         Dispatcher.UIThread.Post(() =>
         {
             if (_model?.IsNameEditing != true || !NameBox.IsEffectivelyVisible) return;
