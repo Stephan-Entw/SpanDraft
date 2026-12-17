@@ -56,7 +56,7 @@
                   Height="{DynamicResource StandardControl}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                   AutomationProperties.Name="{x:Static resources:Strings.SectionCatalog}">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space12}">
-              <PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.IProfile}"
+              <PathIcon Classes="fluentIcon fluentIcon24" Width="16" Height="16" Data="{StaticResource OwnIcon.SectionIProfile}"
                   Foreground="{Binding Foreground, ElementName=SectionLibraryButton}" VerticalAlignment="Center" />
               <TextBlock Text="{x:Static resources:Strings.SectionCatalog}" VerticalAlignment="Center" />
             </StackPanel>

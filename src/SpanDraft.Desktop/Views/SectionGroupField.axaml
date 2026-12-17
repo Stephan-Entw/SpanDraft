@@ -8,7 +8,7 @@
     </Button.Flyout>
     <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
       <Panel VerticalAlignment="Center">
-        <controls:SectionShapeIcon Width="18" Height="18" Type="{Binding EditorGroupType}" IsVisible="{Binding EditorGroupIsShape}" />
+        <controls:SectionFormIcon Type="{Binding EditorGroupType}" IsVisible="{Binding EditorGroupIsShape}" />
         <PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.Folder}" IsVisible="{Binding !EditorGroupIsShape}" />
       </Panel>
       <TextBlock Grid.Column="1" Text="{Binding EditorGroupText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

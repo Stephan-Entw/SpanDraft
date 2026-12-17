@@ -55,7 +55,7 @@ public sealed class StartPageControlTests
             Assert.Equal(label, AutomationProperties.GetName(library));
             Assert.DoesNotContain("…", label);
             var icon = Assert.Single(library.GetVisualDescendants().OfType<PathIcon>());
-            string key = name == "SectionLibraryButton" ? "OwnIcon.IProfile" : "OwnIcon.HatchedBlock";
+            string key = name == "SectionLibraryButton" ? "OwnIcon.SectionIProfile" : "OwnIcon.HatchedBlock";
             Assert.Same(Application.Current!.FindResource(key), icon.Data);
             var text = Assert.Single(library.GetVisualDescendants().OfType<TextBlock>());
             Assert.Equal(label, text.Text);
