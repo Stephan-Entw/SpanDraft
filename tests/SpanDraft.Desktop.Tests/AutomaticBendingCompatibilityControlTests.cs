@@ -92,7 +92,7 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
 
         var rows = picker.GetVisualDescendants().OfType<Button>().ToArray();
         Assert.DoesNotContain(rows, b => b.Tag is InstallationChoice);
-        var row = Assert.Single(rows, b => b.GetVisualDescendants().OfType<SectionShapeIcon>()
+        var row = Assert.Single(rows, b => b.GetVisualDescendants().OfType<SectionFormIcon>()
             .Any(icon => icon.Type == SectionEditorType.Angle));
         Assert.True(row.IsEffectivelyEnabled);
         row.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

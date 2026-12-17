@@ -52,7 +52,7 @@
     <Button x:Name="SectionCardButton" Grid.Row="1" Grid.Column="1" Classes="beamSetupSurface" Click="OpenPicker" IsEnabled="{Binding CanPick}"
             AutomationProperties.Name="{x:Static resources:Strings.SectionSelection}" AutomationProperties.HelpText="{Binding SectionName}">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-        <controls:SectionShapeIcon Type="{Binding SectionType}" Profile="{Binding Profile}" IsVisible="{Binding HasSection}" Width="24" Height="24" />
+        <controls:SectionFormIcon Type="{Binding SectionType}" IsVisible="{Binding HasSection}" />
         <controls:TechnicalTextBlock Grid.Column="1" x:Name="SectionDescription" Text="{Binding SectionName}" Classes="body" Classes.definitionName="{Binding HasSection}" VerticalAlignment="Center"
                                      TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SectionName}" />
         <Border Grid.Column="2" Width="36" Height="20" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0" IsVisible="{Binding HasSection}" />

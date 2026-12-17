@@ -165,7 +165,7 @@ internal sealed class DefinitionPicker : Grid
         if (section is not null)
         {
             var type = ProjectSetupViewModel.SectionTypeOf(section);
-            symbol = new SectionShapeIcon { Type = type, Profile = SetupSegmentCard.Preview(section, type), Width = 22, Height = 22 };
+            symbol = new SectionFormIcon { Type = type, HorizontalAlignment = HorizontalAlignment.Center };
         }
         else
         {

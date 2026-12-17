@@ -54,7 +54,7 @@ public sealed class DesktopProjectSetupControlTests
         var sectionButton = emptyCard.Part<Button>("SectionCardButton")!;
         Assert.Equal(new[] { Strings.SectionSelection }, sectionButton.GetVisualDescendants().OfType<TextBlock>()
             .Where(t => t.IsEffectivelyVisible).Select(t => t.Text));
-        Assert.DoesNotContain(sectionButton.GetVisualDescendants().OfType<SpanDraft.Desktop.Controls.SectionShapeIcon>(), i => i.IsEffectivelyVisible);
+        Assert.DoesNotContain(sectionButton.GetVisualDescendants().OfType<SpanDraft.Desktop.Controls.SectionFormIcon>(), i => i.IsEffectivelyVisible);
         var materialButton = emptyCard.Part<Button>("MaterialCardButton")!;
         Assert.Equal(new[] { Strings.SelectMaterialRequired }, materialButton.GetVisualDescendants().OfType<TextBlock>()
             .Where(t => t.IsEffectivelyVisible).Select(t => t.Text));
@@ -350,7 +350,8 @@ public sealed class DesktopProjectSetupControlTests
         {
             Assert.True(button.Bounds.Height > 0); Assert.True(button.BorderThickness.Left > 0);
             Assert.All(button.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible), text => Assert.True(text.Bounds.Height >= text.TextLayout.Height));
-            Assert.True(Assert.Single(button.GetVisualDescendants().OfType<PathIcon>()).IsEffectivelyVisible);
+            // The form icon of the section button is itself a PathIcon; the contract is the single change chevron next to it.
+            Assert.True(Assert.Single(button.GetVisualDescendants().OfType<PathIcon>(), i => i is not SpanDraft.Desktop.Controls.SectionFormIcon).IsEffectivelyVisible);
             Assert.Equal(Application.Current!.FindResource("Surface"), button.Background);
         }
         Assert.True(lengthArea.Bounds.Bottom <= section.Bounds.Top);
