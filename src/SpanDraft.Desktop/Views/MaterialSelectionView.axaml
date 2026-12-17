@@ -20,8 +20,8 @@
       <Setter Property="Template">
         <ControlTemplate>
           <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
-                            Padding="12,7" MinHeight="42" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
-                            CornerRadius="{StaticResource RadiusXS}" />
+                            Padding="24,7" MinHeight="{DynamicResource TableRowHeightRich}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
+                            CornerRadius="{DynamicResource TableRowCornerRadius}" />
         </ControlTemplate>
       </Setter>
       <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
@@ -35,15 +35,10 @@
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="Height" Value="{DynamicResource StandardControl}" />
-      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="Padding" Value="24,0" />
     </Style>
     <Style Selector="PathIcon#MaterialGroupChevron.expanded">
       <Setter Property="RenderTransform" Value="rotate(90deg)" />
-    </Style>
-    <!-- Calmer hierarchy than the shared table and detail styles; applies to this view only. -->
-    <Style Selector="controls|MaterialTableColumns.materialHeading :is(TextBlock)">
-      <Setter Property="FontWeight" Value="Medium" />
-      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
     </Style>
   </UserControl.Styles>
   <Grid Background="{DynamicResource Surface}" RowDefinitions="Auto,*">
@@ -81,7 +76,7 @@
               </StackPanel>
             </Button>
           </Grid>
-          <ListBox x:Name="MaterialEntries" Grid.Row="1" Margin="12,0" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" SelectionMode="Single"
+          <ListBox x:Name="MaterialEntries" Grid.Row="1" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" SelectionMode="Single"
               Classes="materialEntries" DoubleTapped="EntriesDoubleTapped" AutomationProperties.Name="{x:Static resources:Strings.MaterialList}">
             <ListBox.DataTemplates>
             <DataTemplate DataType="vm:MaterialSelectionItem">
@@ -118,8 +113,8 @@
                   <PathIcon x:Name="MaterialGroupChevron" Data="{StaticResource FluentIcon.ChevronRight}" Width="12" Height="12"
                             Classes.expanded="{Binding IsExpanded}" IsVisible="{Binding CanCollapse}"
                             Foreground="{DynamicResource TextSecondary}" />
-                  <TextBlock x:Name="MaterialGroupTitle" Grid.Column="1" Text="{Binding Title}" FontSize="13" FontWeight="Medium"
-                             VerticalAlignment="Center" Foreground="{DynamicResource TextPrimary}" />
+                  <TextBlock x:Name="MaterialGroupTitle" Grid.Column="1" Classes="tableGroup" Text="{Binding Title}"
+                             VerticalAlignment="Center" />
                   <TextBlock x:Name="MaterialGroupCount" Grid.Column="2" Text="{Binding Count}" IsVisible="{Binding IsCollapsed}"
                              Classes="secondary" VerticalAlignment="Center" />
                 </Grid>
@@ -129,14 +124,15 @@
             <ListBox.Template>
               <ControlTemplate>
                 <Grid RowDefinitions="Auto,*">
-                  <!-- The heading uses the actual viewport, including the space reserved by a visible scrollbar. -->
-                  <Border Background="{DynamicResource SurfaceHover}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,1">
-                    <Border Width="{Binding #PART_ScrollViewer.Viewport.Width}" HorizontalAlignment="Left" Padding="12,10">
-                      <controls:MaterialTableColumns x:Name="MaterialTableHeader" Classes="materialColumns materialHeading">
-                        <TextBlock Text="{x:Static resources:Strings.MaterialDesignation}" Margin="56,0,0,0" />
-                        <TextBlock Grid.Column="1" Text="{x:Static resources:Strings.MaterialNumber}" />
-                        <TextBlock Grid.Column="2" controls:TechnicalTextPresenter.Content="{Binding $parent[UserControl].((vm:MaterialSelectionViewModel)DataContext).YoungsModulusHeader}" TextAlignment="Right" />
-                        <controls:TechnicalTextBlock Grid.Column="3" Text="{Binding $parent[UserControl].((vm:MaterialSelectionViewModel)DataContext).StrengthHeader}" TextWrapping="Wrap" TextAlignment="Right" />
+                  <!-- The heading band spans the full width of the table; its columns use the actual viewport, including the space reserved by a visible scrollbar,
+                       and start where the row text starts (rows are padded by 24). -->
+                  <Border Background="{DynamicResource TableHeaderBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,1" MinHeight="{DynamicResource TableHeaderHeight}">
+                    <Border Width="{Binding #PART_ScrollViewer.Viewport.Width}" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="24,6">
+                      <controls:MaterialTableColumns x:Name="MaterialTableHeader" Classes="materialColumns">
+                        <TextBlock Classes="tableHeader" Text="{x:Static resources:Strings.MaterialDesignation}" Margin="56,0,0,0" />
+                        <TextBlock Classes="tableHeader" Grid.Column="1" Text="{x:Static resources:Strings.MaterialNumber}" />
+                        <TextBlock Classes="tableHeader" Grid.Column="2" controls:TechnicalTextPresenter.Content="{Binding $parent[UserControl].((vm:MaterialSelectionViewModel)DataContext).YoungsModulusHeader}" TextAlignment="Right" />
+                        <controls:TechnicalTextBlock Classes="tableHeader" Grid.Column="3" Text="{Binding $parent[UserControl].((vm:MaterialSelectionViewModel)DataContext).StrengthHeader}" TextWrapping="Wrap" TextAlignment="Right" />
                       </controls:MaterialTableColumns>
                     </Border>
                   </Border>

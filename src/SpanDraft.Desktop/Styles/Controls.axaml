@@ -443,10 +443,6 @@
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="FontSize" Value="{DynamicResource BodySize}" />
   </Style>
-  <Style Selector="controls|MaterialTableColumns.materialHeading :is(TextBlock)">
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-  </Style>
   <Style Selector="Grid.materialInputRow">
     <Setter Property="Margin" Value="0,0,0,12" />
   </Style>
