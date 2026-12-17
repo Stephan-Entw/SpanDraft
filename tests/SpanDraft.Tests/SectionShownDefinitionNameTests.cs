@@ -16,7 +16,7 @@ namespace SpanDraft.Tests;
 /// DEV-98 A1: the title, the sketch and the values of the editor always describe one and the same definition: the draft
 /// while the typed values are valid, otherwise the last valid state of the active form. An invalid text never reaches a name.
 /// </summary>
-public sealed class SectionShownDefinitionNameTests
+public sealed partial class SectionShownDefinitionNameTests
 {
     private static readonly ResultPresentationOptions Mechanical = new(UnitProfile.MechanicalEngineering, significantDigits: 5);
     private static readonly ResultPresentationOptions UnitedStates = new(UnitProfile.UnitedStates, significantDigits: 5);
