@@ -188,43 +188,39 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </controls:ModelGroup>
-          <controls:ModelGroup x:Name="ReactionsGroup" Title="{x:Static resources:Strings.Reactions}" IsVisible="{Binding Overview.HasReactions}">
-            <StackPanel x:Name="ReactionsSection" Spacing="{StaticResource Space4}" IsVisible="{Binding Overview.HasReactions}">
-              <StackPanel IsVisible="{Binding !Overview.IsInstalled}">
-                <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NVVV" /></controls:OverviewTableRow.Scope>
-                <controls:OverviewTableRow Classes="overviewRow tableHeader" IsHeader="True">
-                  <TextBlock controls:OverviewTableRow.Column="0" Text="{x:Static resources:Strings.Support}" />
-                  <TextBlock x:Name="ReactionXHeader" controls:OverviewTableRow.Column="1" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionXHeaderText}" Classes="number" />
-                  <TextBlock x:Name="ReactionYHeader" controls:OverviewTableRow.Column="2" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionYHeaderText}" Classes="number" />
-                  <TextBlock x:Name="ReactionMomentHeader" controls:OverviewTableRow.Column="3" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionMomentHeaderText}" Classes="number" />
-                </controls:OverviewTableRow>
-                <ItemsControl x:Name="ReactionTable" ItemsSource="{Binding Overview.Reactions}" ItemTemplate="{StaticResource ReactionRowTemplate}" />
-              </StackPanel>
-              <StackPanel IsVisible="{Binding Overview.IsInstalled}" Spacing="{StaticResource Space4}">
-                <TextBlock Text="{x:Static resources:Strings.ReactionForces}" Classes="subheading" />
-                <StackPanel>
-                  <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NVVV" /></controls:OverviewTableRow.Scope>
-                  <controls:OverviewTableRow Classes="overviewRow tableHeader" IsHeader="True">
-                    <TextBlock controls:OverviewTableRow.Column="0" Text="{x:Static resources:Strings.Support}" />
-                    <TextBlock controls:OverviewTableRow.Column="1" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionXHeaderText}" Classes="number" />
-                    <TextBlock controls:OverviewTableRow.Column="2" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionYHeaderText}" Classes="number" />
-                    <TextBlock controls:OverviewTableRow.Column="3" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionZHeaderText}" Classes="number" />
-                  </controls:OverviewTableRow>
-                  <ItemsControl x:Name="ReactionForceTable" ItemsSource="{Binding Overview.Reactions}" ItemTemplate="{StaticResource ReactionForceRowTemplate}" />
-                </StackPanel>
-                <StackPanel x:Name="ReactionMomentsSection" IsVisible="{Binding Overview.HasReactionMoments}" Spacing="{StaticResource Space4}">
-                  <TextBlock Text="{x:Static resources:Strings.ReactionMoments}" Classes="subheading" />
-                  <StackPanel>
-                    <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NVV" /></controls:OverviewTableRow.Scope>
-                    <controls:OverviewTableRow Classes="overviewRow tableHeader" IsHeader="True">
-                      <TextBlock controls:OverviewTableRow.Column="0" Text="{x:Static resources:Strings.Support}" />
-                      <TextBlock controls:OverviewTableRow.Column="1" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionMyHeaderText}" Classes="number" />
-                      <TextBlock controls:OverviewTableRow.Column="2" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionMzHeaderText}" Classes="number" />
-                    </controls:OverviewTableRow>
-                    <ItemsControl x:Name="ReactionMomentTable" ItemsSource="{Binding Overview.Reactions}" ItemTemplate="{StaticResource ReactionMomentRowTemplate}" />
-                  </StackPanel>
-                </StackPanel>
-              </StackPanel>
+          <controls:ModelGroup x:Name="ReactionsGroup" Title="{x:Static resources:Strings.Reactions}" IsVisible="{Binding Overview.ShowStandardReactions}">
+            <StackPanel x:Name="ReactionsSection">
+              <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NVVV" /></controls:OverviewTableRow.Scope>
+              <controls:OverviewTableRow Classes="overviewRow tableHeader" IsHeader="True">
+                <TextBlock controls:OverviewTableRow.Column="0" Text="{x:Static resources:Strings.Support}" />
+                <TextBlock x:Name="ReactionXHeader" controls:OverviewTableRow.Column="1" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionXHeaderText}" Classes="number" />
+                <TextBlock x:Name="ReactionYHeader" controls:OverviewTableRow.Column="2" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionYHeaderText}" Classes="number" />
+                <TextBlock x:Name="ReactionMomentHeader" controls:OverviewTableRow.Column="3" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionMomentHeaderText}" Classes="number" />
+              </controls:OverviewTableRow>
+              <ItemsControl x:Name="ReactionTable" ItemsSource="{Binding Overview.Reactions}" ItemTemplate="{StaticResource ReactionRowTemplate}" />
+            </StackPanel>
+          </controls:ModelGroup>
+          <controls:ModelGroup x:Name="ReactionForcesGroup" Title="{x:Static resources:Strings.ReactionForces}" IsVisible="{Binding Overview.ShowInstalledReactions}">
+            <StackPanel>
+              <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NVVV" /></controls:OverviewTableRow.Scope>
+              <controls:OverviewTableRow Classes="overviewRow tableHeader" IsHeader="True">
+                <TextBlock controls:OverviewTableRow.Column="0" Text="{x:Static resources:Strings.Support}" />
+                <TextBlock controls:OverviewTableRow.Column="1" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionXHeaderText}" Classes="number" />
+                <TextBlock controls:OverviewTableRow.Column="2" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionYHeaderText}" Classes="number" />
+                <TextBlock controls:OverviewTableRow.Column="3" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionZHeaderText}" Classes="number" />
+              </controls:OverviewTableRow>
+              <ItemsControl x:Name="ReactionForceTable" ItemsSource="{Binding Overview.Reactions}" ItemTemplate="{StaticResource ReactionForceRowTemplate}" />
+            </StackPanel>
+          </controls:ModelGroup>
+          <controls:ModelGroup x:Name="ReactionMomentsGroup" Title="{x:Static resources:Strings.ReactionMoments}" IsVisible="{Binding Overview.ShowInstalledReactionMoments}">
+            <StackPanel>
+              <controls:OverviewTableRow.Scope><controls:OverviewTableScope Roles="NVV" /></controls:OverviewTableRow.Scope>
+              <controls:OverviewTableRow Classes="overviewRow tableHeader" IsHeader="True">
+                <TextBlock controls:OverviewTableRow.Column="0" Text="{x:Static resources:Strings.Support}" />
+                <TextBlock controls:OverviewTableRow.Column="1" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionMyHeaderText}" Classes="number" />
+                <TextBlock controls:OverviewTableRow.Column="2" controls:TechnicalTextPresenter.Content="{Binding Overview.ReactionMzHeaderText}" Classes="number" />
+              </controls:OverviewTableRow>
+              <ItemsControl x:Name="ReactionMomentTable" ItemsSource="{Binding Overview.Reactions}" ItemTemplate="{StaticResource ReactionMomentRowTemplate}" />
             </StackPanel>
           </controls:ModelGroup>
           <controls:ModelGroup x:Name="MomentReleaseResultsGroup" Title="{x:Static resources:Strings.MomentReleaseResults}"

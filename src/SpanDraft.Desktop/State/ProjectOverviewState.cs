@@ -258,6 +258,9 @@ public sealed class ProjectOverviewState
     public bool HasMoments => Moments.Count > 0;
     public bool HasDistributedLoads => DistributedLoads.Count > 0;
     public bool HasReactions => Reactions.Count > 0;
+    public bool ShowStandardReactions => HasReactions && !IsInstalled;
+    public bool ShowInstalledReactions => HasReactions && IsInstalled;
+    public bool ShowInstalledReactionMoments => HasReactions && HasReactionMoments;
     public bool HasMomentReleases => MomentReleases.Count > 0;
     public bool HasMomentReleaseResults => MomentReleaseResults.Count > 0;
     public bool HasSelfWeights => SelfWeights.Count > 0;

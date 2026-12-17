@@ -424,7 +424,7 @@ public sealed class DesktopNavigationTests
         Assert.True(modelScroll.Offset.Y > 0);
         Assert.Equal(editorOffset, editorScroll.Offset);
         Assert.Contains(overview.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Long committed load name 35");
-        Assert.True(Named<StackPanel>(overview, "ReactionsSection")!.IsVisible);
+        Assert.True(Named<ModelGroup>(overview, "ReactionsGroup")!.IsVisible || Named<ModelGroup>(overview, "ReactionForcesGroup")!.IsVisible);
         Assert.True(Named<StackPanel>(overview, "IndicatorsPanel")!.IsVisible);
         Assert.Null(Named<TextBlock>(overview, "AnalysisStatus"));
         Assert.False(view.FindControl<Grid>("ResultStatus")!.IsVisible);
@@ -465,7 +465,7 @@ public sealed class DesktopNavigationTests
 
         Assert.True(model.Editor.Session.Commit(new(model.Editor.Document.WithSupports([]), model.Editor.EditorPresentation)));
         Layout(window, width, height);
-        Assert.False(Named<StackPanel>(overview, "ReactionsSection")!.IsVisible);
+        Assert.All(new[] { "ReactionsGroup", "ReactionForcesGroup", "ReactionMomentsGroup" }, name => Assert.False(Named<ModelGroup>(overview, name)!.IsVisible));
         Assert.False(Named<StackPanel>(overview, "IndicatorsPanel")!.IsVisible);
         Assert.False(Named<StackPanel>(overview, "IndicatorsSection")!.IsVisible);
         Assert.Null(Named<TextBlock>(overview, "AnalysisStatus"));
@@ -688,7 +688,7 @@ public sealed class DesktopNavigationTests
             Assert.Equal(0, table.ItemCount);
             Assert.True(IsHiddenByItsSection(table), tableName + " is shown without entities");
         }
-        Assert.False(Named<StackPanel>(overview, "ReactionsSection")!.IsVisible);
+        Assert.All(new[] { "ReactionsGroup", "ReactionForcesGroup", "ReactionMomentsGroup" }, name => Assert.False(Named<ModelGroup>(overview, name)!.IsVisible));
         Assert.False(Named<StackPanel>(overview, "IndicatorsSection")!.IsVisible);
         Assert.Null(Named<TextBlock>(overview, "AnalysisStatus"));
         var view = Assert.Single(window.GetVisualDescendants().OfType<EditorView>());

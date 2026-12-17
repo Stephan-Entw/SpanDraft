@@ -71,11 +71,19 @@ public sealed class ResultsPanelRenderingTests
         Assert.Empty(title.GetVisualAncestors().OfType<Button>());
         Assert.True(group.IsCollapsed);
         Assert.Equal(Strings.AdditionalSegments, group.Title);
-        var reactions = view.FindControl<ModelGroup>("ReactionsGroup")!;
+        var reactions = view.FindControl<ModelGroup>("ReactionForcesGroup")!;
         Assert.False(reactions.IsCollapsed);
         Assert.True(indicators.Bounds.Bottom <= group.Bounds.Top && group.Bounds.Bottom <= reactions.Bounds.Top);
-        Assert.Equal(Strings.Reactions, Assert.Single(reactions.GetVisualDescendants().OfType<Button>(),
+        Assert.Equal(Strings.ReactionForces, Assert.Single(reactions.GetVisualDescendants().OfType<Button>(),
             b => b.Name == "PART_Header").GetVisualDescendants().OfType<TextBlock>().Single().Text);
+        var moments = view.FindControl<ModelGroup>("ReactionMomentsGroup")!;
+        Assert.False(moments.IsCollapsed);
+        Assert.Equal(Strings.ReactionMoments, Assert.Single(moments.GetVisualDescendants().OfType<Button>(),
+            b => b.Name == "PART_Header").GetVisualDescendants().OfType<TextBlock>().Single().Text);
+        Assert.Equal(reactions.Bounds.Left, moments.Bounds.Left);
+        Assert.Equal(reactions.Bounds.Width, moments.Bounds.Width);
+        Assert.Equal(group.Bounds.Left, reactions.Bounds.Left);
+        Assert.True(reactions.Bounds.Bottom <= moments.Bounds.Top);
 
         group.IsCollapsed = false;
         Render();
