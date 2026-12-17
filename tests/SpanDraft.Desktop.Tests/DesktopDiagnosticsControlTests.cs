@@ -253,6 +253,9 @@ public sealed class DesktopDiagnosticsControlTests
         Arrange(window);
         // The rule under the header belongs to the header, so it is there whatever the body holds.
         Assert.True(window.FindControl<Border>("HeaderFrame")!.BorderThickness.Bottom > 0);
+        // The heading band is the shared table heading band; the dense two-level header keeps its own heights.
+        Assert.Equal(TableTokenTests.ColorOf("TableHeaderBackground"),
+            Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(window.FindControl<Border>("HeaderFrame")!.Background).Color);
         // Columns are told apart by their spacing alone: no cell draws a vertical rule.
         var table = (Control)window.FindControl<Border>("HeaderFrame")!.Parent!;
         Assert.All(table.GetVisualDescendants().OfType<Border>(), border =>
