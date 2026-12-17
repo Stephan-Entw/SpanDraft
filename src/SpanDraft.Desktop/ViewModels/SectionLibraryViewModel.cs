@@ -35,7 +35,7 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
         _snapshots = definitions?.SectionSnapshots().Select(snapshot =>
         {
             string label = snapshot.Name ?? SectionDisplay.Name(snapshot.Value, owner.ResultPresentation);
-            return new SectionChoice(new(label, snapshot.Value), ProjectSetupViewModel.SectionTypeOf(snapshot.Value),
+            return new SectionChoice(new(label, snapshot.Value, isAutomaticName: snapshot.Name is null), ProjectSetupViewModel.SectionTypeOf(snapshot.Value),
                 Strings.PickerProject, definitions.Usage(snapshot.Segments)) { Snapshot = snapshot, IsCurrent = _target is { } target && snapshot.Segments.Contains(target) };
         }).ToArray() ?? [];
         BackCommand = new(() => { if (IsProjectEdit) Editor!.CancelCommand.Execute(null); else _ = owner.CloseLibraryAsync(); }, () => !owner.IsBusy);
@@ -161,7 +161,7 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
             Refresh();
             return;
         }
-        var name = item.IsProject ? item.Snapshot!.Name : item.Entry.Name;
+        var name = TemplateName(item);
         if (_setup!.PickSection(item.Entry.Section, name)) _owner.CloseLibrary();
     }
 
@@ -254,7 +254,7 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
                 var (previousRow, previousKey) = (_selectedRow, _selectedKey);
                 _selectedRow = value; _selectedKey = value.EntryKey;
                 // A refused template is not shown as taken over: the list goes back to what it showed.
-                if (!Editor.LoadTemplate(template.Entry.Section, template.IsProject ? template.Snapshot!.Name : template.Entry.Name))
+                if (!Editor.LoadTemplate(template.Entry.Section, TemplateName(template)))
                 { _selectedRow = previousRow; _selectedKey = previousKey; }
                 Notify(nameof(SelectedRow)); SelectionChanged();
                 return;
@@ -314,6 +314,10 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
             SelectedRow = Find();
         }
     }
+
+    /// <summary>The name a section taken over into a project carries: null (generated there) for an automatic name.</summary>
+    private static string? TemplateName(SectionChoice choice) => choice.IsProject ? choice.Snapshot!.Name
+        : choice.Entry.IsAutomaticName ? null : choice.Entry.Name;
 
     private static string KeyOf(SectionChoice choice) => choice.IsProject ? $"project:{choice.Snapshot!.Segments.First()}" : $"library:{choice.Entry.Name}";
 

@@ -23,4 +23,6 @@ internal sealed record SectionLibraryEntryV2
     public string? Group { get; init; }
     /// <summary>Absent: false. An explicit null or a non-boolean value is invalid.</summary>
     public bool Favorite { get; init; }
+    /// <summary>Absent: false (the user chose the name). An explicit null or a non-boolean value is invalid.</summary>
+    public bool IsAutomaticName { get; init; }
 }

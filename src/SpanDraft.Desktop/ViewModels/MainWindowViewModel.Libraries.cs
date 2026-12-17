@@ -89,10 +89,11 @@ public sealed partial class MainWindowViewModel
         SectionDefinitionViewModel? self = null;
         var editor = new SectionDefinitionViewModel(ResultPresentation, showLibraryOption: false,
             initialState: original is null ? null : new(original.Section,
-                new SegmentBending.PlanarAxis(original.Section.Axes[0].AxisDesignation), original.Name),
+                new SegmentBending.PlanarAxis(original.Section.Axes[0].AxisDesignation),
+                original.IsAutomaticName ? null : original.Name, original.IsAutomaticName ? original.Name : null),
             preserveInputs: () => _mainMenuOpen || _settingsDialogOpen,
             isWorkspaceBusy: () => IsBusy,
-            saveTemplate: candidate => SaveLibraryEntryAsync(candidate.Name, candidate.Section, self!.GroupTarget, self.IsFavorite, copy ? null : original),
+            saveTemplate: candidate => SaveLibraryEntryAsync(candidate.Name, candidate.Section, self!.GroupTarget, self.IsFavorite, copy ? null : original, candidate.IsAutomaticName),
             mode: SectionEditorMode.LibraryEntry) { NameTaken = name => UserSections.Find(name) is { } other && !ReferenceEquals(other, copy ? null : original) };
         self = editor;
         editor.BeginLibraryEntry(original is { } source && !copy ? UserSections.GroupOf(source) is { } own ? new SectionGroupTarget.Existing(own) : SectionGroupTarget.Shape
@@ -159,8 +160,9 @@ public sealed partial class MainWindowViewModel
     {
         if (!CanSaveSections) return Strings.SectionLibraryUnavailable;
         var result = expectedOriginal is null
-            ? await _services.Sections.AddAsync(entry.Name, entry.Section, duplicateGroup is null ? null : new SectionGroupTarget.Existing(duplicateGroup))
-            : await _services.Sections.ReplaceDefinitionAsync(expectedOriginal, entry.Name, entry.Section);
+            ? await _services.Sections.AddAsync(entry.Name, entry.Section, duplicateGroup is null ? null : new SectionGroupTarget.Existing(duplicateGroup),
+                isAutomaticName: entry.IsAutomaticName)
+            : await _services.Sections.ReplaceDefinitionAsync(expectedOriginal, entry.Name, entry.Section, entry.IsAutomaticName);
         return Describe(result, Strings.SectionLibraryUnavailable);
     });
 
@@ -170,12 +172,12 @@ public sealed partial class MainWindowViewModel
     /// original the session started from. Existing callers of <see cref="SaveSectionAsync"/> keep their definition-only contract.
     /// </summary>
     public Task<string?> SaveLibraryEntryAsync(string name, ISectionDefinition section, SectionGroupTarget group, bool isFavorite,
-        SectionLibraryEntry? expectedOriginal = null) => LibraryOperationAsync(async () =>
+        SectionLibraryEntry? expectedOriginal = null, bool isAutomaticName = false) => LibraryOperationAsync(async () =>
     {
         if (!CanSaveSections) return Strings.SectionLibraryUnavailable;
         var result = expectedOriginal is null
-            ? await _services.Sections.AddAsync(name, section, group, isFavorite)
-            : await _services.Sections.ReplaceAsync(expectedOriginal, name, section, group, isFavorite);
+            ? await _services.Sections.AddAsync(name, section, group, isFavorite, isAutomaticName)
+            : await _services.Sections.ReplaceAsync(expectedOriginal, name, section, group, isFavorite, isAutomaticName);
         return Describe(result, Strings.SectionLibraryUnavailable);
     });
 

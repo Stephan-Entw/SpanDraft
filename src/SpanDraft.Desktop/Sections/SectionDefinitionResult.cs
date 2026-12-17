@@ -5,8 +5,13 @@ using SpanDraft.Desktop.ViewModels;
 
 namespace SpanDraft.Desktop.Sections;
 
+/// <param name="DisplayName">The name the user chose; null for an automatic name.</param>
+/// <param name="StoredAutomaticName">
+/// The generated name an automatically named library entry was stored with. It stays the name while the definition is
+/// unchanged, so that a different language or unit setting does not rename the entry; exclusive with <paramref name="DisplayName"/>.
+/// </param>
 public sealed record SectionDefinitionInitialState(ISectionDefinition Section, SegmentBending Bending,
-    string? DisplayName = null);
+    string? DisplayName = null, string? StoredAutomaticName = null);
 
 public sealed record SectionDefinitionResult(ISectionDefinition Section, SegmentBending Bending, string DisplayName,
     bool IsAutomaticName = false);

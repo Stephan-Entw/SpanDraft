@@ -44,7 +44,7 @@ public sealed class SectionLibraryCodecTests
         Assert.Equal("SpanDraft.SectionLibrary", root["format"]!.GetValue<string>());
         Assert.Equal(2, root["formatVersion"]!.GetValue<int>());
         Assert.Empty(root["groups"]!.AsArray());
-        Assert.Equal(new[] { "favorite", "name", "section" }, root["entries"]![0]!.AsObject().Select(p => p.Key).Order());
+        Assert.Equal(new[] { "favorite", "isAutomaticName", "name", "section" }, root["entries"]![0]!.AsObject().Select(p => p.Key).Order());
         var wire = root["entries"]![0]!["section"]!;
         Assert.Equal(Types[kind], wire["type"]!.GetValue<string>());
         Assert.Equal(Fields[kind].Append("type").Order(), wire.AsObject().Select(p => p.Key).Order());

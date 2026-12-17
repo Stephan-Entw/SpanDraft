@@ -54,6 +54,9 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     private string? _draftName;
     // The name belongs to the entry, not to one of its forms.
     private string? _customName;
+    // The generated name a library entry was stored with: it stays the automatic name while the definition is unchanged.
+    internal sealed record StoredName(ISectionDefinition Section, string Name);
+    private StoredName? _stored;
     private int _pendingCount;
     private bool _draftValueChanged, _previewIsStale;
     private IReadOnlyList<SectionDefinitionAxisValue> _axisValues = [];
@@ -123,6 +126,12 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             ? ManualConfiguration(section) : ManualAxisConfiguration.Y, Axis = (initial.Bending as SegmentBending.PlanarAxis)?.Axis };
         _openedForm = _type;
         _openedInstallation = (initial.Bending as SegmentBending.InstalledGeometry)?.Installation;
+        if (initial.StoredAutomaticName is { } stored)
+        {
+            if (initial.DisplayName is not null || string.IsNullOrWhiteSpace(stored) || stored != stored.Trim())
+                throw new ArgumentException("A stored automatic name is nonempty, trimmed and excludes a chosen name.", nameof(initial));
+            _stored = new(section, stored);
+        }
         _customName = initial.DisplayName;
         EnsureInputs();
         foreach (var value in PresetValues(section)) Current.Inputs[value.Key].Load(value.Value);
@@ -255,11 +264,17 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     private string LibraryName => IsEditingName ? PendingName.Trim() : DisplayName;
     private SectionLibraryEntry? ExistingLibraryEntry => string.IsNullOrWhiteSpace(LibraryName) ? null
         : _library?.Entries.FirstOrDefault(e => StringComparer.OrdinalIgnoreCase.Equals(e.Name, LibraryName));
+    /// <summary>Whether the name the library would store is a generated one; typing a different name makes it a chosen one.</summary>
+    private bool LibraryNameIsAutomatic => !HasCustomName && (!IsEditingName || string.Equals(PendingName.Trim(), DisplayName, StringComparison.Ordinal));
+    /// <summary>The entry has this name and definition and the same kind of name; anything else is a different entry.</summary>
     public bool IsInLibrary => HasValidLibraryDraft && ExistingLibraryEntry is { } entry
-        && ProjectState.SectionContentEquals(entry.Section, _draftSection!);
+        && ProjectState.SectionContentEquals(entry.Section, _draftSection!) && entry.IsAutomaticName == LibraryNameIsAutomatic;
     public bool HasLibraryNameConflict => HasValidLibraryDraft && ExistingLibraryEntry is not null && !IsInLibrary;
+    /// <summary>The entry that holds this name and definition, but names it the other way: nothing is saved, the entry must be edited on purpose.</summary>
+    private bool IsNameKindConflict => HasLibraryNameConflict && ExistingLibraryEntry is { } entry
+        && ProjectState.SectionContentEquals(entry.Section, _draftSection!) && entry.IsAutomaticName != LibraryNameIsAutomatic;
     public string LibraryActionLabel => IsInLibrary ? Strings.InLibrary : Strings.SaveToLibrary;
-    public string? LibraryMessage => HasLibraryNameConflict ? Strings.LibraryNameTaken
+    public string? LibraryMessage => IsNameKindConflict ? Strings.LibraryNameKindDiffers : HasLibraryNameConflict ? Strings.LibraryNameTaken
         : LibraryError == Strings.LibrarySaveFailed ? Strings.LibrarySaveFailedShort : LibraryError;
     /// <summary>The short save error left of the editor buttons (Z7).</summary>
     public string? SaveErrorShort => LibraryError == Strings.LibrarySaveFailed ? Strings.LibrarySaveFailedShort : LibraryError;
@@ -757,6 +772,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     private void UpdateAutomaticName(Dictionary<string, double> values) => Current.AutomaticName = AutomaticName(values, _section);
     private string AutomaticName(Dictionary<string, double> values, ISectionDefinition? section)
     {
+        // A definition that equals the stored one keeps the stored name: language, units or number format never rename an entry.
+        if (section is not null && _stored is { } stored && ProjectState.SectionContentEquals(stored.Section, section)) return stored.Name;
         if (section is not null) return SectionDisplay.Name(section, Presentation);
         if (IsManual) return Strings.SectionDefinitionCustomName;
         string[] main = SectionPreviewGeometryResolver.ParameterKeys(_type!.Value).Where(k => k != "r").ToArray();
@@ -787,7 +804,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     {
         if (!HasDefinition || IsBusy) return;
         var before = CaptureHistory();
-        _customName = null; _editingName = false; _nameError = null; _saveError = null;
+        // The explicit return to the automatic name generates it afresh.
+        _customName = null; _stored = null; _editingName = false; _nameError = null; _saveError = null;
         UpdateAutomaticName(Parameters.Where(p => p.ConfirmedValue is not null).ToDictionary(p => p.Key, p => p.ConfirmedValue!.Value));
         Refresh(); RecordHistory(before);
     }
@@ -814,7 +832,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         {
             _busy = true;
             Refresh();
-            try { _saveError = await _saveTemplate(new SectionLibraryEntry(DisplayName, section)); }
+            try { _saveError = await _saveTemplate(new SectionLibraryEntry(DisplayName, section, isAutomaticName: !HasCustomName)); }
             finally { _busy = false; Refresh(); }
             if (_saveError is not null) return false;
         }
@@ -833,7 +851,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         _busy = true; Refresh();
         try
         {
-            _saveError = await _library!.SaveAsync(new SectionLibraryEntry(name, section));
+            _saveError = await _library!.SaveAsync(new SectionLibraryEntry(name, section, isAutomaticName: LibraryNameIsAutomatic));
             return _saveError is null;
         }
         finally { _busy = false; Refresh(); }
@@ -853,7 +871,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         var section = SectionDefinitionCompatibility.Normalize(entry.Section);
         if (FormOf(section) != _type) return;
         var before = CaptureHistory();
-        LoadValues(section, entry.Name);
+        LoadValues(section, entry.IsAutomaticName ? null : entry.Name);
         RecordHistory(before with { Replaced = _type });
     }
     /// <summary>
@@ -886,7 +904,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         foreach (var value in values) Current.Inputs[value.Key].Load(value.Value);
         NormalizeAxis();
         if (IsManual) Current.ManualAxisSelections[Current.Configuration] = Current.Axis;
-        _customName = name;
+        _customName = name; _stored = null;
         _editingName = false; _nameError = null;
         _highlight = null; _saveError = null;
         RefreshInputs();
