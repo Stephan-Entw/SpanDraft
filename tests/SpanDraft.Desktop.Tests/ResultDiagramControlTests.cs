@@ -74,7 +74,7 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         var overview = view;
         Assert.NotNull(Named<ItemsControl>(overview, "SegmentAssessmentList"));
         Assert.False(Assert.Single(editor.Overview.SegmentAssessments).HasHeading);
-        Assert.True(Named<StackPanel>(view, "ReactionMomentsSection")!.IsVisible);
+        Assert.True(Named<ModelGroup>(view, "ReactionMomentsGroup")!.IsVisible);
         Assert.Equal(0, selector.SelectedIndex);
         Assert.All(diagrams, diagram => Assert.True(diagram.IsVisible));
         Capture("vertical");
@@ -433,7 +433,7 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         var view = new EditorView { DataContext = editor };
         var window = new Window { Content = view };
         Arrange(window, 1100, 800);
-        Assert.Equal(moments, Named<StackPanel>(view, "ReactionMomentsSection")!.IsVisible);
+        Assert.Equal(moments, Named<ModelGroup>(view, "ReactionMomentsGroup")!.IsVisible);
         Assert.True(editor.CanSwitchPlane);
         Assert.True(view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
         foreach (var diagram in Diagrams(view))
