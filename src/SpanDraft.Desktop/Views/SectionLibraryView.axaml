@@ -125,7 +125,7 @@
                 </Grid>
                 <Grid IsVisible="{Binding !IsHeader}" ColumnDefinitions="*,Auto,28" MinHeight="32">
                   <Grid ColumnDefinitions="26,*" ColumnSpacing="10" Margin="0,0,8,0" VerticalAlignment="Center">
-                    <controls:SectionShapeIcon Width="26" Height="26" Type="{Binding IconType}" Profile="{Binding IconProfile}"/>
+                    <controls:SectionFormIcon Type="{Binding IconType}" HorizontalAlignment="Center"/>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                       <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DisplayName}"/>
                       <TextBlock Text="{Binding Second}" IsVisible="{Binding Second, Converter={x:Static ObjectConverters.IsNotNull}}" Classes="secondary" Classes.accent="{Binding SecondIsAccent}" TextTrimming="CharacterEllipsis"/>

@@ -7,6 +7,9 @@ using Avalonia.Controls.Templates;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
+using SpanDraft.Core.Beams;
+using SpanDraft.Core.Units;
+using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Desktop.Controls;
 using SpanDraft.Desktop.Resources;
@@ -21,7 +24,7 @@ namespace SpanDraft.Tests;
 
 /// <summary>
 /// The category icons of the section forms: one central assignment, the 24 x 24 artboard scaled as a whole, the theme foreground
-/// and the places where forms are chosen. Dynamic previews (<see cref="SectionShapeIcon"/> with a profile) are not part of this.
+/// and every place that identifies a form. The installation depictions (<see cref="SectionShapeIcon"/> with profile and angle) are not part of this.
 /// </summary>
 [Collection("Avalonia")]
 public sealed class SectionFormIconTests
@@ -186,6 +189,94 @@ public sealed class SectionFormIconTests
         var items = menu.Items.OfType<MenuItem>().Where(m => m.Icon is not null).ToList();
         Assert.Equal(library.NewMenuForms.Select(f => f.Value).Append(SectionEditorType.Manual), items.Select(i => Assert.IsType<SectionFormIcon>(i.Icon).Type));
         Assert.All(items, i => Assert.Equal((20d, 20d), (((Control)i.Icon!).Width, ((Control)i.Icon).Height)));
+        window.Close();
+    }
+
+    private static async Task<MainWindowViewModel> Workspace(params (string Name, ISectionDefinition Geometry)[] entries)
+    {
+        var files = new Files();
+        var main = new MainWindowViewModel(files: files, dialogs: new Dialogs(),
+            services: TestServices.Create(materialStore: new(files, "materials"), sectionStore: new(files, "sections")));
+        await main.Services.InitializeAsync();
+        foreach (var (name, geometry) in entries) Assert.Null(await main.SaveSectionAsync(new(name, geometry)));
+        return main;
+    }
+
+    private static readonly (string Name, ISectionDefinition Geometry, SectionEditorType Form)[] Samples =
+    [
+        ("Plate", new RectangleSectionGeometry(M(.1), M(.02)), SectionEditorType.Rectangle),
+        ("Round bar", new CircleSectionGeometry(M(.05)), SectionEditorType.Circle),
+        ("Beam", new ISectionGeometry(M(.2), M(.1), M(.006), M(.01), M(0)), SectionEditorType.ISection),
+        ("Custom", new ManualSectionDefinition(Area.FromSquareMeters(.003),
+            new ManualSectionAxis(SectionAxisDesignation.Y, SecondMomentOfArea.FromMetersToTheFourth(1e-5), SectionModulus.FromCubicMeters(1e-4))), SectionEditorType.Manual),
+    ];
+
+    [Fact]
+    public async Task EveryLibraryRowAndTheDraftRowShowTheCategoryIconOfItsForm()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var main = await Workspace(Samples.Select(x => (x.Name, x.Geometry)).ToArray());
+        main.OpenLibrary(true);
+        var library = Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel);
+        foreach (var header in library.Rows.Where(r => r.IsHeader && !r.Expanded).ToList()) library.ToggleBlock(header.BlockKey);
+        library.StartNew(SectionEditorType.Angle);
+        var view = new SectionLibraryView { DataContext = library };
+        var window = new Window { Content = view };
+        window.Show();
+        ArrangeSection(window, 1300, 800);
+
+        var list = Assert.Single(view.GetVisualDescendants().OfType<ListBox>(), l => l.Name == "SectionEntries");
+        Assert.DoesNotContain(list.GetVisualDescendants(), c => c is SectionShapeIcon);
+        var shown = list.GetVisualDescendants().OfType<SectionFormIcon>().Where(i => i.IsEffectivelyVisible).Select(i => i.Type).ToList();
+        foreach (var form in Samples.Select(x => x.Form).Append(SectionEditorType.Angle)) Assert.Contains(form, shown);
+        Assert.Equal(library.Rows.Count(r => !r.IsHeader), shown.Count);
+        Assert.All(list.GetVisualDescendants().OfType<SectionFormIcon>().Where(i => i.IsEffectivelyVisible), i => Assert.Equal((20d, 20d), (i.Width, i.Height)));
+        window.Close();
+    }
+
+    [Fact]
+    public async Task TheSectionPickerRowsUseTheCategoryIcon()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var main = await Workspace(Samples.Select(x => (x.Name, x.Geometry)).ToArray());
+        main.NewCommand.Execute(null);
+        var anchor = new Button { Width = 440 };
+        var owner = new Window { Content = anchor };
+        owner.Show();
+        ArrangeSection(owner, 1100, 650);
+        var picker = new DefinitionPicker(anchor, main.Setup, true);
+        picker.Open();
+        ArrangeSection(owner, 1100, 650);
+
+        Assert.DoesNotContain(picker.GetVisualDescendants(), c => c is SectionShapeIcon);
+        var forms = picker.GetVisualDescendants().OfType<SectionFormIcon>().Select(i => i.Type).ToList();
+        foreach (var form in Samples.Select(x => x.Form)) Assert.Contains(form, forms);
+        owner.Close();
+    }
+
+    [Fact]
+    public async Task TheSectionButtonOfASegmentIdentifiesTheFormByItsCategoryIconAndKeepsTheInstallationDepictions()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var main = await Workspace();
+        main.NewCommand.Execute(null);
+        var setup = main.Setup;
+        setup.SelectedSection = new ISectionGeometry(M(.2), M(.1), M(.006), M(.01), M(0));
+        setup.Bending = new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(Math.PI / 4));
+        var view = new ProjectSetupView { DataContext = setup };
+        var window = new Window { Content = view };
+        window.Show();
+        ArrangeSection(window, 1100, 650);
+
+        var button = Assert.Single(view.GetVisualDescendants().OfType<Button>(), b => b.Name == "SectionCardButton");
+        var icon = Assert.Single(button.GetVisualDescendants().OfType<SectionFormIcon>(), i => i.IsEffectivelyVisible);
+        Assert.Equal(SectionEditorType.ISection, icon.Type);
+        Assert.DoesNotContain(button.GetVisualDescendants(), c => c is SectionShapeIcon { IsEffectivelyVisible: true });
+        // The installation depictions of the same card keep their real profile and angle.
+        var installed = Assert.Single(view.GetVisualDescendants().OfType<SectionShapeIcon>(), i => i.Name == "InstalledIcon");
+        Assert.True(installed.IsEffectivelyVisible);
+        Assert.NotNull(installed.Profile);
+        Assert.Equal(-45, Assert.IsType<RotateTransform>(installed.RenderTransform).Angle, 8);
         window.Close();
     }
 

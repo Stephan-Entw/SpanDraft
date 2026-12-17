@@ -6,8 +6,8 @@ using SpanDraft.Desktop.ViewModels;
 namespace SpanDraft.Desktop.Controls;
 
 /// <summary>
-/// Category icon of a section form for selection and group lists. The shape of an actual section is never
-/// read from it: dynamic previews stay with <see cref="SectionShapeIcon"/>.
+/// Category icon of a section form: it identifies the form in lists, rows, menus and selection buttons. It never
+/// shows proportions or an installation angle; <see cref="SectionShapeIcon"/> does that where it matters.
 /// </summary>
 /// <remarks>
 /// The geometries come from the <c>OwnIcon.Section*</c> resources, which are drawn on a 24 x 24 artboard. The

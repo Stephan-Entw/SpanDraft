@@ -29,9 +29,8 @@ public sealed record SectionListRow
     public SectionEditorType DraftType { get; init; }
     /// <summary>Second line of an entry being edited or created ("Wird bearbeitet" / "Neu · noch nicht gespeichert").</summary>
     public string? Marker { get; init; }
+    /// <summary>Form of the category icon of the row; a draft row shows the form being edited, not the stored one.</summary>
     public SectionEditorType IconType => HasDraftPresentation ? DraftType : Choice?.Type ?? SectionEditorType.Rectangle;
-    /// <summary>A draft row shows the neutral icon of its form: the stored profile may belong to another one.</summary>
-    public SectionPreviewGeometry? IconProfile => HasDraftPresentation ? null : Choice?.Profile;
     public string Title { get; init; } = "";
     public int Count { get; init; }
     public bool Expanded { get; init; }

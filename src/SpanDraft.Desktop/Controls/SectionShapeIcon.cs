@@ -7,7 +7,7 @@ using SpanDraft.Desktop.ViewModels;
 
 namespace SpanDraft.Desktop.Controls;
 
-/// <summary>Draws the supplied profile or a neutral silhouette for a shape without dimensions.</summary>
+/// <summary>Draws the supplied profile or a neutral silhouette. Only where proportions or the installation angle matter; forms are identified by <see cref="SectionFormIcon"/>.</summary>
 public sealed class SectionShapeIcon : Control
 {
     public static readonly StyledProperty<SectionEditorType> TypeProperty = AvaloniaProperty.Register<SectionShapeIcon, SectionEditorType>(nameof(Type));
