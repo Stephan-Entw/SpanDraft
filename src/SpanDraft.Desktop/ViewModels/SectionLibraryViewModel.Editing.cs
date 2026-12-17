@@ -226,7 +226,7 @@ public sealed partial class SectionLibraryViewModel
 
     private void NotifyDetail()
     {
-        foreach (var name in new[] { nameof(HasDetail), nameof(DetailTitle), nameof(DetailGeometry), nameof(ShowDetailValues), nameof(ShowDrawing), nameof(DetailProperties), nameof(DetailShape),
+        foreach (var name in new[] { nameof(HasDetail), nameof(DetailTitle), nameof(DetailTitleFull), nameof(DetailGeometry), nameof(ShowDetailValues), nameof(ShowDrawing), nameof(DetailProperties), nameof(DetailShape),
             nameof(ShowDetailFavorite), nameof(DetailIsFavorite), nameof(ShowDetailStorage), nameof(EditorGroupText), nameof(EditorGroupType),
             nameof(EditorGroupIsShape), nameof(IsEditingParametric), nameof(IsEditingManual), nameof(ShowMask), nameof(DetailWidth), nameof(ShowDetailBody), nameof(EditCaption), nameof(CanSaveDraft), nameof(ShowManagementActions), nameof(ShowNewLabel), nameof(ShowOrigin), nameof(ShowLastValidCaption), nameof(ShowValueColumns),
             nameof(IsNameEditing), nameof(ShowFavoriteStar), nameof(ShowEditName), nameof(ShowResetName), nameof(DetailTechnicalName), nameof(ShowTechnicalName) })
@@ -236,6 +236,8 @@ public sealed partial class SectionLibraryViewModel
     public bool ShowOrigin => !IsEditing && Selected is { IsProject: true };
     public bool HasDetail => IsEditing || HasSelection;
     public string? DetailTitle => IsEditing ? SectionDisplay.NonBreaking(Editor!.DisplayName) : SelectedTitle;
+    /// <summary>The complete name for the tooltip of the title, which shows two lines at most.</summary>
+    public string? DetailTitleFull => IsEditing ? Editor!.DisplayName : Selected?.Entry.Name;
     // While editing, sketch, values and caption all come from the editor's one state of the current form.
     public SectionPreviewGeometry? DetailGeometry => IsEditing ? Editor?.Preview : Selected?.Profile;
     /// <summary>The value table has nothing to show before a first valid state: no empty heading.</summary>

@@ -9,16 +9,17 @@
         <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="2">
           <Panel VerticalAlignment="Top">
             <TextBlock x:Name="DetailTitle" Text="{Binding DetailTitle}" IsVisible="{Binding !IsNameEditing}" Classes="sectionTitle" FontWeight="Medium"
-                TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" MinHeight="32" />
+                TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" MinHeight="32"
+                ToolTip.Tip="{Binding DetailTitleFull}" />
             <TextBox x:Name="NameBox" Height="32" IsVisible="{Binding IsNameEditing}" Text="{Binding Editor.NameText, Mode=TwoWay}"
-                Classes="inlineValidation" Classes.error="{Binding Editor.HasNameMessage}" KeyDown="NameKeyDown" LostFocus="NameLostFocus"
+                Classes="inlineValidation" Classes.error="{Binding Editor.HasNameMessage}" KeyDown="NameKeyDown" LostFocus="NameAreaLostFocus"
                 ToolTip.Tip="{Binding Editor.NameMessage}" AutomationProperties.Name="{x:Static resources:Strings.SectionNameLabel}" />
           </Panel>
           <!-- Two slots that keep their place: pencil or "automatic name" while the name is typed, favorite or "apply" while it is typed.
-               The buttons of the name edit are not focusable: pressing them must not end the edit before the click arrives. -->
+               Field, reset and apply form one area: the focus moves between them (mouse and Tab) without ending the edit. -->
           <Panel Grid.Column="1" VerticalAlignment="Top">
-            <Button x:Name="ResetNameButton" Classes="star" Focusable="False" Height="32" Width="32" IsVisible="{Binding ShowResetName}"
-                Command="{Binding Editor.ResetNameCommand}" ToolTip.Tip="{x:Static resources:Strings.SectionDefinitionResetName}"
+            <Button x:Name="ResetNameButton" Classes="star" Height="32" Width="32" IsVisible="{Binding ShowResetName}"
+                Command="{Binding Editor.ResetNameCommand}" Click="NameActionClick" LostFocus="NameAreaLostFocus" ToolTip.Tip="{x:Static resources:Strings.SectionDefinitionResetName}"
                 AutomationProperties.Name="{x:Static resources:Strings.SectionDefinitionResetName}">
               <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ArrowCounterclockwise}" />
             </Button>
@@ -29,8 +30,8 @@
             </Button>
           </Panel>
           <Panel Grid.Column="2" VerticalAlignment="Top">
-            <Button x:Name="ApplyNameButton" Classes="star" Focusable="False" Height="32" Width="32" IsVisible="{Binding IsNameEditing}"
-                Command="{Binding Editor.CommitNameCommand}" ToolTip.Tip="{x:Static resources:Strings.ApplySectionName}"
+            <Button x:Name="ApplyNameButton" Classes="star" Height="32" Width="32" IsVisible="{Binding IsNameEditing}"
+                Command="{Binding Editor.CommitNameCommand}" Click="NameActionClick" LostFocus="NameAreaLostFocus" ToolTip.Tip="{x:Static resources:Strings.ApplySectionName}"
                 AutomationProperties.Name="{x:Static resources:Strings.ApplySectionName}">
               <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Checkmark}" Foreground="{DynamicResource Accent}" />
             </Button>
@@ -49,7 +50,7 @@
         </Grid>
         <TextBlock Text="{Binding Editor.NameMessage}" IsVisible="{Binding Editor.HasNameMessage}" Classes="validationMessage" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
         <TextBlock x:Name="TechnicalName" Text="{Binding DetailTechnicalName}" Classes="secondary" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
-            IsVisible="{Binding ShowTechnicalName}" />
+            ToolTip.Tip="{Binding DetailTechnicalName}" IsVisible="{Binding ShowTechnicalName}" />
         <TextBlock Text="{Binding Selected.Origin}" Classes="secondary" TextWrapping="Wrap" IsVisible="{Binding ShowOrigin}"/>
         <TextBlock Text="{x:Static resources:Strings.SectionDefinitionLastValidPreviewShort}" Classes="secondary" IsVisible="{Binding ShowLastValidCaption}" />
       </StackPanel>

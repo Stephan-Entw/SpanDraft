@@ -22,7 +22,7 @@ namespace SpanDraft.Tests;
 /// with the mode and the drawing sits on a framed canvas. Structural invariants only, no absolute sizes.
 /// </summary>
 [Collection("Avalonia")]
-public sealed class SectionDetailPaneTests : SectionDefinitionRedesignTestSupport
+public sealed partial class SectionDetailPaneTests : SectionDefinitionRedesignTestSupport
 {
     private sealed record Page(MainWindowViewModel Main, SectionLibraryViewModel Library, SectionLibraryView View, Window Window)
     {
@@ -48,10 +48,12 @@ public sealed class SectionDetailPaneTests : SectionDefinitionRedesignTestSuppor
         return page;
     }
 
-    private static async Task<MainWindowViewModel> Workspace(params (string Name, ISectionDefinition Geometry, bool Automatic)[] entries)
+    private static Task<MainWindowViewModel> Workspace(params (string Name, ISectionDefinition Geometry, bool Automatic)[] entries) => Workspace(new Dialogs(), entries);
+
+    private static async Task<MainWindowViewModel> Workspace(Dialogs dialogs, params (string Name, ISectionDefinition Geometry, bool Automatic)[] entries)
     {
         var files = new Files();
-        var main = new MainWindowViewModel(files: files, dialogs: new Dialogs(),
+        var main = new MainWindowViewModel(files: files, dialogs: dialogs,
             services: TestServices.Create(materialStore: new(files, "materials"), sectionStore: new(files, "sections")));
         await main.Services.InitializeAsync();
         foreach (var (name, geometry, automatic) in entries)
@@ -59,9 +61,9 @@ public sealed class SectionDetailPaneTests : SectionDefinitionRedesignTestSuppor
         return main;
     }
 
-    private static async Task<Page> Library(bool automatic, string name = "Customer profile")
+    private static async Task<Page> Library(bool automatic, string name = "Customer profile", Dialogs? dialogs = null)
     {
-        var main = await Workspace((name, new RectangleSectionGeometry(M(.1), M(.06)), automatic));
+        var main = await Workspace(dialogs ?? new Dialogs(), (name, new RectangleSectionGeometry(M(.1), M(.06)), automatic));
         main.OpenLibrary(true);
         var library = Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel);
         foreach (var header in library.Rows.Where(r => r.IsHeader && !r.Expanded).ToList()) library.ToggleBlock(header.BlockKey);
@@ -233,8 +235,8 @@ public sealed class SectionDetailPaneTests : SectionDefinitionRedesignTestSuppor
         page.Part<Button>("EditNameButton").Command!.Execute(null);
         page.Layout();
         Assert.True(page.Shown("ResetNameButton"));
-        // It never takes focus: pressing it must not end a running name edit through the focus loss before the click arrives.
-        Assert.False(page.Part<Button>("ResetNameButton").Focusable);
+        // It is part of the name area and reachable by keyboard; the focus moving to it does not end the edit.
+        Assert.True(page.Part<Button>("ResetNameButton").Focusable);
         page.Part<Button>("ResetNameButton").Command!.Execute(null);
         page.Layout();
         // Reset regenerates the name from the current definition; the stored name is not restored.
@@ -268,9 +270,9 @@ public sealed class SectionDetailPaneTests : SectionDefinitionRedesignTestSuppor
         Assert.False(page.Shown("DetailStar"));
         Assert.Equal(pencil, page.At(page.Part<Button>("ResetNameButton")));
         Assert.Equal(star, page.At(page.Part<Button>("ApplyNameButton")));
-        // Pressing either must not end the edit by taking the focus away from the field.
-        Assert.False(page.Part<Button>("ResetNameButton").Focusable);
-        Assert.False(page.Part<Button>("ApplyNameButton").Focusable);
+        // Both are reachable by keyboard and mouse; the focus changes inside the name area are covered by the input sequence tests.
+        Assert.True(page.Part<Button>("ResetNameButton").Focusable);
+        Assert.True(page.Part<Button>("ApplyNameButton").Focusable);
         page.Close();
     }
 
@@ -333,30 +335,98 @@ public sealed class SectionDetailPaneTests : SectionDefinitionRedesignTestSuppor
         page.Close();
     }
 
-    [Fact]
-    public async Task ALongNameKeepsStarAndMenuInsideThePaneAndTheActionsInPlace()
+    /// <summary>The controls that are really shown (not merely present in the tree), by name.</summary>
+    private static Control? Visible(Page page, string name) => page.View.GetVisualDescendants().OfType<Control>().SingleOrDefault(c => c.Name == name && c.IsEffectivelyVisible);
+
+    private static Control? VisibleMenu(Page page) => page.View.GetVisualDescendants().OfType<Button>()
+        .SingleOrDefault(b => b.IsEffectivelyVisible && AutomationProperties.GetName(b) == Strings.ManageEntry);
+
+    private static void AssertInside(Page page, Rect pane, Control control, string what) =>
+        Assert.True(pane.Contains(page.At(control).TopLeft) && page.At(control).Right <= pane.Right + 0.5 && page.At(control).Bottom <= pane.Bottom + 0.5,
+            $"{what} {page.At(control)} lies outside the pane {pane}");
+
+    private static void AssertSideBySide(Page page, params Control[] leftToRight)
+    {
+        for (int i = 1; i < leftToRight.Length; i++)
+            Assert.True(page.At(leftToRight[i - 1]).Right <= page.At(leftToRight[i]).Left + 0.5,
+                $"{leftToRight[i - 1].Name ?? leftToRight[i - 1].GetType().Name} {page.At(leftToRight[i - 1])} overlaps {leftToRight[i].Name ?? leftToRight[i].GetType().Name} {page.At(leftToRight[i])}");
+    }
+
+    [Theory]
+    [InlineData(1300, 800)]
+    [InlineData(1100, 650)]
+    public async Task ALongNameKeepsTheShownControlsInsideThePaneInEveryModeOfTheHeader(int width, int height)
     {
         using var environment = new DesktopControlEnvironment();
         var page = await Library(automatic: false, new string('W', 160));
+        void Arrange() => ArrangeSection(page.Window, width, height);
+        Arrange();
 
+        // Display: title and star are shown, the controls of the name edit are not; the actions sit in the pane.
+        var title = Visible(page, "DetailTitle"); var star = Visible(page, "DetailStar");
+        Assert.NotNull(title); Assert.NotNull(star);
+        // The context menu belongs to the selection mode; the management page offers the actions below instead.
+        Assert.False(page.Library.ShowDetailMenu); Assert.Null(VisibleMenu(page));
+        Assert.Null(Visible(page, "NameBox")); Assert.Null(Visible(page, "ResetNameButton")); Assert.Null(Visible(page, "ApplyNameButton")); Assert.Null(Visible(page, "EditNameButton"));
         var pane = page.At(page.Pane);
-        var title = page.Part<TextBlock>("DetailTitle");
-        var star = page.Part<Button>("DetailStar");
-        Assert.True(page.At(star).Right <= pane.Right + 0.5, $"star {page.At(star)} pane {pane}");
-        Assert.True(page.At(title).Right <= page.At(star).Left + 0.5);
-        var delete = page.At(page.Part<Button>("DeleteAction"));
-        var edit = page.At(page.Part<Button>("EditAction"));
-        Assert.True(edit.Right <= pane.Right + 0.5 && delete.Left >= pane.Left);
+        AssertInside(page, pane, title!, "title"); AssertInside(page, pane, star!, "star");
+        AssertSideBySide(page, title!, star!);
+        var delete = Visible(page, "DeleteAction"); var duplicate = Visible(page, "DuplicateAction"); var edit = Visible(page, "EditAction");
+        Assert.NotNull(delete); Assert.NotNull(duplicate); Assert.NotNull(edit);
+        AssertInside(page, pane, delete!, "delete"); AssertInside(page, pane, duplicate!, "duplicate"); AssertInside(page, pane, edit!, "edit");
+        AssertSideBySide(page, delete!, duplicate!, edit!);
+        // The title shows two lines at most and still carries the whole name.
+        Assert.Equal(2, ((TextBlock)title!).MaxLines);
+        Assert.Equal(new string('W', 160), ToolTip.GetTip(title));
 
+        // Editing, name not edited: title, pencil and star.
         page.Library.EditCommand.Execute(null);
-        page.Layout();
+        Arrange();
+        Assert.Null(Visible(page, "NameBox")); Assert.Null(Visible(page, "ResetNameButton")); Assert.Null(Visible(page, "ApplyNameButton"));
+        title = Visible(page, "DetailTitle"); var pencil = Visible(page, "EditNameButton"); star = Visible(page, "DetailStar");
+        Assert.NotNull(title); Assert.NotNull(pencil); Assert.NotNull(star);
+        pane = page.At(page.Pane);
+        AssertInside(page, pane, title!, "title"); AssertInside(page, pane, pencil!, "pencil"); AssertInside(page, pane, star!, "star");
+        AssertSideBySide(page, title!, pencil!, star!);
+        var cancel = page.Button(Strings.Cancel); var save = page.Button(Strings.Save);
+        AssertInside(page, pane, cancel, "cancel"); AssertInside(page, pane, save, "save"); AssertSideBySide(page, cancel, save);
+
+        // Editing the name: field, reset and apply are shown, title, pencil and star are not; none leaves the pane.
         page.Part<Button>("EditNameButton").Command!.Execute(null);
-        page.Layout();
-        var box = page.At(page.Part<TextBox>("NameBox"));
-        var pencil = page.At(page.Part<Button>("EditNameButton").IsEffectivelyVisible ? page.Part<Button>("EditNameButton") : star);
-        Assert.True(box.Right <= page.At(page.Part<Button>("DetailStar")).Left + 0.5);
-        Assert.True(page.At(page.Part<Button>("DetailStar")).Right <= pane.Right + 0.5);
-        Assert.True(pencil.Right <= pane.Right + 0.5);
+        Arrange();
+        Assert.Null(Visible(page, "DetailTitle")); Assert.Null(Visible(page, "EditNameButton")); Assert.Null(Visible(page, "DetailStar"));
+        var box = Visible(page, "NameBox"); var reset = Visible(page, "ResetNameButton"); var apply = Visible(page, "ApplyNameButton");
+        Assert.NotNull(box); Assert.NotNull(reset); Assert.NotNull(apply);
+        AssertInside(page, pane, box!, "name field"); AssertInside(page, pane, reset!, "reset"); AssertInside(page, pane, apply!, "apply");
+        AssertSideBySide(page, box!, reset!, apply!);
+        page.Close();
+    }
+
+    [Theory]
+    [InlineData(1300, 800)]
+    [InlineData(1100, 650)]
+    public async Task ALongTechnicalDesignationStaysInsideThePaneWithinTwoLinesAndCarriesItsFullTextAsTooltip(int width, int height)
+    {
+        using var environment = new DesktopControlEnvironment();
+        var main = await Workspace(("Eigener Name", new ISectionGeometry(M(.4567891), M(.2345678), M(.0123456), M(.0234567), M(.0098765)), false));
+        main.OpenLibrary(true);
+        var library = Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel);
+        foreach (var header in library.Rows.Where(r => r.IsHeader && !r.Expanded).ToList()) library.ToggleBlock(header.BlockKey);
+        library.SelectedRow = library.Rows.First(r => r.Choice is { IsProject: false });
+        var page = Show(main, library);
+        ArrangeSection(page.Window, width, height);
+
+        var technical = Visible(page, "TechnicalName") as TextBlock;
+        Assert.NotNull(technical);
+        string full = library.DetailTechnicalName!;
+        Assert.Equal(full, technical!.Text);
+        Assert.Equal(full, ToolTip.GetTip(technical));
+        Assert.Equal(2, technical.MaxLines);
+        var pane = page.At(page.Pane);
+        AssertInside(page, pane, technical, "technical designation");
+        double line = technical.FontSize * 1.6;
+        Assert.True(page.At(technical).Height <= 2 * line + 1, $"{page.At(technical).Height} is more than two lines of {line}");
+        Assert.True(page.At(technical).Top >= page.At(Visible(page, "DetailTitle")!).Bottom - 0.5, "the designation stays below the title");
         page.Close();
     }
 

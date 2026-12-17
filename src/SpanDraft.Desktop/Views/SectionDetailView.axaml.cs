@@ -1,8 +1,10 @@
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using SpanDraft.Desktop.ViewModels;
 
 namespace SpanDraft.Desktop.Views;
@@ -41,17 +43,67 @@ public partial class SectionDetailView : UserControl
         bool editing = _model.IsNameEditing;
         bool started = editing && !_nameEditing;
         _nameEditing = editing;
-        if (!started) return;
+        if (!started || _model.Editor is not { } editor) return;
+        // The job belongs to this edit of this editor: another editor or the end of the edit leaves it without effect.
         Dispatcher.UIThread.Post(() =>
         {
-            if (_model?.IsNameEditing != true || !NameBox.IsEffectivelyVisible) return;
+            if (!ReferenceEquals(Editor, editor) || !editor.IsEditingName || !NameBox.IsEffectivelyVisible) return;
             NameBox.Focus(NavigationMethod.Tab);
             NameBox.SelectAll();
         }, DispatcherPriority.Loaded);
     }
 
-    private void NameKeyDown(object? sender, KeyEventArgs e) => EditorInput.NameKeyDown(Editor, e);
-    private void NameLostFocus(object? sender, RoutedEventArgs e) => EditorInput.NameLostFocus(Editor);
+    // ---- the name area: field, reset and apply -----------------------------------------------------------------------------
+
+    /// <summary>Whether an element belongs to the name area, whose members hand the focus to each other without ending the edit.</summary>
+    private bool IsInNameArea(object? element) => element is Visual visual
+        && new Visual[] { NameBox, ResetNameButton, ApplyNameButton }.Any(member => ReferenceEquals(member, visual) || member.IsVisualAncestorOf(visual));
+
+    /// <summary>
+    /// Any member of the area lost the focus. The focus manager already names the new owner here: a member is no end of the
+    /// edit, anything else is, with the commit semantics of the editor.
+    /// </summary>
+    private void NameAreaLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (IsInNameArea(TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement())) return;
+        EditorInput.NameLostFocus(Editor);
+    }
+
+    private void NameKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (EditorInput.NameKeyDown(Editor, e)) FocusPencil(NavigationMethod.Tab);
+    }
+
+    /// <summary>Reset or apply, by mouse or keyboard: the command of the button runs and a finished edit returns the focus to the pencil.</summary>
+    private void NameActionClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Command: { } command } || Editor is not { } editor) return;
+        e.Handled = true;
+        if (!command.CanExecute(null)) return;
+        command.Execute(null);
+        // A refused name leaves the edit open and the field to correct it.
+        if (editor.IsEditingName) NameBox.Focus(NavigationMethod.Unspecified);
+        else FocusPencil(NavigationMethod.Unspecified);
+    }
+
+    /// <summary>The edit was ended on purpose (confirm, reset, cancel) from inside the area: the focus goes to the pencil that is shown again.</summary>
+    private void FocusPencil(NavigationMethod method)
+    {
+        if (EditNameButton.IsEffectivelyVisible && EditNameButton.IsEnabled) EditNameButton.Focus(method);
+    }
+
+    /// <summary>
+    /// Escape cancels the name edit, wherever the focus is. The focus returns to the pencil only when it was inside the name area;
+    /// in another field it stays.
+    /// </summary>
+    internal bool CancelNameEdit(object? source)
+    {
+        if (Editor is not { IsEditingName: true } editor) return false;
+        bool inside = IsInNameArea(source) || IsInNameArea(TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement());
+        editor.CancelNameEdit();
+        if (inside && !editor.IsEditingName) FocusPencil(NavigationMethod.Tab);
+        return true;
+    }
 
     /// <summary>The drawing takes the height that header, values and storage leave free, so the pane does not scroll
     /// while there is room; below its minimum the pane scrolls instead of shrinking the technical drawing further.</summary>

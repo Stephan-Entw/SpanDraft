@@ -27,7 +27,6 @@ public partial class SectionLibraryView : UserControl
         InitializeComponent();
         Loaded += (_, _) => Search.Focus();
         DataContextChanged += (_, _) => Attach();
-        KeyDown += ProjectKeyDown;
         ListCard.SizeChanged += (_, e) => { if (_model is not null) _model.ListWidth = e.NewSize.Width; };
         SectionEntries.AddHandler(PointerPressedEvent, RowPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         SectionEntries.AddHandler(PointerMovedEvent, RowPointerMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -44,7 +43,7 @@ public partial class SectionLibraryView : UserControl
         {
             if (e.Handled || DataContext is not SectionLibraryViewModel model) return;
             bool inText = e.Source is TextBox;
-            if (e.Key == Key.Escape) { e.Handled = true; model.BackCommand.Execute(null); }
+            if (e.Key == Key.Escape) EscapePressed(model, e);
             else if (e.Key == Key.Enter && e.Source is ListBoxItem { DataContext: SectionListRow { IsHeader: false } })
             { e.Handled = true; Activate(model); }
             else if (e.Key == Key.Delete && !inText && !model.IsSelection && model.DeleteCommand.CanExecute(null))
@@ -186,12 +185,17 @@ public partial class SectionLibraryView : UserControl
         if (sender is Control { DataContext: SectionListRow { Choice: { } choice } }) await model.ToggleFavoriteAsync(choice);
     }
 
-    // Escape leaves a project definition as the header's cancel button does; a name being typed is reverted first.
-    private void ProjectKeyDown(object? sender, KeyEventArgs e)
+    /// <summary>
+    /// One Escape for library and project, whichever field has the focus. An open dropdown, popup or dialog has handled the key
+    /// before it gets here. Otherwise a name being typed is cancelled and nothing else; without one the context decides: a project
+    /// definition is cancelled as the header button does, everything else goes back.
+    /// </summary>
+    private void EscapePressed(SectionLibraryViewModel model, KeyEventArgs e)
     {
-        if (e.Handled || e.Key != Key.Escape || DataContext is not SectionLibraryViewModel { IsProjectEdit: true, Editor: { } editor }) return;
         e.Handled = true;
-        if (editor.IsEditingName) editor.CancelNameEdit(); else editor.CancelCommand.Execute(null);
+        if (Detail.CancelNameEdit(e.Source)) return;
+        if (model is { IsProjectEdit: true, Editor: { } editor }) editor.CancelCommand.Execute(null);
+        else model.BackCommand.Execute(null);
     }
 
     /// <summary>"Neuer Querschnitt": the eight parametric shapes, a separator and the custom section (E2).</summary>
