@@ -3,6 +3,7 @@ using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Libraries;
 using SpanDraft.Desktop.Persistence;
+using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Desktop.ViewModels;
 using Xunit;
@@ -61,9 +62,13 @@ public sealed class SectionNamingKindPersistenceTests
         Assert.Equal((generated, true), (entry.Name, entry.IsAutomaticName));
     }
 
-    [Fact]
-    public async Task TwoDefinitionsWithTheSameDisplayedGeneratedNameCollideAndAreNeverMergedOrSuffixed()
+    // The input text is written in the culture of the run, as a user would type it: the test holds in each of them.
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public async Task TwoDefinitionsWithTheSameDisplayedGeneratedNameCollideAndAreNeverMergedOrSuffixed(string culture)
     {
+        using var _ = new UiCultureScope(culture);
         var ws = new Workspace(); await ws.LoadAsync();
         var original = new RectangleSectionGeometry(M(.10001), M(.2));
         string name = SectionDisplay.Name(original, ws.Main.ResultPresentation);
@@ -73,7 +78,7 @@ public sealed class SectionNamingKindPersistenceTests
         list.CopyCommand.Execute(null);
         var copy = list.Editor!;
         // A difference far below the displayed precision: another definition, the same generated name.
-        Commit(copy, "b", "100,1");
+        Commit(copy, "b", InputQuantityFormatter.FormatExact(.1001, UnitCatalog.Millimeter));
         var changed = Assert.IsType<RectangleSectionGeometry>(copy.Section);
         Assert.NotEqual(original.Width, changed.Width);
         Assert.Equal(name, copy.DisplayName);
