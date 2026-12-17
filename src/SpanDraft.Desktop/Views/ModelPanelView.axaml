@@ -69,10 +69,13 @@
             </Grid>
             <Grid ColumnDefinitions="36,*" ColumnSpacing="8">
               <Border Width="36" Height="36">
-                <controls:SectionShapeIcon Width="24" Height="24" Type="{Binding SectionType}" Profile="{Binding Profile}">
+                <controls:SectionShapeIcon Width="24" Height="24" Type="{Binding SectionType}" Profile="{Binding Profile}"
+                                           IsVisible="{Binding SectionType, Converter={x:Static ObjectConverters.NotEqual}, ConverterParameter={x:Static vm:SectionEditorType.Manual}}">
                   <controls:SectionShapeIcon.RenderTransform><RotateTransform Angle="{Binding IconRotation}" /></controls:SectionShapeIcon.RenderTransform>
                 </controls:SectionShapeIcon>
               </Border>
+              <controls:SectionFormIcon Type="{x:Static vm:SectionEditorType.Manual}" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimary}"
+                                        IsVisible="{Binding SectionType, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:SectionEditorType.Manual}}" />
               <controls:TechnicalTextBlock Grid.Column="1" x:Name="SegmentBlockDescription" Text="{Binding Description, Converter={x:Static presentation:TechnicalLineBreaks.UnitsConverter}}"
                                            Classes="secondary" TextWrapping="Wrap" />
             </Grid>
