@@ -273,9 +273,14 @@ section editor.
   (profile icon, label, chevron), followed directly by the dimensions, validation and compatibility hints and, only for a library
   entry, "Bibliotheksgruppe" (automatic by shape, own groups, new group). The name is not an input of the mask: it is the header
   of the detail pane. In an edit session the pencil beside it starts the name edit (`EditNameCommand`). While the name is typed,
-  "Automatischen Namen verwenden" (always offered) takes the place of the pencil and an apply button the place of the favorite star;
-  neither takes focus. Enter or the apply button confirm (`CommitNameCommand`, an empty name keeps the edit open with its message),
-  Escape cancels only the name edit, and losing focus follows the commit semantics of the editor. A named (individual) section shows its technical designation in a second line. The drawing sits on a
+  "Automatischen Namen verwenden" (always offered) takes the place of the pencil and an apply button the place of the favorite star.
+  Field, reset and apply form one name area: Tab and Shift+Tab move between them and the mouse focuses them without ending the edit
+  (`SectionDetailView` asks the focus manager for the new owner). Enter in the field or the apply button confirm
+  (`CommitNameCommand`, an empty name keeps the edit open with its message and the focus in the field); reset and cancel end the edit
+  too. Where the edit was ended on purpose from inside the area the focus returns to the pencil; focus that left the area for another
+  control stays there and follows the commit semantics of the editor. Escape cancels only the name edit, wherever the focus is and in
+  library and project alike; an open dropdown, popup or dialog takes it first, and without a name edit the context decides (project
+  definition: cancel, library: back). A named (individual) section shows its technical designation in a second line. The drawing sits on a
   framed canvas (`CanvasBackground`, `Border`, `RadiusXS`) that has no height of its own; `FitDrawing` fits the inner canvas
   and keeps the drawing between 182 and 220 pt high, so compact shapes do not grow with the pane width.
   Actions by context: library display has star, delete (left), duplicate and edit; the library editor has pencil, star and
@@ -318,9 +323,11 @@ section editor.
 - **Error display.** Validity is immediate; a visible error appears after a 500 ms typing pause or when the field is left
   (`SectionDefinitionViewModel.ErrorRevealDelay`, injectable `TimeProvider`). A shown error stays while the text is invalid and
   disappears as soon as it is valid. A form switch, history step, template takeover or cancel discards a scheduled reveal. A name
-  already used by another library entry blocks saving at once and shows its message after the pause.
+  already used by another library entry blocks saving at once. Its message follows the same rule: after the typing pause while a
+  value or the name is typed, and at once after every finished action (confirmed value, form change, name confirmed or reset, history
+  step, a duplicate that opens with its source's name); it disappears as soon as the name is free.
 - **Preview.** While values are invalid the sketch and values show the last valid state of the active form, never that of another
-  form. A form that was never valid shows its template or partial sketch without values; manual values have no sketch.
+  form. The automatic name (and the technical designation of a chosen name) describes that same state, never the invalid text. A form that was never valid shows its template or partial sketch without values; manual values have no sketch.
 - **Selection mode.** Opened for a segment: "Im Projekt" lists project snapshots (never in the management mode), marked "aktuelle
   Definition". A library entry says "Abweichende Definition" when a snapshot has the same stored name (ordinal, case-sensitive) and
   another definition; a label generated for an unnamed snapshot is display only and never counts. Snapshots have no star, menu or
