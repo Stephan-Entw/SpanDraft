@@ -50,12 +50,15 @@ internal static class EditorInput
             editor.HighlightedParameter = input.Key;
     }
 
-    public static void NameKeyDown(SectionDefinitionViewModel? editor, KeyEventArgs e)
+    /// <summary>Enter in the name field takes the name over; the edit stays open when that is refused. Escape belongs to the page.</summary>
+    public static bool NameKeyDown(SectionDefinitionViewModel? editor, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter) { e.Handled = true; editor?.CommitName(); }
-        else if (e.Key == Key.Escape && editor?.IsEditingName == true) { e.Handled = true; editor.CancelNameEdit(); }
+        if (e.Key != Key.Enter) return false;
+        e.Handled = true;
+        return editor?.CommitName() == true;
     }
 
+    /// <summary>The focus left the name area (field, reset and apply together): the edit ends with the commit semantics of the editor.</summary>
     public static void NameLostFocus(SectionDefinitionViewModel? editor)
     {
         if (editor is null || editor.PreserveInputs || !editor.IsEditingName) return;

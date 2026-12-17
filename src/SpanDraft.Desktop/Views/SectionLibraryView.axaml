@@ -159,7 +159,7 @@
           <Border IsVisible="{Binding ShowMask}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0">
             <views:SectionLibraryMask />
           </Border>
-          <views:SectionDetailView Grid.Column="1" />
+          <views:SectionDetailView x:Name="Detail" Grid.Column="1" />
         </Grid>
       </Border>
     </Grid>
