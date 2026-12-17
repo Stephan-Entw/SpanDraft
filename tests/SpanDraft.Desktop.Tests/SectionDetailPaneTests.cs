@@ -292,6 +292,31 @@ public sealed class SectionDetailPaneTests : SectionDefinitionRedesignTestSuppor
         page.Close();
     }
 
+    [Theory]
+    [InlineData(1300, 1000)]
+    [InlineData(1700, 1100)]
+    public async Task CompactShapesStayBelowTheDrawingHeightLimitHoweverWideAndTallThePaneIs(int width, int height)
+    {
+        using var environment = new DesktopControlEnvironment();
+        var main = await Workspace(("Circle", new CircleSectionGeometry(M(.05)), false), ("Tube", new RectangularHollowSectionGeometry(M(.06), M(.1), M(.008), M(.01)), false));
+        main.OpenLibrary(true);
+        var library = Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel);
+        foreach (var header in library.Rows.Where(r => r.IsHeader && !r.Expanded).ToList()) library.ToggleBlock(header.BlockKey);
+        var page = Show(main, library);
+        var drawing = page.Part<SectionPreviewControl>("Drawing");
+        foreach (var name in new[] { "Circle", "Tube" })
+        {
+            library.SelectedRow = library.Rows.First(r => r.Choice is { IsProject: false } c && c.Entry.Name == name);
+            ArrangeSection(page.Window, width, height);
+            ArrangeSection(page.Window, width, height);
+            Assert.True(drawing.IsEffectivelyVisible);
+            // Room is not the limit here: the drawing would be taller than 220 if only width and space counted.
+            Assert.True(drawing.HeightAtFullWidth(drawing.Bounds.Width) > 220, $"{name}: natural {drawing.HeightAtFullWidth(drawing.Bounds.Width)}");
+            Assert.Equal(220, drawing.Bounds.Height);
+        }
+        page.Close();
+    }
+
     [Fact]
     public async Task TheGroupRowOfTheDetailNamesOnlyAnOwnGroup()
     {

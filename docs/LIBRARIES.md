@@ -275,7 +275,8 @@ section editor.
   of the detail pane. In an edit session the pencil beside it starts the name edit (`EditNameCommand`); Enter confirms, Escape
   cancels only the name edit, losing focus follows the commit semantics of the editor, and "Automatischen Namen verwenden" returns
   to the generated name. A named (individual) section shows its technical designation in a second line. The drawing sits on a
-  framed canvas (`CanvasBackground`, `Border`, `RadiusXS`) that has no height of its own; `FitDrawing` fits the inner canvas.
+  framed canvas (`CanvasBackground`, `Border`, `RadiusXS`) that has no height of its own; `FitDrawing` fits the inner canvas
+  and keeps the drawing between 182 and 220 pt high, so compact shapes do not grow with the pane width.
   Actions by context: library display has star, delete (left), duplicate and edit; the library editor has pencil, star and
   cancel/save at the bottom; the project editor has the pencil and "In Bibliothek speichern" (no star) at the bottom, while cancel
   and "use for section" stay in the window header. A custom section is a compact single column with the same header and action
