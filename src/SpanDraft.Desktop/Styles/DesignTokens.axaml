@@ -87,4 +87,15 @@
   <Thickness x:Key="BottomBorder">0,0,0,1</Thickness>
   <Thickness x:Key="SeparatorMargin">4,8</Thickness>
   <Thickness x:Key="UnitMargin">8,0,0,0</Thickness>
+
+  <!-- Tables (section and material library): the heading band spans the full width of the table, the heading text is quiet
+       and only the group headings carry weight. TableRowHeight is the minimum of a plain text row, TableRowHeightRich of a row with a leading badge or a second line. -->
+  <x:Double x:Key="TableHeaderHeight">34</x:Double>
+  <x:Double x:Key="TableRowHeight">34</x:Double>
+  <x:Double x:Key="TableRowHeightRich">42</x:Double>
+  <!-- Rows and their selection fill the table from edge to edge, like the heading band; the text is inset by padding. -->
+  <CornerRadius x:Key="TableRowCornerRadius">0</CornerRadius>
+  <StaticResource x:Key="TableHeaderBackground" ResourceKey="SurfaceSubtle" />
+  <StaticResource x:Key="TableHeaderForeground" ResourceKey="TextSecondary" />
+  <StaticResource x:Key="TableGroupForeground" ResourceKey="TextPrimary" />
 </ResourceDictionary>
