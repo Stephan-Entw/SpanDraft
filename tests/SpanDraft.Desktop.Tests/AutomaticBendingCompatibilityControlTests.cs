@@ -43,7 +43,12 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
         var legacy = new EditorViewModel(new EditorDocument(editor.Document.Segments, [support]), () => { });
         var global = new EditorViewModel(new EditorDocument(editor.Document.Segments, [support],
             mechanics: BeamMechanics.GlobalBending), () => { });
-        foreach (var (model, shown) in new[] { (global, true), (legacy, false) })
+        // A manual axis is proven purely vertical, so its note and plane selector are hidden; a rotated, loaded rectangle keeps both.
+        var coupled = new EditorViewModel(new EditorDocument(
+            [new EditorSegment(editor.Document.Segments[0].Material, Rectangle,
+                new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(.6))) { Length = M(2) }], [support],
+            [EditorPointLoad.Create(Guid.NewGuid(), M(2), PointLoadKind.Force, -1000, "F")]), () => { });
+        foreach (var (model, shown) in new[] { (global, false), (legacy, false), (coupled, true) })
         {
             var view = new EditorView { DataContext = model };
             var window = new Window { Content = view };

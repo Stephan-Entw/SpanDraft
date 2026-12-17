@@ -113,7 +113,8 @@ public sealed partial class EditorViewModel : ObservableObject
     public bool PreserveDrafts => IsReportOpen || IsBusy || IsMainMenuOpen || IsSettingsDialogOpen || IsProjectSetupOpen;
     public event Action? InteractionsCancelling;
     public EditorDocument Document => Session.CurrentRevision.State.Document;
-    public bool ShowGlobalAxesNote => Document.Mechanics == BeamMechanics.GlobalBending;
+    /// <summary>Hidden together with the plane selector when the bending is proven purely vertical.</summary>
+    public bool ShowGlobalAxesNote => Document.Mechanics == BeamMechanics.GlobalBending && (!Presentation.IsInstalled || CanSwitchPlane);
     public AnalysisPresentationState Presentation => _presentation;
     public ProjectOverviewState Overview => _overview;
     public ResultPresentationOptions ResultPresentation => _presentation.Options;
@@ -132,7 +133,13 @@ public sealed partial class EditorViewModel : ObservableObject
         }
     }
 
-    public bool CanSwitchPlane => Presentation.IsInstalled;
+    /// <summary>
+    /// The plane selector is offered only for an installed beam whose lateral displacement, lateral shear or moment about z
+    /// is not proven zero; a proven purely vertical bending has nothing to switch to.
+    /// </summary>
+    public bool CanSwitchPlane => Presentation.IsInstalled
+        && Presentation.Result?.Engineering is { } engineering
+        && !(engineering.IsDisplacementYZeroProven && engineering.IsShearYZeroProven && engineering.IsMomentZZeroProven);
 
     public IReadOnlyList<string> ResultPlanes { get; } = [Strings.ResultPlaneXz, Strings.ResultPlaneXy, Strings.ResultPlaneResultant];
     public int ResultPlaneIndex { get => (int)ResultPlane; set => ResultPlane = (ResultPlane)value; }
@@ -638,6 +645,7 @@ public sealed partial class EditorViewModel : ObservableObject
         {
             Notify(nameof(Presentation));
             Notify(nameof(CanSwitchPlane));
+            Notify(nameof(ShowGlobalAxesNote));
             NotifyStatusBar();
             RefreshResultProbeAvailability();
         }

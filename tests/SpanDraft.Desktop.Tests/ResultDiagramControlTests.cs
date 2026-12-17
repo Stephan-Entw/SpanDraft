@@ -180,10 +180,13 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         Assert.Equal(selected, editor.ResultPlane);
         editor.Session.Commit(editor.Session.CurrentRevision.State with { Document = unloaded });
         Arrange(window, 1100, 800);
-        Assert.True(editor.CanSwitchPlane);
-        Assert.Equal(selected, editor.ResultPlane);
-        Assert.True(view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
-        Assert.All(Diagrams(view), diagram => { Assert.True(diagram.IsVisible); Assert.Equal(selected, diagram.Plane); });
+        // An unloaded beam proves every lateral field zero: no selector, no axes note, and the plane falls back to Xz.
+        Assert.False(editor.CanSwitchPlane);
+        Assert.False(editor.ShowGlobalAxesNote);
+        Assert.Equal(ResultPlane.Xz, editor.ResultPlane);
+        Assert.False(view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
+        Assert.False(view.FindControl<TextBlock>("GlobalAxesNote")!.IsVisible);
+        Assert.All(Diagrams(view), diagram => { Assert.True(diagram.IsVisible); Assert.Equal(ResultPlane.Xz, diagram.Plane); });
         if (Environment.GetEnvironmentVariable("SPANDRAFT_VISUAL_TEST_OUTPUT") is { Length: > 0 } directory)
         {
             Directory.CreateDirectory(directory);
@@ -193,10 +196,14 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         }
         Assert.True(editor.Undo());
         Assert.True(editor.CanSwitchPlane);
+        Assert.True(editor.ShowGlobalAxesNote);
+        editor.ResultPlane = selected;
         Assert.Equal(selected, editor.ResultPlane);
         Assert.True(editor.Redo());
+        Assert.False(editor.CanSwitchPlane);
+        Assert.Equal(ResultPlane.Xz, editor.ResultPlane);
+        Assert.True(editor.Undo());
         Assert.True(editor.CanSwitchPlane);
-        Assert.Equal(selected, editor.ResultPlane);
         var invalid = new EditorDocument(coupled.Segments, [], coupled.Loads);
         editor.Session.Commit(editor.Session.CurrentRevision.State with { Document = invalid });
         Arrange(window, 1100, 800);
@@ -207,7 +214,7 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
     }
 
     [Theory]
-    [InlineData(0, -1000, true)]
+    [InlineData(0, -1000, false)]
     [InlineData(.6, -1e-12, true)]
     public void PlaneSelectorDoesNotUseDisplayedPrecision(double angle, double force, bool expected)
     {
@@ -230,10 +237,57 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         Arrange(window, 1100, 800);
         Assert.False(Diagrams(view)[1].IsCompactZero);
         Assert.False(Diagrams(view)[2].IsCompactZero);
+        Assert.Equal(expected, view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
+        Assert.Equal(expected, view.FindControl<TextBlock>("GlobalAxesNote")!.IsVisible);
+        // A proven vertical bending offers no lateral plane, yet the lateral fields remain proven zero.
         editor.ResultPlane = ResultPlane.Xy;
+        Assert.Equal(expected ? ResultPlane.Xy : ResultPlane.Xz, editor.ResultPlane);
         Arrange(window, 1100, 800);
-        Assert.Equal(angle == 0, Diagrams(view)[1].IsCompactZero);
-        Assert.Equal(angle == 0, Diagrams(view)[2].IsCompactZero);
+        foreach (var diagram in new[] { Diagrams(view)[1], Diagrams(view)[2] })
+        {
+            diagram.Plane = ResultPlane.Xy;
+            Assert.Equal(angle == 0, diagram.IsCompactZero);
+        }
+    }
+
+    [Theory]
+    [InlineData(0d, 0d, false)]
+    [InlineData(Math.PI / 2, Math.PI / 2, false)]
+    [InlineData(0d, Math.PI / 2, false)]
+    [InlineData(.6, .6, true)]
+    [InlineData(0d, .6, true)]
+    public void PlaneSelectorFollowsTheProvenLateralDisplacementOfEverySegment(double first, double second, bool expected)
+    {
+        using var environment = new DesktopControlEnvironment();
+        var section = new RectangleSectionGeometry(Length.FromMeters(.08), Length.FromMeters(.16));
+        EditorSegment Segment(double angle) => new(ProjectTemplates.Material, section,
+            new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(angle))) { Length = Length.FromMeters(1) };
+        var editor = new EditorViewModel(new EditorDocument([Segment(first), Segment(second)],
+            [new(Guid.NewGuid(), default, SupportType.Fixed, "A")],
+            [EditorPointLoad.Create(Guid.NewGuid(), Length.FromMeters(2), PointLoadKind.Force, -1000, "F")]), () => { });
+        Assert.True(editor.Presentation.IsSuccess, editor.Presentation.StatusText);
+        Assert.Equal(expected, editor.CanSwitchPlane);
+        Assert.Equal(expected, editor.ShowGlobalAxesNote);
+        Assert.Equal(!expected, editor.Presentation.Result!.Engineering.IsDisplacementYZeroProven);
+    }
+
+    [Fact]
+    // The lateral internal forces of a statically determinate cantilever vanish physically, but are only proven zero
+    // exactly when the solve yields exact zeros; the lateral displacement is the decisive, never-heuristic criterion.
+    public void ARotatedCantileverKeepsThePlaneSelectorBecauseTheLateralDisplacementIsNotProvenZero()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var length = Length.FromMeters(2);
+        var segment = new EditorSegment(ProjectTemplates.Material,
+            new RectangleSectionGeometry(Length.FromMeters(.08), Length.FromMeters(.16)),
+            new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(.6))) { Length = length };
+        var editor = new EditorViewModel(new EditorDocument([segment],
+            [new(Guid.NewGuid(), default, SupportType.Fixed, "A")],
+            [EditorPointLoad.Create(Guid.NewGuid(), length, PointLoadKind.Force, -1000, "F")]), () => { });
+        var engineering = editor.Presentation.Result!.Engineering;
+        Assert.True(editor.Presentation.IsSuccess, editor.Presentation.StatusText);
+        Assert.False(engineering.IsDisplacementYZeroProven, "wy");
+        Assert.True(editor.CanSwitchPlane);
     }
 
     [Fact]
@@ -434,8 +488,8 @@ public sealed class ResultDiagramControlTests : DesktopResultDiagramControlTestS
         var window = new Window { Content = view };
         Arrange(window, 1100, 800);
         Assert.Equal(moments, Named<ModelGroup>(view, "ReactionMomentsGroup")!.IsVisible);
-        Assert.True(editor.CanSwitchPlane);
-        Assert.True(view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
+        Assert.False(editor.CanSwitchPlane);
+        Assert.False(view.FindControl<TabStrip>("ResultPlaneSelector")!.IsVisible);
         foreach (var diagram in Diagrams(view))
         {
             diagram.Plane = ResultPlane.Resultant;

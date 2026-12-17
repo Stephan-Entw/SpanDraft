@@ -8,8 +8,8 @@ namespace SpanDraft.Solver;
 internal sealed record InstalledEngineeringExtrema(ResultantMaxima Resultants, ImmutableArray<SegmentBendingStress> Stresses,
     EngineeringAccuracy.StressQuality StressQuality, InstalledEngineeringExtrema.DirectionalZeroFields ZeroFields)
 {
-    /// <summary>Exact zero proofs for the four directional shear and moment fields.</summary>
-    internal readonly record struct DirectionalZeroFields(bool ShearY, bool ShearZ, bool MomentY, bool MomentZ);
+    /// <summary>Exact zero proofs for the lateral displacement and the four directional shear and moment fields.</summary>
+    internal readonly record struct DirectionalZeroFields(bool ShearY, bool ShearZ, bool MomentY, bool MomentZ, bool DisplacementY = false);
 }
 
 /// <summary>
@@ -164,7 +164,8 @@ public sealed class BeamSolution
             // The empty piece array denotes the verified unloaded solution. Moment pieces are ordered Mz, My.
             var zeroFields = new InstalledEngineeringExtrema.DirectionalZeroFields(
                 ProvesZero(ResultantQuantity.ShearForce, true), ProvesZero(ResultantQuantity.ShearForce, false),
-                ProvesZero(ResultantQuantity.BendingMoment, false), ProvesZero(ResultantQuantity.BendingMoment, true));
+                ProvesZero(ResultantQuantity.BendingMoment, false), ProvesZero(ResultantQuantity.BendingMoment, true),
+                ProvesZero(ResultantQuantity.Displacement, true));
             return new(resultants, stresses, quality, zeroFields);
         }
         catch (NumericalRangeException range)
