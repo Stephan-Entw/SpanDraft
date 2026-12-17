@@ -33,6 +33,15 @@
     <Setter Property="FontSize" Value="{DynamicResource SecondarySize}" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
+  <!-- Table text: the heading of a column is quiet, a group heading is the only text with weight; data rows stay Normal. -->
+  <Style Selector=":is(TextBlock).tableHeader">
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="Foreground" Value="{DynamicResource TableHeaderForeground}" />
+  </Style>
+  <Style Selector=":is(TextBlock).tableGroup">
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource TableGroupForeground}" />
+  </Style>
   <Style Selector=":is(TextBlock).propertyLabel">
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
