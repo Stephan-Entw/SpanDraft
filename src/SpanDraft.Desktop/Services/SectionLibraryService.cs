@@ -47,19 +47,23 @@ public sealed class SectionLibraryService(SectionLibraryStore? store)
     }
 
     /// <summary>Adds a section; <paramref name="target"/> (default: by shape) decides the group. A new entry is no favorite unless asked.</summary>
-    public Task<LibraryMutationResult> AddAsync(string name, ISectionDefinition section, SectionGroupTarget? target = null, bool isFavorite = false) => MutateAsync((current, work) =>
+    public Task<LibraryMutationResult> AddAsync(string name, ISectionDefinition section, SectionGroupTarget? target = null, bool isFavorite = false, bool isAutomaticName = false) => MutateAsync((current, work) =>
     {
         ArgumentNullException.ThrowIfNull(section);
         LibraryNames.Validate(name);
         if (current.Find(name) is not null) return LibraryConflictKind.AlreadyExists;
         if (Resolve(current, work, target, out var group) is { } conflict) return conflict;
-        work.Add(new(name, section, group, isFavorite));
+        work.Add(new(name, section, group, isFavorite, isAutomaticName));
         return null;
     });
 
-    /// <summary>A complete edit: name, definition and group come from the arguments; the favorite flag stays unless given.</summary>
+    /// <summary>
+    /// A complete edit: name, definition and group come from the arguments; the favorite flag stays unless given. The kind of the
+    /// name comes from <paramref name="isAutomaticName"/>; without it the original's kind stays for an unchanged name, and a
+    /// different name counts as chosen by the user.
+    /// </summary>
     public Task<LibraryMutationResult> ReplaceAsync(SectionLibraryEntry expectedOriginal, string name, ISectionDefinition section,
-        SectionGroupTarget target, bool? isFavorite = null) => MutateAsync((current, work) =>
+        SectionGroupTarget target, bool? isFavorite = null, bool? isAutomaticName = null) => MutateAsync((current, work) =>
     {
         ArgumentNullException.ThrowIfNull(expectedOriginal);
         ArgumentNullException.ThrowIfNull(section);
@@ -68,19 +72,23 @@ public sealed class SectionLibraryService(SectionLibraryStore? store)
         if (Check(current, expectedOriginal, out var found) is { } conflict) return conflict;
         if (current.Find(name) is { } other && !ReferenceEquals(other, found)) return LibraryConflictKind.TargetNameTaken;
         if (Resolve(current, work, target, out var group) is { } groupConflict) return groupConflict;
-        work.Replace(found!.Name, new(name, section, group, isFavorite ?? found.IsFavorite));
+        work.Replace(found!.Name, new(name, section, group, isFavorite ?? found.IsFavorite, KindOfName(found, name, isAutomaticName)));
         return null;
     });
 
-    /// <summary>A change of name and definition only: the group and the favorite flag of the checked original are kept.</summary>
-    public Task<LibraryMutationResult> ReplaceDefinitionAsync(SectionLibraryEntry expectedOriginal, string name, ISectionDefinition section) => MutateAsync((current, work) =>
+    /// <summary>
+    /// A change of name and definition only: the group and the favorite flag of the checked original are kept. The kind of the
+    /// name follows <see cref="ReplaceAsync"/>.
+    /// </summary>
+    public Task<LibraryMutationResult> ReplaceDefinitionAsync(SectionLibraryEntry expectedOriginal, string name, ISectionDefinition section,
+        bool? isAutomaticName = null) => MutateAsync((current, work) =>
     {
         ArgumentNullException.ThrowIfNull(expectedOriginal);
         ArgumentNullException.ThrowIfNull(section);
         LibraryNames.Validate(name);
         if (Check(current, expectedOriginal, out var found) is { } conflict) return conflict;
         if (current.Find(name) is { } other && !ReferenceEquals(other, found)) return LibraryConflictKind.TargetNameTaken;
-        work.Replace(found!.Name, new(name, section, found.GroupName, found.IsFavorite));
+        work.Replace(found!.Name, new(name, section, found.GroupName, found.IsFavorite, KindOfName(found, name, isAutomaticName)));
         return null;
     });
 
@@ -159,6 +167,9 @@ public sealed class SectionLibraryService(SectionLibraryStore? store)
         work.RemoveGroup(group);
         return null;
     });
+
+    private static bool KindOfName(SectionLibraryEntry original, string name, bool? requested) =>
+        requested ?? (string.Equals(original.Name, name, StringComparison.Ordinal) && original.IsAutomaticName);
 
     /// <summary>The group name a target stands for. An existing group must still be the same instance; a new one is created on the working copy.</summary>
     private static LibraryConflictKind? Resolve(UserSectionLibrary current, UserSectionLibrary work, SectionGroupTarget? target, out string? groupName)

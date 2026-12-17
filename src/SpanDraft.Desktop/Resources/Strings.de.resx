@@ -357,6 +357,7 @@
   <data name="MaterialDensity" xml:space="preserve"><value>Dichte</value></data>
   <data name="MaterialPoissonRatio" xml:space="preserve"><value>Poissonzahl</value></data>
   <data name="InLibrary" xml:space="preserve"><value>In Bibliothek</value></data>
+  <data name="LibraryNameKindDiffers" xml:space="preserve"><value>Ein Eintrag mit diesem Namen und Querschnitt existiert bereits, ist aber anders benannt (automatisch oder individuell). Er wurde nicht geändert. Zum Ändern der Benennungsart den bestehenden Eintrag bearbeiten.</value></data>
   <data name="LibraryNameTaken" xml:space="preserve"><value>Name bereits vergeben</value></data>
   <data name="LibrarySaveFailedShort" xml:space="preserve"><value>Bibliothek konnte nicht gespeichert werden.</value></data>
   <data name="MaterialCurrentEntry" xml:space="preserve"><value>Aktuell im Projekt</value></data>

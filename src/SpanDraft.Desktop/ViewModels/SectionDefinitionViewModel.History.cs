@@ -13,7 +13,7 @@ public sealed partial class SectionDefinitionViewModel
         Dictionary<string, SectionDefinitionInput.Snapshot> Inputs,
         string AutomaticName, ValidState? LastValid, ValidState? ConfirmedValid);
     private sealed record HistoryState(SectionEditorType? Type, string? CustomName,
-        Dictionary<SectionEditorType, DraftSnapshot> Drafts, LibraryMeta Meta)
+        Dictionary<SectionEditorType, DraftSnapshot> Drafts, LibraryMeta Meta, StoredName? Stored)
     {
         /// <summary>Set on the step that loaded a template: undo and redo take this form's draft exactly from the snapshot.</summary>
         public SectionEditorType? Replaced { get; init; }
@@ -73,6 +73,9 @@ public sealed partial class SectionDefinitionViewModel
         if (_meta != _metaBaseline) return "meta";
         if (_baseline.Type is not null && _type != _baseline.Type) return "form";
         if (_customName != _baseline.CustomName) return "customName";
+        // Generating the name afresh is a change only where it gives another name.
+        if (_customName is null && !ReferenceEquals(_stored, _baseline.Stored) && _type is { } shown
+            && _baseline.Drafts.TryGetValue(shown, out var shownBefore) && shownBefore.AutomaticName != Current.AutomaticName) return "automaticName";
         foreach (var (type, draft) in _drafts)
         {
             _baseline.Drafts.TryGetValue(type, out var before);
@@ -108,9 +111,9 @@ public sealed partial class SectionDefinitionViewModel
             p.Value.Inputs.ToDictionary(i => i.Key, i => i.Value.Capture(committing?.Contains(i.Value) == true)),
             p.Value.AutomaticName,
             // The values being confirmed are not part of the sketch that undo returns to.
-            committing is not null && p.Key == _type ? p.Value.ConfirmedValid : p.Value.LastValid, p.Value.ConfirmedValid)), _meta);
+            committing is not null && p.Key == _type ? p.Value.ConfirmedValid : p.Value.LastValid, p.Value.ConfirmedValid)), _meta, _stored);
 
-    private static bool SameState(HistoryState a, HistoryState b) => a.Type == b.Type && a.CustomName == b.CustomName && a.Meta == b.Meta
+    private static bool SameState(HistoryState a, HistoryState b) => a.Type == b.Type && a.CustomName == b.CustomName && a.Meta == b.Meta && ReferenceEquals(a.Stored, b.Stored)
         && a.Drafts.Count == b.Drafts.Count && a.Drafts.All(p => b.Drafts.TryGetValue(p.Key, out var d)
             && p.Value.Configuration == d.Configuration && p.Value.Axis == d.Axis
             && p.Value.ManualAxes.Count == d.ManualAxes.Count
@@ -147,7 +150,7 @@ public sealed partial class SectionDefinitionViewModel
         {
             _meta = next.Meta;
             Notify(nameof(GroupTarget)); Notify(nameof(IsFavorite));
-            _customName = next.CustomName;
+            _customName = next.CustomName; _stored = next.Stored;
             _drafts.Clear();
             foreach (var (type, snapshot) in next.Drafts)
             {

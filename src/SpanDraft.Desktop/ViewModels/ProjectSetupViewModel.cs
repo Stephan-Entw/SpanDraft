@@ -571,7 +571,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
 
     internal ProjectDefinitions Definitions => new(AllSegments());
 
-    internal bool PickSection(Libraries.SectionLibraryEntry entry) => PickSection(entry.Section, entry.Name);
+    internal bool PickSection(Libraries.SectionLibraryEntry entry) => PickSection(entry.Section, entry.IsAutomaticName ? null : entry.Name);
 
     internal bool PickSection(ISectionDefinition section, string? name)
     {

@@ -472,6 +472,7 @@ public static class Strings
     public static string InvalidSectionGeometry => Get(nameof(InvalidSectionGeometry));
     public static string PresetNameRequired => Get(nameof(PresetNameRequired));
     public static string LibraryNameConflict => Get(nameof(LibraryNameConflict));
+    public static string LibraryNameKindDiffers => Get(nameof(LibraryNameKindDiffers));
     public static string LibraryEntryMissing => Get(nameof(LibraryEntryMissing));
     public static string LibrarySaveFailed => Get(nameof(LibrarySaveFailed));
     public static string MaterialLibraryUnavailable => Get(nameof(MaterialLibraryUnavailable));

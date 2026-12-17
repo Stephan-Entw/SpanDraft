@@ -95,7 +95,7 @@ legacy section objects to canonical parametric or manual definitions.
 
 ## Section library format
 
-Version 2 adds own groups and favorites to the version 1 entries:
+Version 2 adds own groups, favorites and the kind of the name to the version 1 entries:
 
 ```json
 {
@@ -107,7 +107,8 @@ Version 2 adds own groups and favorites to the version 1 entries:
       "name": "Welle W2",
       "section": { "type": "circle", "diameter": 0.03 },
       "group": "Wellen",
-      "favorite": true
+      "favorite": true,
+      "isAutomaticName": false
     }
   ]
 }
@@ -115,14 +116,17 @@ Version 2 adds own groups and favorites to the version 1 entries:
 
 The section objects are the version 1 objects, with the original parameters
 and manual values only; derived properties are never stored. `groups` is
-required and ordered. `group` is optional, `favorite` is an optional boolean.
-`favorite` is written for every entry.
+required and ordered. `group` is optional, `favorite` and `isAutomaticName` are
+optional booleans, written for every entry. `isAutomaticName` tells whether the
+name was generated from the definition (`true`) or chosen by the user (`false`);
+the name stays the unique key either way (see [Naming kind](#naming-kind)).
 
 | Input | Reading |
 | --- | --- |
 | Valid version 1 file | No own groups, no favorites |
 | `group` missing or null | Shape group |
 | `favorite` missing | `false`; an explicit `null` or a non-boolean rejects the file |
+| `isAutomaticName` missing (version 1 and older version 2 files) | `false`: the name counts as chosen; it is never classified by its text; an explicit `null` or a non-boolean rejects the file |
 | Well-formed `group` that names no group | Shape group |
 | `group` in another letter case | Normalized to the stored group name |
 | `group` that is not a valid name (blank, untrimmed, not text) | File rejected |
@@ -167,11 +171,36 @@ Three comparisons are kept apart. Name keys compare case-insensitively.
 Definition equality is `ProjectState.SectionContentEquals` alone, without
 name, library metadata or installation angle, and without tolerance. Entry
 equality compares the exact name, the complete definition, the exact group
-name and the favorite flag, so a change of letter case alone is a change.
+name, the favorite flag and the kind of the name, so a change of letter case alone is a change
+and so is a change of the kind alone. Definition equality never depends on the kind.
 Entries have no identity beyond that: deleting and re-creating an identical
 entry gives the same state. Group objects are immutable instances that are
 kept across unchanged snapshots; a deleted and later re-created group of the
 same name is a different instance.
+
+### Naming kind
+
+An entry is named in exactly one of two ways. The kind travels with the entry through every operation; the project model keeps its
+existing representation of it (`SectionDisplayName` null = generated, otherwise chosen), so project format 10 and library format 2 are
+unchanged.
+
+| Kind | Library entry | Project segment |
+| --- | --- | --- |
+| Generated | `isAutomaticName: true`, name = the generated name at the time it was stored | `SectionDisplayName` null, generated with the current display settings |
+| Chosen | `isAutomaticName: false` | `SectionDisplayName` = the chosen name |
+
+- **The stored name is the key and stays.** Opening an automatically named entry keeps its stored name while the definition equals the
+  stored one (`SectionDefinitionInitialState.StoredAutomaticName`). Language, units and number format never rename an entry, and
+  undoing a change of the definition returns to the stored key. A real change of the definition, a form change, or the explicit
+  "Automatischen Namen verwenden" generates the name afresh; only then does the new name replace the key on saving.
+- **Changes of kind.** Only a text change of the name makes it chosen; opening and confirming the field unchanged does not. History
+  restores name and kind together. Group, favorite and group operations keep name and kind. `RenameAsync` makes a different name
+  chosen; `ReplaceAsync` and `ReplaceDefinitionAsync` keep the kind of an unchanged name unless the caller states it.
+- **Taking over.** A generated entry becomes an unnamed project section (generated with the current settings), a chosen entry carries
+  its name. A project snapshot saved to the library, and a duplicate, keep their kind. A duplicate collides with its source by name;
+  nothing is suffixed or merged, the user chooses another name or changes the definition.
+- **Same name, same definition, other kind.** Saving a project section to the library never changes an existing entry. It reports that
+  the existing entry is named the other way and must be edited on purpose.
 
 ### Transactions and conflicts
 
@@ -270,7 +299,7 @@ section editor.
   were typed. Name editing has no global history while the name field is active.
 - **Confirmation.** Several typed dimensions of the active form are validated and confirmed together as one set, on apply, Enter or
   leaving a field. An invalid set confirms nothing. Typed text in an inactive form or a hidden manual axis field does not block.
-- **Save paths.** New or duplicate: `AddAsync(name, section, target, isFavorite)`. Full edit: `ReplaceAsync(original, name, section, target, isFavorite)`.
+- **Save paths.** New or duplicate: `AddAsync(name, section, target, isFavorite, isAutomaticName)`. Full edit: `ReplaceAsync(original, name, section, target, isFavorite, isAutomaticName)`.
   `SaveSectionAsync` keeps its signature for older callers.
 - **Error display.** Validity is immediate; a visible error appears after a 500 ms typing pause or when the field is left
   (`SectionDefinitionViewModel.ErrorRevealDelay`, injectable `TimeProvider`). A shown error stays while the text is invalid and

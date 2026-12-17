@@ -23,7 +23,7 @@ public static class SectionLibraryCodec
             Format = Format, FormatVersion = Version,
             Groups = library.Groups.Select(group => new SectionLibraryGroupV2 { Name = group.Name }).ToArray(),
             Entries = library.All.Select(entry => new SectionLibraryEntryV2
-                { Name = entry.Name, Section = SectionToDto(entry.Section), Group = entry.GroupName, Favorite = entry.IsFavorite }).ToArray()
+                { Name = entry.Name, Section = SectionToDto(entry.Section), Group = entry.GroupName, Favorite = entry.IsFavorite, IsAutomaticName = entry.IsAutomaticName }).ToArray()
         }, Options);
     }
 
@@ -55,7 +55,7 @@ public static class SectionLibraryCodec
                 LibraryNames.Validate(entry.Group);
                 group = canonical.GetValueOrDefault(entry.Group);
             }
-            return new SectionLibraryEntry(Required(entry.Name, "name"), SectionFromDto(Required(entry.Section, "section")), group, entry.Favorite);
+            return new SectionLibraryEntry(Required(entry.Name, "name"), SectionFromDto(Required(entry.Section, "section")), group, entry.Favorite, entry.IsAutomaticName);
         }), groups);
     }
 

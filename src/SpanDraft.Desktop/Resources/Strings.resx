@@ -357,6 +357,7 @@
   <data name="MaterialDensity" xml:space="preserve"><value>Density</value></data>
   <data name="MaterialPoissonRatio" xml:space="preserve"><value>Poisson’s ratio</value></data>
   <data name="InLibrary" xml:space="preserve"><value>In library</value></data>
+  <data name="LibraryNameKindDiffers" xml:space="preserve"><value>An entry with this name and section already exists, but it is named differently (generated or chosen). It was not changed. Edit that entry to change how it is named.</value></data>
   <data name="LibraryNameTaken" xml:space="preserve"><value>Name already taken</value></data>
   <data name="LibrarySaveFailedShort" xml:space="preserve"><value>The library could not be saved.</value></data>
   <data name="MaterialCurrentEntry" xml:space="preserve"><value>Currently in project</value></data>
