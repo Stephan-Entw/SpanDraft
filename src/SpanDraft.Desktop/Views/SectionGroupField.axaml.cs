@@ -8,7 +8,7 @@ using SpanDraft.Desktop.ViewModels;
 
 namespace SpanDraft.Desktop.Views;
 
-/// <summary>The "Gruppe" field of the library editor: the effective group and a popup with the shape group, own groups and "Neue Gruppe …".</summary>
+/// <summary>The "Bibliotheksgruppe" field of the editor: the effective group and a popup with "Automatisch nach Form", own groups and "Neue Gruppe …".</summary>
 public partial class SectionGroupField : UserControl
 {
     public SectionGroupField() => InitializeComponent();
@@ -17,8 +17,7 @@ public partial class SectionGroupField : UserControl
     {
         if (DataContext is not SectionLibraryViewModel model || Field.Flyout is not Flyout flyout) return;
         var panel = new StackPanel { Spacing = 2, MinWidth = Math.Max(240, Field.Bounds.Width) };
-        panel.Children.Add(Caption(Strings.ByShapeCaption));
-        panel.Children.Add(Item(shapeIcon: model.EditorGroupType, text: model.EditorShapeGroupLabel, selected: model.EditorGroupIsShape,
+        panel.Children.Add(Item(shapeIcon: model.EditorGroupType, text: Strings.GroupAutomaticByShape, selected: model.EditorGroupIsShape,
             () => Choose(model, SectionGroupTarget.Shape)));
         if (model.OwnGroups.Count > 0)
         {

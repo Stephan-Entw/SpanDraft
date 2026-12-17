@@ -49,9 +49,6 @@
       <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
       <Setter Property="BorderThickness" Value="1,0,0,0" />
     </Style>
-    <Style Selector="Border.detailPane.editing">
-      <Setter Property="Background" Value="{DynamicResource Surface}" />
-    </Style>
     <Style Selector="ListBox.sectionRows ListBoxItem Button.star.off">
       <Setter Property="Opacity" Value="0" />
     </Style>
@@ -165,7 +162,7 @@
           </Button>
         </StackPanel>
       </Grid></Border>
-      <Border Grid.Column="1" Classes="detailPane" Classes.editing="{Binding IsEditing}" ClipToBounds="True">
+      <Border Grid.Column="1" Classes="detailPane" ClipToBounds="True">
         <Grid ColumnDefinitions="Auto,*">
           <Border IsVisible="{Binding ShowMask}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0">
             <views:SectionLibraryMask />

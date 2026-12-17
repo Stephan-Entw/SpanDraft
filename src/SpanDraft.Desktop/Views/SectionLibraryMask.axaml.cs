@@ -15,11 +15,9 @@ public partial class SectionLibraryMask : UserControl
     private void ShapeSelectionChanged(object? sender, SelectionChangedEventArgs e) => EditorInput.ShapeSelectionChanged(Editor, sender);
     private void InputLostFocus(object? sender, RoutedEventArgs e) => EditorInput.LostFocus(Editor, sender);
     private void InputGotFocus(object? sender, RoutedEventArgs e) => EditorInput.GotFocus(Editor, sender);
-    private void NameKeyDown(object? sender, KeyEventArgs e) => EditorInput.NameKeyDown(Editor, e);
-    private void NameLostFocus(object? sender, RoutedEventArgs e) => EditorInput.NameLostFocus(Editor);
 }
 
-/// <summary>Input behaviour shared by the mask and the manual panel: commit on Enter and blur, highlight the dimension in the sketch.</summary>
+/// <summary>Input behaviour shared by the mask, the manual panel and the name field of the detail pane: commit on Enter and blur, highlight the dimension in the sketch.</summary>
 internal static class EditorInput
 {
     public static void KeyDown(SectionDefinitionViewModel? editor, object? sender, KeyEventArgs e)

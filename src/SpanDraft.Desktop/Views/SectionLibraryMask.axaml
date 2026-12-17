@@ -18,48 +18,31 @@
       </Grid>
     </DataTemplate>
   </UserControl.Resources>
+  <!-- Defines the section: the form selector doubles as the heading, the dimensions follow directly, the library group comes last. -->
   <Border Background="{DynamicResource SurfaceSubtle}" Width="296">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Margin="20" Spacing="16">
-        <StackPanel Spacing="8">
-          <TextBlock Text="{x:Static resources:Strings.SectionNameLabel}" FontWeight="Medium" FontSize="{DynamicResource SubtitleSize}" />
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" IsEnabled="{Binding Editor.HasDefinition}">
-            <TextBox x:Name="NameInput" Height="32" Text="{Binding Editor.NameText, Mode=TwoWay}" Classes="inlineValidation" Classes.error="{Binding Editor.HasNameMessage}"
-                KeyDown="NameKeyDown" LostFocus="NameLostFocus" ToolTip.Tip="{Binding Editor.NameMessage}"
-                AutomationProperties.Name="{x:Static resources:Strings.SectionNameLabel}" />
-            <Button Grid.Column="1" Classes="ghost" Width="32" Height="32" Padding="0" Command="{Binding Editor.ResetNameCommand}"
-                ToolTip.Tip="{x:Static resources:Strings.SectionDefinitionAutomatic}" AutomationProperties.Name="{x:Static resources:Strings.SectionDefinitionResetName}">
-              <PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.ArrowReset}" Foreground="{DynamicResource Accent}" />
-            </Button>
-          </Grid>
-          <TextBlock Text="{Binding Editor.NameMessage}" Classes="validationMessage" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Height="34" />
-        </StackPanel>
-        <StackPanel Spacing="8">
-          <TextBlock Text="{x:Static resources:Strings.SectionFormLabel}" FontWeight="Medium" FontSize="{DynamicResource SubtitleSize}" />
-          <ComboBox Height="32" HorizontalAlignment="Stretch" ItemsSource="{Binding Editor.ShapeChoices}" SelectedItem="{Binding Editor.SelectedShape, Mode=TwoWay}" SelectionChanged="ShapeSelectionChanged"
-              AutomationProperties.Name="{x:Static resources:Strings.SectionFormLabel}">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:SectionDefinitionForm">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <controls:SectionShapeIcon Type="{Binding Value}" Width="18" Height="18" VerticalAlignment="Center" />
-                  <controls:TechnicalTextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                </StackPanel>
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-        </StackPanel>
-        <StackPanel Spacing="8">
-          <TextBlock Text="{x:Static resources:Strings.SectionDefinitionDimensions}" FontWeight="Medium" FontSize="{DynamicResource SubtitleSize}" />
+      <StackPanel Margin="20,12,20,20" Spacing="12">
+        <ComboBox x:Name="ShapeSelector" Height="36" HorizontalAlignment="Stretch" FontWeight="Medium" ItemsSource="{Binding Editor.ShapeChoices}"
+            SelectedItem="{Binding Editor.SelectedShape, Mode=TwoWay}" SelectionChanged="ShapeSelectionChanged"
+            AutomationProperties.Name="{x:Static resources:Strings.SectionFormLabel}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:SectionDefinitionForm">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:SectionShapeIcon Type="{Binding Value}" Width="20" Height="20" VerticalAlignment="Center" />
+                <controls:TechnicalTextBlock Text="{Binding Label}" FontWeight="Medium" VerticalAlignment="Center" />
+              </StackPanel>
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <StackPanel>
           <ItemsControl ItemsSource="{Binding Editor.GeometryInputs}" ItemTemplate="{StaticResource MaskInput}" />
-          <TextBlock Text="{Binding Editor.FirstError}" Classes="validationMessage" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Height="34" />
+          <TextBlock Text="{Binding Editor.FirstError}" IsVisible="{Binding Editor.FirstError, Converter={x:Static ObjectConverters.IsNotNull}}"
+              Classes="validationMessage" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
         </StackPanel>
         <views:SectionProjectConstraints DataContext="{Binding Editor}" />
-        <StackPanel Spacing="8" IsVisible="{Binding IsLibraryDraft}">
-          <TextBlock Text="{x:Static resources:Strings.StorageHeading}" FontWeight="Medium" FontSize="{DynamicResource SubtitleSize}" />
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-            <TextBlock Text="{x:Static resources:Strings.GroupFieldLabel}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
-            <views:SectionGroupField Grid.Column="1" />
-          </Grid>
+        <StackPanel Spacing="6" Margin="0,8,0,0" IsVisible="{Binding IsLibraryDraft}">
+          <TextBlock Text="{x:Static resources:Strings.GroupFieldLabel}" Foreground="{DynamicResource TextSecondary}" />
+          <views:SectionGroupField />
         </StackPanel>
       </StackPanel>
     </ScrollViewer>

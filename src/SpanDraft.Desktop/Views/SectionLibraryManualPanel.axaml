@@ -13,50 +13,28 @@
       </Grid>
     </DataTemplate>
   </UserControl.Resources>
-  <StackPanel Margin="20,20,20,0" Spacing="16">
-    <Grid ColumnDefinitions="*,Auto">
-      <TextBlock Text="{Binding EditCaption}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
-      <Button Grid.Column="1" Classes="star" VerticalAlignment="Top" IsVisible="{Binding IsLibraryDraft}" Click="StarClick" AutomationProperties.Name="{x:Static resources:Strings.Favorites}">
-        <Panel>
-          <PathIcon Classes="fluentIcon" IsVisible="{Binding DetailIsFavorite}" Data="{StaticResource OwnIcon.StarFilled}" />
-          <PathIcon Classes="fluentIcon" IsVisible="{Binding !DetailIsFavorite}" Data="{StaticResource FluentIcon.Star}" />
-        </Panel>
-      </Button>
-    </Grid>
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-      <TextBox Height="32" Text="{Binding Editor.NameText, Mode=TwoWay}" Classes="inlineValidation" Classes.error="{Binding Editor.HasNameMessage}"
-          KeyDown="NameKeyDown" LostFocus="NameLostFocus" ToolTip.Tip="{Binding Editor.NameMessage}" AutomationProperties.Name="{x:Static resources:Strings.SectionNameLabel}" />
-      <Button Grid.Column="1" Classes="ghost" Width="32" Height="32" Padding="0" Command="{Binding Editor.ResetNameCommand}"
-          ToolTip.Tip="{x:Static resources:Strings.SectionDefinitionAutomatic}" AutomationProperties.Name="{x:Static resources:Strings.SectionDefinitionResetName}">
-        <PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.ArrowReset}" Foreground="{DynamicResource Accent}" />
-      </Button>
-    </Grid>
-    <TextBlock Text="{Binding Editor.NameMessage}" Classes="validationMessage" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Height="34" Margin="0,-8,0,0" />
-    <Grid ColumnDefinitions="1.4*,*" ColumnSpacing="12">
-      <StackPanel Spacing="6">
-        <TextBlock Text="{x:Static resources:Strings.SectionFormLabel}" FontWeight="Medium" />
-        <ComboBox Height="32" HorizontalAlignment="Stretch" ItemsSource="{Binding Editor.ShapeChoices}" SelectedItem="{Binding Editor.SelectedShape, Mode=TwoWay}" SelectionChanged="ShapeSelectionChanged" AutomationProperties.Name="{x:Static resources:Strings.SectionFormLabel}">
-          <ComboBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:SectionDefinitionForm">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <controls:SectionShapeIcon Type="{Binding Value}" Width="18" Height="18" VerticalAlignment="Center" />
-                <controls:TechnicalTextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-              </StackPanel>
-            </DataTemplate>
-          </ComboBox.ItemTemplate>
-        </ComboBox>
-      </StackPanel>
-      <StackPanel Grid.Column="1" Spacing="6">
-        <TextBlock Text="{x:Static resources:Strings.SectionDefinitionAxisConfiguration}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
-        <ComboBox Height="32" HorizontalAlignment="Stretch" ItemsSource="{Binding Editor.Configurations}" SelectedItem="{Binding Editor.Configuration, Mode=TwoWay}" AutomationProperties.Name="{x:Static resources:Strings.SectionDefinitionAxisConfiguration}">
-          <ComboBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:SetupChoiceLabel">
-              <TextBlock Text="{Binding Label}" />
-            </DataTemplate>
-          </ComboBox.ItemTemplate>
-        </ComboBox>
-      </StackPanel>
-    </Grid>
+  <StackPanel Margin="20,8,20,0" Spacing="12">
+    <ComboBox Height="36" HorizontalAlignment="Stretch" FontWeight="Medium" ItemsSource="{Binding Editor.ShapeChoices}" SelectedItem="{Binding Editor.SelectedShape, Mode=TwoWay}"
+        SelectionChanged="ShapeSelectionChanged" AutomationProperties.Name="{x:Static resources:Strings.SectionFormLabel}">
+      <ComboBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:SectionDefinitionForm">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <controls:SectionShapeIcon Type="{Binding Value}" Width="20" Height="20" VerticalAlignment="Center" />
+            <controls:TechnicalTextBlock Text="{Binding Label}" FontWeight="Medium" VerticalAlignment="Center" />
+          </StackPanel>
+        </DataTemplate>
+      </ComboBox.ItemTemplate>
+    </ComboBox>
+    <StackPanel Spacing="6">
+      <TextBlock Text="{x:Static resources:Strings.SectionDefinitionAxisConfiguration}" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+      <ComboBox Height="32" HorizontalAlignment="Stretch" ItemsSource="{Binding Editor.Configurations}" SelectedItem="{Binding Editor.Configuration, Mode=TwoWay}" AutomationProperties.Name="{x:Static resources:Strings.SectionDefinitionAxisConfiguration}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:SetupChoiceLabel">
+            <TextBlock Text="{Binding Label}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+    </StackPanel>
     <StackPanel Spacing="8">
       <TextBlock Text="{x:Static resources:Strings.SectionDefinitionManualProperties}" FontWeight="Medium" FontSize="{DynamicResource SubtitleSize}" />
       <ItemsControl ItemsSource="{Binding Editor.ManualAreaInputs}" ItemTemplate="{StaticResource PanelInput}" />
@@ -70,16 +48,14 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <TextBlock Text="{Binding Editor.FirstError}" Classes="validationMessage" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Height="34" />
+      <TextBlock Text="{Binding Editor.FirstError}" IsVisible="{Binding Editor.FirstError, Converter={x:Static ObjectConverters.IsNotNull}}"
+          Classes="validationMessage" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
       <TextBlock Text="{x:Static resources:Strings.ManualIdealization}" Classes="secondary" TextWrapping="Wrap" IsVisible="{Binding IsLibraryDraft}" />
     </StackPanel>
     <views:SectionProjectConstraints DataContext="{Binding Editor}" />
-    <StackPanel Spacing="8" IsVisible="{Binding IsLibraryDraft}">
-      <TextBlock Text="{x:Static resources:Strings.StorageHeading}" FontWeight="Medium" FontSize="{DynamicResource SubtitleSize}" />
-      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-        <TextBlock Text="{x:Static resources:Strings.GroupFieldLabel}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
-        <views:SectionGroupField Grid.Column="1" />
-      </Grid>
+    <StackPanel Spacing="6" Margin="0,4,0,12" IsVisible="{Binding IsLibraryDraft}">
+      <TextBlock Text="{x:Static resources:Strings.GroupFieldLabel}" Foreground="{DynamicResource TextSecondary}" />
+      <views:SectionGroupField />
     </StackPanel>
   </StackPanel>
 </UserControl>

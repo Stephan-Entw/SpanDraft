@@ -412,8 +412,18 @@ public sealed class SectionProjectEditorControlTests : SectionDefinitionPrototyp
         window.Close();
     }
 
-    private static TextBox NameBox(Page page) => Assert.Single(page.View.GetVisualDescendants().OfType<TextBox>(),
-        b => b.IsEffectivelyVisible && AutomationProperties.GetName(b) == Strings.SectionNameLabel);
+    // The name is edited in the detail header: the field exists after the pencil is pressed.
+    private static TextBox NameBox(Page page)
+    {
+        if (!page.Editor.IsEditingName)
+        {
+            Assert.True(page.Editor.EditNameCommand.CanExecute(null));
+            page.Editor.EditNameCommand.Execute(null);
+            page.Layout();
+        }
+        return Assert.Single(page.View.GetVisualDescendants().OfType<TextBox>(),
+            b => b.IsEffectivelyVisible && AutomationProperties.GetName(b) == Strings.SectionNameLabel);
+    }
 
     private static void Press(Control target, Key key) =>
         target.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key });
@@ -541,17 +551,21 @@ public sealed class SectionProjectEditorControlTests : SectionDefinitionPrototyp
         Assert.Equal(automatic, name.Text);
         Assert.Equal(ProjectSetupPage.SectionDefinition, page.Main.Setup.Page);
 
+        // The field closes with the edit; the pencil opens it again each time.
+        name = NameBox(page);
         name.Text = "Kept";
         Press(name, Key.Enter);
         Assert.False(page.Editor.IsEditingName);
         Assert.Equal("Kept", page.Editor.DisplayName);
         Assert.Equal(ProjectSetupPage.SectionDefinition, page.Main.Setup.Page);
 
+        name = NameBox(page);
         name.Text = "Left";
         Assert.True(page.Box("h").Focus());
         Assert.False(page.Editor.IsEditingName);
         Assert.Equal("Left", page.Editor.DisplayName);
 
+        name = NameBox(page);
         Assert.True(name.Focus());
         name.Text = "  ";
         Assert.True(page.Box("h").Focus());
@@ -568,6 +582,7 @@ public sealed class SectionProjectEditorControlTests : SectionDefinitionPrototyp
         // The longest name stays inside its field and moves no command.
         var confirm = page.Part<Button>("ConfirmButton");
         var commands = confirm.TranslatePoint(default, page.View);
+        name = NameBox(page);
         var width = name.Bounds.Width;
         Assert.True(name.Focus());
         name.Text = new string('W', 120);
