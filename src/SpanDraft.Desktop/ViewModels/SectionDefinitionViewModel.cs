@@ -106,6 +106,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         ChangeFormCommand = new(() => { if (CommitName()) { _choosing = true; Refresh(); } }, () => !IsBusy);
         EditNameCommand = new(BeginNameEdit, () => HasDefinition && !IsBusy);
         ResetNameCommand = new(ResetName, () => HasDefinition && !IsBusy);
+        CommitNameCommand = new(() => CommitName(), () => HasDefinition && !IsBusy);
         SaveLibraryCommand = new(SaveLibraryAsync, () => CanSaveLibrary);
         ConfirmCommand = new(ConfirmAsync, CanApply);
         CancelCommand = new(() => { CancelErrorReveal(); CloseRequested?.Invoke(null); }, () => !IsBusy);
@@ -493,6 +494,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     public ActionCommand ChangeFormCommand { get; }
     public ActionCommand EditNameCommand { get; }
     public ActionCommand ResetNameCommand { get; }
+    /// <summary>Same as Enter in the name field: takes the typed name over, or keeps the edit open with its message.</summary>
+    public ActionCommand CommitNameCommand { get; }
     public AsyncActionCommand SaveLibraryCommand { get; }
     public AsyncActionCommand ConfirmCommand { get; }
     public ActionCommand CancelCommand { get; }
@@ -617,7 +620,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     /// <summary>All inputs and the name are checked against this: does another library entry already carry the name?</summary>
     internal Func<string, bool>? NameTaken { get; init; }
     private string DraftNameForCheck => IsEditingName ? PendingName.Trim() : DisplayName;
-    private bool DraftNameIsTaken => IsManagement && NameTaken?.Invoke(DraftNameForCheck) == true;
+    // An empty name is reported as "required"; the library lookup rejects it, so it is not asked.
+    private bool DraftNameIsTaken => IsManagement && !string.IsNullOrWhiteSpace(DraftNameForCheck) && NameTaken?.Invoke(DraftNameForCheck) == true;
     private void ShowNameTakenIfAny() { _nameTakenShown = DraftNameIsTaken; }
     /// <summary>Name error: an empty/invalid name, or (once revealed) a name another entry already has.</summary>
     public string? NameMessage => NameError ?? (_nameTakenShown && DraftNameIsTaken ? Strings.LibraryNameTaken : null);
@@ -986,7 +990,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             nameof(IsInstalled), nameof(ShowLegacyAxisValues), nameof(CanChooseManual), nameof(IsManualBlocked), nameof(ShowManualIdealization),
             nameof(NameText), nameof(NameMessage), nameof(HasNameMessage), nameof(FirstError), nameof(DraftSection), nameof(InstalledProjection), nameof(InstalledIy), nameof(InstalledIz), nameof(InstalledIyz) }) Notify(property);
         PublishShape();
-        ChangeFormCommand.Refresh(); EditNameCommand.Refresh(); ResetNameCommand.Refresh();
+        ChangeFormCommand.Refresh(); EditNameCommand.Refresh(); ResetNameCommand.Refresh(); CommitNameCommand.Refresh();
         RefreshLibraryAction(); ConfirmCommand.Refresh(); CancelCommand.Refresh();
         RefreshHistoryAvailability();
     }

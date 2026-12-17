@@ -473,6 +473,7 @@ public static class Strings
     public static string PresetNameRequired => Get(nameof(PresetNameRequired));
     public static string GroupAutomaticByShape => Get(nameof(GroupAutomaticByShape));
     public static string EditSectionName => Get(nameof(EditSectionName));
+    public static string ApplySectionName => Get(nameof(ApplySectionName));
     public static string LibraryNameConflict => Get(nameof(LibraryNameConflict));
     public static string LibraryNameKindDiffers => Get(nameof(LibraryNameKindDiffers));
     public static string LibraryEntryMissing => Get(nameof(LibraryEntryMissing));

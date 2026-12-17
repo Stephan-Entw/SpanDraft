@@ -229,7 +229,7 @@ public sealed partial class SectionLibraryViewModel
         foreach (var name in new[] { nameof(HasDetail), nameof(DetailTitle), nameof(DetailGeometry), nameof(ShowDetailValues), nameof(ShowDrawing), nameof(DetailProperties), nameof(DetailShape),
             nameof(ShowDetailFavorite), nameof(DetailIsFavorite), nameof(ShowDetailStorage), nameof(EditorGroupText), nameof(EditorGroupType),
             nameof(EditorGroupIsShape), nameof(IsEditingParametric), nameof(IsEditingManual), nameof(ShowMask), nameof(DetailWidth), nameof(ShowDetailBody), nameof(EditCaption), nameof(CanSaveDraft), nameof(ShowManagementActions), nameof(ShowNewLabel), nameof(ShowOrigin), nameof(ShowLastValidCaption), nameof(ShowValueColumns),
-            nameof(IsNameEditing), nameof(ShowEditName), nameof(ShowResetName), nameof(DetailTechnicalName), nameof(ShowTechnicalName) })
+            nameof(IsNameEditing), nameof(ShowFavoriteStar), nameof(ShowEditName), nameof(ShowResetName), nameof(DetailTechnicalName), nameof(ShowTechnicalName) })
             Notify(name);
     }
 
@@ -255,8 +255,9 @@ public sealed partial class SectionLibraryViewModel
     public bool IsNameEditing => Editor is { IsEditingName: true };
     /// <summary>The pencil next to the title starts the name edit; it is offered where a session is open and no edit is active.</summary>
     public bool ShowEditName => Editor is { HasDefinition: true, IsEditingName: false };
-    /// <summary>"Automatischen Namen verwenden": while a name is typed or a chosen name exists.</summary>
-    public bool ShowResetName => Editor is { HasDefinition: true } editor && (editor.IsEditingName || editor.HasCustomName);
+    /// <summary>"Automatischen Namen verwenden" and the confirmation replace pencil and favorite while the name is typed.</summary>
+    public bool ShowResetName => Editor is { HasDefinition: true, IsEditingName: true };
+    public bool ShowFavoriteStar => ShowDetailFavorite && !IsNameEditing;
     /// <summary>The generated designation of the shown definition, for a section that is not named automatically.</summary>
     public string? DetailTechnicalName => IsEditing ? Editor!.TechnicalName
         : Selected is { } item ? SectionDisplay.Name(item.Entry.Section, _owner.ResultPresentation) : null;

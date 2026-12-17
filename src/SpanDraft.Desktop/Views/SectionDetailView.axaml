@@ -6,7 +6,7 @@
   <Grid RowDefinitions="Auto,*,Auto">
     <Border x:Name="DetailHeader" Padding="20,12,20,0" IsVisible="{Binding HasDetail}">
       <StackPanel Spacing="2">
-        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="2">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="2">
           <Panel VerticalAlignment="Top">
             <TextBlock x:Name="DetailTitle" Text="{Binding DetailTitle}" IsVisible="{Binding !IsNameEditing}" Classes="sectionTitle" FontWeight="Medium"
                 TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" MinHeight="32" />
@@ -14,25 +14,35 @@
                 Classes="inlineValidation" Classes.error="{Binding Editor.HasNameMessage}" KeyDown="NameKeyDown" LostFocus="NameLostFocus"
                 ToolTip.Tip="{Binding Editor.NameMessage}" AutomationProperties.Name="{x:Static resources:Strings.SectionNameLabel}" />
           </Panel>
-          <!-- Not focusable: pressing it must not end the name edit before the click arrives. -->
-          <Button Grid.Column="1" x:Name="ResetNameButton" Classes="star" Focusable="False" VerticalAlignment="Top" Height="32" Width="32" IsVisible="{Binding ShowResetName}"
-              Command="{Binding Editor.ResetNameCommand}" ToolTip.Tip="{x:Static resources:Strings.SectionDefinitionResetName}"
-              AutomationProperties.Name="{x:Static resources:Strings.SectionDefinitionResetName}">
-            <PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.ArrowReset}" Foreground="{DynamicResource Accent}" />
-          </Button>
-          <Button Grid.Column="2" x:Name="EditNameButton" Classes="star" VerticalAlignment="Top" Height="32" Width="32" IsVisible="{Binding ShowEditName}"
-              Command="{Binding Editor.EditNameCommand}" ToolTip.Tip="{x:Static resources:Strings.EditSectionName}"
-              AutomationProperties.Name="{x:Static resources:Strings.EditSectionName}">
-            <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Edit}" />
-          </Button>
-          <Button Grid.Column="3" Classes="star" x:Name="DetailStar" VerticalAlignment="Top" Height="32" Width="32" IsVisible="{Binding ShowDetailFavorite}" Click="DetailStarClick"
-              AutomationProperties.Name="{x:Static resources:Strings.Favorites}">
-            <Panel>
-              <PathIcon Classes="fluentIcon" IsVisible="{Binding DetailIsFavorite}" Data="{StaticResource OwnIcon.StarFilled}"/>
-              <PathIcon Classes="fluentIcon" IsVisible="{Binding !DetailIsFavorite}" Data="{StaticResource FluentIcon.Star}"/>
-            </Panel>
-          </Button>
-          <Button Grid.Column="4" Classes="star" VerticalAlignment="Top" Height="32" Width="32" IsVisible="{Binding ShowDetailMenu}" IsEnabled="{Binding !IsEditing}" Click="DetailMenuClick"
+          <!-- Two slots that keep their place: pencil or "automatic name" while the name is typed, favorite or "apply" while it is typed.
+               The buttons of the name edit are not focusable: pressing them must not end the edit before the click arrives. -->
+          <Panel Grid.Column="1" VerticalAlignment="Top">
+            <Button x:Name="ResetNameButton" Classes="star" Focusable="False" Height="32" Width="32" IsVisible="{Binding ShowResetName}"
+                Command="{Binding Editor.ResetNameCommand}" ToolTip.Tip="{x:Static resources:Strings.SectionDefinitionResetName}"
+                AutomationProperties.Name="{x:Static resources:Strings.SectionDefinitionResetName}">
+              <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ArrowCounterclockwise}" />
+            </Button>
+            <Button x:Name="EditNameButton" Classes="star" Height="32" Width="32" IsVisible="{Binding ShowEditName}"
+                Command="{Binding Editor.EditNameCommand}" ToolTip.Tip="{x:Static resources:Strings.EditSectionName}"
+                AutomationProperties.Name="{x:Static resources:Strings.EditSectionName}">
+              <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Edit}" />
+            </Button>
+          </Panel>
+          <Panel Grid.Column="2" VerticalAlignment="Top">
+            <Button x:Name="ApplyNameButton" Classes="star" Focusable="False" Height="32" Width="32" IsVisible="{Binding IsNameEditing}"
+                Command="{Binding Editor.CommitNameCommand}" ToolTip.Tip="{x:Static resources:Strings.ApplySectionName}"
+                AutomationProperties.Name="{x:Static resources:Strings.ApplySectionName}">
+              <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Checkmark}" Foreground="{DynamicResource Accent}" />
+            </Button>
+            <Button Classes="star" x:Name="DetailStar" Height="32" Width="32" IsVisible="{Binding ShowFavoriteStar}" Click="DetailStarClick"
+                AutomationProperties.Name="{x:Static resources:Strings.Favorites}">
+              <Panel>
+                <PathIcon Classes="fluentIcon" IsVisible="{Binding DetailIsFavorite}" Data="{StaticResource OwnIcon.StarFilled}"/>
+                <PathIcon Classes="fluentIcon" IsVisible="{Binding !DetailIsFavorite}" Data="{StaticResource FluentIcon.Star}"/>
+              </Panel>
+            </Button>
+          </Panel>
+          <Button Grid.Column="3" Classes="star" VerticalAlignment="Top" Height="32" Width="32" IsVisible="{Binding ShowDetailMenu}" IsEnabled="{Binding !IsEditing}" Click="DetailMenuClick"
               AutomationProperties.Name="{x:Static resources:Strings.ManageEntry}" ToolTip.Tip="{x:Static resources:Strings.ManageEntry}">
             <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.MoreHorizontal}"/>
           </Button>
