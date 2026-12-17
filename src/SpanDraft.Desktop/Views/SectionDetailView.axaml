@@ -2,78 +2,97 @@
     xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels" xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
     xmlns:controls="clr-namespace:SpanDraft.Desktop.Controls" xmlns:views="clr-namespace:SpanDraft.Desktop.Views"
     x:Class="SpanDraft.Desktop.Views.SectionDetailView" x:DataType="vm:SectionLibraryViewModel">
-  <Grid RowDefinitions="*,Auto">
-    <ScrollViewer x:Name="DetailScroll" HorizontalScrollBarVisibility="Disabled">
+  <!-- One pane for every context: header (name, pencil, favorite), the content of the section, and the actions of the context. -->
+  <Grid RowDefinitions="Auto,*,Auto">
+    <Border x:Name="DetailHeader" Padding="20,12,20,0" IsVisible="{Binding HasDetail}">
+      <StackPanel Spacing="2">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="2">
+          <Panel VerticalAlignment="Top">
+            <TextBlock x:Name="DetailTitle" Text="{Binding DetailTitle}" IsVisible="{Binding !IsNameEditing}" Classes="sectionTitle" FontWeight="Medium"
+                TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" MinHeight="32" />
+            <TextBox x:Name="NameBox" Height="32" IsVisible="{Binding IsNameEditing}" Text="{Binding Editor.NameText, Mode=TwoWay}"
+                Classes="inlineValidation" Classes.error="{Binding Editor.HasNameMessage}" KeyDown="NameKeyDown" LostFocus="NameLostFocus"
+                ToolTip.Tip="{Binding Editor.NameMessage}" AutomationProperties.Name="{x:Static resources:Strings.SectionNameLabel}" />
+          </Panel>
+          <!-- Not focusable: pressing it must not end the name edit before the click arrives. -->
+          <Button Grid.Column="1" x:Name="ResetNameButton" Classes="star" Focusable="False" VerticalAlignment="Top" Height="32" Width="32" IsVisible="{Binding ShowResetName}"
+              Command="{Binding Editor.ResetNameCommand}" ToolTip.Tip="{x:Static resources:Strings.SectionDefinitionResetName}"
+              AutomationProperties.Name="{x:Static resources:Strings.SectionDefinitionResetName}">
+            <PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.ArrowReset}" Foreground="{DynamicResource Accent}" />
+          </Button>
+          <Button Grid.Column="2" x:Name="EditNameButton" Classes="star" VerticalAlignment="Top" Height="32" Width="32" IsVisible="{Binding ShowEditName}"
+              Command="{Binding Editor.EditNameCommand}" ToolTip.Tip="{x:Static resources:Strings.EditSectionName}"
+              AutomationProperties.Name="{x:Static resources:Strings.EditSectionName}">
+            <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Edit}" />
+          </Button>
+          <Button Grid.Column="3" Classes="star" x:Name="DetailStar" VerticalAlignment="Top" Height="32" Width="32" IsVisible="{Binding ShowDetailFavorite}" Click="DetailStarClick"
+              AutomationProperties.Name="{x:Static resources:Strings.Favorites}">
+            <Panel>
+              <PathIcon Classes="fluentIcon" IsVisible="{Binding DetailIsFavorite}" Data="{StaticResource OwnIcon.StarFilled}"/>
+              <PathIcon Classes="fluentIcon" IsVisible="{Binding !DetailIsFavorite}" Data="{StaticResource FluentIcon.Star}"/>
+            </Panel>
+          </Button>
+          <Button Grid.Column="4" Classes="star" VerticalAlignment="Top" Height="32" Width="32" IsVisible="{Binding ShowDetailMenu}" IsEnabled="{Binding !IsEditing}" Click="DetailMenuClick"
+              AutomationProperties.Name="{x:Static resources:Strings.ManageEntry}" ToolTip.Tip="{x:Static resources:Strings.ManageEntry}">
+            <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.MoreHorizontal}"/>
+          </Button>
+        </Grid>
+        <TextBlock Text="{Binding Editor.NameMessage}" IsVisible="{Binding Editor.HasNameMessage}" Classes="validationMessage" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="TechnicalName" Text="{Binding DetailTechnicalName}" Classes="secondary" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+            IsVisible="{Binding ShowTechnicalName}" />
+        <TextBlock Text="{Binding Selected.Origin}" Classes="secondary" TextWrapping="Wrap" IsVisible="{Binding ShowOrigin}"/>
+        <TextBlock Text="{x:Static resources:Strings.SectionDefinitionLastValidPreviewShort}" Classes="secondary" IsVisible="{Binding ShowLastValidCaption}" />
+      </StackPanel>
+    </Border>
+    <ScrollViewer Grid.Row="1" x:Name="DetailScroll" HorizontalScrollBarVisibility="Disabled">
       <StackPanel>
         <views:SectionLibraryManualPanel IsVisible="{Binding IsEditingManual}" />
-        <Border x:Name="DetailBody" Padding="20,12,20,0" IsVisible="{Binding ShowDetailBody}">
-          <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
-            <StackPanel Spacing="8" IsVisible="{Binding HasDetail}">
-              <Grid ColumnDefinitions="*,Auto,Auto">
-              <StackPanel Spacing="4">
-                <TextBlock Text="{Binding DetailTitle}" Classes="sectionTitle" FontWeight="Medium" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Text="{Binding Selected.Origin}" Classes="secondary" TextWrapping="Wrap" IsVisible="{Binding ShowOrigin}"/>
-                <TextBlock Text="{Binding DetailShape}" Classes="secondary" TextWrapping="Wrap" IsVisible="{Binding !ShowOrigin}"/>
-              </StackPanel>
-              <Button Grid.Column="1" Classes="star" x:Name="DetailStar" VerticalAlignment="Top" IsVisible="{Binding ShowDetailFavorite}" Click="DetailStarClick" AutomationProperties.Name="{x:Static resources:Strings.Favorites}">
-                <Panel>
-                  <PathIcon Classes="fluentIcon" IsVisible="{Binding DetailIsFavorite}" Data="{StaticResource OwnIcon.StarFilled}"/>
-                  <PathIcon Classes="fluentIcon" IsVisible="{Binding !DetailIsFavorite}" Data="{StaticResource FluentIcon.Star}"/>
-                </Panel>
-              </Button>
-              <Button Grid.Column="2" Classes="star" VerticalAlignment="Top" IsVisible="{Binding ShowDetailMenu}" IsEnabled="{Binding !IsEditing}" Click="DetailMenuClick" AutomationProperties.Name="{x:Static resources:Strings.ManageEntry}" ToolTip.Tip="{x:Static resources:Strings.ManageEntry}">
-                <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.MoreHorizontal}"/>
-              </Button>
-            </Grid>
-              <TextBlock Text="{x:Static resources:Strings.SectionDefinitionLastValidPreviewShort}" Classes="secondary" IsVisible="{Binding ShowLastValidCaption}" />
-            </StackPanel>
-            <controls:SectionPreviewControl x:Name="Drawing" Grid.Row="1" Height="240" IsVisible="{Binding ShowDrawing}" BothAxisPairs="True" FitContent="True" Geometry="{Binding DetailGeometry}" HighlightedParameter="{Binding Editor.HighlightedParameter}" Presentation="{Binding Presentation}"/>
-            <StackPanel Grid.Row="2" Spacing="8" IsVisible="{Binding HasDetail}">
+        <Border x:Name="DetailBody" Padding="20,8,20,0" IsVisible="{Binding ShowDetailBody}">
+          <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+            <!-- The drawing area: a framed, nearly white canvas that holds everything the sketch shows. -->
+            <Border x:Name="DrawingCanvas" IsVisible="{Binding ShowDrawing}" Background="{DynamicResource CanvasBackground}" BorderBrush="{DynamicResource Border}"
+                BorderThickness="{DynamicResource BorderWidth}" CornerRadius="{DynamicResource RadiusXS}">
+              <controls:SectionPreviewControl x:Name="Drawing" Height="240" BothAxisPairs="True" FitContent="True" Geometry="{Binding DetailGeometry}"
+                  HighlightedParameter="{Binding Editor.HighlightedParameter}" Presentation="{Binding Presentation}"/>
+            </Border>
+            <StackPanel Grid.Row="1" Spacing="8" IsVisible="{Binding HasDetail}">
               <TextBlock Text="{x:Static resources:Strings.SectionValues}" FontWeight="Medium" FontSize="{DynamicResource SubtitleSize}" IsVisible="{Binding ShowDetailValues}"/>
-            <controls:SectionPropertiesTable View="{Binding DetailProperties}" IsVisible="{Binding ShowDetailValues}"/>
+              <controls:SectionPropertiesTable View="{Binding DetailProperties}" IsVisible="{Binding ShowDetailValues}"/>
             </StackPanel>
-            <StackPanel Grid.Row="3" Spacing="4">
-            <StackPanel IsVisible="{Binding ShowDetailStorage}" Spacing="4">
-              <TextBlock Text="{x:Static resources:Strings.StorageHeading}" FontWeight="Medium" FontSize="{DynamicResource SubtitleSize}"/>
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+            <StackPanel Grid.Row="2" Spacing="4">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16" IsVisible="{Binding ShowDetailStorage}">
                 <TextBlock Text="{x:Static resources:Strings.GroupFieldLabel}" Classes="secondary"/>
-                <TextBlock Grid.Column="1" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StorageText}">
-                  <Run Text="{Binding StorageName}"/><Run Text="{Binding StorageSuffix}" Foreground="{DynamicResource TextSecondary}"/>
-                </TextBlock>
+                <TextBlock Grid.Column="1" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Text="{Binding StorageName}" ToolTip.Tip="{Binding StorageName}"/>
               </Grid>
-            </StackPanel>
-            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+              <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}"/>
             </StackPanel>
           </Grid>
         </Border>
       </StackPanel>
     </ScrollViewer>
-    <Border Grid.Row="1" IsVisible="{Binding ShowManagementActions}" Padding="20,12">
+    <Border Grid.Row="2" IsVisible="{Binding ShowManagementActions}" Padding="20,12">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-        <Button Classes="secondary dangerGhost" IsVisible="{Binding CanManageEntry}" Command="{Binding DeleteCommand}">
+        <Button x:Name="DeleteAction" Classes="secondary dangerGhost" IsVisible="{Binding CanManageEntry}" Command="{Binding DeleteCommand}">
           <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Delete}"/><TextBlock Text="{x:Static resources:Strings.Delete}"/></StackPanel>
         </Button>
-        <Button Grid.Column="2" Classes="secondary" Command="{Binding CopyCommand}">
+        <Button x:Name="DuplicateAction" Grid.Column="2" Classes="secondary" Command="{Binding CopyCommand}">
           <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Copy}"/><TextBlock Text="{Binding CopyLabel}"/></StackPanel>
         </Button>
-        <Button Grid.Column="3" Classes="secondary" IsVisible="{Binding CanManageEntry}" Command="{Binding EditCommand}">
+        <Button x:Name="EditAction" Grid.Column="3" Classes="secondary" IsVisible="{Binding CanManageEntry}" Command="{Binding EditCommand}">
           <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Edit}"/><TextBlock Text="{x:Static resources:Strings.EditEntry}"/></StackPanel>
         </Button>
       </Grid>
     </Border>
-    <Border Grid.Row="1" IsVisible="{Binding IsProjectEdit}" Padding="20,12">
+    <!-- A project definition: the section is saved to the library from here; the star belongs to the favorite only. -->
+    <Border Grid.Row="2" IsVisible="{Binding IsProjectEdit}" Padding="20,12">
       <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-        <Button x:Name="SaveLibraryButton" Classes="secondary" Command="{Binding Editor.SaveLibraryCommand}" AutomationProperties.Name="{Binding Editor.LibraryActionLabel}">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Star}" />
-            <TextBlock Text="{Binding Editor.LibraryActionLabel}" />
-          </StackPanel>
-        </Button>
+        <Button x:Name="SaveLibraryButton" Classes="secondary" Command="{Binding Editor.SaveLibraryCommand}" Content="{Binding Editor.LibraryActionLabel}"
+            AutomationProperties.Name="{Binding Editor.LibraryActionLabel}" />
         <controls:TechnicalTextBlock x:Name="LibrarySaveMessage" Grid.Column="1" Text="{Binding Editor.LibraryMessage}" IsVisible="{Binding Editor.HasLibraryMessage}"
             TextWrapping="Wrap" VerticalAlignment="Center" Classes="caption" Classes.validationMessage="{Binding Editor.HasLibraryError}" />
       </Grid>
     </Border>
-    <Border Grid.Row="1" IsVisible="{Binding IsLibraryDraft}" Padding="20,12">
+    <Border Grid.Row="2" IsVisible="{Binding IsLibraryDraft}" Padding="20,12">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
         <TextBlock Text="{Binding Editor.SaveErrorShort}" Classes="validationMessage" TextWrapping="Wrap" VerticalAlignment="Center" />
         <Button Grid.Column="1" Classes="secondary" Click="CancelEditClick" Content="{x:Static resources:Strings.Cancel}" AutomationProperties.Name="{x:Static resources:Strings.Cancel}"/>

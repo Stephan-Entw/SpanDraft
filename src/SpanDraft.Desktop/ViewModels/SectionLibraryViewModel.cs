@@ -326,7 +326,7 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
         EditCommand.Refresh(); DeleteCommand.Refresh(); CopyCommand.Refresh(); UseCommand.Refresh();
         Notify(nameof(Selected)); Notify(nameof(Properties)); Notify(nameof(Geometry)); Notify(nameof(HasSelection));
         Notify(nameof(CanManageEntry)); Notify(nameof(ShowDetailMenu)); Notify(nameof(ShowManagementActions)); Notify(nameof(Message)); Notify(nameof(UseLabel)); Notify(nameof(CopyLabel));
-        Notify(nameof(SelectedTitle)); Notify(nameof(StorageText)); Notify(nameof(StorageName)); Notify(nameof(StorageSuffix)); Notify(nameof(ShapeName)); Notify(nameof(IsFavorite)); Notify(nameof(CanFavorite)); Notify(nameof(ShowStorage));
+        Notify(nameof(SelectedTitle)); Notify(nameof(StorageName)); Notify(nameof(ShapeName)); Notify(nameof(IsFavorite)); Notify(nameof(CanFavorite)); Notify(nameof(ShowStorage));
         NotifyDetail();
     }
 
@@ -338,11 +338,8 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
     public bool CanFavorite => Selected is { IsProject: false };
     public bool ShowStorage => Selected is { IsProject: false };
     public bool IsFavorite => Selected is { IsProject: false } item && item.Entry.IsFavorite;
-    /// <summary>"Gruppe": the user group, or the shape group with the "by shape" suffix.</summary>
-    public string? StorageText => Selected is { IsProject: false } item
-        ? item.Entry.GroupName ?? $"{ShapeLabel(item.Type)} · {Strings.ByShapeSuffix}" : null;
-    public string? StorageName => Selected is { IsProject: false } item ? item.Entry.GroupName ?? ShapeLabel(item.Type) : null;
-    public string? StorageSuffix => Selected is { IsProject: false, Entry.GroupName: null } ? " · " + Strings.ByShapeSuffix : null;
+    /// <summary>The own library group of the selected entry; null for the automatic group of its shape.</summary>
+    public string? StorageName => Selected is { IsProject: false } item ? item.Entry.GroupName : null;
 
     private static string ShapeLabel(SectionEditorType type) => type == SectionEditorType.Manual ? Strings.ShapeManual
         : SectionDefinitionViewModel.AvailableForms().First(f => f.Value == type).Label;

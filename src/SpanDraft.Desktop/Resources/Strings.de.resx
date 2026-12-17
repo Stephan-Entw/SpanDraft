@@ -333,7 +333,6 @@
   <data name="SectionDefinitionFromLibrary" xml:space="preserve"><value>Aus meiner Bibliothek</value></data>
   <data name="SectionDefinitionLibraryEmpty" xml:space="preserve"><value>Für diese Form sind noch keine Profile gespeichert.</value></data>
   <data name="SectionDefinitionLibrarySaved" xml:space="preserve"><value>Profil zur Bibliothek hinzugefügt.</value></data>
-  <data name="SectionDefinitionDimensions" xml:space="preserve"><value>Abmessungen</value></data>
   <data name="SectionDefinitionParametricForm" xml:space="preserve"><value>Parametrische Form</value></data>
   <data name="SectionDefinitionManualFormDescription" xml:space="preserve"><value>Manuelle Querschnittswerte</value></data>
   <data name="SectionDefinitionParametricGroup" xml:space="preserve"><value>Parametrische Querschnitte</value></data>
@@ -645,7 +644,6 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="PrincipalAxes" xml:space="preserve"><value>Hauptachsen</value></data>
   <data name="PrincipalAxisAngle" xml:space="preserve"><value>Winkel α (y → u)</value></data>
   <data name="ByShape" xml:space="preserve"><value>nach Form</value></data>
-  <data name="ByShapeCaption" xml:space="preserve"><value>Nach Form</value></data>
   <data name="UserGroups" xml:space="preserve"><value>Eigene Gruppen</value></data>
   <data name="EditingInProgress" xml:space="preserve"><value>Wird bearbeitet</value></data>
   <data name="NewNotSaved" xml:space="preserve"><value>Neu · noch nicht gespeichert</value></data>
@@ -669,9 +667,9 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="AddToFavorites" xml:space="preserve"><value>Zu Favoriten</value></data>
   <data name="RemoveFromFavorites" xml:space="preserve"><value>Aus Favoriten entfernen</value></data>
   <data name="DropInto" xml:space="preserve"><value>In „{0}“ ablegen</value></data>
-  <data name="GroupFieldLabel" xml:space="preserve"><value>Gruppe</value></data>
-  <data name="StorageHeading" xml:space="preserve"><value>Ablage</value></data>
-  <data name="ByShapeSuffix" xml:space="preserve"><value>nach Form</value></data>
+  <data name="GroupAutomaticByShape" xml:space="preserve"><value>Automatisch nach Form</value></data>
+  <data name="EditSectionName" xml:space="preserve"><value>Bezeichnung bearbeiten</value></data>
+  <data name="GroupFieldLabel" xml:space="preserve"><value>Bibliotheksgruppe</value></data>
   <data name="GroupNameTitle" xml:space="preserve"><value>Gruppenname</value></data>
   <data name="NewGroupTitle" xml:space="preserve"><value>Neue Gruppe</value></data>
   <data name="GroupChangedConflict" xml:space="preserve"><value>Die Gruppe wurde inzwischen geändert oder entfernt. Die Ansicht wurde aktualisiert.</value></data>

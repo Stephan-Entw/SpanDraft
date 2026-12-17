@@ -471,6 +471,8 @@ public static class Strings
     public static string InvalidSectionInputs => Get(nameof(InvalidSectionInputs));
     public static string InvalidSectionGeometry => Get(nameof(InvalidSectionGeometry));
     public static string PresetNameRequired => Get(nameof(PresetNameRequired));
+    public static string GroupAutomaticByShape => Get(nameof(GroupAutomaticByShape));
+    public static string EditSectionName => Get(nameof(EditSectionName));
     public static string LibraryNameConflict => Get(nameof(LibraryNameConflict));
     public static string LibraryNameKindDiffers => Get(nameof(LibraryNameKindDiffers));
     public static string LibraryEntryMissing => Get(nameof(LibraryEntryMissing));
@@ -491,7 +493,6 @@ public static class Strings
     public static string SectionDefinitionParametricForm => Get(nameof(SectionDefinitionParametricForm));
     public static string SectionDefinitionManualFormDescription => Get(nameof(SectionDefinitionManualFormDescription));
     public static string SectionDefinitionParametricGroup => Get(nameof(SectionDefinitionParametricGroup));
-    public static string SectionDefinitionDimensions => Get(nameof(SectionDefinitionDimensions));
     public static string Identification => Get(nameof(Identification));
     public static string MechanicalProperties => Get(nameof(MechanicalProperties));
     public static string ProjectMaterialOrigin => Get(nameof(ProjectMaterialOrigin));
@@ -661,7 +662,6 @@ public static class Strings
     public static string PrincipalAxes => Get(nameof(PrincipalAxes));
     public static string PrincipalAxisAngle => Get(nameof(PrincipalAxisAngle));
     public static string ByShape => Get(nameof(ByShape));
-    public static string ByShapeCaption => Get(nameof(ByShapeCaption));
     public static string UserGroups => Get(nameof(UserGroups));
     public static string EditingInProgress => Get(nameof(EditingInProgress));
     public static string NewNotSaved => Get(nameof(NewNotSaved));
@@ -686,8 +686,6 @@ public static class Strings
     public static string RemoveFromFavorites => Get(nameof(RemoveFromFavorites));
     public static string DropInto => Get(nameof(DropInto));
     public static string GroupFieldLabel => Get(nameof(GroupFieldLabel));
-    public static string StorageHeading => Get(nameof(StorageHeading));
-    public static string ByShapeSuffix => Get(nameof(ByShapeSuffix));
     public static string GroupNameTitle => Get(nameof(GroupNameTitle));
     public static string NewGroupTitle => Get(nameof(NewGroupTitle));
     public static string GroupChangedConflict => Get(nameof(GroupChangedConflict));

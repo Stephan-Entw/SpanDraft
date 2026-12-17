@@ -1,5 +1,8 @@
+using System.ComponentModel;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using SpanDraft.Desktop.ViewModels;
 
 namespace SpanDraft.Desktop.Views;
@@ -14,7 +17,33 @@ public partial class SectionDetailView : UserControl
     {
         InitializeComponent();
         LayoutUpdated += (_, _) => FitDrawing();
+        DataContextChanged += (_, _) => Attach();
     }
+
+    private SectionLibraryViewModel? _model;
+    private SectionDefinitionViewModel? Editor => (DataContext as SectionLibraryViewModel)?.Editor;
+
+    private void Attach()
+    {
+        if (_model is not null) _model.PropertyChanged -= ModelChanged;
+        _model = DataContext as SectionLibraryViewModel;
+        if (_model is not null) _model.PropertyChanged += ModelChanged;
+    }
+
+    /// <summary>The pencil starts the name edit: the field takes the focus with its text selected.</summary>
+    private void ModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(SectionLibraryViewModel.IsNameEditing) || _model is not { IsNameEditing: true }) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_model?.IsNameEditing != true || !NameBox.IsEffectivelyVisible) return;
+            NameBox.Focus(NavigationMethod.Tab);
+            NameBox.SelectAll();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void NameKeyDown(object? sender, KeyEventArgs e) => EditorInput.NameKeyDown(Editor, e);
+    private void NameLostFocus(object? sender, RoutedEventArgs e) => EditorInput.NameLostFocus(Editor);
 
     /// <summary>The drawing takes the height that header, values and storage leave free, so the pane does not scroll
     /// while there is room; below its minimum the pane scrolls instead of shrinking the technical drawing further.</summary>

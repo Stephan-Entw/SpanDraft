@@ -256,6 +256,12 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     public bool HasNameError => NameError is not null;
     public bool ShowLibraryOption { get; }
     public bool HasCustomName => _type is not null && _customName is not null;
+    /// <summary>
+    /// The generated technical designation of the state that sketch and values show (the draft or its last valid state); null
+    /// before a first valid one. It is independent of a chosen name.
+    /// </summary>
+    public string? TechnicalName => !HasDefinition ? null : IsManual ? Strings.SectionDefinitionCustomName
+        : ShownSection is { } shown ? SectionDisplay.Name(shown, Presentation) : null;
     public bool ShowResetName => HasDefinition && IsEditingName;
     public string HeaderTitle => IsChoosingForm ? Strings.SectionDefinitionChooseTitle : DisplayName;
     public string? LibraryError => _saveError;
@@ -976,7 +982,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             nameof(HasRadius), nameof(Preview), nameof(PreviewIsStale), nameof(Section), nameof(HasValidSection),
             nameof(Area), nameof(CanConfirm), nameof(LayoutState), nameof(ShowPreview), nameof(ShowValues),
             nameof(ShowConfirm), nameof(IsLibraryEmpty),
-            nameof(HasCustomName), nameof(ShowResetName), nameof(HeaderTitle), nameof(AxesEquivalent), nameof(RequiresAxisSelection),
+            nameof(HasCustomName), nameof(TechnicalName), nameof(ShowResetName), nameof(HeaderTitle), nameof(AxesEquivalent), nameof(RequiresAxisSelection),
             nameof(IsInstalled), nameof(ShowLegacyAxisValues), nameof(CanChooseManual), nameof(IsManualBlocked), nameof(ShowManualIdealization),
             nameof(NameText), nameof(NameMessage), nameof(HasNameMessage), nameof(FirstError), nameof(DraftSection), nameof(InstalledProjection), nameof(InstalledIy), nameof(InstalledIz), nameof(InstalledIyz) }) Notify(property);
         PublishShape();

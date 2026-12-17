@@ -333,7 +333,6 @@
   <data name="SectionDefinitionFromLibrary" xml:space="preserve"><value>From my library</value></data>
   <data name="SectionDefinitionLibraryEmpty" xml:space="preserve"><value>No profiles saved for this shape yet.</value></data>
   <data name="SectionDefinitionLibrarySaved" xml:space="preserve"><value>Profile added to the library.</value></data>
-  <data name="SectionDefinitionDimensions" xml:space="preserve"><value>Dimensions</value></data>
   <data name="SectionDefinitionParametricForm" xml:space="preserve"><value>Parametric shape</value></data>
   <data name="SectionDefinitionManualFormDescription" xml:space="preserve"><value>Manual section properties</value></data>
   <data name="SectionDefinitionParametricGroup" xml:space="preserve"><value>Parametric sections</value></data>
@@ -645,7 +644,6 @@ Remove the entry from Recent projects?</value></data>
   <data name="PrincipalAxes" xml:space="preserve"><value>Principal axes</value></data>
   <data name="PrincipalAxisAngle" xml:space="preserve"><value>Angle α (y → u)</value></data>
   <data name="ByShape" xml:space="preserve"><value>by shape</value></data>
-  <data name="ByShapeCaption" xml:space="preserve"><value>By shape</value></data>
   <data name="UserGroups" xml:space="preserve"><value>Your groups</value></data>
   <data name="EditingInProgress" xml:space="preserve"><value>Being edited</value></data>
   <data name="NewNotSaved" xml:space="preserve"><value>New · not saved yet</value></data>
@@ -669,9 +667,9 @@ Remove the entry from Recent projects?</value></data>
   <data name="AddToFavorites" xml:space="preserve"><value>Add to favorites</value></data>
   <data name="RemoveFromFavorites" xml:space="preserve"><value>Remove from favorites</value></data>
   <data name="DropInto" xml:space="preserve"><value>Drop into “{0}”</value></data>
-  <data name="GroupFieldLabel" xml:space="preserve"><value>Group</value></data>
-  <data name="StorageHeading" xml:space="preserve"><value>Storage</value></data>
-  <data name="ByShapeSuffix" xml:space="preserve"><value>by shape</value></data>
+  <data name="GroupAutomaticByShape" xml:space="preserve"><value>Automatic by shape</value></data>
+  <data name="EditSectionName" xml:space="preserve"><value>Edit name</value></data>
+  <data name="GroupFieldLabel" xml:space="preserve"><value>Library group</value></data>
   <data name="GroupNameTitle" xml:space="preserve"><value>Group name</value></data>
   <data name="NewGroupTitle" xml:space="preserve"><value>New group</value></data>
   <data name="GroupChangedConflict" xml:space="preserve"><value>The group was changed or removed in the meantime. The view was updated.</value></data>

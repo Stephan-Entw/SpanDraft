@@ -73,6 +73,8 @@ public sealed partial class SectionLibraryViewModel
         if (e.PropertyName is nameof(SectionDefinitionViewModel.IsBusy) && Editor is { } writing && writing.IsWriting != _announcedWriting)
         { _announcedWriting = writing.IsWriting; _owner.NotifyWorkspaceState(); }
         if (e.PropertyName is nameof(SectionDefinitionViewModel.Preview) or nameof(SectionDefinitionViewModel.DraftSection)
+            or nameof(SectionDefinitionViewModel.IsEditingName) or nameof(SectionDefinitionViewModel.HasCustomName)
+            or nameof(SectionDefinitionViewModel.TechnicalName)
             or nameof(SectionDefinitionViewModel.DisplayName) or nameof(SectionDefinitionViewModel.IsManual) or nameof(SectionDefinitionViewModel.HasDefinition)
             or nameof(SectionDefinitionViewModel.IsFavorite) or nameof(SectionDefinitionViewModel.GroupTarget) or nameof(SectionDefinitionViewModel.LibraryError)
             or nameof(SectionDefinitionViewModel.IsBusy) or nameof(SectionDefinitionViewModel.CanConfirm))
@@ -226,7 +228,8 @@ public sealed partial class SectionLibraryViewModel
     {
         foreach (var name in new[] { nameof(HasDetail), nameof(DetailTitle), nameof(DetailGeometry), nameof(ShowDetailValues), nameof(ShowDrawing), nameof(DetailProperties), nameof(DetailShape),
             nameof(ShowDetailFavorite), nameof(DetailIsFavorite), nameof(ShowDetailStorage), nameof(EditorGroupText), nameof(EditorGroupType),
-            nameof(EditorGroupIsShape), nameof(IsEditingParametric), nameof(IsEditingManual), nameof(ShowMask), nameof(DetailWidth), nameof(ShowDetailBody), nameof(EditCaption), nameof(CanSaveDraft), nameof(ShowManagementActions), nameof(ShowNewLabel), nameof(ShowOrigin), nameof(ShowLastValidCaption), nameof(ShowValueColumns) })
+            nameof(EditorGroupIsShape), nameof(IsEditingParametric), nameof(IsEditingManual), nameof(ShowMask), nameof(DetailWidth), nameof(ShowDetailBody), nameof(EditCaption), nameof(CanSaveDraft), nameof(ShowManagementActions), nameof(ShowNewLabel), nameof(ShowOrigin), nameof(ShowLastValidCaption), nameof(ShowValueColumns),
+            nameof(IsNameEditing), nameof(ShowEditName), nameof(ShowResetName), nameof(DetailTechnicalName), nameof(ShowTechnicalName) })
             Notify(name);
     }
 
@@ -246,7 +249,19 @@ public sealed partial class SectionLibraryViewModel
     public string? DetailShape => IsEditing ? Editor!.Type is { } type ? ShapeLabel(type) : null : ShapeName;
     public bool ShowDetailFavorite => IsEditing ? IsLibraryDraft : CanFavorite;
     public bool DetailIsFavorite => IsEditing ? Editor!.IsFavorite : IsFavorite;
-    public bool ShowDetailStorage => !IsEditing && ShowStorage;
+    /// <summary>The stored detail names the library group only for an own group; the automatic shape group is no information.</summary>
+    public bool ShowDetailStorage => !IsEditing && ShowStorage && StorageName is not null;
+    /// <summary>The name is being typed: the header shows the field instead of the title.</summary>
+    public bool IsNameEditing => Editor is { IsEditingName: true };
+    /// <summary>The pencil next to the title starts the name edit; it is offered where a session is open and no edit is active.</summary>
+    public bool ShowEditName => Editor is { HasDefinition: true, IsEditingName: false };
+    /// <summary>"Automatischen Namen verwenden": while a name is typed or a chosen name exists.</summary>
+    public bool ShowResetName => Editor is { HasDefinition: true } editor && (editor.IsEditingName || editor.HasCustomName);
+    /// <summary>The generated designation of the shown definition, for a section that is not named automatically.</summary>
+    public string? DetailTechnicalName => IsEditing ? Editor!.TechnicalName
+        : Selected is { } item ? SectionDisplay.Name(item.Entry.Section, _owner.ResultPresentation) : null;
+    public bool ShowTechnicalName => DetailTechnicalName is { } technical
+        && (IsEditing ? Editor!.HasCustomName && technical != Editor.DisplayName : Selected is { Entry.IsAutomaticName: false } chosen && technical != chosen.Entry.Name);
     public bool IsEditingParametric => Editor is { HasDefinition: true, IsManual: false };
     public bool IsEditingManual => Editor is { IsManual: true };
     /// <summary>The input mask: a new project definition shows it before a form is chosen, so that the form can be picked there.</summary>
@@ -263,7 +278,7 @@ public sealed partial class SectionLibraryViewModel
     {
         SectionGroupTarget.Existing { Group: var group } => group.Name,
         SectionGroupTarget.New { Name: var name } => name,
-        _ => Editor?.Type is { } type ? ShapeLabel(type) : ""
+        _ => Strings.GroupAutomaticByShape
     };
     public bool EditorGroupIsShape => Editor?.GroupTarget is SectionGroupTarget.ByShape;
     public SectionEditorType EditorGroupType => Editor?.Type ?? SectionEditorType.Rectangle;

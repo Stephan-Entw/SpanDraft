@@ -268,6 +268,18 @@ The section library page hosts three things at once: the list, the detail pane a
 The editor is part of the page (`SectionLibraryViewModel.Editor` and `Session`); it never replaces the page. There is no other
 section editor.
 
+- **Layout.** Three columns: list, input mask and detail pane. The detail pane is the reusable `SectionDetailView` over the same
+  `SectionLibraryViewModel`, with the same flat `SurfaceSubtle` background in every mode. The mask starts with the form selector
+  (profile icon, label, chevron), followed directly by the dimensions, validation and compatibility hints and, only for a library
+  entry, "Bibliotheksgruppe" (automatic by shape, own groups, new group). The name is not an input of the mask: it is the header
+  of the detail pane. In an edit session the pencil beside it starts the name edit (`EditNameCommand`); Enter confirms, Escape
+  cancels only the name edit, losing focus follows the commit semantics of the editor, and "Automatischen Namen verwenden" returns
+  to the generated name. A named (individual) section shows its technical designation in a second line. The drawing sits on a
+  framed canvas (`CanvasBackground`, `Border`, `RadiusXS`) that has no height of its own; `FitDrawing` fits the inner canvas.
+  Actions by context: library display has star, delete (left), duplicate and edit; the library editor has pencil, star and
+  cancel/save at the bottom; the project editor has the pencil and "In Bibliothek speichern" (no star) at the bottom, while cancel
+  and "use for section" stay in the window header. A custom section is a compact single column with the same header and action
+  bar and no drawing.
 - **Project definition.** The segment card and "New section" in the picker open this page for one segment. The setup keeps owning the
   editor (`ProjectSetupViewModel.Definition`, mode `ProjectDefinition`); the page shows it through `SectionDefinitionViewModel.Host`.
   The primary button applies the definition to the segment, saving to the library is an extra action, and selecting a listed section

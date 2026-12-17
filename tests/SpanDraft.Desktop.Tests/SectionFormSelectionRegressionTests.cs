@@ -176,6 +176,10 @@ public sealed class SectionFormSelectionRegressionTests
             try
             {
                 page.Choose(SectionEditorType.Rectangle);
+                // The name field appears after the pencil is pressed.
+                Assert.True(page.Editor.EditNameCommand.CanExecute(null));
+                page.Editor.EditNameCommand.Execute(null);
+                page.Layout();
                 var name = Assert.Single(page.View.GetVisualDescendants().OfType<TextBox>(),
                     c => c.IsEffectivelyVisible && AutomationProperties.GetName(c) == Strings.SectionNameLabel);
                 Assert.True(name.Focus());
