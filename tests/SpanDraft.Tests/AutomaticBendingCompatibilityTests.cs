@@ -831,7 +831,9 @@ public sealed class AutomaticBendingCompatibilityTests
         Assert.Equal(document.Segments[0].Bending, editor.Document.Segments[0].Bending);
         Assert.Equal(document.Segments[0].Section.GetAxis(SectionAxisDesignation.Y), editor.Document.Segments[0].Section.GetAxis(SectionAxisDesignation.Y));
         Assert.Empty(editor.Session.UndoHistory);
-        Assert.True(editor.CanSwitchPlane);
+        // A manual axis bends purely vertically: the lateral fields are proven zero and no plane is offered.
+        Assert.False(editor.CanSwitchPlane);
+        Assert.False(editor.ShowGlobalAxesNote);
     }
 
     [Fact]
@@ -875,14 +877,15 @@ public sealed class AutomaticBendingCompatibilityTests
     [InlineData(false, true)]
     [InlineData(true, true)]
     [InlineData(true, false)]
-    public void ManualCompatibleProjectsOfferAllPlanesWithoutSolvingOrDirtying(bool mixed, bool loaded)
+    public void ManualCompatibleProjectsProveVerticalBendingAndOfferNoPlanesWithoutSolvingOrDirtying(bool mixed, bool loaded)
     {
         int calls = 0;
         var initial = mixed ? Mixed() : Global(Piece(Manual(), Y));
         var document = initial.WithLoads(loaded
             ? [EditorPointLoad.Create(Guid.NewGuid(), initial.Length, PointLoadKind.Force, -1000, "F1")] : []);
         var editor = new EditorViewModel(document, () => { }, beam => { calls++; return BeamAnalysis.Analyze(beam, allowInstalledGeometry: true); });
-        Assert.True(editor.CanSwitchPlane);
+        Assert.False(editor.CanSwitchPlane);
+        Assert.False(editor.ShowGlobalAxesNote);
         Assert.Equal(ResultPlane.Xz, editor.ResultPlane);
         bool dirty = editor.Session.IsDirty;
         var rows = editor.Overview.SegmentAssessments;
@@ -894,7 +897,7 @@ public sealed class AutomaticBendingCompatibilityTests
         foreach (var plane in new[] { ResultPlane.Xy, ResultPlane.Resultant })
         {
             editor.ResultPlane = plane;
-            Assert.Equal(plane, editor.ResultPlane);
+            Assert.Equal(ResultPlane.Xz, editor.ResultPlane);
             Assert.Same(rows, editor.Overview.SegmentAssessments);
         }
         Assert.Equal(1, calls);
@@ -902,6 +905,7 @@ public sealed class AutomaticBendingCompatibilityTests
         Assert.Empty(editor.Session.UndoHistory);
         var result = editor.Presentation.Result!;
         Assert.All(result.Solution.Nodes, node => Assert.Equal(0d, node.DisplacementY!.Value.Meters));
+        Assert.True(result.Engineering.IsDisplacementYZeroProven);
         Assert.True(result.Engineering.IsShearYZeroProven);
         Assert.True(result.Engineering.IsMomentZZeroProven);
         Assert.Equal(!loaded, result.Engineering.IsShearZZeroProven);

@@ -32,6 +32,7 @@ public sealed class BeamEngineeringResult
     /// <summary>The three continuous norm maxima; null for a planar reference result.</summary>
     public CertifiedResultantMaxima? Resultants { get; }
     private InstalledEngineeringExtrema.DirectionalZeroFields ZeroFields { get; }
+    public bool IsDisplacementYZeroProven => ZeroFields.DisplacementY;
     public bool IsShearYZeroProven => ZeroFields.ShearY;
     public bool IsShearZZeroProven => ZeroFields.ShearZ;
     public bool IsMomentYZeroProven => ZeroFields.MomentY;
