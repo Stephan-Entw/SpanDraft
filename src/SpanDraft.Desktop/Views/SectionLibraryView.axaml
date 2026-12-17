@@ -95,7 +95,9 @@
             </StackPanel>
           </Button>
         </Grid>
-        <Border Grid.Row="1" Background="{DynamicResource TableHeaderBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1" Padding="24,0" Height="{DynamicResource TableHeaderHeight}">
+        <!-- The band spans the full width; its columns start and end where the row cells do: rows are padded by 45 and 25, and a scrollbar that
+             takes space from the rows is added to the right padding (SectionLibraryView.AlignHeaderToRows). -->
+        <Border x:Name="ColumnHeaderBand" Grid.Row="1" Background="{DynamicResource TableHeaderBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1" Padding="25,0" Height="{DynamicResource TableHeaderHeight}">
           <Grid x:Name="ColumnHeader" ColumnDefinitions="*,84,84,84,84,28" ColumnSpacing="0"/>
         </Border>
         <ListBox Grid.Row="2" x:Name="SectionEntries" Classes="materialEntries sectionRows" DoubleTapped="EntriesDoubleTapped" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Margin="0,4" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ContainerPrepared="RowPrepared" DragDrop.AllowDrop="True">

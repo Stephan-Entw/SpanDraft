@@ -28,6 +28,7 @@ public partial class SectionLibraryView : UserControl
         Loaded += (_, _) => Search.Focus();
         DataContextChanged += (_, _) => Attach();
         ListCard.SizeChanged += (_, e) => { if (_model is not null) _model.ListWidth = e.NewSize.Width; };
+        SectionEntries.TemplateApplied += (_, e) => TrackRowWidth(e.NameScope.Find<ScrollViewer>("PART_ScrollViewer"));
         SectionEntries.AddHandler(PointerPressedEvent, RowPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         SectionEntries.AddHandler(PointerMovedEvent, RowPointerMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         SectionEntries.AddHandler(PointerReleasedEvent, (_, _) => _press = null, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -49,6 +50,28 @@ public partial class SectionLibraryView : UserControl
             else if (e.Key == Key.Delete && !inText && !model.IsSelection && model.DeleteCommand.CanExecute(null))
             { e.Handled = true; model.DeleteCommand.Execute(null); }
         };
+    }
+
+    /// <summary>
+    /// The heading columns follow the width the rows really have. A scrollbar that is laid out beside the rows (not over them) narrows
+    /// them; the heading band keeps its full width and takes the same amount into its right padding.
+    /// </summary>
+    private void TrackRowWidth(ScrollViewer? scroll)
+    {
+        if (scroll is null) return;
+        scroll.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == ScrollViewer.ViewportProperty || e.Property == BoundsProperty) AlignHeaderToRows(scroll);
+        };
+        AlignHeaderToRows(scroll);
+    }
+
+    private const double RowTextInset = 25;
+
+    private void AlignHeaderToRows(ScrollViewer scroll)
+    {
+        double reserved = scroll.Viewport.Width > 0 ? Math.Max(0, scroll.Bounds.Width - scroll.Viewport.Width) : 0;
+        ColumnHeaderBand.Padding = new Thickness(RowTextInset, 0, RowTextInset + reserved, 0);
     }
 
     private void Attach()
