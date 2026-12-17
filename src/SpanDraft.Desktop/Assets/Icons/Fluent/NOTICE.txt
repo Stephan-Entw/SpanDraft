@@ -7,5 +7,6 @@ Document Settings SVG asset is included.
 Checkmark Circle and Lock Closed SVG assets are included.
 Eye and Eye Off SVG assets are included.
 Copy and Save SVG assets are included.
+Arrow Counterclockwise and Checkmark SVG assets are included.
 SVG geometry is unchanged; foreground color is supplied by application resources.
 See LICENSE.txt for the MIT license.

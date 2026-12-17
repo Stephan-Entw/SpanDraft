@@ -54,7 +54,7 @@ public partial class SectionGroupField : UserControl
         grid.Children.Add(label);
         if (selected)
         {
-            var check = new PathIcon { Classes = { "fluentIcon" }, Data = (Avalonia.Media.Geometry)this.FindResource("OwnIcon.Checkmark")!, Foreground = (Avalonia.Media.IBrush?)this.FindResource("Accent") };
+            var check = new PathIcon { Classes = { "fluentIcon" }, Data = (Avalonia.Media.Geometry)this.FindResource("FluentIcon.Checkmark")!, Foreground = (Avalonia.Media.IBrush?)this.FindResource("Accent") };
             Grid.SetColumn(check, 2);
             grid.Children.Add(check);
         }

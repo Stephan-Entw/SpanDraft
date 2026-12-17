@@ -226,7 +226,12 @@ public sealed class SectionDetailPaneTests : SectionDefinitionRedesignTestSuppor
         Assert.False(editor.IsEditingName);
         Assert.Equal("Left by focus", editor.DisplayName);
 
-        // The reset is offered for a chosen name and returns to the generated one.
+        // The reset belongs to the name edit: a chosen name alone does not show it ...
+        Assert.True(editor.HasCustomName);
+        Assert.False(page.Shown("ResetNameButton"));
+        // ... but it is offered whenever the name is edited and returns to the generated one.
+        page.Part<Button>("EditNameButton").Command!.Execute(null);
+        page.Layout();
         Assert.True(page.Shown("ResetNameButton"));
         // It never takes focus: pressing it must not end a running name edit through the focus loss before the click arrives.
         Assert.False(page.Part<Button>("ResetNameButton").Focusable);
@@ -236,6 +241,95 @@ public sealed class SectionDetailPaneTests : SectionDefinitionRedesignTestSuppor
         Assert.False(editor.HasCustomName);
         Assert.Equal(editor.TechnicalName, editor.DisplayName);
         Assert.False(page.Shown("ResetNameButton"));
+        page.Close();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhileTheNameIsEditedResetAndApplyTakeTheSlotsOfPencilAndStar(bool automatic)
+    {
+        using var environment = new DesktopControlEnvironment();
+        var page = await Library(automatic);
+        page.Library.EditCommand.Execute(null);
+        page.Layout();
+        var pencil = page.At(page.Part<Button>("EditNameButton"));
+        var star = page.At(page.Part<Button>("DetailStar"));
+        Assert.False(page.Shown("ResetNameButton"));
+        Assert.False(page.Shown("ApplyNameButton"));
+
+        page.Part<Button>("EditNameButton").Command!.Execute(null);
+        page.Layout();
+
+        // Reset is always there during the edit (also for an automatic name), apply replaces the favorite.
+        Assert.True(page.Shown("ResetNameButton"));
+        Assert.True(page.Shown("ApplyNameButton"));
+        Assert.False(page.Shown("EditNameButton"));
+        Assert.False(page.Shown("DetailStar"));
+        Assert.Equal(pencil, page.At(page.Part<Button>("ResetNameButton")));
+        Assert.Equal(star, page.At(page.Part<Button>("ApplyNameButton")));
+        // Pressing either must not end the edit by taking the focus away from the field.
+        Assert.False(page.Part<Button>("ResetNameButton").Focusable);
+        Assert.False(page.Part<Button>("ApplyNameButton").Focusable);
+        page.Close();
+    }
+
+    [Fact]
+    public async Task TheApplyButtonActsLikeEnterAndKeepsAnInvalidNameOpenWithItsMessage()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var page = await Library(automatic: true);
+        page.Library.EditCommand.Execute(null);
+        page.Layout();
+        var editor = page.Library.Editor!;
+        page.Part<Button>("EditNameButton").Command!.Execute(null);
+        page.Layout();
+
+        // An empty name must neither crash the library lookup nor close the edit - with Enter as with the button.
+        page.Part<TextBox>("NameBox").Text = "  ";
+        Press(page.Part<TextBox>("NameBox"), Key.Enter);
+        Assert.True(editor.IsEditingName);
+        Assert.True(editor.HasNameError);
+        page.Part<Button>("ApplyNameButton").Command!.Execute(null);
+        page.Layout();
+        Assert.True(editor.IsEditingName);
+        Assert.True(editor.HasNameError);
+        Assert.True(page.Shown("ApplyNameButton"));
+
+        page.Part<TextBox>("NameBox").Text = "Chosen by button";
+        page.Part<Button>("ApplyNameButton").Command!.Execute(null);
+        page.Layout();
+        Assert.False(editor.IsEditingName);
+        Assert.Equal("Chosen by button", editor.DisplayName);
+        Assert.True(editor.HasCustomName);
+        Assert.Equal("Chosen by button", page.Part<TextBlock>("DetailTitle").Text);
+        // Back to the normal header: pencil and favorite, no apply.
+        Assert.True(page.Shown("EditNameButton"));
+        Assert.True(page.Shown("DetailStar"));
+        Assert.False(page.Shown("ApplyNameButton"));
+        page.Close();
+    }
+
+    [Fact]
+    public async Task TheProjectEditorShowsApplyAtTheFavoriteSlotAlthoughItHasNoFavorite()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var main = await Workspace();
+        main.NewCommand.Execute(null);
+        main.Setup.ShowSections();
+        var editor = main.Setup.Definition!;
+        var page = Show(main, editor.Host!);
+        editor.SelectForm(SectionEditorType.Circle);
+        Fill(editor);
+        page.Layout();
+        Assert.False(page.Shown("ApplyNameButton"));
+
+        page.Part<Button>("EditNameButton").Command!.Execute(null);
+        page.Layout();
+
+        Assert.True(page.Shown("ApplyNameButton"));
+        Assert.True(page.Shown("ResetNameButton"));
+        Assert.False(page.Shown("DetailStar"));
         page.Close();
     }
 

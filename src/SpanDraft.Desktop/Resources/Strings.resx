@@ -669,6 +669,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="DropInto" xml:space="preserve"><value>Drop into “{0}”</value></data>
   <data name="GroupAutomaticByShape" xml:space="preserve"><value>Automatic by shape</value></data>
   <data name="EditSectionName" xml:space="preserve"><value>Edit name</value></data>
+  <data name="ApplySectionName" xml:space="preserve"><value>Apply name</value></data>
   <data name="GroupFieldLabel" xml:space="preserve"><value>Library group</value></data>
   <data name="GroupNameTitle" xml:space="preserve"><value>Group name</value></data>
   <data name="NewGroupTitle" xml:space="preserve"><value>New group</value></data>

@@ -272,9 +272,10 @@ section editor.
   `SectionLibraryViewModel`, with the same flat `SurfaceSubtle` background in every mode. The mask starts with the form selector
   (profile icon, label, chevron), followed directly by the dimensions, validation and compatibility hints and, only for a library
   entry, "Bibliotheksgruppe" (automatic by shape, own groups, new group). The name is not an input of the mask: it is the header
-  of the detail pane. In an edit session the pencil beside it starts the name edit (`EditNameCommand`); Enter confirms, Escape
-  cancels only the name edit, losing focus follows the commit semantics of the editor, and "Automatischen Namen verwenden" returns
-  to the generated name. A named (individual) section shows its technical designation in a second line. The drawing sits on a
+  of the detail pane. In an edit session the pencil beside it starts the name edit (`EditNameCommand`). While the name is typed,
+  "Automatischen Namen verwenden" (always offered) takes the place of the pencil and an apply button the place of the favorite star;
+  neither takes focus. Enter or the apply button confirm (`CommitNameCommand`, an empty name keeps the edit open with its message),
+  Escape cancels only the name edit, and losing focus follows the commit semantics of the editor. A named (individual) section shows its technical designation in a second line. The drawing sits on a
   framed canvas (`CanvasBackground`, `Border`, `RadiusXS`) that has no height of its own; `FitDrawing` fits the inner canvas
   and keeps the drawing between 182 and 220 pt high, so compact shapes do not grow with the pane width.
   Actions by context: library display has star, delete (left), duplicate and edit; the library editor has pencil, star and

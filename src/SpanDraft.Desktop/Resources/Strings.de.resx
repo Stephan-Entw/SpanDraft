@@ -669,6 +669,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="DropInto" xml:space="preserve"><value>In „{0}“ ablegen</value></data>
   <data name="GroupAutomaticByShape" xml:space="preserve"><value>Automatisch nach Form</value></data>
   <data name="EditSectionName" xml:space="preserve"><value>Bezeichnung bearbeiten</value></data>
+  <data name="ApplySectionName" xml:space="preserve"><value>Bezeichnung übernehmen</value></data>
   <data name="GroupFieldLabel" xml:space="preserve"><value>Bibliotheksgruppe</value></data>
   <data name="GroupNameTitle" xml:space="preserve"><value>Gruppenname</value></data>
   <data name="NewGroupTitle" xml:space="preserve"><value>Neue Gruppe</value></data>
