@@ -7,7 +7,7 @@ using Xunit;
 namespace SpanDraft.Tests;
 
 /// <summary>Validity is immediate; the visible error appears after a typing pause of 500 ms or on leaving the field (reference §8).</summary>
-public sealed class SectionDefinitionErrorTimingTests
+public sealed partial class SectionDefinitionErrorTimingTests
 {
     /// <summary>Deterministic time: timers fire only when the test advances the clock.</summary>
     private sealed class ManualTime : TimeProvider

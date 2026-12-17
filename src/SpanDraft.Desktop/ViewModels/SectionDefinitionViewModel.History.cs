@@ -34,6 +34,8 @@ public sealed partial class SectionDefinitionViewModel
     {
         _meta = _metaBaseline = new(group, isFavorite);
         Notify(nameof(GroupTarget)); Notify(nameof(IsFavorite));
+        // The library's name check is attached after construction: a duplicate that opens with its source's name is a conflict now.
+        Refresh(refreshLibraryEntries: false);
     }
 
     public bool SetGroupTarget(SectionGroupTarget group) => ChangeMeta(_meta with { Group = group });

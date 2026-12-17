@@ -623,6 +623,16 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     // An empty name is reported as "required"; the library lookup rejects it, so it is not asked.
     private bool DraftNameIsTaken => IsManagement && !string.IsNullOrWhiteSpace(DraftNameForCheck) && NameTaken?.Invoke(DraftNameForCheck) == true;
     private void ShowNameTakenIfAny() { _nameTakenShown = DraftNameIsTaken; }
+    /// <summary>
+    /// A finished action (confirmed value, form, name, reset, history step, new editor) shows a conflict of the name at once, so
+    /// a blocked save always says why. While something is being typed the message waits for the typing pause
+    /// (<see cref="ScheduleErrorReveal"/>); a name that is free again is never shown, whatever was shown before.
+    /// </summary>
+    private void RefreshNameConflict(bool typing)
+    {
+        if (typing || IsEditingName) { if (!DraftNameIsTaken) _nameTakenShown = false; }
+        else ShowNameTakenIfAny();
+    }
     /// <summary>Name error: an empty/invalid name, or (once revealed) a name another entry already has.</summary>
     public string? NameMessage => NameError ?? (_nameTakenShown && DraftNameIsTaken ? Strings.LibraryNameTaken : null);
     public bool HasNameMessage => NameMessage is not null;
@@ -650,7 +660,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         }
         else
         {
-            UpdateDraft(); Refresh(refreshLibraryEntries: false);
+            UpdateDraft(); Refresh(refreshLibraryEntries: false, typing: true);
         }
     }
     private void Recalculate(SectionDefinitionInput? source)
@@ -696,6 +706,16 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             ? SectionPreviewGeometryResolver.FromSection(_type!.Value, values, parametric) : null);
     }
     private void UpdateDraft()
+    {
+        UpdateDraftCore();
+        // Typed text that is not valid keeps sketch and values on the last valid state of this form: the automatic name
+        // describes that same state, never the invalid text and never an older confirmed one. Before a first valid
+        // state the name stays what the incomplete values give. The stored name rule is the one of every automatic name.
+        if (_draftName is null && _draftSection is null && _type is not null && Current.LastValid is { } shown)
+            _draftName = AutomaticName([], shown.Section);
+    }
+
+    private void UpdateDraftCore()
     {
         _draftSection = _section; _draftName = null; _draftValueChanged = false;
         var parameters = Parameters;
@@ -975,8 +995,10 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             nameof(HasLibraryNameConflict), nameof(LibraryActionLabel), nameof(LibraryMessage), nameof(HasLibraryMessage) }) Notify(property);
         SaveLibraryCommand.Refresh();
     }
-    private void Refresh(bool refreshLibraryEntries = true)
+    /// <param name="typing">Called while a value is being typed: a taken name may show its message after the pause only.</param>
+    private void Refresh(bool refreshLibraryEntries = true, bool typing = false)
     {
+        RefreshNameConflict(typing);
         RefreshCompatibility();
         RefreshAxisValues();
         if (refreshLibraryEntries) RefreshLibraryEntries();
