@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.ViewModels;
@@ -32,8 +33,8 @@ public sealed class SectionLibraryDetailFitTests
         window.Show();
         for (int i = 0; i < 8; i++)
         { Dispatcher.UIThread.RunJobs(); window.Measure(new Size(1297, 798)); window.Arrange(new Rect(0, 0, 1297, 798)); view.UpdateLayout(); }
-        var scroll = view.FindControl<ScrollViewer>("DetailScroll")!;
-        var drawing = view.FindControl<SpanDraft.Desktop.Controls.SectionPreviewControl>("Drawing")!;
+        var scroll = view.GetVisualDescendants().OfType<ScrollViewer>().Single(c => c.Name == "DetailScroll");
+        var drawing = view.GetVisualDescendants().OfType<SpanDraft.Desktop.Controls.SectionPreviewControl>().Single(c => c.Name == "Drawing");
         Assert.True(drawing.Bounds.Height >= 182, $"drawing {drawing.Bounds.Height}");
         Assert.True(scroll.Extent.Height <= scroll.Viewport.Height, $"viewport {scroll.Viewport.Height} extent {scroll.Extent.Height}");
         window.Close();

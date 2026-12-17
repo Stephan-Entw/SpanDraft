@@ -29,7 +29,6 @@ public partial class SectionLibraryView : UserControl
         DataContextChanged += (_, _) => Attach();
         KeyDown += ProjectKeyDown;
         ListCard.SizeChanged += (_, e) => { if (_model is not null) _model.ListWidth = e.NewSize.Width; };
-        LayoutUpdated += (_, _) => FitDrawing();
         SectionEntries.AddHandler(PointerPressedEvent, RowPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         SectionEntries.AddHandler(PointerMovedEvent, RowPointerMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         SectionEntries.AddHandler(PointerReleasedEvent, (_, _) => _press = null, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -51,18 +50,6 @@ public partial class SectionLibraryView : UserControl
             else if (e.Key == Key.Delete && !inText && !model.IsSelection && model.DeleteCommand.CanExecute(null))
             { e.Handled = true; model.DeleteCommand.Execute(null); }
         };
-    }
-
-    /// <summary>The drawing takes the height that header, values and storage leave free, so the pane does not scroll
-    /// while there is room; below its minimum the pane scrolls instead of shrinking the technical drawing further.</summary>
-    private void FitDrawing()
-    {
-        if (!Drawing.IsVisible || DetailScroll.Viewport.Height <= 0) return;
-        double others = DetailBody.Bounds.Height - Drawing.Bounds.Height;
-        if (Drawing.HeightAtFullWidth(Drawing.Bounds.Width) is not { } natural) return;
-        // Never higher than the full width needs (values and storage follow directly), never below what the control can draw.
-        double height = Math.Floor(Math.Max(182, Math.Min(natural, DetailScroll.Viewport.Height - others)));
-        if (Math.Abs(Drawing.Height - height) >= 1) Drawing.Height = height;
     }
 
     private void Attach()
@@ -200,24 +187,12 @@ public partial class SectionLibraryView : UserControl
         if (sender is Control { DataContext: SectionListRow { Choice: { } choice } }) await model.ToggleFavoriteAsync(choice);
     }
 
-    private async void DetailStarClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if (DataContext is SectionLibraryViewModel { IsEditing: true } editing) { editing.ToggleDetailFavorite(); return; }
-        if (DataContext is SectionLibraryViewModel { Selected: { } choice } model) await model.ToggleFavoriteAsync(choice);
-    }
-
     // Escape leaves a project definition as the header's cancel button does; a name being typed is reverted first.
     private void ProjectKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Handled || e.Key != Key.Escape || DataContext is not SectionLibraryViewModel { IsProjectEdit: true, Editor: { } editor }) return;
         e.Handled = true;
         if (editor.IsEditingName) editor.CancelNameEdit(); else editor.CancelCommand.Execute(null);
-    }
-
-    private void CancelEditClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-    {
-        if (DataContext is SectionLibraryViewModel model) _ = model.TryLeaveEditAsync();
     }
 
     /// <summary>"Neuer Querschnitt": the eight parametric shapes, a separator and the custom section (E2).</summary>
@@ -246,12 +221,6 @@ public partial class SectionLibraryView : UserControl
         if (sender is Control control && control.DataContext is SectionListRow row && DataContext is SectionLibraryViewModel model && GroupMenu(model, row) is { } menu) menu.ShowAt(control);
     }
 
-    private void DetailMenuClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if (sender is Control control && DataContext is SectionLibraryViewModel { SelectedRow: { } row } model) EntryMenu(model, row).ShowAt(control);
-    }
-
     private static MenuItem Item(string header, Action action, bool enabled = true, string? icon = null)
     {
         var item = new MenuItem { Header = header, IsEnabled = enabled };
@@ -259,7 +228,7 @@ public partial class SectionLibraryView : UserControl
         return item;
     }
 
-    private static MenuFlyout EntryMenu(SectionLibraryViewModel model, SectionListRow row)
+    internal static MenuFlyout EntryMenu(SectionLibraryViewModel model, SectionListRow row)
     {
         var choice = row.Choice!;
         void Select() => model.SelectedRow = row;
