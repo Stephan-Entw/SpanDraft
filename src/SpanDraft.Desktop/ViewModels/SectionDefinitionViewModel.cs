@@ -837,6 +837,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         // The explicit return to the automatic name generates it afresh.
         _customName = null; _stored = null; _editingName = false; _nameError = null; _saveError = null;
         UpdateAutomaticName(Parameters.Where(p => p.ConfirmedValue is not null).ToDictionary(p => p.Key, p => p.ConfirmedValue!.Value));
+        // The name of the shown draft was derived while the stored name still applied; it is derived again without it.
+        UpdateDraft();
         Refresh(); RecordHistory(before);
     }
     private readonly Func<SectionLibraryEntry, Task<string?>>? _saveTemplate;
