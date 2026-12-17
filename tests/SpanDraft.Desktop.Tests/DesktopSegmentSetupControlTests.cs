@@ -103,6 +103,37 @@ public sealed class DesktopSegmentSetupControlTests
         window.Close();
     }
 
+    [Fact]
+    public void ModelPanelShowsTheDashedFormIconForAManualSectionAndTheProfileForGeometricOnes()
+    {
+        using var environment = new DesktopControlEnvironment();
+        var main = new MainWindowViewModel();
+        main.NewCommand.Execute(null);
+        ProjectTestSupport.CompleteSetup(main);
+        main.Setup.SelectedSection = new ManualSectionDefinition(Area.FromSquareMeters(.003),
+            new ManualSectionAxis(SectionAxisDesignation.Y, SecondMomentOfArea.FromMetersToTheFourth(1e-5), SectionModulus.FromCubicMeters(1e-4)));
+        main.Setup.DuplicateSegment(main.Setup.Cards[0].Id);
+        main.Setup.Activate(main.Setup.Cards[1].Id);
+        main.Setup.SelectedSection = new CircleSectionGeometry(M(.05));
+        main.Setup.ApplyCommand.Execute(null);
+        var shell = new MainWindow(); var content = shell.Content; shell.Content = null;
+        var window = new Window { Content = content, DataContext = main, Width = 1300, Height = 800 };
+        foreach (var template in shell.DataTemplates) window.DataTemplates.Add(template);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        var blocks = window.GetVisualDescendants().OfType<StackPanel>().Where(x => x.Name == "SegmentBlock").ToArray();
+        Assert.Equal(2, blocks.Length);
+        var manual = blocks[0].GetVisualDescendants();
+        var form = Assert.Single(manual.OfType<SectionFormIcon>());
+        Assert.True(form.IsEffectivelyVisible);
+        Assert.Equal(SectionEditorType.Manual, form.Type);
+        Assert.False(Assert.Single(manual.OfType<SectionShapeIcon>()).IsEffectivelyVisible);
+        var geometric = blocks[1].GetVisualDescendants();
+        Assert.False(Assert.Single(geometric.OfType<SectionFormIcon>()).IsEffectivelyVisible);
+        Assert.True(Assert.Single(geometric.OfType<SectionShapeIcon>()).IsEffectivelyVisible);
+        window.Close();
+    }
+
     [Theory]
     [InlineData(1100, 650)]
     [InlineData(1300, 800)]
