@@ -34,9 +34,11 @@ public sealed class ReportGraphicsTests : ProjectReportTestSupport
         var state = ReportTestProjects.GlobalCantilever(.6, loaded);
         var (main, _) = Open(state);
         var editor = main.Editor!;
+        Assert.Equal(ResultPlane.Xz, editor.ResultPlane);
+        Assert.Equal(loaded, editor.CanSwitchPlane);
         using var first = ProjectReport.Capture(editor, Now);
         editor.ResultPlane = ResultPlane.Xy;
-        Assert.Equal(ResultPlane.Xy, editor.ResultPlane);
+        Assert.Equal(loaded ? ResultPlane.Xy : ResultPlane.Xz, editor.ResultPlane);
         using var report = ProjectReport.Capture(editor, Now);
         var visuals = new ReportVisuals(state, editor.Presentation, report.Data);
         Assert.Equal(3, visuals.Diagrams.Length);
@@ -53,9 +55,9 @@ public sealed class ReportGraphicsTests : ProjectReportTestSupport
         Assert.True(orientation.OrientationPreview);
         Assert.False(orientation.HideAxes);
         Assert.Equal(.6, orientation.Installation!.Value.Radians);
-        using var xz = new MemoryStream(); using var xy = new MemoryStream();
-        first.WritePng(xz, 0); report.WritePng(xy, 0);
-        Assert.Equal(xz.ToArray(), xy.ToArray());
+        using var before = new MemoryStream(); using var after = new MemoryStream();
+        first.WritePng(before, 0); report.WritePng(after, 0);
+        Assert.Equal(before.ToArray(), after.ToArray());
         if (loaded)
         {
             string directory = Path.Combine(RepositoryRoot(), "output", "pdf", "production");
