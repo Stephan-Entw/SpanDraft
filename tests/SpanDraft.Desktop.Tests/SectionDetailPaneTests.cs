@@ -178,6 +178,34 @@ public sealed class SectionDetailPaneTests : SectionDefinitionRedesignTestSuppor
         page.Close();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TypingAFullNameKeepsEveryCharacterAndNeverReselectsTheText(bool automatic)
+    {
+        using var environment = new DesktopControlEnvironment();
+        var page = await Library(automatic);
+        page.Library.EditCommand.Execute(null);
+        page.Layout();
+        page.Part<Button>("EditNameButton").Command!.Execute(null);
+        page.Layout();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var box = page.Part<TextBox>("NameBox");
+        // The pencil selects the old name once, so the first character replaces it ...
+        Assert.True(box.SelectionEnd > box.SelectionStart);
+
+        foreach (var typed in new[] { "N", "e", "w", " ", "n", "a", "m", "e" })
+        {
+            box.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = typed });
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            // ... and no later character may find the text selected again.
+            Assert.Equal(box.SelectionStart, box.SelectionEnd);
+        }
+        Assert.Equal("New name", box.Text);
+        Assert.Equal("New name", page.Library.Editor!.PendingName);
+        page.Close();
+    }
+
     [Fact]
     public async Task LeavingTheNameFieldKeepsTheCommitSemanticsAndResetReturnsToTheAutomaticName()
     {
