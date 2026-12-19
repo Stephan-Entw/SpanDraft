@@ -1,4 +1,4 @@
-# Diagramme und Probe
+# Diagramme
 
 Unter der Skizze zeigt SpanDraft drei Diagramme: Durchbiegung, Querkraft und Biegemoment entlang des Balkens. Die *x*-Achse entspricht der Skizze; Einheiten und Zahlendarstellung folgen den [Einstellungen](../einstellungen.md). Die **Probe** liest einzelne Werte an einer gewählten Stelle. Diagramme und Probe zeigen stets dieselbe **Ergebnisebene**.
 
@@ -48,23 +48,6 @@ Bei Nullen sind drei Fälle zu unterscheiden:
 - Ein **auf null gerundeter** Wert kann tatsächlich sehr klein und von null verschieden sein. Berechnete Ergebnisse tragen kein ≈-Zeichen.
 - Ein **nachgewiesener Nullverlauf** bedeutet: Das Feld ist über die gesamte Balkenlänge null. Bei Querkraft und Biegemoment ersetzt dann eine Meldung das Diagramm, zum Beispiel *Keine vertikale Querkraft über die gesamte Balkenlänge*. Dieses Diagramm hat weder Kurve noch Extremwertmarker. Durchbiegungsdiagramme werden nicht durch eine solche Meldung ersetzt.
 
-## Probe verwenden { #probe }
+<span id="probe"></span>
 
-<span id="help-tool-result-probe"></span>
-
-Mit der **Probe** lesen Sie Werte an einer einzelnen Stelle ab:
-
-1. Sobald Ergebnisse vorliegen, aktivieren Sie das hervorgehobene Werkzeug <img src="../assets/screenshots/probe-werkzeug.png" class="spandraft-tool-symbol" alt="Hervorgehobenes Werkzeugsymbol der aktiven Probe"> **Probe** in der Werkzeugleiste.
-2. Fahren Sie über den Balken: Die Probe folgt dem Mauszeiger und rastet an Balkenenden, Elementen und Abschnittsgrenzen ein. Dazwischen verwendet sie ein Raster, das zur Balkenlänge und zur angezeigten Längeneinheit passt.
-3. Ein Klick auf den Balken hält die Probe an dieser Stelle fest. Ein weiterer Klick auf den Balken löst die Fixierung; die Probe folgt wieder dem Mauszeiger.
-4. Erneut auf **Probe** klicken oder <kbd>Esc</kbd> beendet das Werkzeug. Ein Wechsel zu einem anderen Werkzeug oder in die Berichtsvorschau beendet es ebenfalls.
-
-An einer **Sprungstelle** zeigt die Probe für jede betroffene Größe zwei Werte: *V*<sub>z</sub>− unmittelbar links und *V*<sub>z</sub>+ unmittelbar rechts. Das ist etwa bei *V*<sub>z</sub> unter einer Punktkraft, bei *M*<sub>y</sub> an einem äußeren Moment oder bei *ψ*<sub>z</sub> an einem Gelenk mit unterschiedlichen Drehwinkeln der Fall. Unterscheiden sich die gerundeten Anzeigewerte nicht, fasst SpanDraft sie zu einem Wert zusammen. In **Kombiniert** können ebenso Beträge links und rechts erscheinen, etwa \|*V*\|− und \|*V*\|+.
-
-Das Bild zeigt die festgehaltene Probe im Beispiel [Einfeldträger](../beispiele/einfeldtraeger.md) direkt unter der Punktkraft *F*1. Die Querkraft wechselt von +500 N links auf −500 N rechts; das Biegemoment ist auf beiden Seiten 500 N·m.
-
-<figure class="spandraft-window"><img src="../assets/screenshots/probe.png" alt="Festgehaltene Probe im Einfeldträger bei x = 1000 mm direkt unter F1: Vz− = 500 N, Vz+ = −500 N, My = 500 N·m"></figure>
-
-Beim **Wechsel der Ergebnisebene** bleibt eine aktive oder fixierte Probe an ihrer Balkenstelle und zeigt die Werte der neuen Ebene. Eine bestätigte Änderung am mechanischen Modell – etwa an Lagern, Lasten, Abschnitten oder Einbaulagen – beendet die Probe und entfernt ihre Markierung; nach der Neuberechnung aktivieren Sie sie erneut. Reine Anzeigeänderungen wie Einheiten oder Zahlendarstellung behalten Position und Fixierung bei.
-
-Die fachlichen Grundlagen der Schnittgrößen erläutert die technische Dokumentation zu [Lasten, Lagern und Schnittgrößen](https://spandraft.com/de/technik/lasten-lager-schnittgroessen/).
+[Mit der Probe Werte an einer Stelle ablesen](probe.md#probe)

@@ -1,6 +1,6 @@
 # SpanDraft-Hilfe – Konzept und Vorgaben
 
-Fassung 6 · Stand: 19.12.2026
+Fassung 7 · Stand: 19.12.2026
 Umsetzung in `help/docs/de`, Navigation und Hilfe-IDs in `help/pages.json`.
 
 ## 1 Ziel und Zielgruppe
@@ -24,11 +24,13 @@ Das Handbuch richtet sich an Anwender mit ingenieurwissenschaftlichem Fachwissen
 
 Das *Benutzerhandbuch* eröffnet den Zugang über die beschriftete Programmabbildung, wenige Arbeitseinstiege, die drei bebilderten Beispielprojekte, häufige Problemlösungen und einen Link zur technischen Dokumentation. Beispielkarten auf der Startseite dienen dem gezielten Einstieg in konkrete Berechnungsmodelle. Die vollständige Navigation steht in `help/pages.json`.
 
-Die Kapitel folgen den Aufgaben **Projektverwaltung**, **Modellierung**, **Lager und Gelenke**, **Lasten**, **Berechnung und Ergebnisse**, **Bericht**, **Einstellungen** und **Beispiele**. Projektfenster und Dateizugriff gehören zur Projektverwaltung. Die Modellreferenz erklärt die Arbeit am Balken. Die Ergebnisartikel erläutern Voraussetzungen, Stabilität und die Bedeutung der angezeigten Werte.
+Die Kapitel folgen den Aufgaben **Projektverwaltung**, **Modellierung**, **Bibliotheken**, **Lager und Gelenke**, **Lasten**, **Berechnung und Ergebnisse**, **Bericht**, **Einstellungen** und **Beispiele**. Projektfenster und Dateizugriff gehören zur Projektverwaltung. Die Modellreferenz erklärt die Arbeit am Balken. Die Ergebnisartikel erläutern Voraussetzungen, Stabilität und die Bedeutung der angezeigten Werte.
 
-Im Kapitel Modellierung behandeln zwei eigenständige Artikel Aufgaben, die nicht in die Balken-, Querschnitts- oder Werkstoffbeschreibung gehören:
+Die folgenden Artikel trennen die Arbeit am Abschnitt, die Verwaltung von Vorlagen und die Auswertung an einer Balkenstelle.
 
 - **Einbaulage** erklärt die Ausrichtung geometrischer Querschnitte auf der Abschnittskarte, ihre Wirkung auf Biegung und Ergebnisse sowie die Grenzen bei manuellen Querschnitten. Der Artikel ist das gemeinsame F1-Ziel für die Einbaulage-Bedienung.
+- **Querschnittsbibliothek** unterscheidet Projektkopie und gespeicherte Vorlage und erklärt die Verwaltung von Profilen, Gruppen und Favoriten.
+- **Probe** ist das F1-Ziel für Einzelwerte und die Ablesung beider Seiten einer Sprungstelle. **Diagramme** bleibt das Ziel für die Ergebnisebene.
 - **Bibliothekswiederherstellung** behandelt Sicherung, Wiederherstellung und Schutz der Querschnitts- und Werkstoffbibliotheken. Die Wiederherstellung ungespeicherter Projektarbeit bleibt ein eigener Artikel in der Projektverwaltung. Beide Bereiche verweisen aufeinander.
 
 ## 4 Aufbau einer Seite
@@ -126,7 +128,7 @@ Die Hilfeseite verwendet bewusst keine drei nahezu identischen vollständigen Pr
 
 - Eine gezielte Modellskizze zeigt den Ausgangszustand mit Einspannung, Streckenlast, Eigengewicht und Längenmaß. Die notwendigen Eingabedaten stehen kompakt daneben.
 - Eine erklärende Illustration stellt die Rechtecklagen 0°, 45° und 90° gegenüber. Die zentrale Vergleichstabelle nennt vertikale, seitliche und resultierende Durchbiegung sowie Biegespannung und Sicherheitsfaktor jeweils einmal. Zahlen werden nicht in zusätzlichen Absätzen wiederholt.
-- Bei 45° zeigt ein gezielter Originalausschnitt die gewählte Ergebnisebene **Seitlich (x-y)** mit dem Verlauf der seitlichen Durchbiegung. In *Diagramme und Probe* zeigt ein weiterer Ausschnitt desselben gekoppelten Modells die kombinierte Ansicht. Die Erläuterung nennt die praktischen Folgen: Die größte Durchbiegung und die höchste Biegespannung treten unter den drei Lagen bei verschiedenen Winkeln auf; 0° und 90° bleiben bei diesem Rechteck entkoppelt, haben aber unterschiedliche Biegesteifigkeiten, während 45° koppelt. Aussagen zur höchsten Spannung werden auf die drei untersuchten Lagen begrenzt.
+- Bei 45° zeigt ein gezielter Originalausschnitt die gewählte Ergebnisebene **Seitlich (x-y)** mit dem Verlauf der seitlichen Durchbiegung. In *Diagramme* zeigt ein weiterer Ausschnitt desselben gekoppelten Modells die kombinierte Ansicht. Die Erläuterung nennt die praktischen Folgen: Die größte Durchbiegung und die höchste Biegespannung treten unter den drei Lagen bei verschiedenen Winkeln auf; 0° und 90° bleiben bei diesem Rechteck entkoppelt, haben aber unterschiedliche Biegesteifigkeiten, während 45° koppelt. Aussagen zur höchsten Spannung werden auf die drei untersuchten Lagen begrenzt.
 
 ## 7 Zukunft und Pflege
 

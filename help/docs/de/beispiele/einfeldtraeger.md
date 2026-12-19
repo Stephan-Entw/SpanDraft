@@ -18,4 +18,4 @@ Ein Balken liegt auf einem Festlager und einem Loslager und trägt in der Mitte 
 
 - Das Vorzeichen von F1 mit **±** umkehren: Durchbiegung, Querkraft und Biegemoment wechseln ihr Vorzeichen, die Reaktionen auch. Siehe [Punktkraft](../modell/lasten/punktkraft.md).
 - Das Loslager B auf 1 500 mm ziehen und die Position bestätigen: Der Balken kragt rechts aus, die Reaktion in A wird kleiner.
-- Mit der [Probe](../ergebnisse/diagramme.md#probe) die Werte unter der Kraft ablesen.
+- Mit der [Probe](../ergebnisse/probe.md#probe) die Werte unter der Kraft ablesen.

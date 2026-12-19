@@ -93,6 +93,19 @@ internal static class HelpScenes
             ((MaterialSelectionViewModel)stage.Main.Setup!.CurrentStep!).NewCommand.Execute(null);
             stage.Pump();
         }, new ControlCrop(stage => stage.Find<Border>("Frame"))),
+        new("querschnittsbibliothek", 1000, 760, stage =>
+        {
+            stage.Main.ProfilesCommand.Execute(null);
+            return Task.CompletedTask;
+        }, new AreaCrop(stage =>
+        {
+            var list = stage.BoundsOf(stage.Find<Border>("ListCard"));
+            return new Rect(list.X, list.Y, list.Width, 238);
+        }))
+        {
+            Sections = new([new("Rahmenholm", new RectangleSectionGeometry(Length.FromMeters(.04), Length.FromMeters(.08)),
+                "Rahmenbau", isFavorite: true)], [new("Rahmenbau")])
+        },
         new("querschnitt", WindowWidth, 760, stage => OpenSetupStep(stage, card => card.ChangeSectionCommand), new WindowCrop(),
             [
                 ("name", s => s.At(s.Find<Control>("DetailHeader"), 0.88, 0)),
@@ -167,11 +180,18 @@ internal static class HelpScenes
         new("probe", WindowWidth, ResultHeight, async stage =>
         {
             await stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft");
+            // Move the load label as in the sketch so the value box leaves it readable.
+            stage.Editor.SetAnnotationOffset(stage.Editor.Document.Loads[0].Id, new(-48, 0));
             // Fixed on the point force itself: the probe shows the values immediately left and right of the jump.
             stage.Editor.ResultProbeToolCommand.Execute(null);
             stage.Editor.ToggleResultProbeFixed(Length.FromMeters(1), atStation: true);
             stage.Pump();
-        }, new ContentCrop(new ControlCrop(stage => stage.Find<Control>("BeamSurface")), Margin: 16)),
+        }, new AreaCrop(stage =>
+        {
+            var surface = stage.BoundsOf(stage.Find<Control>("BeamSurface"));
+            var point = stage.Center(stage.Find<Control>("ProbePoint"));
+            return new Rect(point.X - 155, point.Y - 77, 310, surface.Bottom - point.Y + 77);
+        })),
         new("probe-werkzeug", WindowWidth, ResultHeight, async stage =>
         {
             await stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft");

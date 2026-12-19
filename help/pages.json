@@ -54,6 +54,16 @@
               "title": "Einbaulage",
               "page": "modell/einbaulage",
               "partner": "model/material-cross-section"
+            }
+          ]
+        },
+        {
+          "title": "Bibliotheken",
+          "pages": [
+            {
+              "title": "Querschnittsbibliothek",
+              "page": "modell/querschnittsbibliothek",
+              "partner": "model/material-cross-section"
             },
             {
               "title": "Bibliothekswiederherstellung",
@@ -131,8 +141,13 @@
               "partner": "background/troubleshooting"
             },
             {
-              "title": "Diagramme und Probe",
+              "title": "Diagramme",
               "page": "ergebnisse/diagramme",
+              "partner": "results/diagrams-reactions"
+            },
+            {
+              "title": "Probe",
+              "page": "ergebnisse/probe",
               "partner": "results/diagrams-reactions"
             },
             {
@@ -321,7 +336,7 @@
       "en": "model/loads"
     },
     "tool-result-probe": {
-      "de": "ergebnisse/diagramme",
+      "de": "ergebnisse/probe",
       "en": "results/diagrams-reactions"
     },
     "result-plane": {

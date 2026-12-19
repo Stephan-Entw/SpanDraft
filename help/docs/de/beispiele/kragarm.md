@@ -69,7 +69,7 @@ Bei **45°** ist die Biegung gekoppelt. Das folgende Bild zeigt die gewählte Eb
 - Laterale Ergebnisse erscheinen nur bei **45°**. Bei 0° und 90° bleibt die Biegung trotz unterschiedlicher Biegesteifigkeit entkoppelt; eine Drehung allein koppelt nicht.
 - Die Aussage zur höchsten Biegespannung gilt nur für die drei untersuchten Lagen, nicht als Maximum über alle Winkel.
 
-Wie Sie Ebenen wechseln und Werte mit der **Probe** prüfen, steht unter [Diagramme und Probe](../ergebnisse/diagramme.md#ergebnisebene). Die Einordnung von Spannung und Sicherheitsfaktor erklärt [Spannung und Sicherheit](../ergebnisse/spannung-sicherheit.md#sicherheitsfaktor).
+[Ergebnisebene wechseln](../ergebnisse/diagramme.md#ergebnisebene) und [Werte mit der Probe prüfen](../ergebnisse/probe.md). Die Einordnung von Spannung und Sicherheitsfaktor erklärt [Spannung und Sicherheit](../ergebnisse/spannung-sicherheit.md#sicherheitsfaktor).
 
 ## Weitere Experimente { #weitere-experimente }
 

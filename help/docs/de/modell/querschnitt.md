@@ -24,7 +24,7 @@ Die Formen sind idealisiert und keine Profile aus einem Normen- oder Herstellerk
 
 Links stehen die Abmessungen der Form. Die **Querschnittsansicht** in der Mitte zeichnet den Querschnitt mit seinen Maßen und den Achsen *y* und *z*. Sind Eingaben unvollständig oder ungültig, zeigt sie die letzte gültige Form und darüber *Letzte gültige Vorschau · aktuelle Eingabe unvollständig oder ungültig*.
 
-**In Bibliothek speichern** legt den Querschnitt in **Meine Querschnitte** ab. Unter **Aus meiner Bibliothek** stehen die gespeicherten Querschnitte derselben Form; ein Klick übernimmt einen davon.
+**In Bibliothek speichern** legt eine eigenständige Vorlage an. Wie Sie diese am Balken verwenden oder ändern, lesen Sie unter [Querschnittsbibliothek](querschnittsbibliothek.md).
 
 ## Biegeachse { #biegeachse }
 

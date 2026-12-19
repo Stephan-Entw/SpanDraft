@@ -21,7 +21,7 @@ In SpanDraft öffnet <kbd>F1</kbd> die Hilfe zum Werkzeug oder Feld unter der Ma
 - [Ein Projekt erstellen und bearbeiten](projekt/projekt-erstellen-bearbeiten.md)
 
 - [Balken in Abschnitte gliedern](modell/balken-abschnitte.md) und [Positionen auf Abschnitte beziehen](modell/skizze.md#gemessen-ab)
-- [Diagramme und Sprungstellen mit der Probe lesen](ergebnisse/diagramme.md#probe)
+- [Werte mit der Probe ablesen](ergebnisse/probe.md#probe)
 - [Den maßgebenden Abschnitt und den Sicherheitsfaktor einordnen](ergebnisse/spannung-sicherheit.md)
 
 ## Beispiele

@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SkiaSharp;
 using SpanDraft.Desktop;
+using SpanDraft.Desktop.Libraries;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.State;
@@ -48,7 +49,7 @@ internal static class HelpScreenshots
                 File.Delete(stale);
         foreach (var scene in scenes)
         {
-            var stage = new Stage(settings, scene.Recents, scene.EarlierSession?.Invoke(settings));
+            var stage = new Stage(settings, scene.Recents, scene.EarlierSession?.Invoke(settings), scene.Sections);
             stage.Show(scene.Width, scene.Height);
             stage.Wait(scene.Prepare(stage));
             stage.Pump();
@@ -134,6 +135,8 @@ internal sealed record HelpScene(string Name, int Width, int Height, Func<Stage,
     /// <summary>A session before the picture that ends without saving; its recovery data is what the scene shows.</summary>
     public Func<UserSettings, IRecoveryStorage>? EarlierSession { get; init; }
 
+    public UserSectionLibrary? Sections { get; init; }
+
     public HelpScene(string name, int width, int height, Func<Stage, Task> prepare, Crop crop)
         : this(name, width, height, prepare, crop, []) { }
 }
@@ -218,8 +221,10 @@ internal sealed class Stage
     public UserSettings Settings { get; }
 
     public Stage(UserSettings settings, IReadOnlyList<(string File, DateTimeOffset LastUsed)>? recents = null,
-        IRecoveryStorage? recovery = null)
+        IRecoveryStorage? recovery = null, UserSectionLibrary? sections = null)
     {
+        if (sections is not null)
+            _files.Data[System.IO.Path.Combine(Folder, ".spandraft", "sections.json")] = SectionLibraryCodec.Serialize(sections);
         if (recents is not null)
             _files.Data[RecentsPath] = RecentProjectsCodec.Serialize(recents.Select(r => new RecentProjectEntry(Path(r.File), r.LastUsed)).ToArray());
         Settings = settings;
