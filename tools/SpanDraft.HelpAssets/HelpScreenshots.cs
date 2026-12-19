@@ -144,8 +144,8 @@ internal abstract record Crop
 {
     public abstract Rect Area(Stage stage);
     public int Scale => 2;
-    /// <summary>The window the picture is taken from: the main window, or a dialog window it owns.</summary>
-    public virtual Window Target(Stage stage) => stage.Window;
+    /// <summary>The visual the picture is rendered from: the main window, a dialog, or one control drawn by the running app.</summary>
+    public virtual Visual Target(Stage stage) => stage.Window;
 }
 
 /// <summary>A dialog window owned by the main window, such as the material editor.</summary>
@@ -174,8 +174,18 @@ internal sealed record ControlCrop(Func<Stage, Control> Control, double Margin =
 /// </summary>
 internal sealed record ContentCrop(Crop Inner, double Margin) : Crop
 {
-    public override Window Target(Stage stage) => Inner.Target(stage);
+    public override Visual Target(Stage stage) => Inner.Target(stage);
     public override Rect Area(Stage stage) => Inner.Area(stage);
+}
+
+/// <summary>
+/// One live UI control rendered directly. Needed for a tool in the vertical rail: the window compositor in the headless
+/// renderer leaves the children of that rail out of the captured frame, while the control itself renders completely.
+/// </summary>
+internal sealed record LiveControlCrop(Func<Stage, Control> Select) : Crop
+{
+    public override Visual Target(Stage stage) => Select(stage);
+    public override Rect Area(Stage stage) => new(Target(stage).Bounds.Size);
 }
 
 /// <summary>An area of the window.</summary>

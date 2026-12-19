@@ -2,10 +2,12 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using SpanDraft.Core.Beams;
+using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
+using SpanDraft.Desktop.Controls;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.ViewModels;
@@ -21,6 +23,8 @@ internal static class HelpScenes
     private const int EditorWidth = 820, EditorHeight = 700;
     // Program windows: the default window width, tall enough for all three diagrams; one size for every window picture.
     private const int WindowWidth = 1300, WindowHeight = 940;
+    // Result details show all three diagrams at once without a scrollbar or a diagram touching the window edge.
+    private const int ResultHeight = 1060;
 
     public static IReadOnlyList<HelpScene> All { get; } =
     [
@@ -106,7 +110,12 @@ internal static class HelpScenes
             await stage.Open(Example("kragarm"), "Kragarm.spandraft");
             stage.Editor.ChangeProjectCommand.Execute(null);
             stage.Pump();
-        }, new ControlCrop(stage => stage.Find<Border>("SetupDialog"))),
+        }, new AreaCrop(stage =>
+        {
+            var row = stage.BoundsOf(stage.Find<Control>("OrientationRow"));
+            var last = stage.BoundsOf(stage.Find<Button>("OtherAngleButton"));
+            return new Rect(row.X - 12, row.Y - 10, last.Right - row.X + 24, row.Height + 20);
+        })),
         new("einbaulage-winkel", WindowWidth, WindowHeight, async stage =>
         {
             await stage.Open(Example("kragarm"), "Kragarm.spandraft");
@@ -114,7 +123,10 @@ internal static class HelpScenes
             stage.Pump();
             stage.Find<Button>("OtherAngleButton").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             stage.Pump();
-        }, new ControlCrop(stage => stage.Find<Border>("SetupDialog"))),
+            // A free intermediate value: the draft preview and the installed-angle swatch both turn to 30°.
+            stage.Main.Setup!.Cards[0].AngleText = "30";
+            stage.Pump();
+        }, ControlsCrop(8, "OrientationRow", "AnglePanel")),
         // Three equal segments, evenly spread.
         Sketch("skizze-abschnitte", Mini(segments: [100, 100, 100])),
         Sketch("skizze-positionsbezug-vorher", PositionExample(false)),
@@ -146,21 +158,26 @@ internal static class HelpScenes
         Dialog("dialog-eigengewicht", Mini(selfWeight: true), editor => editor.EditSelfWeight(editor.Document.SelfWeight!.Id), "SelfWeightEditor"),
         // ---- Berechnung und Ergebnisse
         new("bereich-keine-lager", EditorWidth, EditorHeight, stage => stage.Open(Project(Mini()), "Ohne Lager.spandraft"), StatusCrop),
-        new("diagramme", WindowWidth, WindowHeight, stage => stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft"),
-            new AreaCrop(stage => stage.BoundsOf(stage.Find<Control>("EditorContent")))),
-        new("diagramme-kombiniert", WindowWidth, WindowHeight, async stage =>
+        new("diagramme-kombiniert", WindowWidth, ResultHeight, async stage =>
         {
             await stage.Open(CantileverInstallation(45), "Kragarm 45 Grad.spandraft");
             stage.Editor.ResultPlane = ResultPlane.Resultant;
             stage.Pump();
-        }, new AreaCrop(stage => stage.BoundsOf(stage.Find<Control>("EditorContent")))),
-        new("probe", WindowWidth, WindowHeight, async stage =>
+        }, ResultDetailCrop(700, "ResultPlaneSelector", "ResultDiagrams")),
+        new("probe", WindowWidth, ResultHeight, async stage =>
         {
             await stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft");
-            // Fixed at a quarter of the span, clear of the point force and its label.
+            // Fixed on the point force itself: the probe shows the values immediately left and right of the jump.
             stage.Editor.ResultProbeToolCommand.Execute(null);
-            stage.Editor.ToggleResultProbeFixed(Length.FromMeters(0.5));
-        }, new AreaCrop(stage => stage.BoundsOf(stage.Find<Control>("EditorContent")))),
+            stage.Editor.ToggleResultProbeFixed(Length.FromMeters(1), atStation: true);
+            stage.Pump();
+        }, new ContentCrop(new ControlCrop(stage => stage.Find<Control>("BeamSurface")), Margin: 16)),
+        new("probe-werkzeug", WindowWidth, ResultHeight, async stage =>
+        {
+            await stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft");
+            stage.Editor.ResultProbeToolCommand.Execute(null);
+            stage.Pump();
+        }, new LiveControlCrop(stage => stage.Find<Control>("ResultProbeToolButton"))),
         new("reaktionen", WindowWidth, WindowHeight, stage => stage.Open(Example("kragarm"), "Kragarm.spandraft"),
             new AreaCrop(stage =>
             {
@@ -168,8 +185,12 @@ internal static class HelpScenes
                 var moments = stage.BoundsOf(stage.Find<Control>("ReactionMomentsGroup"));
                 return forces.Union(moments);
             })),
-        new("kennwerte", WindowWidth, WindowHeight, stage => stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft"),
-            new ControlCrop(stage => stage.Find<Control>("IndicatorsSection"), Margin: 8)),
+        new("kennwerte", WindowWidth, WindowHeight, async stage =>
+        {
+            await stage.Open(Project(StressComparison()), "Spannungsvergleich.spandraft");
+            stage.Find<ModelGroup>("AdditionalSegmentsGroup").IsCollapsed = false;
+            stage.Pump();
+        }, ControlsCrop(8, "IndicatorsSection", "AdditionalSegmentsGroup")),
         // ---- Bericht und Einstellungen
         new("bericht", WindowWidth, WindowHeight, async stage =>
         {
@@ -200,10 +221,23 @@ internal static class HelpScenes
         new("beispiel-kragarm", WindowWidth, WindowHeight, stage => stage.Open(Example("kragarm"), "Kragarm.spandraft"), new WindowCrop()),
         new("beispiel-welle", WindowWidth, WindowHeight, stage => stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft"),
             new WindowCrop()),
-        // Vergleichszenen zum Kragarm: nur die Einbaulage wird im Speicher geändert; die gebündelte Beispieldatei bleibt unverändert.
-        CantileverExperiment(0),
-        CantileverExperiment(45),
-        CantileverExperiment(90),
+        // Vergleichszene zum Kragarm: nur die Einbaulage wird im Speicher geändert; die gebündelte Beispieldatei bleibt unverändert.
+        new("kragarm-skizze", WindowWidth, WindowHeight, stage => stage.Open(Example("kragarm"), "Kragarm.spandraft"),
+            new ContentCrop(new ControlCrop(stage => stage.Find<Control>("BeamSurface")), Margin: 16)),
+        new("kragarm-seitlich", WindowWidth, ResultHeight, async stage =>
+        {
+            await stage.Open(CantileverInstallation(45), "Kragarm 45 Grad.spandraft");
+            stage.Editor.ResultPlane = ResultPlane.Xy;
+            stage.Pump();
+        }, new AreaCrop(stage =>
+        {
+            var selector = stage.BoundsOf(stage.Find<Control>("ResultPlaneSelector"));
+            var displacement = stage.BoundsOf(stage.Window.GetVisualDescendants().OfType<ResultDiagram>()
+                .Single(diagram => diagram.IsEffectivelyVisible && diagram.Kind == ResultDiagramKind.TransverseDisplacement));
+            var area = selector.Union(displacement).Inflate(8);
+            // Inside the surrounding pane chrome: keep the selected tab and the complete displacement diagram.
+            return new Rect(area.X + 8, area.Y + 8, area.Width - 16, 276);
+        })),
         new("fenster", WindowWidth, WindowHeight, stage => stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft"),
             new WindowCrop(),
             [
@@ -283,6 +317,26 @@ internal static class HelpScenes
         return new Rect(content.X, content.Y, content.Width, status.Bottom + 24 - content.Y);
     }), Margin: 10);
 
+    /// <summary>The union of named controls, cut tight to the controls that explain one operation or result.</summary>
+    private static Crop ControlsCrop(double margin, params string[] names) => new AreaCrop(stage =>
+    {
+        Rect area = stage.BoundsOf(stage.Find<Control>(names[0]));
+        foreach (string name in names.Skip(1)) area = area.Union(stage.BoundsOf(stage.Find<Control>(name)));
+        return area.Inflate(margin);
+    });
+
+    /// <summary>
+    /// A result detail inside the editor canvas. Render it in a taller window so the complete diagram stack fits without
+    /// a scrollbar, then leave the pane border outside the picture and keep an even optical margin around the content.
+    /// </summary>
+    private static Crop ResultDetailCrop(double height, params string[] names) => new AreaCrop(stage =>
+    {
+        Rect area = stage.BoundsOf(stage.Find<Control>(names[0]));
+        foreach (string name in names.Skip(1)) area = area.Union(stage.BoundsOf(stage.Find<Control>(name)));
+        area = area.Inflate(8);
+        return new Rect(area.X + 8, area.Y + 8, area.Width - 16, height);
+    });
+
     private static bool EditSupport(EditorViewModel editor) => editor.EditSupport(editor.Document.Supports[0].Id);
     private static bool EditLoad(EditorViewModel editor) => editor.EditLoad(editor.Document.Loads[0].Id);
 
@@ -303,10 +357,6 @@ internal static class HelpScenes
     /// The bundled cantilever at another installation angle. Only the in-memory project state changes; the bundled file
     /// stays at 0° and is never rewritten by a scene.
     /// </summary>
-    private static HelpScene CantileverExperiment(int degrees) =>
-        new($"kragarm-einbaulage-{degrees}", WindowWidth, WindowHeight,
-            stage => stage.Open(CantileverInstallation(degrees), $"Kragarm {degrees} Grad.spandraft"), new WindowCrop());
-
     private static ProjectState CantileverInstallation(int degrees)
     {
         var original = Example("kragarm");
@@ -321,6 +371,28 @@ internal static class HelpScenes
             original.Document.NamingState, original.Document.DistributedLoads, original.Document.SelfWeight,
             original.Document.MomentReleases, BeamMechanics.GlobalBending);
         return original with { Document = document };
+    }
+
+    /// <summary>
+    /// A three-segment cantilever for comparing bending stress and safety: the thinner Ø 30 mm section under the lower
+    /// moment carries the highest stress, while the thicker Ø 40 mm section of mild steel governs because of its lower
+    /// strength. Both steels have the same Young's modulus, so no change of stiffness disturbs the comparison.
+    /// </summary>
+    private static EditorDocument StressComparison()
+    {
+        var catalog = MaterialCatalogCodec.LoadBuiltIn();
+        var mild = catalog.Find("S235JR") ?? throw new InvalidOperationException("Missing S235JR.");
+        var highStrength = catalog.Find("42CrMo4 +QT") ?? throw new InvalidOperationException("Missing 42CrMo4 +QT.");
+        EditorSegment Segment(Material material, double diameter) => new(material,
+            new CircleSectionGeometry(Length.FromMillimeters(diameter)),
+            new SegmentBending.InstalledGeometry(SectionInstallation.Zero))
+            { Id = NewId(), Length = Length.FromMillimeters(100) };
+        return new EditorDocument(
+            [Segment(mild, 40), Segment(highStrength, 30), Segment(highStrength, 30)],
+            [new EditorSupport(NewId(), Length.FromMeters(0), SupportType.Fixed, "A")],
+            [new EditorPointForce(NewId(), Length.FromMeters(0.3), SpanDraft.Core.Units.Force.FromNewtons(-1000), "F1")],
+            new NamingState(nextSupportOrdinal: 2, nextForceNumber: 2),
+            mechanics: BeamMechanics.GlobalBending);
     }
 
     private static int _entity;
