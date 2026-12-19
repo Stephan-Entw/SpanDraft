@@ -45,6 +45,17 @@ public static class Strings
     public static string HelpSafetyFactor => Get(nameof(HelpSafetyFactor));
     public static string HelpForceSign => Get(nameof(HelpForceSign));
     public static string HelpMissingSupports => Get(nameof(HelpMissingSupports));
+    public static string HelpMoment => Get(nameof(HelpMoment));
+    public static string HelpMomentSign => Get(nameof(HelpMomentSign));
+    public static string HelpDistributedLoad => Get(nameof(HelpDistributedLoad));
+    public static string HelpDistributedLoadValues => Get(nameof(HelpDistributedLoadValues));
+    public static string HelpSelfWeight => Get(nameof(HelpSelfWeight));
+    public static string HelpResultProbe => Get(nameof(HelpResultProbe));
+    public static string HelpResultPlane => Get(nameof(HelpResultPlane));
+    public static string HelpInstallationAngle => Get(nameof(HelpInstallationAngle));
+    public static string HelpPositionReference => Get(nameof(HelpPositionReference));
+    public static string HelpCreateReport => Get(nameof(HelpCreateReport));
+    public static string HelpReportObjectNotes => Get(nameof(HelpReportObjectNotes));
     public static string HelpPressF1 => Get(nameof(HelpPressF1));
 
     public static string ResultProbe => Get(nameof(ResultProbe));

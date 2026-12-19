@@ -1,5 +1,7 @@
 # Eigengewicht
 
+<span id="help-tool-self-weight"></span>
+
 Die Schaltfläche **Eigengewicht** in der Werkzeugleiste schaltet das Eigengewicht des Balkens ein und aus. SpanDraft setzt es als Streckenlast *g* nach unten über die ganze Balkenlänge an:
 
 *g* = −*ρ* · *A* · 9,80665 m/s²

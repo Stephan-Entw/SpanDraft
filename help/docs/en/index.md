@@ -4,6 +4,9 @@ SpanDraft lets you model and analyze a straight beam: define its cross-section a
 
 This manual explains how to use SpanDraft and how to interpret its results. It is intended for users who want to perform a quick check or a more detailed analysis of a beam without creating a general-purpose FEA model. Basic concepts such as forces and moments are explained briefly; prior knowledge of the finite element method is not required.
 
+<span id="help-action-create-report"></span>
+<span id="help-report-object-notes"></span>
+
 ## Where would you like to start?
 
 | Your goal | Go to |

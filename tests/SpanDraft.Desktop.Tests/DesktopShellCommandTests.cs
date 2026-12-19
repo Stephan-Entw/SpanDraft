@@ -1,5 +1,6 @@
 using System.Reflection;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -251,6 +252,26 @@ public sealed class DesktopShellCommandTests
         {
             RoutedEvent = InputElement.KeyDownEvent, Key = Key.F1
         });
+    }
+
+    [Theory]
+    [InlineData("tool-moment")]
+    [InlineData("moment-sign")]
+    [InlineData("tool-distributed-load")]
+    [InlineData("distributed-load-values")]
+    [InlineData("tool-self-weight")]
+    [InlineData("tool-result-probe")]
+    [InlineData("result-plane")]
+    [InlineData("installation-angle")]
+    [InlineData("position-reference")]
+    [InlineData("action-create-report")]
+    [InlineData("report-object-notes")]
+    public void ExpandedContextTopicsProvideAControlTooltipWithTheF1Hint(string topic)
+    {
+        var control = topic == "report-object-notes" ? new CheckBox() : new Button();
+        ContextHelp.SetTopic(control, topic);
+        Assert.NotNull(ToolTip.GetTip(control));
+        Assert.Contains(Strings.HelpPressF1, AutomationProperties.GetHelpText(control));
     }
 
     [Theory]

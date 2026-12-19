@@ -37,6 +37,17 @@ public sealed class ContextHelp : AvaloniaObject
             "safety-factor" => (Strings.SafetyFactorLabel, Strings.HelpSafetyFactor),
             "force-sign" => (Strings.PointForce, Strings.HelpForceSign),
             "status-missing-supports" => (Strings.NoResultsYet, Strings.HelpMissingSupports),
+            "tool-moment" => (Strings.Moment, Strings.HelpMoment),
+            "moment-sign" => (Strings.MomentValueLabel, Strings.HelpMomentSign),
+            "tool-distributed-load" => (Strings.DistributedLoad, Strings.HelpDistributedLoad),
+            "distributed-load-values" => (Strings.DistributedLoad, Strings.HelpDistributedLoadValues),
+            "tool-self-weight" => (Strings.SelfWeight, Strings.HelpSelfWeight),
+            "tool-result-probe" => (Strings.ResultProbe, Strings.HelpResultProbe),
+            "result-plane" => (Strings.ResultPlane, Strings.HelpResultPlane),
+            "installation-angle" => (Strings.SegmentOrientation, Strings.HelpInstallationAngle),
+            "position-reference" => (Strings.PositionReference, Strings.HelpPositionReference),
+            "action-create-report" => (Strings.CreateReport, Strings.HelpCreateReport),
+            "report-object-notes" => (Strings.ReportIncludeObjectNotes, Strings.HelpReportObjectNotes),
             _ => default
         };
         if (strings.Item1 is null)

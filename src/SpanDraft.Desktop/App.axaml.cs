@@ -12,15 +12,21 @@ namespace SpanDraft.Desktop;
 public partial class App : Application
 {
     private readonly DesktopApplicationHost _host;
+    private readonly bool _renderWindowsTitleBar;
     internal bool PanelMotionEnabled { get; private set; }
 
     public App() : this(new DesktopApplicationHost()) { }
-    public App(DesktopApplicationHost host) => _host = host;
+    public App(DesktopApplicationHost host) : this(host, renderWindowsTitleBar: false) { }
+    internal App(DesktopApplicationHost host, bool renderWindowsTitleBar)
+    {
+        _host = host;
+        _renderWindowsTitleBar = renderWindowsTitleBar;
+    }
 
     /// <summary>Set only by a real macOS desktop session; tests and tools keep the in-window menu.</summary>
     internal bool NativeMenuEnabled { get; private set; }
 
-    /// <summary>Set only by a real Windows desktop session; tests keep the menu row under the system title bar.</summary>
+    /// <summary>Set by a real Windows desktop session or explicitly by the Windows help renderer; tests keep the menu row.</summary>
     internal bool WindowsTitleBarEnabled { get; private set; }
 
     public override void Initialize()
@@ -28,7 +34,8 @@ public partial class App : Application
         AvaloniaXamlLoader.Load(this);
         NativeMenuEnabled = OperatingSystem.IsMacOS() && ApplicationLifetime is IClassicDesktopStyleApplicationLifetime;
         if (NativeMenuEnabled) AttachApplicationMenu();
-        WindowsTitleBarEnabled = OperatingSystem.IsWindows() && ApplicationLifetime is IClassicDesktopStyleApplicationLifetime;
+        WindowsTitleBarEnabled = OperatingSystem.IsWindows()
+            && (_renderWindowsTitleBar || ApplicationLifetime is IClassicDesktopStyleApplicationLifetime);
         if (WindowsTitleBarEnabled) Styles.Add(WindowsTitleBar.CaptionButtonStyles());
     }
 

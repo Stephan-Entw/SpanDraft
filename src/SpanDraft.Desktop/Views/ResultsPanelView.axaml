@@ -243,7 +243,7 @@
         <Button x:Name="ReportButton" Classes="secondary" Height="34" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                 Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ReportCommand}"
                 AutomationProperties.Name="{x:Static resources:Strings.CreateReport}"
-                ToolTip.Tip="{x:Static resources:Strings.ReportHeading}">
+                ToolTip.Tip="{x:Static resources:Strings.ReportHeading}" controls:ContextHelp.Topic="action-create-report">
           <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
             <PathIcon Classes="fluentIcon fluentIcon24" Data="{StaticResource FluentIcon.DocumentData}" Width="16" Height="16" />
             <TextBlock Text="{x:Static resources:Strings.CreateReport}" />

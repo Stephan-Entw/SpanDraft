@@ -1,3 +1,4 @@
+using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Supports;
@@ -34,16 +35,19 @@ public static class HelpExamples
         MaterialCatalogCodec.LoadBuiltIn().Find(name) ?? throw new InvalidOperationException($"Missing built-in material {name}.");
 
     private static EditorSegment Segment(int example, int entity, string material, ISectionDefinition section, double length) =>
-        new(Material(material), section, SectionAxisDesignation.Y) { Id = Id(example, entity), Length = Length.FromMeters(length) };
+        new(Material(material), section, new SegmentBending.InstalledGeometry(SectionInstallation.Zero))
+        {
+            Id = Id(example, entity), Length = Length.FromMeters(length)
+        };
 
-    /// <summary>L = 2 m, S235JR, rectangle 40 × 80 mm (y-y), pinned A and roller B at the ends, F1 = −1 kN at L/2.</summary>
+    /// <summary>L = 2 m, S235JR, rectangle 40 × 80 mm at 0°, pinned A and roller B at the ends, F1 = −1 kN at L/2.</summary>
     public static EditorDocument SimplySupportedBeam() => new(
         [Segment(1, 1, "S235JR", new RectangleSectionGeometry(Length.FromMillimeters(40), Length.FromMillimeters(80)), 2)],
         supports: [new(Id(1, 2), Length.FromMeters(0), SupportType.Pinned, "A"), new(Id(1, 3), Length.FromMeters(2), SupportType.Roller, "B")],
         loads: [new EditorPointForce(Id(1, 4), Length.FromMeters(1), Force.FromNewtons(-1000), "F1")],
         namingState: new NamingState(nextSupportOrdinal: 3, nextForceNumber: 2));
 
-    /// <summary>L = 1.5 m, S235JR, rectangle 40 × 80 mm (y-y), fixed support A at x = 0, q1 = −2 kN/m over the whole length, self-weight.</summary>
+    /// <summary>L = 1.5 m, S235JR, rectangle 40 × 80 mm at 0°, fixed support A at x = 0, q1 = −2 kN/m over the whole length, self-weight.</summary>
     public static EditorDocument Cantilever() => new(
         [Segment(2, 1, "S235JR", new RectangleSectionGeometry(Length.FromMillimeters(40), Length.FromMillimeters(80)), 1.5)],
         supports: [new(Id(2, 2), Length.FromMeters(0), SupportType.Fixed, "A")],

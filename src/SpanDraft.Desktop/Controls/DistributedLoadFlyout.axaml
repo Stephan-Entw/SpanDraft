@@ -42,7 +42,8 @@
         <controls:FlyoutFormRow>
           <TextBlock Text="{x:Static resources:Strings.DistributedStartIntensityLabel}" Classes="propertyLabel" VerticalAlignment="Center" />
           <TextBox Classes="numeric loadValue" Grid.Column="1" x:Name="ValueInput" Text="{Binding DistributedLoadDraft.StartIntensityText, Mode=TwoWay}"
-                   Classes.error="{Binding DistributedLoadDraft.HasStartIntensityError}" AutomationProperties.Name="{x:Static resources:Strings.DistributedStartIntensityLabel}">
+                   Classes.error="{Binding DistributedLoadDraft.HasStartIntensityError}" AutomationProperties.Name="{x:Static resources:Strings.DistributedStartIntensityLabel}"
+                   controls:ContextHelp.Topic="distributed-load-values">
             <TextBox.InnerLeftContent>
               <controls:LoadSignButton x:Name="SignButton" Content="±" Classes="loadSign" Click="ToggleSign"
                       AutomationProperties.Name="{x:Static resources:Strings.ToggleLoadSign}" ToolTip.Tip="{x:Static resources:Strings.ToggleLoadSign}" />
@@ -57,7 +58,8 @@
         <controls:FlyoutFormRow>
           <TextBlock Text="{x:Static resources:Strings.DistributedEndIntensityLabel}" Classes="propertyLabel" VerticalAlignment="Center" />
           <TextBox Classes="numeric loadValue" Grid.Column="1" x:Name="EndValueInput" Text="{Binding DistributedLoadDraft.EndIntensityText, Mode=TwoWay}"
-                   Classes.error="{Binding DistributedLoadDraft.HasEndIntensityError}" AutomationProperties.Name="{x:Static resources:Strings.DistributedEndIntensityLabel}">
+                   Classes.error="{Binding DistributedLoadDraft.HasEndIntensityError}" AutomationProperties.Name="{x:Static resources:Strings.DistributedEndIntensityLabel}"
+                   controls:ContextHelp.Topic="distributed-load-values">
             <TextBox.InnerLeftContent>
               <controls:LoadSignButton x:Name="EndSignButton" Content="±" Classes="loadSign" Click="ToggleEndSign"
                       AutomationProperties.Name="{x:Static resources:Strings.ToggleLoadSign}" ToolTip.Tip="{x:Static resources:Strings.ToggleLoadSign}" />

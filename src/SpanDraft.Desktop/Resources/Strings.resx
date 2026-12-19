@@ -785,4 +785,15 @@ Remove the entry from Recent projects?</value></data>
   <data name="HelpPointForce" xml:space="preserve"><value>Places a transverse force at one location. Its sign sets the direction.</value></data>
   <data name="HelpSafetyFactor" xml:space="preserve"><value>Compares the elastic bending stress with the stored strength value.</value></data>
   <data name="HelpRigidTranslation" xml:space="preserve"><value>Prevents transverse displacement. The spring still restrains rotation elastically.</value></data>
+  <data name="HelpMoment" xml:space="preserve"><value>Places an external moment at a position. Its sign changes the direction of the arrow.</value></data>
+  <data name="HelpMomentSign" xml:space="preserve"><value>Positive moments act counterclockwise. ± reverses the sign and the arrow direction.</value></data>
+  <data name="HelpDistributedLoad" xml:space="preserve"><value>Places a distributed load between two positions. Two clicks set the start and the end.</value></data>
+  <data name="HelpDistributedLoadValues" xml:space="preserve"><value>Positive values act upward. q at the end follows q at the start until you change the end value separately.</value></data>
+  <data name="HelpSelfWeight" xml:space="preserve"><value>Switches self-weight for the whole beam on or off. With several segments it applies to each segment.</value></data>
+  <data name="HelpResultProbe" xml:space="preserve"><value>Shows the results at the pointer position. Click to keep the probe fixed.</value></data>
+  <data name="HelpResultPlane" xml:space="preserve"><value>Selects the vertical, lateral or combined view of the diagrams and the probe.</value></data>
+  <data name="HelpInstallationAngle" xml:space="preserve"><value>Rotates the cross-section about the beam axis. Depending on the cross-section and angle, bending in both directions may be coupled.</value></data>
+  <data name="HelpPositionReference" xml:space="preserve"><value>Sets whether a position is measured from the beam start, a segment or that segment's end.</value></data>
+  <data name="HelpCreateReport" xml:space="preserve"><value>Opens the project information on the way to the calculation report preview.</value></data>
+  <data name="HelpReportObjectNotes" xml:space="preserve"><value>Includes existing object notes in the report. The choice applies to preview, PDF and print.</value></data>
 </root>
