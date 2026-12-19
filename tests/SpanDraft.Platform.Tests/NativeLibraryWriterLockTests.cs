@@ -23,6 +23,68 @@ public sealed class NativeLibraryWriterLockTests : IDisposable
     public void Dispose() => _temp.Delete(recursive: true);
 
     [Fact]
+    public async Task MissingAndEmptyVersionDirectoriesAreDistinct()
+    {
+        var files = new ProjectFileStore();
+        string directory = Path.Combine(_temp.FullName, "Backups", "section-library");
+        Assert.Null(await files.ListFilesAsync(directory));
+        Directory.CreateDirectory(directory);
+        Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<string>>(await files.ListFilesAsync(directory)));
+    }
+
+    [Fact]
+    public async Task DeniedAccessToBackupsPreventsAnEmptyStart()
+    {
+        if (OperatingSystem.IsWindows()) { Assert.Skip("Requires Unix directory permissions."); return; }
+        var files = new ProjectFileStore();
+        string path = Path.Combine(_temp.FullName, "section-library.json");
+        var store = new SectionLibraryStore(files, path);
+        var service = new SectionLibraryService(store);
+        await service.LoadAsync();
+        Assert.True((await service.AddAsync("Seed", Shape())).Succeeded);
+        byte[] damaged = "{"u8.ToArray();
+        await files.WriteAtomicAsync(path, damaged, TestContext.Current.CancellationToken);
+        string backups = Path.Combine(_temp.FullName, "Backups");
+        var mode = File.GetUnixFileMode(backups);
+        try
+        {
+            File.SetUnixFileMode(backups, UnixFileMode.None);
+            var inventory = await store.File.ListVersionsAsync(damaged);
+            Assert.IsType<UnauthorizedAccessException>(inventory.FolderError);
+            Assert.False(inventory.IsComplete);
+            await service.LoadAsync();
+            Assert.False((await service.StartEmptyAsync(service.State)).Succeeded);
+            Assert.Equal(damaged, await files.ReadAsync(path));
+        }
+        finally { File.SetUnixFileMode(backups, mode); }
+        Assert.True((await store.File.ListVersionsAsync(damaged)).HasIntact);
+    }
+
+    [Fact]
+    public async Task OnlyInterruptedVersionWritesAreRemoved()
+    {
+        var files = new ProjectFileStore();
+        string path = Path.Combine(_temp.FullName, "section-library.json");
+        var store = new SectionLibraryStore(files, path);
+        var service = new SectionLibraryService(store);
+        await service.LoadAsync();
+        Assert.True((await service.AddAsync("Seed", Shape())).Succeeded);
+        string version = Assert.Single((await store.File.ListVersionsAsync(await files.ReadAsync(path))).Versions).Path;
+        string directory = Path.GetDirectoryName(version)!;
+        string name = Path.GetFileNameWithoutExtension(version) + ".pending.json";
+        string suffix = $".{Guid.NewGuid():N}.tmp";
+        string own = Path.Combine(directory, "." + name + suffix);
+        string[] foreign = [".editor.tmp", ".other.json" + suffix, "." + name + ".bad.tmp", ".0" + name + suffix];
+        var token = TestContext.Current.CancellationToken;
+        await File.WriteAllTextAsync(own, "partial", token);
+        foreach (string file in foreign) await File.WriteAllTextAsync(Path.Combine(directory, file), file, token);
+
+        Assert.True((await service.AddAsync("Next", Shape())).Succeeded);
+        Assert.False(File.Exists(own));
+        foreach (string file in foreign) Assert.Equal(file, await File.ReadAllTextAsync(Path.Combine(directory, file), token));
+    }
+
+    [Fact]
     public async Task AWriteThatWaitsForAnotherProcessFindsItsChangeAndOverwritesNothing()
     {
         string path = Path.Combine(_temp.FullName, "section-library.json");
