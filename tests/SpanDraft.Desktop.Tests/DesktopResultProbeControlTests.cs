@@ -57,9 +57,10 @@ public sealed class DesktopResultProbeControlTests
         var window = new Window { Content = view };
         Layout(window);
         var button = view.FindControl<ToggleButton>("ResultProbeToolButton")!;
-        // The tool rail is icon-only: the probe is named by its tooltip and automation name.
+        // The tool rail is icon-only: the probe is named by its structured context-help tooltip and automation name.
         Assert.Empty(button.GetVisualDescendants().OfType<TextBlock>());
-        Assert.Equal(caption, ToolTip.GetTip(button));
+        var tip = Assert.IsType<StackPanel>(ToolTip.GetTip(button));
+        Assert.Contains(tip.Children.OfType<TextBlock>(), line => line.Text == caption);
         Assert.Equal(caption, AutomationProperties.GetName(button));
         var icon = Assert.Single(button.GetVisualDescendants().OfType<Image>());
         Assert.Same(Application.Current!.FindResource("ToolbarIcon.Probe"), icon.Source);
