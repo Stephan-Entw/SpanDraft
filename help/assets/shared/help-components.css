@@ -381,3 +381,181 @@ span[id^="help-"] {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%0A%3Cpath%20d%3D%22M8.49902%207.49998C8.49902%207.22384%208.27517%206.99998%207.99902%206.99998C7.72288%206.99998%207.49902%207.22384%207.49902%207.49998V10.5C7.49902%2010.7761%207.72288%2011%207.99902%2011C8.27517%2011%208.49902%2010.7761%208.49902%2010.5V7.49998ZM8.74807%205.50001C8.74807%205.91369%208.41271%206.24905%207.99903%206.24905C7.58535%206.24905%207.25%205.91369%207.25%205.50001C7.25%205.08633%207.58535%204.75098%207.99903%204.75098C8.41271%204.75098%208.74807%205.08633%208.74807%205.50001ZM8%201C4.13401%201%201%204.13401%201%208C1%2011.866%204.13401%2015%208%2015C11.866%2015%2015%2011.866%2015%208C15%204.13401%2011.866%201%208%201ZM2%208C2%204.68629%204.68629%202%208%202C11.3137%202%2014%204.68629%2014%208C14%2011.3137%2011.3137%2014%208%2014C4.68629%2014%202%2011.3137%202%208Z%22%20fill%3D%22%23212121%22%2F%3E%0A%3C%2Fsvg%3E%0A");
   mask-image: url("data:image/svg+xml,%3Csvg%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%0A%3Cpath%20d%3D%22M8.49902%207.49998C8.49902%207.22384%208.27517%206.99998%207.99902%206.99998C7.72288%206.99998%207.49902%207.22384%207.49902%207.49998V10.5C7.49902%2010.7761%207.72288%2011%207.99902%2011C8.27517%2011%208.49902%2010.7761%208.49902%2010.5V7.49998ZM8.74807%205.50001C8.74807%205.91369%208.41271%206.24905%207.99903%206.24905C7.58535%206.24905%207.25%205.91369%207.25%205.50001C7.25%205.08633%207.58535%204.75098%207.99903%204.75098C8.41271%204.75098%208.74807%205.08633%208.74807%205.50001ZM8%201C4.13401%201%201%204.13401%201%208C1%2011.866%204.13401%2015%208%2015C11.866%2015%2015%2011.866%2015%208C15%204.13401%2011.866%201%208%201ZM2%208C2%204.68629%204.68629%202%208%202C11.3137%202%2014%204.68629%2014%208C14%2011.3137%2011.3137%2014%208%2014C4.68629%2014%202%2011.3137%202%208Z%22%20fill%3D%22%23212121%22%2F%3E%0A%3C%2Fsvg%3E%0A");
 }
+
+/* ---------- DEV-86 pilot: compact detail views and editorial illustrations ---------- */
+
+/* Small authentic UI details are shown larger than in the program so their labels stay readable in the help column.
+   The PNGs are rendered at twice the program size, so enlarging them on the page does not enlarge raster pixels. */
+.md-typeset figure.spandraft-detail {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 1.1rem 0 1.5rem;
+}
+
+.md-typeset figure.spandraft-detail img {
+  display: block;
+  width: var(--screenshot-width, 34rem);
+  max-width: 100%;
+  height: auto;
+  border: 0.05rem solid var(--sd-border);
+  border-radius: 0.3rem;
+  background: var(--sd-surface-subtle);
+  box-shadow: 0 0.05rem 0.1rem rgb(32 38 49 / 5%), 0 0.4rem 1.2rem rgb(32 38 49 / 5%);
+}
+
+/* The live Probe toggle inside a sentence. Its transparent corners show the page background like the tool rail. */
+.md-typeset img.spandraft-tool-symbol {
+  display: inline-block;
+  width: 2.05rem;
+  max-width: none;
+  height: auto;
+  margin: -0.35rem 0.25rem -0.25rem;
+  vertical-align: middle;
+}
+
+/* Comparative orientation illustrations (Einbaulage, Kragarm): explanatory drawings, not retouched screenshots. */
+.md-typeset figure.spandraft-orientation {
+  display: block;
+  width: auto;
+  max-width: none;
+  margin: 1.2rem 0 1.5rem;
+  padding: 0.8rem 0.9rem 0.85rem;
+  border: 0.05rem solid var(--sd-border);
+  border-radius: 0.3rem;
+  background: var(--sd-surface-subtle);
+}
+
+.md-typeset figure.spandraft-orientation figcaption {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  margin: 0 0 0.55rem;
+  color: var(--sd-text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.md-typeset .orientation-convention {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  margin: 0 0 0.4rem;
+  color: var(--sd-text-secondary);
+  font-size: 0.68rem;
+  line-height: 1.4;
+}
+
+.md-typeset .orientation-convention svg {
+  flex: none;
+  width: 1.8rem;
+  height: 1.55rem;
+}
+
+.md-typeset .orientation-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.md-typeset .orientation-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 0 0.45rem;
+  text-align: center;
+}
+
+.md-typeset .orientation-item + .orientation-item {
+  border-left: 0.05rem solid var(--sd-border);
+}
+
+.md-typeset .orientation-art {
+  display: block;
+  width: 100%;
+  max-width: 9.2rem;
+  height: auto;
+  overflow: visible;
+}
+
+.md-typeset .orientation-art .orientation-axes {
+  fill: none;
+  stroke: #5E6878;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.md-typeset .orientation-art .orientation-arrow {
+  fill: #5E6878;
+}
+
+.md-typeset .orientation-art .orientation-shape {
+  fill: #DCE7F4;
+  stroke: #2E6098;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+.md-typeset .orientation-art .orientation-axis-label {
+  fill: #5E6878;
+  font-family: "IBM Plex Sans", sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.md-typeset .orientation-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin-top: 0.15rem;
+}
+
+.md-typeset .orientation-heading strong {
+  color: var(--sd-text);
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+
+.md-typeset .orientation-badge {
+  display: inline-block;
+  padding: 0.05rem 0.4rem;
+  border: 0.05rem solid var(--sd-border-strong);
+  border-radius: 0.6rem;
+  background: var(--sd-surface);
+  color: var(--sd-text-secondary);
+  font-size: 0.64rem;
+  line-height: 1.5;
+}
+
+.md-typeset .orientation-badge.is-coupled {
+  border-color: #D9A45B;
+  background: #FFF1DC;
+  color: #764409;
+}
+
+.md-typeset .orientation-note {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--sd-text-secondary);
+  font-size: 0.69rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 37.5em) {
+  .md-typeset .orientation-grid {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.9rem;
+  }
+
+  .md-typeset .orientation-item + .orientation-item {
+    padding-top: 0.85rem;
+    border-top: 0.05rem solid var(--sd-border);
+    border-left: 0;
+  }
+}
