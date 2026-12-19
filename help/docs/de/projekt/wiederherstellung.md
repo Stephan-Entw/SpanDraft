@@ -2,7 +2,7 @@
 
 SpanDraft sichert ungespeicherte Projektänderungen und bestätigte Eingaben eines neuen Projektentwurfs im eigenen Datenordner. Die Sicherung dient dazu, nach einem Absturz, Stromausfall oder anderen unerwarteten Ende weiterzuarbeiten. Beim Speichern oder bewussten Verwerfen wird der betreffende Sicherungsstand nicht mehr benötigt.
 
-Wenn ein Eintrag vorliegt, finden Sie ihn über **Ansehen…** auf der Startseite oder über **Datei › Wiederherstellung…**.
+Wenn ein Eintrag vorliegt, finden Sie ihn über **Ansehen…** auf der Startseite oder über **Datei → Wiederherstellung…**.
 
 <figure class="spandraft-dialog"><img src="../assets/screenshots/hinweis-wiederherstellung.png" alt="Hinweis auf der Startseite auf wiederherstellbare Arbeit"></figure>
 
@@ -14,7 +14,7 @@ Die Wiederherstellungsliste nennt Projekt, Art und Zeitpunkt der Sicherung.
 
 - Ein **nicht gespeichertes Projekt** öffnet sich mit dem gesicherten Stand und bleibt ungespeichert, bis Sie **Speichern** wählen. Hat SpanDraft den ursprünglichen Pfad für diesen Stand reserviert, bleibt die Verbindung zur Projektdatei erhalten.
 - Eine **ältere Version derselben Datei** ist eine ältere der vorhandenen Wiederherstellungssicherungen zu diesem Pfad. Sie öffnet sich ohne zugeordnete Projektdatei. Beim Speichern wählen Sie ein Ziel.
-- Ein **Entwurf für ein neues Projekt** öffnet **Neues Projekt** mit den gesicherten Eingaben. Er wird erst mit **Projekt erstellen** zu einem Projekt.
+- Ein **Entwurf für ein neues Projekt** öffnet **Neues Projekt** mit den gesicherten Eingaben. Er wird erst mit **Erstellen** zu einem Projekt.
 - Eine **nicht lesbare Wiederherstellungsdatei** lässt sich nicht öffnen. **Nicht lesbare verwerfen** entfernt diese Sicherungen.
 
 **Alle wiederherstellen** öffnet die gesicherten Arbeitsstände in eigenen Fenstern. **Verwerfen** entfernt die betreffende Sicherung endgültig. Wenn Sie später entscheiden wollen, lassen Sie den Eintrag stehen.

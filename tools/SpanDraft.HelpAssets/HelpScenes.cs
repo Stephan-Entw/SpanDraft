@@ -197,7 +197,9 @@ internal static class HelpScenes
         Dialog("dialog-streckenlast", Mini(distributedLoads: [Distributed(0.1, 0.2)]),
             editor => editor.EditDistributedLoad(editor.Document.DistributedLoads[0].Id), "DistributedLoadEditor"),
         Sketch("skizze-eigengewicht", Mini(selfWeight: true)),
-        Dialog("dialog-eigengewicht", Mini(selfWeight: true), editor => editor.EditSelfWeight(editor.Document.SelfWeight!.Id), "SelfWeightEditor"),
+        Dialog("dialog-eigengewicht", new EditorDocument(Example("abgesetzte-welle").Document.Segments.Take(2),
+            selfWeight: new EditorSelfWeight(NewId(), Enabled: true), mechanics: BeamMechanics.GlobalBending),
+            editor => editor.EditSelfWeight(editor.Document.SelfWeight!.Id), "SelfWeightEditor"),
         // ---- Berechnung und Ergebnisse
         new("bereich-keine-lager", EditorWidth, EditorHeight, stage => stage.Open(Project(Mini()), "Ohne Lager.spandraft"), StatusCrop),
         new("diagramme-kombiniert", WindowWidth, ResultHeight, async stage =>
@@ -230,9 +232,12 @@ internal static class HelpScenes
         new("reaktionen", WindowWidth, WindowHeight, stage => stage.Open(Example("kragarm"), "Kragarm.spandraft"),
             new AreaCrop(stage =>
             {
-                var forces = stage.BoundsOf(stage.Find<Control>("ReactionForcesGroup"));
-                var moments = stage.BoundsOf(stage.Find<Control>("ReactionMomentsGroup"));
-                return forces.Union(moments);
+                // The groups carry their own padding; crop to the visible text and icons so that the margin is equal on all sides.
+                var content = new[] { "ReactionForcesGroup", "ReactionMomentsGroup" }
+                    .SelectMany(name => stage.Find<Control>(name).GetVisualDescendants().OfType<Control>())
+                    .Where(control => control is TextBlock or PathIcon && control.IsEffectivelyVisible)
+                    .Select(stage.BoundsOf).ToArray();
+                return content.Aggregate((a, b) => a.Union(b)).Inflate(8);
             })),
         new("kennwerte", WindowWidth, WindowHeight, async stage =>
         {

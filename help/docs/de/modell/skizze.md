@@ -38,4 +38,4 @@ Wenn Positionen sehr dicht beieinanderliegen, zieht SpanDraft die Abstände in d
 
 ## Rückgängig und Wiederholen { #rueckgaengig }
 
-**Bearbeiten › Rückgängig** (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) nimmt die letzte übernommene Projektänderung zurück. Dazu gehören auch das Löschen eines Elements, das Verschieben einer Beschriftung und die Übernahme des Balkenentwurfs. **Wiederholen** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> oder unter Windows <kbd>Ctrl</kbd>+<kbd>Y</kbd>) stellt die Änderung wieder her. In einem Eingabefeld wirken die Tasten auf dessen Text.
+**Bearbeiten → Rückgängig** (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) nimmt die letzte übernommene Projektänderung zurück. Dazu gehören auch das Löschen eines Elements, das Verschieben einer Beschriftung und die Übernahme des Balkenentwurfs. **Wiederholen** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> oder unter Windows <kbd>Ctrl</kbd>+<kbd>Y</kbd>) stellt die Änderung wieder her. In einem Eingabefeld wirken die Tasten auf dessen Text.

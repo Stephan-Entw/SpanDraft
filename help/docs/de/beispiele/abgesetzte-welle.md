@@ -23,5 +23,5 @@ Das größte Biegemoment liegt unter der Kraft im dicken Abschnitt 2. Maßgebend
 
 ## Zum Ausprobieren
 
-- In den [Balkenabschnitten](../modell/balken-abschnitte.md) den Durchmesser von Abschnitt 1 auf 35 mm erhöhen: Der maßgebende Abschnitt wechselt.
+- In den [Balkenabschnitten](../modell/balken-abschnitte.md) den Durchmesser von Abschnitt 1 auf 36 mm erhöhen: Der maßgebende Abschnitt wechselt zu Abschnitt 2 unter der Kraft. Dessen Spannung beträgt rund 74,6 MPa, in Abschnitt 1 sind es nur noch 68,2 MPa.
 - Im Ausgangsmodell F1 auf Abschnitt 2 beziehen. Der Abstand zum Absatz beträgt 50 mm. Verlängern Sie Abschnitt 1 um 20 mm. Die Kraft wandert auf 170 mm. Prüfen Sie vor der Änderung auch die [Endbindung](../modell/positionen.md) des rechten Lagers.

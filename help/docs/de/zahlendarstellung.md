@@ -2,11 +2,11 @@
 
 Unter **Bearbeiten → Einstellungen…** bestimmen Sie, wie genau SpanDraft Zahlen in der Oberfläche und im Bericht anzeigt. Die Berechnung verwendet weiterhin die gespeicherten Werte.
 
-## Genauigkeit wählen { #zahlendarstellung }
+## Genauigkeit und Rundung wählen { #zahlendarstellung }
 
 <figure class="spandraft-dialog"><img src="assets/screenshots/einstellungen.png" alt="Zahlendarstellung mit Rundungsregler, Zehnerpotenzen und Vorschau"></figure>
 
-## Rundung
+<span id="rundung"></span>
 
 Der Regler bestimmt die Anzahl der signifikanten Stellen von 1 (grob) bis 5 (fein). Voreingestellt sind 3 Stellen. SpanDraft rechnet einen Wert zunächst in die gewählte Anzeigeeinheit um und rundet ihn anschließend.
 

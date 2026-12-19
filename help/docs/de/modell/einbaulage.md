@@ -14,8 +14,6 @@ Für einen freien Winkel öffnet **Anderer Winkel …** die Vorschau. Der Regler
 
 <figure class="spandraft-detail" style="--screenshot-width: 34rem"><img src="../assets/screenshots/einbaulage-auswahl.png" alt="Zeile Einbaulage der Abschnittsbearbeitung mit den Voreinstellungen 0° und 90° sowie Anderer Winkel"></figure>
 
-Die Aufnahme zeigt die freie Eingabe von 30°: Der Querschnitt ist in der Vorschau tatsächlich gedreht, der Regler steht bei 30 und das Symbol neben **Anderer Winkel …** zeigt die gewählte Lage.
-
 <figure class="spandraft-detail" style="--screenshot-width: 34rem"><img src="../assets/screenshots/einbaulage-winkel.png" alt="Geöffneter Einbauwinkel mit gedrehter Vorschau für 30°, Zahlenfeld mit 30 und Schieberegler von −180° bis 180°"></figure>
 
 ## Winkel und Bezugsachsen { #winkelvorschau }
@@ -67,7 +65,7 @@ Der Einbauwinkel wird um die Balkenachse *x* gemessen. **0°** ist die gespeiche
 Welche Voreinstellungen angeboten werden, folgt der Querschnittsform:
 
 - **Rechteck mit ungleichen Seiten:** 0° und 90°.
-- **Quadrat:** zusätzlich 45°; bei zwei gleich großen Hauptsteifigkeiten bleibt die Biegung auch in schrägen Lagen entkoppelt.
+- **Quadrat:** zusätzlich 45°; die Hauptsteifigkeiten sind gleich, die Biegung bleibt auch in schrägen Lagen entkoppelt.
 - **Winkelprofil:** Die gespeicherten *y*- und *z*-Achsen sind nicht seine Hauptachsen. **U** und **V** richten jeweils eine Hauptachse vertikal aus, die andere liegt seitlich. Die Biegung ist in beiden Lagen entkoppelt, die vertikale Biegesteifigkeit unterscheidet sich. Den Hauptachsenwinkel müssen Sie nicht selbst berechnen.
 - **Rundmaterial und Rundrohr:** keine Winkelwahl, weil jede Drehung gleichwertig ist.
 
@@ -75,7 +73,7 @@ Welche Voreinstellungen angeboten werden, folgt der Querschnittsform:
 
 **Eine Drehung allein koppelt die Biegung nicht.** Maßgebend sind die Querschnittsform und die tatsächliche Lage. Gekoppelt bedeutet: Die Krümmung in einer Biegerichtung hängt auch vom Biegemoment in der anderen Richtung ab.
 
-Entkoppelt heißt nicht, dass nur eine Biegerichtung möglich wäre – die beiden Richtungen beeinflussen sich lediglich nicht. Bei dem Rechteck oben sind 0° und 90° entkoppelt, haben aber unterschiedliche Biegesteifigkeiten; 45° koppelt beide Richtungen. Querschnitte mit annähernd gleichen Hauptsteifigkeiten bleiben auch schräg entkoppelt.
+Entkoppelt heißt nicht, dass nur eine Biegerichtung möglich wäre – die beiden Richtungen beeinflussen sich lediglich nicht. Bei dem Rechteck oben sind 0° und 90° entkoppelt, haben aber unterschiedliche Biegesteifigkeiten; 45° koppelt beide Richtungen. Bei gleichen Hauptsteifigkeiten, etwa bei einem Quadrat, bleibt die Biegung unabhängig von der Einbaulage entkoppelt.
 
 Ob der gesamte Balken seitlich ausweicht, hängt zusätzlich von Lasten, Lagerung und weiteren Abschnitten ab. Beim [Kragarm bei 45°](../beispiele/kragarm.md#einbaulage-experiment) erzeugt die rein vertikale Last sowohl eine vertikale als auch eine seitliche Durchbiegung. Die ausführliche Mechanik erläutert die Website unter [Rechenmodell und Annahmen](https://spandraft.com/de/technik/rechenmodell-und-annahmen/).
 
@@ -87,11 +85,11 @@ Sobald ein Abschnitt manuelle Querschnittswerte verwendet, müssen alle Abschnit
 
 ### Querschnitt wechseln { #querschnitt-wechseln }
 
-Beim Wechsel kann die bisherige Lage unzulässig werden. SpanDraft passt dann nur die Lage des bearbeiteten Abschnitts an. **Erkennen und korrigieren:** Die Abschnittskarte zeigt den neuen Querschnitt samt übernommener Lage sofort im Entwurf; **Erstellen** oder **Übernehmen** bestätigt sie, **Abbrechen** verwirft sie. Den Winkel können Sie anschließend auf der Karte korrigieren.
+Beim Wechsel des Querschnitts kann sich die Einbaulage ändern, wenn die bisherige Lage nicht mehr zulässig ist. SpanDraft passt nur die Lage des bearbeiteten Abschnitts an. Die neue Lage ist sofort auf der Abschnittskarte sichtbar. Prüfen und korrigieren Sie sie dort, bevor Sie mit **Erstellen** oder **Übernehmen** bestätigen; **Abbrechen** verwirft den Entwurf.
 
-Im Querschnittseditor erscheint vor dem Übernehmen der Hinweis *Die Einbaulage wird beim Übernehmen angepasst. Sie können sie anschließend auf der Abschnittskarte ändern.*, wenn Sie dieselbe geöffnete Form weiterbearbeiten und sich ihre erforderliche Lage ändert. Erst **Am Balken verwenden** beziehungsweise **Für Abschnitt … verwenden** macht die neue Lage wirksam. Bei einem Formwechsel beginnt die neue Form ohne diesen Hinweis in ihrer üblichen Ausgangslage – neben manuellen Segmenten in einer zulässigen entkoppelten Lage.
+Bearbeiten Sie im Querschnittseditor eine bestehende Definition, kündigt der Hinweis *Die Einbaulage wird beim Übernehmen angepasst.* die Änderung an. Erst **Am Balken verwenden** beziehungsweise **Für Abschnitt … verwenden** macht die neue Lage wirksam. Wählen Sie dort dagegen eine andere Form, beginnt sie ohne Hinweis in ihrer üblichen Ausgangslage, neben manuellen Abschnitten in einer zulässigen entkoppelten Lage.
 
-Findet SpanDraft keine zulässige Lage, ist die Auswahl blockiert und nennt den Grund: Wählen Sie einen anderen Querschnitt oder entfernen Sie das manuelle Segment. Bibliothekspresets speichern nur die Geometrie, keine Einbaulage.
+Gibt es keine zulässige Lage, ist die Auswahl blockiert und nennt den Grund. Wählen Sie dann einen anderen Querschnitt oder entfernen Sie den manuellen Abschnitt. Bibliotheksvorlagen speichern nur die Geometrie, keine Einbaulage.
 
 ## Ergebnisse und Bericht { #ergebnisse }
 

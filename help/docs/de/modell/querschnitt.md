@@ -4,7 +4,7 @@ Im Feld **Querschnitt** der Abschnittskarte können Sie nach einem Profil suchen
 
 <figure class="spandraft-detail" style="--screenshot-width: 27rem"><img src="../assets/screenshots/auswahl-querschnitt.png" alt="Schnellauswahl für Abschnitt 1. Der Rahmenholm unter Im Projekt ist ausgewählt. Die gleichnamige Vorlage unter Favoriten trägt den Hinweis Abweichende Definition."></figure>
 
-## Welcher Rahmenholm gilt? { #projekt }
+## Warum erscheint ein Querschnitt zweimal? { #projekt }
 
 Der Haken markiert das aktuelle Profil. Im Beispiel ist der *Rahmenholm* **Im Projekt** 80 mm hoch. Die gleichnamige Vorlage unter **Favoriten** wurde inzwischen auf 100 mm geändert. **Abweichende Definition** weist auf diesen Unterschied hin.
 

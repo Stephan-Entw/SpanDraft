@@ -4,7 +4,7 @@ Eine `.spandraft`-Datei enthält das Modell, die Projektangaben und die Lage der
 
 ## Projektfenster und Dateizugriff { #oeffnen }
 
-Jedes geöffnete Projekt hat ein eigenes Fenster. Ist die Datei bereits offen, holt SpanDraft deren Fenster nach vorn. Ein vorhandenes Startfenster kann ein neu geöffnetes Projekt aufnehmen. Liegt für den Pfad ein [Wiederherstellungsstand](wiederherstellung.md) vor, öffnet SpanDraft stattdessen die Wiederherstellungsliste. **Zuletzt verwendet** enthält die zuletzt geöffneten oder gespeicherten Dateien. Wurde eine Datei verschoben, öffnen Sie sie am neuen Ort über **Datei › Öffnen…**. **Aus Liste entfernen** löscht nur den Eintrag.
+Jedes geöffnete Projekt hat ein eigenes Fenster. Ist die Datei bereits offen, holt SpanDraft deren Fenster nach vorn. Ein vorhandenes Startfenster kann ein neu geöffnetes Projekt aufnehmen. Liegt für den Pfad ein [Wiederherstellungsstand](wiederherstellung.md) vor, öffnet SpanDraft stattdessen die Wiederherstellungsliste. **Zuletzt verwendet** enthält die zuletzt geöffneten oder gespeicherten Dateien. Wurde eine Datei verschoben, öffnen Sie sie am neuen Ort über **Datei → Öffnen…**. **Aus Liste entfernen** löscht nur den Eintrag.
 
 Unter Windows übernehmen sowohl die Store- als auch die GitHub-Installation das Öffnen per Doppelklick und die Links zu den Beispielprojekten im Handbuch. Läuft SpanDraft bereits, leitet der zweite Start die Anfrage an die laufende Instanz weiter.
 

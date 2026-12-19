@@ -1,6 +1,6 @@
 # Einheiten und Sprache
 
-**Bearbeiten › Einstellungen…** legt fest, in welchen Einheiten und mit welcher Genauigkeit SpanDraft Werte zeigt und in welcher Sprache es erscheint. Die Einstellungen gelten für alle Fenster und für den Bericht; **OK** übernimmt sie.
+**Bearbeiten → Einstellungen…** legt fest, in welchen Einheiten und mit welcher Genauigkeit SpanDraft Werte zeigt und in welcher Sprache es erscheint. Die Einstellungen gelten für alle Fenster und für den Bericht; **OK** übernimmt sie.
 
 ## Einheiten
 

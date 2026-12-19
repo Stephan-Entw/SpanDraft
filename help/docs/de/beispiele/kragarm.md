@@ -22,7 +22,7 @@ Die Modellskizze zeigt den unveränderten Kragarm mit Einspannung, streckenförm
 
 Geändert wird nur die **Einbaulage** des einen Abschnitts. Länge, Querschnitt, Werkstoff, Lager und Lasten bleiben unverändert. Die mitgelieferte Beispieldatei bleibt ebenfalls unverändert; experimentieren Sie im geöffneten Projekt und speichern Sie Versuche nicht in die Beispieldatei.
 
-1. Öffnen Sie die Abschnittsbearbeitung über den Stift im Bereich **Modell** oder **Datei › Balkenabschnitte …**.
+1. Öffnen Sie die Abschnittsbearbeitung mit einem Klick auf den Abschnitt im Bereich **Modell** oder über **Datei → Balkenabschnitte …**.
 2. Wählen Sie in der Zeile **Einbaulage** die Voreinstellung **0°** oder **90°**. Für **45°** wählen Sie **Anderer Winkel …** und geben im Feld **Einbauwinkel** den Wert `45` ein. Die Bedienung erklärt [Einbaulage](../modell/einbaulage.md#einbaulage-aendern).
 3. Bestätigen Sie mit **Übernehmen**. Die Ergebnisse werden für die neue Lage berechnet. Für die nächste Lage öffnen Sie die Abschnittsbearbeitung erneut.
 
@@ -59,6 +59,10 @@ Die Tabelle stellt die angezeigten Ergebnisse bei sonst gleichen Bedingungen zus
 | **Max. Biegespannung** | 59,2 MPa | 126 MPa | 118 MPa |
 | **Sicherheitsfaktor** | 3,96 | 1,87 | 1,98 |
 
+!!! note "Referenzwerte der Werkstoffbibliothek"
+
+    Das Beispiel verwendet die hinterlegten Referenzwerte der Werkstoffbibliothek. Für die eigene Auslegung prüfen Sie die Festigkeit für die tatsächlichen Bauteilabmessungen und den Lieferzustand ([Welcher Wert gilt für mein Bauteil?](../bibliotheken/werkstoffbibliothek.md#vergleich)).
+
 Bei **45°** ist die Biegung gekoppelt. Das folgende Bild zeigt die gewählte Ebene **Seitlich (x-y)** mit dem Verlauf der seitlichen Durchbiegung *w*<sub>y</sub>; der kleinste Wert liegt am freien Ende.
 
 <figure class="spandraft-window"><img src="../assets/screenshots/kragarm-seitlich.png" alt="Kragarm bei 45°: Ergebnisebene Seitlich (x-y) ist gewählt; das Durchbiegungsdiagramm wy fällt zum freien Ende auf −5,95 mm"></figure>
@@ -66,7 +70,7 @@ Bei **45°** ist die Biegung gekoppelt. Das folgende Bild zeigt die gewählte Eb
 ### Was der Vergleich zeigt { #vergleich }
 
 - Die größte Durchbiegung tritt bei **90°** auf, die höchste Biegespannung bei **45°** – nicht bei demselben Winkel. Eine größere Durchbiegung bedeutet nicht automatisch eine höhere Spannung.
-- Laterale Ergebnisse erscheinen nur bei **45°**. Bei 0° und 90° bleibt die Biegung trotz unterschiedlicher Biegesteifigkeit entkoppelt; eine Drehung allein koppelt nicht.
+- Seitliche Ergebnisse erscheinen nur bei **45°**. Bei 0° und 90° bleibt die Biegung trotz unterschiedlicher Biegesteifigkeit entkoppelt; eine Drehung allein koppelt nicht.
 - Die Aussage zur höchsten Biegespannung gilt nur für die drei untersuchten Lagen, nicht als Maximum über alle Winkel.
 
 [Ergebnisebene wechseln](../ergebnisse/diagramme.md#ergebnisebene) und [Werte mit der Probe prüfen](../ergebnisse/probe.md). Die Einordnung von Spannung und Sicherheitsfaktor erklärt [Spannung und Sicherheit](../ergebnisse/spannung-sicherheit.md#sicherheitsfaktor).

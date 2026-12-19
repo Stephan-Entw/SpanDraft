@@ -20,6 +20,6 @@ Für einen durchgehenden Balken genügt beispielsweise eine [Einspannung](../mod
 | *Für dieses Modell konnte kein numerisch verlässliches Ergebnis ermittelt werden. Prüfe Lagerabstände und Steifigkeiten.* | Die Rechnung kann auch bei mechanisch stabiler Lagerung an der numerischen Auflösung scheitern. Prüfen Sie sehr kleine Lagerabstände, Einheiten und stark unterschiedliche Steifigkeiten. Für eine beabsichtigte starre Lagerung verwenden Sie den passenden Lagertyp. |
 | *Die Berechnung konnte nicht abgeschlossen werden. Prüfe das Modell und die Eingabewerte.* | Prüfen Sie besonders extreme Werte und die zugehörigen Eingabeeinheiten. |
 
-Bei Fragen zur Laufzeit zeigt **Hilfe › Diagnose**, wie lange Berechnung und Darstellung bei den letzten Änderungen gedauert haben. Über **In Zwischenablage kopieren** lassen sich die Messwerte für eine Rückmeldung übernehmen.
+Bei Fragen zur Laufzeit zeigt **Hilfe → Diagnose**, wie lange Berechnung und Darstellung bei den letzten Änderungen gedauert haben. Über **In Zwischenablage kopieren** lassen sich die Messwerte für eine Rückmeldung übernehmen.
 
 [Rechenmodell und Annahmen in der technischen Dokumentation](https://spandraft.com/de/technik/rechenmodell-und-annahmen/)
