@@ -259,7 +259,7 @@ internal static class Program
     private static IEnumerable<(string Name, Control Diagram)> Results()
     {
         var doc = HelpExamples.SimplySupportedBeam();
-        var presentation = AnalysisPresentationState.FromOutcome(BeamAnalysis.Analyze(doc.ToBeamModel()));
+        var presentation = AnalysisPresentationState.FromOutcome(BeamAnalysis.Analyze(doc.ToBeamModel(), allowInstalledGeometry: true));
         if (!presentation.IsSuccess) throw new InvalidOperationException("The help reference model did not solve.");
         var layout = new BeamLayoutState().Update(doc, 720, 240)!.Layout;
         (ResultDiagramKind Kind, string Name)[] diagrams =

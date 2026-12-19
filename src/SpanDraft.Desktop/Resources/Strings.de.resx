@@ -783,7 +783,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="HelpMissingSupports" xml:space="preserve"><value>Fügen Sie Lager hinzu, die die freien Bewegungen des Balkens halten.</value></data>
   <data name="HelpPressF1" xml:space="preserve"><value>F1 für Hilfe</value></data>
   <data name="HelpPointForce" xml:space="preserve"><value>Setzt eine Querkraft an einer Position. Das Vorzeichen bestimmt die Richtung.</value></data>
-  <data name="HelpSafetyFactor" xml:space="preserve"><value>Vergleicht die elastische Biegespannung mit dem hinterlegten Festigkeitskennwert.</value></data>
+  <data name="HelpSafetyFactor" xml:space="preserve"><value>Zeigt den Abstand der elastischen Biegespannung zum Festigkeitskennwert. Der Wert ist keine vollständige Festigkeitsprüfung.</value></data>
   <data name="HelpRigidTranslation" xml:space="preserve"><value>Sperrt die Querverschiebung starr. Die Drehung bleibt durch die Drehfeder elastisch gehalten.</value></data>
   <data name="HelpMoment" xml:space="preserve"><value>Setzt ein äußeres Moment an einer Position. Das Vorzeichen ändert den Drehsinn des Pfeils.</value></data>
   <data name="HelpMomentSign" xml:space="preserve"><value>Gegen den Uhrzeigersinn positiv. ± kehrt das Vorzeichen und den Drehsinn um.</value></data>
@@ -792,7 +792,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="HelpSelfWeight" xml:space="preserve"><value>Schaltet das Eigengewicht des ganzen Balkens ein oder aus. Bei mehreren Abschnitten gilt es je Abschnitt.</value></data>
   <data name="HelpResultProbe" xml:space="preserve"><value>Zeigt die Ergebnisse an der Mausposition. Ein Klick hält die Probe fest.</value></data>
   <data name="HelpResultPlane" xml:space="preserve"><value>Wählt die vertikale, seitliche oder kombinierte Ansicht der Diagramme und der Probe.</value></data>
-  <data name="HelpInstallationAngle" xml:space="preserve"><value>Dreht den Querschnitt um die Balkenachse. Je nach Querschnitt und Winkel kann die Biegung in beiden Richtungen gekoppelt sein.</value></data>
+  <data name="HelpInstallationAngle" xml:space="preserve"><value>Dreht den Querschnitt um die Balkenachse. Je nach Querschnitt und Lage kann die Biegung in beiden Richtungen gekoppelt sein.</value></data>
   <data name="HelpPositionReference" xml:space="preserve"><value>Legt fest, ob eine Position vom Balkenanfang, einem Abschnitt oder dessen Ende abhängt.</value></data>
   <data name="HelpCreateReport" xml:space="preserve"><value>Führt über die Projektangaben zur Vorschau des Berechnungsberichts.</value></data>
   <data name="HelpReportObjectNotes" xml:space="preserve"><value>Gibt vorhandene Objektnotizen im Bericht aus. Die Auswahl gilt für Vorschau, PDF und Druck.</value></data>

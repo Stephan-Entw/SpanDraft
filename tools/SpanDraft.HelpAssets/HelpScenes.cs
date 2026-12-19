@@ -101,6 +101,20 @@ internal static class HelpScenes
             await OpenSetupStep(stage, card => card.ChangeSectionCommand);
             stage.Main.Setup!.Definition!.ChangeFormCommand.Execute(null);
         }, WindowDownTo("ShapeSelector")),
+        new("einbaulage-auswahl", WindowWidth, WindowHeight, async stage =>
+        {
+            await stage.Open(Example("kragarm"), "Kragarm.spandraft");
+            stage.Editor.ChangeProjectCommand.Execute(null);
+            stage.Pump();
+        }, new ControlCrop(stage => stage.Find<Border>("SetupDialog"))),
+        new("einbaulage-winkel", WindowWidth, WindowHeight, async stage =>
+        {
+            await stage.Open(Example("kragarm"), "Kragarm.spandraft");
+            stage.Editor.ChangeProjectCommand.Execute(null);
+            stage.Pump();
+            stage.Find<Button>("OtherAngleButton").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            stage.Pump();
+        }, new ControlCrop(stage => stage.Find<Border>("SetupDialog"))),
         // Three equal segments, evenly spread.
         Sketch("skizze-abschnitte", Mini(segments: [100, 100, 100])),
         Sketch("skizze-positionsbezug-vorher", PositionExample(false)),
@@ -134,6 +148,12 @@ internal static class HelpScenes
         new("bereich-keine-lager", EditorWidth, EditorHeight, stage => stage.Open(Project(Mini()), "Ohne Lager.spandraft"), StatusCrop),
         new("diagramme", WindowWidth, WindowHeight, stage => stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft"),
             new AreaCrop(stage => stage.BoundsOf(stage.Find<Control>("EditorContent")))),
+        new("diagramme-kombiniert", WindowWidth, WindowHeight, async stage =>
+        {
+            await stage.Open(CantileverInstallation(45), "Kragarm 45 Grad.spandraft");
+            stage.Editor.ResultPlane = ResultPlane.Resultant;
+            stage.Pump();
+        }, new AreaCrop(stage => stage.BoundsOf(stage.Find<Control>("EditorContent")))),
         new("probe", WindowWidth, WindowHeight, async stage =>
         {
             await stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft");
@@ -283,7 +303,11 @@ internal static class HelpScenes
     /// The bundled cantilever at another installation angle. Only the in-memory project state changes; the bundled file
     /// stays at 0° and is never rewritten by a scene.
     /// </summary>
-    private static HelpScene CantileverExperiment(int degrees)
+    private static HelpScene CantileverExperiment(int degrees) =>
+        new($"kragarm-einbaulage-{degrees}", WindowWidth, WindowHeight,
+            stage => stage.Open(CantileverInstallation(degrees), $"Kragarm {degrees} Grad.spandraft"), new WindowCrop());
+
+    private static ProjectState CantileverInstallation(int degrees)
     {
         var original = Example("kragarm");
         var installation = degrees switch
@@ -296,8 +320,7 @@ internal static class HelpScenes
         var document = new EditorDocument([segment], original.Document.Supports, original.Document.Loads,
             original.Document.NamingState, original.Document.DistributedLoads, original.Document.SelfWeight,
             original.Document.MomentReleases, BeamMechanics.GlobalBending);
-        return new($"kragarm-einbaulage-{degrees}", WindowWidth, WindowHeight,
-            stage => stage.Open(original with { Document = document }, $"Kragarm {degrees} Grad.spandraft"), new WindowCrop());
+        return original with { Document = document };
     }
 
     private static int _entity;
