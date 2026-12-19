@@ -254,7 +254,7 @@ public sealed class LibraryFile
             // 6. Nothing below may undo the replacement or remove its version.
             await TryAsync(() => _files.SyncDirectoryAsync(System.IO.Path.GetDirectoryName(Path) ?? ""));
             bool confirmed = toConfirm is null || await TryConfirmAsync(toConfirm);
-            await TryAsync(() => CleanUpAsync(write.Bytes));
+            await TryAsync(() => CleanUpAsync(write.Bytes, folder.Temporary));
             return new(toConfirm is null ? newestPath : confirmed ? _names.Confirmed(toConfirm) : toConfirm, confirmed);
         }
     }
@@ -293,8 +293,23 @@ public sealed class LibraryFile
         var parsed = Parse(names);
         var newest = parsed.Count == 0 ? (LibraryVersionNames.Parsed?)null : parsed.MaxBy(p => p.Sequence);
         // Temporary files of a write that was interrupted; under the lock no other writer can own one.
-        var temporary = names.Where(n => n.StartsWith('.') && n.EndsWith(".tmp", StringComparison.Ordinal)).ToArray();
+        var temporary = names.Where(IsTemporaryVersion).ToArray();
         return new(newest?.Sequence ?? 0, newest, temporary);
+    }
+
+    private bool IsTemporaryVersion(string name)
+    {
+        // ProjectFileStore creates .<destination>.<lowercase N-format UUID v4>.tmp.
+        int separator = name.Length - (1 + 32 + ".tmp".Length);
+        if (separator <= 1 || name[0] != '.' || name[separator] != '.' || !name.EndsWith(".tmp", StringComparison.Ordinal))
+            return false;
+        string id = name.Substring(separator + 1, 32);
+        if (!Guid.TryParseExact(id, "N", out var guid) || guid.Version != 4 || guid.Variant is < 8 or > 11
+            || guid.ToString("N") != id) return false;
+
+        string destination = name[1..separator];
+        return _names.TryParse(destination, out var version) && version.Sequence > 0
+            && destination == _names.Name(version.Sequence, version.SavedUtc, version.Checksum, version.Reason, version.IsPending);
     }
 
     private async Task<byte[]?> ReadVersionAsync(string path)
@@ -309,8 +324,6 @@ public sealed class LibraryFile
     /// </summary>
     private async Task<bool> CompleteInterruptedAsync(Folder folder, byte[]? current)
     {
-        foreach (string temporary in folder.Temporary)
-            await TryAsync(() => _files.DeleteAsync(_names.PathOf(temporary)));
         if (folder.Newest is not { IsPending: true } pending || current is null) return false;
         string path = _names.PathOf(pending.Name);
         byte[]? bytes;
@@ -363,9 +376,12 @@ public sealed class LibraryFile
     }
 
     /// <summary>Removes what the retention does not keep, only after every version could be read and checked.</summary>
-    private async Task CleanUpAsync(byte[] current)
+    private async Task CleanUpAsync(byte[] current, IReadOnlyList<string> temporaryFiles)
     {
         var inventory = await ListVersionsAsync(current);
+        if (!inventory.IsComplete) return;
+        foreach (string temporary in temporaryFiles)
+            await TryAsync(() => _files.DeleteAsync(_names.PathOf(temporary)));
         foreach (var version in LibraryVersionRetention.ToRemove(inventory, NowUtc(), _zone))
             await TryAsync(() => _files.DeleteAsync(version.Path));
     }

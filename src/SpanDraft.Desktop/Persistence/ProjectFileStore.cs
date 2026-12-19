@@ -80,7 +80,17 @@ public sealed class ProjectFileStore : IProjectFileStore
 {
     public async Task<byte[]?> ReadAsync(string path)
     {
-        try { return await File.ReadAllBytesAsync(path); }
+        try
+        {
+            // Keep reading the opened file while a writer atomically replaces its directory entry.
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous);
+            long length = stream.Length;
+            if (length > Array.MaxLength) throw new IOException("The file is too large to read.");
+            var bytes = new byte[(int)length];
+            await stream.ReadExactlyAsync(bytes);
+            return bytes;
+        }
         catch (FileNotFoundException) { return null; }
         catch (DirectoryNotFoundException) { return null; }
     }
@@ -139,7 +149,6 @@ public sealed class ProjectFileStore : IProjectFileStore
     public Task<IReadOnlyList<string>?> ListFilesAsync(string directory) => Task.Run<IReadOnlyList<string>?>(() =>
     {
         string full = Path.GetFullPath(directory.Length == 0 ? "." : directory);
-        if (!Directory.Exists(full)) return null;
         try { return Directory.EnumerateFiles(full).Select(Path.GetFileName).OfType<string>().ToArray(); }
         catch (DirectoryNotFoundException) { return null; }
     });
