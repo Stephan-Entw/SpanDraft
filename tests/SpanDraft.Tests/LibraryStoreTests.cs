@@ -21,11 +21,11 @@ public sealed class LibraryStoreTests
         {
             var store = new MaterialLibraryStore(files, path, ensureDirectory);
             return (async () => (await store.LoadAsync()).All.Count,
-                token => store.SaveAsync(new([MaterialEntry()]), token));
+                async token => await store.SaveAsync(new([MaterialEntry()]), await files.ReadAsync(path), token));
         }
         var sections = new SectionLibraryStore(files, path, ensureDirectory);
         return (async () => (await sections.LoadAsync()).All.Count,
-            token => sections.SaveAsync(new([new("Fixture section", SectionTestShapes.Shape(4, r: .5))]), token));
+            async token => await sections.SaveAsync(new([new("Fixture section", SectionTestShapes.Shape(4, r: .5))]), await files.ReadAsync(path), token));
     }
 
     [Theory]
@@ -39,7 +39,9 @@ public sealed class LibraryStoreTests
         var token = TestContext.Current.CancellationToken;
         files.BeforeWrite = (path, bytes, actualToken) =>
         {
-            Assert.Equal("library", path); Assert.Equal(token, actualToken); Assert.Equal(1, directories);
+            // The new state is kept as a version first; this checks the write of the library file itself.
+            if (path != "library") return Task.CompletedTask;
+            Assert.Equal(token, actualToken); Assert.Equal(1, directories);
             if (material) Assert.Single(MaterialLibraryCodec.Deserialize(bytes).All);
             else Assert.Single(SectionLibraryCodec.Deserialize(bytes).All);
             return Task.CompletedTask;
@@ -106,8 +108,8 @@ public sealed class LibraryStoreTests
 
         await WaitFor(services.InitializeAsync());
 
-        Assert.Equal(LibraryFailureKind.Format, services.Materials.State.Failure?.Kind);
-        Assert.Equal(LibraryFailureKind.Format, services.Sections.State.Failure?.Kind);
+        Assert.Equal(LibraryFailureKind.Damaged, services.Materials.State.Failure?.Kind);
+        Assert.Equal(LibraryFailureKind.Damaged, services.Sections.State.Failure?.Kind);
         Assert.False(services.Materials.CanMutate);
         Assert.False(services.Sections.CanMutate);
         Assert.NotNull(services.Materials.BuiltIns);
@@ -316,7 +318,7 @@ public sealed class LibraryStoreTests
         Assert.Equal(LibraryMutationOutcome.Unavailable, (await service.AddAsync("B", SectionTestShapes.Shape(1))).Outcome);
         // Even a store that was created later refuses to replace the file.
         await Assert.ThrowsAsync<LibraryFormatException>(() => new SectionLibraryStore(files, "sections")
-            .SaveAsync(new([new("B", SectionTestShapes.Shape(1))]), TestContext.Current.CancellationToken));
+            .SaveAsync(new([new("B", SectionTestShapes.Shape(1))]), original, TestContext.Current.CancellationToken));
         Assert.Equal(original, files.Data["sections"]); Assert.Empty(files.Writes);
     }
 

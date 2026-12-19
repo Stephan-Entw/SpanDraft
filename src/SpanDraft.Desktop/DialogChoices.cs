@@ -20,6 +20,20 @@ internal static class DialogChoices
 
     public static DialogChoice<bool>[] Acknowledge() => [new(Strings.OK, true, DialogRole.Primary)];
 
+    /// <summary>The repair restores data and keeps the file as a backup first, so it is the default answer.</summary>
+    public static DialogChoice<bool>[] LibraryRepair(string label) =>
+        [new(label, true, DialogRole.Primary), new(Strings.Cancel, false, DialogRole.Cancel)];
+
+    /// <summary>A restore or an empty start keeps the replaced state as a version, so nothing is lost: it is the default answer.</summary>
+    public static DialogChoice<bool>[] LibraryFileAction(string label) =>
+        [new(label, true, DialogRole.Primary), new(Strings.Cancel, false, DialogRole.Cancel)];
+
+    /// <summary>The version history: restoring the selected version, another file, or closing without a change.</summary>
+    public static DialogChoice<LibraryHistoryChoice>[] LibraryHistory() =>
+        [new(Strings.LibraryRestore, LibraryHistoryChoice.Restore, DialogRole.Primary),
+         new(Strings.LibraryHistoryOtherFile, LibraryHistoryChoice.OtherFile, DialogRole.Alternative),
+         new(Strings.Close, LibraryHistoryChoice.Close, DialogRole.Cancel)];
+
     /// <summary>Only a list entry of a file that is already missing goes, so this is a plain confirmation.</summary>
     public static DialogChoice<bool>[] RemoveMissingRecent() =>
         [new(Strings.RemoveFromRecent, true, DialogRole.Primary), new(Strings.Cancel, false, DialogRole.Cancel)];

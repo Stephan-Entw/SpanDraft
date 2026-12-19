@@ -77,6 +77,42 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
         return accepted ? box.Text?.Trim() : null;
     }
 
+    public Task<bool> ConfirmLibraryRepairAsync(SectionLibraryReviewModel review) =>
+        ShowAsync(string.Empty, DialogChoices.LibraryRepair(review.ConfirmLabel), new Views.SectionLibraryReviewView { DataContext = review }, review.Title);
+
+    public Task<bool> ConfirmLibraryFileActionAsync(string question, string detail, string confirmLabel) =>
+        ShowAsync(question + "\n\n" + detail, DialogChoices.LibraryFileAction(confirmLabel));
+
+    public Task<LibraryHistoryChoice> ShowLibraryHistoryAsync(LibraryVersionHistoryModel history) =>
+        ShowAsync(string.Empty, DialogChoices.LibraryHistory(), new Views.LibraryVersionHistoryView { DataContext = history }, history.Title,
+            choice => choice switch
+            {
+                LibraryHistoryChoice.Restore => history.CanRestoreSelected,
+                LibraryHistoryChoice.OtherFile => history.CanRestore,
+                _ => true
+            }, history, width: 640);
+
+    public Task ShowInformationAsync(string message) => ShowAsync(message, DialogChoices.Acknowledge());
+
+    private static FilePickerFileType LibraryType => new(Strings.LibraryFileFilter) { Patterns = ["*.json"] };
+
+    public async Task<string?> PickLibraryCopyAsync(string title, string directory)
+    {
+        using var folder = await owner.StorageProvider.TryGetFolderFromPathAsync(directory);
+        if (shutdownAuthorized?.Invoke() == true) return null;
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new()
+        { Title = title, AllowMultiple = false, FileTypeFilter = [LibraryType], SuggestedStartLocation = folder });
+        if (files.Count == 0) return null;
+        using var file = files[0];
+        return file.TryGetLocalPath() ?? throw new IOException(Strings.LocalFilesOnly);
+    }
+
+    public async Task<bool> OpenFolderAsync(string directory)
+    {
+        if (!Directory.Exists(directory)) return false;
+        return await owner.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(directory));
+    }
+
     private ContentControl? Overlay => owner.GetVisualDescendants().OfType<ContentControl>()
         .FirstOrDefault(c => c.Name == "EditorOverlay");
 
@@ -109,12 +145,14 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
         string.Format(CultureInfo.CurrentUICulture, Strings.DraftDiscard, names),
         [new(Strings.Discard, true, DialogRole.Destructive), new(Strings.Back, false, DialogRole.Cancel)]);
 
-    private Task<T> ShowAsync<T>(string message, IReadOnlyList<DialogChoice<T>> choices, Control? form = null, string? title = null)
+    /// <param name="isEnabled">Whether the button of an answer is enabled; evaluated again whenever <paramref name="state"/> changes.</param>
+    private Task<T> ShowAsync<T>(string message, IReadOnlyList<DialogChoice<T>> choices, Control? form = null, string? title = null,
+        Func<T, bool>? isEnabled = null, System.ComponentModel.INotifyPropertyChanged? state = null, double width = 520)
     {
         var (plan, dismissResult) = DialogConvention.Arrange(choices);
         var dialog = new Window
         {
-            Title = title ?? (form is null ? Strings.ApplicationTitle : Strings.ProjectInformation), Width = 520, SizeToContent = SizeToContent.Height,
+            Title = title ?? (form is null ? Strings.ApplicationTitle : Strings.ProjectInformation), Width = width, SizeToContent = SizeToContent.Height,
             CanResize = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Icon = owner.Icon
         };
@@ -128,6 +166,11 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
             button.Classes.Add(entry.StyleClass);
             AutomationProperties.SetName(button, entry.Label);
             button.Click += (_, _) => { answered = true; dialog.Close(entry.Result); };
+            if (isEnabled is not null)
+            {
+                button.IsEnabled = isEnabled(entry.Result);
+                if (state is not null) state.PropertyChanged += (_, _) => button.IsEnabled = isEnabled(entry.Result);
+            }
             buttons.Children.Add(button);
         }
         var footer = new Border { Child = buttons };

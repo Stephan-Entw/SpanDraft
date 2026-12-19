@@ -48,8 +48,12 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
         UseCommand = new(Use, () => Editor is null && !owner.IsWorkspaceBusy && Selected is not null && HasTarget &&
             Rejection is null);
         if (_target is { } id) _selectedKey = _snapshots.FirstOrDefault(e => e.Snapshot!.Segments.Contains(id)) is { } current ? KeyOf(current) : null;
+        FileNotice = new(owner, sections: true);
         Refresh();
     }
+
+    /// <summary>The state of the library file and the ways out of it (band and menu).</summary>
+    public LibraryFileNoticeViewModel FileNotice { get; }
 
     // ---- Editing session -------------------------------------------------------------------------------------------------
 
@@ -339,10 +343,9 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
     public bool ShowStorage => Selected is { IsProject: false };
     public bool IsFavorite => Selected is { IsProject: false } item && item.Entry.IsFavorite;
     /// <summary>The own library group of the selected entry; null for the automatic group of its shape.</summary>
-    public string? StorageName => Selected is { IsProject: false } item ? item.Entry.GroupName : null;
+    public string? StorageName => Selected is { IsProject: false, Entry.GroupName: { } group } ? SectionGroupLabels.Own(group) : null;
 
-    private static string ShapeLabel(SectionEditorType type) => type == SectionEditorType.Manual ? Strings.ShapeManual
-        : SectionDefinitionViewModel.AvailableForms().First(f => f.Value == type).Label;
+    private static string ShapeLabel(SectionEditorType type) => SectionGroupLabels.Shape(type);
 
     // ---- messages and status ------------------------------------------------------------------------------------------
 
@@ -352,7 +355,8 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
     /// The hint centred in the list when it has nothing to show (Z1-Z3): the library could not be loaded, it is empty, or the
     /// search / group filter has no hits.
     /// </summary>
-    public string? ListHint => _owner.SectionLibraryError is not null ? Strings.SectionLibraryUnavailable
+    // An unreadable library names its kind and its ways out in the file band above the list; the list only says it is empty for that reason.
+    public string? ListHint => _owner.SectionLibraryError is not null ? Strings.SectionLibraryUnavailableShort
         : _result.Rows.Count > 0 || _snapshots.Length > 0 ? null
         : _owner.UserSections.All.Count == 0 ? Strings.EmptySectionLibrary : Strings.PickerEmpty;
     public bool ListHintIsError => _owner.SectionLibraryError is not null;
@@ -388,6 +392,7 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
         _refreshing = true;
         try { RefreshCore(preferred, block); }
         finally { _refreshing = false; }
+        FileNotice?.Refresh();
     }
 
     private void RefreshCore(string? preferred, string? block)
@@ -439,6 +444,8 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
         if (filtersChanged) Notify(nameof(GroupFilters));
         Notify(nameof(SelectedGroupFilter)); Notify(nameof(SelectedRow));
         Notify(nameof(CountText)); Notify(nameof(StatusRightText)); Notify(nameof(StatusError)); Notify(nameof(UnitProfileText));
+        // The library can become writable or read-only while the page is open (reload, review, restore, outdated file).
+        Notify(nameof(CanStartNew)); Notify(nameof(CanMutate));
         SelectionChanged();
         Notify(nameof(Presentation));
         CreateCommand.Refresh(); BackCommand.Refresh(); NewCommand.Refresh();
@@ -464,7 +471,7 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
     }
 
     private static string FilterTitle(string key, UserSectionLibrary library) => key == "favorites" ? Strings.Favorites
-        : key.StartsWith("user:", StringComparison.Ordinal) ? key[5..]
+        : key.StartsWith("user:", StringComparison.Ordinal) ? SectionGroupLabels.Own(key[5..])
         : ShapeLabel(Enum.Parse<SectionEditorType>(key[6..]));
 
     // ---- mutations --------------------------------------------------------------------------------------------------
@@ -540,7 +547,8 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
 
     private string? GroupNameError(string name, SectionLibraryGroup? self = null)
     {
-        if (name.Length == 0 || name != name.Trim() || SectionLibraryGroupNames.IsReserved(name)) return Strings.GroupNameExists;
+        if (name.Length == 0 || name != name.Trim()) return Strings.GroupNameInvalid;
+        if (SectionLibraryGroupNames.IsReserved(name)) return Strings.GroupNameReserved;
         return _owner.UserSections.FindGroup(name) is { } other && !ReferenceEquals(other, self) ? Strings.GroupNameExists : null;
     }
 }

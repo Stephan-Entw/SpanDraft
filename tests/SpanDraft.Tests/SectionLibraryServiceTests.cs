@@ -54,7 +54,7 @@ public sealed class SectionLibraryServiceTests
         var files = new Files { BeforeRead = _ => throw new System.Security.SecurityException("denied") };
         var service = Create(files);
         Assert.False(service.State.IsAvailable); Assert.False(service.CanMutate);
-        Assert.Equal(LibraryFailureKind.Io, service.State.Failure!.Kind);
+        Assert.Equal(LibraryFailureKind.Access, service.State.Failure!.Kind);
         Assert.IsType<System.Security.SecurityException>(service.State.Failure.Cause);
         Assert.Equal(LibraryMutationOutcome.Unavailable, (await Add(service, Entry("A"))).Outcome);
         Assert.Empty(files.Writes);
@@ -66,8 +66,8 @@ public sealed class SectionLibraryServiceTests
         var files = new Files { BeforeRead = path => path is "materials" or Path_ ? throw new System.Security.SecurityException("denied") : Task.CompletedTask };
         var services = TestServices.Create(materialStore: new(files, "materials"), sectionStore: new(files, Path_));
         Assert.False(services.Materials.State.IsAvailable); Assert.False(services.Sections.State.IsAvailable);
-        Assert.Equal(LibraryFailureKind.Io, services.Materials.State.Failure!.Kind);
-        Assert.Equal(LibraryFailureKind.Io, services.Sections.State.Failure!.Kind);
+        Assert.Equal(LibraryFailureKind.Access, services.Materials.State.Failure!.Kind);
+        Assert.Equal(LibraryFailureKind.Access, services.Sections.State.Failure!.Kind);
     }
 
     [Fact]
@@ -532,8 +532,10 @@ public sealed class SectionLibraryServiceTests
         public int WriteAttempts => Volatile.Read(ref _calls);
         public Task Reached => _reached.Task.WaitAsync(Limit);
         public void Release() => _release.TrySetResult();
+        /// <summary>Counts and holds writes of the library file itself; its versions are written before it, under the same lock.</summary>
         public Task Hook(string path, byte[] bytes, CancellationToken token)
         {
+            if (path != Path_) return Task.CompletedTask;
             if (Interlocked.Increment(ref _calls) != 1) return Task.CompletedTask;
             _reached.TrySetResult();
             return _release.Task.WaitAsync(Limit, token);

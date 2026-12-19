@@ -26,7 +26,7 @@ public partial class SectionGroupField : UserControl
             foreach (var group in model.OwnGroups)
             {
                 var captured = group;
-                panel.Children.Add(Item(shapeIcon: null, text: group.Name, selected: model.EditorGroupIsUser(group),
+                panel.Children.Add(Item(shapeIcon: null, text: SectionGroupLabels.Own(group), selected: model.EditorGroupIsUser(group),
                     () => Choose(model, new SectionGroupTarget.Existing(captured))));
             }
         }

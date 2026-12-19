@@ -279,7 +279,7 @@ public partial class SectionLibraryView : UserControl
             move.Items.Add(new Separator());
             move.Items.Add(new MenuItem { Header = Strings.UserGroups, IsEnabled = false, FontWeight = Avalonia.Media.FontWeight.SemiBold });
             foreach (var group in model.OwnGroups)
-                move.Items.Add(Item(group.Name, () => _ = model.MoveToGroupAsync(choice, new SectionGroupTarget.Existing(group)), !string.Equals(group.Name, current, StringComparison.Ordinal)));
+                move.Items.Add(Item(SectionGroupLabels.Own(group), () => _ = model.MoveToGroupAsync(choice, new SectionGroupTarget.Existing(group)), !string.Equals(group.Name, current, StringComparison.Ordinal)));
             move.Items.Add(new Separator());
             move.Items.Add(Item(Strings.NewGroupEllipsis, () => _ = model.MoveToNewGroupAsync(choice)));
             menu.Items.Add(move);

@@ -685,4 +685,90 @@ Remove the entry from Recent projects?</value></data>
   <data name="SectionFormLabel" xml:space="preserve"><value>Shape</value></data>
   <data name="ParametricShapeCaption" xml:space="preserve"><value>Parametric shape</value></data>
   <data name="SectionSearchShort" xml:space="preserve"><value>Search</value></data>
+  <data name="OwnGroupMarked" xml:space="preserve"><value>{0} (own group)</value></data>
+  <data name="GroupNameReserved" xml:space="preserve"><value>This name is reserved for a standard group.</value></data>
+  <data name="GroupNameInvalid" xml:space="preserve"><value>A group name must not be empty and must not begin or end with a space.</value></data>
+  <data name="LibraryNounSections" xml:space="preserve"><value>section library</value></data>
+  <data name="LibraryNounMaterials" xml:space="preserve"><value>material library</value></data>
+  <data name="LibraryDamaged" xml:space="preserve"><value>Your {0} is damaged and cannot be read. The file was not changed.</value></data>
+  <data name="LibraryForeign" xml:space="preserve"><value>The file of your {0} is not a SpanDraft {0}. It is not changed and never overwritten; check the file in its folder.</value></data>
+  <data name="LibraryNewer" xml:space="preserve"><value>Your {0} was saved by a newer SpanDraft version and cannot be used with this version. Update SpanDraft to use it. The file is not changed and never overwritten.</value></data>
+  <data name="LibraryAccess" xml:space="preserve"><value>Your {0} cannot be accessed at the moment. The file was not changed. Check the access to the file and try again.</value></data>
+  <data name="LibraryOutdated" xml:space="preserve"><value>Your {0} was changed outside this window. Reload it to make changes again; open drafts are kept.</value></data>
+  <data name="SectionLibraryNeedsReview" xml:space="preserve"><value>Some sections belong to groups that are missing from the library file. Review the library before you change it; the file has not been changed.</value></data>
+  <data name="LibraryFileChanged" xml:space="preserve"><value>The library file was changed outside this window in the meantime. Nothing was saved; reload the library to continue.</value></data>
+  <data name="LibraryStateChanged" xml:space="preserve"><value>The library changed in the meantime. Nothing was saved; check the current state and try again.</value></data>
+  <data name="LibraryReload" xml:space="preserve"><value>Reload</value></data>
+  <data name="LibraryReviewEllipsis" xml:space="preserve"><value>Review…</value></data>
+  <data name="LibraryOpenFolder" xml:space="preserve"><value>Open library folder</value></data>
+  <data name="LibraryFileMenu" xml:space="preserve"><value>Library file</value></data>
+  <data name="SectionLibraryReviewTitle" xml:space="preserve"><value>Review section library</value></data>
+  <data name="SectionLibraryReviewIntro" xml:space="preserve"><value>Some sections belong to groups that are missing from the group list of the library file. The repair restores these groups at the end of the group list, so no assignment is lost:</value></data>
+  <data name="SectionLibraryReviewGroup" xml:space="preserve"><value>Restore group “{0}”</value></data>
+  <data name="SectionLibraryReviewMembers" xml:space="preserve"><value>Sections: {0}</value></data>
+  <data name="SectionLibraryReviewSpellings" xml:space="preserve"><value>Also written as: {0}</value></data>
+  <data name="SectionLibraryReviewBackup" xml:space="preserve"><value>The unchanged state stays in the version history. A group you do not need can be deleted afterwards; its sections then return to their shape groups.</value></data>
+  <data name="LibraryRepair" xml:space="preserve"><value>Repair</value></data>
+  <data name="SectionLibraryRepaired" xml:space="preserve"><value>The section library was repaired. The previous state stays in the version history.</value></data>
+  <data name="LibraryFileFilter" xml:space="preserve"><value>SpanDraft library</value></data>
+  <data name="LibraryRestoreQuestion" xml:space="preserve"><value>Restore “{0}”?</value></data>
+  <data name="LibraryRestoreContentOne" xml:space="preserve"><value>The state holds 1 entry.</value></data>
+  <data name="LibraryRestoreContent" xml:space="preserve"><value>The state holds {0} entries.</value></data>
+  <data name="LibraryRestoreReview" xml:space="preserve"><value>It holds inconsistencies that you can review after the restore.</value></data>
+  <data name="LibraryRestoreKeepsCurrent" xml:space="preserve"><value>The current state is kept in the version history.</value></data>
+  <data name="LibraryRestore" xml:space="preserve"><value>Restore</value></data>
+  <data name="LibraryRestoreDone" xml:space="preserve"><value>The {0} was restored.</value></data>
+  <data name="LibraryRestoreDamaged" xml:space="preserve"><value>The chosen file is damaged and cannot be restored.</value></data>
+  <data name="LibraryRestoreForeign" xml:space="preserve"><value>The chosen file is not a SpanDraft {0}.</value></data>
+  <data name="LibraryRestoreNewer" xml:space="preserve"><value>The chosen file was saved by a newer version of SpanDraft and cannot be restored with this version.</value></data>
+  <data name="LibraryRestoreUnreadable" xml:space="preserve"><value>The chosen file cannot be read.</value></data>
+  <data name="LibraryRestoreItself" xml:space="preserve"><value>The chosen file is the current library file.</value></data>
+  <data name="LibraryMissing" xml:space="preserve"><value>The file of your {0} is missing.</value></data>
+  <data name="LibraryOfferConfirmed" xml:space="preserve"><value>The last intact state from {0} ({1}) can be restored.</value></data>
+  <data name="LibraryOfferUnconfirmed" xml:space="preserve"><value>There is no confirmed intact version, but an unconfirmed save from {0} ({1}) can be restored.</value></data>
+  <data name="LibraryNoVersions" xml:space="preserve"><value>There is no kept version. You can continue with an empty {0}; the damaged file is kept.</value></data>
+  <data name="LibraryNoIntactVersion" xml:space="preserve"><value>None of the kept versions is intact. You can continue with an empty {0}; the damaged file is kept.</value></data>
+  <data name="LibraryVersionsInaccessible" xml:space="preserve"><value>The kept versions cannot be accessed right now. Check the access to the “Backups” folder and try again.</value></data>
+  <data name="LibraryVersionsIncomplete" xml:space="preserve"><value>Some kept versions cannot be read right now. Check the access to the “Backups” folder and try again.</value></data>
+  <data name="LibraryRestoreUnconfirmed" xml:space="preserve"><value>Restore this state</value></data>
+  <data name="LibraryMoreVersions" xml:space="preserve"><value>More versions…</value></data>
+  <data name="LibraryVersionHistory" xml:space="preserve"><value>Version history…</value></data>
+  <data name="LibraryStartEmptyEllipsis" xml:space="preserve"><value>Continue with an empty library…</value></data>
+  <data name="LibraryStartEmptyQuestion" xml:space="preserve"><value>Continue with an empty {0}?</value></data>
+  <data name="LibraryStartEmptyDetail" xml:space="preserve"><value>The damaged file is kept unchanged in the version history.</value></data>
+  <data name="LibraryStartEmpty" xml:space="preserve"><value>Continue empty</value></data>
+  <data name="LibraryStartEmptyDone" xml:space="preserve"><value>You continue with an empty {0}. The damaged file is kept in the version history.</value></data>
+  <data name="LibraryRestoreVersionQuestion" xml:space="preserve"><value>Reset the {0} to the state from {1}?</value></data>
+  <data name="LibraryRestoreFileTitle" xml:space="preserve"><value>Choose a file of the {0}</value></data>
+  <data name="LibraryRestoreBlocked" xml:space="preserve"><value>The current library file cannot be replaced right now, so nothing can be restored.</value></data>
+  <data name="LibraryHistoryTitle" xml:space="preserve"><value>Version history – {0}</value></data>
+  <data name="LibraryHistoryIntro" xml:space="preserve"><value>SpanDraft keeps every saved state of the library: the last 10 states and one per day of the last 30 days.</value></data>
+  <data name="LibraryHistoryEmpty" xml:space="preserve"><value>There is no kept version yet.</value></data>
+  <data name="LibraryHistoryBlockedNewer" xml:space="preserve"><value>The current file was saved by a newer SpanDraft version and is never overwritten. Versions can be viewed but not restored.</value></data>
+  <data name="LibraryHistoryBlockedForeign" xml:space="preserve"><value>The current file is not a SpanDraft {0} and is never overwritten. Versions can be viewed but not restored.</value></data>
+  <data name="LibraryHistoryBlockedAccess" xml:space="preserve"><value>The current file cannot be accessed, so it could not be kept first. Reload the library to restore a version.</value></data>
+  <data name="LibraryHistoryOtherFile" xml:space="preserve"><value>Other file…</value></data>
+  <data name="LibraryHistoryWhen" xml:space="preserve"><value>Saved</value></data>
+  <data name="LibraryVersionExisting" xml:space="preserve"><value>Existing state</value></data>
+  <data name="LibraryVersionSaved" xml:space="preserve"><value>Saved</value></data>
+  <data name="LibraryVersionRepaired" xml:space="preserve"><value>Repaired</value></data>
+  <data name="LibraryVersionRestored" xml:space="preserve"><value>Restored</value></data>
+  <data name="LibraryVersionEmpty" xml:space="preserve"><value>Started empty</value></data>
+  <data name="LibraryVersionDamaged" xml:space="preserve"><value>Damaged file (kept)</value></data>
+  <data name="LibraryVersionCurrent" xml:space="preserve"><value>Current state</value></data>
+  <data name="LibraryVersionUnconfirmed" xml:space="preserve"><value>Not confirmed</value></data>
+  <data name="LibraryVersionNeedsReview" xml:space="preserve"><value>Needs review</value></data>
+  <data name="LibraryVersionIsDamaged" xml:space="preserve"><value>Damaged</value></data>
+  <data name="LibraryVersionForeign" xml:space="preserve"><value>No library format</value></data>
+  <data name="LibraryVersionNewer" xml:space="preserve"><value>Newer SpanDraft version</value></data>
+  <data name="LibraryVersionAltered" xml:space="preserve"><value>Changed afterwards</value></data>
+  <data name="LibraryVersionInaccessible" xml:space="preserve"><value>Cannot be read</value></data>
+  <data name="LibraryEntriesMaterialsOne" xml:space="preserve"><value>1 material</value></data>
+  <data name="LibraryEntriesMaterials" xml:space="preserve"><value>{0} materials</value></data>
+  <data name="LibraryEntriesSectionsOne" xml:space="preserve"><value>1 section</value></data>
+  <data name="LibraryEntriesSections" xml:space="preserve"><value>{0} sections</value></data>
+  <data name="LibrarySourceChanged" xml:space="preserve"><value>The chosen version or file was changed meanwhile. Nothing was changed.</value></data>
+  <data name="LibraryVersionFailed" xml:space="preserve"><value>The change was not saved because no version of it could be kept. Your input and the previous library are kept.</value></data>
+  <data name="LibraryDiskFull" xml:space="preserve"><value>The library could not be saved because there is not enough disk space. Your input and the previous library are kept.</value></data>
+  <data name="LibraryFolderUnavailable" xml:space="preserve"><value>The library folder could not be opened.</value></data>
 </root>

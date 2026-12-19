@@ -56,7 +56,7 @@
       <Setter Property="HorizontalContentAlignment" Value="Right" />
     </Style>
   </UserControl.Styles>
-  <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource Surface}">
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Background="{DynamicResource Surface}">
     <Border Classes="workspaceHeader">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
@@ -64,6 +64,7 @@
           <TextBlock Text="{Binding TargetTitle}" Classes="secondary" VerticalAlignment="Center"/>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <views:LibraryFileMenu DataContext="{Binding FileNotice}" />
           <Button Classes="secondary" Command="{Binding BackCommand}" AutomationProperties.Name="{Binding BackLabel}" Content="{Binding BackLabel}"/>
           <Button Classes="primary" IsVisible="{Binding ShowUse}" Command="{Binding UseCommand}" AutomationProperties.Name="{Binding UseLabel}" Content="{Binding UseLabel}" />
           <Button x:Name="ConfirmButton" Classes="primary" IsVisible="{Binding IsProjectEdit}" Command="{Binding Editor.ConfirmCommand}"
@@ -71,7 +72,8 @@
         </StackPanel>
       </Grid>
     </Border>
-    <Grid Grid.Row="1">
+    <views:LibraryFileBand x:Name="FileBand" Grid.Row="1" DataContext="{Binding FileNotice}" />
+    <Grid Grid.Row="2">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="{Binding DetailWidth}"/></Grid.ColumnDefinitions>
       <Border x:Name="ListCard" ClipToBounds="True"><Grid RowDefinitions="56,Auto,*">
         <Grid Margin="16,0" ColumnSpacing="8">
@@ -165,7 +167,7 @@
         </Grid>
       </Border>
     </Grid>
-    <Border x:Name="StatusBar" Grid.Row="2" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Background="{DynamicResource AppBackground}" Padding="16,0" Height="28">
+    <Border x:Name="StatusBar" Grid.Row="3" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Background="{DynamicResource AppBackground}" Padding="16,0" Height="28">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space16}">
         <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding StatusError, Converter={x:Static ObjectConverters.IsNotNull}}">
           <PathIcon Classes="fluentIcon" Foreground="{DynamicResource Error}" Data="{StaticResource FluentIcon.ErrorCircle}"/>

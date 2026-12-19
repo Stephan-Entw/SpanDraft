@@ -86,7 +86,7 @@ public static class SectionLibraryListBuilder
         for (int i = 0; i < library.Groups.Count; i++)
         {
             var group = library.Groups[i];
-            blocks.Add((new() { GroupKind = SectionGroupKind.User, BlockKey = $"user:{group.Name}", Title = group.Name, UserGroup = group, CanMoveUp = i > 0, CanMoveDown = i < library.Groups.Count - 1 },
+            blocks.Add((new() { GroupKind = SectionGroupKind.User, BlockKey = $"user:{group.Name}", Title = SectionGroupLabels.Own(group), UserGroup = group, CanMoveUp = i > 0, CanMoveDown = i < library.Groups.Count - 1 },
                 choices.Where(c => string.Equals(c.Entry.GroupName, group.Name, StringComparison.Ordinal) && Matches(c)).ToList()));
         }
         var shapeOrder = SectionDefinitionViewModel.AvailableForms().Select(f => f.Value).Append(SectionEditorType.Manual).ToList();

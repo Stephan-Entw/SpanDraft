@@ -41,7 +41,7 @@
       <Setter Property="RenderTransform" Value="rotate(90deg)" />
     </Style>
   </UserControl.Styles>
-  <Grid Background="{DynamicResource Surface}" RowDefinitions="Auto,*">
+  <Grid Background="{DynamicResource Surface}" RowDefinitions="Auto,Auto,*">
     <Border x:Name="MaterialHeader" Classes="workspaceHeader">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space16}">
         <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
@@ -49,12 +49,14 @@
           <TextBlock VerticalAlignment="Center" Text="{Binding TargetTitle}" IsVisible="{Binding !IsManagement}" Classes="secondary" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Space8}" VerticalAlignment="Center">
+          <views:LibraryFileMenu DataContext="{Binding FileNotice}" />
           <Button x:Name="CancelMaterialSelectionButton" Content="{Binding BackLabel}" Command="{Binding BackCommand}" Classes="secondary" Height="{DynamicResource StandardControl}" AutomationProperties.Name="{Binding BackLabel}" />
           <Button x:Name="UseMaterialButton" IsVisible="{Binding !IsManagement}" Content="{Binding UseLabel}" Command="{Binding UseSelectedCommand}" Classes="primary" AutomationProperties.Name="{Binding UseLabel}" />
         </StackPanel>
       </Grid>
     </Border>
-    <Grid Grid.Row="1">
+    <views:LibraryFileBand x:Name="FileBand" Grid.Row="1" DataContext="{Binding FileNotice}" />
+    <Grid Grid.Row="2">
       <Grid x:Name="MaterialBrowser" IsEnabled="{Binding CanBrowse}" ColumnDefinitions="*,396">
         <Grid RowDefinitions="Auto,*,Auto">
           <Grid ColumnDefinitions="*,166,194,Auto" ColumnSpacing="8" Margin="12,16">

@@ -93,23 +93,23 @@ public sealed class MaterialStrengthTests : MaterialStrengthTestSupport
         Assert.Throws<ArgumentException>(() => library.Add(LibraryTestSupport.WithMetadata(legacy, MaterialCategory.Other)));
         Assert.Throws<ArgumentException>(() => library.Replace(legacy.Name, legacy));
         library.Add(LibraryTestSupport.WithMetadata(Typed(MaterialStrengthType.Rp02), MaterialCategory.StructuralSteel));
-        await store.SaveAsync(library, TestContext.Current.CancellationToken);
+        await store.SaveAsync(library, files.Content("materials"), TestContext.Current.CancellationToken);
         var loaded = await store.LoadAsync();
         Assert.Null(loaded.All[0].StrengthType);
         Assert.Equal(MaterialStrengthType.Rp02, loaded.All[1].StrengthType);
         var preserved = files.Data["materials"].ToArray();
         var changed = new UserMaterialLibrary([LibraryTestSupport.WithMetadata(legacy, MaterialCategory.Aluminium)]);
-        await Assert.ThrowsAsync<LibraryFormatException>(() => store.SaveAsync(changed, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<LibraryFormatException>(() => store.SaveAsync(changed, files.Content("materials"), TestContext.Current.CancellationToken));
         Assert.Equal(preserved, files.Data["materials"]);
-        await Assert.ThrowsAsync<LibraryFormatException>(() => new MaterialLibraryStore(files, "new-library").SaveAsync(new([legacy]), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<LibraryFormatException>(() => new MaterialLibraryStore(files, "new-library").SaveAsync(new([legacy]), null, TestContext.Current.CancellationToken));
         Assert.False(files.Data.ContainsKey("new-library"));
         var m = legacy;
         loaded.Replace(m.Name, new Material(m.Name, m.YoungsModulus, m.YieldStrength, MaterialStrengthType.Re, m.Density, m.PoissonRatio, legacy.Category, legacy.MaterialNumber, legacy.OtherStandards));
         files.FailWritePath = "materials";
-        await Assert.ThrowsAsync<IOException>(() => store.SaveAsync(loaded, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<IOException>(() => store.SaveAsync(loaded, files.Content("materials"), TestContext.Current.CancellationToken));
         Assert.Equal(preserved, files.Data["materials"]);
         files.FailWritePath = null;
-        await store.SaveAsync(loaded, TestContext.Current.CancellationToken);
+        await store.SaveAsync(loaded, files.Content("materials"), TestContext.Current.CancellationToken);
         Assert.All((await store.LoadAsync()).All, e => Assert.NotNull(e.StrengthType));
     }
 

@@ -9,42 +9,66 @@ namespace SpanDraft.Desktop.Services;
 /// Every change runs through <see cref="MutateAsync"/> on a private working copy. Expectations are checked against the
 /// affected entry or group only, so independent changes never block each other, and nothing is merged silently.
 /// </summary>
-public sealed class SectionLibraryService(SectionLibraryStore? store)
+public sealed class SectionLibraryService
 {
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly object _sync = new();
-    private Task? _loading;
-    private volatile LibraryState<UserSectionLibrary> _state = new(null, 0, LibraryFailure.NotLoaded);
+    private readonly LibraryHost<UserSectionLibrary> _host;
+
+    public SectionLibraryService(SectionLibraryStore? store) : this(store, null) { }
+
+    private SectionLibraryService(SectionLibraryStore? store, UserSectionLibrary? transient)
+    {
+        _host = new(store, library => library.Freeze(), () => new UserSectionLibrary(), transient);
+        _host.Changed += e => Changed?.Invoke(e);
+    }
 
     /// <summary>A composition without persistence: the library is empty and cannot be changed.</summary>
-    public static SectionLibraryService Transient() => new(null) { _state = new(Published(new UserSectionLibrary()), 0, null) };
+    public static SectionLibraryService Transient() => new(null, new UserSectionLibrary());
 
-    public LibraryState<UserSectionLibrary> State => _state;
-    public long Revision => _state.Revision;
-    public bool CanMutate => _state.IsAvailable && store is not null;
+    public LibraryState<UserSectionLibrary> State => _host.State;
+    public long Revision => _host.State.Revision;
+    /// <summary>Changes are possible only for a readable, reviewed and current library that has a persistence.</summary>
+    public bool CanMutate => _host.CanMutate;
+    /// <summary>The library file, for the ways out of a failure; null without persistence.</summary>
+    public LibraryFile? File => _host.File;
     public event Action<LibraryChangedEventArgs>? Changed;
 
-    public Task LoadAsync()
+    /// <summary>Loads the user library once; later calls return the same load.</summary>
+    public Task LoadAsync() => _host.LoadAsync();
+
+    /// <summary>Reads the file again; editor drafts are kept and checked against the new state when they are saved.</summary>
+    public Task ReloadAsync() => _host.ReloadAsync();
+
+    /// <summary>The findings that block changes until the user reviewed them; null for a library without findings.</summary>
+    public SectionLibraryReview? Review => _host.State.Review as SectionLibraryReview;
+
+    /// <summary>
+    /// Applies the repair the user confirmed for <paramref name="reviewed"/>, after keeping the unchanged file as a version.
+    /// Refused when the library was reloaded or changed since the review was shown.
+    /// </summary>
+    public Task<LibraryMutationResult> RepairAsync(SectionLibraryReview reviewed)
     {
-        lock (_sync) return _loading ??= LoadCoreAsync();
+        ArgumentNullException.ThrowIfNull(reviewed);
+        return _host.RepairAsync(reviewed, reviewed.Repair);
     }
 
-    private async Task LoadCoreAsync()
-    {
-        if (store is null) _state = new(Published(new UserSectionLibrary()), 0, null);
-        else
-        {
-            try { _state = new(Published(await store.LoadAsync()), 0, null); }
-            catch (Exception e) when (LibraryFailure.IsFailure(e)) { _state = new(null, 0, LibraryFailure.From(e)); }
-        }
-        Changed?.Invoke(new(_state.Revision));
-    }
+    /// <summary>
+    /// Replaces a damaged file by an empty library after keeping it as a version; only when no intact version can be
+    /// restored (see <see cref="LibraryState{TLibrary}.Versions"/>).
+    /// </summary>
+    public Task<LibraryMutationResult> StartEmptyAsync(LibraryState<UserSectionLibrary> expectedState) => _host.StartEmptyAsync(expectedState);
 
-    private static UserSectionLibrary Published(UserSectionLibrary library)
-    {
-        library.Freeze();
-        return library;
-    }
+    /// <summary>The versions of the library, newest first, each completely checked; never writes.</summary>
+    public Task<LibraryVersionInventory> ListVersionsAsync() => _host.ListVersionsAsync();
+
+    /// <summary>A checked version as a restore candidate.</summary>
+    public LibraryRestoreCandidate<UserSectionLibrary> RestoreCandidate(LibraryVersion version) => _host.Candidate(version);
+
+    /// <summary>Reads and completely validates another file the user chose; never writes.</summary>
+    public Task<LibraryRestoreCandidate<UserSectionLibrary>> InspectRestoreAsync(string path) => _host.InspectAsync(path);
+
+    /// <summary>Restores a checked version or file verbatim as a new version; the current file is kept as a version first.</summary>
+    public Task<LibraryMutationResult> RestoreAsync(LibraryRestoreCandidate<UserSectionLibrary> candidate,
+        LibraryState<UserSectionLibrary> expectedState) => _host.RestoreAsync(candidate, expectedState);
 
     /// <summary>Adds a section; <paramref name="target"/> (default: by shape) decides the group. A new entry is no favorite unless asked.</summary>
     public Task<LibraryMutationResult> AddAsync(string name, ISectionDefinition section, SectionGroupTarget? target = null, bool isFavorite = false, bool isAutomaticName = false) => MutateAsync((current, work) =>
@@ -133,8 +157,11 @@ public sealed class SectionLibraryService(SectionLibraryStore? store)
         ArgumentNullException.ThrowIfNull(expectedGroup);
         LibraryNames.Validate(newName);
         if (!current.Groups.Contains(expectedGroup)) return LibraryConflictKind.GroupMissing;
+        if (string.Equals(expectedGroup.Name, newName, StringComparison.Ordinal)) return null;
+        // A stored group may carry a name that is reserved by now; a name the user enters may not be reserved.
+        SectionLibraryGroupNames.ValidateEntered(newName);
         if (current.FindGroup(newName) is { } other && !ReferenceEquals(other, expectedGroup)) return LibraryConflictKind.GroupAlreadyExists;
-        if (!string.Equals(expectedGroup.Name, newName, StringComparison.Ordinal)) work.RenameGroup(expectedGroup, newName);
+        work.RenameGroup(expectedGroup, newName);
         return null;
     });
 
@@ -184,6 +211,7 @@ public sealed class SectionLibraryService(SectionLibraryStore? store)
                 groupName = existing.Group.Name;
                 return null;
             case SectionGroupTarget.New created:
+                SectionLibraryGroupNames.ValidateEntered(created.Name);
                 var group = new SectionLibraryGroup(created.Name);
                 if (current.FindGroup(group.Name) is not null) return LibraryConflictKind.GroupAlreadyExists;
                 work.AddGroup(group);
@@ -205,29 +233,11 @@ public sealed class SectionLibraryService(SectionLibraryStore? store)
     /// Plans run against the published snapshot and change a private working copy; they return a conflict before they
     /// change anything. An outcome identical to the published state is committed without a write, revision or event.
     /// </summary>
-    private async Task<LibraryMutationResult> MutateAsync(Func<UserSectionLibrary, UserSectionLibrary, LibraryConflictKind?> plan)
-    {
-        LibraryMutationResult result;
-        await _gate.WaitAsync();
-        try
+    private Task<LibraryMutationResult> MutateAsync(Func<UserSectionLibrary, UserSectionLibrary, LibraryConflictKind?> plan) =>
+        _host.MutateAsync(current =>
         {
-            var state = _state;
-            if (!CanMutate) return LibraryMutationResult.Unavailable();
-            var current = state.Snapshot!;
             var next = current.CreateWorkingCopy();
-            try
-            {
-                if (plan(current, next) is { } kind) return LibraryMutationResult.Conflicted(kind);
-            }
-            catch (Exception e) when (e is ArgumentException or KeyNotFoundException) { return LibraryMutationResult.Invalid(e); }
-            if (next.SameState(current)) return LibraryMutationResult.Committed(state.Revision);
-            try { await store!.SaveAsync(next); }
-            catch (Exception e) when (LibraryFailure.IsFailure(e)) { return LibraryMutationResult.PersistFailed(e); }
-            _state = new(Published(next), state.Revision + 1, null);
-            result = LibraryMutationResult.Committed(_state.Revision);
-        }
-        finally { _gate.Release(); }
-        Changed?.Invoke(new(result.Revision));
-        return result;
-    }
+            if (plan(current, next) is { } kind) return (kind, null);
+            return (null, next.SameState(current) ? null : next);
+        });
 }

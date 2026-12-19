@@ -30,7 +30,7 @@ public sealed class LibrarySnapshotTests
         library.Replace("Fixture A", MaterialEntry("Renamed", 345678901));
         Assert.Equal(snapshot, ProjectFileCodec.Serialize(state));
         Assert.True(library.Remove("Renamed")); Assert.Empty(library.All);
-        var files = new Files(); await new MaterialLibraryStore(files, "materials").SaveAsync(library, TestContext.Current.CancellationToken);
+        var files = new Files(); await new MaterialLibraryStore(files, "materials").SaveAsync(library, null, TestContext.Current.CancellationToken);
         AssertIndependentWire(snapshot);
         await VerifyProject(files, state, snapshot, result);
         Assert.NotNull(ProjectFileCodec.Deserialize(snapshot).Document.Material.Density);
@@ -80,7 +80,7 @@ public sealed class LibrarySnapshotTests
         library.Replace("Fixture section", new("Renamed", SectionTestShapes.Shape(3)));
         Assert.Equal(snapshot, ProjectFileCodec.Serialize(state));
         Assert.True(library.Remove("Renamed")); Assert.Empty(library.All);
-        var files = new Files(); await new SectionLibraryStore(files, "sections").SaveAsync(library, TestContext.Current.CancellationToken);
+        var files = new Files(); await new SectionLibraryStore(files, "sections").SaveAsync(library, null, TestContext.Current.CancellationToken);
         AssertIndependentWire(snapshot);
         await VerifyProject(files, state, snapshot, result);
     }

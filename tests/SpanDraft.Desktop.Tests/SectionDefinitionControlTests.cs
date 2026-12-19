@@ -30,7 +30,8 @@ public sealed class SectionDefinitionControlTests : SectionDefinitionPrototypeTe
         var setup=new ProjectSetupView { DataContext=main.Setup }; var owner=new Window { Content=setup }; owner.Show(); ArrangeSection(owner);
         main.Setup.ShowSections(); var vm=main.Setup.Definition!; vm.SelectForm(SectionEditorType.Circle); Fill(vm);
         var release=new TaskCompletionSource(); var reached=new TaskCompletionSource();
-        files.BeforeWrite=async (_,_,_) => { reached.SetResult(); await release.Task; };
+        // Held at the write of the library file itself; its version is written before it, under the same lock.
+        files.BeforeWrite=async (path,_,_) => { if (path != "sections") return; reached.SetResult(); await release.Task; };
         var pending=vm.SaveLibraryAsync(); await WaitForCheckpoint(reached.Task,pending);
         try
         {

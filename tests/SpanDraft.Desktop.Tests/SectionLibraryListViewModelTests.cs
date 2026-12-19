@@ -399,7 +399,11 @@ public sealed class SectionLibraryListViewModelTests
         await main.Services.InitializeAsync();
         main.OpenLibrary(true);
         var unavailable = Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel);
-        Assert.Equal(Strings.SectionLibraryUnavailable, unavailable.ListHint);          // Z3: error hint, library not offered for editing
+        Assert.Equal(Strings.SectionLibraryUnavailableShort, unavailable.ListHint);     // Z3: error hint, library not offered for editing
+        // The file band names the kind of failure and offers its way out (here: a damaged file).
+        Assert.True(unavailable.FileNotice.IsError);
+        Assert.StartsWith(string.Format(Strings.LibraryDamaged, Strings.LibraryNounSections), unavailable.FileNotice.Message);
+        Assert.True(unavailable.FileNotice.ShowStartEmpty); Assert.False(unavailable.FileNotice.ShowRestore);
         Assert.True(unavailable.ListHintIsError); Assert.False(unavailable.ListHintHasAction);
         Assert.False(unavailable.NewCommand.CanExecute(null)); Assert.False(unavailable.CanStartNew);
         Assert.True(library.CanStartNew);

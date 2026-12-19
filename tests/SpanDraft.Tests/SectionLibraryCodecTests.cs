@@ -305,8 +305,12 @@ public sealed class SectionLibraryCodecTests
         Assert.Null(plain.All[0].GroupName); Assert.False(plain.All[0].IsFavorite);
         var nulled = SectionLibraryCodec.Deserialize(Bytes(V2Json(", \"group\": null")));
         Assert.Null(nulled.All[0].GroupName);
-        // A well-formed reference to an unknown group means the shape group; a differing letter case means the stored group.
-        Assert.Null(SectionLibraryCodec.Deserialize(Bytes(V2Json(", \"group\": \"Unbekannt\""))).All[0].GroupName);
+        // A well-formed reference to an unknown group is read in the shape group and reported for review (see
+        // SectionLibraryReviewTests); a differing letter case means the stored group.
+        var unknown = SectionLibraryCodec.Read(Bytes(V2Json(", \"group\": \"Unbekannt\"")));
+        Assert.Null(unknown.Library.All[0].GroupName);
+        Assert.Equal("Unbekannt", Assert.Single(Assert.IsType<SectionLibraryReview>(unknown.Review).MissingGroups).Name);
+        Assert.Null(SectionLibraryCodec.Read(Bytes(V2Json(", \"group\": \"wELLEN\""))).Review);
         var recased = SectionLibraryCodec.Deserialize(Bytes(V2Json(", \"group\": \"wELLEN\"")));
         Assert.Equal("Wellen", recased.All[0].GroupName); Assert.Same(recased.Groups[0], recased.GroupOf(recased.All[0]));
         // A reference that is no valid name at all is damage.
@@ -356,8 +360,15 @@ public sealed class SectionLibraryCodecTests
     [InlineData("Rechteck")] [InlineData("circle")] [InlineData("I/H section")] [InlineData("Manuell A/I/W")]
     [InlineData("Favoriten")] [InlineData("FAVORITES")] [InlineData("Projektsnapshots")] [InlineData("Im Projekt")]
     [InlineData("Benutzerdefiniert")] [InlineData("custom")] [InlineData("Custom (A/I/W)")]
-    public void ReservedGroupNamesRejectTheFile(string name) =>
-        Assert.Throws<LibraryFormatException>(() => SectionLibraryCodec.Deserialize(Bytes(V2Json(groups: $"[{{ \"name\": \"{name}\" }}]"))));
+    public void ReservedGroupNamesInTheFileAreReadUnchanged(string name)
+    {
+        // Reading never depends on the reservation, so a file stays readable when a later version reserves more names.
+        var read = SectionLibraryCodec.Read(Bytes(V2Json($", \"group\": \"{name.ToUpperInvariant()}\"", $"[{{ \"name\": \"{name}\" }}]")));
+        Assert.Null(read.Review);
+        Assert.Equal(name, Assert.Single(read.Library.Groups).Name);
+        Assert.Equal(name, read.Library.All[0].GroupName);
+        Assert.Equal(name, SectionLibraryCodec.Deserialize(SectionLibraryCodec.Serialize(read.Library)).Groups[0].Name);
+    }
 
     [Theory]
     [InlineData(0)] [InlineData(3)] [InlineData(99)] [InlineData(-1)]

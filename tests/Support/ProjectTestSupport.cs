@@ -148,13 +148,20 @@ internal static class ProjectTestSupport
     public sealed class Files : IProjectFileStore
     {
         public ConcurrentDictionary<string, byte[]> Data { get; } = new();
+        /// <summary>Completed writes of files outside a folder of library versions (<c>Backups</c>): the files themselves.</summary>
         public ConcurrentQueue<string> Writes { get; } = new();
+        /// <summary>Completed writes and renames of library versions, which every library write adds.</summary>
+        public ConcurrentQueue<string> VersionWrites { get; } = new();
+        private void Written(string path) =>
+            (path.Split('/', '\\').Contains("Backups") ? VersionWrites : Writes).Enqueue(path);
         public Func<string, byte[], CancellationToken, Task>? BeforeWrite { get; set; }
         public Func<string, Task>? BeforeRead { get; set; }
         public string? FailWritePath { get; set; }
         public bool FailDelete { get; set; }
         public string? FailDeletePath { get; set; }
         public bool HonorWriteCancellation { get; set; } = true;
+        /// <summary>The current content of a file, or null: what a writer that read it now expects.</summary>
+        public byte[]? Content(string path) => Data.TryGetValue(path, out var bytes) ? bytes.ToArray() : null;
         public async Task<byte[]?> ReadAsync(string path)
         {
             if (BeforeRead is not null) await BeforeRead(path);
@@ -164,16 +171,75 @@ internal static class ProjectTestSupport
         {
             if (BeforeWrite is not null) await BeforeWrite(path, bytes, cancellationToken);
             if (HonorWriteCancellation) cancellationToken.ThrowIfCancellationRequested();
-            if (path == FailWritePath) throw new IOException("Injected write failure.");
-            Data[path] = bytes.ToArray();
-            Writes.Enqueue(path);
+            if (path == FailWritePath || (FailWritePrefix is { } prefix && path.StartsWith(prefix, StringComparison.Ordinal)))
+                throw new IOException("Injected write failure.");
+            var stored = bytes.ToArray();
+            if (CorruptWritePrefix is { } corrupt && path.StartsWith(corrupt, StringComparison.Ordinal) && stored.Length > 0) stored[0] ^= 0xFF;
+            Data[path] = stored;
+            Written(path);
         }
-        public Task DeleteAsync(string path)
+        /// <summary>Every write to a path that starts with this prefix fails.</summary>
+        public string? FailWritePrefix { get; set; }
+        /// <summary>Every write to a path that starts with this prefix stores different bytes than it was given.</summary>
+        public string? CorruptWritePrefix { get; set; }
+        /// <summary>Negative control: writers are not serialized, as if the writer lock did not exist.</summary>
+        public bool WithoutWriterLock { get; set; }
+        private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new();
+        /// <summary>The writer lock of this store instance: one store stands for one file system shared by several services.</summary>
+        public async Task<IAsyncDisposable> LockExclusiveAsync(string path, CancellationToken cancellationToken = default)
         {
+            if (WithoutWriterLock) return new Unlock(null);
+            var gate = _locks.GetOrAdd(path, _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync(cancellationToken);
+            return new Unlock(gate);
+        }
+        private sealed class Unlock(SemaphoreSlim? gate) : IAsyncDisposable
+        {
+            public ValueTask DisposeAsync() { gate?.Release(); return ValueTask.CompletedTask; }
+        }
+        public async Task DeleteAsync(string path)
+        {
+            if (BeforeDelete is not null) await BeforeDelete(path);
             if (FailDelete || path == FailDeletePath) throw new IOException("Injected delete failure.");
             Data.TryRemove(path, out _);
-            return Task.CompletedTask;
         }
+        public Func<string, Task>? BeforeDelete { get; set; }
+        /// <summary>Directories that exist without files, such as an empty folder of versions.</summary>
+        public HashSet<string> Directories { get; } = new(StringComparer.Ordinal);
+        /// <summary>Listing a directory that is in this set fails as an access failure.</summary>
+        public HashSet<string> FailListDirectories { get; } = new(StringComparer.Ordinal);
+        public Task<IReadOnlyList<string>?> ListFilesAsync(string directory)
+        {
+            if (FailListDirectories.Contains(directory)) throw new UnauthorizedAccessException("Injected list failure.");
+            var names = Data.Keys.Where(k => (Path.GetDirectoryName(k) ?? "") == directory).Select(Path.GetFileName).OfType<string>().ToArray();
+            return Task.FromResult<IReadOnlyList<string>?>(names.Length == 0 && !Directories.Contains(directory) ? null : names);
+        }
+        public Task CreateDirectoryAsync(string directory) { Directories.Add(directory); return Task.CompletedTask; }
+        public Func<string, string, Task>? BeforeMove { get; set; }
+        /// <summary>Every rename whose source starts with this prefix fails.</summary>
+        public string? FailMovePrefix { get; set; }
+        public async Task<bool> TryMoveNewAsync(string source, string destination, CancellationToken cancellationToken = default)
+        {
+            if (BeforeMove is not null) await BeforeMove(source, destination);
+            if (FailMovePrefix is { } prefix && source.StartsWith(prefix, StringComparison.Ordinal)) throw new IOException("Injected rename failure.");
+            if (Data.ContainsKey(destination)) return false;
+            if (!Data.TryRemove(source, out var bytes)) throw new FileNotFoundException("Injected missing source.", source);
+            Data[destination] = bytes;
+            Written(destination);
+            return true;
+        }
+        public Func<string, Task>? BeforeSync { get; set; }
+        public bool FailSync { get; set; }
+        public List<string> Syncs { get; } = [];
+        public async Task SyncDirectoryAsync(string directory)
+        {
+            if (BeforeSync is not null) await BeforeSync(directory);
+            if (FailSync) throw new IOException("Injected sync failure.");
+            Syncs.Add(directory);
+        }
+        /// <summary>The paths below a directory, for assertions on the versions of a library.</summary>
+        public string[] FilesIn(string directory) =>
+            Data.Keys.Where(k => (Path.GetDirectoryName(k) ?? "") == directory).OrderBy(k => k, StringComparer.Ordinal).ToArray();
     }
 
     public sealed class Delay(bool honorCancellation = true)
@@ -264,6 +330,34 @@ internal static class ProjectTestSupport
             NameResolutions.Add(resolution);
             return NameResolutionHook?.Invoke(resolution) ?? Task.FromResult<IReadOnlyDictionary<Guid, string>?>(null);
         }
+        // ---- library files --------------------------------------------------------------------------------------
+        public List<SectionLibraryReviewModel> Reviews { get; } = [];
+        public bool ConfirmRepair { get; set; }
+        public Task<bool> ConfirmLibraryRepairAsync(SectionLibraryReviewModel review) { Reviews.Add(review); return Task.FromResult(ConfirmRepair); }
+        public List<(string Question, string Detail, string Label)> FileActionQuestions { get; } = [];
+        public bool ConfirmFileAction { get; set; }
+        /// <summary>Runs while a file action question is open, before it is answered.</summary>
+        public Func<Task>? FileActionHook { get; set; }
+        public async Task<bool> ConfirmLibraryFileActionAsync(string question, string detail, string confirmLabel)
+        {
+            FileActionQuestions.Add((question, detail, confirmLabel));
+            if (FileActionHook is not null) await FileActionHook();
+            return ConfirmFileAction;
+        }
+        public List<LibraryVersionHistoryModel> Histories { get; } = [];
+        /// <summary>Answers the version history; may select an item first. Default: close.</summary>
+        public Func<LibraryVersionHistoryModel, LibraryHistoryChoice>? HistoryAnswer { get; set; }
+        public Task<LibraryHistoryChoice> ShowLibraryHistoryAsync(LibraryVersionHistoryModel history)
+        { Histories.Add(history); return Task.FromResult(HistoryAnswer?.Invoke(history) ?? LibraryHistoryChoice.Close); }
+        public string? LibraryCopyPath { get; set; }
+        public List<(string Title, string Directory)> LibraryCopyPicks { get; } = [];
+        public Task<string?> PickLibraryCopyAsync(string title, string directory)
+        { LibraryCopyPicks.Add((title, directory)); return Task.FromResult(LibraryCopyPath); }
+        public List<string> OpenedFolders { get; } = [];
+        public bool FolderOpens { get; set; } = true;
+        public Task<bool> OpenFolderAsync(string directory) { OpenedFolders.Add(directory); return Task.FromResult(FolderOpens); }
+        public List<string> Information { get; } = [];
+        public Task ShowInformationAsync(string message) { Information.Add(message); return Task.CompletedTask; }
     }
 
     public sealed class App

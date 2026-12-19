@@ -680,7 +680,11 @@ public sealed class DesktopProjectSetupWorkflowTests
         Assert.Equal(!material, f.Main.CanSaveMaterials); Assert.Equal(material, f.Main.CanSaveSections);
         if (material)
         {
-            Assert.True(Materials(f).HasLibraryError); Assert.Equal(8, Materials(f).BuiltInEntries.Count);
+            // The failure is shown in the file band of the page, by its kind (here: damaged), with its ways out.
+            Assert.True(Materials(f).FileNotice!.IsVisible); Assert.True(Materials(f).FileNotice!.IsError);
+            Assert.StartsWith(string.Format(SpanDraft.Desktop.Resources.Strings.LibraryDamaged, SpanDraft.Desktop.Resources.Strings.LibraryNounMaterials),
+                Materials(f).FileNotice!.Message);
+            Assert.Equal(8, Materials(f).BuiltInEntries.Count);
             Assert.Single(f.Main.UserSections.All); var browser = Materials(f); Assert.False(browser.NewCommand.CanExecute(null));
             browser.SelectedEntry = browser.BuiltInEntries[0]; browser.UseSelected();
         }

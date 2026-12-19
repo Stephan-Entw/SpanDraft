@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels" xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
+    x:Class="SpanDraft.Desktop.Views.LibraryFileMenu" x:DataType="vm:LibraryFileNoticeViewModel" IsVisible="{Binding HasFile, FallbackValue=False}">
+  <!-- The file actions that are available in every state of the library, next to the page actions. -->
+  <Button x:Name="LibraryFileMenuButton" Classes="secondary" ToolTip.Tip="{x:Static resources:Strings.LibraryFileMenu}"
+      AutomationProperties.Name="{x:Static resources:Strings.LibraryFileMenu}" Height="{DynamicResource StandardControl}">
+    <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.MoreHorizontal}" />
+    <Button.Flyout>
+      <MenuFlyout Placement="BottomEdgeAlignedRight">
+        <MenuItem x:Name="MenuReload" Header="{x:Static resources:Strings.LibraryReload}" Command="{Binding ReloadCommand}">
+          <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ArrowCounterclockwise}" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem x:Name="MenuHistory" Header="{x:Static resources:Strings.LibraryVersionHistory}" Command="{Binding HistoryCommand}">
+          <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.DocumentText}" /></MenuItem.Icon>
+        </MenuItem>
+        <Separator />
+        <MenuItem x:Name="MenuFolder" Header="{x:Static resources:Strings.LibraryOpenFolder}" Command="{Binding OpenFolderCommand}">
+          <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.FolderOpen}" /></MenuItem.Icon>
+        </MenuItem>
+      </MenuFlyout>
+    </Button.Flyout>
+  </Button>
+</UserControl>

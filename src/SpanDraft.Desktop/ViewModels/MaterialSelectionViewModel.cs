@@ -147,6 +147,7 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
             }
         }
         _builtIns = (Libraries?.BuiltInMaterials?.All ?? []).Select(m => new MaterialSelectionItem(m, MaterialSelectionKind.BuiltIn, () => Presentation)).ToArray();
+        FileNotice = Libraries is { } workspace ? new(workspace, sections: false) : null;
         Filters = new[] { new MaterialFilter(MaterialFilterKind.All, Strings.AllMaterialCategories) }
             .Concat(Categories().Select(c => new MaterialFilter(MaterialFilterKind.Category, c.Label, c.Value)))
             .Append(new(MaterialFilterKind.Project, Strings.PickerProject))
@@ -269,7 +270,11 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
         SelectedEntry?.IsProject == true ? AdjustLabel : Strings.EditEntry;
     public string? BuiltInError => Libraries?.BuiltInError;
     public bool HasBuiltInError => BuiltInError is not null;
-    public string? LibraryError => Libraries?.MaterialLibraryError;
+    /// <summary>Shown in the detail pane only where no file band explains the failure (a page without its own library file).</summary>
+    public string? LibraryError => FileNotice is { HasFile: true } ? null : Libraries?.MaterialLibraryError;
+
+    /// <summary>The state of the user library file and the ways out of it (band and menu); null without the workspace.</summary>
+    public LibraryFileNoticeViewModel? FileNotice { get; private set; }
     public bool HasLibraryError => LibraryError is not null;
     public string? Error => _error;
     public bool HasError => Error is not null;
@@ -527,6 +532,7 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
     {
         base.Refresh();
         Editor?.Refresh();
+        FileNotice?.Refresh();
         Notify(nameof(YoungsModulusHeader)); Notify(nameof(StrengthHeader));
         foreach (var entry in _entries) entry.Refresh();
         if (!ReferenceEquals(_shownLibrary, Libraries?.UserMaterials)) RebuildEntries();

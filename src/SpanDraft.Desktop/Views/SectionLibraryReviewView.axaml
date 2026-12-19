@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels"
+    x:Class="SpanDraft.Desktop.Views.SectionLibraryReviewView" x:DataType="vm:SectionLibraryReviewModel">
+  <!-- The preview of the repair: what is restored and which sections join it, before anything is written. -->
+  <StackPanel Margin="24" Spacing="12">
+    <TextBlock x:Name="ReviewIntro" Text="{Binding Intro}" TextWrapping="Wrap" />
+    <ScrollViewer MaxHeight="280" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <ItemsControl x:Name="ReviewGroups" ItemsSource="{Binding Groups}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:SectionLibraryReviewModel+Group">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <PathIcon Classes="fluentIcon" VerticalAlignment="Top" Margin="0,2,0,0" Data="{StaticResource OwnIcon.Folder}" />
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock Text="{Binding Heading}" FontWeight="Medium" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Members}" Classes="secondary" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Spellings}" IsVisible="{Binding HasSpellings}" Classes="secondary" TextWrapping="Wrap" />
+              </StackPanel>
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+    <TextBlock x:Name="ReviewBackup" Text="{Binding BackupNote}" Classes="secondary" TextWrapping="Wrap" />
+  </StackPanel>
+</UserControl>
