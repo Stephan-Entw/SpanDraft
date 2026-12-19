@@ -29,6 +29,7 @@
           </Button>
           <CheckBox x:Name="IncludeObjectNotes" VerticalAlignment="Center"
                     Content="{x:Static resources:Strings.ReportIncludeObjectNotes}"
+                    controls:ContextHelp.Topic="report-object-notes"
                     IsVisible="{Binding HasObjectNotes}" IsEnabled="{Binding CanChangeObjectNotes}"
                     IsChecked="{Binding IncludeObjectNotes, Mode=TwoWay}" />
         </StackPanel>

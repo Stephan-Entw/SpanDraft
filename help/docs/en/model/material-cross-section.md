@@ -10,6 +10,8 @@ In the beam editor, **Duplicate** and **Remove** take effect at once and can be 
 
 For a custom angle, expand the orientation preview. The slider snaps near 15° intervals. Type an intermediate value for precise adjustment. Circular profiles have no angle control.
 
+<span id="help-installation-angle"></span>
+
 You can switch segments while editing. **Apply** checks and commits the entire beam draft. **Cancel** discards all changes to the draft.
 
 A segment boundary may be at any position, including on a support, a spring support, or a load. Self-weight uses the density and area of each segment and therefore needs the density of every material. Boundaries appear as thin cross lines on the beam and as dashed lines in the result diagrams. The beam length must stay greater than the last boundary.

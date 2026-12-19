@@ -4,7 +4,7 @@
              xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
              xmlns:controls="clr-namespace:SpanDraft.Desktop.Controls"
              x:Class="SpanDraft.Desktop.Controls.PositionReferenceRow" x:DataType="vm:PositionReferenceDraft">
-  <StackPanel Spacing="{StaticResource Space4}">
+  <StackPanel Spacing="{StaticResource Space4}" controls:ContextHelp.Topic="position-reference">
     <controls:FlyoutFormRow x:Name="ReferenceChoice" IsVisible="{Binding ShowReference}">
       <TextBlock Text="{x:Static resources:Strings.PositionReference}" Classes="propertyLabel" VerticalAlignment="Center" />
       <ComboBox x:Name="ReferenceInput" Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding SelectedOption, Mode=TwoWay}"

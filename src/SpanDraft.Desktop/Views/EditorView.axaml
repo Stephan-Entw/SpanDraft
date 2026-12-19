@@ -102,16 +102,16 @@
               <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.PointLoad}" Stretch="Uniform" />
             </ToggleButton>
             <ToggleButton Classes="toolbar" IsChecked="{Binding IsMomentTool, Mode=OneWay}" Command="{Binding MomentToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.Moment}"
-                          ToolTip.Tip="{x:Static resources:Strings.Moment}">
+                          ToolTip.Tip="{x:Static resources:Strings.Moment}" controls:ContextHelp.Topic="tool-moment">
               <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.PointMoment}" Stretch="Uniform" />
             </ToggleButton>
             <ToggleButton Classes="toolbar" IsChecked="{Binding IsDistributedLoadTool, Mode=OneWay}" Command="{Binding DistributedLoadToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.DistributedLoad}"
-                          ToolTip.Tip="{x:Static resources:Strings.DistributedLoad}">
+                          ToolTip.Tip="{x:Static resources:Strings.DistributedLoad}" controls:ContextHelp.Topic="tool-distributed-load">
               <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.DistributedLoad}" Stretch="Uniform" />
             </ToggleButton>
             <ToggleButton x:Name="SelfWeightButton" Classes="toolbar" IsChecked="{Binding IsSelfWeightEnabled, Mode=OneWay}"
                           Command="{Binding ToggleSelfWeightCommand}" AutomationProperties.Name="{x:Static resources:Strings.SelfWeight}"
-                          ToolTip.Tip="{x:Static resources:Strings.SelfWeight}">
+                          ToolTip.Tip="{x:Static resources:Strings.SelfWeight}" controls:ContextHelp.Topic="tool-self-weight">
               <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.SelfWeight}" Stretch="Uniform" />
             </ToggleButton>
             <Rectangle Classes="railSeparator" />
@@ -144,7 +144,7 @@
             <ToggleButton x:Name="ResultProbeToolButton" Classes="toolbar"
                           IsChecked="{Binding IsResultProbeTool, Mode=OneWay}" Command="{Binding ResultProbeToolCommand}"
                           AutomationProperties.Name="{x:Static resources:Strings.ResultProbe}"
-                          ToolTip.Tip="{x:Static resources:Strings.ResultProbe}">
+                          ToolTip.Tip="{x:Static resources:Strings.ResultProbe}" controls:ContextHelp.Topic="tool-result-probe">
               <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.Probe}" Stretch="Uniform" />
             </ToggleButton>
           </StackPanel>
@@ -176,7 +176,7 @@
                 <TabStrip x:Name="ResultPlaneSelector" IsVisible="{Binding CanSwitchPlane}"
                           ItemsSource="{Binding ResultPlanes}" SelectedIndex="{Binding ResultPlaneIndex, Mode=TwoWay}"
                           HorizontalAlignment="Center" Margin="0,8,0,0"
-                          AutomationProperties.Name="{x:Static resources:Strings.ResultPlane}">
+                          AutomationProperties.Name="{x:Static resources:Strings.ResultPlane}" controls:ContextHelp.Topic="result-plane">
                   <TabStrip.Styles>
                     <Style Selector="TabStripItem">
                       <Setter Property="FontSize" Value="{DynamicResource BodySize}" />

@@ -1,5 +1,7 @@
 # Bericht
 
+<span id="help-action-create-report"></span>
+
 Der Bericht fasst das Projekt auf einer oder mehreren DIN-A4-Seiten zusammen: Modell, Diagramme, Tabellen und Kennwerte. Geöffnet wird er mit **Bericht** in der Werkzeugleiste oder mit **Datei › Bericht…** (Ctrl+P), sobald Ergebnisse vorliegen. Er erscheint im Programmfenster an Stelle des Editors.
 
 <figure class="spandraft-window single-row">
@@ -20,6 +22,8 @@ Die Vorschau übernimmt den aktuellen Modellstand auf DIN-A4-Seiten. Unter **Ma�
 Je Abschnitt erscheinen die Querschnittswerte und Werkstoffkennwerte. Bei einem [benutzerdefinierten Querschnitt](modell/querschnitt.md#benutzerdefiniert) entfällt die Zeichnung. Ein ausgeblendetes [Eigengewicht](modell/lasten/eigengewicht.md) erscheint weiterhin in der Tabelle der Streckenlasten. Einheiten und Rundung folgen den [Einstellungen](einstellungen.md).
 
 ## Ansicht und Ausgabe { #ansicht }
+
+<span id="help-report-object-notes"></span>
 
 Die Vorschau bietet Zoomstufen von 25 bis 400 Prozent sowie **Ganze Seite anzeigen** und **An Seitenbreite anpassen**. <kbd>Esc</kbd> schließt die Vorschau und kehrt zum Editor zurück.
 

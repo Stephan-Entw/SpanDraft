@@ -49,6 +49,16 @@
               "title": "Querschnitt",
               "page": "modell/querschnitt",
               "partner": "model/material-cross-section"
+            },
+            {
+              "title": "Einbaulage",
+              "page": "modell/einbaulage",
+              "partner": "model/material-cross-section"
+            },
+            {
+              "title": "Bibliothekswiederherstellung",
+              "page": "modell/bibliothekswiederherstellung",
+              "partner": "model/material-cross-section"
             }
           ]
         },
@@ -289,6 +299,50 @@
     "force-sign": {
       "de": "modell/lasten/punktkraft",
       "en": "getting-started/first-calculation"
+    },
+    "tool-moment": {
+      "de": "modell/lasten/moment",
+      "en": "model/loads"
+    },
+    "moment-sign": {
+      "de": "modell/lasten/moment",
+      "en": "model/loads"
+    },
+    "tool-distributed-load": {
+      "de": "modell/lasten/streckenlast",
+      "en": "model/loads"
+    },
+    "distributed-load-values": {
+      "de": "modell/lasten/streckenlast",
+      "en": "model/loads"
+    },
+    "tool-self-weight": {
+      "de": "modell/lasten/eigengewicht",
+      "en": "model/loads"
+    },
+    "tool-result-probe": {
+      "de": "ergebnisse/diagramme",
+      "en": "results/diagrams-reactions"
+    },
+    "result-plane": {
+      "de": "ergebnisse/diagramme",
+      "en": "results/diagrams-reactions"
+    },
+    "installation-angle": {
+      "de": "modell/einbaulage",
+      "en": "model/material-cross-section"
+    },
+    "position-reference": {
+      "de": "modell/skizze",
+      "en": "model/coordinates-units"
+    },
+    "action-create-report": {
+      "de": "bericht",
+      "en": "index"
+    },
+    "report-object-notes": {
+      "de": "bericht",
+      "en": "index"
     },
     "safety-factor": {
       "de": "ergebnisse/spannung-sicherheit",

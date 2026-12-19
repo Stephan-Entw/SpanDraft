@@ -1,5 +1,7 @@
 # Diagramme und Probe
 
+<span id="help-result-plane"></span>
+
 Unter der Skizze zeigt SpanDraft drei Diagramme entlang des Balkens, mit derselben Achse *x* wie die Skizze:
 
 - **Durchbiegung *w(x)***, positiv nach oben,
@@ -26,6 +28,8 @@ Die Abbildung zeigt die positiven Schnittgrößen am freigeschnittenen Balken:
 Innerhalb eines last- und lagerstellenfreien Intervalls gilt d*M*/d*x* = *V*. Das Vorzeichen des inneren Biegemoments ist vom Vorzeichen eines eingegebenen äußeren Moments zu unterscheiden. Weitere Einzelheiten stehen in der [technischen Dokumentation](https://spandraft.com/de/technik/lasten-lager-schnittgroessen/).
 
 ## Probe { #probe }
+
+<span id="help-tool-result-probe"></span>
 
 Bei vorliegenden Ergebnissen zeigt **Probe** an der Maus im Bereich der Skizze die Werte zur ausgewählten Position. Ein Klick hält die Probe fest, ein weiterer löst sie.
 

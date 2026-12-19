@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using SpanDraft.Core.Beams;
+using SpanDraft.Desktop.Persistence;
 using Xunit;
 
 namespace SpanDraft.Tests;
@@ -31,6 +33,18 @@ public sealed class HelpExampleAssetTests
 
     [Fact]
     public void TheCommittedExampleFilesAreCurrent() => Assert.Empty(HelpExamples.Check(Assets()));
+
+    [Fact]
+    public void TheScreenshotExamplesUseTheSameGlobalInstalledModelAsTheBundledFiles()
+    {
+        foreach (var example in HelpExamples.All)
+        {
+            var document = example.Document();
+            Assert.Equal(BeamMechanics.GlobalBending, document.Mechanics);
+            Assert.All(document.Segments, segment => Assert.IsType<SegmentBending.InstalledGeometry>(segment.Bending));
+            Assert.Equal(BeamMechanics.GlobalBending, ProjectFileCodec.Deserialize(HelpExamples.Serialize(example, "de")).Document.Mechanics);
+        }
+    }
 
     [Fact]
     public void GeneratingTwiceGivesTheCommittedBytes()

@@ -34,7 +34,8 @@ internal static class HelpScreenshots
         };
         CultureConfigurator.Apply(CultureConfigurator.Resolve(settings, CultureInfo.InvariantCulture, CultureInfo.InvariantCulture));
         // The application object never starts a lifetime here; it still gets an isolated host instead of the user's data.
-        AppBuilder.Configure(() => new App(new DesktopApplicationHost(Stage.Startup(settings)))).UseSkia().UseHarfBuzz()
+        // On Windows the real workspace title bar is requested explicitly because the headless tool has no desktop lifetime.
+        AppBuilder.Configure(() => new App(new DesktopApplicationHost(Stage.Startup(settings)), renderWindowsTitleBar: true)).UseSkia().UseHarfBuzz()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
         string output = Path.Combine(assetRoot, "de", Folder);
         Directory.CreateDirectory(output);

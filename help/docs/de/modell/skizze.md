@@ -28,6 +28,8 @@ Der gemeinsame Lagerdialog zeigt hier ein Loslager am Balkenende.
 
 ## Positionsbezüge und Abschnittsänderungen { #gemessen-ab }
 
+<span id="help-position-reference"></span>
+
 Die Auswahl **Gemessen ab** bei mehreren Abschnitten ändert zunächst nur den Bezug, ohne das Element zu verschieben. Sie bietet den Balkenanfang und die Abschnitte an, zu denen die aktuelle Position gehört. An einer inneren Grenze sind das beide Nachbarabschnitte. Bei einer Streckenlast haben Anfang und Ende ihren eigenen Bezug.
 
 | Bezug | Verhalten bei einer Abschnittsänderung |
