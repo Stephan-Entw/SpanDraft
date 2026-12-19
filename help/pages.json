@@ -8,7 +8,7 @@
       },
       "nav": [
         {
-          "title": "Projektverwaltung",
+          "title": "Projekte und Abschnitte",
           "pages": [
             {
               "title": "Projekt erstellen und bearbeiten",
@@ -16,59 +16,44 @@
               "partner": "getting-started/first-calculation"
             },
             {
-              "title": "Öffnen und Speichern",
-              "page": "projekt/oeffnen-speichern",
-              "partner": "getting-started/overview"
-            },
-            {
-              "title": "Wiederherstellung",
-              "page": "projekt/wiederherstellung",
-              "partner": "getting-started/overview"
-            }
-          ]
-        },
-        {
-          "title": "Modellierung",
-          "pages": [
-            {
-              "title": "Balken und Abschnitte",
+              "title": "Balkenabschnitte bearbeiten",
               "page": "modell/balken-abschnitte",
               "partner": "model/material-cross-section"
             },
             {
-              "title": "Skizze und Modellbearbeitung",
-              "page": "modell/skizze",
-              "partner": "getting-started/overview"
-            },
-            {
-              "title": "Werkstoff",
-              "page": "modell/werkstoff",
-              "partner": "model/material-cross-section"
-            },
-            {
-              "title": "Querschnitt",
+              "title": "Querschnitt zuweisen",
               "page": "modell/querschnitt",
               "partner": "model/material-cross-section"
             },
             {
-              "title": "Einbaulage",
+              "title": "Werkstoff zuweisen",
+              "page": "modell/werkstoff",
+              "partner": "model/material-cross-section"
+            },
+            {
+              "title": "Einbaulage festlegen",
               "page": "modell/einbaulage",
               "partner": "model/material-cross-section"
             }
           ]
         },
         {
-          "title": "Bibliotheken",
+          "title": "Skizze und Modell",
           "pages": [
             {
-              "title": "Querschnittsbibliothek",
-              "page": "modell/querschnittsbibliothek",
-              "partner": "model/material-cross-section"
+              "title": "Elemente platzieren und bearbeiten",
+              "page": "modell/skizze",
+              "partner": "getting-started/overview"
             },
             {
-              "title": "Bibliothekswiederherstellung",
-              "page": "modell/bibliothekswiederherstellung",
-              "partner": "model/material-cross-section"
+              "title": "Positionen und Abschnittsänderungen",
+              "page": "modell/positionen",
+              "partner": "model/coordinates-units"
+            },
+            {
+              "title": "Namen, Beschriftungen und Notizen",
+              "page": "modell/beschriftungen",
+              "partner": "getting-started/overview"
             }
           ]
         },
@@ -136,8 +121,13 @@
           "title": "Berechnung und Ergebnisse",
           "pages": [
             {
-              "title": "Berechnung und Stabilität",
+              "title": "Wann liegen Ergebnisse vor?",
               "page": "ergebnisse/berechnung",
+              "partner": "background/troubleshooting"
+            },
+            {
+              "title": "Instabiles Modell prüfen",
+              "page": "ergebnisse/stabilitaet",
               "partner": "background/troubleshooting"
             },
             {
@@ -151,14 +141,19 @@
               "partner": "results/diagrams-reactions"
             },
             {
-              "title": "Reaktionen",
-              "page": "ergebnisse/reaktionen",
-              "partner": "results/diagrams-reactions"
+              "title": "Kennwerte und Abschnittsvergleich",
+              "page": "ergebnisse/kennwerte",
+              "partner": "results/stress-safety"
             },
             {
-              "title": "Spannung und Sicherheit",
+              "title": "Biegespannung und Sicherheitsfaktor",
               "page": "ergebnisse/spannung-sicherheit",
               "partner": "results/stress-safety"
+            },
+            {
+              "title": "Reaktionen und Gelenkgrößen",
+              "page": "ergebnisse/reaktionen",
+              "partner": "results/diagrams-reactions"
             }
           ]
         },
@@ -168,9 +163,94 @@
           "partner": "results/stress-safety"
         },
         {
+          "title": "Querschnittsbibliothek",
+          "pages": [
+            {
+              "title": "Querschnitte finden und vergleichen",
+              "page": "modell/querschnittsbibliothek",
+              "partner": "model/material-cross-section"
+            },
+            {
+              "title": "Querschnitte anlegen und verwalten",
+              "page": "bibliotheken/querschnitte-verwalten",
+              "partner": "model/material-cross-section"
+            },
+            {
+              "title": "Form und Maße festlegen",
+              "page": "bibliotheken/querschnitt-definieren",
+              "partner": "model/material-cross-section"
+            },
+            {
+              "title": "Querschnittswerte und Achsen",
+              "page": "bibliotheken/querschnittswerte",
+              "partner": "model/material-cross-section"
+            },
+            {
+              "title": "Benutzerdefinierter Querschnitt",
+              "page": "bibliotheken/benutzerdefiniert",
+              "partner": "model/material-cross-section"
+            }
+          ]
+        },
+        {
+          "title": "Werkstoffbibliothek",
+          "pages": [
+            {
+              "title": "Werkstoffe finden und vergleichen",
+              "page": "bibliotheken/werkstoffbibliothek",
+              "partner": "model/material-cross-section"
+            },
+            {
+              "title": "Eigene Werkstoffe verwalten",
+              "page": "bibliotheken/werkstoffe-verwalten",
+              "partner": "model/material-cross-section"
+            },
+            {
+              "title": "Werkstoffkennwerte",
+              "page": "bibliotheken/werkstoffkennwerte",
+              "partner": "model/material-cross-section"
+            }
+          ]
+        },
+        {
+          "title": "Dateien und Wiederherstellung",
+          "pages": [
+            {
+              "title": "Projekte öffnen und speichern",
+              "page": "projekt/oeffnen-speichern",
+              "partner": "getting-started/overview"
+            },
+            {
+              "title": "Projekt wiederherstellen",
+              "page": "projekt/wiederherstellung",
+              "partner": "getting-started/overview"
+            },
+            {
+              "title": "Bibliotheken sichern und wiederherstellen",
+              "page": "modell/bibliothekswiederherstellung",
+              "partner": "model/material-cross-section"
+            },
+            {
+              "title": "Bibliothek fehlt oder ist gesperrt",
+              "page": "bibliotheken/probleme",
+              "partner": "model/material-cross-section"
+            }
+          ]
+        },
+        {
           "title": "Einstellungen",
-          "page": "einstellungen",
-          "partner": "model/coordinates-units"
+          "pages": [
+            {
+              "title": "Einheiten und Sprache",
+              "page": "einstellungen",
+              "partner": "model/coordinates-units"
+            },
+            {
+              "title": "Zahlendarstellung und Rundung",
+              "page": "zahlendarstellung",
+              "partner": "model/coordinates-units"
+            }
+          ]
         },
         {
           "title": "Beispiele",
@@ -348,7 +428,7 @@
       "en": "model/material-cross-section"
     },
     "position-reference": {
-      "de": "modell/skizze",
+      "de": "modell/positionen",
       "en": "model/coordinates-units"
     },
     "action-create-report": {

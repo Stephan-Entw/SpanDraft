@@ -91,6 +91,14 @@ try
             throw new InvalidOperationException($"The navigation does not cover the {language} manual exactly once.");
         foreach (string page in pages) ValidateMath(File.ReadAllText(page), page);
         CopyTree(source, staged);
+        // Keep the manual's shape key in sync with the desktop form selector.
+        if (language == "de")
+        {
+            string icons = Path.Combine(root, "src", "SpanDraft.Desktop", "Assets", "Icons", "Own");
+            string forms = Directory.CreateDirectory(Path.Combine(staged, "assets", "forms")).FullName;
+            foreach (string icon in Directory.EnumerateFiles(icons, "section_*.svg"))
+                File.Copy(icon, Path.Combine(forms, Path.GetFileName(icon)), overwrite: true);
+        }
         PlaceScreenshots(staged, Path.Combine(help, "assets", language, "screenshots"));
         foreach (var leaf in leaves[language])
         {

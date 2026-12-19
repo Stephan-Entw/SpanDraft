@@ -1,31 +1,19 @@
 # Projekt erstellen und bearbeiten
 
-**Datei › Neues Projekt** (<kbd>Ctrl</kbd>+<kbd>N</kbd>) verwendet ein freies Startfenster oder öffnet eines für den Entwurf. Bereits geöffnete Projekte bleiben dabei in ihren Fenstern. Schon vor dem Erstellen sichert SpanDraft die bestätigten Eingaben im [Wiederherstellungsbereich](wiederherstellung.md).
+Unter **Datei → Neues Projekt** legen Sie den Balken fest. Ein Abschnitt reicht, solange Querschnitt, Einbaulage und Werkstoff über die gesamte Länge gleich bleiben. Ein Lager oder eine Last im Feld erfordert keine Teilung.
 
-<figure class="spandraft-window single-row setup-callouts">
-  <a href="../assets/screenshots/neues-projekt.png"><img src="../assets/screenshots/neues-projekt.png" alt="Seite Neues Projekt mit leeren Projektangaben und einem Abschnitt"></a>
-  <ol class="spandraft-callouts">
-    <li class="top" data-anchor="neues-projekt#angaben"><a href="#projektangaben"><b>Projektangaben</b><span>Titel, Ersteller, Projekt, Referenz</span></a></li>
-    <li class="top inset-caption create-project" data-anchor="neues-projekt#erstellen"><a href="#erstellen"><b>Projekt erstellen</b><span>wählbar, sobald alles vollständig ist</span></a></li>
-    <li class="bottom" data-anchor="neues-projekt#laenge"><a href="../modell/balken-abschnitte.md"><b>Länge</b><span>des Abschnitts</span></a></li>
-    <li class="bottom section" data-anchor="neues-projekt#querschnitt"><a href="../modell/querschnitt.md"><b>Querschnitt auswählen</b></a></li>
-    <li class="bottom material" data-anchor="neues-projekt#werkstoff"><a href="../modell/werkstoff.md"><b>Werkstoff auswählen</b></a></li>
-    <li class="bottom add-segment" data-anchor="neues-projekt#hinzufuegen"><a href="../modell/balken-abschnitte.md"><b>Abschnitt hinzufügen</b><span>weitere Abschnitte</span></a></li>
-  </ol>
-</figure>
+## Balken festlegen { #erstellen }
+
+<figure class="spandraft-detail" style="--screenshot-width: 28rem"><img src="../assets/screenshots/neues-projekt.png" alt="Neues Projekt mit einem Balken und der Option Abschnitt hinzufügen"></figure>
+
+Für den ersten Abschnitt sind Länge, [Querschnitt](../modell/querschnitt.md) und [Werkstoff](../modell/werkstoff.md) erforderlich. Prüfen Sie beim Querschnitt auch die [Einbaulage](../modell/einbaulage.md). Für ein abgestuftes Profil ergänzt **Abschnitt hinzufügen** den nächsten Abschnitt rechts. Die Gesamtlänge ergibt sich aus den Einzellängen.
+
+**Erstellen** öffnet die Skizze, sobald alle Abschnitte vollständig sind. Für die erste Berechnung fehlen jetzt noch die [Lager](../ergebnisse/stabilitaet.md). Der [Einfeldträger](../beispiele/einfeldtraeger.md) zeigt ein vollständiges Beispiel mit Last und Kontrollwerten.
 
 ## Projektangaben { #projektangaben }
 
-Unter **Datei → Projektangaben** können Sie freiwillig einen Berechnungstitel, einen Ersteller, ein Projekt und eine Referenz ergänzen. **Projekt** und **Referenz** eignen sich für Angaben wie Auftrag und Zeichnungsnummer. Für **Erstellt von** schlägt SpanDraft den zuletzt verwendeten Namen vor, unter Windows beim ersten Projekt den Benutzernamen.
+Titel, Ersteller, Projekt und Referenz lassen sich unter **Datei → Projektangaben …** für den [Bericht](../bericht.md) ergänzen. Für die Berechnung sind diese Angaben optional.
 
-## Projekt erstellen { #erstellen }
+## Bestehendes Projekt ändern { #projekteigenschaften }
 
-Für **Projekt erstellen** braucht jeder [Abschnitt](../modell/balken-abschnitte.md) eine gültige Länge, einen Querschnitt mit Biegeachse und einen Werkstoff. Danach bearbeiten Sie Lager, Gelenke und Lasten in der [Skizze](../modell/skizze.md). Das erstellte Projekt erhält mit dem ersten [Speichern](oeffnen-speichern.md#speichern) eine Projektdatei.
-
-## Projekteigenschaften ändern { #projekteigenschaften }
-
-Unter **Datei → Projektangaben** ändern Sie die Angaben zum Projekt. Die Abschnitte bearbeiten Sie unter **Modell**.
-
-<figure class="spandraft-dialog"><img src="../assets/screenshots/kopf-projekteigenschaften.png" alt="Kopfzeile der Projekteigenschaften mit Abbrechen und Übernehmen"></figure>
-
-**Übernehmen** schreibt die Änderungen gemeinsam in den Projektstand. Sie lassen sich als ein Schritt [rückgängig machen](../modell/skizze.md#rueckgaengig). Änderungen an der Geometrie können die Positionen von Lagern und Lasten verschieben. Wie SpanDraft die Positionen neu bestimmt und welche Änderungen es ablehnt, steht unter [Positionsbezüge und Abschnittsänderungen](../modell/skizze.md#gemessen-ab). Bei aktivem [Eigengewicht](../modell/lasten/eigengewicht.md) muss jeder Abschnitt auch nach der Änderung eine Werkstoffdichte haben.
+**Datei → Balkenabschnitte …** öffnet den [Balkenentwurf](../modell/balken-abschnitte.md). Lager und Lasten bearbeiten Sie in der [Skizze](../modell/skizze.md). Mit [Speichern unter](oeffnen-speichern.md#speichern) lässt sich eine Variante getrennt vom Ausgangsprojekt sichern.

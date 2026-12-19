@@ -1,6 +1,6 @@
 # SpanDraft-Hilfe – Konzept und Vorgaben
 
-Fassung 7 · Stand: 19.12.2026
+Fassung 9 · Stand: 19.12.2026
 Umsetzung in `help/docs/de`, Navigation und Hilfe-IDs in `help/pages.json`.
 
 ## 1 Ziel und Zielgruppe
@@ -24,14 +24,15 @@ Das Handbuch richtet sich an Anwender mit ingenieurwissenschaftlichem Fachwissen
 
 Das *Benutzerhandbuch* eröffnet den Zugang über die beschriftete Programmabbildung, wenige Arbeitseinstiege, die drei bebilderten Beispielprojekte, häufige Problemlösungen und einen Link zur technischen Dokumentation. Beispielkarten auf der Startseite dienen dem gezielten Einstieg in konkrete Berechnungsmodelle. Die vollständige Navigation steht in `help/pages.json`.
 
-Die Kapitel folgen den Aufgaben **Projektverwaltung**, **Modellierung**, **Bibliotheken**, **Lager und Gelenke**, **Lasten**, **Berechnung und Ergebnisse**, **Bericht**, **Einstellungen** und **Beispiele**. Projektfenster und Dateizugriff gehören zur Projektverwaltung. Die Modellreferenz erklärt die Arbeit am Balken. Die Ergebnisartikel erläutern Voraussetzungen, Stabilität und die Bedeutung der angezeigten Werte.
+Die Navigation hat zwei Ebenen. Projekte und Abschnitte, Skizze und Modell, Lager und Gelenke, Lasten sowie Berechnung und Ergebnisse führen von der Eingabe zur Auswertung. Der Bericht ist direkt erreichbar. Die beiden Bibliotheken haben eigene Kapitel, da sie ohne Projekt verwendbar sind. Dateien und Wiederherstellung, Einstellungen und Beispiele schließen die Navigation ab.
 
 Die folgenden Artikel trennen die Arbeit am Abschnitt, die Verwaltung von Vorlagen und die Auswertung an einer Balkenstelle.
 
 - **Einbaulage** erklärt die Ausrichtung geometrischer Querschnitte auf der Abschnittskarte, ihre Wirkung auf Biegung und Ergebnisse sowie die Grenzen bei manuellen Querschnitten. Der Artikel ist das gemeinsame F1-Ziel für die Einbaulage-Bedienung.
-- **Querschnittsbibliothek** unterscheidet Projektkopie und gespeicherte Vorlage und erklärt die Verwaltung von Profilen, Gruppen und Favoriten.
+- **Querschnittsbibliothek** ist ein eigenständiges Kapitel für Suche und Vergleich, Verwaltung, Formeingabe, Achsen und manuelle Werte. **Querschnitt zuweisen** behandelt die Auswahl am Abschnitt und die Projektkopie.
 - **Probe** ist das F1-Ziel für Einzelwerte und die Ablesung beider Seiten einer Sprungstelle. **Diagramme** bleibt das Ziel für die Ergebnisebene.
-- **Bibliothekswiederherstellung** behandelt Sicherung, Wiederherstellung und Schutz der Querschnitts- und Werkstoffbibliotheken. Die Wiederherstellung ungespeicherter Projektarbeit bleibt ein eigener Artikel in der Projektverwaltung. Beide Bereiche verweisen aufeinander.
+- **Werkstoffbibliothek** trennt Suche und Vergleich, eigene Einträge und Werkstoffkennwerte. Die Zuweisung und lokale Anpassung gehören zum Abschnitt.
+- **Dateien und Wiederherstellung** trennt ungespeicherte Projektarbeit vom Versionsverlauf der Bibliotheken. Zugriffsprobleme und Reparaturen führen zum jeweiligen Datenbestand.
 
 ## 4 Aufbau einer Seite
 

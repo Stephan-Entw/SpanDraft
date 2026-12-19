@@ -4,7 +4,7 @@ Eine Welle aus drei Abschnitten liegt auf zwei Lagern: dünne Lagersitze mit Ø 
 
 [Beispieldatei herunterladen](../assets/examples/abgesetzte-welle.spandraft)
 
-<figure class="spandraft-window"><a href="../assets/screenshots/beispiel-welle.png"><img src="../assets/screenshots/beispiel-welle.png" alt="Beispiel Abgesetzte Welle in SpanDraft"></a></figure>
+<figure class="spandraft-sketch"><a href="../assets/screenshots/beispiel-welle.png"><img src="../assets/screenshots/beispiel-welle.png" alt="Welle mit Absätzen bei 100 und 300 mm und Punktkraft bei 150 mm"></a></figure>
 
 | Eingabe | Wert |
 | --- | --- |
@@ -15,7 +15,7 @@ Eine Welle aus drei Abschnitten liegt auf zwei Lagern: dünne Lagersitze mit Ø 
 
 ## Was das Beispiel zeigt
 
-Das größte Biegemoment liegt unter der Kraft im dicken Abschnitt 2. Maßgebend ist trotzdem der dünne Abschnitt 1: Am Absatz bei 100 mm hat der dünne Abschnitt das kleinere Widerstandsmoment. Dort ergibt sich trotz des kleineren Moments die höchste Nennspannung. Siehe [Spannung und Sicherheit](../ergebnisse/spannung-sicherheit.md).
+Das größte Biegemoment liegt unter der Kraft im dicken Abschnitt 2. Maßgebend ist trotzdem der dünne Abschnitt 1: Am Absatz bei 100 mm hat der dünne Abschnitt das kleinere Widerstandsmoment. Dort ergibt sich trotz des kleineren Moments die höchste Nennspannung. Siehe [Abschnittsvergleich](../ergebnisse/kennwerte.md).
 
 !!! warning "Kerbwirkung am Absatz"
 
@@ -23,4 +23,5 @@ Das größte Biegemoment liegt unter der Kraft im dicken Abschnitt 2. Maßgebend
 
 ## Zum Ausprobieren
 
-- In den [Projekteigenschaften](../projekt/projekt-erstellen-bearbeiten.md#projekteigenschaften) den Durchmesser von Abschnitt 1 auf 35 mm erhöhen: Der maßgebende Abschnitt wechselt.
+- In den [Balkenabschnitten](../modell/balken-abschnitte.md) den Durchmesser von Abschnitt 1 auf 35 mm erhöhen: Der maßgebende Abschnitt wechselt.
+- Im Ausgangsmodell F1 auf Abschnitt 2 beziehen. Der Abstand zum Absatz beträgt 50 mm. Verlängern Sie Abschnitt 1 um 20 mm. Die Kraft wandert auf 170 mm. Prüfen Sie vor der Änderung auch die [Endbindung](../modell/positionen.md) des rechten Lagers.

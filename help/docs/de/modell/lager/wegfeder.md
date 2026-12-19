@@ -14,6 +14,8 @@ Für *k* erwartet der Dialog eine positive Federsteifigkeit als Kraft pro Länge
 
 ## Wegfeder und Drehfeder an derselben Stelle { #mit-drehfeder }
 
-Eine Wegfeder und eine [Drehfeder](drehfeder.md) ohne **Starr in w** dürfen sich eine Position teilen. SpanDraft rechnet beide als ein Lager mit elastischer Quer- und Drehabstützung. In der Reaktionstabelle teilen sie sich eine Zeile, zum Beispiel *A + B*.
+Eine Wegfeder und eine [Drehfeder](drehfeder.md) ohne **Starr in w** dürfen sich eine Position teilen. SpanDraft rechnet beide als ein Lager mit elastischer Quer- und Drehabstützung. Unter **Modell** lassen sich die beiden Federn einzeln öffnen und ändern. In der Reaktionstabelle teilen sie sich eine Zeile, zum Beispiel *A + B*.
 
 Ist **Starr in w** an der Drehfeder eingeschaltet, müssen Sie es vor dem Ergänzen einer Wegfeder an dieser Stelle ausschalten. Wenn bereits eine Wegfeder vorhanden ist, bietet der Drehfederdialog die Option nicht an.
+
+[Federreaktionen im Ergebnis ablesen](../../ergebnisse/reaktionen.md)

@@ -1,4 +1,4 @@
-# Öffnen und Speichern
+# Projekte öffnen und speichern
 
 Eine `.spandraft`-Datei enthält das Modell, die Projektangaben und die Lage der Beschriftungen. Werkstoffe und Querschnitte werden als Kopien gespeichert. Bibliotheksänderungen wirken sich erst aus, wenn Sie den gewünschten Eintrag dem Abschnitt erneut zuweisen. Ein gespeichertes Projekt lässt sich daher auch ohne die ursprünglichen Bibliotheken öffnen.
 
@@ -20,6 +20,6 @@ Beim ersten **Speichern** (<kbd>Ctrl</kbd>+<kbd>S</kbd>) fragt SpanDraft nach de
 
 - **Datei aus einer neueren Version:** Aktualisieren Sie SpanDraft über den [Microsoft Store](https://apps.microsoft.com/detail/9NVWB1M86PDZ) oder installieren Sie einen neueren [GitHub-Release](https://github.com/Stephan-Entw/SpanDraft/releases).
 - **Dateiaktion konnte nicht abgeschlossen werden:** Prüfen Sie beim Öffnen, ob der gewählte Pfad erreichbar und die Datei lokal verfügbar ist. Prüfen Sie beim Speichern Schreibrechte und freien Speicherplatz. Während eine Dateiaktion läuft, warten Sie deren Abschluss ab.
-- **Kennwerttyp fehlt:** Bei älteren Projektdateien kann ein eigener Werkstoff ohne Kennwerttyp vorliegen. Vor dem Speichern oder Erstellen eines Berichts [Re oder Rp0,2 festlegen](../modell/werkstoff.md#kennwerttyp).
+- **Kennwerttyp fehlt:** Bei älteren Projektdateien kann ein eigener Werkstoff ohne Kennwerttyp vorliegen. Vor dem Speichern oder Erstellen eines Berichts [Re oder Rp0,2 festlegen](../bibliotheken/werkstoffkennwerte.md#kennwerttyp).
 - **Die laufende Instanz antwortet nicht oder lehnt die Anfrage ab:** Wiederholen Sie den Vorgang im laufenden SpanDraft. Reagiert die Instanz auch dort nicht, beenden Sie sie bei Bedarf über den Task-Manager und starten Sie SpanDraft erneut.
 - **Der eigene Datenordner kann beim Start nicht bestimmt werden:** SpanDraft bricht den Start ab, um Einstellungen, Bibliotheken und Wiederherstellung vor dem Zugriff auf Daten einer anderen Installation zu schützen. Installieren Sie SpanDraft erneut.

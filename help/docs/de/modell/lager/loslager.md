@@ -2,10 +2,10 @@
 
 <span id="help-tool-roller"></span>
 
-Das Loslager hält nur die Querverschiebung starr. In den Reaktionen erscheint *R*<sub>y</sub>.
+Das Loslager hält den Balken quer zur Balkenachse. In Längsrichtung kann er sich verschieben, der Querschnitt kann sich drehen. Deshalb gibt es hier weder eine Längskraft noch ein Reaktionsmoment.
 
 <figure class="spandraft-sketch"><img src="../../assets/screenshots/skizze-loslager.png" alt="Loslager A in der Skizze"></figure>
 
-Auch ohne Längslast braucht das Modell mindestens ein Lager, das die Längsverschiebung hält. Wie sich ein Loslager mit anderen Lagern kombinieren lässt, steht unter [Berechnung und Stabilität](../../ergebnisse/berechnung.md#stabilitaet).
+Auch ohne Längslast braucht das Modell mindestens ein Lager, das die Längsverschiebung hält, etwa ein [Festlager](festlager.md). Wie sich ein Loslager mit anderen Lagern kombinieren lässt, steht unter [Stabilität prüfen](../../ergebnisse/stabilitaet.md#stabilitaet).
 
-[Position oder Lagertyp bearbeiten](../skizze.md#lager)
+[Position oder Lagertyp bearbeiten](../skizze.md#lager) · [Reaktionen zuordnen](../../ergebnisse/reaktionen.md)

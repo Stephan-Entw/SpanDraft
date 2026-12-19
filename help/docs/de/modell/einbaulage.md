@@ -1,19 +1,16 @@
-# Einbaulage
+# Einbaulage festlegen
 
-Die **Einbaulage** dreht einen Querschnitt um die Balkenachse. Sie legt fest, wie seine Flächenträgheitsmomente zu den globalen Biegerichtungen liegen und wie steif der Abschnitt bei gegebenem Werkstoff vertikal und seitlich wirkt; außerdem entscheidet sie, ob sich beide Biegerichtungen beeinflussen. Ein hochkant eingebautes Rechteck biegt sich unter derselben vertikalen Last deutlich weniger durch als ein flaches; bei 45° kann eine rein vertikale Last zusätzlich seitliche Biegung erzeugen. Die gespeicherte Querschnittsgeometrie bleibt unverändert.
+Ein hochkant eingebautes Rechteck biegt sich unter derselben vertikalen Last weniger durch als ein flach eingebautes. Bei 45° kann es zusätzlich seitlich ausweichen. Die Einbaulage dreht das Profil im Abschnitt und lässt die Bibliotheksvorlage unverändert.
 
 ## Einbaulage ändern { #einbaulage-aendern }
 
 <span id="help-installation-angle"></span>
 
-Die Einbaulage gehört zum einzelnen Abschnitt. Sie lässt sich beim Anlegen und später für jeden Abschnitt ändern:
+Die Zeile **Einbaulage** erscheint nach der Profilwahl im Abschnitt. Im geöffneten Projekt erreichen Sie sie über **Datei → Balkenabschnitte …**.
 
-1. Öffnen Sie die Abschnittsbearbeitung: unter **Neues Projekt** die Abschnittskarte oder im geöffneten Projekt den Stift am Abschnitt in **Modell** beziehungsweise **Datei › Balkenabschnitte …**.
-2. Wählen Sie in der Zeile **Einbaulage** eine Voreinstellung oder **Anderer Winkel …**.
-3. Bei **Anderer Winkel …** öffnet sich der **Einbauwinkel** mit Zahlenfeld und Regler von −180° bis 180°. Ohne manuelle Querschnitte ist jeder Winkel in diesem Bereich zulässig. Der Regler rastet beim Ziehen in der Nähe von 15°-Schritten ein; das ist eine Zieh-Hilfe. Exakte Zwischenwerte geben Sie im Zahlenfeld ein.
-4. **Erstellen** oder **Übernehmen** bestätigt den Entwurf, **Abbrechen** verwirft die Änderungen. **Duplizieren** kopiert die komplette Einbaulage in den neuen Abschnitt.
+Für einen freien Winkel öffnet **Anderer Winkel …** die Vorschau. Der Regler rastet in 15°-Schritten ein. Exakte Zwischenwerte von −180° bis 180° lassen sich direkt eingeben. Bei [manuellen Querschnitten](#manuell) ist die Auswahl eingeschränkt.
 
-Die Zeile **Einbaulage** zeigt die Voreinstellungen des Querschnitts und für freie Werte das Symbol mit dem eingestellten Winkel.
+**Erstellen** oder **Übernehmen** bestätigt den Entwurf. Beim Duplizieren eines Abschnitts bleibt seine Einbaulage erhalten.
 
 <figure class="spandraft-detail" style="--screenshot-width: 34rem"><img src="../assets/screenshots/einbaulage-auswahl.png" alt="Zeile Einbaulage der Abschnittsbearbeitung mit den Voreinstellungen 0° und 90° sowie Anderer Winkel"></figure>
 
@@ -82,21 +79,11 @@ Entkoppelt heißt nicht, dass nur eine Biegerichtung möglich wäre – die beid
 
 Ob der gesamte Balken seitlich ausweicht, hängt zusätzlich von Lasten, Lagerung und weiteren Abschnitten ab. Beim [Kragarm bei 45°](../beispiele/kragarm.md#einbaulage-experiment) erzeugt die rein vertikale Last sowohl eine vertikale als auch eine seitliche Durchbiegung. Die ausführliche Mechanik erläutert die Website unter [Rechenmodell und Annahmen](https://spandraft.com/de/technik/rechenmodell-und-annahmen/).
 
-## Manuelle Querschnitte und Kompatibilität { #manuell }
+## Warum sind manche Winkel gesperrt? { #manuell }
 
-Ein [benutzerdefinierter Querschnitt](querschnitt.md#benutzerdefiniert) verwendet manuelle Werte für Fläche, Trägheits- und Widerstandsmomente. SpanDraft behandelt diese Werte als entkoppelt: Die gewählte Achse trägt die vertikale Biegung, die seitliche Durchbiegung bleibt null. Ein manuelles Segment lässt sich deshalb nicht mit einer geometrischen Einbaulage kombinieren, die koppelt.
+<span id="manuelle-einbaulagen"></span>
 
-### Zulässige Einbaulagen neben manuellen Segmenten { #manuelle-einbaulagen }
-
-Liegt ein manuelles Segment im Balken, sind bei einem geometrischen Abschnitt mit unterschiedlichen Hauptsteifigkeiten nur Lagen zulässig, in denen eine Hauptachse global in Richtung *y* oder *z* zeigt:
-
-| Querschnitt | Zulässig neben manuellen Segmenten |
-|---|---|
-| **Rechteck** mit ungleichen Seiten | 0°, 90°, 180° und −90°; Zwischenwinkel wie 45° sind gesperrt. |
-| **Winkelprofil** | Die Hauptachsenlagen **U** und **V** sowie die um 90° gedrehten Lagen. Eine Lage nahe 0° kann gesperrt sein. |
-| **Quadrat** oder nur rundungsbedingt gleiche Hauptsteifigkeiten | Jeder Winkel, weil der Querschnitt in jeder Lage entkoppelt bleibt. |
-
-Die Karte weist auf die Einschränkung hin: **Aufgrund eines manuell definierten Querschnitts sind nur entkoppelte Einbaulagen verfügbar.** Nicht zulässige Voreinstellungen sind deaktiviert. Regler und Zahlenfeld führen ausschließlich zu den angebotenen Lagen; Zwischenwerte werden nicht übernommen.
+Sobald ein Abschnitt manuelle Querschnittswerte verwendet, müssen alle Abschnitte entkoppelt bleiben. Für ein Rechteck mit ungleichen Seiten eignen sich beispielsweise 0° oder 90°, für ein Winkelprofil die Hauptachsenlagen **U** oder **V**. Welche Lagen zur Verfügung stehen, zeigt die [Übersicht für benutzerdefinierte Querschnitte](../bibliotheken/benutzerdefiniert.md#kombinationen).
 
 ### Querschnitt wechseln { #querschnitt-wechseln }
 
@@ -108,4 +95,4 @@ Findet SpanDraft keine zulässige Lage, ist die Auswahl blockiert und nennt den 
 
 ## Ergebnisse und Bericht { #ergebnisse }
 
-Die Einbaulage ist keine Darstellungsoption: Sie kann Durchbiegung, Schnittgrößen, Lagerreaktionen, Biegespannung und Sicherheitsfaktor verändern. Welche [Ergebnisebene](../ergebnisse/diagramme.md#ergebnisebene) verfügbar ist, erklärt *Diagramme*. Wie [Spannung und Sicherheit](../ergebnisse/spannung-sicherheit.md#kennwerte) die Abschnitte bewerten, steht dort. Der [Bericht](../bericht.md) zeigt stets die drei vertikalen Diagramme; bei geometrischen Abschnitten erscheinen die installierten Werte *I*<sub>y</sub>, *I*<sub>z</sub> und *I*<sub>yz</sub>, außer bei Kreis oder Rundrohr zusätzlich Einbauwinkel und Ausrichtung.
+Die Einbaulage ist keine Darstellungsoption: Sie kann Durchbiegung, Schnittgrößen, Lagerreaktionen, Biegespannung und Sicherheitsfaktor verändern. Welche [Ergebnisebene](../ergebnisse/diagramme.md#ergebnisebene) verfügbar ist, erklärt *Diagramme*. Im [Abschnittsvergleich](../ergebnisse/kennwerte.md) sehen Sie, ob nach der Drehung ein anderer Abschnitt maßgebend ist. Der [Bericht](../bericht.md) zeigt stets die drei vertikalen Diagramme; bei geometrischen Abschnitten erscheinen die installierten Werte *I*<sub>y</sub>, *I*<sub>z</sub> und *I*<sub>yz</sub>, außer bei Kreis oder Rundrohr zusätzlich Einbauwinkel und Ausrichtung.

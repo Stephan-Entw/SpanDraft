@@ -532,7 +532,10 @@ body {
 
 .md-typeset table:not([class]) {
   display: table;
-  width: 100%;
+  width: auto;
+  min-width: 0;
+  max-width: min(100%, 72ch);
+  font-variant-numeric: tabular-nums;
   border: 0;
   border-collapse: collapse;
   border-radius: 0;
@@ -565,8 +568,15 @@ body {
   padding-right: 0;
 }
 
-.md-typeset table:not([class]) :where(th:first-child) {
-  width: 30%;
+@media (max-width: 32em) {
+  .md-typeset table:not([class]) :is(th, td):not(:last-child) {
+    padding-right: 0.45rem;
+  }
+
+  .md-typeset table:not([class]) :is(th, td:first-child) {
+    hyphens: auto;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* Message tables quote whole sentences in the first column. */

@@ -1,55 +1,45 @@
-# Querschnittsbibliothek
+# Querschnitte finden und vergleichen
 
-- **Am Balken auswählen** – Öffnen Sie **Datei → Balkenabschnitte …** und klicken Sie auf der gewünschten Abschnittskarte auf **Querschnitt**. Bei einem neuen Projekt sind die Karten bereits geöffnet.
-- **Vorlagen verwalten** – Öffnen Sie **Bearbeiten → Querschnittsbibliothek …**. Hier können Sie Profile unabhängig vom Projekt speichern.
+Die **Querschnittsbibliothek** ist Ihre persönliche Sammlung wiederverwendbarer Profile. Sie erreichen sie auf der Startseite oder über **Bearbeiten → Querschnittsbibliothek …**. Die Sammlung steht in jedem Projekt zur Verfügung.
 
-Jeder Abschnitt erhält eine eigene Kopie. Wenn Sie eine Vorlage ändern, müssen Sie sie am Abschnitt erneut auswählen, um den neuen Stand zu übernehmen.
+**Noch keine Einträge?** Die Liste zeigt nur gespeicherte Vorlagen. Über [Neuer Querschnitt](../bibliotheken/querschnitte-verwalten.md#neu) stehen acht [Grundformen](../bibliotheken/querschnitt-definieren.md#form) bereit – Rechteck, Rechteckrohr, Kreis, Rundrohr, I/H-, U-, T- und Winkelprofil. Alternativ lassen sich [Tabellenwerte eingeben](../bibliotheken/benutzerdefiniert.md).
 
-## Profil finden und verwenden
+<figure class="spandraft-window single-row">
+  <a href="../assets/screenshots/profilbestand.png"><img src="../assets/screenshots/profilbestand.png" alt="Querschnittsbibliothek mit neun Profilen. Der Rahmenholm ist unter Favoriten und Rahmenbau markiert. Rechts stehen die Maße und Werte des Rechtecks."></a>
+  <ol class="spandraft-callouts">
+    <li class="top" data-anchor="profilbestand#filter"><a href="#suche"><b>Suche und Filter</b><span>Liste eingrenzen</span></a></li>
+    <li class="top" data-anchor="profilbestand#neu"><a href="../bibliotheken/querschnitte-verwalten.md#neu"><b>Neuer Querschnitt</b><span>Profil anlegen</span></a></li>
+    <li class="top" data-anchor="profilbestand#profil"><a href="#vergleich"><b>Vorschau</b><span>Maße prüfen</span></a></li>
+    <li class="bottom" data-anchor="profilbestand#gruppen"><a href="../bibliotheken/querschnitte-verwalten.md#gruppen"><b>Gruppen und Favoriten</b><span>Profile ordnen</span></a></li>
+    <li class="bottom" data-anchor="profilbestand#aktionen"><a href="../bibliotheken/querschnitte-verwalten.md#vorlagen"><b>Duplizieren</b><span>Variante anlegen</span></a></li>
+  </ol>
+</figure>
 
-**Schnellauswahl** – Suchen Sie in der aufgeklappten Liste nach dem Profilnamen. Klicken Sie auf den Treffer, um ihn direkt in die Abschnittskarte zu übernehmen.
+## Ein Profil wiederfinden { #suche }
 
-**Profile vergleichen** – Wählen Sie in derselben Liste **Querschnittsbibliothek …**.
+Die Suche erfasst Namen, Form, Maße und Gruppe. Mit **Rahmenbau** als Gruppenfilter und *Rechteck* als Suchbegriff finden Sie zum Beispiel auch den *Rahmenholm*, obwohl die Form im Namen fehlt.
 
-1. Suchen Sie nach Name, Form oder Gruppe. Fehlt ein Eintrag, leeren Sie das Suchfeld und wählen Sie **Alle Gruppen**.
-2. Wählen Sie unter **Im Projekt** die bereits verwendete Fassung oder in einer Bibliotheksgruppe die gespeicherte Vorlage. Prüfen Sie die Maße.
-3. Klicken Sie auf **Am Balken verwenden** oder bei mehreren Abschnitten auf **Für … verwenden**.
+**Warum ist der Rahmenholm zweimal markiert?** Der Stern macht ihn zusätzlich unter **Favoriten** erreichbar. Beide Zeilen gehören zum selben Eintrag. Eine Änderung gilt deshalb an beiden Stellen.
 
-Bestätigen Sie nach beiden Auswahlwegen die Abschnittskarten mit **Übernehmen**, bei einem neuen Projekt mit **Erstellen**.
+<span id="gruppen"></span><span id="vorlagen"></span>
 
-## Nur den Abschnitt ändern
+[Gruppen und Favoriten verwalten](../bibliotheken/querschnitte-verwalten.md#gruppen) · [Vorlagen anlegen und ändern](../bibliotheken/querschnitte-verwalten.md)
 
-Angenommen, Sie verwenden den *Rahmenholm* aus der Bibliothek mit 40 × 80 mm. Für einen Abschnitt brauchen Sie 40 × 100 mm.
+## Profile vergleichen { #vergleich }
 
-1. Klicken Sie auf den Stift neben dem Querschnitt der Abschnittskarte (**Querschnitt im Projekt bearbeiten**).
-2. Ändern Sie die Höhe auf 100 mm und behalten Sie den Namen *Rahmenholm*. Bestätigen Sie mit **Für … verwenden** und anschließend mit **Übernehmen**. Die übrigen Abschnitte und die Bibliothek behalten 40 × 80 mm.
+Ein Klick auf einen Spaltenkopf sortiert jede Gruppe für sich. Ein weiterer kehrt die Reihenfolge um. So finden Sie beispielsweise innerhalb von *Rahmenbau* das Profil mit dem größten *I*<sub>y</sub>.
 
-Öffnen Sie die Bibliothek wieder über die Abschnittskarte. **Abweichende Definition** am Bibliothekseintrag bedeutet, dass es im Projekt unter demselben Namen einen anderen Querschnitt gibt. Für die höhere Variante wählen Sie **Im Projekt**, für die ursprüngliche Höhe den Bibliothekseintrag.
+- **Flächenträgheitsmoment I** – Bei gleichem Werkstoff ist das Profil mit dem größeren *I* um die betrachtete Hauptachse biegesteifer.
+- **Widerstandsmoment W** – Unterscheiden sich die Werte der beiden Randseiten, steht in der Liste der kleinere. Die [Detailansicht](../bibliotheken/querschnittswerte.md) zeigt beide Werte.
 
-## Profil für weitere Projekte speichern
+Die Vorschau rechts zeigt die markierte Vorlage. Ein Doppelklick öffnet sie zum Bearbeiten. Die [Einbaulage](einbaulage.md) legen Sie für jeden Abschnitt separat fest.
 
-**Aus dem Projekt** – Klicken Sie in der vollständigen Auswahl unter **Im Projekt** mit der rechten Maustaste auf den *Rahmenholm* und wählen Sie **In Bibliothek speichern**. Geben Sie der Variante einen freien Namen, etwa *Rahmenholm 100*, und klicken Sie auf **Speichern**.
+## Wo ist mein Projektprofil? { #projekt }
 
-**Beim Bearbeiten am Balken** können Sie **In Bibliothek speichern** auch direkt verwenden. Vergeben Sie bei einem Namenskonflikt zuerst einen anderen Namen. Die Vorlage bleibt gespeichert, selbst wenn Sie die Abschnittsänderung verwerfen. Soll die Variante auch am Balken gelten, übernehmen Sie sie dort zusätzlich.
+Ein nur am Balken definierter Querschnitt bleibt im Projekt. Für die [Auswahl am Balken](querschnitt.md#projekt) öffnen Sie **Querschnitt → Querschnittsbibliothek …** auf der Abschnittskarte. Dort erscheint zusätzlich **Im Projekt**. Hier können Sie auch [ein Profil in die Bibliothek übernehmen](../bibliotheken/querschnitte-verwalten.md#aus-projekt).
 
-**Neue Vorlage** – Wählen Sie über **Neuer Querschnitt** in der Bibliothek die Form. Legen Sie [Maße und Namen](querschnitt.md#eingeben) fest und klicken Sie auf **Speichern**.
+<span id="anpassen"></span>
 
-## Vorlage ändern, duplizieren oder löschen
+Für eine [Änderung an nur einem Abschnitt](querschnitt.md#anpassen) öffnen Sie die Projektkopie. Fehlt eine gespeicherte Vorlage trotz leerem Suchfeld und **Alle Gruppen**, prüfen Sie die [Bibliothekswiederherstellung](bibliothekswiederherstellung.md).
 
-Klicken Sie mit der rechten Maustaste auf den Eintrag in einer Bibliotheksgruppe. Diese Befehle ändern auch dann nur die Bibliothek, wenn Sie vom Balken aus zur Auswahl gelangt sind.
-
-- **Bearbeiten…** öffnet die Vorlage. Ändern Sie die Höhe des *Rahmenholms* auf 100 mm und klicken Sie auf **Speichern**, um die bisherige Vorlage zu ersetzen.
-- **Duplizieren** öffnet eine Kopie. Ändern Sie Maße und Namen und klicken Sie auf **Speichern**, um beide Varianten zu behalten.
-- **Löschen** entfernt nach Bestätigung die Vorlage einschließlich ihres Favoriteneintrags. Bereits verwendete Profile bleiben im Projekt erhalten.
-
-## Gruppen und Favoriten
-
-Klicken Sie auf den **Stern** in der Profilzeile. Der *Rahmenholm* erscheint zusätzlich unter **Favoriten**. Beide Zeilen führen zum selben Eintrag. Ein weiterer Klick auf den Stern entfernt nur die Favoritenmarkierung.
-
-<figure class="spandraft-window"><img src="../assets/screenshots/querschnittsbibliothek.png" alt="Der markierte Rahmenholm steht unter Favoriten und in der eigenen Gruppe Rahmenbau. Rechts in beiden Zeilen ist der Stern ausgefüllt."></figure>
-
-Ohne eigene Zuordnung sortiert SpanDraft Profile nach ihrer Form. Klicken Sie mit der rechten Maustaste auf das Profil und wählen Sie **In Gruppe verschieben**. Wählen Sie eine vorhandene Gruppe oder **Neue Gruppe …** und geben Sie deren Namen ein. Um die eigene Zuordnung aufzuheben, wählen Sie im selben Menü unter **nach Form** die Formgruppe des Profils.
-
-Über **…** am eigenen Gruppennamen können Sie die Gruppe umbenennen, nach oben oder unten verschieben oder löschen. Beim Löschen der Gruppe kehren ihre Profile in die jeweiligen Formgruppen zurück.
-
-Fehlen gespeicherte Einträge, lesen Sie [Bibliothekswiederherstellung](bibliothekswiederherstellung.md).
+[Fehlende Einträge oder Gruppen prüfen](../bibliotheken/probleme.md) · [Bibliothek sichern](bibliothekswiederherstellung.md)

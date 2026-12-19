@@ -71,6 +71,21 @@ internal static class HelpScreenshots
         using var stream = new MemoryStream();
         bitmap.Save(stream, PngBitmapEncoderOptions.Default);
         using var full = SKBitmap.Decode(stream.ToArray());
+        // The headless window renders the rail background but omits its scroll content.
+        // Render the live stack in the same position and at the same scale.
+        if (scene.Crop is WindowCrop && stage.Main.CurrentViewModel is EditorViewModel)
+        {
+            var rail = (StackPanel)stage.Find<ScrollViewer>("ToolRailScroll").Content!;
+            var bounds = stage.BoundsOf(rail);
+            using var tools = new RenderTargetBitmap(new PixelSize((int)bounds.Width * scale, (int)bounds.Height * scale),
+                new Vector(96 * scale, 96 * scale));
+            tools.Render(rail);
+            using var buffer = new MemoryStream();
+            tools.Save(buffer, PngBitmapEncoderOptions.Default);
+            using var layer = SKBitmap.Decode(buffer.ToArray());
+            using var canvas = new SKCanvas(full);
+            canvas.DrawBitmap(layer, (float)bounds.X * scale, (float)bounds.Y * scale);
+        }
         Rect area = scene.Crop.Area(stage);
         var pixels = new SKRectI((int)Math.Floor(area.X * scale), (int)Math.Floor(area.Y * scale),
             (int)Math.Ceiling(area.Right * scale), (int)Math.Ceiling(area.Bottom * scale));

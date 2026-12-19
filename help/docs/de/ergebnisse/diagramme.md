@@ -6,21 +6,15 @@ Unter der Skizze zeigt SpanDraft drei Diagramme: Durchbiegung, Querkraft und Bie
 
 <span id="help-result-plane"></span>
 
-Die Ergebnisebene bestimmt, welche Größen Diagramme und Probe anzeigen:
+**Vertikal** zeigt die Biegung in der *x-z*-Ebene. Durchbiegung nach oben und ein sagendes Biegemoment sind positiv. Positive Querkraft wirkt am linken Schnittufer nach oben und am rechten nach unten.
 
-| Ergebnisebene | Diagramme | Werte der Probe | Bedeutung und Vorzeichen |
-|---|---|---|---|
-| **Vertikal (x-z)** | *w*<sub>z</sub>, *V*<sub>z</sub>, *M*<sub>y</sub> | *w*<sub>z</sub>, *ψ*<sub>z</sub>, *V*<sub>z</sub>, *M*<sub>y</sub> | *w*<sub>z</sub> nach oben positiv; *V*<sub>z</sub> am linken Schnittufer nach oben und am rechten nach unten positiv; *M*<sub>y</sub> bei sagender Biegung positiv. |
-| **Seitlich (x-y)** | *w*<sub>y</sub>, *V*<sub>y</sub>, *M*<sub>z</sub> | *w*<sub>y</sub>, *ψ*<sub>y</sub>, *V*<sub>y</sub>, *M*<sub>z</sub> | *w*<sub>y</sub> in positiver globaler *y*-Richtung; *V*<sub>y</sub> und *M*<sub>z</sub> sind die seitlichen Komponenten. |
-| **Kombiniert** | \|*w*\|, \|*V*\|, \|*M*\| | \|*w*\|, \|*V*\|, \|*M*\|; kein Drehwinkel | Nichtnegativer Betrag der resultierenden Größe aus vertikalem und seitlichem Anteil an derselben Stelle. |
+**Seitlich** zeigt die Biegung in der *x-y*-Ebene. Positive Durchbiegung weist in Richtung +*y*. Der [Kragarm bei 45°](../beispiele/kragarm.md#einbaulage-experiment) zeigt, wie eine vertikale Last seitliche Verformung erzeugt.
 
-*ψ*<sub>z</sub> und *ψ*<sub>y</sub> sind Biegedrehwinkel, also die Neigung der Biegelinie in der jeweiligen Ebene. Sie sind keine Torsion.
+**Kombiniert** zeigt für jede Stelle den Betrag aus beiden Komponenten. Um die Richtung zu prüfen, wechseln Sie zurück in die einzelne Ebene. Die [Probe](probe.md#werte) bleibt an derselben Stelle. Kennwerte und Reaktionen ändern sich beim Umschalten nicht.
 
-Der Umschalter **Ergebnisebene** erscheint, wenn mindestens einer der drei lateralen Verläufe – *w*<sub>y</sub>, *V*<sub>y</sub> oder *M*<sub>z</sub> – nicht nachweislich überall null ist. Fehlt er bei vorhandenen Ergebnissen, sind alle drei nachweislich null. Umgekehrt kann er auch erscheinen, wenn laterale Werte sehr klein oder in der Anzeige auf null gerundet sind; die bloße Anzeige entscheidet nicht über seine Sichtbarkeit.
+**Kein Umschalter sichtbar?** Dann sind bei vorliegenden Ergebnissen alle drei seitlichen Verläufe über die gesamte Länge null. Sehr kleine Werte können dagegen gerundet als null erscheinen und trotzdem die Ebenenauswahl ermöglichen.
 
-Ein Ebenenwechsel ist eine reine Ansichtsänderung: Es wird nicht neu gerechnet, Kennwerte und Reaktionen bleiben unverändert. Das Umschalten auf **Kombiniert** zeigt statt der vorzeichenbehafteten Komponenten die Beträge. Die Aufnahme zeigt den gekoppelten Kragarm bei 45°.
-
-<figure class="spandraft-window"><img src="../assets/screenshots/diagramme-kombiniert.png" alt="Gezielter Ausschnitt der Diagramme des Kragarms bei 45°: Ergebnisebene Kombiniert mit den Betragsverläufen für Durchbiegung, Querkraft und Biegemoment"></figure>
+<figure class="spandraft-window"><img src="../assets/screenshots/diagramme-kombiniert.png" alt="Kragarm bei 45° mit kombinierter Durchbiegung von maximal 11,6 mm"></figure>
 
 ## Sprünge und Gelenke { #sprungstellen }
 
@@ -31,11 +25,11 @@ Ein Ebenenwechsel ist eine reine Ansichtsänderung: Es wird nicht neu gerechnet,
 | **Punktkraft** | *V*<sub>z</sub> springt. *M*<sub>y</sub> erhält einen Knick, also eine geänderte Steigung, springt aber nicht. |
 | **Äußeres Moment** | *M*<sub>y</sub> springt; *V*<sub>z</sub> bleibt stetig. |
 | **Lagerreaktion** | Eine Querkraftreaktion lässt *V*<sub>z</sub> springen, eine Momentenreaktion *M*<sub>y</sub>. Wirkt nur eine von beiden, bleibt die andere Größe stetig. |
-| **Beginn oder Ende einer Streckenlast** | Ändert nur die Steigung von *V*<sub>z</sub> und *M*<sub>y</sub>; der Wert springt dort nicht. |
+| **Beginn oder Ende einer Streckenlast** | Beide Verläufe bleiben stetig. Ändert sich die Last sprunghaft, ändern sich die Steigung der Querkraft und die Krümmung des Momentenverlaufs. |
 
 Ein **Gelenk** ist eine Momentenfreigabe und keine zusätzliche Last. Es setzt das vertikale Biegemoment *M*<sub>y</sub> an dieser Stelle auf null. Die Durchbiegung bleibt stetig; der Biegedrehwinkel *ψ*<sub>z</sub> kann links und rechts verschieden sein, muss aber nicht springen. Die Verläufe von *w*, *V*<sub>z</sub> und *M*<sub>y</sub> werden allein durch das Gelenk nicht sprunghaft. Springt *V*<sub>z</sub> an einem Gelenk, liegt das an einer dort ebenfalls wirkenden Punktkraft oder Lagerreaktion.
 
-### Minimum, Maximum und Nullverlauf { #extrema }
+## Minimum, Maximum und Nullverlauf { #extrema }
 
 | Darstellung | Extremwertmarker |
 |---|---|

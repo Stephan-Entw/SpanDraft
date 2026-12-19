@@ -61,9 +61,6 @@
 .md-typeset figure.spandraft-window img {
   max-width: 100%;
   height: auto;
-  border: 0.05rem solid var(--md-default-fg-color--lighter);
-  border-radius: 0.3rem;
-  box-shadow: 0 0.05rem 0.1rem rgb(32 38 49 / 5%), 0 0.4rem 1.2rem rgb(32 38 49 / 5%);
 }
 
 .md-typeset figure.spandraft-window > ol.spandraft-callouts {
@@ -398,10 +395,6 @@ span[id^="help-"] {
   width: var(--screenshot-width, 34rem);
   max-width: 100%;
   height: auto;
-  border: 0.05rem solid var(--sd-border);
-  border-radius: 0.3rem;
-  background: var(--sd-surface-subtle);
-  box-shadow: 0 0.05rem 0.1rem rgb(32 38 49 / 5%), 0 0.4rem 1.2rem rgb(32 38 49 / 5%);
 }
 
 /* The live Probe toggle inside a sentence. Its transparent corners show the page background like the tool rail. */
@@ -557,5 +550,107 @@ span[id^="help-"] {
     padding-top: 0.85rem;
     border-top: 0.05rem solid var(--sd-border);
     border-left: 0;
+  }
+}
+
+/* Pair a compact readout with its interpretation when both fit. */
+.md-typeset .spandraft-reading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-block: 1em;
+}
+
+.md-typeset .spandraft-reading > div {
+  flex: 1 1 14rem;
+}
+
+.md-typeset .spandraft-reading figure.spandraft-window,
+.md-typeset .spandraft-reading p:first-child {
+  margin-top: 0;
+}
+
+.md-typeset .spandraft-reading figure.spandraft-window,
+.md-typeset .spandraft-reading p:last-child {
+  margin-bottom: 0;
+}
+
+/* Keep task names aligned along a numbered sequence. */
+.md-typeset ol.spandraft-steps {
+  list-style: none;
+  padding: 0;
+  margin-inline-start: 0;
+}
+
+.md-typeset ol.spandraft-steps > li {
+  position: relative;
+  margin: 0;
+  padding-inline-start: 2rem;
+  padding-bottom: 0.75rem;
+}
+
+.md-typeset ol.spandraft-steps > li:last-child {
+  padding-bottom: 0;
+}
+
+.md-typeset ol.spandraft-steps > li::before {
+  content: counter(list-item);
+  box-sizing: border-box;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  position: absolute;
+  inset-inline-start: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  display: grid;
+  place-items: center;
+  color: var(--md-typeset-a-color);
+  border: 0.05rem solid currentColor;
+  border-radius: 50%;
+  font-weight: 600;
+}
+
+.md-typeset ol.spandraft-steps > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0.625rem;
+  top: 1.25rem;
+  bottom: 0;
+  border-inline-start: 0.05rem solid var(--md-default-fg-color--lighter);
+}
+
+/* Size short reference tables to their contents, keeping prose at reading width. */
+.md-typeset .spandraft-reference-table table:not([class]) {
+  width: auto;
+  min-width: 0;
+  max-width: 72ch;
+  font-variant-numeric: tabular-nums;
+}
+
+.md-typeset .spandraft-reference-table table:not([class]) th:first-child {
+  width: auto;
+}
+
+.md-typeset .spandraft-reference-table table:not([class]) td {
+  vertical-align: middle;
+}
+
+.md-typeset .spandraft-reference-table td:has(img) {
+  white-space: nowrap;
+}
+
+.md-typeset .spandraft-reference-table td img {
+  vertical-align: middle;
+  margin-right: 0.4rem;
+}
+
+.md-typeset .spandraft-reference-table.numeric :is(th, td):not(:first-child) {
+  text-align: right;
+}
+
+@media (min-width: 40em) {
+  .md-typeset .spandraft-reference-table td:first-child {
+    white-space: nowrap;
   }
 }

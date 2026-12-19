@@ -9,6 +9,7 @@ using SpanDraft.Core.Supports;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Controls;
 using SpanDraft.Desktop.Persistence;
+using SpanDraft.Desktop.Libraries;
 using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.ViewModels;
 
@@ -41,18 +42,23 @@ internal static class HelpScenes
         {
             stage.Main.NewCommand.Execute(null);
             return Task.CompletedTask;
-        }, new WindowCrop(), SetupAnchors),
+        }, new ControlCrop(stage => stage.Find<Control>("SetupDialog")), SetupAnchors),
         new("abschnitte", WindowWidth, WindowHeight, async stage =>
         {
             await stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft");
             stage.Editor.ChangeProjectCommand.Execute(null);
-        }, new WindowCrop(),
+        }, new AreaCrop(stage =>
+        {
+            var editor = stage.BoundsOf(stage.Find<Control>("SetupDialog"));
+            return new Rect(0, editor.Y, editor.Right, editor.Height);
+        }),
             [
-                ("laenge", s => s.At(s.Find<Control>("SetupLengthInput"), 0.5, 1)),
-                ("querschnitt", s => s.At(s.Find<Control>("SectionCardButton"), 0.3, 1)),
-                ("werkstoff", s => s.At(s.Find<Control>("MaterialCardButton"), 0.21, 1)),
-                ("hinzufuegen", s => s.At(s.Find<Control>("BeamGroup"), 0.95, 0)),
+                ("laenge", s => s.At(s.Find<Control>("SetupLengthInput"), 0.5, 0)),
+                ("querschnitt", s => s.At(s.Find<Control>("SectionCardButton"), 0.25, 1)),
+                ("werkstoff", s => s.At(s.Find<Control>("MaterialCardButton"), 0.82, 1))
             ]),
+        new("einfeld-skizze", WindowWidth, WindowHeight, stage => stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft"),
+            new ContentCrop(new ControlCrop(stage => stage.Find<Control>("BeamSurface")), Margin: 12)),
         new("kopf-projekteigenschaften", WindowWidth, WindowHeight, async stage =>
         {
             await stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft");
@@ -77,15 +83,18 @@ internal static class HelpScenes
             EarlierSession = UnsavedChange
         },
         // The selection pages are as tall as their content needs; the width is that of every window picture.
-        new("werkstoff", WindowWidth, 700, stage => OpenSetupStep(stage, card => card.ChangeMaterialCommand), new WindowCrop(),
+        new("werkstoff", 1180, 700, stage =>
+        {
+            stage.Main.MaterialsCommand.Execute(null);
+            var list = (MaterialSelectionViewModel)stage.Main.CurrentViewModel;
+            list.SelectedEntry = list.BuiltInEntries.First(item => item.Material.Name == "S235JR");
+            return Task.CompletedTask;
+        }, new WindowCrop(),
             [
-                // Points on the edges of the areas, so no leader line runs through text or a control.
-                ("filter", s => s.At(s.Find<Control>("MaterialSources"), 0.83, 1)),
-                ("suche", s => s.At(s.Find<Control>("MaterialSearchInput"), 0.23, 0)),
-                ("neu", s => s.At(s.Find<Control>("NewMaterialButton"), 0.08, 0)),
-                ("liste", s => s.At(s.Find<Control>("MaterialEntries"), 0.5, 0.8)),
-                ("eigenschaften", s => s.At(s.Find<Control>("MaterialDetails"), 0.58, 1)),
-                ("uebernehmen", s => s.At(s.Find<Control>("UseMaterialButton"), 0.42, 0)),
+                ("suche", s => s.At(s.Find<Control>("MaterialSearchInput"), 0.75, 0)),
+                ("filter", s => s.At(s.Find<Control>("MaterialSources"), 0.25, 0)),
+                ("neu", s => s.At(s.Find<Control>("NewMaterialButton"), 0.87, 0)),
+                ("eigenschaften", s => s.At(s.Find<Control>("MaterialDetails"), 0.5, 1))
             ]),
         new("werkstoffeditor", WindowWidth, 700, async stage =>
         {
@@ -93,19 +102,39 @@ internal static class HelpScenes
             ((MaterialSelectionViewModel)stage.Main.Setup!.CurrentStep!).NewCommand.Execute(null);
             stage.Pump();
         }, new ControlCrop(stage => stage.Find<Border>("Frame"))),
-        new("querschnittsbibliothek", 1000, 760, stage =>
+        Picker("auswahl-querschnitt", "SectionCardButton"),
+        Picker("auswahl-werkstoff", "MaterialCardButton"),
+        new("querschnittsbibliothek", 1100, 680, async stage =>
         {
-            stage.Main.ProfilesCommand.Execute(null);
-            return Task.CompletedTask;
-        }, new AreaCrop(stage =>
+            await OpenFrame(stage);
+            stage.Main.OpenLibrary(sections: true, forSelection: true);
+            var library = (SectionLibraryViewModel)stage.Main.CurrentViewModel;
+            library.ToggleBlock("user:Rahmenbau");
+            library.SelectedRow = library.Rows.First(row => row.Differs);
+            stage.Pump();
+        }, new WindowCrop(),
+            [
+                ("suche", s => s.At(s.Find<Control>("GroupFilter"), 1, 0)),
+                ("neu", s => s.At(s.Find<Control>("NewMenuButton"), 0.5, 0)),
+                ("profil", s => s.At(s.Find<Control>("DetailHeader"), 0.525, 0)),
+                ("gruppen", s => s.At(s.Find<Control>("SectionEntries"), 0.23, 0.92)),
+                ("werte", s => s.At(s.Find<Control>("DetailBody"), 0.4, 1))
+            ])
         {
-            var list = stage.BoundsOf(stage.Find<Border>("ListCard"));
-            return new Rect(list.X, list.Y, list.Width, 238);
-        }))
-        {
-            Sections = new([new("Rahmenholm", new RectangleSectionGeometry(Length.FromMeters(.04), Length.FromMeters(.08)),
-                "Rahmenbau", isFavorite: true)], [new("Rahmenbau")])
+            Sections = Profiles()
         },
+        new("profilbestand", 1100, 700, stage => ShowProfile(stage, "Rahmenholm"), new WindowCrop(),
+            [
+                ("filter", s => s.At(s.Find<Control>("GroupFilter"), 1, 0)),
+                ("neu", s => s.At(s.Find<Control>("NewMenuButton"), 0.5, 0)),
+                ("profil", s => s.At(s.Find<Control>("DetailHeader"), 0.45, 0)),
+                ("gruppen", s => s.At(s.Find<Control>("SectionEntries"), 0.23, 0.96)),
+                ("aktionen", s => s.At(s.Find<Control>("DuplicateAction"), 0.5, 1))
+            ]) { Sections = Profiles() },
+        new("profilachsen", 1100, 850, stage => ShowProfile(stage, "Winkel 60 × 100 × 8"),
+            ControlsCrop(0, "DetailBody")) { Sections = Profiles() },
+        new("profilmasse", 1200, 800, stage => ShowProfile(stage, "Winkel 60 × 100 × 8", edit: true),
+            ControlsCrop(6, "ShapeSelector", "DrawingCanvas", "Field")) { Sections = Profiles() },
         new("querschnitt", WindowWidth, 760, stage => OpenSetupStep(stage, card => card.ChangeSectionCommand), new WindowCrop(),
             [
                 ("name", s => s.At(s.Find<Control>("DetailHeader"), 0.88, 0)),
@@ -176,7 +205,7 @@ internal static class HelpScenes
             await stage.Open(CantileverInstallation(45), "Kragarm 45 Grad.spandraft");
             stage.Editor.ResultPlane = ResultPlane.Resultant;
             stage.Pump();
-        }, ResultDetailCrop(700, "ResultPlaneSelector", "ResultDiagrams")),
+        }, ResultDetailCrop(276, "ResultPlaneSelector", "ResultDiagrams")),
         new("probe", WindowWidth, ResultHeight, async stage =>
         {
             await stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft");
@@ -237,10 +266,10 @@ internal static class HelpScenes
             stage.Window.OwnedWindows.Last().Height = 1040;
             return Task.CompletedTask;
         }, new NumericSettingsCrop()),
-        // ---- Beispiele (the Einfeldträger is the window picture "fenster")
+        // ---- Beispiele
         new("beispiel-kragarm", WindowWidth, WindowHeight, stage => stage.Open(Example("kragarm"), "Kragarm.spandraft"), new WindowCrop()),
         new("beispiel-welle", WindowWidth, WindowHeight, stage => stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft"),
-            new WindowCrop()),
+            new ContentCrop(new ControlCrop(stage => stage.Find<Control>("BeamSurface")), Margin: 16)),
         // Vergleichszene zum Kragarm: nur die Einbaulage wird im Speicher geändert; die gebündelte Beispieldatei bleibt unverändert.
         new("kragarm-skizze", WindowWidth, WindowHeight, stage => stage.Open(Example("kragarm"), "Kragarm.spandraft"),
             new ContentCrop(new ControlCrop(stage => stage.Find<Control>("BeamSurface")), Margin: 16)),
@@ -262,12 +291,11 @@ internal static class HelpScenes
             new WindowCrop(),
             [
                 ("menue", s => s.At(s.Find<Menu>("MainMenu").Items.OfType<MenuItem>().ElementAt(1), 0.9, 0)),
-                ("werkzeugleiste", s => s.At(s.Named("Loslager"), 0.5, 0)),
-                ("skizze", s => s.At(s.Find<Control>("BeamSurface"), 0.74, 0)),
-                // Above the overview the toolbar is empty only left of its report button: the point sits there, on the column's top edge.
-                ("uebersicht", s => s.At(s.Find<ScrollViewer>("ModelScroll"), 0.1, 0)),
+                ("werkzeugleiste", s => s.At(s.Find<Control>("ToolRail"), 0.5, 0)),
+                ("skizze", s => s.At(s.Find<Control>("BeamSurface"), 0.57, 0)),
+                ("uebersicht", s => s.At(s.Find<Control>("ModelPanel"), 0.6, 1)),
                 ("diagramme", s => s.At(s.Find<Control>("ResultDiagrams"), 0.5, 1)),
-                ("kennwerte", s => s.At(s.Find<Control>("IndicatorsSection"), 0.28, 1)),
+                ("kennwerte", s => s.At(s.Find<Control>("IndicatorsSection"), 0.38, 0)),
             ]),
     ];
 
@@ -304,12 +332,11 @@ internal static class HelpScenes
 
     private static IReadOnlyList<(string, Func<Stage, Point>)> SetupAnchors =>
     [
-        ("angaben", s => s.At(s.Find<Control>("SetupTitle"), 0.21, 0)),
         ("erstellen", s => s.At(s.Find<Control>("ApplySetupButton"), 0.18, 0)),
         ("hinzufuegen", s => s.At(s.Find<Control>("AddSegmentButton"), 0.5, 1)),
-        ("laenge", s => s.At(s.Find<Control>("SetupLengthInput"), 0.5, 1)),
-        ("querschnitt", s => s.At(s.Find<Control>("SectionCardButton"), 0.34, 1)),
-        ("werkstoff", s => s.At(s.Find<Control>("MaterialCardButton"), 0.16, 1)),
+        ("laenge", s => s.At(s.Find<Control>("SetupLengthInput"), 0.55, 0)),
+        ("querschnitt", s => s.At(s.Find<Control>("SectionCardButton"), 0.58, 0)),
+        ("werkstoff", s => s.At(s.Find<Control>("MaterialCardButton"), 0.05, 1)),
     ];
 
     /// <summary>
@@ -366,6 +393,58 @@ internal static class HelpScenes
     }
 
     // ---- projects
+
+    private static async Task OpenFrame(Stage stage)
+    {
+        // The project still uses the original 40 × 80 profile under the same name.
+        var beam = Mini(segments: [2000]).Segments[0];
+        var segment = new EditorSegment(beam.Material, beam.Section, beam.Bending, "Rahmenholm")
+            { Id = beam.Id, Length = beam.Length };
+        await stage.Open(Project(new EditorDocument([segment], mechanics: BeamMechanics.GlobalBending)), "Rahmen.spandraft");
+        stage.Editor.ChangeProjectCommand.Execute(null);
+        stage.Pump();
+    }
+
+    private static HelpScene Picker(string name, string field) =>
+        new(name, WindowWidth, WindowHeight, async stage =>
+        {
+            await OpenFrame(stage);
+            stage.Find<Button>(field).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            stage.Pump();
+        }, new AreaCrop(stage =>
+        {
+            var card = stage.BoundsOf(stage.Find<Control>("SetupDialog"));
+            var popup = stage.Window.GetVisualDescendants().OfType<Control>().Single(c => c.Classes.Contains("definitionPicker"));
+            return card.Union(stage.BoundsOf(popup).Inflate(6));
+        })) { Sections = Profiles() };
+
+    private static UserSectionLibrary Profiles() =>
+        new([
+            new("Rahmenholm", Rectangle(40, 100), "Rahmenbau", isFavorite: true),
+            new("Winkel 60 × 100 × 8", new AngleSectionGeometry(Length.FromMillimeters(60), Length.FromMillimeters(100),
+                Length.FromMillimeters(8), Length.FromMillimeters(0)), "Rahmenbau"),
+            new("Querträger", Rectangle(40, 60), "Rahmenbau"),
+            new("Stütze", Rectangle(80, 80), "Rahmenbau"),
+            new("Verstärkungsleiste", Rectangle(20, 40), "Rahmenbau"),
+            new("Führungsstange", new CircleSectionGeometry(Length.FromMillimeters(30)), isFavorite: true),
+            new("Lagerbolzen", new CircleSectionGeometry(Length.FromMillimeters(20))),
+            new("Flachstahl 50 × 10", Rectangle(50, 10)),
+            new("Rohr 48 × 4", new CircularHollowSectionGeometry(Length.FromMillimeters(48), Length.FromMillimeters(4)))
+        ], [new("Rahmenbau")]);
+
+    private static Task ShowProfile(Stage stage, string name, bool edit = false)
+    {
+        stage.Main.ProfilesCommand.Execute(null);
+        var library = (SectionLibraryViewModel)stage.Main.CurrentViewModel;
+        if (!library.IsExpanded("user:Rahmenbau")) library.ToggleBlock("user:Rahmenbau");
+        library.SelectedRow = library.Rows.First(row => row.Choice?.Entry.Name == name);
+        if (edit) library.EditCommand.Execute(null);
+        stage.Pump();
+        return Task.CompletedTask;
+    }
+
+    private static RectangleSectionGeometry Rectangle(double width, double height) =>
+        new(Length.FromMillimeters(width), Length.FromMillimeters(height));
 
     private static ProjectState Project(EditorDocument document) =>
         new(document, new EditorPresentationState(), new ProjectInfo("Beispiel", null, null, null));

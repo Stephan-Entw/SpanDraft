@@ -73,6 +73,8 @@ Bei **45°** ist die Biegung gekoppelt. Das folgende Bild zeigt die gewählte Eb
 
 ## Weitere Experimente { #weitere-experimente }
 
-- **Eigengewicht ausschalten:** Ausgangszustand ist das Ausgangsmodell bei 0° mit Einspannung und eingeschaltetem, sichtbarem Eigengewicht. Klicken Sie in der Werkzeugleiste auf **Eigengewicht**. Jetzt wirkt nur q1 = −2 000 N/m: Das Einspannmoment sinkt von rund 2 527 auf 2 250 N·m, die Durchbiegung von 3,97 auf 3,53 mm – jeweils etwa 11 % weniger. Erneut einschalten stellt die Ausgangswerte wieder her.
-- **Eigengewicht nur ausblenden:** Beginnen Sie wieder bei 0° mit eingeschaltetem und sichtbarem Eigengewicht. Wählen Sie *g* in der Skizze oder im Bereich **Modell** und blenden Sie es aus. Es ändert sich nur die Darstellung in Skizze und Bericht; die Ergebnisse bleiben gleich, denn ausgeblendetes Eigengewicht wirkt weiter. Blenden Sie es wieder ein, um die Ausgangsdarstellung herzustellen.
-- **Einspannung durch ein Festlager ersetzen:** Beginnen Sie bei 0° mit eingeschaltetem, sichtbarem Eigengewicht und unveränderter Einspannung A. Ändern Sie in **Modell** den Lagertyp von A auf **Festlager**. Der Balken kann sich dann um das Lager drehen; SpanDraft meldet **Modell nicht stabil**, weil die [Lagerung](../ergebnisse/berechnung.md#stabilitaet) nicht ausreichend gehalten ist.
+Für jeden Versuch gilt wieder das Ausgangsmodell bei 0° mit sichtbarem, eingeschaltetem Eigengewicht.
+
+- **Eigengewicht ausschalten** über die Werkzeugleiste. Nur q1 wirkt noch. Das Einspannmoment sinkt von rund 2 527 auf 2 250 N·m und die Durchbiegung von 3,97 auf 3,53 mm.
+- **Eigengewicht ausblenden** über *g* in der Skizze. Die Zeichnung ändert sich, alle Ergebnisse bleiben gleich.
+- **Einspannung A durch ein Festlager ersetzen.** Der Balken kann sich um A drehen. SpanDraft meldet [Modell nicht stabil](../ergebnisse/stabilitaet.md).

@@ -1,55 +1,37 @@
-# Querschnitt
+# Querschnitt zuweisen
 
-Jeder Abschnitt hat einen Querschnitt. Aus seiner Form und seinen Maßen berechnet SpanDraft die Querschnittswerte, also Fläche, Flächenträgheitsmomente und Widerstandsmomente. Gerechnet wird um eine gewählte Biegeachse. Ausgewählt wird der Querschnitt auf der Abschnittskarte mit **Querschnitt auswählen** oder **Ändern ›**, siehe [Balken und Abschnitte](balken-abschnitte.md).
+Im Feld **Querschnitt** der Abschnittskarte können Sie nach einem Profil suchen oder einen Querschnitt aus einem anderen Abschnitt übernehmen. Im geöffneten Projekt erreichen Sie die Karten über **Datei → Balkenabschnitte …**.
 
-<figure class="spandraft-window single-row">
-  <a href="../assets/screenshots/querschnitt.png"><img src="../assets/screenshots/querschnitt.png" alt="Querschnitt Rechteck 40 × 80 mm mit Ansicht und berechneten Werten"></a>
-  <ol class="spandraft-callouts">
-    <li class="top" data-anchor="querschnitt#name"><a href="#name"><b>Name</b><span>automatisch oder eigener</span></a></li>
-    <li class="top" data-anchor="querschnitt#ansicht"><a href="#eingeben"><b>Querschnittsansicht</b><span>mit Maßen und Achsen</span></a></li>
-    <li class="top" data-anchor="querschnitt#werte"><a href="#biegeachse"><b>Querschnittswerte</b><span>und Wahl der Biegeachse</span></a></li>
-    <li class="bottom" data-anchor="querschnitt#eingaben"><a href="#eingeben"><b>Form und Abmessungen</b><span>und eigene Bibliothek</span></a></li>
-  </ol>
-</figure>
+<figure class="spandraft-detail" style="--screenshot-width: 27rem"><img src="../assets/screenshots/auswahl-querschnitt.png" alt="Schnellauswahl für Abschnitt 1. Der Rahmenholm unter Im Projekt ist ausgewählt. Die gleichnamige Vorlage unter Favoriten trägt den Hinweis Abweichende Definition."></figure>
 
-## Form wählen { #form }
+## Welcher Rahmenholm gilt? { #projekt }
 
-Ein neuer Querschnitt beginnt mit der Wahl der Form. Bei einem vorhandenen öffnet **Ändern ›** neben der Form dieselbe Auswahl.
+Der Haken markiert das aktuelle Profil. Im Beispiel ist der *Rahmenholm* **Im Projekt** 80 mm hoch. Die gleichnamige Vorlage unter **Favoriten** wurde inzwischen auf 100 mm geändert. **Abweichende Definition** weist auf diesen Unterschied hin.
 
-<figure class="spandraft-window"><img src="../assets/screenshots/querschnitt-formen.png" alt="Auswahl der Querschnittsformen"></figure>
+Für einen weiteren Abschnitt mit dem bisherigen Profil wählen Sie **Im Projekt**. Soll der Abschnitt die neue Höhe erhalten, wählen Sie den Favoriten. Stimmen Name und Definition überein, zeigt die Schnellauswahl nur den Projekteintrag.
 
-Die Formen sind idealisiert und keine Profile aus einem Normen- oder Herstellerkatalog. Ein Radius von null bedeutet eine scharfe Ecke.
+**Maße vorab prüfen** – Über [Querschnittsbibliothek …](querschnittsbibliothek.md#vergleich) lassen sich beide Fassungen in der Vorschau vergleichen. Erst **Am Balken verwenden** oder **Für … verwenden** bringt das markierte Profil zurück in den Entwurf.
 
-## Abmessungen eingeben { #eingeben }
+In der Schnellauswahl genügt ein Klick auf den Eintrag. **Übernehmen** bestätigt den Entwurf für den bestehenden Balken, **Erstellen** für ein neues Projekt. Das Profil bleibt mit seinen Maßen im Projekt gespeichert.
 
-Links stehen die Abmessungen der Form. Die **Querschnittsansicht** in der Mitte zeichnet den Querschnitt mit seinen Maßen und den Achsen *y* und *z*. Sind Eingaben unvollständig oder ungültig, zeigt sie die letzte gültige Form und darüber *Letzte gültige Vorschau · aktuelle Eingabe unvollständig oder ungültig*.
+## Ein Profil nur für einen Abschnitt anpassen { #anpassen }
 
-**In Bibliothek speichern** legt eine eigenständige Vorlage an. Wie Sie diese am Balken verwenden oder ändern, lesen Sie unter [Querschnittsbibliothek](querschnittsbibliothek.md).
+Soll der Rahmenholm in einem Abschnitt höher ausfallen, genügt eine Änderung auf der Abschnittskarte. Die anderen Abschnitte und die Bibliothek behalten ihre Maße.
 
-## Biegeachse { #biegeachse }
+<ol class="spandraft-steps">
+  <li><strong>Projektkopie öffnen</strong><br>Der Stift neben dem Querschnitt öffnet <b>Querschnitt im Projekt bearbeiten</b>.</li>
+  <li><strong>Höhe ändern</strong><br>Die Vorschau zeigt die neuen Maße und Querschnittswerte. Der Profilname darf derselbe bleiben.</li>
+  <li><strong>Änderung übernehmen</strong><br><b>Für … verwenden</b> bringt das Profil zurück auf die Abschnittskarte. Mit <b>Übernehmen</b> gilt die Änderung im Projekt.</li>
+</ol>
 
-Rechts stehen die **Berechneten Querschnittswerte**: die **Querschnittsfläche** *A* und je Achse das **Flächenträgheitsmoment** *I* und die **Widerstandsmomente** *W*<sup>+</sup> und *W*<sup>−</sup> für die beiden Seiten des Querschnitts. Die Auswahl der Achse legt fest, um welche Achse der Balken biegt.
+**Die Variante später wiederverwenden?** Während der Bearbeitung speichert **In Bibliothek speichern** eine eigenständige Vorlage. Ist der Name schon vergeben, braucht die Variante einen neuen Namen. Die Vorlage bleibt auch dann erhalten, wenn Sie die Änderung am Balken verwerfen.
 
-Standardprofile haben geometrische Achsen *y-y* und *z-z*, Winkelprofile die Hauptachsen *u-u* und *v-v*. Für starke und schwache Achse sind die berechneten Werte maßgebend. Beim Kreis sind beide Achsen gleichwertig. Die Abschnittskarte zeigt die gewählte Achse, zum Beispiel *Biegeachse y-y · gleichwertig*.
+## Ein neues Profil direkt am Balken definieren
 
-Die Widerstandsmomente *W*<sup>+</sup> und *W*<sup>−</sup> gehören zu den beiden geometrischen Seiten der gewählten Biegeachse. Sie sind positive Kennwerte; die hochgestellten Zeichen kennzeichnen die Seite und nicht das Vorzeichen der Spannung.
+**Neuen Querschnitt erstellen…** öffnet die Eingabe für den aktuellen Abschnitt. Für ein einmaliges Profil brauchen Sie keine [Bibliotheksvorlage](../bibliotheken/querschnitte-verwalten.md).
 
-Bei der Biegung um *y-y* bezeichnet *W*<sup>+</sup> die Seite in positiver *z*-Richtung, bei der Biegung um *z-z* die Seite in positiver *y*-Richtung. Bei Hauptachsen erfolgt die Zuordnung entsprechend den dargestellten Hauptachsen. Bei symmetrischen Querschnitten sind beide Widerstandsmomente gleich; bei asymmetrischen können sie unterschiedlich sein.
+<span id="form"></span><span id="eingeben"></span><span id="name"></span><span id="meldungen"></span>
 
-Für die [maximale Biegespannung](../ergebnisse/spannung-sicherheit.md) verwendet SpanDraft den Betrag des maßgebenden Biegemoments und das kleinere Widerstandsmoment der gewählten Achse: σ<sub>max</sub> = |*M*| / min(*W*<sup>+</sup>, *W*<sup>−</sup>).
-
-!!! note "Die Biegeachse bestimmt die Berechnung"
-
-    SpanDraft verwendet für die Berechnung das Flächenträgheitsmoment und die Widerstandsmomente der gewählten Biegeachse. Eine Änderung der Achse kann daher die Durchbiegung, die Biegespannung und den Sicherheitsfaktor verändern, obwohl der Querschnitt geometrisch unverändert bleibt.
-
-## Name { #name }
-
-SpanDraft benennt den Querschnitt aus Form und Maßen, zum Beispiel *Rechteck 40 × 80 mm*. Ein Klick auf den Namen macht ihn bearbeitbar; **Automatischen Namen verwenden** stellt den berechneten Namen wieder her.
-
-## Benutzerdefinierter Querschnitt { #benutzerdefiniert }
-
-**Benutzerdefiniert (A/I/W)** nimmt Querschnittswerte direkt auf, etwa aus einer Profiltabelle. Unter **Achsenkonfiguration** wird gewählt, für welche Achsen Werte vorliegen: *y-y*, *z-z*, *u-u*, *v-v*, *y-y / z-z* oder *u-u / v-v*. Je Achse werden *I* und ein *W* eingegeben; *W*<sup>+</sup> und *W*<sup>−</sup> sind dann gleich. Ein solcher Querschnitt hat keine Form, darum zeigt der Bericht keine Zeichnung.
-
-## Wenn die Geometrie ungültig bleibt { #meldungen }
-
-Prüfen Sie die Maße zusammen. Eine positive Wanddicke kann die Öffnung eines Rohres verschließen, positive Flanschdicken können die freie Steghöhe aufbrauchen. Verringern Sie in diesem Fall die betreffenden Dicken oder vergrößern Sie die Außenmaße. Passen Sie gegebenenfalls auch den Radius an den verbleibenden Überstand oder die Öffnung an. Die letzte gültige Vorschau im Editor kann in dieser Situation noch andere Maße zeigen.
+- [Form, Maße und Name ändern oder eine ungültige Eingabe korrigieren](../bibliotheken/querschnitt-definieren.md)
+- <span id="biegeachse"></span>[Querschnittswerte und Achsen](../bibliotheken/querschnittswerte.md) · [Einbaulage am Abschnitt](einbaulage.md)
+- <span id="benutzerdefiniert"></span>[Benutzerdefinierte Werte aus einer Profiltabelle übernehmen](../bibliotheken/benutzerdefiniert.md)
