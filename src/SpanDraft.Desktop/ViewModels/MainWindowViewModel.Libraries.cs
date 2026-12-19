@@ -4,6 +4,7 @@ using SpanDraft.Core.Materials;
 using SpanDraft.Desktop.Libraries;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Resources;
+using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.Services;
 
 namespace SpanDraft.Desktop.ViewModels;
@@ -122,8 +123,10 @@ public sealed partial class MainWindowViewModel
     public UserMaterialLibrary UserMaterials => _services.Materials.State.Snapshot ?? NoMaterials;
     public UserSectionLibrary UserSections => _services.Sections.State.Snapshot ?? NoSections;
     public string? BuiltInError => _services.Materials.BuiltInFailure is null ? null : Strings.BuiltInUnavailable;
-    public string? MaterialLibraryError => _services.Materials.State.Failure is null ? null : Strings.MaterialLibraryUnavailable;
-    public string? SectionLibraryError => _services.Sections.State.Failure is null ? null : Strings.SectionLibraryUnavailable;
+    /// <summary>Why the material library cannot be read, by the kind of failure; null for a readable library.</summary>
+    public string? MaterialLibraryError => FailureText(_services.Materials.State.Failure, sections: false);
+    /// <summary>Why the section library cannot be read, by the kind of failure; null for a readable library.</summary>
+    public string? SectionLibraryError => FailureText(_services.Sections.State.Failure, sections: true);
     internal bool IsLoadingLibrary(bool sections) =>
         (sections ? _services.Sections.State.Failure : _services.Materials.State.Failure)?.Kind == LibraryFailureKind.NotLoaded;
     public bool CanSaveMaterials => _services.Materials.CanMutate;
@@ -144,11 +147,11 @@ public sealed partial class MainWindowViewModel
     /// <summary>Adds the entry, or replaces <paramref name="expectedOriginal"/>, the entry the editor started from.</summary>
     public Task<string?> SaveMaterialAsync(Material entry, Material? expectedOriginal = null) => LibraryOperationAsync(async () =>
     {
-        if (!CanSaveMaterials) return Strings.MaterialLibraryUnavailable;
+        if (!CanSaveMaterials) return UnavailableText(false);
         if (entry.StrengthType is null) return Strings.MaterialStrengthRequired;
         var result = expectedOriginal is null ? await _services.Materials.AddAsync(entry)
             : await _services.Materials.ReplaceAsync(expectedOriginal, entry);
-        return Describe(result, Strings.MaterialLibraryUnavailable);
+        return Describe(result, UnavailableText(false));
     });
 
     /// <summary>
@@ -158,12 +161,12 @@ public sealed partial class MainWindowViewModel
     /// </summary>
     public Task<string?> SaveSectionAsync(SectionLibraryEntry entry, SectionLibraryEntry? expectedOriginal = null, SectionLibraryGroup? duplicateGroup = null) => LibraryOperationAsync(async () =>
     {
-        if (!CanSaveSections) return Strings.SectionLibraryUnavailable;
+        if (!CanSaveSections) return UnavailableText(true);
         var result = expectedOriginal is null
             ? await _services.Sections.AddAsync(entry.Name, entry.Section, duplicateGroup is null ? null : new SectionGroupTarget.Existing(duplicateGroup),
                 isAutomaticName: entry.IsAutomaticName)
             : await _services.Sections.ReplaceDefinitionAsync(expectedOriginal, entry.Name, entry.Section, entry.IsAutomaticName);
-        return Describe(result, Strings.SectionLibraryUnavailable);
+        return Describe(result, UnavailableText(true));
     });
 
     /// <summary>
@@ -174,49 +177,49 @@ public sealed partial class MainWindowViewModel
     public Task<string?> SaveLibraryEntryAsync(string name, ISectionDefinition section, SectionGroupTarget group, bool isFavorite,
         SectionLibraryEntry? expectedOriginal = null, bool isAutomaticName = false) => LibraryOperationAsync(async () =>
     {
-        if (!CanSaveSections) return Strings.SectionLibraryUnavailable;
+        if (!CanSaveSections) return UnavailableText(true);
         var result = expectedOriginal is null
             ? await _services.Sections.AddAsync(name, section, group, isFavorite, isAutomaticName)
             : await _services.Sections.ReplaceAsync(expectedOriginal, name, section, group, isFavorite, isAutomaticName);
-        return Describe(result, Strings.SectionLibraryUnavailable);
+        return Describe(result, UnavailableText(true));
     });
 
     public Task<string?> DeleteMaterialAsync(Material expectedOriginal) => LibraryOperationAsync(async () =>
     {
-        if (!CanSaveMaterials) return Strings.MaterialLibraryUnavailable;
+        if (!CanSaveMaterials) return UnavailableText(false);
         if (UserMaterials.Find(expectedOriginal.Name) is null) return Strings.LibraryEntryMissing;
         if (_dialogs is null || !await _dialogs.ConfirmMaterialDeleteAsync(MaterialDisplay.Format(expectedOriginal))) return null;
-        return Describe(await _services.Materials.DeleteAsync(expectedOriginal), Strings.MaterialLibraryUnavailable);
+        return Describe(await _services.Materials.DeleteAsync(expectedOriginal), UnavailableText(false));
     });
 
     public Task<string?> DeleteSectionAsync(SectionLibraryEntry expectedOriginal) => LibraryOperationAsync(async () =>
     {
-        if (!CanSaveSections) return Strings.SectionLibraryUnavailable;
+        if (!CanSaveSections) return UnavailableText(true);
         if (_dialogs is null || !await _dialogs.ConfirmSectionDeleteAsync(expectedOriginal.Name)) return null;
-        return Describe(await _services.Sections.DeleteAsync(expectedOriginal), Strings.SectionLibraryUnavailable);
+        return Describe(await _services.Sections.DeleteAsync(expectedOriginal), UnavailableText(true));
     });
 
     public Task<string?> SetSectionFavoriteAsync(SectionLibraryEntry expectedOriginal, bool isFavorite) => LibraryOperationAsync(async () =>
-        CanSaveSections ? Describe(await _services.Sections.SetFavoriteAsync(expectedOriginal, isFavorite), Strings.SectionLibraryUnavailable) : Strings.SectionLibraryUnavailable);
+        CanSaveSections ? Describe(await _services.Sections.SetFavoriteAsync(expectedOriginal, isFavorite), UnavailableText(true)) : UnavailableText(true));
 
     public Task<string?> AssignSectionGroupAsync(SectionLibraryEntry expectedOriginal, SectionGroupTarget target) => LibraryOperationAsync(async () =>
-        CanSaveSections ? Describe(await _services.Sections.AssignGroupAsync(expectedOriginal, target), Strings.SectionLibraryUnavailable) : Strings.SectionLibraryUnavailable);
+        CanSaveSections ? Describe(await _services.Sections.AssignGroupAsync(expectedOriginal, target), UnavailableText(true)) : UnavailableText(true));
 
     public Task<string?> RenameSectionGroupAsync(SectionLibraryGroup expectedGroup, string newName) => LibraryOperationAsync(async () =>
-        CanSaveSections ? Describe(await _services.Sections.RenameGroupAsync(expectedGroup, newName), Strings.SectionLibraryUnavailable) : Strings.SectionLibraryUnavailable);
+        CanSaveSections ? Describe(await _services.Sections.RenameGroupAsync(expectedGroup, newName), UnavailableText(true)) : UnavailableText(true));
 
     public Task<string?> MoveSectionGroupAsync(SectionLibraryGroup group, SectionGroupMove move, IReadOnlyList<SectionLibraryGroup> expectedOrder) => LibraryOperationAsync(async () =>
-        CanSaveSections ? Describe(await _services.Sections.MoveGroupAsync(group, move, expectedOrder), Strings.SectionLibraryUnavailable) : Strings.SectionLibraryUnavailable);
+        CanSaveSections ? Describe(await _services.Sections.MoveGroupAsync(group, move, expectedOrder), UnavailableText(true)) : UnavailableText(true));
 
     /// <summary>Confirms and deletes an own group; the confirmed member names are the expected state of the transaction.</summary>
     public Task<string?> DeleteSectionGroupAsync(SectionLibraryGroup group) => LibraryOperationAsync(async () =>
     {
-        if (!CanSaveSections) return Strings.SectionLibraryUnavailable;
+        if (!CanSaveSections) return UnavailableText(true);
         var current = UserSections;
         if (!current.Groups.Contains(group)) return Strings.GroupChangedConflict;
         var members = current.MembersOf(group).Select(entry => entry.Name).ToArray();
-        if (_dialogs is null || !await _dialogs.ConfirmGroupDeleteAsync(group.Name, members.Length)) return null;
-        return Describe(await _services.Sections.DeleteGroupAsync(group, members), Strings.SectionLibraryUnavailable);
+        if (_dialogs is null || !await _dialogs.ConfirmGroupDeleteAsync(SectionGroupLabels.Own(group), members.Length)) return null;
+        return Describe(await _services.Sections.DeleteGroupAsync(group, members), UnavailableText(true));
     });
 
     /// <summary>Asks for a name; null when cancelled.</summary>
@@ -235,11 +238,24 @@ public sealed partial class MainWindowViewModel
             LibraryConflictKind.GroupOrderChanged => Strings.GroupOrderChanged,
             LibraryConflictKind.GroupMembersChanged => Strings.GroupMembersChanged,
             LibraryConflictKind.OriginalChanged => Strings.EntryChangedConflict,
+            LibraryConflictKind.FileChanged => Strings.LibraryFileChanged,
+            LibraryConflictKind.StateChanged => Strings.LibraryStateChanged,
+            LibraryConflictKind.SourceChanged => Strings.LibrarySourceChanged,
             _ => Strings.LibraryEntryMissing
         },
         LibraryMutationOutcome.Invalid => result.Failure is KeyNotFoundException ? Strings.LibraryEntryMissing : Strings.LibraryNameConflict,
+        _ when IsDiskFull(result.Failure) => Strings.LibraryDiskFull,
+        _ when result.Failure is LibraryVersionException => Strings.LibraryVersionFailed,
         _ => Strings.LibrarySaveFailed
     };
+
+    /// <summary>Not enough space on the volume: ENOSPC on macOS and Linux, ERROR_DISK_FULL or ERROR_HANDLE_DISK_FULL on Windows.</summary>
+    internal static bool IsDiskFull(Exception? failure)
+    {
+        for (var e = failure; e is not null; e = e.InnerException)
+            if (e is IOException { HResult: 28 or unchecked((int)0x80070070) or unchecked((int)0x80070027) }) return true;
+        return false;
+    }
 
     private async Task<string?> LibraryOperationAsync(Func<Task<string?>> action)
     {

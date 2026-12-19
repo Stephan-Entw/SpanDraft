@@ -27,9 +27,12 @@ public static class SectionLibraryCodec
         }, Options);
     }
 
-    public static UserSectionLibrary Deserialize(ReadOnlySpan<byte> bytes) =>
-        Read(bytes, Format, [FirstVersion, Version], (version, root) => version == FirstVersion
-            ? FromV1(ReadFile<SectionLibraryV1>(root))
+    public static UserSectionLibrary Deserialize(ReadOnlySpan<byte> bytes) => Read(bytes).Library;
+
+    /// <summary>Reads the file and reports the findings that need the user's review before the library may change.</summary>
+    public static LibraryRead<UserSectionLibrary> Read(ReadOnlySpan<byte> bytes) =>
+        LibraryJson.Read(bytes, Format, [FirstVersion, Version], (version, root) => version == FirstVersion
+            ? new LibraryRead<UserSectionLibrary>(FromV1(ReadFile<SectionLibraryV1>(root)))
             : FromV2(ReadFile<SectionLibraryV2>(root)));
 
     private static UserSectionLibrary FromV1(SectionLibraryV1 file) =>
@@ -39,24 +42,42 @@ public static class SectionLibraryCodec
             return new SectionLibraryEntry(Required(entry.Name, "name"), SectionFromDto(Required(entry.Section, "section")));
         }));
 
-    private static UserSectionLibrary FromV2(SectionLibraryV2 file)
+    /// <summary>
+    /// A reference in another letter case names the stored group. A reference to a group that the group list lacks is
+    /// not resolved silently: the entry is read in its shape group, and the finding blocks changes until the user
+    /// reviewed it (<see cref="SectionLibraryReview"/>). The file itself stays as it is.
+    /// </summary>
+    private static LibraryRead<UserSectionLibrary> FromV2(SectionLibraryV2 file)
     {
         var groups = Required(file.Groups, "groups").Select(group => new SectionLibraryGroup(Required(Required(group, "group").Name, "name"))).ToArray();
         var canonical = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in groups)
             if (!canonical.TryAdd(group.Name, group.Name)) throw new LibraryFormatException("Group names must be unique.");
-        return new(Required(file.Entries, "entries").Select(entry =>
+        var missing = new List<(string Name, List<string> Members, List<string> Spellings)>();
+        var library = new UserSectionLibrary(Required(file.Entries, "entries").Select(entry =>
         {
             Required(entry, "entry");
-            // A reference that names no group falls back to the shape group; a differing letter case names the stored group.
+            string name = Required(entry.Name, "name");
             string? group = null;
-            if (entry.Group is not null)
+            if (entry.Group is { } reference)
             {
-                LibraryNames.Validate(entry.Group);
-                group = canonical.GetValueOrDefault(entry.Group);
+                LibraryNames.Validate(reference);
+                group = canonical.GetValueOrDefault(reference);
+                if (group is null)
+                {
+                    var found = missing.FindIndex(m => StringComparer.OrdinalIgnoreCase.Equals(m.Name, reference));
+                    if (found < 0) missing.Add((reference, [name], [reference]));
+                    else
+                    {
+                        missing[found].Members.Add(name);
+                        if (!missing[found].Spellings.Contains(reference, StringComparer.Ordinal)) missing[found].Spellings.Add(reference);
+                    }
+                }
             }
-            return new SectionLibraryEntry(Required(entry.Name, "name"), SectionFromDto(Required(entry.Section, "section")), group, entry.Favorite, entry.IsAutomaticName);
+            return new SectionLibraryEntry(name, SectionFromDto(Required(entry.Section, "section")), group, entry.Favorite, entry.IsAutomaticName);
         }), groups);
+        return new(library, missing.Count == 0 ? null
+            : new SectionLibraryReview(missing.Select(m => new MissingSectionGroup(m.Name, m.Members, m.Spellings)).ToArray()));
     }
 
     private static Length L(double value, string field) => Length.FromMeters(Number(value, field));

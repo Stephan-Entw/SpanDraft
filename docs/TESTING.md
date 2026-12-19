@@ -65,7 +65,7 @@ assertions while diagnosing the environment.
 | Product | Domain, equations, state, ViewModels, formatting, persistence, compatibility and workflows that can be proved without Avalonia controls or rendering, including analysis and engineering orchestration. |
 | Numerics | Numerical solver contracts through Core and Solver only: exact and rational oracles, directed rounding, analytical references, invariants, acceptance matrices and the frozen comparison solvers. |
 | Desktop | Contracts that depend on Avalonia templates, layout, bindings, visual tree, focus or input. Use an inert platform when it reproduces the required framework behavior. |
-| Platform | Contracts that need real operating-system semantics without Avalonia: separate processes, IPC transport, election locks, the wiring of the local data area and native file-system behavior such as case rules, symbolic links and access denial. |
+| Platform | Contracts that need real operating-system semantics without Avalonia: separate processes, IPC transport, election and library writer locks (including concurrent saves, killed writers and atomic replacement), the wiring of the local data area and native file-system behavior such as case rules, symbolic links and access denial. |
 | Rendering | Skia output, fonts, glyphs, diagram geometry, report layout and pagination. |
 | Tooling | Generators, screenshot and Store tooling, packaging helpers and other build or release infrastructure. |
 | Validation | Separate numerical acceptance through the public solver boundary. |

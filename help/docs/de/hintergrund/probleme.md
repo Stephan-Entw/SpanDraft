@@ -60,6 +60,11 @@ Sehr kleine Nichtnullwerte bleiben sichtbar, bei automatischer technischer Schre
   <ul>
     <li>Projekte enthalten ihre verwendeten Werkstoff- und Querschnittsdaten unabhängig von den Bibliotheken.</li>
     <li>Beschädigte Dateien werden nicht automatisch repariert.</li>
+    <li>SpanDraft bewahrt jeden gespeicherten Stand Ihrer Bibliotheken im Ordner <b>Backups</b> neben der Bibliotheksdatei auf: die letzten 10 Stände und je einen pro Tag der letzten 30 Tage.</li>
+    <li>Ist eine Bibliothek beschädigt oder fehlt ihre Datei, bietet ein Hinweis unter dem Seitenkopf den letzten intakten Stand zur Wiederherstellung an. Nur wenn es keinen intakten Stand gibt, können Sie mit einer leeren Bibliothek weiterarbeiten; die beschädigte Datei bleibt erhalten.</li>
+    <li>Fehlen in der Querschnittsbibliothek Gruppen, auf die Querschnitte verweisen, zeigt <b>Überprüfen …</b> vor der Reparatur genau, welche Gruppen wiederhergestellt werden.</li>
+    <li>Das Menü <b>…</b> im Seitenkopf bietet jederzeit <b>Neu laden</b>, <b>Versionsverlauf …</b> und <b>Bibliotheksordner öffnen</b>. Im Versionsverlauf können Sie einen früheren Stand oder eine andere Datei wiederherstellen; der bisherige Stand bleibt dabei erhalten.</li>
+    <li>Bibliotheken aus einer neueren SpanDraft-Version und Dateien in einem fremden Format werden nie überschrieben.</li>
   </ul>
   <p>Verwenden Sie bei einer beschädigten Projektdatei nach Möglichkeit eine intakte Sicherung.</p>
 </details>

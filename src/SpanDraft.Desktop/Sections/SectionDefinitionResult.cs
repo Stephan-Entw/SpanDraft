@@ -31,7 +31,8 @@ internal sealed class SectionDefinitionLibrary(MainWindowViewModel main) : ISect
 {
     public IReadOnlyList<SectionLibraryEntry> Entries => main.UserSections.All;
     public bool CanSave => main.CanSaveSections && !main.IsBusy;
-    public string? Error => main.SectionLibraryError;
+    /// <summary>Why the library cannot take changes now: a failure, an open review or a file changed elsewhere.</summary>
+    public string? Error => main.SectionLibraryBlocked;
     public bool ContainsName(string name) => main.UserSections.Find(name) is not null;
     public Task<string?> SaveAsync(SectionLibraryEntry entry) => main.SaveSectionAsync(entry);
     public Task<string?> DeleteAsync(SectionLibraryEntry entry) => main.DeleteSectionAsync(entry);

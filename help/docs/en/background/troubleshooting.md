@@ -64,6 +64,11 @@ Very small nonzero values remain visible. With automatic engineering notation, t
   <ul>
     <li>Projects store their material and cross-section data independently of the libraries.</li>
     <li>Damaged files are not repaired automatically.</li>
+    <li>SpanDraft keeps every saved state of your libraries in the <b>Backups</b> folder next to the library file: the last 10 states and one per day of the last 30 days.</li>
+    <li>If a library is damaged or its file is missing, a notice below the page header offers the last intact state to restore. Only if there is no intact state, you can continue with an empty library; the damaged file is kept.</li>
+    <li>If sections of the section library refer to groups that are missing, <b>Review…</b> shows exactly which groups the repair restores before anything is written.</li>
+    <li>The <b>…</b> menu in the page header always offers <b>Reload</b>, <b>Version history…</b> and <b>Open library folder</b>. In the version history you can restore an earlier state or another file; the previous state is kept.</li>
+    <li>Libraries from a newer SpanDraft version and files of a foreign format are never overwritten.</li>
   </ul>
   <p>If a project file is damaged, use an intact backup whenever possible.</p>
 </details>

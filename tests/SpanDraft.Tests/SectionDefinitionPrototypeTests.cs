@@ -271,7 +271,8 @@ public sealed class SectionDefinitionPrototypeTests : SectionDefinitionPrototype
         var files=new Files(); var main=new MainWindowViewModel(services: TestServices.Create(sectionStore: new(files,"sections"))); main.NewCommand.Execute(null); await main.Services.InitializeAsync();
         main.Setup.ShowSections(); var vm=main.Setup.Definition!; vm.SelectForm(SectionEditorType.Circle); Fill(vm);
         var original=main.Setup.SelectedSection; var release=new TaskCompletionSource(); var reached=new TaskCompletionSource();
-        files.BeforeWrite=async (_,_,_) => { reached.SetResult(); await release.Task; };
+        // Held at the write of the library file itself; its version is written before it, under the same lock.
+        files.BeforeWrite=async (path,_,_) => { if (path != "sections") return; reached.SetResult(); await release.Task; };
         var pending=vm.SaveLibraryAsync(); await WaitForCheckpoint(reached.Task,pending);
         try
         {

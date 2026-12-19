@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels"
+    x:Class="SpanDraft.Desktop.Views.LibraryVersionHistoryView" x:DataType="vm:LibraryVersionHistoryModel">
+  <!-- The kept states of one library, newest first: when, how it came about, what it holds and what it is. Versions that
+       cannot be restored stay visible but dimmed, so the user sees why. -->
+  <UserControl.Styles>
+    <Style Selector="Grid.unavailable"><Setter Property="Opacity" Value="0.55" /></Style>
+  </UserControl.Styles>
+  <StackPanel Margin="24" Spacing="12">
+    <TextBlock x:Name="HistoryIntro" Text="{Binding Intro}" TextWrapping="Wrap" />
+    <TextBlock x:Name="HistoryNotice" Text="{Binding Notice}" IsVisible="{Binding HasNotice}" Foreground="{DynamicResource Error}" TextWrapping="Wrap" />
+    <TextBlock x:Name="HistoryEmpty" Text="{Binding EmptyText}" IsVisible="{Binding HasEmptyText}" Classes="secondary" TextWrapping="Wrap" />
+    <ListBox x:Name="HistoryList" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" IsVisible="{Binding HasItems}"
+        MaxHeight="320" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:LibraryVersionHistoryModel+Item">
+          <Grid ColumnDefinitions="150,*,110,Auto" ColumnSpacing="12" Classes.unavailable="{Binding !CanRestore}">
+            <TextBlock Text="{Binding When}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding Reason}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="2" Text="{Binding Entries}" Classes="secondary" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="3" Text="{Binding Status}" IsVisible="{Binding HasStatus}" Classes="secondary" VerticalAlignment="Center" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </StackPanel>
+</UserControl>

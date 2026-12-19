@@ -73,6 +73,8 @@ public sealed class UserSectionLibrary
     {
         EnsureMutable();
         int index = IndexOf(group);
+        // A rename is always a name the user enters: the input rule applies (stored names are never checked).
+        SectionLibraryGroupNames.ValidateEntered(newName);
         var renamed = new SectionLibraryGroup(newName);
         if (groups.FindIndex(other => !ReferenceEquals(other, group) && StringComparer.OrdinalIgnoreCase.Equals(other.Name, newName)) >= 0)
             throw new ArgumentException("Group names must be unique.", nameof(newName));

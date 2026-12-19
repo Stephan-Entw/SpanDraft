@@ -112,7 +112,7 @@ public sealed partial class SectionLibraryViewModel
     private static SectionListRow DraftBlock(SectionDefinitionViewModel editor)
     {
         if (editor.GroupTarget is SectionGroupTarget.Existing { Group: var group })
-            return new() { GroupKind = SectionGroupKind.User, BlockKey = $"user:{group.Name}", Title = group.Name, UserGroup = group };
+            return new() { GroupKind = SectionGroupKind.User, BlockKey = $"user:{group.Name}", Title = SectionGroupLabels.Own(group), UserGroup = group };
         var type = editor.Type ?? SectionEditorType.Rectangle;
         return new() { GroupKind = SectionGroupKind.Shape, BlockKey = $"shape:{type}", Title = ShapeLabel(type) };
     }
@@ -279,8 +279,8 @@ public sealed partial class SectionLibraryViewModel
 
     public string EditorGroupText => Editor?.GroupTarget switch
     {
-        SectionGroupTarget.Existing { Group: var group } => group.Name,
-        SectionGroupTarget.New { Name: var name } => name,
+        SectionGroupTarget.Existing { Group: var group } => SectionGroupLabels.Own(group),
+        SectionGroupTarget.New { Name: var name } => SectionGroupLabels.Own(name),
         _ => Strings.GroupAutomaticByShape
     };
     public bool EditorGroupIsShape => Editor?.GroupTarget is SectionGroupTarget.ByShape;

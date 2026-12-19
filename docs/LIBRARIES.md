@@ -127,11 +127,12 @@ the name stays the unique key either way (see [Naming kind](#naming-kind)).
 | `group` missing or null | Shape group |
 | `favorite` missing | `false`; an explicit `null` or a non-boolean rejects the file |
 | `isAutomaticName` missing (version 1 and older version 2 files) | `false`: the name counts as chosen; it is never classified by its text; an explicit `null` or a non-boolean rejects the file |
-| Well-formed `group` that names no group | Shape group |
+| Well-formed `group` that names no group | Read in the shape group and reported for review; changes are blocked until the user confirmed the repair (see [Review of missing groups](#review-of-missing-groups)) |
 | `group` in another letter case | Normalized to the stored group name |
 | `group` that is not a valid name (blank, untrimmed, not text) | File rejected |
 | `groups` missing or not an array in version 2 | File rejected |
-| Invalid, duplicate or reserved group name | File rejected |
+| Invalid or duplicate group name | File rejected |
+| Reserved group name | Accepted: the reservation is an input rule only |
 | Unknown `formatVersion` | File rejected |
 | Unknown extra JSON fields | Accepted |
 
@@ -139,8 +140,10 @@ the name stays the unique key either way (see [Naming kind](#naming-kind)).
 successful change that alters the library writes version 2 through the usual
 atomic write; an operation that leaves the library as it is writes nothing.
 A failed write leaves the version 1 file, the published snapshot and the
-revision untouched. A corrupt, unsupported or inaccessible file is never
-overwritten. **Version 2 files cannot be read by earlier versions of
+revision untouched. A damaged, foreign, newer or inaccessible file is never
+overwritten by a change; only an explicit restore or (for a damaged file) an
+empty start replaces it, after keeping it as a version (see
+[Library files](#library-files)). **Version 2 files cannot be read by earlier versions of
 SpanDraft**: there is no backward-compatible writing mode (see the release
 notes).
 
@@ -152,10 +155,20 @@ notes).
 - Entry names are unique in the library and group names in the group list,
   both by `StringComparer.OrdinalIgnoreCase`, independent of the UI language.
   Names are nonblank and trimmed.
-- A group name may not equal a shape group, the favorites or project
-  snapshot group, or the planned custom group, in German or English, or a
-  former label of the manual shape. The list is fixed in code
-  (`SectionLibraryGroupNames`), so a file means the same on every machine.
+- A name the user enters for a new or renamed group may not equal a shape
+  group, the favorites or project snapshot group, or the planned custom group,
+  in German or English, or a former label of the manual shape
+  (`SectionLibraryGroupNames`). The list may grow with new shapes, labels or
+  languages. It is an input rule only: reading never depends on it, so a file
+  means the same on every machine and in every version, and a stored group
+  keeps its name when the list grows.
+- The display is separate from the reservation. An own group whose name
+  equals a standard label that the current UI shows in the same place (a shape
+  group, favorites, the project group, all groups or the automatic group
+  choice) is marked as an own group in the list, the group filter, the group
+  choice, the move menu, the detail pane and the delete question. Other names,
+  reserved ones in another language included, are shown unchanged. The marking
+  never changes the stored name and adds no warning.
 - Empty groups are kept. Groups have no persistent identifier.
 - Every stored group reference uses the canonical group name. The model
   enforces this, not only the codec.
@@ -164,6 +177,20 @@ notes).
   section and a project snapshot saved to the library start in their shape
   group without favorite. Deleting a group returns its members to their shape
   groups and keeps their favorites.
+
+### Review of missing groups
+
+A section that refers to a group the group list of the file lacks is never
+resolved silently. Loading reads the section in its shape group, reports each
+missing group with its sections and spellings, and blocks every change of the
+library; the file stays untouched. The library page shows the finding with
+**Review…**. The review dialog previews the repair: each missing group is
+restored at the end of the group list, in the order of its first reference and
+in the spelling of that reference, and its sections join it, so no assignment
+is lost. Only a confirmed repair writes the file; the unchanged file is kept as
+a version first (see [Library files](#library-files)). A review that no longer
+matches the library, after a reload or another change, is refused. A restored
+group may carry a reserved name; it is stored data, not input.
 
 ### Identity and equality
 
@@ -250,12 +277,125 @@ can be used to retry. Unrelated edits can coexist. A candidate is written
 atomically before it is published to the other windows.
 
 A missing user file loads as an empty library and is created on first
-successful write. A corrupt, unsupported or inaccessible file remains
-unmodified. The affected service reports its error and rejects mutations
-until a successful reload. The store revalidates an existing target
-before a write, even from a newly created service. A failed write leaves
-the previous snapshot in place. There is no automatic reset or partial
-import of a corrupt file.
+successful write. A failed write leaves the previous snapshot in place.
+There is no automatic reset, repair or partial import on load.
+
+### Library files
+
+The material and section library share one file mechanism (`LibraryFile`,
+`LibraryVersions`, `LibraryHost`); their codecs and models stay separate. No
+library or project file format changed for it.
+
+**Classification.** A file that cannot be used is classified, because each
+class has its own way out:
+
+| Class | Meaning | Ways out |
+| --- | --- | --- |
+| Damaged | Text that is no JSON, or the expected `format` with a missing, invalid or unknown older version or invalid values | Restore the offered version; without an intact version continue with an empty library |
+| Foreign format | Well-formed JSON without the expected `format` (another SpanDraft file, the other library, the built-in catalog) | Open the folder; never replaced |
+| Newer version | The expected `format` in a higher version | Update SpanDraft; never replaced |
+| Access | The file cannot be read (permissions, locks, I/O) | Retry (reload) |
+
+A library in one of these classes can neither be used nor changed until one
+of its ways out succeeds. The built-in catalog and the copies stored in
+projects are never affected.
+
+**Versions.** Every saved state of a library is kept as a version in
+`Backups/<library name>/` next to the library file, including the first save;
+an existing library is versioned before its first change. A version is the
+library file byte for byte. Its name
+`<sequence>_<yyyyMMddTHHmmssfffZ>_<checksum>_<reason>.json` holds a sequence
+number, the UTC time, the first 16 hexadecimal digits of the SHA-256 checksum
+and the reason (`existing`, `saved`, `repaired`, `restored`, `empty`,
+`damaged`). The sequence number orders the versions, also when the clock stands
+still or was set back; it is the highest number in the folder plus one, taken
+under the writer lock. A version written before the library file was replaced
+carries `.pending` before the extension until the replacement is confirmed.
+Completed versions are never renamed or changed. Only an immediately repeated
+identical state gets no version of its own; a restore always gets one.
+
+**Writes.** Every write (change, repair, restore, empty start) runs completely
+under the exclusive writer lock of the file (`.name.lock`, released by the
+operating system when the process ends, also after a crash), so another
+SpanDraft process can never come in between:
+
+1. The file must hold exactly the bytes the library read or wrote last, and
+   the source of a restore the bytes that were checked; otherwise nothing is
+   written. A newer or foreign file is refused for every kind of write.
+2. An interrupted write is completed: the newest version, if it is pending and
+   holds the library file, is confirmed.
+3. The current file is kept as a version unless the newest version holds it
+   already; a damaged file is kept with the reason `damaged`.
+4. The new content is kept as a pending version, read back and compared.
+5. The library file is replaced atomically. This is the moment the state
+   changes. A failure up to here leaves the previous file; a pending version
+   whose replacement failed is removed only if the file still holds its
+   previous content.
+6. The folder is synchronized, the pending version is confirmed by renaming it,
+   and versions are cleaned up. A failure here never undoes the replacement
+   and never removes its version: the next write confirms a remaining pending
+   version.
+
+A state is never saved without its version: if the folder of versions cannot
+be listed or a version cannot be written (no space, no access), the write is
+refused and the library stays as it was. Synchronizing the folder narrows what
+a power failure can lose; it is no guarantee. A program crash leaves either
+the previous or the new file, and from step 4 on the published state is a
+complete version. A file changed by someone else refuses the write and marks
+the library outdated: it stays readable, refuses changes and offers
+**Reload**. Programs that do not take the lock are detected when they changed
+the file before the comparison.
+
+**Unconfirmed saves.** A pending version that is not the newest one holding
+the library file was never confirmed as published (for example, the process
+ended before the replacement). It is kept as a restorable, unconfirmed save
+and never removed because it differs from the file.
+
+**Checking versions.** Each version is read and checked completely: its
+checksum, its format and its content. It is intact, needs a review (readable,
+with findings such as missing section groups), damaged, of a foreign format,
+of a newer version, altered (its checksum no longer matches) or inaccessible.
+A folder that cannot be listed is told apart from a folder without versions.
+
+**Cleanup.** After a successful write, of the confirmed intact versions the ten
+newest and the newest of each of the last 30 local calendar days are kept;
+days after today (a clock set back) are kept as well. Only versions that were
+checked completely count. Pending versions, damaged originals, versions that
+need a review, invalid versions and files that do not match the naming scheme
+are neither counted nor removed. When any version cannot be read, nothing is
+removed. No version is removed to make space.
+
+**Reload.** **Reload** reads the file as it is now and publishes it, also after
+a failure or an outdated write. Open editor drafts are not part of the library:
+they stay as they are, and their saves are checked against the reloaded state.
+Loading never writes, not even a version.
+
+**Damaged or missing file.** A damaged file offers the newest confirmed intact
+version, else the newest unconfirmed intact save, for a direct restore without
+a question. Only when every version could be checked and none is intact, the
+page offers to continue with an empty library after a short question; the
+damaged file is kept as a version. Versions that cannot be listed or read are
+reported as such, and nothing that replaces the file is offered until they
+can. A missing file is an empty library; when an intact version exists, the
+page offers its restore without writing anything by itself.
+
+**Version history and other files.** The version history lists every version
+with its time, reason, number of entries and status; versions that cannot be
+restored, and the version that equals the current file, are dimmed. Restoring
+a version over a readable library asks shortly first; the replaced state stays
+a version. **Other file…** restores a file from outside after validating it
+completely and showing how many entries it holds and whether it needs a
+review; an invalid, foreign, newer or missing file, or the library file itself,
+is refused with its reason. A restore writes the version or file verbatim, so
+its format version stays as kept. It is refused for a newer or foreign library
+file, when the library cannot be read (it could not be kept first), and when
+the library or the source changed since they were shown. A restored state with
+missing groups is reviewed like any other file.
+
+**Page.** Both library pages show the state of the file in a notice band below
+the page header, with only the ways out of that state, and keep **Reload**,
+**Version history…** and **Open library folder** in the file menu of the page
+header in every state.
 
 Built-in entries are curated SpanDraft reference values checked against
 public technical information. The catalog carries individual verified

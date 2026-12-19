@@ -180,8 +180,10 @@ public sealed class LibraryModelTests
 
     [Theory]
     [MemberData(nameof(ReservedNames))]
-    public void ReservedGroupNamesAreRefusedInAnyLetterCaseAndAnyUiLanguage(string name)
+    public void ReservedGroupNamesAreRefusedAsInputInAnyLetterCaseAndAnyUiLanguageButCanBeStored(string name)
     {
+        // The reservation is an input rule (new and renamed groups); stored groups keep any valid name, see
+        // SectionLibraryCodecTests.ReservedGroupNamesInTheFileAreReadUnchanged.
         foreach (var culture in new[] { "en-US", "de-DE", "tr-TR", "invariant" })
         {
             var previous = (System.Globalization.CultureInfo.CurrentCulture, System.Globalization.CultureInfo.CurrentUICulture);
@@ -189,9 +191,10 @@ public sealed class LibraryModelTests
             {
                 var info = culture == "invariant" ? System.Globalization.CultureInfo.InvariantCulture : new(culture);
                 System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.CurrentUICulture = info;
-                Assert.Throws<ArgumentException>(() => new SectionLibraryGroup(name));
-                Assert.Throws<ArgumentException>(() => new SectionLibraryGroup(name.ToUpperInvariant()));
-                Assert.Throws<ArgumentException>(() => new SectionLibraryGroup(name.ToLowerInvariant()));
+                Assert.Throws<ArgumentException>(() => SectionLibraryGroupNames.ValidateEntered(name));
+                Assert.Throws<ArgumentException>(() => SectionLibraryGroupNames.ValidateEntered(name.ToUpperInvariant()));
+                Assert.Throws<ArgumentException>(() => SectionLibraryGroupNames.ValidateEntered(name.ToLowerInvariant()));
+                Assert.Equal(name, new SectionLibraryGroup(name).Name);
             }
             finally { (System.Globalization.CultureInfo.CurrentCulture, System.Globalization.CultureInfo.CurrentUICulture) = previous; }
         }

@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels" xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
+    x:Class="SpanDraft.Desktop.Views.LibraryFileBand" x:DataType="vm:LibraryFileNoticeViewModel" IsVisible="{Binding IsVisible, FallbackValue=False}">
+  <UserControl.Styles>
+    <!-- A compact, full-width notice band between the page header and its content, as the Fluent InfoBar: one line of
+         text that wraps, its actions on the right, no card and no gap. -->
+    <Style Selector="Border#Band">
+      <Setter Property="Background" Value="{DynamicResource AccentSubtle}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="16,8" />
+      <Setter Property="MinHeight" Value="{DynamicResource StandardControl}" />
+    </Style>
+    <Style Selector="Border#Band.error">
+      <Setter Property="Background" Value="{DynamicResource ErrorSubtle}" />
+    </Style>
+  </UserControl.Styles>
+  <Border x:Name="Band" Classes.error="{Binding IsError}">
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+      <Panel VerticalAlignment="Top" Margin="0,8,0,0">
+        <PathIcon Classes="fluentIcon" IsVisible="{Binding IsError}" Foreground="{DynamicResource Error}" Data="{StaticResource FluentIcon.ErrorCircle}" />
+        <PathIcon Classes="fluentIcon" IsVisible="{Binding !IsError}" Foreground="{DynamicResource Accent}" Data="{StaticResource FluentIcon.Info}" />
+      </Panel>
+      <TextBlock x:Name="BandMessage" Grid.Column="1" Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button x:Name="BandReview" Classes="secondary" IsVisible="{Binding ShowReview}" Command="{Binding ReviewCommand}"
+            Content="{x:Static resources:Strings.LibraryReviewEllipsis}" AutomationProperties.Name="{x:Static resources:Strings.LibraryReviewEllipsis}" />
+        <Button x:Name="BandReload" Classes="secondary" IsVisible="{Binding ShowReload}" Command="{Binding ReloadCommand}"
+            Content="{Binding ReloadLabel}" AutomationProperties.Name="{Binding ReloadLabel}" />
+        <Button x:Name="BandRestore" Classes="primary" IsVisible="{Binding ShowRestore}" Command="{Binding RestoreCommand}"
+            Content="{Binding RestoreLabel}" AutomationProperties.Name="{Binding RestoreLabel}" />
+        <Button x:Name="BandStartEmpty" Classes="secondary" IsVisible="{Binding ShowStartEmpty}" Command="{Binding StartEmptyCommand}"
+            Content="{x:Static resources:Strings.LibraryStartEmptyEllipsis}" AutomationProperties.Name="{x:Static resources:Strings.LibraryStartEmptyEllipsis}" />
+        <Button x:Name="BandHistory" Classes="secondary" IsVisible="{Binding ShowHistory}" Command="{Binding HistoryCommand}"
+            Content="{Binding HistoryLabel}" AutomationProperties.Name="{Binding HistoryLabel}" />
+        <Button x:Name="BandFolder" Classes="secondary" IsVisible="{Binding ShowOpenFolder}" Command="{Binding OpenFolderCommand}"
+            ToolTip.Tip="{x:Static resources:Strings.LibraryOpenFolder}" AutomationProperties.Name="{x:Static resources:Strings.LibraryOpenFolder}">
+          <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.FolderOpen}" />
+        </Button>
+      </StackPanel>
+    </Grid>
+  </Border>
+</UserControl>

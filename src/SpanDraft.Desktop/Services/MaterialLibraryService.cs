@@ -10,53 +10,61 @@ namespace SpanDraft.Desktop.Services;
 /// </summary>
 public sealed class MaterialLibraryService
 {
-    private readonly MaterialLibraryStore? _store;
+    private readonly LibraryHost<UserMaterialLibrary> _host;
     private readonly Func<BuiltInMaterialCatalog> _builtInLoader;
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly object _sync = new();
-    private Task? _loading;
-    private volatile LibraryState<UserMaterialLibrary> _state = new(null, 0, LibraryFailure.NotLoaded);
     private BuiltInMaterialCatalog? _builtIns;
     private LibraryFailure? _builtInFailure;
 
     public MaterialLibraryService(MaterialLibraryStore? store, Func<BuiltInMaterialCatalog>? builtInLoader = null)
+        : this(store, builtInLoader, null) { }
+
+    private MaterialLibraryService(MaterialLibraryStore? store, Func<BuiltInMaterialCatalog>? builtInLoader, UserMaterialLibrary? transient)
     {
-        _store = store;
+        _host = new(store, _ => { }, () => new UserMaterialLibrary(), transient);
+        _host.Changed += e => Changed?.Invoke(e);
         _builtInLoader = builtInLoader ?? MaterialCatalogCodec.LoadBuiltIn;
         // The built-ins are an embedded resource, independent of any user file: they exist once per service, from the start.
         LoadBuiltIns();
     }
 
     /// <summary>A composition without persistence: built-ins are loaded, the user library is empty and cannot be changed.</summary>
-    public static MaterialLibraryService Transient(Func<BuiltInMaterialCatalog>? builtInLoader = null)
-    {
-        return new MaterialLibraryService(null, builtInLoader) { _state = new(new UserMaterialLibrary(), 0, null) };
-    }
+    public static MaterialLibraryService Transient(Func<BuiltInMaterialCatalog>? builtInLoader = null) =>
+        new(null, builtInLoader, new UserMaterialLibrary());
 
-    public LibraryState<UserMaterialLibrary> State => _state;
+    public LibraryState<UserMaterialLibrary> State => _host.State;
     public BuiltInMaterialCatalog? BuiltIns => _builtIns;
     public LibraryFailure? BuiltInFailure => _builtInFailure;
-    public long Revision => _state.Revision;
-    /// <summary>Mutations are possible only for an available library that has a persistence.</summary>
-    public bool CanMutate => _state.IsAvailable && _store is not null;
+    public long Revision => _host.State.Revision;
+    /// <summary>Mutations are possible only for a readable and current library that has a persistence.</summary>
+    public bool CanMutate => _host.CanMutate;
+    /// <summary>The library file, for the ways out of a failure; null without persistence.</summary>
+    public LibraryFile? File => _host.File;
     public event Action<LibraryChangedEventArgs>? Changed;
 
-    /// <summary>Loads the user library once; later calls return the same load.</summary>
-    public Task LoadAsync()
-    {
-        lock (_sync) return _loading ??= LoadCoreAsync();
-    }
+    /// <summary>Loads the user library once; later calls return the same load. The built-in catalog is not reloaded.</summary>
+    public Task LoadAsync() => _host.LoadAsync();
 
-    private async Task LoadCoreAsync()
-    {
-        if (_store is null) _state = new(new UserMaterialLibrary(), 0, null);
-        else
-        {
-            try { _state = new(await _store.LoadAsync(), 0, null); }
-            catch (Exception e) when (LibraryFailure.IsFailure(e)) { _state = new(null, 0, LibraryFailure.From(e)); }
-        }
-        Changed?.Invoke(new(_state.Revision));
-    }
+    /// <summary>Reads the user file again; editor drafts are kept and checked against the new state when they are saved.</summary>
+    public Task ReloadAsync() => _host.ReloadAsync();
+
+    /// <summary>
+    /// Replaces a damaged file by an empty library after keeping it as a version; only when no intact version can be
+    /// restored (see <see cref="LibraryState{TLibrary}.Versions"/>).
+    /// </summary>
+    public Task<LibraryMutationResult> StartEmptyAsync(LibraryState<UserMaterialLibrary> expectedState) => _host.StartEmptyAsync(expectedState);
+
+    /// <summary>The versions of the library, newest first, each completely checked; never writes.</summary>
+    public Task<LibraryVersionInventory> ListVersionsAsync() => _host.ListVersionsAsync();
+
+    /// <summary>A checked version as a restore candidate.</summary>
+    public LibraryRestoreCandidate<UserMaterialLibrary> RestoreCandidate(LibraryVersion version) => _host.Candidate(version);
+
+    /// <summary>Reads and completely validates another file the user chose; never writes.</summary>
+    public Task<LibraryRestoreCandidate<UserMaterialLibrary>> InspectRestoreAsync(string path) => _host.InspectAsync(path);
+
+    /// <summary>Restores a checked version or file verbatim as a new version; the current file is kept as a version first.</summary>
+    public Task<LibraryMutationResult> RestoreAsync(LibraryRestoreCandidate<UserMaterialLibrary> candidate,
+        LibraryState<UserMaterialLibrary> expectedState) => _host.RestoreAsync(candidate, expectedState);
 
     private void LoadBuiltIns()
     {
@@ -115,33 +123,15 @@ public sealed class MaterialLibraryService
         return MaterialSnapshotComparison.Equals(found, expected) ? null : LibraryConflictKind.OriginalChanged;
     }
 
-    private async Task<LibraryMutationResult> MutateAsync(
-        Func<UserMaterialLibrary, (LibraryConflictKind? Conflict, Action<UserMaterialLibrary>? Apply)> plan)
-    {
-        LibraryMutationResult result;
-        await _gate.WaitAsync();
-        try
+    // The published snapshot is never touched: the change is made on a copy and published after persisting.
+    private Task<LibraryMutationResult> MutateAsync(
+        Func<UserMaterialLibrary, (LibraryConflictKind? Conflict, Action<UserMaterialLibrary>? Apply)> plan) =>
+        _host.MutateAsync(current =>
         {
-            var state = _state;
-            if (!CanMutate) return LibraryMutationResult.Unavailable();
-            var current = state.Snapshot!;
-            UserMaterialLibrary next;
-            try
-            {
-                var (conflict, apply) = plan(current);
-                if (conflict is { } kind) return LibraryMutationResult.Conflicted(kind);
-                // The published snapshot is never touched: the change is made on a copy and published after persisting.
-                next = new UserMaterialLibrary(current.All);
-                apply!(next);
-            }
-            catch (Exception e) when (e is ArgumentException or KeyNotFoundException) { return LibraryMutationResult.Invalid(e); }
-            try { await _store!.SaveAsync(next); }
-            catch (Exception e) when (LibraryFailure.IsFailure(e)) { return LibraryMutationResult.PersistFailed(e); }
-            _state = new(next, state.Revision + 1, null);
-            result = LibraryMutationResult.Committed(_state.Revision);
-        }
-        finally { _gate.Release(); }
-        Changed?.Invoke(new(result.Revision));
-        return result;
-    }
+            var (conflict, apply) = plan(current);
+            if (conflict is { } kind) return (kind, null);
+            var next = new UserMaterialLibrary(current.All);
+            apply!(next);
+            return (null, next);
+        });
 }
