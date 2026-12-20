@@ -611,19 +611,43 @@ public static class ProjectFileCodec
             lengths.Add(d.Length);
             lengths.AddRange(further.Select(x => x.Length!.Value));
         }
+        var settle = BoundarySettlement(lengths);
 
         return new()
         {
             Length = lengths[0], SegmentId = d.SegmentId, BendingAxis = Required(d.BendingAxis, "bendingAxis"),
             SectionDisplayName = d.SectionDisplayName, Material = d.Material, Section = d.Section,
-            Supports = d.Supports, PointLoads = d.PointLoads, DistributedLoads = d.DistributedLoads,
-            NamingState = d.NamingState, SelfWeight = d.SelfWeight, MomentReleases = d.MomentReleases,
+            // Missing lists and entries are reported by the shared mapping.
+            Supports = d.Supports?.Select(x => x is null ? x! : x with { Position = settle(x.Position) }).ToArray()!,
+            PointLoads = d.PointLoads?.Select(x => x is null ? x! : x with { Position = settle(x.Position) }).ToArray()!,
+            DistributedLoads = d.DistributedLoads?.Select(x => x is null ? x! : x with
+                { StartPosition = settle(x.StartPosition), EndPosition = settle(x.EndPosition) }).ToArray()!,
+            NamingState = d.NamingState, SelfWeight = d.SelfWeight,
+            MomentReleases = d.MomentReleases?.Select(x => x is null ? x! : x with { Position = settle(x.Position) }).ToArray(),
             FurtherSegments = further.Length == 0 ? null : further.Select((x, i) => new SegmentV6
             {
                 Id = x.Id, Length = lengths[i + 1], Material = x.Material, Section = x.Section,
                 BendingAxis = Required(x.BendingAxis, "segment.bendingAxis"), SectionDisplayName = x.SectionDisplayName
             }).ToArray()
         };
+    }
+
+    /// <summary>
+    /// SpanDraft 1.2.0 added segment lengths in binary and could store such a sum as a distance from the beam start:
+    /// 1.1 + 2.2 m ends at 3.3000000000000003 m, outside the decimal 3.3 m of <see cref="LengthSums"/>. A distance that is
+    /// exactly a former boundary stays on that boundary. Every other distance is kept, so nothing is tolerated or clamped.
+    /// </summary>
+    private static Func<double?, double?> BoundarySettlement(IReadOnlyList<double> lengths)
+    {
+        var moved = new Dictionary<double, double>();
+        double binary = 0, current = 0;
+        foreach (double length in lengths)
+        {
+            binary += length;
+            current = LengthSums.Add(current, length);
+            if (binary != current) moved[binary] = current;
+        }
+        return position => position is { } value && moved.TryGetValue(value, out double boundary) ? boundary : position;
     }
 
     /// <summary>Historical distributed loads had one intensity, which is both end intensities of a constant load.</summary>

@@ -58,6 +58,75 @@ public sealed class ProjectFileSegmentTests
     }
 
     [Fact]
+    public void AFileOf120WithASupportAtTheBinaryBeamEndOpensWithTheSupportAtTheEnd()
+    {
+        // Written by the 1.2.0 editor: 1.1 + 2.2 m, the roller at the beam end measured from the beam start.
+        byte[] bytes = Fixture("V5", "beam-end-from-start");
+        Assert.Equal(1.1 + 2.2, JsonNode.Parse(bytes)!["document"]!["supports"]![1]!["position"]!.GetValue<double>());
+        Assert.True(1.1 + 2.2 > 3.3);
+
+        var loaded = ProjectFileCodec.Deserialize(bytes);
+
+        Assert.Equal(M(3.3), loaded.Document.Length);
+        Assert.Equal(M(3.3), loaded.Document.Supports[1].Position);
+        Assert.Null(loaded.Document.Supports[1].Reference);
+        Assert.Equal(2, SolverTestSupport.Solve(loaded.Document.ToBeamModel()).Nodes.Count(n => n.ReactionY is { Newtons: > 0 }));
+        Assert.True(loaded.ContentEquals(ProjectFileCodec.Deserialize(ProjectFileCodec.Serialize(loaded))));
+    }
+
+    [Theory]
+    [InlineData(0.4, 0.8, 1.2)]   // the binary end lies beyond the decimal end
+    [InlineData(1.2, 1.2, 1.2)]   // the binary end lies before it
+    [InlineData(0.1, 0.2, 0.4)]   // the inner boundary differs
+    [InlineData(1, 2, 3)]         // both sums agree
+    public void EveryDistanceOnAFormerBinaryBoundaryStaysOnThatBoundary(double a, double b, double c)
+    {
+        double inner = a + b, end = a + b + c, free = a / 2;
+        var root = JsonNode.Parse(Fixture("V5", "beam-end-from-start"))!;
+        var d = root["document"]!;
+        var third = d["furtherSegments"]![0]!.DeepClone();
+        third["id"] = Guid.NewGuid().ToString();
+        d["length"] = a;
+        d["furtherSegments"]![0]!["length"] = b;
+        third["length"] = c;
+        d["furtherSegments"]!.AsArray().Add(third);
+        d["supports"]![1]!["position"] = end;
+        JsonObject Entity(string name) => new() { ["id"] = Guid.NewGuid().ToString(), ["name"] = name };
+        JsonObject Load(string name, double position)
+        {
+            var load = Entity(name);
+            (load["type"], load["position"], load["value"]) = ("force", position, -1000);
+            return load;
+        }
+        d["pointLoads"] = new JsonArray(Load("F1", inner), Load("F2", free), Load("F3", end));
+        var line = Entity("q1");
+        (line["startPosition"], line["endPosition"], line["startIntensity"], line["endIntensity"]) = (inner, end, -100, -100);
+        d["distributedLoads"] = new JsonArray(line);
+        d["supports"]![0]!["type"] = "fixed";
+        var release = Entity("G1");
+        release["position"] = inner;
+        d["momentReleases"] = new JsonArray(release);
+
+        var document = ProjectFileCodec.Deserialize(Bytes(root)).Document;
+
+        var boundary = document.SegmentBoundaries[1];
+        Assert.Equal(document.Length, document.Supports[1].Position);
+        Assert.Equal([boundary, M(free), document.Length], document.Loads.Select(load => load.Position));
+        Assert.Equal((boundary, document.Length), (document.DistributedLoads[0].StartPosition, document.DistributedLoads[0].EndPosition));
+        Assert.Equal(boundary, document.MomentReleases[0].Position);
+    }
+
+    [Fact]
+    public void ADistanceBesideAFormerBoundaryIsNeitherToleratedNorMoved()
+    {
+        var root = JsonNode.Parse(Fixture("V5", "beam-end-from-start"))!;
+        root["document"]!["supports"]![1]!["position"] = Math.BitIncrement(1.1 + 2.2);
+        Assert.Throws<ProjectFormatException>(() => ProjectFileCodec.Deserialize(Bytes(root)));
+        root["document"]!["supports"]![1]!["position"] = 3.299;
+        Assert.Equal(M(3.299), ProjectFileCodec.Deserialize(Bytes(root)).Document.Supports[1].Position);
+    }
+
+    [Fact]
     public void OneSegmentFilesNeitherWriteTheFieldNorChangeTheirContent()
     {
         foreach (var (version, name) in new[] { ("V4", "constant-load"), ("V5", "linear-loads"), ("V5", "spring-supports") })

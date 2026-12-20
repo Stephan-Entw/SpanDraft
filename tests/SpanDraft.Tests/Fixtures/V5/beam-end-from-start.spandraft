@@ -1,0 +1,79 @@
+{
+  "format": "SpanDraft.Project",
+  "formatVersion": 5,
+  "info": {
+    "calculationTitle": "Stepped beam",
+    "author": "A. Author"
+  },
+  "document": {
+    "length": 1.1,
+    "segmentId": "00000001-0000-0000-0000-000000000000",
+    "bendingAxis": "y",
+    "sectionDisplayName": "Shaft 40 x 80",
+    "material": {
+      "category": "other",
+      "name": "Test steel",
+      "youngsModulus": 210000000000,
+      "yieldStrength": 235000000,
+      "strengthType": "re",
+      "density": 7850
+    },
+    "section": {
+      "type": "rectangle",
+      "width": 0.04,
+      "height": 0.08
+    },
+    "supports": [
+      {
+        "id": "fa0d2b25-f311-4e77-8af7-89ca22fa1f9b",
+        "name": "A",
+        "type": "pinned",
+        "positionRef": {
+          "segment": "00000001-0000-0000-0000-000000000000",
+          "offset": 0
+        }
+      },
+      {
+        "id": "1c2d768b-a0f2-47cb-83bf-aca2ab82689e",
+        "name": "B",
+        "type": "roller",
+        "position": 3.3000000000000003
+      }
+    ],
+    "pointLoads": [],
+    "distributedLoads": [],
+    "namingState": {
+      "nextSupportOrdinal": 3,
+      "nextForceNumber": 2,
+      "nextMomentNumber": 1,
+      "nextDistributedLoadNumber": 1
+    },
+    "selfWeight": {
+      "id": "22222222-2222-2222-2222-222222222222",
+      "enabled": true
+    },
+    "furtherSegments": [
+      {
+        "id": "00000002-0000-0000-0000-000000000000",
+        "length": 2.2,
+        "material": {
+          "category": "other",
+          "name": "Light alloy",
+          "youngsModulus": 70000000000,
+          "yieldStrength": 160000000,
+          "strengthType": "re",
+          "density": 2700
+        },
+        "section": {
+          "type": "circle",
+          "diameter": 0.06
+        },
+        "bendingAxis": "y"
+      }
+    ]
+  },
+  "presentation": {
+    "annotationOffsets": [],
+    "selfWeightVisible": true
+  }
+}

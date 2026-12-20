@@ -84,6 +84,13 @@ both ends of a distributed load. Unknown IDs, out-of-range offsets and
 ambiguous position forms are invalid. Referenced positions are resolved
 from segment lengths. Their resolved coordinates are derived.
 
+Segment boundaries and the beam length are decimal sums of the entered
+lengths. SpanDraft 1.2.0 used binary sums and could store one as a
+beam-relative position in V5, a rounding unit beside the decimal sum and
+possibly outside the beam. The V5 reader moves a position that equals such a
+former boundary exactly to the current one. It keeps every other position
+and applies no tolerance.
+
 V1–V4 have one distributed-load `intensity`. The reader uses that value
 at both ends. V5 and later write both `startIntensity` and `endIntensity`.
 V5 also supports spring entries, moment releases, further segments and
