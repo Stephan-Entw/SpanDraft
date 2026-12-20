@@ -6,7 +6,7 @@ When you see **Model is unstable**, first consider how the whole beam could move
 
 Restrain longitudinal and transverse movement and free rotation, even without an axial load.
 
-A [fixed support](../supports/fixed.md) is sufficient for a beam without internal hinges. A [pin](../supports/pinned.md) and a [roller](../supports/roller.md) at different positions also work, as on the [simply supported beam](../getting-started/first-calculation.md). A pin alone allows rotation about the support. Rollers alone allow the beam to slide lengthwise.
+A [fixed support](../supports/fixed.md) is sufficient for a beam without internal hinges. A [pin](../supports/pinned.md) and a [roller](../supports/roller.md) at different positions also work, as on the [simply supported beam](../examples/simply-supported.md). A pin alone allows rotation about the support. Rollers alone allow the beam to slide lengthwise.
 
 <figure class="spandraft-sketch"><img src="../assets/screenshots/bereich-nicht-gelagert.png" alt="Two rollers leave longitudinal movement free. SpanDraft reports that the model is unstable."></figure>
 

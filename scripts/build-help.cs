@@ -32,9 +32,9 @@ string[] names = [.. shared, .. localized];
 // The bundled examples (tools/SpanDraft.HelpAssets/HelpExamples.cs) and the page whose example section links each of them.
 (string Id, string De, string En)[] examples =
 [
-    ("einfeldtraeger", "beispiele/einfeldtraeger.md", "getting-started/first-calculation.md"),
-    ("kragarm", "beispiele/kragarm.md", "model/loads.md"),
-    ("abgesetzte-welle", "beispiele/abgesetzte-welle.md", "model/material-cross-section.md")
+    ("einfeldtraeger", "beispiele/einfeldtraeger.md", "examples/simply-supported.md"),
+    ("kragarm", "beispiele/kragarm.md", "examples/cantilever.md"),
+    ("abgesetzte-welle", "beispiele/abgesetzte-welle.md", "examples/stepped-shaft.md")
 ];
 try
 {

@@ -258,17 +258,17 @@
             {
               "title": "Einfeldträger",
               "page": "beispiele/einfeldtraeger",
-              "partner": "getting-started/first-calculation"
+              "partner": "examples/simply-supported"
             },
             {
               "title": "Kragarm",
               "page": "beispiele/kragarm",
-              "partner": "model/loads"
+              "partner": "examples/cantilever"
             },
             {
               "title": "Abgesetzte Welle",
               "page": "beispiele/abgesetzte-welle",
-              "partner": "model/material-cross-section"
+              "partner": "examples/stepped-shaft"
             }
           ]
         }
@@ -276,7 +276,7 @@
     },
     "en": {
       "home": {
-        "title": "Home",
+        "title": "User Manual",
         "page": "index",
         "partner": "index"
       },
@@ -527,67 +527,22 @@
           ]
         },
         {
-          "title": "Getting started",
+          "title": "Examples",
           "pages": [
             {
-              "title": "Getting to know SpanDraft",
-              "page": "getting-started/overview",
-              "partner": "modell/skizze"
-            },
-            {
-              "title": "First calculation",
-              "page": "getting-started/first-calculation",
+              "title": "Simply supported beam",
+              "page": "examples/simply-supported",
               "partner": "beispiele/einfeldtraeger"
-            }
-          ]
-        },
-        {
-          "title": "Build the model",
-          "pages": [
-            {
-              "title": "Beam, material and cross-section",
-              "page": "model/material-cross-section",
-              "partner": "modell/balken-abschnitte"
             },
             {
-              "title": "Supports and boundary conditions",
-              "page": "model/supports",
-              "partner": "modell/skizze"
+              "title": "Cantilever beam",
+              "page": "examples/cantilever",
+              "partner": "beispiele/kragarm"
             },
             {
-              "title": "Forces, moments and distributed loads",
-              "page": "model/loads",
-              "partner": "modell/lasten/punktkraft"
-            },
-            {
-              "title": "Coordinate system and units",
-              "page": "model/coordinates-units",
-              "partner": "einstellungen"
-            }
-          ]
-        },
-        {
-          "title": "Understand results",
-          "pages": [
-            {
-              "title": "Result diagrams and support reactions",
-              "page": "results/diagrams-reactions",
-              "partner": "ergebnisse/diagramme"
-            }
-          ]
-        },
-        {
-          "title": "Calculation and limitations",
-          "pages": [
-            {
-              "title": "What SpanDraft calculates – and what it does not",
-              "page": "background/model-assumptions",
-              "partner": "ergebnisse/berechnung"
-            },
-            {
-              "title": "Troubleshooting",
-              "page": "background/troubleshooting",
-              "partner": "ergebnisse/berechnung"
+              "title": "Stepped shaft",
+              "page": "examples/stepped-shaft",
+              "partner": "beispiele/abgesetzte-welle"
             }
           ]
         }

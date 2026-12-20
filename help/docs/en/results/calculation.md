@@ -10,7 +10,7 @@ SpanDraft uses Euler–Bernoulli theory for straight beams bending in two direct
 
 ## No supports yet? { #supports }
 
-For a continuous beam without hinges, one [fixed support](../supports/fixed.md) at the left end is sufficient. The [simply supported beam](../getting-started/first-calculation.md) shows a two-support arrangement. If you already have supports, check for [unrestrained movement](stability.md).
+For a continuous beam without hinges, one [fixed support](../supports/fixed.md) at the left end is sufficient. The [simply supported beam](../examples/simply-supported.md) shows a two-support arrangement. If you already have supports, check for [unrestrained movement](stability.md).
 
 ## When calculation stops { #messages }
 

@@ -75,7 +75,7 @@ The shape determines the available presets.
 
 With uncoupled bending, both directions are possible but independent. The rectangle above has different stiffnesses at 0° and 90°, both uncoupled. At 45° the directions couple. Equal principal stiffnesses, as in a square, keep bending uncoupled at any angle.
 
-Whether the beam deflects sideways also depends on the loads, supports and other segments. The [cantilever at 45°](../model/loads.md) deflects vertically and laterally under a purely vertical load. See [Calculation model and assumptions](https://spandraft.com/technical/calculation-model-and-assumptions/) for the mechanics.
+Whether the beam deflects sideways also depends on the loads, supports and other segments. The [cantilever at 45°](../examples/cantilever.md#experiment) deflects vertically and laterally under a purely vertical load. See [Calculation model and assumptions](https://spandraft.com/technical/calculation-model-and-assumptions/) for the mechanics.
 
 ## Why are some angles unavailable? { #manual }
 

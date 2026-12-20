@@ -26,4 +26,4 @@ If all segments have zero bending stress throughout, SpanDraft shows a stress of
 
 [What do ≤ and ≥ mean?](stress-safety.md#bounds)
 
-[Stepped shaft example — why peak moment and peak stress occur at different positions](../model/material-cross-section.md)
+[Stepped shaft example — why peak moment and peak stress occur at different positions](../examples/stepped-shaft.md)

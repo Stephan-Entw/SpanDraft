@@ -18,7 +18,7 @@ The <img src="../assets/screenshots/probe-werkzeug.png" class="spandraft-tool-sy
   </div>
 </div>
 
-On the [simply supported beam](../getting-started/first-calculation.md), the shear force changes by −1,000 N at F1. The bending moment is 500 N·m on both sides, so it appears only once. An applied moment can give two bending moment values. A hinge can give two rotations.
+On the [simply supported beam](../examples/simply-supported.md), the shear force changes by −1,000 N at F1. The bending moment is 500 N·m on both sides, so it appears only once. An applied moment can give two bending moment values. A hinge can give two rotations.
 
 **Why do I see only one value at a jump?** The probe combines values that look identical at the current precision. In **Combined**, both sides have a magnitude of 500 N. Switch to **Vertical** to see the change in sign. To distinguish small differences, increase the [display precision](../settings/numbers.md).
 

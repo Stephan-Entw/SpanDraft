@@ -8,7 +8,7 @@ Start with **File → New Project**. One segment is enough if the cross-section,
 
 Enter the length and choose a [cross-section](section.md) and [material](material.md) for the first segment. Check the [orientation](orientation.md) of the section. For a stepped beam, **Add segment** adds the next segment on the right. The segment lengths add up to the total beam length.
 
-**Create** opens the sketch once all segments are complete. Add [supports](../results/stability.md) to run your first calculation. The [simply supported beam](../getting-started/first-calculation.md) includes a load and results you can check.
+**Create** opens the sketch once all segments are complete. Add [supports](../results/stability.md) to run your first calculation. The [simply supported beam](../examples/simply-supported.md) includes a load and results you can check.
 
 ## Project information { #information }
 

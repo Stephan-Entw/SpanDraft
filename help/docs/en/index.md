@@ -1,41 +1,47 @@
-# SpanDraft – User Manual
+# User Manual
 
-SpanDraft lets you model and analyze a straight beam: define its cross-section and material, place supports and loads in a schematic, and review deflection, shear force, bending moment, support reactions, and selected strength results.
+SpanDraft analyzes straight beams with supports, hinges and loads. Select a label around the image to open the corresponding topic.
 
-This manual explains how to use SpanDraft and how to interpret its results. It is intended for users who want to perform a quick check or a more detailed analysis of a beam without creating a general-purpose FEA model. Basic concepts such as forces and moments are explained briefly; prior knowledge of the finite element method is not required.
+<figure class="spandraft-window single-row overview-callouts">
+  <a href="assets/screenshots/fenster.png"><img src="assets/screenshots/fenster.png" alt="Simply supported beam in SpanDraft with menus, toolbar, sketch, model, diagrams and results"></a>
+  <ol class="spandraft-callouts">
+    <li class="top" data-anchor="fenster#menue"><a href="files/projects.md"><b>Menus</b><span>File and<br>Edit</span></a></li>
+    <li class="top start" data-anchor="fenster#werkzeugleiste"><a href="model/edit.md#place"><b>Tools</b><span>Loads, supports<br>and hinges</span></a></li>
+    <li class="top" data-anchor="fenster#skizze"><a href="model/edit.md"><b>Sketch</b><span>View and edit<br>the beam</span></a></li>
+    <li class="bottom" data-anchor="fenster#uebersicht"><a href="model/edit.md#edit"><b>Model</b><span>Open elements<br>directly</span></a></li>
+    <li class="bottom" data-anchor="fenster#diagramme"><a href="results/diagrams.md"><b>Diagrams</b><span>Deflection, shear force, bending moment</span></a></li>
+    <li class="top" data-anchor="fenster#kennwerte"><a href="results/indicators.md"><b>Key indicators</b><span>Compare<br>segments</span></a></li>
+  </ol>
+</figure>
 
+In SpanDraft, <kbd>F1</kbd> opens help for the tool or field under the pointer or in focus. If it has no specific topic, this page opens instead.
 
-## Where would you like to start?
+## Common tasks
 
-| Your goal | Go to |
-| --- | --- |
-| Analyze your first beam | [First calculation](getting-started/first-calculation.md) |
-| Get familiar with the interface | [Getting to know SpanDraft](getting-started/overview.md) |
-| Select a cross-section, material, or bending axis | [Beam, material and cross-section](model/material-cross-section.md) |
-| Set up the supports correctly | [Supports and boundary conditions](model/supports.md) |
-| Add forces, moments, distributed loads, or self-weight | [Forces, moments and distributed loads](model/loads.md) |
-| Understand sign conventions and units | [Coordinate system and units](model/coordinates-units.md) |
-| Read diagrams and support reactions | [Result diagrams and support reactions](results/diagrams-reactions.md) |
-| Assess bending stress and the safety factor | [Bending stress and safety factor](results/stress-safety.md) |
-| Understand what the model includes | [What SpanDraft calculates – and what it does not](background/model-assumptions.md) |
-| Understand an error or missing result | [Troubleshooting](background/troubleshooting.md) |
+- [Create a project](projects/create.md) and [edit beam segments](projects/segments.md)
+- Assign a [cross-section](projects/section.md) and [material](projects/material.md)
+- [Place supports and loads in the sketch](model/edit.md#place)
+- [Read values with the probe](results/probe.md#probe) or [compare segments](results/indicators.md)
+- [Save a report as a PDF](report.md#output)
 
-## Key points
+You can also [create cross-sections](sections/library.md) and [compare materials](materials/library.md) without opening a project.
 
-SpanDraft analyzes a single straight beam with a constant cross-section and material along its length. The calculation is linear elastic and considers bending in one selected plane. The inputs are idealized mechanical quantities; SpanDraft does not automatically determine the actual boundary conditions of a real component.
+## Examples
 
-The application displays deflection, shear force, bending moment, and support reactions. Self-weight can optionally be derived from the material density and cross-sectional area. The additional bending stress and safety factor are not a complete verification of the real component. Buckling, local buckling, welds, fatigue, and other effects, for example, are not checked.
+<div class="spandraft-example-cards">
+  <a class="spandraft-example-card" href="examples/simply-supported.md"><img src="assets/beispiel-belastung.png" alt="Pin and roller with a central point force"><strong>Simply supported beam</strong><span>Why does the probe show two shear forces?</span></a>
+  <a class="spandraft-example-card" href="examples/cantilever.md"><img src="assets/beispiel-kragarm.png" alt="Cantilever with a distributed load"><strong>Cantilever beam</strong><span>When does the beam deflect sideways?</span></a>
+  <a class="spandraft-example-card" href="examples/stepped-shaft.md"><img src="assets/beispiel-welle.png" alt="Three-segment shaft with a point force"><strong>Stepped shaft</strong><span>Where is bending stress highest?</span></a>
+</div>
 
-The main limitations are described under [What SpanDraft calculates – and what it does not](background/model-assumptions.md). For the safety factor, see [Bending stress and safety factor](results/stress-safety.md).
+## Troubleshooting
 
-## Typical workflow
+- [No results yet](results/calculation.md#messages)
+- [Model is unstable](results/stability.md#restraints)
+- [Cannot apply a segment change](model/positions.md#shorten)
+- [Recover unsaved work](files/recovery.md)
+- [Orientation unavailable](projects/orientation.md#manual)
+- [Cannot open or save a project](files/projects.md#messages)
+- [Missing or locked library](files/troubleshooting.md)
 
-1. Create a new project and define the beam length, material, cross-section, and bending axis.
-2. Model the intended support conditions.
-3. Add point forces, point moments, distributed loads (constant or linearly varying) and, if required, self-weight.
-4. Review the results and any messages; correct the inputs if necessary.
-5. Save the project as a `.spandraft` file.
-
-Results are recalculated automatically after confirmed changes. An input that is still being edited, or a temporary preview, does not change the calculated project.
-
-SpanDraft is available in German and English.
+The technical documentation covers the [calculation model](https://spandraft.com/technical/calculation-model-and-assumptions/) and [independent solver verification](https://spandraft.com/technical/solver-verification/).

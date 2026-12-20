@@ -8,7 +8,7 @@ The three diagrams below the sketch show deflection, shear force and bending mom
 
 **Vertical** shows bending in the *x-z* plane. Upward deflection and sagging bending moment are positive. Positive shear acts upward on the left face of a beam element and downward on the right face.
 
-**Lateral** shows bending in the *x-y* plane. Positive deflection is in the +*y* direction. The [cantilever at 45°](../model/loads.md) shows how a vertical load can cause lateral deflection.
+**Lateral** shows bending in the *x-y* plane. Positive deflection is in the +*y* direction. The [cantilever at 45°](../examples/cantilever.md#experiment) shows how a vertical load can cause lateral deflection.
 
 **Combined** shows the magnitude of the resultant at each position. To check direction, switch back to an individual plane. The [probe](probe.md#values) stays in place. Key indicators and reactions stay the same.
 
