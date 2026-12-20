@@ -12,4 +12,4 @@ An applied moment can act at either beam end. At a [hinge](../supports/hinge.md#
 
 <figure class="spandraft-dialog"><img src="../assets/screenshots/dialog-moment.png" alt="Moment dialog with the sign control."></figure>
 
-Within the span, an applied moment causes a jump in the [bending moment diagram](../results/diagrams-reactions.md). Shear stays continuous unless a force acts at the same position.
+Within the span, an applied moment causes a jump in the [bending moment diagram](../results/diagrams.md#jumps). Shear stays continuous unless a force acts at the same position.

@@ -91,6 +91,6 @@ If no orientation works, SpanDraft blocks the selection and explains why. Choose
 
 ## Results and report { #results }
 
-Orientation can change deflection, internal forces, support reactions, bending stress and safety factor. See [Diagrams](../results/diagrams-reactions.md) for the available result planes. [Compare segments](../results/stress-safety.md) to see if another segment governs after rotation.
+Orientation can change deflection, internal forces, support reactions, bending stress and safety factor. See [Diagrams](../results/diagrams.md#plane) for the available result planes. [Compare segments](../results/indicators.md) to see if another segment governs after rotation.
 
-The [report](../results/stress-safety.md) always shows the three vertical diagrams. For geometric sections it lists the installed values of *I*<sub>y</sub>, *I*<sub>z</sub> and *I*<sub>yz</sub>. Except for circles and circular tubes, it also lists the installation angle and orientation.
+The [report](../report.md) always shows the three vertical diagrams. For geometric sections it lists the installed values of *I*<sub>y</sub>, *I*<sub>z</sub> and *I*<sub>yz</sub>. Except for circles and circular tubes, it also lists the installation angle and orientation.

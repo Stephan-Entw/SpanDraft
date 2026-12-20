@@ -8,4 +8,4 @@ A pinned support restrains longitudinal and transverse displacement. The section
 
 A single pin lets the beam rotate about the support. The [simply supported beam](../getting-started/first-calculation.md) combines a pin with a [roller](roller.md) at a second position. A pin can also coincide with a [hinge](hinge.md#same).
 
-[Edit the position or support type](../model/edit.md#support) · [Read reactions](../results/diagrams-reactions.md)
+[Edit the position or support type](../model/edit.md#support) · [Read reactions](../results/reactions.md)

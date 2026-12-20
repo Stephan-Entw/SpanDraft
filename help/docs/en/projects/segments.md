@@ -20,4 +20,4 @@ To keep the overall length, shorten the original segment by the length of the ne
 
 [Undo](../model/edit.md#undo) reverses changes made directly under **Model**, including duplicating or removing a segment.
 
-[Compare results across segments](../results/stress-safety.md)
+[Compare results across segments](../results/indicators.md)

@@ -2,7 +2,6 @@
 
 SpanDraft displays the calculated deflection, shear force, and bending moment along the beam.
 
-<span id="help-result-plane"></span>
 
 The horizontal axis represents the longitudinal beam coordinate `x`. Support reactions and selected key results are shown in the project overview.
 

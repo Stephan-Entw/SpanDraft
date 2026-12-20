@@ -18,4 +18,4 @@ A translational spring can share a position with a [rotational spring](rotationa
 
 Clear **Rigid in w** on the rotational spring before adding a translational spring at that position. If the translational spring is already present, the rotational spring dialog omits the option.
 
-[Read spring reactions](../results/diagrams-reactions.md)
+[Read spring reactions](../results/reactions.md)

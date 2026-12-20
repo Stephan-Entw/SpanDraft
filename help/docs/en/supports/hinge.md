@@ -12,6 +12,6 @@ Place hinges inside the span of the beam, with at most one hinge at any position
 
 ## What can share a hinge position? { #same }
 
-A pin, roller, translational spring or point force may coincide with a hinge. A fixed support, rotational spring or applied moment must be elsewhere. To apply a moment near a hinge, place it on the side where it should act. If adding a hinge makes the model unstable, check [both parts of the beam](../background/troubleshooting.md).
+A pin, roller, translational spring or point force may coincide with a hinge. A fixed support, rotational spring or applied moment must be elsewhere. To apply a moment near a hinge, place it on the side where it should act. If adding a hinge makes the model unstable, check [both parts of the beam](../results/stability.md).
 
-[Read rotation and shear on either side of a hinge](../results/diagrams-reactions.md)
+[Read rotation and shear on either side of a hinge](../results/reactions.md#hinge)

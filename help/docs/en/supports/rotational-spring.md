@@ -14,4 +14,4 @@ Enter a positive rotational stiffness *k*<sub>θ</sub> in moment per unit angle,
 
 The option is available only if there is no [translational spring at the same position](translational-spring.md#pair). A rotational spring cannot coincide with a [hinge](hinge.md#same). To prevent both rotation and transverse displacement, use a fixed support.
 
-[Read spring reactions](../results/diagrams-reactions.md)
+[Read spring reactions](../results/reactions.md)

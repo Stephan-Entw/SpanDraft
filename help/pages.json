@@ -123,17 +123,17 @@
             {
               "title": "Wann liegen Ergebnisse vor?",
               "page": "ergebnisse/berechnung",
-              "partner": "background/troubleshooting"
+              "partner": "results/calculation"
             },
             {
               "title": "Instabiles Modell prüfen",
               "page": "ergebnisse/stabilitaet",
-              "partner": "background/troubleshooting"
+              "partner": "results/stability"
             },
             {
               "title": "Diagramme",
               "page": "ergebnisse/diagramme",
-              "partner": "results/diagrams-reactions"
+              "partner": "results/diagrams"
             },
             {
               "title": "Probe",
@@ -143,7 +143,7 @@
             {
               "title": "Kennwerte und Abschnittsvergleich",
               "page": "ergebnisse/kennwerte",
-              "partner": "results/stress-safety"
+              "partner": "results/indicators"
             },
             {
               "title": "Biegespannung und Sicherheitsfaktor",
@@ -153,14 +153,14 @@
             {
               "title": "Reaktionen und Gelenkgrößen",
               "page": "ergebnisse/reaktionen",
-              "partner": "results/diagrams-reactions"
+              "partner": "results/reactions"
             }
           ]
         },
         {
           "title": "Bericht",
           "page": "bericht",
-          "partner": "results/stress-safety"
+          "partner": "report"
         },
         {
           "title": "Querschnittsbibliothek",
@@ -395,11 +395,46 @@
           "title": "Calculation and results",
           "pages": [
             {
+              "title": "When are results available?",
+              "page": "results/calculation",
+              "partner": "ergebnisse/berechnung"
+            },
+            {
+              "title": "Check an unstable model",
+              "page": "results/stability",
+              "partner": "ergebnisse/stabilitaet"
+            },
+            {
+              "title": "Diagrams",
+              "page": "results/diagrams",
+              "partner": "ergebnisse/diagramme"
+            },
+            {
               "title": "Probe",
               "page": "results/probe",
               "partner": "ergebnisse/probe"
+            },
+            {
+              "title": "Key indicators and segment comparison",
+              "page": "results/indicators",
+              "partner": "ergebnisse/kennwerte"
+            },
+            {
+              "title": "Bending stress and safety factor",
+              "page": "results/stress-safety",
+              "partner": "ergebnisse/spannung-sicherheit"
+            },
+            {
+              "title": "Support reactions and hinge results",
+              "page": "results/reactions",
+              "partner": "ergebnisse/reaktionen"
             }
           ]
+        },
+        {
+          "title": "Report",
+          "page": "report",
+          "partner": "bericht"
         },
         {
           "title": "Section library",
@@ -458,11 +493,6 @@
               "title": "Result diagrams and support reactions",
               "page": "results/diagrams-reactions",
               "partner": "ergebnisse/diagramme"
-            },
-            {
-              "title": "Bending stress and safety factor",
-              "page": "results/stress-safety",
-              "partner": "ergebnisse/spannung-sicherheit"
             }
           ]
         },
@@ -551,7 +581,7 @@
     },
     "result-plane": {
       "de": "ergebnisse/diagramme",
-      "en": "results/diagrams-reactions"
+      "en": "results/diagrams"
     },
     "installation-angle": {
       "de": "modell/einbaulage",
@@ -563,11 +593,11 @@
     },
     "action-create-report": {
       "de": "bericht",
-      "en": "index"
+      "en": "report"
     },
     "report-object-notes": {
       "de": "bericht",
-      "en": "index"
+      "en": "report"
     },
     "safety-factor": {
       "de": "ergebnisse/spannung-sicherheit",
@@ -575,7 +605,7 @@
     },
     "status-missing-supports": {
       "de": "ergebnisse/berechnung",
-      "en": "background/troubleshooting"
+      "en": "results/calculation"
     }
   }
 }

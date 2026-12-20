@@ -8,4 +8,4 @@ A fixed support prevents translation and bending rotation. It can therefore carr
 
 One fixed end is sufficient for a [cantilever](../model/loads.md). A fixed support cannot coincide with a [hinge](hinge.md#same). Move the support or hinge, or choose a compatible support type.
 
-[Edit the position or support type](../model/edit.md#support) · [Read reactions](../results/diagrams-reactions.md)
+[Edit the position or support type](../model/edit.md#support) · [Read reactions](../results/reactions.md)

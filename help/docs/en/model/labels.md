@@ -12,4 +12,4 @@ For older projects, **Update entity identifiers** suggests short names. You can 
 
 ## Add details about a load case
 
-Use **Note (optional)** in the element dialog for longer descriptions such as “Wheel load at full capacity”. Hover over the element to read the note. [Include object notes](../results/stress-safety.md) controls whether the report includes these details.
+Use **Note (optional)** in the element dialog for longer descriptions such as “Wheel load at full capacity”. Hover over the element to read the note. [Include object notes](../report.md#help-report-object-notes) controls whether the report includes these details.

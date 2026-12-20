@@ -4,7 +4,7 @@
 
 Use the probe to read deflection, rotation and internal forces along the beam. At a point force, for example, you can compare the shear force immediately to the left and right of the load.
 
-The <img src="../assets/screenshots/probe-werkzeug.png" class="spandraft-tool-symbol" alt="Crosshair"> **Probe** tool becomes available once you have [results](../background/troubleshooting.md). Activate it on the toolbar and move the pointer along the beam. **Click the beam to lock the position.** Click again to release it. Press <kbd>Esc</kbd> or select the tool again to exit.
+The <img src="../assets/screenshots/probe-werkzeug.png" class="spandraft-tool-symbol" alt="Crosshair"> **Probe** tool becomes available once you have [results](calculation.md#messages). Activate it on the toolbar and move the pointer along the beam. **Click the beam to lock the position.** Click again to release it. Press <kbd>Esc</kbd> or select the tool again to exit.
 
 ## Two values at one position { #jump }
 
@@ -24,7 +24,7 @@ On the [simply supported beam](../getting-started/first-calculation.md), the she
 
 ## Readings by result plane { #values }
 
-*x* is the distance from the left end of the beam. The probe stays at the same position when you [switch result planes](diagrams-reactions.md), so you can compare the components directly.
+*x* is the distance from the left end of the beam. The probe stays at the same position when you [switch result planes](diagrams.md#plane), so you can compare the components directly.
 
 | Quantity | Vertical (x–z) | Lateral (x–y) | Combined |
 |---|:---:|:---:|:---:|
