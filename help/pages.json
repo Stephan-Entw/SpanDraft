@@ -23,7 +23,7 @@
             {
               "title": "Querschnitt zuweisen",
               "page": "modell/querschnitt",
-              "partner": "model/material-cross-section"
+              "partner": "projects/section"
             },
             {
               "title": "Werkstoff zuweisen",
@@ -138,7 +138,7 @@
             {
               "title": "Probe",
               "page": "ergebnisse/probe",
-              "partner": "results/diagrams-reactions"
+              "partner": "results/probe"
             },
             {
               "title": "Kennwerte und Abschnittsvergleich",
@@ -178,7 +178,7 @@
             {
               "title": "Form und Maße festlegen",
               "page": "bibliotheken/querschnitt-definieren",
-              "partner": "model/material-cross-section"
+              "partner": "sections/dimensions"
             },
             {
               "title": "Querschnittswerte und Achsen",
@@ -281,6 +281,36 @@
         "partner": "index"
       },
       "nav": [
+        {
+          "title": "Projects and beam segments",
+          "pages": [
+            {
+              "title": "Assign a cross-section",
+              "page": "projects/section",
+              "partner": "modell/querschnitt"
+            }
+          ]
+        },
+        {
+          "title": "Calculation and results",
+          "pages": [
+            {
+              "title": "Probe",
+              "page": "results/probe",
+              "partner": "ergebnisse/probe"
+            }
+          ]
+        },
+        {
+          "title": "Section library",
+          "pages": [
+            {
+              "title": "Choose a shape and set dimensions",
+              "page": "sections/dimensions",
+              "partner": "bibliotheken/querschnitt-definieren"
+            }
+          ]
+        },
         {
           "title": "Getting started",
           "pages": [
@@ -417,7 +447,7 @@
     },
     "tool-result-probe": {
       "de": "ergebnisse/probe",
-      "en": "results/diagrams-reactions"
+      "en": "results/probe"
     },
     "result-plane": {
       "de": "ergebnisse/diagramme",
