@@ -44,22 +44,25 @@ internal static class HelpScenes
         new("neues-projekt", WindowWidth, WindowHeight, stage =>
         {
             stage.Main.NewCommand.Execute(null);
+            ClipSetupSurfaces(stage);
             return Task.CompletedTask;
-        }, new ControlCrop(stage => stage.Find<Control>("SetupDialog")), SetupAnchors),
+        }, new LiveControlCrop(stage => stage.Find<Control>("SetupDialog")), SetupAnchors),
         new("abschnitte", WindowWidth, WindowHeight, async stage =>
         {
             await stage.Open(Example("abgesetzte-welle"), Local("Abgesetzte Welle.spandraft", "Stepped shaft.spandraft"));
             stage.Editor.ChangeProjectCommand.Execute(null);
+            ClipSetupSurfaces(stage);
         }, new AreaCrop(stage =>
         {
             var editor = stage.BoundsOf(stage.Find<Control>("SetupDialog"));
-            return new Rect(0, editor.Y, editor.Right, editor.Height);
+            // The toolbar owns the shared top divider.
+            return new Rect(0, editor.Y, editor.Right, editor.Height).Inflate(new Thickness(0, 1, 0, 0));
         }),
             [
                 ("laenge", s => s.At(s.Find<Control>("SetupLengthInput"), 0.5, 0)),
                 ("querschnitt", s => s.At(s.Find<Control>("SectionCardButton"), 0.25, 1)),
                 ("werkstoff", s => s.At(s.Find<Control>("MaterialCardButton"), 0.82, 1))
-            ]),
+            ]) { IncludeWindowFrame = true },
         new("einfeld-skizze", WindowWidth, WindowHeight, stage => stage.Open(Example("einfeldtraeger"), Local("Einfeldträger.spandraft", "Simply supported beam.spandraft")),
             new ContentCrop(new ControlCrop(stage => stage.Find<Control>("BeamSurface")), Margin: 12)),
         new("kopf-projekteigenschaften", WindowWidth, WindowHeight, async stage =>
@@ -67,7 +70,7 @@ internal static class HelpScenes
             await stage.Open(Example("abgesetzte-welle"), Local("Abgesetzte Welle.spandraft", "Stepped shaft.spandraft"));
             stage.Main.InformationCommand.Execute(null);
             stage.Pump();
-        }, new ControlCrop(stage => stage.Find<Border>("Frame"))),
+        }, new LiveControlCrop(stage => stage.Find<Border>("Frame"))),
         new("wiederherstellung", WindowWidth, WindowHeight, stage =>
         {
             stage.Main.ShowRecoveryCommand.Execute(null);
@@ -78,10 +81,11 @@ internal static class HelpScenes
             return new Rect(0, 0, list.Right + 24, list.Bottom + 40);
         }))
         {
+            IncludeWindowFrame = true,
             EarlierSession = UnsavedChange
         },
         new("hinweis-wiederherstellung", WindowWidth, WindowHeight, _ => Task.CompletedTask,
-            new ControlCrop(stage => stage.Find<Control>("RecoveryNotice")))
+            new LiveControlCrop(stage => stage.Find<Control>("RecoveryNotice")))
         {
             EarlierSession = UnsavedChange
         },
@@ -98,13 +102,13 @@ internal static class HelpScenes
                 ("filter", s => s.At(s.Find<Control>("MaterialSources"), 0.25, 0)),
                 ("neu", s => s.At(s.Find<Control>("NewMaterialButton"), 0.87, 0)),
                 ("eigenschaften", s => s.At(s.Find<Control>("MaterialDetails"), 0.5, 1))
-            ]),
+            ]) { IncludeWindowFrame = true },
         new("werkstoffeditor", WindowWidth, 700, async stage =>
         {
             await OpenSetupStep(stage, card => card.ChangeMaterialCommand);
             ((MaterialSelectionViewModel)stage.Main.Setup!.CurrentStep!).NewCommand.Execute(null);
             stage.Pump();
-        }, new ControlCrop(stage => stage.Find<Border>("Frame"))),
+        }, new LiveControlCrop(stage => stage.Find<Border>("Frame"))),
         Picker("auswahl-querschnitt", "SectionCardButton"),
         Picker("auswahl-werkstoff", "MaterialCardButton"),
         new("querschnittsbibliothek", 1100, 680, async stage =>
@@ -133,7 +137,7 @@ internal static class HelpScenes
                 ("profil", s => s.At(s.Find<Control>("DetailHeader"), 0.45, 0)),
                 ("gruppen", s => s.At(s.Find<Control>("SectionEntries"), 0.23, 0.96)),
                 ("aktionen", s => s.At(s.Find<Control>("DuplicateAction"), 0.5, 1))
-            ]) { Sections = Profiles() },
+            ]) { IncludeWindowFrame = true, Sections = Profiles() },
         new("profilachsen", 1100, 850, stage => ShowProfile(stage, Local("Winkel 60 × 100 × 8", "Angle 60 × 100 × 8")),
             ControlsCrop(0, "DetailBody")) { Sections = Profiles() },
         new("profilmasse", 1200, 800, stage => ShowProfile(stage, Local("Winkel 60 × 100 × 8", "Angle 60 × 100 × 8"), edit: true),
@@ -159,7 +163,7 @@ internal static class HelpScenes
         {
             var row = stage.BoundsOf(stage.Find<Control>("OrientationRow"));
             var last = stage.BoundsOf(stage.Find<Button>("OtherAngleButton"));
-            return new Rect(row.X - 12, row.Y - 10, last.Right - row.X + 24, row.Height + 20);
+            return new Rect(row.X - 12, row.Y - 8, last.Right - row.X + 24, row.Height + 16);
         })),
         new("einbaulage-winkel", WindowWidth, WindowHeight, async stage =>
         {
@@ -262,7 +266,7 @@ internal static class HelpScenes
                 ("zoom", s => s.At(s.Find<Control>("ZoomControls"), 0.88, 0)),
                 ("schliessen", s => s.At(s.Find<Control>("CloseButton"), 0.38, 0)),
                 ("seite", s => s.At(s.Find<Control>("Paper"), 0.5, 1)),
-            ]),
+            ]) { IncludeWindowFrame = true },
         new("einstellungen", WindowWidth, WindowHeight, stage =>
         {
             // Opened through its menu item, as a click does.
@@ -304,7 +308,7 @@ internal static class HelpScenes
                 ("uebersicht", s => s.At(s.Find<Control>("ModelPanel"), 0.6, 1)),
                 ("diagramme", s => s.At(s.Find<Control>("ResultDiagrams"), 0.5, 1)),
                 ("kennwerte", s => s.At(s.Find<Control>("IndicatorsSection"), 0.38, 0)),
-            ]),
+            ]) { IncludeWindowFrame = true },
     ];
 
     private static HelpScene Sketch(string name, EditorDocument document) =>
@@ -359,7 +363,7 @@ internal static class HelpScenes
         {
             await stage.Open(Project(document), name + ".spandraft");
             Check(open(stage.Editor));
-        }, new ControlCrop(stage => stage.Find<Control>(flyout)));
+        }, new LiveControlCrop(stage => stage.Find<Control>(flyout)));
 
     /// <summary>
     /// The editor column from the sketch down to the status message that replaces the diagrams, cut to the drawing and the
@@ -413,18 +417,27 @@ internal static class HelpScenes
         stage.Pump();
     }
 
+    // Headless rendering clips the header and footer backgrounds to a rectangle. Keep them
+    // inside the original dialog border, including the single rounded corner in docked mode.
+    private static void ClipSetupSurfaces(Stage stage)
+    {
+        stage.Pump();
+        var dialog = stage.Find<Border>("SetupDialog");
+        var radius = dialog.CornerRadius;
+        double Inner(double outer) => Math.Max(0, outer - dialog.BorderThickness.Right);
+        if (radius.TopLeft > 0)
+            stage.Find<Border>("SetupHeader").CornerRadius = new(Inner(radius.TopLeft), Inner(radius.TopRight), 0, 0);
+        stage.Find<Border>("SetupFooter").CornerRadius = new(0, 0, Inner(radius.BottomRight), Inner(radius.BottomLeft));
+    }
+
     private static HelpScene Picker(string name, string field) =>
         new(name, WindowWidth, WindowHeight, async stage =>
         {
             await OpenFrame(stage);
+            ClipSetupSurfaces(stage);
             stage.Find<Button>(field).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             stage.Pump();
-        }, new AreaCrop(stage =>
-        {
-            var card = stage.BoundsOf(stage.Find<Control>("SetupDialog"));
-            var popup = stage.Window.GetVisualDescendants().OfType<Control>().Single(c => c.Classes.Contains("definitionPicker"));
-            return card.Union(stage.BoundsOf(popup).Inflate(6));
-        })) { Sections = Profiles() };
+        }, new PickerCrop()) { Sections = Profiles() };
 
     private static UserSectionLibrary Profiles() =>
         new([

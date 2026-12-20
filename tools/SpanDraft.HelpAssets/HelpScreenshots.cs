@@ -18,7 +18,7 @@ using SpanDraft.Desktop.ViewModels;
 /// <summary>
 /// Pictures of the real program for the user manual (docs/HELP_CONCEPT.de.md, section 6). Every picture comes from a
 /// scene in <see cref="HelpScenes"/>: the real main window, rendered without a screen (Avalonia Headless with Skia) in
-/// the light theme and the manual's language, opened and operated as a user would. Nothing is drawn, added or retouched.
+/// the light theme and the manual's language, opened and operated as a user would. Selected views also reproduce the missing native window edge.
 /// Program windows also get a JSON file with the anchor points of their labelled areas, in percent of the picture; the
 /// help build places the labels from it, so they move with the program instead of being maintained by hand.
 /// Each scene runs on its own host over an in-memory store; the tool never touches the user's data.
@@ -87,6 +87,22 @@ internal static class HelpScreenshots
             using var canvas = new SKCanvas(full);
             canvas.DrawBitmap(layer, (float)bounds.X * scale, (float)bounds.Y * scale);
         }
+        if (scene.IncludeWindowFrame)
+        {
+            // Headless rendering omits the native window frame. Stroke the full window before cropping
+            // so interior cuts stay open. Only the inner half of the stroke (one DIP) is visible.
+            if (!stage.Window.TryFindResource("Border", out var resource) || resource is not Avalonia.Media.ISolidColorBrush brush)
+                throw new InvalidOperationException("Missing UI border brush.");
+            var color = brush.Color;
+            using var paint = new SKPaint
+            {
+                Color = new SKColor(color.R, color.G, color.B, color.A),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 2 * scale
+            };
+            using var canvas = new SKCanvas(full);
+            canvas.DrawRect(0, 0, full.Width, full.Height, paint);
+        }
         Rect area = scene.Crop.Area(stage);
         var pixels = new SKRectI((int)Math.Floor(area.X * scale), (int)Math.Floor(area.Y * scale),
             (int)Math.Ceiling(area.Right * scale), (int)Math.Ceiling(area.Bottom * scale));
@@ -104,6 +120,18 @@ internal static class HelpScreenshots
         }
         using var cropped = new SKBitmap(pixels.Width, pixels.Height);
         if (!full.ExtractSubset(cropped, pixels)) throw new InvalidOperationException($"Cannot crop {scene.Name}.");
+        if (scene.Crop is PickerCrop picker)
+        {
+            // Keep only the open list below the card, without the adjacent workspace.
+            var card = picker.Card(stage);
+            var list = picker.List(stage);
+            using var canvas = new SKCanvas(cropped);
+            canvas.Scale(scale);
+            canvas.Translate(-(float)area.X, -(float)area.Y);
+            canvas.ClipRect(new SKRect((float)area.Left, (float)card.Bottom, (float)area.Right, (float)area.Bottom));
+            canvas.ClipRect(new SKRect((float)list.Left, (float)list.Top, (float)list.Right, (float)list.Bottom), SKClipOperation.Difference);
+            canvas.Clear(SKColors.Transparent);
+        }
         using var image = SKImage.FromBitmap(cropped);
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
         File.WriteAllBytes(Path.Combine(output, scene.Name + ".png"), data.ToArray());
@@ -113,6 +141,7 @@ internal static class HelpScreenshots
         foreach (var (id, anchor) in scene.Anchors)
         {
             var point = anchor(stage);
+            if (scene.Crop is LiveControlCrop) point -= (Vector)stage.BoundsOf(window).Position;
             if (!area.Contains(point)) throw new InvalidOperationException($"Anchor {scene.Name}#{id} lies outside the picture.");
             points[id] = [Math.Round((point.X - area.X) / area.Width * 100, 2), Math.Round((point.Y - area.Y) / area.Height * 100, 2)];
         }
@@ -150,6 +179,8 @@ internal sealed record HelpScene(string Name, int Width, int Height, Func<Stage,
 
     /// <summary>A session before the picture that ends without saving; its recovery data is what the scene shows.</summary>
     public Func<UserSettings, IRecoveryStorage>? EarlierSession { get; init; }
+
+    public bool IncludeWindowFrame { get; init; }
 
     public UserSectionLibrary? Sections { get; init; }
 
@@ -205,6 +236,15 @@ internal sealed record LiveControlCrop(Func<Stage, Control> Select) : Crop
 {
     public override Visual Target(Stage stage) => Select(stage);
     public override Rect Area(Stage stage) => new(Target(stage).Bounds.Size);
+}
+
+/// <summary>The toolbar and model panel own the one-DIP dividers above and to the left of the docked card.</summary>
+internal sealed record PickerCrop : Crop
+{
+    public Rect Card(Stage stage) => stage.BoundsOf(stage.Find<Control>("SetupDialog")).Inflate(new Thickness(1, 1, 0, 0));
+    public Rect List(Stage stage) => stage.BoundsOf(stage.Window.GetVisualDescendants().OfType<Control>()
+        .Single(c => c.Classes.Contains("definitionPicker")));
+    public override Rect Area(Stage stage) => Card(stage).Union(List(stage));
 }
 
 /// <summary>An area of the window.</summary>
