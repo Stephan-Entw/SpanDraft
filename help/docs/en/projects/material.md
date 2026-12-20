@@ -20,4 +20,4 @@ The pencil next to **Material** opens the segment’s material properties. You c
 
 Use **Create material…** in the drop-down to define a material. To reuse it in future projects, [save the project material to the library](../materials/manage.md#project).
 
-If you see **Type not specified**, set the [strength type](../materials/properties.md#type). If your materials are missing, check the [filters and file access](../model/material-cross-section.md).
+If you see **Type not specified**, set the [strength type](../materials/properties.md#type). If your materials are missing, check the [filters and file access](../files/troubleshooting.md).

@@ -23,7 +23,7 @@ As a check, take a rectangle 40 mm wide and 60 mm high with *y* parallel to it
 </table>
 </div>
 
-Choose **y-y / z-z** for this table. Enter the area once. Check the [units](../model/coordinates-units.md) beside the fields. Multiply by 10,000 to convert cm⁴ to mm⁴, but by 1,000 to convert cm³ to mm³.
+Choose **y-y / z-z** for this table. Enter the area once. Check the [units](../settings/units.md#units) beside the fields. Multiply by 10,000 to convert cm⁴ to mm⁴, but by 1,000 to convert cm³ to mm³.
 
 **Two section moduli for the same axis?** SpanDraft accepts one *W* per axis and uses it for both sides. You cannot specify different [values for W⁺ and W⁻](properties.md#moduli) separately.
 

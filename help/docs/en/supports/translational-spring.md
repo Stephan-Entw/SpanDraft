@@ -8,7 +8,7 @@ A translational spring provides elastic restraint against transverse displacemen
 
 <span id="help-spring-stiffness"></span>
 
-Enter a positive stiffness *k* in force per unit length. The unit beside the field follows your [settings](../model/coordinates-units.md). For rigid transverse restraint, choose a pin to restrain longitudinal movement or a roller to allow it.
+Enter a positive stiffness *k* in force per unit length. The unit beside the field follows your [settings](../settings/units.md#units). For rigid transverse restraint, choose a pin to restrain longitudinal movement or a roller to allow it.
 
 <figure class="spandraft-dialog"><img src="../assets/screenshots/dialog-wegfeder.png" alt="Support dialog for a translational spring."></figure>
 

@@ -21,7 +21,7 @@ The selected content groups are fixed. Choose whether to include [object notes](
 
 The preview shows the confirmed model on A4 pages. **Governing results** includes the positions of maximum deflection and bending moment and the [safety factor](results/stress-safety.md) formula. The report records the assumptions, rounding, software version and date.
 
-Each segment has section and material properties. [Custom sections](sections/custom.md) have no drawing. Hidden [self-weight](loads/self-weight.md) still appears in the distributed loads table. Units and rounding follow your [settings](model/coordinates-units.md).
+Each segment has section and material properties. [Custom sections](sections/custom.md) have no drawing. Hidden [self-weight](loads/self-weight.md) still appears in the distributed loads table. Units and rounding follow your [settings](settings/units.md).
 
 All three report diagrams show the vertical plane. **Lateral** and **Combined** apply only to the on-screen results.
 

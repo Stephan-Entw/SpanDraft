@@ -16,4 +16,4 @@ Use **File → Project information …** to add a title, author, project and ref
 
 ## Edit an existing project
 
-**File → Beam sections …** opens the [beam layout](segments.md). Edit supports and loads in the [sketch](../model/edit.md). To keep the original file, use [Save As](../getting-started/overview.md) for a separate version.
+**File → Beam sections …** opens the [beam layout](segments.md). Edit supports and loads in the [sketch](../model/edit.md). To keep the original file, use [Save As](../files/projects.md#save) for a separate version.

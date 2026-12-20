@@ -1,6 +1,6 @@
 # Diagrams
 
-The three diagrams below the sketch show deflection, shear force and bending moment along the beam. The *x* axis matches the sketch. Units and number format follow your [settings](../model/coordinates-units.md). The **Probe** reads values at a specific position and uses the same result plane as the diagrams.
+The three diagrams below the sketch show deflection, shear force and bending moment along the beam. The *x* axis matches the sketch. Units and number format follow your [settings](../settings/units.md). The **Probe** reads values at a specific position and uses the same result plane as the diagrams.
 
 ## Result plane { #plane }
 

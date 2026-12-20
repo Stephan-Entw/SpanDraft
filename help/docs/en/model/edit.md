@@ -1,6 +1,6 @@
 # Place and edit elements
 
-Place supports, hinges and loads in the sketch. The axis starts at *x* = 0 on the left. Its labels give distances from the left end in the selected [length unit](coordinates-units.md). Ticks mark segment boundaries.
+Place supports, hinges and loads in the sketch. The axis starts at *x* = 0 on the left. Its labels give distances from the left end in the selected [length unit](../settings/units.md#units). Ticks mark segment boundaries.
 
 ## Place an element { #place }
 

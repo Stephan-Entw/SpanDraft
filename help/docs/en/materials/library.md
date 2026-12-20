@@ -24,4 +24,4 @@ Alongside *E* and strength, check the notes on the right. For S235JR, the listed
 
 [How properties affect results](properties.md) · [Assign a material](../projects/material.md)
 
-[Missing materials or locked library](../model/material-cross-section.md)
+[Missing materials or locked library](../files/troubleshooting.md)

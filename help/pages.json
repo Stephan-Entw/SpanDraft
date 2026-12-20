@@ -218,22 +218,22 @@
             {
               "title": "Projekte öffnen und speichern",
               "page": "projekt/oeffnen-speichern",
-              "partner": "getting-started/overview"
+              "partner": "files/projects"
             },
             {
               "title": "Projekt wiederherstellen",
               "page": "projekt/wiederherstellung",
-              "partner": "getting-started/overview"
+              "partner": "files/recovery"
             },
             {
               "title": "Bibliotheken sichern und wiederherstellen",
               "page": "modell/bibliothekswiederherstellung",
-              "partner": "model/material-cross-section"
+              "partner": "files/libraries"
             },
             {
               "title": "Bibliothek fehlt oder ist gesperrt",
               "page": "bibliotheken/probleme",
-              "partner": "model/material-cross-section"
+              "partner": "files/troubleshooting"
             }
           ]
         },
@@ -243,12 +243,12 @@
             {
               "title": "Einheiten und Sprache",
               "page": "einstellungen",
-              "partner": "model/coordinates-units"
+              "partner": "settings/units"
             },
             {
               "title": "Zahlendarstellung und Rundung",
               "page": "zahlendarstellung",
-              "partner": "model/coordinates-units"
+              "partner": "settings/numbers"
             }
           ]
         },
@@ -483,6 +483,46 @@
               "title": "Material properties",
               "page": "materials/properties",
               "partner": "bibliotheken/werkstoffkennwerte"
+            }
+          ]
+        },
+        {
+          "title": "Files and recovery",
+          "pages": [
+            {
+              "title": "Open and save projects",
+              "page": "files/projects",
+              "partner": "projekt/oeffnen-speichern"
+            },
+            {
+              "title": "Recover a project",
+              "page": "files/recovery",
+              "partner": "projekt/wiederherstellung"
+            },
+            {
+              "title": "Back up and restore libraries",
+              "page": "files/libraries",
+              "partner": "modell/bibliothekswiederherstellung"
+            },
+            {
+              "title": "Missing or locked library",
+              "page": "files/troubleshooting",
+              "partner": "bibliotheken/probleme"
+            }
+          ]
+        },
+        {
+          "title": "Settings",
+          "pages": [
+            {
+              "title": "Units and language",
+              "page": "settings/units",
+              "partner": "einstellungen"
+            },
+            {
+              "title": "Number format and rounding",
+              "page": "settings/numbers",
+              "partner": "zahlendarstellung"
             }
           ]
         },

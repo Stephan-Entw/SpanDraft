@@ -36,6 +36,6 @@ The preview on the right shows the selected entry. Double-click to edit it. Set 
 
 A section defined only on the beam stays in the project. Open **Section → Section library …** on the segment card to [choose a section for the beam](../projects/section.md#project). This view adds **In project**, where you can also [save a section to the library](manage.md#project).
 
-To [change just one segment](../projects/section.md#adjust), edit the project copy. If a saved entry is missing even with the search cleared and **All groups** selected, check [library recovery](../model/material-cross-section.md).
+To [change just one segment](../projects/section.md#adjust), edit the project copy. If a saved entry is missing even with the search cleared and **All groups** selected, check [library recovery](../files/libraries.md).
 
-[Check missing entries or groups](../model/material-cross-section.md) · [Back up the library](../model/material-cross-section.md)
+[Check missing entries or groups](../files/troubleshooting.md) · [Back up the library](../files/libraries.md)
