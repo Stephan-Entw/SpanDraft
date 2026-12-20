@@ -232,6 +232,12 @@ internal static class Program
             .Replace(repo, "<repo>", StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static UserSettings CaptureSettings(string language) => UserSettings.Default with
+    {
+        UiLanguage = language == "de-DE" ? UiLanguagePreference.German : UiLanguagePreference.English,
+        RegionalFormat = language == "de-DE" ? RegionalFormatPreference.GermanGermany : RegionalFormatPreference.EnglishUnitedStates
+    };
+
     private static int Worker(WorkerRequest request)
     {
         CaptureFiles.AssertFixture(request.Fixture);
@@ -242,15 +248,21 @@ internal static class Program
         string project = CaptureFiles.PrepareDemoProject(request.Fixture, examples, request.Language);
         string projectHash = CaptureFiles.Hash(project);
         var files = new IsolatedFileStore(state, [project, request.Fixture]);
-        var settings = UserSettings.Default with { UiLanguage = request.Language == "de-DE" ? UiLanguagePreference.German : UiLanguagePreference.English,
-            RegionalFormat = RegionalFormatPreference.GermanGermany };
+        var settings = CaptureSettings(request.Language);
+        var culture = CultureInfo.GetCultureInfo(request.Language);
+        CultureConfigurator.Apply(CultureConfigurator.Resolve(settings, culture, culture));
         var stores = DesktopStateStores.InDirectory(files, state);
+        if (request.Scenes.Contains("Section"))
+        {
+            var document = ProjectFileCodec.Deserialize(files.ReadAsync(project).GetAwaiter().GetResult()).Document;
+            var library = CaptureApplication.DemoSections(request.Language, document);
+            files.WriteAtomicAsync(stores.Sections.FilePath, SectionLibraryCodec.Serialize(library)).GetAwaiter().GetResult();
+        }
         var startup = new DesktopStartupContext(files, new(files, Path.Combine(state, "settings.json")), settings)
             { StateStores = stores, UserNameProvider = static () => null };
         var recents = CaptureFiles.DemoRecents(request.Language, request.BuildFinishedUtc);
         files.WriteAtomicAsync(stores.Recents.FilePath, RecentProjectsCodec.Serialize(recents))
             .GetAwaiter().GetResult();
-        CultureConfigurator.Apply(CultureConfigurator.Resolve(settings, CultureInfo.GetCultureInfo("de-DE"), CultureInfo.GetCultureInfo(request.Language)));
         var capture = new CaptureApplication(request, files, project, projectHash, recents);
         return AppBuilder.Configure(() => new App(Initialized(new DesktopApplicationHost(startup)))).UsePlatformDetect().LogToTrace()
             .StartWithClassicDesktopLifetime([], capture.Start);

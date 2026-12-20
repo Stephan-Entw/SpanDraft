@@ -222,8 +222,9 @@ capture that includes the Penpot Project motif.
 `Fixtures/Crane Beam.spandraft` is preserved byte for byte, with its original
 SHA-256 checked by runner, workers and tests. Each worker prepares a private copy
 with the language's project filename, calculation and project titles, and author.
-The copy omits the saved section name so the application generates it from the
-geometry in the active UI language. All motifs use the same preparation, with
+The two segments use an I/H section and a rectangular hollow section. The copy
+omits the saved section name so the application generates both labels from
+the geometry in the active UI language. All motifs use the same preparation, with
 identical engineering data. Workers open the copy through the real project-opening
 workflow and check its hash at the end of capture. Section and material editing
 is canceled, and the project session must stay clean and solve successfully.
@@ -240,11 +241,18 @@ use the same prepared timestamps. The paths need not exist and are never opened.
 All five rows and their paths must be visible within the viewport before the
 fixture copy is opened.
 
-The materials motif uses the real browser, the built-in library and selected
-`S355JR (1.0045)`, scrolled into view with an empty search. Selection is not applied
-to the project and no user-library entries are created. UI language changes
-between workers; metric units and German regional number formatting stay the
-same. Report capture depends on the selected motif and a successful analysis
+Workers capturing the section motif populate their isolated library before
+startup. The two project sections are favorites. The first uses its automatic
+name and the second is called “Ausleger” in German or “Jib” in English.
+Six further examples use automatic names. The picker opens on the first
+segment with all profile groups expanded.
+
+The materials motif shows all sources with an empty search. The project material
+and the selected built-in `S355JR (1.0045)` must both be visible. Selection is not applied
+to the project and no user-library entries are created. Each worker uses the
+same locale for the UI and numbers. German uses a decimal comma (`1,17 mm`)
+and US English a decimal point (`1.17 mm`). Both use metric units.
+Report capture depends on the selected motif and a successful analysis
 with resolved material strength types; global projects are no longer excluded
 by the report gate.
 

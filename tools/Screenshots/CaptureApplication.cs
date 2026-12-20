@@ -7,6 +7,10 @@ using Avalonia.Rendering.Composition;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SpanDraft.Core.Sections.Parametric;
+using SpanDraft.Core.Units;
+using SpanDraft.Core.Sections;
+using SpanDraft.Desktop.Resources;
+using SpanDraft.Desktop.Libraries;
 using SpanDraft.Desktop;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.ViewModels;
@@ -22,6 +26,39 @@ internal sealed class CaptureApplication(WorkerRequest request, IsolatedFileStor
     private IntPtr hwnd;
     private NativeRect fixedOuter, fixedVisible;
     private WindowSizeOverride? sizeOverride;
+
+    internal static UserSectionLibrary DemoSections(string language, SpanDraft.Desktop.State.EditorDocument document)
+    {
+        static Length Mm(int value) => Length.FromMillimeters(value);
+        bool de = language == "de-DE";
+        static SectionLibraryEntry Auto(ISectionDefinition shape, bool isFavorite = false) =>
+            new(SectionDisplay.Name(shape), shape, isFavorite: isFavorite, isAutomaticName: true);
+        SectionLibraryEntry[] samples =
+        [
+            Auto(document.Segments[0].Section, isFavorite: true),
+            new(de ? "Ausleger" : "Jib", document.Segments[1].Section, isFavorite: true),
+            Auto(new ISectionGeometry(Mm(160), Mm(90), Mm(6), Mm(10), Mm(8))),
+            Auto(new USectionGeometry(Mm(120), Mm(60), Mm(6), Mm(8), Mm(6))),
+            Auto(new TSectionGeometry(Mm(80), Mm(80), Mm(8), Mm(8), Mm(5))),
+            Auto(new AngleSectionGeometry(Mm(60), Mm(60), Mm(6), Mm(6))),
+            Auto(new CircularHollowSectionGeometry(Mm(60), Mm(4))),
+            Auto(new RectangleSectionGeometry(Mm(80), Mm(12)))
+        ];
+        return new UserSectionLibrary(samples);
+    }
+
+    internal static void ExpandSections(SectionLibraryViewModel library)
+    {
+        foreach (var header in library.Rows.Where(row => row.IsHeader && row.Collapsible && !row.Expanded).ToArray())
+            library.ToggleBlock(header.BlockKey);
+    }
+
+    internal static void SelectMaterial(MaterialSelectionViewModel materials)
+    {
+        materials.SelectedFilter = materials.Filters.Single(f => f.Kind == MaterialFilterKind.All);
+        materials.SearchText = "";
+        materials.SelectedEntry = materials.BuiltInEntries.Single(e => e.Material.Name == "S355JR" && e.Material.MaterialNumber == "1.0045");
+    }
 
     internal void Start(IClassicDesktopStyleApplicationLifetime lifetime)
     {
@@ -99,11 +136,12 @@ internal sealed class CaptureApplication(WorkerRequest request, IsolatedFileStor
             {
                 main.EditProject(); main.Setup.ShowSections();
                 // The existing fixture supplies the section. No synthetic replacement model is needed.
-                var section = main.Editor!.Document.Section as ISectionGeometry
+                var section = main.Setup.SelectedSection as ISectionGeometry
                     ?? throw new InvalidOperationException("The fixture does not contain an I-profile.");
                 if (section.Height.Meters != .1 || section.Width.Meters != .08 || section.FlangeThickness.Meters != .012
                     || section.WebThickness.Meters != .01 || section.Radius.Meters != .006)
                     throw new InvalidOperationException("Fixture I-profile dimensions do not match the requested motif.");
+                ExpandSections(main.Setup.Definition!.Host!);
                 await Take("Section", MainWorkspaceKind.SectionDefinition);
                 main.Setup.Definition!.CancelCommand.Execute(null);
                 if (!await main.CancelSetupAsync().WaitAsync(Timeout)) throw new InvalidOperationException("Could not leave the section editor without applying changes.");
@@ -113,19 +151,21 @@ internal sealed class CaptureApplication(WorkerRequest request, IsolatedFileStor
                 main.EditProject(); main.Setup.ShowMaterials();
                 var materials = main.Setup.CurrentStep as MaterialSelectionViewModel
                     ?? throw new InvalidOperationException("The real material browser did not open.");
-                materials.SelectedFilter = materials.BuiltInFilter;
-                materials.SearchText = "";
-                materials.SelectedEntry = materials.BuiltInEntries.Single(e => e.Material.Name == "S355JR" && e.Material.MaterialNumber == "1.0045");
+                SelectMaterial(materials);
                 await Settle();
                 var view = window.GetVisualDescendants().OfType<MaterialSelectionView>().Single();
                 var list = view.FindControl<ListBox>("MaterialEntries")!;
-                list.ScrollIntoView(materials.SelectedEntry);
+                list.ScrollIntoView(materials.SelectedEntry ?? throw new InvalidOperationException("Missing S355JR selection."));
                 await Settle();
-                if (!materials.IsBuiltInFilter || materials.SelectedEntry is not { IsBuiltIn: true } selected
-                    || materials.FilteredEntries.Count < 2 || materials.IsEditing
+                if (materials.SourceFilter.Kind != MaterialFilterKind.All || materials.VisibleEntries.FirstOrDefault(e => e.IsProject) is not { } projectEntry
+                    || materials.SelectedEntry is not { IsBuiltIn: true } selected
+                    || materials.FilteredEntries.Count(e => e.IsBuiltIn) < 2 || materials.IsEditing
+                    || list.ContainerFromItem(projectEntry) is not Control { IsEffectivelyVisible: true } projectRow
                     || list.ContainerFromItem(selected) is not Control { IsEffectivelyVisible: true } selectedRow)
-                    throw new InvalidOperationException("The built-in material list and S355JR selection must be visible.");
-                AssertInViewport(selectedRow, list.GetVisualDescendants().OfType<ScrollContentPresenter>().First());
+                    throw new InvalidOperationException("All sources must show the project material and selected built-in S355JR.");
+                var viewport = list.GetVisualDescendants().OfType<ScrollContentPresenter>().First();
+                AssertInViewport(projectRow, viewport);
+                AssertInViewport(selectedRow, viewport);
                 selectedBuiltInMaterial = selected.DisplayName;
                 await Take("Materials", MainWorkspaceKind.MaterialSelection);
                 materials.BackCommand.Execute(null);

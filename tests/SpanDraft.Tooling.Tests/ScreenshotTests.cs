@@ -201,9 +201,14 @@ public sealed class ScreenshotTests
     public void OriginalFixtureIsUnchanged()
     {
         CaptureFiles.AssertFixture(Fixture);
-        var section = Assert.IsType<ISectionGeometry>(ProjectFileCodec.Deserialize(File.ReadAllBytes(Fixture)).Document.Section);
+        var segments = ProjectFileCodec.Deserialize(File.ReadAllBytes(Fixture)).Document.Segments;
+        Assert.Equal(2, segments.Count);
+        var section = Assert.IsType<ISectionGeometry>(segments[0].Section);
         Assert.Equal(.1, section.Height.Meters); Assert.Equal(.08, section.Width.Meters);
         Assert.Equal(.012, section.FlangeThickness.Meters); Assert.Equal(.01, section.WebThickness.Meters); Assert.Equal(.006, section.Radius.Meters);
+        var tube = Assert.IsType<RectangularHollowSectionGeometry>(segments[1].Section);
+        Assert.Equal(.08, tube.Width.Meters); Assert.Equal(.1, tube.Height.Meters);
+        Assert.Equal(.008, tube.WallThickness.Meters); Assert.Equal(.01, tube.OuterRadius.Meters);
     }
 
     [Theory]
@@ -235,12 +240,29 @@ public sealed class ScreenshotTests
             Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(prepared)),
                 "Only the designated display text may differ from the original project.");
 
-            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
-            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+            var settings = SpanDraft.Screenshots.Program.CaptureSettings(language);
+            var host = CultureInfo.GetCultureInfo(language == "de-DE" ? "en-US" : "de-DE");
+            var cultures = CultureConfigurator.Resolve(settings, host, host);
+            Assert.Equal(language, cultures.UiCulture.Name);
+            Assert.Equal(language, cultures.Culture.Name);
+            CultureInfo.CurrentUICulture = cultures.UiCulture;
+            CultureInfo.CurrentCulture = cultures.Culture;
+            Assert.Equal(language == "de-DE" ? "1,17" : "1.17", 1.17.ToString("F2", cultures.Culture));
             var loaded = ProjectFileCodec.Deserialize(prepared);
-            var segment = Assert.Single(loaded.Document.Segments);
-            Assert.Null(segment.SectionDisplayName);
-            Assert.Equal(sectionName, SegmentLabels.SectionName(segment));
+            var segments = loaded.Document.Segments;
+            Assert.Equal(2, segments.Count);
+            Assert.All(segments, segment => Assert.Null(segment.SectionDisplayName));
+            Assert.Equal(sectionName, SegmentLabels.SectionName(segments[0]));
+            string tube = language == "de-DE" ? "Rechteckrohr" : "Rectangular hollow section";
+            Assert.Equal($"{tube} 80 × 100 × 8 mm (r = 10 mm)", SegmentLabels.SectionName(segments[1]));
+            var library = CaptureApplication.DemoSections(language, loaded.Document);
+            var samples = SectionLibraryCodec.Deserialize(SectionLibraryCodec.Serialize(library)).All;
+            Assert.Equal(8, samples.Count);
+            Assert.Equal(7, samples.Count(e => e.IsAutomaticName));
+            Assert.Equal(2, samples.Count(e => e.IsFavorite));
+            Assert.Equal(sectionName, Assert.Single(samples, e => e.IsFavorite && e.IsAutomaticName).Name);
+            Assert.Equal(language == "de-DE" ? "Ausleger" : "Jib",
+                Assert.Single(samples, e => e.IsFavorite && !e.IsAutomaticName).Name);
             Assert.NotNull(BeamAnalysis.Analyze(loaded.Document.ToBeamModel(), allowInstalledGeometry: true).Result);
         }
         finally
@@ -471,6 +493,8 @@ public sealed class DesktopIsolatedStartupTests
         var reads = new List<string>(); files.BeforeRead = path => { reads.Add(path); return Task.CompletedTask; };
         files.Data[fixture] = File.ReadAllBytes(fixture);
         var stores = DesktopStateStores.InDirectory(files, root);
+        var demo = CaptureApplication.DemoSections("en-US", ProjectFileCodec.Deserialize(files.Data[fixture]).Document);
+        files.Data[stores.Sections.FilePath] = SectionLibraryCodec.Serialize(demo);
         var settings = new LocalSettingsStore(files, Path.Combine(root, "settings.json"));
         var startup = new DesktopStartupContext(files, settings, UserSettings.Default)
             { StateStores = stores, UserNameProvider = static () => "Neutral author" };
@@ -491,6 +515,12 @@ public sealed class DesktopIsolatedStartupTests
             main.EditProject(); main.Setup.ShowSections(); Dispatcher.UIThread.RunJobs();
             Assert.Equal(MainWorkspaceKind.SectionDefinition, main.Workspace);
             Assert.NotNull(main.Setup.Definition);
+            var library = Assert.IsType<SectionLibraryViewModel>(main.Setup.Definition.Host);
+            CaptureApplication.ExpandSections(library);
+            Assert.Equal(2, library.Rows.Count(row => row.Choice?.IsProject == true));
+            Assert.Equal(7, library.Rows.Count(row => row.IsHeader && row.GroupKind == SectionGroupKind.Shape));
+            Assert.All(library.Rows.Where(row => row.IsHeader && row.Collapsible), row => Assert.True(row.Expanded));
+            Assert.Equal(8, library.Rows.Count(row => row.GroupKind == SectionGroupKind.Shape && !row.IsHeader));
             main.Setup.Definition!.CancelCommand.Execute(null);
             Assert.True(await main.CancelSetupAsync());
             // The report first asks for the project information; confirming the unchanged fields opens the preview.
@@ -504,7 +534,7 @@ public sealed class DesktopIsolatedStartupTests
                     .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
                 Assert.True(report.IsCompleted);
-                Assert.True(report.Result);
+                Assert.True(await report);
             }
             finally { SynchronizationContext.SetSynchronizationContext(previousContext); }
             Assert.Equal(MainWorkspaceKind.ReportPreview, main.Workspace);
@@ -519,6 +549,13 @@ public sealed class DesktopIsolatedStartupTests
             Assert.Equal(MainWorkspaceKind.MaterialSelection, main.Workspace);
             Assert.True(materials.IsBuiltInFilter); Assert.True(materials.SelectedEntry.IsBuiltIn);
             Assert.True(materials.FilteredEntries.Count > 1); Assert.Empty(materials.SearchText);
+            CaptureApplication.SelectMaterial(materials);
+            Assert.Equal(MaterialFilterKind.All, materials.SourceFilter.Kind);
+            Assert.Equal(MaterialFilterKind.All, materials.CategoryFilter.Kind);
+            Assert.Empty(materials.SearchText);
+            Assert.Contains(materials.VisibleEntries, entry => entry.IsProject);
+            Assert.True(materials.SelectedEntry!.IsBuiltIn);
+            Assert.Equal("S355JR (1.0045)", materials.SelectedEntry.DisplayName);
             materials.BackCommand.Execute(null);
             Assert.True(await main.CancelSetupAsync());
             Assert.False(main.Session.IsDirty);
