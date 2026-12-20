@@ -6,47 +6,46 @@ SpanDraft is an open-source desktop application for beam analysis. Build a beam
 in a technical sketch, place supports and loads, enter exact values and inspect
 the structural response.
 
+![SpanDraft main window with the beam model, sketch, diagrams and results](docs/images/hero-project-en-US.png)
+
 ## Download
 
 Get the Windows x64 installer from [GitHub Releases](https://github.com/Stephan-Entw/SpanDraft/releases)
 or use the [Microsoft Store](https://apps.microsoft.com/detail/9NVWB1M86PDZ).
-The [SpanDraft website](https://spandraft.com) provides the online manual.
-GitHub release 1.2.0 already includes multi-segment beams, spring supports,
-and internal hinges. See the release notes for published capabilities and
-compatibility. The list below describes this checkout, including changes made
-after that release.
+The [release notes](release-notes/en.md) list the changes and file compatibility
+of each version. An offline manual in English and German is included. The
+[SpanDraft website](https://spandraft.com) provides technical background.
 
-## Capabilities in this checkout
+## Capabilities
 
-- Model one straight beam with one or more segments, each with its own
-  material and cross-section. Turn geometric sections by a per-segment angle
-  for [coupled bending](docs/DESKTOP.md#installed-geometry), and combine
-  decoupled ones with manual section values.
-- Combine fixed, pinned, roller and spring supports with internal hinges.
-  Apply vertical point forces, bending moments, constant or linearly varying
-  distributed loads and optional self-weight.
-- Place loads and supports in the sketch, edit positions numerically and
-  attach them to a segment. Undo or redo confirmed edits and see updated
-  reactions, diagrams and elastic bending assessment.
-- Edit projects independently in multiple windows. Save versioned
-  `.spandraft` files and use the Recovery Center to recover confirmed work
-  after a crash, including unfinished project setup.
-- Open prepared examples from the offline help. Use the bundled example file
-  when no application handler is registered.
-- Preview a calculation report, export it to PDF or print on Windows.
-  Reports include vertical diagrams, global resultant maxima and per-segment
-  bending assessments.
-  Use the German or English interface with separately configured regional
-  formatting, units and precision.
+- **Model:** Build a straight beam from one or more segments, each with its own
+  material, cross-section and orientation. Combine fixed, pinned, roller and
+  spring supports with internal hinges. Apply vertical point forces, bending
+  moments, constant or linearly varying distributed loads and self-weight.
+- **Bending in both directions:** Rotate geometric sections about the beam axis
+  and calculate the [vertical and lateral response](docs/DESKTOP.md#installed-geometry).
+- **Results:** View deflection, shear force and bending moment as vertical,
+  lateral or combined diagrams, and read values at any position with the probe.
+  See support reactions, bending stress and safety factor per segment.
+- **Editing:** Work in the sketch or with exact values, attach supports and
+  loads to segments and add notes to them. Undo and redo changes, open several
+  projects in separate windows and recover unsaved work after a crash.
+- **Libraries:** Define sections from eight parametric shapes or from tabulated
+  properties, and organize them in groups and favorites. Use the built-in
+  materials or add your own. Earlier library versions can be restored.
+- **Report:** Preview a calculation report with the vertical diagrams and
+  save it as PDF, or print it on Windows.
+- **Interface:** Use SpanDraft in English or German with separate settings for
+  regional formatting, units and rounding. F1 opens context help.
 
 SpanDraft uses linear-elastic Euler–Bernoulli bending with small
-displacements and rotations. Its scope excludes loaded axial analysis,
-shear deformation, 2D or 3D structures, nonlinear response, buckling,
-fatigue and code-based design verification. Stress and safety factor are
-elastic bending assessments of the mathematical reference model, not design-code safety checks. Built-in materials are curated reference
-values. Use the applicable specifications or certificates for actual
-material properties. See the [solver contract](docs/SOLVER.md) and
-[independent validation](docs/VALIDATION.md).
+displacements and rotations. Its scope excludes axial loads, shear
+deformation, 2D or 3D structures, nonlinear response, buckling, fatigue and
+code-based design verification. Stress and safety factor are elastic
+assessments of the mathematical model, not design-code safety checks.
+Built-in materials are curated reference values. Use the applicable
+specifications or certificates for actual material properties. See the
+[solver contract](docs/SOLVER.md) and [independent validation](docs/VALIDATION.md).
 
 ## Development
 
@@ -61,9 +60,11 @@ dotnet run --project src/SpanDraft.Desktop
 dotnet watch --project src/SpanDraft.Desktop
 ```
 
-On macOS agent environments, follow [AGENTS.md](AGENTS.md). See
-[TESTING.md](docs/TESTING.md) for test selection and verification and
-[RELEASING.md](docs/RELEASING.md) for packaging.
+The offline manual is built separately, see [help/README.md](help/README.md).
+Coding agents follow [AGENTS.md](AGENTS.md). See
+[TESTING.md](docs/TESTING.md) for test selection and verification,
+[RELEASING.md](docs/RELEASING.md) for packaging and
+[CONTRIBUTING.md](CONTRIBUTING.md) for bug reports and suggestions.
 
 | Reference | Responsibility |
 | --- | --- |
