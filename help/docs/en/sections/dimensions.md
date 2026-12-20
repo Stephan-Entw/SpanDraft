@@ -11,9 +11,9 @@ Start with **New section** in the library or **New cross-section…** on the bea
   <thead><tr><th scope="col">Shape</th><th scope="col">Dimensions</th></tr></thead>
   <tbody>
     <tr><td><img src="../assets/forms/section_rectangle.svg" width="24" height="24" alt="">Rectangle</td><td>Width <i>b</i> and height <i>h</i></td></tr>
-    <tr><td><img src="../assets/forms/section_rectangular_tube.svg" width="24" height="24" alt="">Rectangular tube</td><td>Outside width <i>b</i>, outside height <i>h</i>, wall thickness <i>t</i> and outside radius <i>r</i></td></tr>
+    <tr><td><img src="../assets/forms/section_rectangular_tube.svg" width="24" height="24" alt="">Rectangular<wbr> hollow section</td><td>Outside width <i>b</i>, outside height <i>h</i>, wall thickness <i>t</i> and outside radius <i>r</i></td></tr>
     <tr><td><img src="../assets/forms/section_circle.svg" width="24" height="24" alt="">Circle</td><td>Diameter <i>d</i></td></tr>
-    <tr><td><img src="../assets/forms/section_round_tube.svg" width="24" height="24" alt="">Circular tube</td><td>Outside diameter <i>D</i> and wall thickness <i>t</i></td></tr>
+    <tr><td><img src="../assets/forms/section_round_tube.svg" width="24" height="24" alt="">Circular<wbr> hollow section</td><td>Outside diameter <i>D</i> and wall thickness <i>t</i></td></tr>
     <tr><td><img src="../assets/forms/section_i_profile.svg" width="24" height="24" alt="">I/H section</td><td rowspan="3">Overall height <i>h</i>, width <i>b</i>, web thickness, flange thickness and fillet radius <i>r</i></td></tr>
     <tr><td><img src="../assets/forms/section_u_profile.svg" width="24" height="24" alt="">U section</td></tr>
     <tr><td><img src="../assets/forms/section_t_profile.svg" width="24" height="24" alt="">T section</td></tr>
