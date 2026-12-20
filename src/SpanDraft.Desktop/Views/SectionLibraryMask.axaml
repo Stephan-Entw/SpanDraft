@@ -24,6 +24,7 @@
       <StackPanel Margin="20,12,20,20" Spacing="12">
         <ComboBox x:Name="ShapeSelector" Height="36" HorizontalAlignment="Stretch" FontWeight="Medium" ItemsSource="{Binding Editor.ShapeChoices}"
             SelectedItem="{Binding Editor.SelectedShape, Mode=TwoWay}" SelectionChanged="ShapeSelectionChanged"
+            PlaceholderText="{x:Static resources:Strings.SectionFormPlaceholder}"
             AutomationProperties.Name="{x:Static resources:Strings.SectionFormLabel}">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="vm:SectionDefinitionForm">

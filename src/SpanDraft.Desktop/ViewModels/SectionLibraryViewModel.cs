@@ -360,8 +360,8 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
         : _result.Rows.Count > 0 || _snapshots.Length > 0 ? null
         : _owner.UserSections.All.Count == 0 ? Strings.EmptySectionLibrary : Strings.PickerEmpty;
     public bool ListHintIsError => _owner.SectionLibraryError is not null;
-    /// <summary>Z1 repeats the toolbar's menu button below the hint.</summary>
-    public bool ListHintHasAction => _owner.SectionLibraryError is null && _result.Rows.Count == 0 && _snapshots.Length == 0 && _owner.UserSections.All.Count == 0;
+    /// <summary>Z1 repeats the toolbar's menu button below the hint, but not beside an open editor, where it could not be used.</summary>
+    public bool ListHintHasAction => Editor is null && _owner.SectionLibraryError is null && _result.Rows.Count == 0 && _snapshots.Length == 0 && _owner.UserSections.All.Count == 0;
     /// <summary>Left of the status bar: only problems.</summary>
     public string? StatusError => _error ?? (_owner.SectionLibraryError is null ? null : Strings.SectionLibraryUnavailableShort);
     public string CountText => _search.Trim().Length > 0 || _groupFilter is not null

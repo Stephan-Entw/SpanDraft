@@ -683,6 +683,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="EditSectionCaption" xml:space="preserve"><value>Querschnitt bearbeiten</value></data>
   <data name="SectionNameLabel" xml:space="preserve"><value>Bezeichnung</value></data>
   <data name="SectionFormLabel" xml:space="preserve"><value>Form</value></data>
+  <data name="SectionFormPlaceholder" xml:space="preserve"><value>Form auswählen …</value></data>
   <data name="ParametricShapeCaption" xml:space="preserve"><value>Parametrische Form</value></data>
   <data name="SectionSearchShort" xml:space="preserve"><value>Suchen</value></data>
   <data name="OwnGroupMarked" xml:space="preserve"><value>{0} (eigene Gruppe)</value></data>

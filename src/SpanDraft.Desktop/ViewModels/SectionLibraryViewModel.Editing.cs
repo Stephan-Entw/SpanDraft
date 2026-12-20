@@ -219,7 +219,7 @@ public sealed partial class SectionLibraryViewModel
 
     private void NotifyEditing()
     {
-        foreach (var name in new[] { nameof(Editor), nameof(IsEditing), nameof(IsProjectEdit), nameof(IsLibraryDraft), nameof(ShowUse), nameof(CanMutate), nameof(CanStartNew), nameof(IsEditingParametric), nameof(IsEditingManual), nameof(DetailWidth), nameof(ShowDetailBody) })
+        foreach (var name in new[] { nameof(Editor), nameof(IsEditing), nameof(IsProjectEdit), nameof(IsLibraryDraft), nameof(ShowUse), nameof(CanMutate), nameof(CanStartNew), nameof(ListHintHasAction), nameof(IsEditingParametric), nameof(IsEditingManual), nameof(DetailWidth), nameof(ShowDetailBody) })
             Notify(name);
         NotifyDetail();
     }

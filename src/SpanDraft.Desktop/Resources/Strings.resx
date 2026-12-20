@@ -683,6 +683,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="EditSectionCaption" xml:space="preserve"><value>Edit section</value></data>
   <data name="SectionNameLabel" xml:space="preserve"><value>Name</value></data>
   <data name="SectionFormLabel" xml:space="preserve"><value>Shape</value></data>
+  <data name="SectionFormPlaceholder" xml:space="preserve"><value>Choose a shape…</value></data>
   <data name="ParametricShapeCaption" xml:space="preserve"><value>Parametric shape</value></data>
   <data name="SectionSearchShort" xml:space="preserve"><value>Search</value></data>
   <data name="OwnGroupMarked" xml:space="preserve"><value>{0} (own group)</value></data>

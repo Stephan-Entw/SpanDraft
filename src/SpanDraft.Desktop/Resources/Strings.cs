@@ -810,6 +810,7 @@ public static class Strings
     public static string EditSectionCaption => Get(nameof(EditSectionCaption));
     public static string SectionNameLabel => Get(nameof(SectionNameLabel));
     public static string SectionFormLabel => Get(nameof(SectionFormLabel));
+    public static string SectionFormPlaceholder => Get(nameof(SectionFormPlaceholder));
     public static string ParametricShapeCaption => Get(nameof(ParametricShapeCaption));
     public static string SectionSearchShort => Get(nameof(SectionSearchShort));
 }

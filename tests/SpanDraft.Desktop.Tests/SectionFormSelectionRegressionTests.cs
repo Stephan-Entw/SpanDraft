@@ -273,4 +273,47 @@ public sealed class SectionFormSelectionRegressionTests
         }
         finally { vm.CancelErrorReveal(); }
     }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public void AnEmptyLibraryOffersTheMenuButtonUntilAnEditorIsOpenAndTheShapePickerAsksForAShape(string language)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope(language);
+        RunOnDispatcher(async () =>
+        {
+            static Button[] HintButtons(Page page)
+            {
+                page.Layout();
+                return page.View.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.Name != "NewMenuButton"
+                    && AutomationProperties.GetName(b) == page.Library.CreateLabel).ToArray();
+            }
+
+            // A new section for a segment: the picker names the next step, and no disabled button competes with it.
+            var project = await Open(management: false);
+            try
+            {
+                Assert.Equal(Strings.EmptySectionLibrary, project.Library.ListHint);
+                Assert.Empty(HintButtons(project));
+                Assert.Null(project.ShapePicker().SelectedItem);
+                Assert.Contains(project.ShapePicker().GetVisualDescendants().OfType<TextBlock>(),
+                    t => t.IsEffectivelyVisible && t.Text == Strings.SectionFormPlaceholder);
+                project.Choose(SectionEditorType.Circle);
+                Assert.DoesNotContain(project.ShapePicker().GetVisualDescendants().OfType<TextBlock>(),
+                    t => t.IsEffectivelyVisible && t.Text == Strings.SectionFormPlaceholder);
+            }
+            finally { project.Close(); }
+
+            // The library itself: the button returns, enabled, as soon as the new entry is cancelled.
+            var library = await Open(management: true);
+            try
+            {
+                Assert.Empty(HintButtons(library));
+                Assert.True(await library.Library.TryLeaveEditAsync());
+                Assert.True(Assert.Single(HintButtons(library)).IsEffectivelyEnabled);
+            }
+            finally { library.Close(); }
+        });
+    }
 }
