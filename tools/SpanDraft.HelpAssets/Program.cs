@@ -29,10 +29,10 @@ internal static class Program
     {
         try
         {
-            if (args.Length >= 2 && args[0] == "--screenshots")
-                return HelpScreenshots.Run(Path.GetFullPath(args[1]), args[2..]);
+            if (args.Length >= 2 && args[0] is "--screenshots" or "--screenshots-en")
+                return HelpScreenshots.Run(Path.GetFullPath(args[1]), args[2..], args[0] == "--screenshots-en");
             if (args.Length != 2 || args[0] is not ("--generate" or "--check"))
-                throw new ArgumentException("Usage: SpanDraft.HelpAssets <--generate|--check> <asset-root> | --screenshots <asset-root> [scene...]");
+                throw new ArgumentException("Usage: SpanDraft.HelpAssets <--generate|--check> <asset-root> | (--screenshots|--screenshots-en) <asset-root> [scene...]");
             string output = Path.GetFullPath(args[1]);
             if (args[0] == "--check")
             {

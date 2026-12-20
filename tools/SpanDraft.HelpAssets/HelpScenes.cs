@@ -27,12 +27,15 @@ internal static class HelpScenes
     // Result details show all three diagrams at once without a scrollbar or a diagram touching the window edge.
     private const int ResultHeight = 1060;
 
+    private static bool English => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
+    internal static string Local(string german, string english) => English ? english : german;
+
     public static IReadOnlyList<HelpScene> All { get; } =
     [
         // ---- Programmoberfläche
         new("skizze-setzen", EditorWidth, EditorHeight, async stage =>
         {
-            await stage.Open(Project(Mini(supports: [Support(0, SupportType.Pinned), Support(0.3, SupportType.Roller)])), "Setzen.spandraft");
+            await stage.Open(Project(Mini(supports: [Support(0, SupportType.Pinned), Support(0.3, SupportType.Roller)])), Local("Setzen.spandraft", "Placement.spandraft"));
             stage.Editor.ForceToolCommand.Execute(null);
             stage.Editor.HoverLoadPlacement(Length.FromMillimeters(150));
         }, SketchCrop),
@@ -45,7 +48,7 @@ internal static class HelpScenes
         }, new ControlCrop(stage => stage.Find<Control>("SetupDialog")), SetupAnchors),
         new("abschnitte", WindowWidth, WindowHeight, async stage =>
         {
-            await stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft");
+            await stage.Open(Example("abgesetzte-welle"), Local("Abgesetzte Welle.spandraft", "Stepped shaft.spandraft"));
             stage.Editor.ChangeProjectCommand.Execute(null);
         }, new AreaCrop(stage =>
         {
@@ -57,11 +60,11 @@ internal static class HelpScenes
                 ("querschnitt", s => s.At(s.Find<Control>("SectionCardButton"), 0.25, 1)),
                 ("werkstoff", s => s.At(s.Find<Control>("MaterialCardButton"), 0.82, 1))
             ]),
-        new("einfeld-skizze", WindowWidth, WindowHeight, stage => stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft"),
+        new("einfeld-skizze", WindowWidth, WindowHeight, stage => stage.Open(Example("einfeldtraeger"), Local("Einfeldträger.spandraft", "Simply supported beam.spandraft")),
             new ContentCrop(new ControlCrop(stage => stage.Find<Control>("BeamSurface")), Margin: 12)),
         new("kopf-projekteigenschaften", WindowWidth, WindowHeight, async stage =>
         {
-            await stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft");
+            await stage.Open(Example("abgesetzte-welle"), Local("Abgesetzte Welle.spandraft", "Stepped shaft.spandraft"));
             stage.Main.InformationCommand.Execute(null);
             stage.Pump();
         }, new ControlCrop(stage => stage.Find<Border>("Frame"))),
@@ -109,7 +112,7 @@ internal static class HelpScenes
             await OpenFrame(stage);
             stage.Main.OpenLibrary(sections: true, forSelection: true);
             var library = (SectionLibraryViewModel)stage.Main.CurrentViewModel;
-            library.ToggleBlock("user:Rahmenbau");
+            library.ToggleBlock("user:" + Local("Rahmenbau", "Frame construction"));
             library.SelectedRow = library.Rows.First(row => row.Differs);
             stage.Pump();
         }, new WindowCrop(),
@@ -123,7 +126,7 @@ internal static class HelpScenes
         {
             Sections = Profiles()
         },
-        new("profilbestand", 1100, 700, stage => ShowProfile(stage, "Rahmenholm"), new WindowCrop(),
+        new("profilbestand", 1100, 700, stage => ShowProfile(stage, Local("Rahmenholm", "Frame rail")), new WindowCrop(),
             [
                 ("filter", s => s.At(s.Find<Control>("GroupFilter"), 1, 0)),
                 ("neu", s => s.At(s.Find<Control>("NewMenuButton"), 0.5, 0)),
@@ -131,9 +134,9 @@ internal static class HelpScenes
                 ("gruppen", s => s.At(s.Find<Control>("SectionEntries"), 0.23, 0.96)),
                 ("aktionen", s => s.At(s.Find<Control>("DuplicateAction"), 0.5, 1))
             ]) { Sections = Profiles() },
-        new("profilachsen", 1100, 850, stage => ShowProfile(stage, "Winkel 60 × 100 × 8"),
+        new("profilachsen", 1100, 850, stage => ShowProfile(stage, Local("Winkel 60 × 100 × 8", "Angle 60 × 100 × 8")),
             ControlsCrop(0, "DetailBody")) { Sections = Profiles() },
-        new("profilmasse", 1200, 800, stage => ShowProfile(stage, "Winkel 60 × 100 × 8", edit: true),
+        new("profilmasse", 1200, 800, stage => ShowProfile(stage, Local("Winkel 60 × 100 × 8", "Angle 60 × 100 × 8"), edit: true),
             ControlsCrop(6, "ShapeSelector", "DrawingCanvas", "Field")) { Sections = Profiles() },
         new("querschnitt", WindowWidth, 760, stage => OpenSetupStep(stage, card => card.ChangeSectionCommand), new WindowCrop(),
             [
@@ -149,7 +152,7 @@ internal static class HelpScenes
         }, WindowDownTo("ShapeSelector")),
         new("einbaulage-auswahl", WindowWidth, WindowHeight, async stage =>
         {
-            await stage.Open(Example("kragarm"), "Kragarm.spandraft");
+            await stage.Open(Example("kragarm"), Local("Kragarm.spandraft", "Cantilever.spandraft"));
             stage.Editor.ChangeProjectCommand.Execute(null);
             stage.Pump();
         }, new AreaCrop(stage =>
@@ -160,7 +163,7 @@ internal static class HelpScenes
         })),
         new("einbaulage-winkel", WindowWidth, WindowHeight, async stage =>
         {
-            await stage.Open(Example("kragarm"), "Kragarm.spandraft");
+            await stage.Open(Example("kragarm"), Local("Kragarm.spandraft", "Cantilever.spandraft"));
             stage.Editor.ChangeProjectCommand.Execute(null);
             stage.Pump();
             stage.Find<Button>("OtherAngleButton").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
@@ -186,7 +189,7 @@ internal static class HelpScenes
         Dialog("dialog-gelenk", Mini(releases: [Release(0.15)]),
             editor => editor.EditMomentRelease(editor.Document.MomentReleases[0].Id), "MomentReleaseEditor"),
         new("bereich-nicht-gelagert", EditorWidth, EditorHeight,
-            stage => stage.Open(Project(Mini(supports: [Support(0, SupportType.Roller), Support(0.3, SupportType.Roller)])), "Lagerung.spandraft"),
+            stage => stage.Open(Project(Mini(supports: [Support(0, SupportType.Roller), Support(0.3, SupportType.Roller)])), Local("Lagerung.spandraft", "Supports.spandraft")),
             StatusCrop),
         // ---- Lasten
         Sketch("skizze-punktkraft", Mini(loads: [Force(0.15)])),
@@ -201,16 +204,16 @@ internal static class HelpScenes
             selfWeight: new EditorSelfWeight(NewId(), Enabled: true), mechanics: BeamMechanics.GlobalBending),
             editor => editor.EditSelfWeight(editor.Document.SelfWeight!.Id), "SelfWeightEditor"),
         // ---- Berechnung und Ergebnisse
-        new("bereich-keine-lager", EditorWidth, EditorHeight, stage => stage.Open(Project(Mini()), "Ohne Lager.spandraft"), StatusCrop),
+        new("bereich-keine-lager", EditorWidth, EditorHeight, stage => stage.Open(Project(Mini()), Local("Ohne Lager.spandraft", "No supports.spandraft")), StatusCrop),
         new("diagramme-kombiniert", WindowWidth, ResultHeight, async stage =>
         {
-            await stage.Open(CantileverInstallation(45), "Kragarm 45 Grad.spandraft");
+            await stage.Open(CantileverInstallation(45), Local("Kragarm 45 Grad.spandraft", "Cantilever 45 degrees.spandraft"));
             stage.Editor.ResultPlane = ResultPlane.Resultant;
             stage.Pump();
         }, ResultDetailCrop(276, "ResultPlaneSelector", "ResultDiagrams")),
         new("probe", WindowWidth, ResultHeight, async stage =>
         {
-            await stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft");
+            await stage.Open(Example("einfeldtraeger"), Local("Einfeldträger.spandraft", "Simply supported beam.spandraft"));
             // Move the load label as in the sketch so the value box leaves it readable.
             stage.Editor.SetAnnotationOffset(stage.Editor.Document.Loads[0].Id, new(-48, 0));
             // Fixed on the point force itself: the probe shows the values immediately left and right of the jump.
@@ -225,11 +228,11 @@ internal static class HelpScenes
         })),
         new("probe-werkzeug", WindowWidth, ResultHeight, async stage =>
         {
-            await stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft");
+            await stage.Open(Example("einfeldtraeger"), Local("Einfeldträger.spandraft", "Simply supported beam.spandraft"));
             stage.Editor.ResultProbeToolCommand.Execute(null);
             stage.Pump();
         }, new LiveControlCrop(stage => stage.Find<Control>("ResultProbeToolButton"))),
-        new("reaktionen", WindowWidth, WindowHeight, stage => stage.Open(Example("kragarm"), "Kragarm.spandraft"),
+        new("reaktionen", WindowWidth, WindowHeight, stage => stage.Open(Example("kragarm"), Local("Kragarm.spandraft", "Cantilever.spandraft")),
             new AreaCrop(stage =>
             {
                 // The groups carry their own padding; crop to the visible text and icons so that the margin is equal on all sides.
@@ -241,14 +244,14 @@ internal static class HelpScenes
             })),
         new("kennwerte", WindowWidth, WindowHeight, async stage =>
         {
-            await stage.Open(Project(StressComparison()), "Spannungsvergleich.spandraft");
+            await stage.Open(Project(StressComparison()), Local("Spannungsvergleich.spandraft", "Stress comparison.spandraft"));
             stage.Find<ModelGroup>("AdditionalSegmentsGroup").IsCollapsed = false;
             stage.Pump();
         }, ControlsCrop(8, "IndicatorsSection", "AdditionalSegmentsGroup")),
         // ---- Bericht und Einstellungen
         new("bericht", WindowWidth, WindowHeight, async stage =>
         {
-            await stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft");
+            await stage.Open(Example("einfeldtraeger"), Local("Einfeldträger.spandraft", "Simply supported beam.spandraft"));
             stage.Main.ReportCommand.Execute(null);
             stage.Pump();
             stage.Find<Button>("CreateButton").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
@@ -272,15 +275,15 @@ internal static class HelpScenes
             return Task.CompletedTask;
         }, new NumericSettingsCrop()),
         // ---- Beispiele
-        new("beispiel-kragarm", WindowWidth, WindowHeight, stage => stage.Open(Example("kragarm"), "Kragarm.spandraft"), new WindowCrop()),
-        new("beispiel-welle", WindowWidth, WindowHeight, stage => stage.Open(Example("abgesetzte-welle"), "Abgesetzte Welle.spandraft"),
+        new("beispiel-kragarm", WindowWidth, WindowHeight, stage => stage.Open(Example("kragarm"), Local("Kragarm.spandraft", "Cantilever.spandraft")), new WindowCrop()),
+        new("beispiel-welle", WindowWidth, WindowHeight, stage => stage.Open(Example("abgesetzte-welle"), Local("Abgesetzte Welle.spandraft", "Stepped shaft.spandraft")),
             new ContentCrop(new ControlCrop(stage => stage.Find<Control>("BeamSurface")), Margin: 16)),
         // Vergleichszene zum Kragarm: nur die Einbaulage wird im Speicher geändert; die gebündelte Beispieldatei bleibt unverändert.
-        new("kragarm-skizze", WindowWidth, WindowHeight, stage => stage.Open(Example("kragarm"), "Kragarm.spandraft"),
+        new("kragarm-skizze", WindowWidth, WindowHeight, stage => stage.Open(Example("kragarm"), Local("Kragarm.spandraft", "Cantilever.spandraft")),
             new ContentCrop(new ControlCrop(stage => stage.Find<Control>("BeamSurface")), Margin: 16)),
         new("kragarm-seitlich", WindowWidth, ResultHeight, async stage =>
         {
-            await stage.Open(CantileverInstallation(45), "Kragarm 45 Grad.spandraft");
+            await stage.Open(CantileverInstallation(45), Local("Kragarm 45 Grad.spandraft", "Cantilever 45 degrees.spandraft"));
             stage.Editor.ResultPlane = ResultPlane.Xy;
             stage.Pump();
         }, new AreaCrop(stage =>
@@ -292,7 +295,7 @@ internal static class HelpScenes
             // Inside the surrounding pane chrome: keep the selected tab and the complete displacement diagram.
             return new Rect(area.X + 8, area.Y + 8, area.Width - 16, 276);
         })),
-        new("fenster", WindowWidth, WindowHeight, stage => stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft"),
+        new("fenster", WindowWidth, WindowHeight, stage => stage.Open(Example("einfeldtraeger"), Local("Einfeldträger.spandraft", "Simply supported beam.spandraft")),
             new WindowCrop(),
             [
                 ("menue", s => s.At(s.Find<Menu>("MainMenu").Items.OfType<MenuItem>().ElementAt(1), 0.9, 0)),
@@ -316,7 +319,7 @@ internal static class HelpScenes
         var storage = new SpanDraft.Desktop.Persistence.InMemoryRecoveryStorage();
         var earlier = new Stage(settings, recovery: storage);
         earlier.Show(WindowWidth, WindowHeight);
-        earlier.Wait(earlier.Open(Example("kragarm"), "Kragarm.spandraft"));
+        earlier.Wait(earlier.Open(Example("kragarm"), Local("Kragarm.spandraft", "Cantilever.spandraft")));
         earlier.Editor.ToggleSelfWeightCommand.Execute(null);
         earlier.Pump();
         return storage;
@@ -325,7 +328,7 @@ internal static class HelpScenes
     /// <summary>Opens the example Einfeldträger, its project properties and one step of its first segment card.</summary>
     private static async Task OpenSetupStep(Stage stage, Func<SetupSegmentCard, System.Windows.Input.ICommand> step)
     {
-        await stage.Open(Example("einfeldtraeger"), "Einfeldträger.spandraft");
+        await stage.Open(Example("einfeldtraeger"), Local("Einfeldträger.spandraft", "Simply supported beam.spandraft"));
         stage.Editor.ChangeProjectCommand.Execute(null);
         stage.Pump();
         step(stage.Main.Setup!.Cards[0]).Execute(null);
@@ -403,9 +406,9 @@ internal static class HelpScenes
     {
         // The project still uses the original 40 × 80 profile under the same name.
         var beam = Mini(segments: [2000]).Segments[0];
-        var segment = new EditorSegment(beam.Material, beam.Section, beam.Bending, "Rahmenholm")
+        var segment = new EditorSegment(beam.Material, beam.Section, beam.Bending, Local("Rahmenholm", "Frame rail"))
             { Id = beam.Id, Length = beam.Length };
-        await stage.Open(Project(new EditorDocument([segment], mechanics: BeamMechanics.GlobalBending)), "Rahmen.spandraft");
+        await stage.Open(Project(new EditorDocument([segment], mechanics: BeamMechanics.GlobalBending)), Local("Rahmen.spandraft", "Frame.spandraft"));
         stage.Editor.ChangeProjectCommand.Execute(null);
         stage.Pump();
     }
@@ -425,23 +428,23 @@ internal static class HelpScenes
 
     private static UserSectionLibrary Profiles() =>
         new([
-            new("Rahmenholm", Rectangle(40, 100), "Rahmenbau", isFavorite: true),
-            new("Winkel 60 × 100 × 8", new AngleSectionGeometry(Length.FromMillimeters(60), Length.FromMillimeters(100),
-                Length.FromMillimeters(8), Length.FromMillimeters(0)), "Rahmenbau"),
-            new("Querträger", Rectangle(40, 60), "Rahmenbau"),
-            new("Stütze", Rectangle(80, 80), "Rahmenbau"),
-            new("Verstärkungsleiste", Rectangle(20, 40), "Rahmenbau"),
-            new("Führungsstange", new CircleSectionGeometry(Length.FromMillimeters(30)), isFavorite: true),
-            new("Lagerbolzen", new CircleSectionGeometry(Length.FromMillimeters(20))),
-            new("Flachstahl 50 × 10", Rectangle(50, 10)),
-            new("Rohr 48 × 4", new CircularHollowSectionGeometry(Length.FromMillimeters(48), Length.FromMillimeters(4)))
-        ], [new("Rahmenbau")]);
+            new(Local("Rahmenholm", "Frame rail"), Rectangle(40, 100), Local("Rahmenbau", "Frame construction"), isFavorite: true),
+            new(Local("Winkel 60 × 100 × 8", "Angle 60 × 100 × 8"), new AngleSectionGeometry(Length.FromMillimeters(60), Length.FromMillimeters(100),
+                Length.FromMillimeters(8), Length.FromMillimeters(0)), Local("Rahmenbau", "Frame construction")),
+            new(Local("Querträger", "Cross member"), Rectangle(40, 60), Local("Rahmenbau", "Frame construction")),
+            new(Local("Stütze", "Post"), Rectangle(80, 80), Local("Rahmenbau", "Frame construction")),
+            new(Local("Verstärkungsleiste", "Reinforcing strip"), Rectangle(20, 40), Local("Rahmenbau", "Frame construction")),
+            new(Local("Führungsstange", "Guide rod"), new CircleSectionGeometry(Length.FromMillimeters(30)), isFavorite: true),
+            new(Local("Lagerbolzen", "Pivot pin"), new CircleSectionGeometry(Length.FromMillimeters(20))),
+            new(Local("Flachstahl 50 × 10", "Flat bar 50 × 10"), Rectangle(50, 10)),
+            new(Local("Rohr 48 × 4", "Tube 48 × 4"), new CircularHollowSectionGeometry(Length.FromMillimeters(48), Length.FromMillimeters(4)))
+        ], [new(Local("Rahmenbau", "Frame construction"))]);
 
     private static Task ShowProfile(Stage stage, string name, bool edit = false)
     {
         stage.Main.ProfilesCommand.Execute(null);
         var library = (SectionLibraryViewModel)stage.Main.CurrentViewModel;
-        if (!library.IsExpanded("user:Rahmenbau")) library.ToggleBlock("user:Rahmenbau");
+        if (!library.IsExpanded("user:" + Local("Rahmenbau", "Frame construction"))) library.ToggleBlock("user:" + Local("Rahmenbau", "Frame construction"));
         library.SelectedRow = library.Rows.First(row => row.Choice?.Entry.Name == name);
         if (edit) library.EditCommand.Execute(null);
         stage.Pump();
@@ -452,10 +455,10 @@ internal static class HelpScenes
         new(Length.FromMillimeters(width), Length.FromMillimeters(height));
 
     private static ProjectState Project(EditorDocument document) =>
-        new(document, new EditorPresentationState(), new ProjectInfo("Beispiel", null, null, null));
+        new(document, new EditorPresentationState(), new ProjectInfo(Local("Beispiel", "Example"), null, null, null));
 
     private static ProjectState Example(string id) =>
-        HelpExamples.State(HelpExamples.All.Single(example => example.Id == id), "de");
+        HelpExamples.State(HelpExamples.All.Single(example => example.Id == id), English ? "en" : "de");
 
     /// <summary>
     /// The bundled cantilever at another installation angle. Only the in-memory project state changes; the bundled file

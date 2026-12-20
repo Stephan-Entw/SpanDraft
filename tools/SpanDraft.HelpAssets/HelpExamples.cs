@@ -21,11 +21,11 @@ public static class HelpExamples
     [
         // The German titles use the program's terms and name the manual page of the example (chapter Beispiele).
         new("einfeldtraeger", SimplySupportedBeam, "Balken mit mittiger Punktkraft", "Beam with centered point load",
-            "Beispiele › Einfeldträger", "First calculation"),
+            "Beispiele › Einfeldträger", "Examples › Simply supported beam"),
         new("kragarm", Cantilever, "Kragarm mit Streckenlast und Eigengewicht", "Cantilever with distributed load and self-weight",
-            "Beispiele › Kragarm", "Forces, moments and distributed loads"),
+            "Beispiele › Kragarm", "Examples › Cantilever beam"),
         new("abgesetzte-welle", SteppedShaft, "Abgesetzte Welle auf zwei Lagern", "Stepped shaft on two bearings",
-            "Beispiele › Abgesetzte Welle", "Beam, material and cross-section"),
+            "Beispiele › Abgesetzte Welle", "Examples › Stepped shaft"),
     ];
 
     // Fixed identities: example number and entity number in an otherwise constant GUID.

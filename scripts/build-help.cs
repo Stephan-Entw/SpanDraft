@@ -56,13 +56,16 @@ try
     // MSBuild builds and copies the renderer. Keep rendering in its own process.
     await Run(root, "dotnet", Path.Combine(AppContext.BaseDirectory, "SpanDraft.HelpAssets.dll"), assetCommand, assetRoot);
     // The program screenshots need the headless platform, which the technical renderers do not set up: a second process.
-    if (args.Length == 0) await Run(root, "dotnet", Path.Combine(AppContext.BaseDirectory, "SpanDraft.HelpAssets.dll"), "--screenshots", assetRoot);
+    if (args.Length == 0)
+        foreach (var command in new[] { "--screenshots", "--screenshots-en" })
+            await Run(root, "dotnet", Path.Combine(AppContext.BaseDirectory, "SpanDraft.HelpAssets.dll"), command, assetRoot);
 #else
     await Run(root, "dotnet", "run", "--project", Path.Combine(root, "tools", "SpanDraft.HelpAssets"),
         "--configuration", "Release", "--", assetCommand, assetRoot);
     if (args.Length == 0)
-        await Run(root, "dotnet", "run", "--project", Path.Combine(root, "tools", "SpanDraft.HelpAssets"),
-            "--configuration", "Release", "--", "--screenshots", assetRoot);
+        foreach (var command in new[] { "--screenshots", "--screenshots-en" })
+            await Run(root, "dotnet", "run", "--project", Path.Combine(root, "tools", "SpanDraft.HelpAssets"),
+                "--configuration", "Release", "--", command, assetRoot);
 #endif
     RequirePngAssets(Path.Combine(help, "assets", "shared"), shared);
     foreach (string language in new[] { "de", "en" })
@@ -92,7 +95,6 @@ try
         foreach (string page in pages) ValidateMath(File.ReadAllText(page), page);
         CopyTree(source, staged);
         // Keep the manual's shape key in sync with the desktop form selector.
-        if (language == "de")
         {
             string icons = Path.Combine(root, "src", "SpanDraft.Desktop", "Assets", "Icons", "Own");
             string forms = Directory.CreateDirectory(Path.Combine(staged, "assets", "forms")).FullName;

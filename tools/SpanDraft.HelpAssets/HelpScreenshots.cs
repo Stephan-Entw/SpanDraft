@@ -27,18 +27,19 @@ internal static class HelpScreenshots
 {
     public const string Folder = "screenshots";
 
-    public static int Run(string assetRoot, IReadOnlyCollection<string> only)
+    public static int Run(string assetRoot, IReadOnlyCollection<string> only, bool english)
     {
         var settings = UserSettings.Default with
         {
-            UiLanguage = UiLanguagePreference.German, RegionalFormat = RegionalFormatPreference.GermanGermany
+            UiLanguage = english ? UiLanguagePreference.English : UiLanguagePreference.German,
+            RegionalFormat = english ? RegionalFormatPreference.EnglishUnitedStates : RegionalFormatPreference.GermanGermany
         };
         CultureConfigurator.Apply(CultureConfigurator.Resolve(settings, CultureInfo.InvariantCulture, CultureInfo.InvariantCulture));
         // The application object never starts a lifetime here; it still gets an isolated host instead of the user's data.
         // On Windows the real workspace title bar is requested explicitly because the headless tool has no desktop lifetime.
         AppBuilder.Configure(() => new App(new DesktopApplicationHost(Stage.Startup(settings)), renderWindowsTitleBar: true)).UseSkia().UseHarfBuzz()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
-        string output = Path.Combine(assetRoot, "de", Folder);
+        string output = Path.Combine(assetRoot, english ? "en" : "de", Folder);
         Directory.CreateDirectory(output);
         var scenes = HelpScenes.All.Where(scene => only.Count == 0 || only.Contains(scene.Name)).ToArray();
         if (only.Except(HelpScenes.All.Select(scene => scene.Name)).FirstOrDefault() is { } unknown)
@@ -230,7 +231,7 @@ internal sealed class Stage
     }
 
     // Paths only address the in-memory store; nothing is created on disk.
-    public static string Folder { get; } = OperatingSystem.IsWindows() ? @"C:\Projekte" : "/Projekte";
+    public static string Folder => (OperatingSystem.IsWindows() ? @"C:\" : "/") + HelpScenes.Local("Projekte", "Projects");
     private readonly MemoryStore _files = new();
     public IProjectFileStore Files => _files;
     public UserSettings Settings { get; }
