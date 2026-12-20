@@ -10,7 +10,6 @@ In the beam editor, **Duplicate** and **Remove** take effect at once and can be 
 
 For a custom angle, expand the orientation preview. The slider snaps near 15° intervals. Type an intermediate value for precise adjustment. Circular profiles have no angle control.
 
-<span id="help-installation-angle"></span>
 
 You can switch segments while editing. **Apply** checks and commits the entire beam draft. **Cancel** discards all changes to the draft.
 

@@ -30,7 +30,7 @@ Measure both legs of an angle to the outside edge. In this example the horizonta
 
 Set *r* to 0 for sharp corners. For a rectangular tube, enter the **outside radius**. SpanDraft subtracts the wall thickness to obtain the inside radius. If the outside radius is smaller than the wall thickness, the inside corner stays sharp.
 
-The preview shows the [section axes](../model/material-cross-section.md). To rotate the section on the beam, change its [orientation](../model/material-cross-section.md) and keep the geometry as drawn.
+The preview shows the [section axes](../model/material-cross-section.md). To rotate the section on the beam, change its [orientation](../projects/orientation.md) and keep the geometry as drawn.
 
 ## Why does the preview differ from my input? { #messages }
 

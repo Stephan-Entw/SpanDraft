@@ -13,12 +13,12 @@
             {
               "title": "Projekt erstellen und bearbeiten",
               "page": "projekt/projekt-erstellen-bearbeiten",
-              "partner": "getting-started/first-calculation"
+              "partner": "projects/create"
             },
             {
               "title": "Balkenabschnitte bearbeiten",
               "page": "modell/balken-abschnitte",
-              "partner": "model/material-cross-section"
+              "partner": "projects/segments"
             },
             {
               "title": "Querschnitt zuweisen",
@@ -28,12 +28,12 @@
             {
               "title": "Werkstoff zuweisen",
               "page": "modell/werkstoff",
-              "partner": "model/material-cross-section"
+              "partner": "projects/material"
             },
             {
               "title": "Einbaulage festlegen",
               "page": "modell/einbaulage",
-              "partner": "model/material-cross-section"
+              "partner": "projects/orientation"
             }
           ]
         },
@@ -43,17 +43,17 @@
             {
               "title": "Elemente platzieren und bearbeiten",
               "page": "modell/skizze",
-              "partner": "getting-started/overview"
+              "partner": "model/edit"
             },
             {
               "title": "Positionen und Abschnittsänderungen",
               "page": "modell/positionen",
-              "partner": "model/coordinates-units"
+              "partner": "model/positions"
             },
             {
               "title": "Namen, Beschriftungen und Notizen",
               "page": "modell/beschriftungen",
-              "partner": "getting-started/overview"
+              "partner": "model/labels"
             }
           ]
         },
@@ -63,32 +63,32 @@
             {
               "title": "Einspannung",
               "page": "modell/lager/einspannung",
-              "partner": "model/supports"
+              "partner": "supports/fixed"
             },
             {
               "title": "Festlager",
               "page": "modell/lager/festlager",
-              "partner": "model/supports"
+              "partner": "supports/pinned"
             },
             {
               "title": "Loslager",
               "page": "modell/lager/loslager",
-              "partner": "model/supports"
+              "partner": "supports/roller"
             },
             {
               "title": "Wegfeder",
               "page": "modell/lager/wegfeder",
-              "partner": "model/supports"
+              "partner": "supports/translational-spring"
             },
             {
               "title": "Drehfeder",
               "page": "modell/lager/drehfeder",
-              "partner": "model/supports"
+              "partner": "supports/rotational-spring"
             },
             {
               "title": "Gelenk",
               "page": "modell/lager/gelenk",
-              "partner": "model/supports"
+              "partner": "supports/hinge"
             }
           ]
         },
@@ -98,22 +98,22 @@
             {
               "title": "Punktkraft",
               "page": "modell/lasten/punktkraft",
-              "partner": "model/loads"
+              "partner": "loads/point-force"
             },
             {
               "title": "Moment",
               "page": "modell/lasten/moment",
-              "partner": "model/loads"
+              "partner": "loads/moment"
             },
             {
               "title": "Streckenlast",
               "page": "modell/lasten/streckenlast",
-              "partner": "model/loads"
+              "partner": "loads/distributed"
             },
             {
               "title": "Eigengewicht",
               "page": "modell/lasten/eigengewicht",
-              "partner": "model/loads"
+              "partner": "loads/self-weight"
             }
           ]
         },
@@ -285,9 +285,109 @@
           "title": "Projects and beam segments",
           "pages": [
             {
+              "title": "Create and edit a project",
+              "page": "projects/create",
+              "partner": "projekt/projekt-erstellen-bearbeiten"
+            },
+            {
+              "title": "Edit beam segments",
+              "page": "projects/segments",
+              "partner": "modell/balken-abschnitte"
+            },
+            {
               "title": "Assign a cross-section",
               "page": "projects/section",
               "partner": "modell/querschnitt"
+            },
+            {
+              "title": "Assign a material",
+              "page": "projects/material",
+              "partner": "modell/werkstoff"
+            },
+            {
+              "title": "Set the orientation",
+              "page": "projects/orientation",
+              "partner": "modell/einbaulage"
+            }
+          ]
+        },
+        {
+          "title": "Sketch and model",
+          "pages": [
+            {
+              "title": "Place and edit elements",
+              "page": "model/edit",
+              "partner": "modell/skizze"
+            },
+            {
+              "title": "Positions and segment changes",
+              "page": "model/positions",
+              "partner": "modell/positionen"
+            },
+            {
+              "title": "Names, labels and notes",
+              "page": "model/labels",
+              "partner": "modell/beschriftungen"
+            }
+          ]
+        },
+        {
+          "title": "Supports and hinges",
+          "pages": [
+            {
+              "title": "Fixed support",
+              "page": "supports/fixed",
+              "partner": "modell/lager/einspannung"
+            },
+            {
+              "title": "Pinned support",
+              "page": "supports/pinned",
+              "partner": "modell/lager/festlager"
+            },
+            {
+              "title": "Roller support",
+              "page": "supports/roller",
+              "partner": "modell/lager/loslager"
+            },
+            {
+              "title": "Translational spring",
+              "page": "supports/translational-spring",
+              "partner": "modell/lager/wegfeder"
+            },
+            {
+              "title": "Rotational spring",
+              "page": "supports/rotational-spring",
+              "partner": "modell/lager/drehfeder"
+            },
+            {
+              "title": "Hinge",
+              "page": "supports/hinge",
+              "partner": "modell/lager/gelenk"
+            }
+          ]
+        },
+        {
+          "title": "Loads",
+          "pages": [
+            {
+              "title": "Point force",
+              "page": "loads/point-force",
+              "partner": "modell/lasten/punktkraft"
+            },
+            {
+              "title": "Moment",
+              "page": "loads/moment",
+              "partner": "modell/lasten/moment"
+            },
+            {
+              "title": "Distributed load",
+              "page": "loads/distributed",
+              "partner": "modell/lasten/streckenlast"
+            },
+            {
+              "title": "Self-weight",
+              "page": "loads/self-weight",
+              "partner": "modell/lasten/eigengewicht"
             }
           ]
         },
@@ -387,63 +487,63 @@
   "targets": {
     "tool-fixed": {
       "de": "modell/lager/einspannung",
-      "en": "model/supports"
+      "en": "supports/fixed"
     },
     "tool-pinned": {
       "de": "modell/lager/festlager",
-      "en": "model/supports"
+      "en": "supports/pinned"
     },
     "tool-roller": {
       "de": "modell/lager/loslager",
-      "en": "model/supports"
+      "en": "supports/roller"
     },
     "tool-translational-spring": {
       "de": "modell/lager/wegfeder",
-      "en": "model/supports"
+      "en": "supports/translational-spring"
     },
     "tool-rotational-spring": {
       "de": "modell/lager/drehfeder",
-      "en": "model/supports"
+      "en": "supports/rotational-spring"
     },
     "tool-hinge": {
       "de": "modell/lager/gelenk",
-      "en": "model/supports"
+      "en": "supports/hinge"
     },
     "spring-stiffness": {
       "de": "modell/lager/wegfeder",
-      "en": "model/supports"
+      "en": "supports/translational-spring"
     },
     "rotation-stiffness": {
       "de": "modell/lager/drehfeder",
-      "en": "model/supports"
+      "en": "supports/rotational-spring"
     },
     "tool-point-force": {
       "de": "modell/lasten/punktkraft",
-      "en": "getting-started/first-calculation"
+      "en": "loads/point-force"
     },
     "force-sign": {
       "de": "modell/lasten/punktkraft",
-      "en": "getting-started/first-calculation"
+      "en": "loads/point-force"
     },
     "tool-moment": {
       "de": "modell/lasten/moment",
-      "en": "model/loads"
+      "en": "loads/moment"
     },
     "moment-sign": {
       "de": "modell/lasten/moment",
-      "en": "model/loads"
+      "en": "loads/moment"
     },
     "tool-distributed-load": {
       "de": "modell/lasten/streckenlast",
-      "en": "model/loads"
+      "en": "loads/distributed"
     },
     "distributed-load-values": {
       "de": "modell/lasten/streckenlast",
-      "en": "model/loads"
+      "en": "loads/distributed"
     },
     "tool-self-weight": {
       "de": "modell/lasten/eigengewicht",
-      "en": "model/loads"
+      "en": "loads/self-weight"
     },
     "tool-result-probe": {
       "de": "ergebnisse/probe",
@@ -455,11 +555,11 @@
     },
     "installation-angle": {
       "de": "modell/einbaulage",
-      "en": "model/material-cross-section"
+      "en": "projects/orientation"
     },
     "position-reference": {
       "de": "modell/positionen",
-      "en": "model/coordinates-units"
+      "en": "model/positions"
     },
     "action-create-report": {
       "de": "bericht",

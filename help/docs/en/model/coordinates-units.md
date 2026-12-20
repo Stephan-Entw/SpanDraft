@@ -14,7 +14,6 @@
 
 Positions are actual model coordinates and remain independent of any visual distortion used to improve readability of the schematic.
 
-<span id="help-position-reference"></span>
 
 The [load sign conventions](loads.md) and [reaction sign conventions](../results/diagrams-reactions.md#support-reactions-in-the-project-overview) are described with the respective quantities.
 

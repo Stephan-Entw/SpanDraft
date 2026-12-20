@@ -31,5 +31,5 @@ To make the frame rail taller in one segment, edit it on that segment’s card. 
 **New cross-section…** opens the editor for the current segment. A one-off section needs no [library entry](../model/material-cross-section.md).
 
 - [Change the shape, dimensions or name and correct invalid entries](../sections/dimensions.md)
-- [Section properties and axes](../model/material-cross-section.md) · [Orientation on the beam](../model/material-cross-section.md)
+- [Section properties and axes](../model/material-cross-section.md) · [Orientation on the beam](orientation.md)
 - [Enter properties from a section table](../model/material-cross-section.md)

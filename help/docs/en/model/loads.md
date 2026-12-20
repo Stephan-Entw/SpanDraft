@@ -13,8 +13,6 @@ A point force `F` acts at a position `x`, including at a beam end. Its sign dete
 
 ## Point moment
 
-<span id="help-tool-moment"></span>
-<span id="help-moment-sign"></span>
 
 A point moment `C` is an external moment applied at a position `x`. It causes no jump in the shear force there. In the toolbar, select **Moment** and enter the value of `C` in the **Moment M** field. The result diagram uses `M(x)` for the internal bending moment.
 
@@ -27,8 +25,6 @@ Multiple point forces and point moments may act at the same position.
 
 ## Distributed load
 
-<span id="help-tool-distributed-load"></span>
-<span id="help-distributed-load-values"></span>
 
 A distributed load acts from `xStart` to `xEnd` and is a **force per unit length**. The start and end positions define the loaded region, with `0 ≤ xStart < xEnd ≤ L`. It has two values: `q₁` at the start and `q₂` at the end. The intensity varies linearly in between.
 
@@ -53,7 +49,6 @@ Multiple distributed loads may overlap. Their signed intensities are added.
 
 ## Self-weight
 
-<span id="help-tool-self-weight"></span>
 
 Self-weight is an optional distributed load derived from the current material and cross-section; with several segments it is one constant load per segment from that segment's material and cross-section.
 

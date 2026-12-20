@@ -24,8 +24,6 @@ The next step is to define how the beam is restrained. In this example, place a 
 
 This combination prevents rigid-body motion while allowing rotation at both supports.
 
-<span id="help-tool-point-force"></span>
-<span id="help-force-sign"></span>
 
 ## 3. Add the load
 
