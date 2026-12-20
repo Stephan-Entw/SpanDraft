@@ -2,12 +2,12 @@
 
 The German and English Markdown sources live in `docs/de/` and `docs/en/`. The
 German manual follows the binding concept in `docs/HELP_CONCEPT.de.md`. The English
-manual keeps its previous structure until the German one is accepted, then follows it.
+manual mirrors its structure, content and illustrations.
 
 `pages.json` declares one page tree per language. A tree node is either a page
 (`title`, `page`, `partner`) or a chapter (`title`, `pages`). Every page names its
-`partner` in the other language for the language switch; while the structures
-differ, several pages may share one partner. The navigation must cover each
+`partner` in the other language for the language switch. Each pair must
+link in both directions. The navigation must cover each
 manual exactly once. `targets` maps each contextual topic to its page in both
 languages. Each topic uses one explicit `<span id="help-…"></span>` on that page,
 next to the relevant visible heading or text, and desktop controls reference the
@@ -15,9 +15,9 @@ topic by ID. Keep the anchors when moving or rewriting a page.
 
 ## Program screenshots
 
-The German manual shows the real program: sketches, dialogs and program windows
-rendered by `tools/SpanDraft.HelpAssets --screenshots` into
-`assets/de/screenshots/`. `HelpScenes.cs` defines one scene per picture: a mini
+Both manuals show the real program. Run `tools/SpanDraft.HelpAssets` in separate
+processes for German (`--screenshots`, de-DE) and English (`--screenshots-en`, en-US).
+Each writes to `assets/<language>/screenshots/`. `HelpScenes.cs` defines one scene per picture: a mini
 project or a bundled example, what a user does before the picture (for example
 opening a dialog by clicking an element) and the cut. Each scene runs the real main
 window without a screen (Avalonia Headless) on an isolated in-memory host, so it
@@ -36,7 +36,7 @@ the build turns them into the label positions. Unknown anchors fail the build.
 Component styles live in `assets/shared/help-components.css`. Site-wide theme
 configuration, scripts and templates remain in `shared/` and `zensical.toml`.
 
-The English manual still uses technical PNGs from SpanDraft's actual Avalonia
+The asset generator also produces technical PNGs with SpanDraft's Avalonia
 renderers. Edit them in `tools/SpanDraft.HelpAssets`, then regenerate; do not
 maintain separate drawings.
 `assets/shared/` contains eleven illustrations without language-dependent text.

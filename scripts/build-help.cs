@@ -41,13 +41,13 @@ try
     var definition = JsonSerializer.Deserialize<HelpPages>(File.ReadAllText(Path.Combine(help, "pages.json")),
         new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
     string[] languages = ["de", "en"];
-    // Each language has its own page tree. Every page names its partner in the other language for the language switch;
-    // until both manuals have the same structure, several pages may share one partner.
+    // Switching languages twice must return to the original page.
     var leaves = languages.ToDictionary(language => language, language => new[] { definition.Languages[language].Home }
         .Concat(definition.Languages[language].Nav.SelectMany(node => node.Leaves())).ToArray());
     foreach (string language in languages)
         foreach (var leaf in leaves[language])
-            if (leaf.Page is null || leaf.Partner is null || !leaves[Other(language)].Any(candidate => candidate.Page == leaf.Partner))
+            if (leaf.Page is null || leaf.Partner is null
+                || !leaves[Other(language)].Any(candidate => candidate.Page == leaf.Partner && candidate.Partner == leaf.Page))
                 throw new InvalidOperationException($"The {language} page {leaf.Page ?? leaf.Title} has no valid language partner.");
     string zensical = ResolveZensical(help);
     string assetCommand = args.Length == 0 ? "--generate" : "--check";
