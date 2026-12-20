@@ -1,10 +1,29 @@
 # Release notes
 
-## Unreleased
+## 2.0.0
 
-Project information is optional. Saving writes format V10, which older versions cannot open.
+SpanDraft 2.0.0 takes the orientation of cross-sections into account. This makes it possible to calculate how a beam can also deflect sideways under a vertical load. The main window, section library and user manual have been redesigned.
 
-The cross-section library file uses format version 2. SpanDraft reads existing version 1 files and converts them the first time the library changes. Earlier versions of SpanDraft cannot open the converted file.
+### New
+
+- **Rotate cross-sections and calculate bending in both directions.** Set the orientation separately for each beam segment. Depending on the model, geometric sections offer preset orientations or any angle you enter. For example, a rectangular section rotated by 45° can also deflect sideways under a vertical load.
+- **View diagrams and the probe as vertical, lateral or combined.** The combined view shows the magnitude of both directions together. If there are no lateral results, the selector stays hidden. The key indicators for maximum deflection and maximum bending moment do not change when you switch views.
+- **Work on multiple projects in separate windows.** Compare two beam variants side by side, for example.
+- **Organize cross-sections with groups and favorites.** Keep frequently used sections close at hand. Sections without a group of their own are listed by shape.
+- **Restore earlier versions of the section and material libraries.** SpanDraft keeps a local backup each time a library change is saved. Earlier versions can be restored from the version history.
+- **Add notes to supports, hinges and loads.** Keep longer descriptions with the element they refer to and include them in the calculation report if needed.
+- **Press F1 to open the relevant help topic.** F1 opens help for the tool or field under the pointer or in keyboard focus. If there is no specific topic, the start page of the user manual opens instead.
+
+### Improved
+
+- **Show or hide the model and results independently.** In the redesigned main window, both panels sit beside the drawing. Elements can be selected and edited in the drawing or in the model list.
+- **Edit beam segments next to the drawing.** Change the length, cross-section, orientation and material without leaving the drawing.
+- **Search and compare cross-sections in the library.** The preview shows the dimensions and properties of the selected section. New sections can stay in the project or also be saved to the library.
+- **Recover unsaved projects and drafts individually or all at once.** After an unexpected shutdown, the recoverable work is listed in one place.
+- **Use the new manual and open examples directly.** The English and German offline manual has been rewritten and illustrated with images from the application. The example projects open directly in SpanDraft.
+- **Start projects without required details.** The calculation title is now optional too.
+
+**Compatibility:** Earlier projects can still be opened. Names of supports, hinges and loads are now limited to three characters. For longer names, SpanDraft suggests short ones when opening the project and keeps the previous names as notes. Projects saved in 2.0.0 (format V10) can no longer be opened in earlier versions. The same applies to the section library after its first saved change.
 
 ## 1.2.0
 

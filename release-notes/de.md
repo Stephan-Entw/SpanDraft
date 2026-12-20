@@ -1,10 +1,29 @@
 # Versionshinweise
 
-## Unveröffentlicht
+## 2.0.0
 
-Projektangaben sind freiwillig. Gespeicherte Projekte verwenden das Format V10 und lassen sich mit älteren Versionen nicht öffnen.
+SpanDraft 2.0.0 berücksichtigt die Einbaulage der Querschnitte. So lässt sich berechnen, wie sich ein Balken unter vertikaler Last auch seitlich durchbiegen kann. Das Hauptfenster, die Querschnittsbibliothek und das Benutzerhandbuch wurden überarbeitet.
 
-Die Datei der Querschnittsbibliothek verwendet das Format 2. SpanDraft liest vorhandene Dateien im Format 1 und wandelt sie um, sobald die Bibliothek erstmals geändert wird. Ältere Versionen von SpanDraft können die umgewandelte Datei nicht öffnen.
+### Neu
+
+- **Querschnitte drehen und die Biegung in beiden Richtungen berechnen.** Die Einbaulage wird je Balkenabschnitt festgelegt. Bei geometrischen Querschnitten stehen je nach Modell voreingestellte Lagen oder ein frei wählbarer Winkel zur Verfügung. Ein um 45° gedrehtes Rechteck kann sich unter einer vertikalen Last zum Beispiel auch seitlich durchbiegen.
+- **Diagramme und Probe vertikal, seitlich oder kombiniert anzeigen.** Die kombinierte Ansicht zeigt den Betrag aus beiden Richtungen. Gibt es keine seitlichen Ergebnisse, bleibt der Umschalter ausgeblendet. Die Kennwerte für maximale Durchbiegung und maximales Biegemoment ändern sich beim Umschalten nicht.
+- **Mehrere Projekte in eigenen Fenstern bearbeiten.** So lassen sich etwa zwei Balkenvarianten nebeneinander vergleichen.
+- **Querschnitte gruppieren und als Favoriten markieren.** Häufig verwendete Profile bleiben griffbereit. Ohne eigene Gruppe erscheinen sie unter ihrer Querschnittsform.
+- **Frühere Stände der Querschnitts- und Werkstoffbibliothek wiederherstellen.** SpanDraft legt bei jeder gespeicherten Bibliotheksänderung eine lokale Sicherung an. Frühere Stände lassen sich über den Versionsverlauf zurückholen.
+- **Notizen zu Lagern, Gelenken und Lasten hinterlegen.** Längere Erläuterungen lassen sich direkt am jeweiligen Element hinterlegen und auf Wunsch in den Berechnungsbericht aufnehmen.
+- **Mit F1 direkt zum passenden Hilfethema springen.** F1 öffnet die Hilfe zum Werkzeug oder Feld unter dem Mauszeiger oder mit Tastaturfokus. Ist kein Thema hinterlegt, öffnet sich die Startseite der Hilfe.
+
+### Verbessert
+
+- **Modell und Ergebnisse getrennt ein- und ausblenden.** Im neu gestalteten Hauptfenster liegen beide Bereiche neben der Zeichnung. Elemente lassen sich in der Zeichnung und in der Modellliste auswählen und bearbeiten.
+- **Balkenabschnitte direkt neben der Zeichnung bearbeiten.** Länge, Querschnitt, Einbaulage und Werkstoff lassen sich ändern, ohne die Zeichnung zu verlassen.
+- **Querschnitte in der Bibliothek suchen und vergleichen.** Die Vorschau zeigt Maße und Kennwerte des ausgewählten Profils. Neu definierte Querschnitte können im Projekt bleiben oder zusätzlich in der Bibliothek gespeichert werden.
+- **Ungespeicherte Projekte und Entwürfe einzeln oder gemeinsam wiederherstellen.** Nach einem unerwarteten Programmende stehen die gesicherten Arbeitsstände in einer Übersicht.
+- **Im neuen Handbuch nachschlagen und Beispiele direkt öffnen.** Das deutsch- und englischsprachige Offline-Handbuch wurde neu verfasst und zeigt die Bedienung mit Abbildungen aus der Anwendung. Die Beispielprojekte lassen sich direkt in SpanDraft öffnen.
+- **Projekte ohne Pflichtangaben beginnen.** Auch der Berechnungstitel ist jetzt freiwillig.
+
+**Kompatibilität:** Ältere Projekte lassen sich weiterhin öffnen. Namen von Lagern, Gelenken und Lasten sind jetzt auf drei Zeichen begrenzt. Für längere Namen schlägt SpanDraft beim Öffnen Kurznamen vor und übernimmt die bisherigen als Notiz. Mit 2.0.0 gespeicherte Projekte (Format V10) lassen sich mit älteren Versionen nicht mehr öffnen. Das gilt auch für die Querschnittsbibliothek nach der ersten gespeicherten Änderung.
 
 ## 1.2.0
 
