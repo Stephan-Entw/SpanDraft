@@ -10,7 +10,7 @@ The check mark identifies the current section. In this example, the *Frame rail*
 
 To use the original dimensions on another segment, choose the entry under **In project**. For the new height, choose the favorite. If both name and definition match, the drop-down lists only the project copy.
 
-**Check the dimensions first.** Open [Section library …](../model/material-cross-section.md) to preview both versions. **Use for beam** or **Use for …** returns the selected section to the draft.
+**Check the dimensions first.** Open [Section library …](../sections/library.md#compare) to preview both versions. **Use for beam** or **Use for …** returns the selected section to the draft.
 
 In the drop-down, selecting an entry puts it straight into the draft. Confirm with **Apply** for an existing beam or **Create** for a new project. The project stores the section and its dimensions.
 
@@ -28,8 +28,8 @@ To make the frame rail taller in one segment, edit it on that segment’s card. 
 
 ## Define a new section on the beam
 
-**New cross-section…** opens the editor for the current segment. A one-off section needs no [library entry](../model/material-cross-section.md).
+**New cross-section…** opens the editor for the current segment. A one-off section needs no [library entry](../sections/manage.md).
 
 - [Change the shape, dimensions or name and correct invalid entries](../sections/dimensions.md)
-- [Section properties and axes](../model/material-cross-section.md) · [Orientation on the beam](orientation.md)
-- [Enter properties from a section table](../model/material-cross-section.md)
+- [Section properties and axes](../sections/properties.md) · [Orientation on the beam](orientation.md)
+- [Enter properties from a section table](../sections/custom.md)

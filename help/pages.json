@@ -168,12 +168,12 @@
             {
               "title": "Querschnitte finden und vergleichen",
               "page": "modell/querschnittsbibliothek",
-              "partner": "model/material-cross-section"
+              "partner": "sections/library"
             },
             {
               "title": "Querschnitte anlegen und verwalten",
               "page": "bibliotheken/querschnitte-verwalten",
-              "partner": "model/material-cross-section"
+              "partner": "sections/manage"
             },
             {
               "title": "Form und Maße festlegen",
@@ -183,12 +183,12 @@
             {
               "title": "Querschnittswerte und Achsen",
               "page": "bibliotheken/querschnittswerte",
-              "partner": "model/material-cross-section"
+              "partner": "sections/properties"
             },
             {
               "title": "Benutzerdefinierter Querschnitt",
               "page": "bibliotheken/benutzerdefiniert",
-              "partner": "model/material-cross-section"
+              "partner": "sections/custom"
             }
           ]
         },
@@ -198,17 +198,17 @@
             {
               "title": "Werkstoffe finden und vergleichen",
               "page": "bibliotheken/werkstoffbibliothek",
-              "partner": "model/material-cross-section"
+              "partner": "materials/library"
             },
             {
               "title": "Eigene Werkstoffe verwalten",
               "page": "bibliotheken/werkstoffe-verwalten",
-              "partner": "model/material-cross-section"
+              "partner": "materials/manage"
             },
             {
               "title": "Werkstoffkennwerte",
               "page": "bibliotheken/werkstoffkennwerte",
-              "partner": "model/material-cross-section"
+              "partner": "materials/properties"
             }
           ]
         },
@@ -440,9 +440,49 @@
           "title": "Section library",
           "pages": [
             {
+              "title": "Find and compare cross-sections",
+              "page": "sections/library",
+              "partner": "modell/querschnittsbibliothek"
+            },
+            {
+              "title": "Create and manage cross-sections",
+              "page": "sections/manage",
+              "partner": "bibliotheken/querschnitte-verwalten"
+            },
+            {
               "title": "Choose a shape and set dimensions",
               "page": "sections/dimensions",
               "partner": "bibliotheken/querschnitt-definieren"
+            },
+            {
+              "title": "Section properties and axes",
+              "page": "sections/properties",
+              "partner": "bibliotheken/querschnittswerte"
+            },
+            {
+              "title": "Custom cross-section",
+              "page": "sections/custom",
+              "partner": "bibliotheken/benutzerdefiniert"
+            }
+          ]
+        },
+        {
+          "title": "Material library",
+          "pages": [
+            {
+              "title": "Find and compare materials",
+              "page": "materials/library",
+              "partner": "bibliotheken/werkstoffbibliothek"
+            },
+            {
+              "title": "Manage your materials",
+              "page": "materials/manage",
+              "partner": "bibliotheken/werkstoffe-verwalten"
+            },
+            {
+              "title": "Material properties",
+              "page": "materials/properties",
+              "partner": "bibliotheken/werkstoffkennwerte"
             }
           ]
         },

@@ -12,7 +12,7 @@ The **safety factor** compares material strength with the governing elastic bend
 
 *S* = *R* / *σ*<sub>m</sub>
 
-*R* is the yield strength *R*<sub>e</sub> or 0.2% proof strength *R*<sub>p0.2</sub>, depending on the [material strength type](../model/material-cross-section.md). *σ*<sub>m</sub> is the largest stress magnitude in the segment. Tension and compression count equally.
+*R* is the yield strength *R*<sub>e</sub> or 0.2% proof strength *R*<sub>p0.2</sub>, depending on the [material strength type](../materials/properties.md#type). *σ*<sub>m</sub> is the largest stress magnitude in the segment. Tension and compression count equally.
 
 For geometric sections, SpanDraft uses a conservative upper estimate of stress. It rounds the displayed safety factor down to avoid overstating the margin. A lower factor means less margin relative to the stored strength value.
 

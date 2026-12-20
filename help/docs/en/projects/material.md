@@ -12,12 +12,12 @@ Search by designation or material number in the **Material** field on the segmen
 
 Select a row to put that material into the draft. Confirm with **Apply** for an existing beam or **Create** for a new project. Later changes to the library leave the saved project values unchanged.
 
-For thickness and delivery condition, open [Material library …](../model/material-cross-section.md). **Use for beam** or **Use for …** returns you to the segment.
+For thickness and delivery condition, open [Material library …](../materials/library.md#compare). **Use for beam** or **Use for …** returns you to the segment.
 
 ## Adjust the material for one segment { #adjust }
 
 The pencil next to **Material** opens the segment’s material properties. You can adjust the yield strength for a different thickness without affecting other segments or the library entry. A higher yield strength increases the safety factor at the same stress. Deflection stays the same if Young’s modulus and loading are unchanged.
 
-Use **Create material…** in the drop-down to define a material. To reuse it in future projects, [save the project material to the library](../model/material-cross-section.md).
+Use **Create material…** in the drop-down to define a material. To reuse it in future projects, [save the project material to the library](../materials/manage.md#project).
 
-If you see **Type not specified**, set the [strength type](../model/material-cross-section.md). If your materials are missing, check the [filters and file access](../model/material-cross-section.md).
+If you see **Type not specified**, set the [strength type](../materials/properties.md#type). If your materials are missing, check the [filters and file access](../model/material-cross-section.md).

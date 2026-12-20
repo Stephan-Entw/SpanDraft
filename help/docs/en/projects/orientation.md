@@ -79,7 +79,7 @@ Whether the beam deflects sideways also depends on the loads, supports and other
 
 ## Why are some angles unavailable? { #manual }
 
-If any segment uses manually entered properties, all segments must have uncoupled bending. Try 0° or 90° for a non-square rectangle, or **U** or **V** for an angle section. See [compatible orientations for custom sections](../model/material-cross-section.md).
+If any segment uses manually entered properties, all segments must have uncoupled bending. Try 0° or 90° for a non-square rectangle, or **U** or **V** for an angle section. See [compatible orientations for custom sections](../sections/custom.md#compatibility).
 
 ### Switching sections { #switch }
 

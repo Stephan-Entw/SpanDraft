@@ -28,5 +28,5 @@ Each segment has its own block showing self-weight, **Cross-sectional area** and
 
 | Message | What to do |
 | --- | --- |
-| *Self-weight cannot be included. No density is specified for the material.* | [Choose a material with a density](../projects/material.md) or [add a density to your material](../model/material-cross-section.md). On a multi-segment beam the message identifies the first segment missing a density. It also appears if you select a material without a density while self-weight is on. |
+| *Self-weight cannot be included. No density is specified for the material.* | [Choose a material with a density](../projects/material.md) or [add a density to your material](../materials/properties.md). On a multi-segment beam the message identifies the first segment missing a density. It also appears if you select a material without a density while self-weight is on. |
 | *Self-weight cannot be included. Rename the existing entity named g or G first.* | Open the element and [change its name](../model/labels.md). The names *g*, *G* and lowercase *g* followed by digits (*g1*, *g2*, …) are reserved. |

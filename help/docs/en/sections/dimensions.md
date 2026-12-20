@@ -1,6 +1,6 @@
 # Choose a shape and set dimensions
 
-SpanDraft calculates section properties from the dimensions of an idealized shape. If your design requires the exact values from a section table, [enter them directly](../model/material-cross-section.md).
+SpanDraft calculates section properties from the dimensions of an idealized shape. If your design requires the exact values from a section table, [enter them directly](custom.md).
 
 ## Choose a shape { #shape }
 
@@ -30,7 +30,7 @@ Measure both legs of an angle to the outside edge. In this example the horizonta
 
 Set *r* to 0 for sharp corners. For a rectangular tube, enter the **outside radius**. SpanDraft subtracts the wall thickness to obtain the inside radius. If the outside radius is smaller than the wall thickness, the inside corner stays sharp.
 
-The preview shows the [section axes](../model/material-cross-section.md). To rotate the section on the beam, change its [orientation](../projects/orientation.md) and keep the geometry as drawn.
+The preview shows the [section axes](properties.md). To rotate the section on the beam, change its [orientation](../projects/orientation.md) and keep the geometry as drawn.
 
 ## Why does the preview differ from my input? { #messages }
 
@@ -44,4 +44,4 @@ If a dimension is missing or invalid, the last valid preview stays visible. Chec
 
 The automatic name reflects the shape and dimensions. Use the pencil next to the name to enter your own. **Use automatic name** restores the dimension-based name.
 
-In the library, **Save** stores the entry. On the beam, **Use for beam** or **Use for …** returns the draft to the segment card. [Saving it to the library](../model/material-cross-section.md) is a separate choice.
+In the library, **Save** stores the entry. On the beam, **Use for beam** or **Use for …** returns the draft to the segment card. [Saving it to the library](manage.md#project) is a separate choice.
