@@ -233,7 +233,6 @@ internal static class HelpScenes
         new("probe-werkzeug", WindowWidth, ResultHeight, async stage =>
         {
             await stage.Open(Example("einfeldtraeger"), Local("Einfeldträger.spandraft", "Simply supported beam.spandraft"));
-            stage.Editor.ResultProbeToolCommand.Execute(null);
             stage.Pump();
         }, new LiveControlCrop(stage => stage.Find<Control>("ResultProbeToolButton"))),
         new("reaktionen", WindowWidth, WindowHeight, stage => stage.Open(Example("kragarm"), Local("Kragarm.spandraft", "Cantilever.spandraft")),
