@@ -6,6 +6,8 @@ A cantilever is fixed at one end. Here a distributed load and self-weight act al
 
 ## Starting model at 0° { #initial }
 
+<figure class="spandraft-window"><img src="../assets/screenshots/kragarm-skizze.png" alt="Original 1,500 mm cantilever with fixed support, distributed load q1 and self-weight g."></figure>
+
 | Input | Value |
 |---|---|
 | Beam | *L* = 1,500 mm, one segment |
@@ -13,8 +15,6 @@ A cantilever is fixed at one end. Here a distributed load and self-weight act al
 | Material | S235JR |
 | Support | Fixed support A at 0 mm |
 | Loads | Distributed load q1 = −2,000 N/m and [self-weight](../loads/self-weight.md) *g* = −246 N/m, both over the full length |
-
-<figure class="spandraft-window"><img src="../assets/screenshots/kragarm-skizze.png" alt="Original 1,500 mm cantilever with fixed support, distributed load q1 and self-weight g."></figure>
 
 ## Change the orientation { #experiment }
 

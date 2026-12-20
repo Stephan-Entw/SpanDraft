@@ -6,6 +6,10 @@ Ein Kragarm ist an einem Ende eingespannt. Das Beispiel belastet ihn über die g
 
 ## Ausgangsmodell bei 0° { #ausgangsmodell }
 
+Die Modellskizze zeigt den unveränderten Kragarm mit Einspannung, streckenförmiger Belastung und Längenmaß.
+
+<figure class="spandraft-window"><img src="../assets/screenshots/kragarm-skizze.png" alt="Modellskizze des Kragarms mit Einspannung, Streckenlast q1 = −2000 N/m, Eigengewicht g = −246 N/m und Balkenlänge 1500 mm"></figure>
+
 | Eingabe | Wert |
 |---|---|
 | Balken | *L* = 1 500 mm, ein Abschnitt |
@@ -13,10 +17,6 @@ Ein Kragarm ist an einem Ende eingespannt. Das Beispiel belastet ihn über die g
 | Werkstoff | S235JR |
 | Lager | Einspannung A bei 0 mm |
 | Lasten | Streckenlast q1 = −2 000 N/m und [Eigengewicht](../modell/lasten/eigengewicht.md) *g* = −246 N/m, jeweils über die ganze Länge |
-
-Die Modellskizze zeigt den unveränderten Kragarm mit Einspannung, streckenförmiger Belastung und Längenmaß.
-
-<figure class="spandraft-window"><img src="../assets/screenshots/kragarm-skizze.png" alt="Modellskizze des Kragarms mit Einspannung, Streckenlast q1 = −2000 N/m, Eigengewicht g = −246 N/m und Balkenlänge 1500 mm"></figure>
 
 ## Einbaulage verändern { #einbaulage-experiment }
 
