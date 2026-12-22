@@ -122,6 +122,7 @@ internal static class ResultantPieces
             [moment, shear.Scale(h), LoadMoment(hh * q / 2), LoadMoment(hh * change / 6)];
         ImmutableArray<ExactVector> shears =
             [shear, LoadMoment(h * q), LoadMoment(h * change / 2)];
-        return new(a, b, section, displacement, moments, shears);
+        // The compliance has long denominators; moments and shears are products of stored values and stay exact.
+        return new(a, b, section, [.. displacement.Select(box => box.Outward())], moments, shears);
     }
 }

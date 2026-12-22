@@ -1,5 +1,4 @@
 using SpanDraft.Core.Beams;
-using System.Numerics;
 
 namespace SpanDraft.Solver.Kernel;
 
@@ -10,7 +9,6 @@ namespace SpanDraft.Solver.Kernel;
 internal static class InstallationRotationEnclosure
 {
     private const int Terms = 40;
-    private const int GridBits = 128;
 
     internal static (ExactInterval Cos, ExactInterval Sin) Enclose(double radians)
     {
@@ -67,27 +65,6 @@ internal static class InstallationRotationEnclosure
             CandidateFraction next = remainder * u / 80;
             sin = new(sinSum - next, sinSum + next);
         }
-        return (OutwardGrid(cos), OutwardGrid(sin));
-    }
-
-    /// <summary>Rounds outwards on the grid 2^(floor(log2(largest magnitude)) - 128), which bounds the denominators.</summary>
-    private static ExactInterval OutwardGrid(ExactInterval value)
-    {
-        CandidateFraction largest = value.Largest();
-        if (largest.IsZero)
-            return value;
-        long step = AlgebraicBracket.FloorLog2(largest) - GridBits;
-        return new(CandidateFraction.Units(Floor(value.Low, step), step),
-            CandidateFraction.Units(-Floor(-value.High, step), step));
-    }
-
-    /// <summary>floor(value / 2^exponent), also for negative values.</summary>
-    private static BigInteger Floor(CandidateFraction value, long exponent)
-    {
-        long shift = checked(value.Exponent - exponent);
-        BigInteger numerator = shift >= 0 ? value.Numerator << checked((int)shift) : value.Numerator;
-        BigInteger denominator = shift >= 0 ? value.Denominator : value.Denominator << checked((int)-shift);
-        BigInteger quotient = BigInteger.DivRem(numerator, denominator, out BigInteger rest);
-        return rest.Sign < 0 ? quotient - 1 : quotient;
+        return (cos.Outward(), sin.Outward());
     }
 }

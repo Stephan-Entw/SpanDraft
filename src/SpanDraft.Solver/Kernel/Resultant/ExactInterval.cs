@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace SpanDraft.Solver.Kernel;
 
 /// <summary>
@@ -7,6 +9,9 @@ namespace SpanDraft.Solver.Kernel;
 /// </summary>
 internal readonly record struct ExactInterval(CandidateFraction Low, CandidateFraction High)
 {
+    /// <summary>The relative grid of <see cref="Outward"/> in bits.</summary>
+    internal const int GridBits = 128;
+
     internal static readonly ExactInterval Zero = new(CandidateFraction.Zero, CandidateFraction.Zero);
 
     internal static ExactInterval Point(CandidateFraction value) => new(value, value);
@@ -43,6 +48,30 @@ internal readonly record struct ExactInterval(CandidateFraction Low, CandidateFr
         ? new(High * factor, Low * factor)
         : new(Low * factor, High * factor);
 
+    /// <summary>
+    /// The interval rounded outwards on the grid 2^(floor(log2(largest magnitude)) - 128). The result contains every
+    /// member and has dyadic endpoints of bounded length, so later exact operations carry no long denominators. An
+    /// exact zero stays exact, and an interval on the grid is unchanged (docs/NUMERICS.md#bounded-coefficient-length).
+    /// </summary>
+    internal ExactInterval Outward()
+    {
+        CandidateFraction largest = Largest();
+        if (largest.IsZero)
+            return this;
+        long step = AlgebraicBracket.FloorLog2(largest) - GridBits;
+        return new(CandidateFraction.Units(Floor(Low, step), step), CandidateFraction.Units(-Floor(-High, step), step));
+    }
+
+    /// <summary>floor(value / 2^exponent), also for negative values.</summary>
+    private static BigInteger Floor(CandidateFraction value, long exponent)
+    {
+        long shift = checked(value.Exponent - exponent);
+        BigInteger numerator = shift >= 0 ? value.Numerator << checked((int)shift) : value.Numerator;
+        BigInteger denominator = shift >= 0 ? value.Denominator : value.Denominator << checked((int)-shift);
+        BigInteger quotient = BigInteger.DivRem(numerator, denominator, out BigInteger rest);
+        return rest.Sign < 0 ? quotient - 1 : quotient;
+    }
+
     /// <summary>The largest magnitude of a member.</summary>
     internal CandidateFraction Largest() => CandidateFraction.Compare(Low.Abs(), High.Abs()) >= 0 ? Low.Abs() : High.Abs();
 
@@ -61,6 +90,9 @@ internal readonly record struct ExactVector(ExactInterval Y, ExactInterval Z)
     public static ExactVector operator +(ExactVector left, ExactVector right) => new(left.Y + right.Y, left.Z + right.Z);
 
     internal ExactVector Scale(CandidateFraction factor) => new(Y.Scale(factor), Z.Scale(factor));
+
+    /// <summary>Both components rounded outwards (<see cref="ExactInterval.Outward"/>).</summary>
+    internal ExactVector Outward() => new(Y.Outward(), Z.Outward());
 
     /// <summary>An upper bound of the squared Euclidean norm of every member.</summary>
     internal CandidateFraction UpperNormSquared()

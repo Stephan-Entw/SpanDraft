@@ -266,6 +266,26 @@ public sealed class SolverResultantBeamTests
     }
 
     [Fact]
+    public void PieceCoefficientsHaveBoundedDyadicEndpoints()
+    {
+        InstalledResult result = Solve(Further["self-weight, oblique"]);
+        // Negative control: the exact compliance would bring its long denominator into the coefficients.
+        CandidateFraction d = CandidateFraction.Units(
+            CoupledCompliance.Exact(((InstalledMechanicalInput)result.Snapshot).Sections[0]).D, 0);
+        Assert.True(d.Numerator.GetBitLength() > 128);
+        foreach (ResultantPiece piece in ResultantPieces.Of(result))
+        {
+            foreach (ExactVector box in piece.Displacement)
+                foreach (CandidateFraction end in new[] { box.Y.Low, box.Y.High, box.Z.Low, box.Z.High })
+                    Assert.True(end.Denominator.IsOne && end.Numerator.GetBitLength() <= 129);
+            // Moments and shears stay exact; only the divisor 6 of the load term leaves the denominator 3.
+            foreach (ExactVector box in piece.Moment.Concat(piece.Shear))
+                foreach (CandidateFraction end in new[] { box.Y.Low, box.Y.High, box.Z.Low, box.Z.High })
+                    Assert.True(end.Denominator <= 3);
+        }
+    }
+
+    [Fact]
     public void ExhaustedBudgetOnAnActualBeamIsARefusal()
     {
         InstalledResult result = Solve(Stage3["PA4"]);

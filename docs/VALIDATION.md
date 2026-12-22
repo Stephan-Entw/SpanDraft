@@ -30,9 +30,9 @@ checkout rules. A change to those inputs requires fresh acceptance and an
 explicit baseline update. Routine runs write local output and leave reviewed
 reports untouched.
 
-[The current source report](../validation/results/acceptance-dev-98-displacement-y.json)
+[The current source report](../validation/results/acceptance-bounded-stress-coefficients.json)
 matches the CI pin
-`64a1c236b724678ac69539967e84ad07919c1ff975f39035ad56edbbbec31139`.
+`c5500d1cb765719db059df40191c2e881f046d204dc83bda8c7d8517286eeb3e`.
 It passes 40 cases and 33,228 comparisons (including 5,088 external,
 3,137 analytical, 228 metamorphic and 2,765 physical comparisons), with
 six documented nonapplicable comparisons. The catalog primarily checks

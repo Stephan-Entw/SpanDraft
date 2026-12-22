@@ -368,7 +368,10 @@ w(t) = w0 + h psi0 t + h^2 H m0 t^2/2 + h^3 H v0 t^3/6
        + h^4 H e_z q0 t^4/24 + h^4 H e_z dq t^5/120
 ```
 
-All polynomial coefficients use exact rational interval operations. Dropping
+All polynomial coefficients use exact rational interval operations. The
+displacement coefficients are then
+[rounded outwards](#bounded-coefficient-length); shear and moment
+coefficients stay exact. Dropping
 correlations widens the enclosure, never narrows it. The manual-compatible
 specialization applies exact vertical compliance to the vertical coefficients;
 lateral coefficients are structurally zero. Use the same pieces for all
@@ -456,8 +459,25 @@ For u = |alpha| <= 2^-64,
 sin u is in [u - u^3/6, u] and cos in [1 - u^2/2, 1] (alternating series).
 Otherwise the Taylor polynomials with 40 terms (degrees 78 and 79) carry the
 Lagrange remainders |alpha|^79/79! and |alpha|^80/80!; for |alpha| <= 4 these
-dominate the first omitted terms. The endpoints are rounded outwards on the grid
-2^(floor(log2(largest magnitude)) - 128).
+dominate the first omitted terms. The endpoints are
+[rounded outwards](#bounded-coefficient-length).
+
+### Bounded coefficient length
+
+The exact inverse tensor and compliance have long denominators, and the
+fractions formed with them reach several hundred bits. Carried through a search,
+they dominate its cost without adding useful accuracy, because the coefficients
+already enclose verified field bounds. Three
+kinds of intervals are therefore rounded outwards once, before a search uses
+them: sine and cosine of the installation, the gradient coefficients g of the
+stress pieces and of the unit moments in T, and the displacement coefficients.
+
+The endpoints are rounded outwards on the grid
+2^(floor(log2(largest magnitude)) - 128) of each component interval. The result
+contains the exact interval, so every upper and lower bound remains proved; each
+endpoint moves by at most 2^-128 of the largest magnitude. Exact zero stays
+exact, so zero proofs and constant pieces are unaffected. The searches
+themselves add no rounding, and the nominal stress uses the unrounded gradient.
 
 ### Represented geometry and support
 

@@ -44,6 +44,8 @@ internal readonly record struct CandidateFraction(BigInteger Numerator, BigInteg
         long exponent = Math.Min(left.Exponent, right.Exponent);
         BigInteger a = left.Numerator << (int)(left.Exponent - exponent);
         BigInteger b = right.Numerator << (int)(right.Exponent - exponent);
+        if (left.Denominator.IsOne && right.Denominator.IsOne)
+            return Units(a + b, exponent);
         return Reduced(a * right.Denominator + b * left.Denominator, left.Denominator * right.Denominator, exponent);
     }
 
@@ -53,6 +55,9 @@ internal readonly record struct CandidateFraction(BigInteger Numerator, BigInteg
 
     public static CandidateFraction operator *(CandidateFraction left, CandidateFraction right) =>
         left.IsZero || right.IsZero ? Zero
+            // Odd numerators have an odd product, so dyadic factors need no reduction.
+            : left.Denominator.IsOne && right.Denominator.IsOne
+                ? new(left.Numerator * right.Numerator, BigInteger.One, left.Exponent + right.Exponent)
             : Reduced(left.Numerator * right.Numerator, left.Denominator * right.Denominator, left.Exponent + right.Exponent);
 
     /// <summary>The exact quotient by a positive integer.</summary>
@@ -87,6 +92,8 @@ internal readonly record struct CandidateFraction(BigInteger Numerator, BigInteg
     {
         if (numerator.IsZero)
             return Zero;
+        if (denominator.IsOne)
+            return Units(numerator, exponent);
         BigInteger divisor = BigInteger.GreatestCommonDivisor(numerator, denominator);
         numerator /= divisor;
         denominator /= divisor;

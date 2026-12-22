@@ -314,6 +314,70 @@ public sealed class SolverStressPrimitiveTests
         Assert.False((upright with { Jyz = CandidateFraction.Zero }).Gradient(vertical).Y.Low == g.Y.Low);
     }
 
+    /// <summary>The rounded interval contains the original one, exceeds it by less than two grid steps of the largest
+    /// magnitude and has dyadic endpoints of bounded length.</summary>
+    private static void EnclosesOnTheGrid(ExactInterval exact, ExactInterval rounded)
+    {
+        Assert.True(AtMost(R(rounded.Low), R(exact.Low)) && AtMost(R(exact.High), R(rounded.High)), "The rounding is not outward.");
+        Rational low = R(exact.Low), high = R(exact.High), largest = Max(high, -low);
+        Rational step = largest * Rational.PowerOfTwo(-128);
+        Assert.True(AtMost(low - R(rounded.Low), step) && AtMost(R(rounded.High) - high, step), "The rounding is too wide.");
+        foreach (CandidateFraction end in new[] { rounded.Low, rounded.High })
+            Assert.True(end.Denominator.IsOne && BigInteger.Abs(end.Numerator).GetBitLength() <= 129, "The endpoint is not bounded.");
+    }
+
+    [Fact]
+    public void OutwardRoundingEnclosesEveryMemberWithBoundedEndpoints()
+    {
+        foreach (long exponent in new[] { -2000L, -1, 0, 1, 2000 })
+            foreach (var (low, high) in new[] { (Q(1, 3), Q(1, 3)), (Q(-1, 3), Q(-1, 3)), (Q(-2, 7), Q(5, 11)),
+                         (Q(-5, 7), Q(-1, 3)), (Q(1, 3, -300), Q(10, 3)), (Q(-10, 3), Q(-1, 3, -300)), (Q(0), Q(1, 3)) })
+            {
+                CandidateFraction scale = Q(1, 1, exponent);
+                ExactInterval exact = new(low * scale, high * scale);
+                ExactInterval rounded = exact.Outward();
+                EnclosesOnTheGrid(exact, rounded);
+                Assert.Equal(rounded, rounded.Outward());
+            }
+        // An exact zero stays a structural zero, and a stored value stays a point.
+        Assert.Equal(ExactInterval.Zero, ExactInterval.Zero.Outward());
+        ExactInterval stored = ExactInterval.Point(CandidateFraction.From(-0.1));
+        Assert.Equal(stored, stored.Outward());
+        // A nonzero value never becomes zero, however small.
+        ExactInterval small = ExactInterval.Point(Q(1, 3, -5000)).Outward();
+        Assert.True(small.Low.Sign > 0 && CandidateFraction.Compare(small.Low, small.High) < 0);
+    }
+
+    [Fact]
+    public void SearchGradientEnclosesTheExactGradientWithoutLongDenominators()
+    {
+        var frame = InstalledBendingStress.Frame(new InstalledSection(0, 1, 7, 3, 1.1, 0.3, 0.7), 0.4);
+        ExactVector moment = new(new(Q(-5), Q(-5) + Q(1, 1, -40)), new(Q(3), Q(3) + Q(1, 1, -40)));
+        ExactVector exact = frame.Gradient(moment), search = frame.SearchGradient(moment);
+        EnclosesOnTheGrid(exact.Y, search.Y);
+        EnclosesOnTheGrid(exact.Z, search.Z);
+        // Negative control: the inverse tensor itself has a long denominator.
+        Assert.True(exact.Y.Low.Denominator.GetBitLength() > 128);
+        // The structural zero of an unloaded coefficient survives, so constant pieces remain recognizable.
+        Assert.Equal(ExactVector.Zero, frame.SearchGradient(ExactVector.Zero));
+    }
+
+    [Fact]
+    public void DyadicOperationsMatchTheRationalReferenceInCanonicalForm()
+    {
+        CandidateFraction[] values = [Q(0), Q(1), Q(-3), Q(5, 1, -60), Q(-5, 1, -60), Q(3, 1, 70),
+            CandidateFraction.From(0.1), CandidateFraction.From(-0.1), Q(1, 3), Q(-2, 7, 5)];
+        foreach (CandidateFraction a in values)
+            foreach (CandidateFraction b in values)
+            {
+                Assert.Equal(F(R(a) + R(b)), a + b);
+                Assert.Equal(F(R(a) - R(b)), a - b);
+                Assert.Equal(F(R(a) * R(b)), a * b);
+                int order = AtMost(R(a), R(b)) ? AtMost(R(b), R(a)) ? 0 : -1 : 1;
+                Assert.Equal(order, Math.Sign(CandidateFraction.Compare(a, b)));
+            }
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
     // Search
     // ---------------------------------------------------------------------------------------------------------------

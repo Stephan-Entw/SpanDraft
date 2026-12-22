@@ -40,6 +40,12 @@ internal static class InstalledBendingStress
             ExactInterval z = moment.Y.Scale(-Jyz) + moment.Z.Scale(-Jzz);
             return new(Cos * y + Sin * z, (Sin * y).Scale(CandidateFraction.Units(-1, 0)) + Cos * z);
         }
+
+        /// <summary>
+        /// The gradient box of the search, with endpoints of bounded length. The nominal stress uses
+        /// <see cref="Gradient"/> itself.
+        /// </summary>
+        internal ExactVector SearchGradient(ExactVector moment) => Gradient(moment).Outward();
     }
 
     /// <summary>What the search and the publication of one segment need from its section.</summary>
@@ -192,7 +198,7 @@ internal static class InstalledBendingStress
     private static StressPiece Piece(ResultantPiece piece, Segment segment)
     {
         if (segment is GeometricSegment geometric)
-            return new(piece.Start, piece.End, [.. piece.Moment.Select(geometric.Frame.Gradient)], geometric.Contour);
+            return new(piece.Start, piece.End, [.. piece.Moment.Select(geometric.Frame.SearchGradient)], geometric.Contour);
         var manual = (ManualSegment)segment;
         CandidateFraction positive = -Reciprocal(manual.PositiveSectionModulus);
         CandidateFraction negative = Reciprocal(manual.NegativeSectionModulus);
@@ -249,7 +255,7 @@ internal static class InstalledBendingStress
             : CandidateFraction.Zero;
         CandidateFraction Unit(ExactVector moment)
         {
-            ExactVector gradient = frame.Gradient(moment);
+            ExactVector gradient = frame.SearchGradient(moment);
             CandidateFraction plus = contour.Witness(gradient).Lower;
             CandidateFraction minus = contour.Witness(gradient.Scale(CandidateFraction.Units(-1, 0))).Lower;
             CandidateFraction larger = CandidateFraction.Compare(plus, minus) >= 0 ? plus : minus;
