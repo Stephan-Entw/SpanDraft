@@ -469,7 +469,7 @@ public sealed class SolverStressBeamTests
     }
 
     // ---------------------------------------------------------------------------------------------------------------
-    // The eight parametric families, constant moment direction
+    // The eight parametric families and slotted profiles, constant moment direction
     // ---------------------------------------------------------------------------------------------------------------
 
     private const double W = 0.125, H = 0.25, Web = 0.015625, Flange = 0.03125, Fillet = 0.0078125;
@@ -491,8 +491,17 @@ public sealed class SolverStressBeamTests
         ["T"] = (() => new TSectionGeometry(M(H), M(W), M(Web), M(Flange), M(Fillet)),
             new([((W - Web) / 2, 0), ((W + Web) / 2, 0), (W, H - Flange), (W, H), (0, H), (0, H - Flange)])),
         ["angle"] = (() => new AngleSectionGeometry(M(W), M(H), M(Web), M(Fillet)),
-            new([(0, 0), (W, 0), (W, Web), (Web, H), (0, H)]))
+            new([(0, 0), (W, 0), (W, Web), (Web, H), (0, H)])),
+        ["slotted profile 2 x 2"] = (() => new SlottedProfile(2, 2), SlottedHull(2, 2)),
+        ["slotted profile 3 x 2"] = (() => new SlottedProfile(3, 2), SlottedHull(3, 2))
     };
+
+    /// <summary>The slots lie inside the hull, so a slotted profile has the support of its rounded outer rectangle.</summary>
+    private static Hull SlottedHull(int columns, int rows)
+    {
+        double r = SlottedProfile.CornerRadius, y = columns * SlottedProfile.Pitch - r, z = rows * SlottedProfile.Pitch - r;
+        return new([(r, r), (y, r), (y, z), (r, z)], r);
+    }
 
     public static TheoryData<string, double> FamilyCases
     {

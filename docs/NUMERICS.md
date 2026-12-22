@@ -507,6 +507,37 @@ member, because h is convex. A lower witness takes one fixed fibre and the
 smallest of its lower brackets over the four corners; candidates are those
 aligned with the midpoint gradient.
 
+### Preselection of candidates
+
+Most elements of a slotted or finely divided contour can never be extreme for a
+given gradient. Before the exact evaluation, binary64 values leave out the
+candidates that are proved to be below another one. They decide only what is left
+out; bounds, witnesses and ties come from the exact evaluation of the rest, in
+unchanged order, and are identical to those of all candidates.
+
+For corner gradients g (one for an upper bound, up to four for a witness), a
+fixed fibre p has the value min p . g over the corners. A sector with centre c
+and radius r has min (c . g + r |g|), the value of its full circle, which no
+point of the arc exceeds. The threshold is the largest value of the fixed fibres
+only, because these belong to the contour. A candidate is left out if its value
+is below the threshold minus the reserve 2^-40 M G, where M is the largest
+|p_y| + |p_z| or |c_y| + |c_z| + 2 r of the section and G the largest
+|g_y| + |g_z| of the corners.
+
+With u = 2^-53, every input is rounded once. A radial limit c + d sqrt(r^2 / |d|^2)
+then has an error of at most 8 u M in the sum of its components. Rounding g adds
+u M G, and the products and sums at most 3 u M G. For a sector, the rounded
+centre, the radius, |g|, the products and the sums add up to at most 10 u M G.
+Including second-order terms, each value is therefore within 16 u M G of its exact
+value, and two values within 32 u M G. The reserve is 8192 u M G; it also covers
+the rounding of M, G and the threshold, the 2^-96 brackets of the exact values,
+and the doubled unit error of a directed rounding mode.
+
+The bound needs results without overflow and with negligible underflow.
+Preselection therefore applies only if M and G lie in [2^-250, 2^250] and all
+squared radii and direction lengths in [2^-500, 2^500]. Otherwise every
+candidate is evaluated exactly.
+
 ### Manual section stress
 
 For the selected directed moduli W+ and W-, the two fixed side stresses

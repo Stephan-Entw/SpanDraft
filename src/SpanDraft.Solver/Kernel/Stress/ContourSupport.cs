@@ -121,6 +121,8 @@ internal sealed class ContourSupport : IStressSupport
     private sealed record Sector(int Element, ExactPoint Center, CandidateFraction RadiusSquared, ExactPoint From,
         ExactPoint To, bool Full)
     {
+        internal StressFiber Aligned(ExactPoint gradient) => new(Element, Center, RadiusSquared, gradient);
+
         // From and To are ordered counterclockwise.
         internal bool Contains(ExactPoint d)
         {
@@ -133,6 +135,16 @@ internal sealed class ContourSupport : IStressSupport
 
     // Per element in contour order: its fixed fibres, then its sector for the aligned radial fibre.
     private readonly ImmutableArray<(ImmutableArray<StressFiber> Fixed, Sector? Arc)> elements;
+
+    /// <summary>The reserve of the preselection relative to extent times gradient size.</summary>
+    internal const double PreselectionReserve = 1.0 / (1L << 40);
+
+    // The binary64 sites of the same candidates in the same order: a fixed fibre as its rounded point, a sector as its
+    // rounded centre and radius. Empty if the section leaves the range in which the error bound holds.
+    private readonly record struct Site(StressFiber? Fixed, Sector? Arc, double Y, double Z, double Radius);
+
+    private readonly ImmutableArray<Site> sites;
+    private readonly double extent;
 
     internal ContourSupport(StressSectionGeometry geometry)
     {
@@ -171,7 +183,44 @@ internal sealed class ContourSupport : IStressSupport
             builder.Add((fibres.ToImmutable(), sector));
         }
         elements = builder.MoveToImmutable();
+        (sites, extent) = Sites(elements);
     }
+
+    private static (ImmutableArray<Site> Sites, double Extent) Sites(
+        ImmutableArray<(ImmutableArray<StressFiber> Fixed, Sector? Arc)> elements)
+    {
+        var sites = ImmutableArray.CreateBuilder<Site>();
+        double extent = 0;
+        bool regular = true;
+        foreach (var (fibres, sector) in elements)
+        {
+            foreach (StressFiber fibre in fibres)
+            {
+                double y = fibre.Point.Y.Round(), z = fibre.Point.Z.Round(), size = Math.Abs(y) + Math.Abs(z);
+                if (fibre.IsRadial)
+                {
+                    double radiusSquared = fibre.RadiusSquared.Round();
+                    double directionSquared = fibre.Direction.Dot(fibre.Direction).Round();
+                    regular &= InRange(radiusSquared, 500) && InRange(directionSquared, 500);
+                    double factor = Math.Sqrt(radiusSquared / directionSquared);
+                    size += 2 * Math.Sqrt(radiusSquared);
+                    y += factor * fibre.Direction.Y.Round();
+                    z += factor * fibre.Direction.Z.Round();
+                }
+                extent = Math.Max(extent, size);
+                sites.Add(new(fibre, null, y, z, 0));
+            }
+            // The limits of the sector are fixed fibres of the same element, so the extent already covers it.
+            if (sector is not null)
+                sites.Add(new(null, sector, sector.Center.Y.Round(), sector.Center.Z.Round(),
+                    Math.Sqrt(sector.RadiusSquared.Round())));
+        }
+        return regular && InRange(extent, 250) ? (sites.ToImmutable(), extent) : ([], 0);
+    }
+
+    /// <summary>Whether a value lies in [2^-exponent, 2^exponent]; false for NaN.</summary>
+    private static bool InRange(double value, int exponent) =>
+        value >= Math.ScaleB(1, -exponent) && value <= Math.ScaleB(1, exponent);
 
     internal static ExactPoint Exact(StressPoint point) =>
         new(CandidateFraction.From(point.Y), CandidateFraction.From(point.Z));
@@ -195,7 +244,54 @@ internal sealed class ContourSupport : IStressSupport
             foreach (StressFiber fibre in fibres)
                 yield return fibre;
             if (sector is not null && sector.Contains(gradient))
-                yield return new(sector.Element, sector.Center, sector.RadiusSquared, gradient);
+                yield return sector.Aligned(gradient);
+        }
+    }
+
+    /// <summary>
+    /// The <see cref="Candidates"/> for a gradient without those whose smallest value over the corners is proven to be
+    /// below that of another candidate (docs/NUMERICS.md#preselection-of-candidates). Binary64 only decides what is
+    /// left out, never a value; the order is kept, so maxima, witnesses and ties are those of all candidates.
+    /// </summary>
+    internal IEnumerable<StressFiber> Relevant(ExactPoint gradient, IReadOnlyList<ExactPoint> corners)
+    {
+        var rounded = new (double Y, double Z, double Length)[corners.Count];
+        double size = 0;
+        bool regular = !sites.IsEmpty;
+        for (int i = 0; i < rounded.Length; i++)
+        {
+            double y = corners[i].Y.Round(), z = corners[i].Z.Round(), sum = Math.Abs(y) + Math.Abs(z);
+            regular &= InRange(sum, 250);
+            rounded[i] = (y, z, Math.Sqrt(y * y + z * z));
+            size = Math.Max(size, sum);
+        }
+        return regular ? Preselected(gradient, rounded, extent * size * PreselectionReserve) : Candidates(gradient);
+    }
+
+    private IEnumerable<StressFiber> Preselected(ExactPoint gradient, (double Y, double Z, double Length)[] corners,
+        double reserve)
+    {
+        var values = new double[sites.Length];
+        double reached = double.NegativeInfinity;
+        for (int i = 0; i < values.Length; i++)
+        {
+            Site site = sites[i];
+            double smallest = double.PositiveInfinity;
+            // For a sector this is the value of its full circle, which no point of the arc exceeds.
+            foreach (var (y, z, length) in corners)
+                smallest = Math.Min(smallest, site.Y * y + site.Z * z + site.Radius * length);
+            values[i] = smallest;
+            if (site.Fixed is not null)
+                reached = Math.Max(reached, smallest);
+        }
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (values[i] < reached - reserve)
+                continue;
+            if (sites[i].Fixed is { } fibre)
+                yield return fibre;
+            else if (sites[i].Arc is { } sector && sector.Contains(gradient))
+                yield return sector.Aligned(gradient);
         }
     }
 
@@ -203,7 +299,7 @@ internal sealed class ContourSupport : IStressSupport
     internal CandidateFraction Upper(ExactPoint gradient)
     {
         CandidateFraction? best = null;
-        foreach (StressFiber fibre in Candidates(gradient))
+        foreach (StressFiber fibre in Relevant(gradient, [gradient]))
         {
             CandidateFraction high = fibre.At(gradient).High;
             if (best is not { } current || CandidateFraction.Compare(high, current) > 0)
@@ -234,7 +330,7 @@ internal sealed class ContourSupport : IStressSupport
         ExactPoint[] corners = Corners(box);
         CandidateFraction? best = null;
         StressFiber? chosen = null;
-        foreach (StressFiber fibre in Candidates(new(box.Y.Midpoint, box.Z.Midpoint)))
+        foreach (StressFiber fibre in Relevant(new(box.Y.Midpoint, box.Z.Midpoint), corners))
         {
             CandidateFraction? lower = null;
             foreach (ExactPoint corner in corners)
