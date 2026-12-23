@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Presenters;
+using Avalonia.Interactivity;
 using Avalonia.Rendering.Composition;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -58,6 +59,14 @@ internal sealed class CaptureApplication(WorkerRequest request, IsolatedFileStor
         materials.SelectedFilter = materials.Filters.Single(f => f.Kind == MaterialFilterKind.All);
         materials.SearchText = "";
         materials.SelectedEntry = materials.BuiltInEntries.Single(e => e.Material.Name == "S355JR" && e.Material.MaterialNumber == "1.0045");
+    }
+
+    /// <summary>Confirms the unchanged project information that the application asks for before the report preview.</summary>
+    internal static void ConfirmReportInformation(Window window)
+    {
+        var dialog = window.GetVisualDescendants().OfType<CreateReportDialog>().SingleOrDefault()
+            ?? throw new InvalidOperationException("The report did not ask for the project information.");
+        dialog.FindControl<Button>("CreateButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
     internal void Start(IClassicDesktopStyleApplicationLifetime lifetime)
@@ -145,6 +154,16 @@ internal sealed class CaptureApplication(WorkerRequest request, IsolatedFileStor
                 await Take("Section", MainWorkspaceKind.SectionDefinition);
                 main.Setup.Definition!.CancelCommand.Execute(null);
                 if (!await main.CancelSetupAsync().WaitAsync(Timeout)) throw new InvalidOperationException("Could not leave the section editor without applying changes.");
+            }
+            if (request.Scenes.Contains("Report"))
+            {
+                var report = main.ReportAsync();
+                await Settle();
+                ConfirmReportInformation(window);
+                if (!await report.WaitAsync(Timeout) || main.ReportPreview is not { PageIndex: 0, HasError: false })
+                    throw new InvalidOperationException("Could not generate the demo project's report preview.");
+                await Take("Report", MainWorkspaceKind.ReportPreview);
+                if (!main.CloseReport()) throw new InvalidOperationException("Could not close the report preview.");
             }
             if (request.Scenes.Contains("Materials"))
             {

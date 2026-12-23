@@ -63,7 +63,7 @@ public static class CaptureFiles
 {
     public const string FixtureHash = "BC52618657B85E3F0882E7B241B703AF249F3C7869D5DE81A3EC43CEB7340099";
     public static readonly string[] Languages = ["de-DE", "en-US"];
-    public static readonly string[] Scenes = ["Start", "Project", "Section", "Materials"];
+    public static readonly string[] Scenes = ["Start", "Project", "Section", "Materials", "Report"];
     public static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
 
     public static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
@@ -77,7 +77,7 @@ public static class CaptureFiles
         {
             "PenpotHero" => $"hero-project-{culture}.png",
             // Capture Start before opening the project, but number it last in the output.
-            "Store" => $"{(index == 0 ? 5 : index):00}-{scene.ToLowerInvariant()}-{culture}.png",
+            "Store" => $"{(index == 0 ? Scenes.Length : index):00}-{scene.ToLowerInvariant()}-{culture}.png",
             _ => throw new ArgumentException("Unknown capture profile.", nameof(profile))
         };
     }
