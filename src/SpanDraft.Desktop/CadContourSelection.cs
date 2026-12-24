@@ -2,8 +2,8 @@ using SpanDraft.Import;
 
 namespace SpanDraft.Desktop;
 
-/// <summary>The geometry selection tools of the CAD import workspace. Exactly one is active.</summary>
-public enum CadSelectionMode { Element, Contour, OuterBoundary }
+/// <summary>The tools of the CAD import workspace: three select geometry, two draw what a contour lacks. Exactly one is active.</summary>
+public enum CadImportTool { Element, Contour, OuterBoundary, Line, Arc }
 
 /// <summary>
 /// Resolves a click with the contour tool from the source connectivity of the drawing space. Gaps that the preparation

@@ -24,26 +24,6 @@
     <Style Selector="TextBlock#GlobalAxesNote.noSelector">
       <Setter Property="Margin" Value="16,8,16,0" />
     </Style>
-    <!-- The tool rail is a vertical column of icon-only tools; every tool keeps its name and tooltip. -->
-    <!-- Spec §4: tool button 36 x 34, icon 23, group separator 26 x 1. -->
-    <Style Selector="Border#ToolRail ToggleButton.toolbar">
-      <Setter Property="Width" Value="36" />
-      <Setter Property="Height" Value="34" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalAlignment" Value="Center" />
-    </Style>
-    <!-- 24 px is exactly half of the 48 px source grid, so the strokes stay crisp. -->
-    <Style Selector="Border#ToolRail Image.toolbarIcon">
-      <Setter Property="Width" Value="24" />
-      <Setter Property="Height" Value="24" />
-    </Style>
-    <Style Selector="Border#ToolRail Rectangle.railSeparator">
-      <Setter Property="Width" Value="26" />
-      <Setter Property="Height" Value="1" />
-      <Setter Property="Margin" Value="0,3" />
-      <Setter Property="HorizontalAlignment" Value="Center" />
-      <Setter Property="Fill" Value="{DynamicResource Border}" />
-    </Style>
     <!-- A collapsed panel leaves a 30 px edge strip (spec §3): icon at the top, vertical label below it. -->
     <Style Selector="Button.panelStrip">
       <Setter Property="Width" Value="30" />
@@ -92,9 +72,7 @@
       <!-- A floating rounded rail inset in its own column; it is as tall as its tools, not a full-height column. -->
       <!-- The rail floats on the drawing area's background: the column has no background of its own. -->
       <Grid Grid.Column="1" Width="{x:Static vm:EditorViewModel.RailColumnWidth}" Background="{DynamicResource CanvasBackground}">
-      <Border x:Name="ToolRail" IsVisible="{Binding !$parent[Window].((vm:MainWindowViewModel)DataContext).IsSetupVisible, FallbackValue=True}" Width="46" VerticalAlignment="Top" Margin="10,10,0,0" CornerRadius="{DynamicResource RadiusM}"
-              Background="{DynamicResource SurfaceSubtle}" BorderBrush="{DynamicResource Border}" BorderThickness="1" Padding="3,6"
-              BoxShadow="0 1 3 0 #08000000">
+      <Border x:Name="ToolRail" Classes="toolRail" IsVisible="{Binding !$parent[Window].((vm:MainWindowViewModel)DataContext).IsSetupVisible, FallbackValue=True}">
         <ScrollViewer x:Name="ToolRailScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="3">
             <ToggleButton Classes="toolbar" IsChecked="{Binding IsForceTool, Mode=OneWay}" Command="{Binding ForceToolCommand}" AutomationProperties.Name="{x:Static resources:Strings.PointForce}"

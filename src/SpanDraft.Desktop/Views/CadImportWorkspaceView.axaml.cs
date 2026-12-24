@@ -1,7 +1,11 @@
 using System.ComponentModel;
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using SpanDraft.Desktop.Controls;
 using SpanDraft.Desktop.ViewModels;
 using SpanDraft.Import;
 
@@ -15,13 +19,37 @@ public sealed partial class CadImportWorkspaceView : UserControl
 {
     private CadImportWorkspaceViewModel? _model;
     private CadPreviewCanvas.Geometry? _geometry;
+    private int _drawing;
 
     public CadImportWorkspaceView()
     {
         InitializeComponent();
+        // The rail shows icons only: its tooltips name the tool and explain it, as in the project workspace.
+        foreach (var tool in ImportRailTools.Children.OfType<Button>())
+            if (AutomationProperties.GetHelpText(tool) is { Length: > 0 } text)
+                ToolTip.SetTip(tool, ContextHelp.Describe(AutomationProperties.GetName(tool), text));
+        LayoutUpdated += (_, _) => ResultSummary.FitDrawing(ResultScroll, ResultBody);
         DrawingCanvas.ElementClicked += (entity, curve) => _model?.Click(entity, curve);
         DrawingCanvas.AreaSelected += entities => _model?.SelectArea(entities);
-        DrawingCanvas.ClearRequested += () => _model?.ClearSelection();
+        DrawingCanvas.Hovered += (at, radius, straight) => { _model?.Hover(at, radius, straight); PlaceSketchLabel(); };
+        DrawingCanvas.Picked += (at, radius, straight) => { _model?.Pick(at, radius, straight); PlaceSketchLabel(); };
+        DrawingCanvas.HoverEnded += () => { _model?.EndHover(); PlaceSketchLabel(); };
+        // Escape first leaves what is being drawn, then the drawing tool, then the note. Only without them does it clear the selection.
+        DrawingCanvas.ClearRequested += () =>
+        {
+            if (_model?.LeaveDrawing() == true) { DrawingCanvas.HoverAgain(); return; }
+            if (_model is { IsReviewOpen: true }) _model.CloseReview();
+            else _model?.ClearSelection();
+        };
+        DrawingCanvas.ViewChanged += PlaceReview;
+        DrawingCanvas.ViewChanged += PlaceSketchLabel;
+        ReviewFlyout.SizeChanged += (_, _) => PlaceReview();
+        // A number is prepared when its entry is finished, as in the other forms.
+        foreach (var input in new[] { ScaleInput, ContourToleranceInput, ConnectionToleranceInput, PlaneToleranceInput })
+        {
+            input.LostFocus += (_, _) => _model?.CommitInputs();
+            input.KeyDown += (_, e) => { if (e.Key == Key.Enter) _model?.CommitInputs(); };
+        }
     }
 
     internal CadPreviewCanvas Canvas => DrawingCanvas;
@@ -29,9 +57,9 @@ public sealed partial class CadImportWorkspaceView : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (_model is not null) { _model.PropertyChanged -= ModelChanged; _model.LocateRequested -= Locate; }
+        if (_model is not null) { _model.PropertyChanged -= ModelChanged; _model.LocateRequested -= Locate; _model.OverviewRequested -= DrawingCanvas.Fit; }
         _model = DataContext as CadImportWorkspaceViewModel;
-        if (_model is not null) { _model.PropertyChanged += ModelChanged; _model.LocateRequested += Locate; }
+        if (_model is not null) { _model.PropertyChanged += ModelChanged; _model.LocateRequested += Locate; _model.OverviewRequested += DrawingCanvas.Fit; }
         SyncCanvas();
     }
 
@@ -41,6 +69,18 @@ public sealed partial class CadImportWorkspaceView : UserControl
             or nameof(CadImportWorkspaceViewModel.ActiveSpace) or nameof(CadImportWorkspaceViewModel.SelectedEntities)
             or nameof(CadImportWorkspaceViewModel.OuterBoundary))
             SyncCanvas();
+        if (e.PropertyName is nameof(CadImportWorkspaceViewModel.Sketch))
+        {
+            DrawingCanvas.Sketch = _model?.Sketch;
+            DrawingCanvas.InvalidateVisual();
+        }
+        if (e.PropertyName is nameof(CadImportWorkspaceViewModel.IsDrawing) && _model is { } model && model.IsDrawing != DrawingCanvas.IsDrawing)
+        {
+            DrawingCanvas.IsDrawing = model.IsDrawing;
+            // The keys for drawing belong to the drawing, not to the button of the tool.
+            if (model.IsDrawing) DrawingCanvas.Focus();
+            PlaceSketchLabel();
+        }
         // In a small window the outcome and its actions can lie below the visible part of the tool column.
         if (e.PropertyName is nameof(CadImportWorkspaceViewModel.OutcomeTitle) && _model?.OutcomeTitle is not null)
             Dispatcher.UIThread.Post(PreparationSection.BringIntoView, DispatcherPriority.Background);
@@ -54,17 +94,79 @@ public sealed partial class CadImportWorkspaceView : UserControl
         canvas.OuterBoundary = model?.OuterBoundary;
         canvas.OpenNodes = model?.OpenNodes ?? [];
         canvas.Focused = model?.Focus;
-        canvas.FocusIsProblem = model is { HasProblems: true };
+        canvas.Places = model?.Problems ?? [];
+        canvas.Added = model?.AddedEntities ?? new HashSet<ImportEntityId>();
+        canvas.Sketch = model?.Sketch;
+        canvas.IsDrawing = model?.IsDrawing == true;
         bool spaceChanged = canvas.Space != model?.ActiveSpace;
         canvas.Space = model?.ActiveSpace;
         if (!ReferenceEquals(_geometry, model?.Geometry))
         {
             _geometry = model?.Geometry;
-            canvas.SetGeometry(_geometry);
+            canvas.SetGeometry(_geometry, keepView: _drawing == model?.DrawingRevision);
+            _drawing = model?.DrawingRevision ?? 0;
         }
         else if (spaceChanged)
             canvas.Fit();
         canvas.InvalidateVisual();
+        PlaceReview();
+    }
+
+    // The note stands beside its place: below, or above, right or left of it where the room is too small. It follows the place,
+    // but never leaves the drawing. Where no side has enough room, it stands where it covers least of the place.
+    private void PlaceReview()
+    {
+        if (_model?.CurrentProblem is not { } place || DrawingCanvas.ScreenOf(place, _model.BoundsOf(place)) is not { } at) return;
+        const double gap = 14;
+        var room = new Rect(DrawingCanvas.Bounds.Size).Deflate(BeamEditorSurface.FlyoutEdgeMargin);
+        double width = ReviewFlyout.Width, height = ReviewFlyout.Bounds.Height > 0 ? ReviewFlyout.Bounds.Height : CadPreviewCanvas.NoteRoom;
+        Point[] beside =
+        [
+            new(at.Center.X - width / 2, at.Bottom + gap), new(at.Center.X - width / 2, at.Top - gap - height),
+            new(at.Right + gap, at.Center.Y - height / 2), new(at.Left - gap - width, at.Center.Y - height / 2),
+        ];
+        var position = beside.Select(point => new Point(Inside(point.X, width, room.Left, room.Right), Inside(point.Y, height, room.Top, room.Bottom)))
+            .MinBy(point => (Covered(point, at), Covered(point, at.Inflate(gap))));
+        Avalonia.Controls.Canvas.SetLeft(ReviewFlyout, position.X);
+        Avalonia.Controls.Canvas.SetTop(ReviewFlyout, position.Y);
+
+        double Covered(Point point, Rect area)
+        {
+            var common = new Rect(point, new Size(width, height)).Intersect(area);
+            return common.Width * common.Height;
+        }
+
+        static double Inside(double start, double length, double from, double to) => Math.Max(from, Math.Min(start, to - length));
+    }
+
+    // The label stands below the pointer on the right, clear of the mark of a point taken over. At the edges of the drawing it
+    // changes to the other side, so it never covers the point it belongs to.
+    private void PlaceSketchLabel()
+    {
+        SketchLabel.IsVisible = DrawingCanvas is { IsDrawing: true, PointerAt: not null };
+        if (DrawingCanvas.PointerAt is not { } at || !SketchLabel.IsVisible) return;
+        const double right = 16, below = 18, margin = 4;
+        SketchLabel.Measure(Size.Infinity);
+        var (size, room) = (SketchLabel.DesiredSize, DrawingCanvas.Bounds.Size);
+        Avalonia.Controls.Canvas.SetLeft(SketchLabel, at.X + right + size.Width + margin <= room.Width ? at.X + right : at.X - right - size.Width);
+        Avalonia.Controls.Canvas.SetTop(SketchLabel, at.Y + below + size.Height + margin <= room.Height ? at.Y + below : at.Y - below - size.Height);
+    }
+
+    private void ReviewKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        if (_model?.LeaveDrawing() != true) _model?.CloseReview();
+        DrawingCanvas.Focus();
+        e.Handled = true;
+    }
+
+    // A text field takes back its own entries.
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || e.Source is TextBox || Application.Current?.PlatformSettings?.HotkeyConfiguration.Undo.Any(key => key.Matches(e)) != true) return;
+        e.Handled = _model?.Undo() == true;
+        DrawingCanvas.HoverAgain();
     }
 
     private void Locate(CadImportProblem place) => DrawingCanvas.Show(place, _model?.BoundsOf(place), _model?.SelectionBounds);

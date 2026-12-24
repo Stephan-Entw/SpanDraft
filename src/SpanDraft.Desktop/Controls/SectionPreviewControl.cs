@@ -61,11 +61,12 @@ public sealed class SectionPreviewControl : Control
             : (geometry, (Func<Point, Point>)(point => point));
         SectionPreviewDrawingLayout layout;
         double offset = 0;
-        if (FitContent)
+        if (IsCentered(geometry)) layout = CreateLayout(geometry, Bounds.Size, CenteredMargins(geometry));
+        else if (FitContent)
             (layout, offset) = SectionPreviewDrawingLayout.Fit(height => CreateLayout(drawingGeometry, new Size(Bounds.Width, height)),
                 Bounds.Height - ContentPadding - (geometry.Centroid is null ? HintHeight : 0));
         else layout = CreateLayout(drawingGeometry, Bounds.Size);
-        using var shift = context.PushTransform(Matrix.CreateTranslation(0, FitContent ? offset + ContentPadding / 2 : 0));
+        using var shift = context.PushTransform(Matrix.CreateTranslation(0, FitContent && !IsCentered(geometry) ? offset + ContentPadding / 2 : 0));
         double scale = layout.Scale;
         Point Project(Point p) => layout.Project(orient(p));
         var path = new StreamGeometry();
@@ -147,17 +148,31 @@ public sealed class SectionPreviewControl : Control
     }
     private const double ContentPadding = 8, HintHeight = 18;
 
-    private SectionPreviewDrawingLayout CreateLayout(SectionPreviewGeometry geometry, Size size) =>
+    // Without dimensions nothing needs more room on one side than on the other.
+    private bool IsCentered(SectionPreviewGeometry geometry) =>
+        FitContent && Installation is null && geometry is { Dimensions.Count: 0, Centroid: not null };
+
+    private Thickness CenteredMargins(SectionPreviewGeometry geometry) =>
+        SectionPreviewDrawingLayout.CenteredMargins((area, margins) => CreateLayout(geometry, area, margins), ContentPadding);
+
+    private SectionPreviewDrawingLayout CreateLayout(SectionPreviewGeometry geometry, Size size, Thickness? margins = null) =>
         SectionPreviewDrawingLayout.Create(geometry, size, Presentation.Profile[QuantityKind.SectionDimension], text =>
         {
             using var formatted = SchematicText.Format(text, AppTypography.Typeface, AppTypography.Size("SecondarySize"), Brushes.Black);
             return new Size(formatted.Width, formatted.Height);
-        }, Compact, Presentation, OrientationPreview, AlignOrientationTopLeft, BothAxisPairs);
+        }, Compact, Presentation, OrientationPreview, AlignOrientationTopLeft, BothAxisPairs, margins);
 
     /// <summary>The height the content needs once the drawing has reached the full <paramref name="width"/>; more height only adds blank space.</summary>
-    public double? HeightAtFullWidth(double width) => Geometry is { } geometry && width >= 180
-        ? Math.Ceiling(CreateLayout(geometry, new Size(width, 900)).ContentBounds().Height) + ContentPadding + (geometry.Centroid is null ? HintHeight : 0)
-        : null;
+    public double? HeightAtFullWidth(double width)
+    {
+        if (Geometry is not { } geometry || width < 180) return null;
+        if (IsCentered(geometry))
+        {
+            var margins = CenteredMargins(geometry);
+            return Math.Ceiling(CreateLayout(geometry, new Size(width, 900), margins).ProfileBounds.Height + margins.Top + margins.Bottom);
+        }
+        return Math.Ceiling(CreateLayout(geometry, new Size(width, 900)).ContentBounds().Height) + ContentPadding + (geometry.Centroid is null ? HintHeight : 0);
+    }
 
     protected override Size MeasureOverride(Size availableSize) => new(Math.Min(520, availableSize.Width), Math.Min(440, availableSize.Height));
     private IBrush Brush(string name, IBrush fallback) => this.TryFindResource(name,out var resource) && resource is IBrush brush ? brush : fallback;
