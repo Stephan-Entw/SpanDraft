@@ -641,8 +641,15 @@ conversion bounds are reported separately. Their conservative sum must fit
 the frozen tolerance. Normalization displacement and explicit repair counts
 remain separate from the Stage-5 bound.
 
-Circular arcs stay analytic, however a drawing divides them, so the division
-of an arc and the contour tolerance change neither the section nor its axes.
+Circular arcs stay analytic where the following conditions hold. A contour of
+lines and kept arcs has no approximation error: the contour tolerance does not
+enter its geometry, and dividing an arc changes it only within the certified
+conversion bound. This is no guarantee for the axes. The
+[axis criterion](DOMAIN.md#cross-section-definitions-and-axis-selection) is
+itself at the level of rounding, so a section close to it can change sides with
+the rounding of additional points. Where arcs become chords, the result depends
+on the division and on the tolerance within the certified contour error.
+
 Stored coordinates are rounded, and a joint of two arcs lies on neither circle
 exactly. An arc is kept if both stored ends fit its circle within the
 [radius budget of the Core](DOMAIN.md#cross-section-definitions-and-axis-selection).
@@ -652,15 +659,18 @@ replaces it, up to a sweep of two thirds of a turn. This happens in two cases:
 - The ends differ from the source by rounding only. The displacement of the
   arc is part of the conversion bound.
 - An explicitly approved approximate connection maps a circular endpoint to a
-  common existing point. The displacement of the arc, at most the endpoint
-  displacement divided by `cos(sweep / 4)`, is part of the repair budget. It
-  never widens a topology comparison.
+  common existing point. The connection tolerance limits the displacement of
+  every point of the arc, not only of its ends. With both ends repaired, the
+  middle moves by up to the larger end displacement divided by
+  `cos(sweep / 4)`. The certified displacement is part of the reported repair
+  bound and does not widen the comparisons between lines and arcs.
 
-Endpoints remain unchanged unless a separate repair was authorized. If the
-topology of the kept arcs cannot be proved, the automatic path repeats the
-conversion with Stage-5 chords for the arcs of every contour that needs one of
-these allowances. That result, including a refusal, is final. An arc
-next to a spline or ellipse segment is such a case.
+Endpoints remain unchanged unless a separate repair was authorized. An arc
+that cannot be fitted within these limits turns the arcs of its contour into
+Stage-5 chords in the automatic path. If the topology of the kept arcs cannot
+be proved, that path repeats the conversion with chords for the arcs of every
+contour that needs one of these allowances. That result, including a refusal,
+is final. An arc next to a spline or ellipse segment is such a case.
 
 Chords follow the original parameter intervals and retain source bounds for
 nonadjacent topology checks. A projected control hull and both chord

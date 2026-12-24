@@ -36,7 +36,7 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
     private long charged;
     private double conversionBound;
     private double repairBound;
-    // Displacement of the refitted arcs from their sources. It counts as repair and never widens a topology comparison.
+    // Displacement of the arcs fitted to repaired ends, in metres. It is part of the repair, not of the conversion.
     private double refitBound;
     // Whether an arc was kept that only fits its circle within the rounding of the stored coordinates.
     private bool keptRoundedArcs;
@@ -246,6 +246,7 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             }
             repairBound = decisions.AutomaticPreparation is null ? approximationReserve : Math.Max(repairBound, approximationReserve);
         }
+        repairBound = Math.Max(repairBound, refitBound);
         double repairReserve = Math.Max(refitBound, decisions.AutomaticPreparation is null ? approximationReserve : repairBound);
         double drawingTolerance = DrawingTolerance(tolerance, Bounded.Add(Bounded.Add(conversionBound, repairReserve), candidate.ExperimentalPlane?.ProjectionBoundMeters ?? 0), scale);
         // A perforated section subtracts the moments of its individual boundaries. Allocate
@@ -495,11 +496,16 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
     private void CheckRepairBound(double drawingUnits, ImportEntityId? subject = null)
     {
         double metres = double.IsFinite(drawingUnits) ? Up((Dyadic)drawingUnits * scale) : double.PositiveInfinity;
-        var limit = decisions.Connections is null ? decisions.RepairLimitMeters : decisions.ConnectionToleranceMeters;
-        if (!double.IsFinite(metres) || metres > limit!.Value ||
-            (decisions.AutomaticPreparation is { } automatic && metres > automatic.Tolerances.ConnectionMeters))
+        if (!WithinRepairLimit(metres))
             throw new Refusal(CadSectionImportIssue.RepairLimitExceeded, subject);
         repairBound = Math.Max(repairBound, metres);
+    }
+
+    private bool WithinRepairLimit(double metres)
+    {
+        var limit = decisions.Connections is null ? decisions.RepairLimitMeters : decisions.ConnectionToleranceMeters;
+        return double.IsFinite(metres) && metres <= limit!.Value &&
+            (decisions.AutomaticPreparation is not { } automatic || metres <= automatic.Tolerances.ConnectionMeters);
     }
 
     private CadSectionSnapshot CompactSnapshot(CadMeterRing outer, IEnumerable<CadMeterRing> holes, CadSectionImportSummary summary)

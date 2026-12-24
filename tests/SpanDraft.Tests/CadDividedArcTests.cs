@@ -9,8 +9,8 @@ namespace SpanDraft.Tests;
 
 /// <summary>
 /// A drawing may divide one arc into any number of pieces and may join arcs of different circles. Its coordinates are
-/// rounded, so a joint of two arcs lies on neither circle exactly. The arcs stay arcs, so that the division neither changes
-/// the section nor adds a product moment, while every real contact and crossing is still refused.
+/// rounded, so a joint of two arcs lies on neither circle exactly. The arcs stay arcs, so that the division changes the
+/// section by no more than rounding, while every real contact and crossing is still refused.
 /// </summary>
 public sealed class CadDividedArcTests
 {
@@ -183,27 +183,66 @@ public sealed class CadDividedArcTests
         doc.Add(doc.Model, new RawPolyline(RawPolylineKind.Lightweight, RawFrame.Object, 0, RawField<double>.Stored(0),
             RawField<RawVector>.Stored(new(0, 0, 1)), default, default, default, default, default,
             [Vertex((left.X, left.Y, 0)), Vertex((0, 0, 0)), Vertex((20, 0, 0))], [], null));
-        var session = CadImportSession.Create(doc.Build(), new CadImportParameters(Tolerance), Token);
-        var decisions = Decisions(session);
-        var limits = new CadPreparationTolerances(1e-7, 1e-7);
-        var proposed = CadSectionMeasurement.ImportAutomatic(session, decisions, Millimeters, limits, cancellationToken: Token);
-        Assert.Null(proposed.Section);
-        var plan = proposed.Geometry.Candidate!.Preparation!;
-        Assert.Contains(plan.Connections.Items, item => item.Kind == CadConnectionKind.Approximation);
-        var section = CadSectionMeasurement.ImportAutomatic(session, decisions, Millimeters, limits,
-            new(plan, Enumerable.Range(0, plan.Connections.Items.Length).ToImmutableHashSet()), cancellationToken: Token);
-        Assert.True(section.Status == CadSectionImportStatus.Verified, section.CoreRefusal ?? string.Join(", ", section.Geometry.Findings));
+        var section = ImportWithRepairs(doc, 1e-7);
 
         var summary = section.Geometry.Snapshot!.Summary;
         Assert.Equal(0, summary.ApproximationSegmentCount);
         Assert.Equal([8, 20], Segments(section).Where(s => s.Arc.HasValue).Select(s => Math.Round(s.Arc!.Value.Radius * 1000, 4)).Order());
         Assert.InRange(summary.RepairBoundMeters, gap * 1e-3 * (1 - 1e-9), gap * 1.1e-3);
         // The displacement of the whole arc is certified, but it does not enter the rounding used for comparisons.
-        // A quarter arc moves in its middle by up to 1 / cos(90 degrees / 4) of the displacement of its end.
-        Assert.InRange(summary.TotalBoundMeters, gap * 1e-3 / Math.Cos(Math.PI / 8) * (1 - 1e-6), gap * 1.5e-3);
+        // Only one end moves, so no other point of the quarter arc moves farther.
+        Assert.InRange(summary.TotalBoundMeters, summary.RepairBoundMeters, gap * 1.1e-3);
         Assert.InRange(summary.ConversionBoundMeters, double.Epsilon, 1e-14);
         double area = Area([(20, 0, Math.Tan(Math.PI / 16)), (x, x, Math.Tan(Math.PI / 8)), (left.X, left.Y, 0), (0, 0, 0)]);
         Assert.Equal(area, section.Section!.Area.SquareMillimeters, summary.TotalBoundMeters * 1000 * 80);
+    }
+
+    [Theory]
+    [InlineData(200, .9, .9, false)] // Both ends within the limit, but the middle of the fitted arc would move by 1.40 of it.
+    [InlineData(200, .6, .6, true)]
+    [InlineData(100, .95, .95, false)]
+    [InlineData(100, .85, .85, true)]
+    [InlineData(230, 0, .95, false)] // Beyond half a turn, one end moves the far side by more than itself.
+    [InlineData(230, 0, .85, true)]
+    [InlineData(170, 0, .98, true)] // Up to half a turn it does not.
+    public void AFittedArcStaysWithinTheConnectionTolerance(double degrees, double startShare, double endShare, bool analytic)
+    {
+        const double limit = 1e-4, r = 20;
+        double sweep = degrees * Math.PI / 180, first = (Math.PI - sweep) / 2, last = first + sweep;
+        // The neighboring ends lie off the arc in the directions that add up to a radial displacement of its middle.
+        (double X, double Y) Off(double angle, double share, double turn) => (r * Math.Cos(angle) + share * limit * Math.Cos(turn),
+            r * Math.Sin(angle) + share * limit * Math.Sin(turn));
+        var start = Off(first, startShare, Math.PI / 2 - sweep / 4);
+        var end = Off(last, endShare, Math.PI / 2 + sweep / 4);
+        var doc = new CadPlacementDocument();
+        // Arcs keep their ends in source order, so the last one gets both repairs.
+        doc.Add(doc.Model, new RawArc(new(start.X, start.Y - 3, 0), 3, new(0), new(Math.PI / 2), new(0, 0, 1), 0));
+        doc.Add(doc.Model, new RawArc(new(end.X, end.Y - 3, 0), 3, new(Math.PI / 2), new(Math.PI), new(0, 0, 1), 0));
+        var arc = doc.Add(doc.Model, new RawArc(default, r, new(first), new(last), new(0, 0, 1), 0));
+        doc.Add(doc.Model, new RawPolyline(RawPolylineKind.Lightweight, RawFrame.Object, 0, RawField<double>.Stored(0),
+            RawField<RawVector>.Stored(new(0, 0, 1)), default, default, default, default, default,
+            [Vertex((end.X - 3, end.Y - 3, 0)), Vertex((end.X - 3, -30, 0)), Vertex((start.X + 3, -30, 0)), Vertex((start.X + 3, start.Y - 3, 0))], [], null));
+        var section = ImportWithRepairs(doc, limit * 1e-3);
+        var snapshot = section.Geometry.Snapshot!;
+        var pieces = Segments(section).Where(s => s.Source == new ImportEntityId(arc)).ToArray();
+        Assert.Equal(analytic, pieces.Length == 1);
+        Assert.Equal(analytic, pieces[0].Arc.HasValue);
+
+        // The section starts in one of its own points; the far line fixes its position against the drawing.
+        var origin = section.Geometry.Candidate!.Plane!.Frame!.Origin;
+        double worst = 0;
+        foreach (var piece in pieces)
+        {
+            var (a, b) = (Drawing(snapshot.Points[piece.Start.Value]), Drawing(snapshot.Points[piece.End.Value]));
+            worst = Math.Max(worst, Math.Max(Miss(a), Miss(b)));
+            if (piece.Arc is { } circle)
+                worst = Math.Max(worst, Math.Abs(Drawing(new(circle.Center.X, circle.Center.Y)).Y + circle.Radius * 1000 - r));
+        }
+        Assert.InRange(snapshot.Summary.RepairBoundMeters * 1000, worst * (1 - 1e-6), limit);
+        Assert.InRange(snapshot.Summary.TotalBoundMeters, snapshot.Summary.RepairBoundMeters, Tolerance);
+
+        (double X, double Y) Drawing(CadMeterPoint p) => (p.X * 1000 + origin.X, p.Y * 1000 + origin.Y);
+        static double Miss((double X, double Y) p) => Math.Abs(double.Hypot(p.X, p.Y) - r);
     }
 
     /// <summary>The signed area of lines and bulge arcs from the elementary formula, independent of the import and the Core.</summary>
@@ -293,6 +332,21 @@ public sealed class CadDividedArcTests
         var section = Measure(loops, turn, x, y, tolerance);
         Assert.True(section.Status == CadSectionImportStatus.Verified,
             section.CoreRefusal ?? string.Join(", ", section.Geometry.Findings.Select(finding => finding.Issue)));
+        return section;
+    }
+
+    /// <summary>The product path: the first run proposes the repairs, the second one applies all of them after approval.</summary>
+    private static CadMeasuredSection ImportWithRepairs(CadPlacementDocument doc, double connectionMeters)
+    {
+        var session = CadImportSession.Create(doc.Build(), new CadImportParameters(Tolerance), Token);
+        var limits = new CadPreparationTolerances(connectionMeters, 1e-7);
+        var proposed = CadSectionMeasurement.ImportAutomatic(session, Decisions(session), Millimeters, limits, cancellationToken: Token);
+        Assert.Null(proposed.Section);
+        var plan = proposed.Geometry.Candidate!.Preparation!;
+        Assert.Contains(plan.Connections.Items, item => item.Kind == CadConnectionKind.Approximation);
+        var section = CadSectionMeasurement.ImportAutomatic(session, Decisions(session), Millimeters, limits,
+            new(plan, Enumerable.Range(0, plan.Connections.Items.Length).ToImmutableHashSet()), cancellationToken: Token);
+        Assert.True(section.Status == CadSectionImportStatus.Verified, section.CoreRefusal ?? string.Join(", ", section.Geometry.Findings));
         return section;
     }
 

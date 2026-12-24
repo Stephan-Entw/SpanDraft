@@ -63,7 +63,14 @@ internal sealed partial class SectionImportRun
             if (!repaired)
                 refitError = Refit();
             else if (refittable.Contains(conic.Id))
-                refitBound = Math.Max(refitBound, Refit());
+            {
+                // The limit holds for every point of the arc, not only for its ends. Beyond it the chords take over, whose
+                // points move by no more than the ends.
+                double displacement = Refit();
+                if (!WithinRepairLimit(displacement))
+                    throw new Refusal(CadSectionImportIssue.RepairLimitExceeded, conic.Id, radialRepresentation: true);
+                refitBound = Math.Max(refitBound, displacement);
+            }
         }
         double aError = RadialError(aPoint);
         double bError = RadialError(bPoint);
@@ -138,9 +145,11 @@ internal sealed partial class SectionImportRun
         }
 
         // The similar arc through the stored end points, which differ from the source ends by rounding or by an approved
-        // repair. The similarity takes one pair of ends to the other, so a point p of the source moves by at most
-        // (|p - a| + |p - b|) / |b - a| times the largest end displacement. On an arc this factor is largest at its middle,
-        // where it is 1 / cos(sweep / 4). Beyond a factor of two, two thirds of a turn, the ends do not fix the arc well.
+        // repair; returns a bound for the displacement of all its points. The similarity takes one pair of ends to the
+        // other, so a point p of the source moves by at most (|p - b| da + |p - a| db) / |b - a| for the end displacements
+        // da and db. The sum |p - a| + |p - b| is largest at the middle of the arc, which gives max(da, db) / cos(sweep / 4).
+        // Either distance alone is at most the chord up to half a turn and the diameter beyond, which is sharper if only one
+        // end moves. Beyond a factor of two, two thirds of a turn, the ends do not fix the arc well.
         double Refit()
         {
             var sweep = shape.SweepBounds * Math.Sign(shape.SweepBounds.Value);
@@ -157,15 +166,13 @@ internal sealed partial class SectionImportRun
                 throw new Refusal(CadSectionImportIssue.InsufficientPrecision, conic.Id, radialRepresentation: true);
             center = new(middle.X.Value, middle.Y.Value);
             centerError = Bounded.Add(middle.X.Error, middle.Y.Error);
-            double displacement = Math.Max(Displacement(shape.Start!.Value, start), Displacement(shape.End!.Value, end));
+            double atStart = Displacement(shape.Start!.Value, start), atEnd = Displacement(shape.End!.Value, end);
+            Bounded reach = Sign(HalfTurn - sweep) == 1 ? 1 : (Bounded)1 / sine;
             keptRoundedArcs = true;
-            return Up((Bounded)displacement / quarter);
+            return Math.Min(Up((Bounded)Math.Max(atStart, atEnd) / quarter), Up(((Bounded)atStart + atEnd) * reach));
 
-            double Displacement(BoundedVector source, Joint joint)
-            {
-                var difference = source - Exact(joint.Placed);
-                return Up(((Dyadic)Up(difference.X) + Up(difference.Y) + Up(difference.Z)) * scale);
-            }
+            double Displacement(BoundedVector source, Joint joint) =>
+                Up((Dyadic)CandidateRun.DistanceUpper(source - Exact(joint.Placed)) * scale);
 
             static (Bounded Sine, Bounded Cosine) Enclosed(Bounded angle)
             {
