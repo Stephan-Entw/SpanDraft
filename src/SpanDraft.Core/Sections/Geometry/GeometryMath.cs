@@ -177,7 +177,8 @@ internal sealed class GeometryFrame
     internal static GeometryFrame Create(IEnumerable<SectionContour> contours)
     {
         var copy = contours.ToArray();
-        var origin = copy[0].Segments[0].Start;
+        // The leftmost, then lowest joint: the frame and its scale must not depend on the first stored element.
+        var origin = copy[0].Segments.Select(segment => segment.Start).MinBy(point => (point.Y.Meters, point.Z.Meters));
         var unscaled = new GeometryFrame(origin, 0);
         var size = 0.0;
         foreach (var contour in copy)
@@ -253,6 +254,9 @@ internal sealed class GeometryFrame
             return Point(arc.Start);
         if (parameter == Math.Abs(arc.SweepRadians))
             return Point(arc.End);
+        // The radius belongs to the point that defined the arc, which is the end of a reversed one.
+        if (arc.Start != arc.RadiusAnchor)
+            return ArcPoint(arc.Reversed(), Math.Abs(arc.SweepRadians) - parameter);
         // cos(a+d)-cos(a) and sin(a+d)-sin(a) without subtracting nearly equal cosines.
         var delta = arc.Direction == ArcDirection.Counterclockwise ? parameter : -parameter;
         var (sine, cosine) = Math.SinCos(delta / 2);

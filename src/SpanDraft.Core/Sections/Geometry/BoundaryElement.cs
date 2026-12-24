@@ -14,7 +14,7 @@ internal readonly record struct BoundaryBox(double MinY, double MaxY, double Min
 
 /// <summary>
 /// One boundary element in the coordinates of a <see cref="GeometryFrame"/>, with the joints at its ends. An arc keeps its
-/// stored endpoints and starts on its circle.
+/// stored endpoints; the one that defined it lies on its circle.
 /// </summary>
 internal sealed class BoundaryElement
 {
@@ -32,6 +32,7 @@ internal sealed class BoundaryElement
             arc = value;
             Center = frame.Point(value.Center);
             Radius = frame.Radius(value);
+            Anchor = frame.Point(value.RadiusAnchor);
             Sweep = Math.Abs(value.SweepRadians);
             // Up to a semicircle no point is farther from the chord than the sagitta.
             double sine = Math.Sin(Sweep / 4);
@@ -45,6 +46,7 @@ internal sealed class BoundaryElement
     internal Point2 End { get; }
     internal Point2 Center { get; }
     internal double Radius { get; }
+    private Point2 Anchor { get; }
     internal double Sweep { get; }
     internal BoundaryBox Bounds { get; }
     internal bool IsArc => arc is not null;
@@ -109,13 +111,13 @@ internal sealed class BoundaryElement
     }
 
     /// <summary>
-    /// The signed distance from the circle, positive outside. The difference of squares is referred to the start point,
-    /// so a large radius cancels nothing.
+    /// The signed distance from the circle, positive outside. The difference of squares is referred to the point
+    /// that defines the radius, so a large radius cancels nothing.
     /// </summary>
     internal double OffsetFromCircle(Point2 point)
     {
         var radial = point - Center;
-        return GeometryMath.Dot(point - Start, radial + (Start - Center)).Value /
+        return GeometryMath.Dot(point - Anchor, radial + (Anchor - Center)).Value /
             (GeometryMath.Hypot(radial.Y, radial.Z) + Radius);
     }
 

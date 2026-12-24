@@ -27,7 +27,7 @@ internal sealed class BoundaryPath
     internal static BoundaryPath[] Resolve(SectionContour contour, GeometryFrame frame)
     {
         var segments = contour.Segments;
-        // A path may run across the first stored element, so begin where one starts. A circle has no such place.
+        // A chain may run across the first stored element, so begin where one starts. A circle has no such place.
         int first = 0;
         while (first < segments.Count && Continues(segments[(first + segments.Count - 1) % segments.Count], segments[first]))
             first++;
@@ -36,35 +36,61 @@ internal sealed class BoundaryPath
         for (int i = 0; i < segments.Count;)
         {
             var start = segments[(first + i) % segments.Count];
+            i++;
             if (start is not SectionArc arc)
             {
                 paths.Add(new(start.Start, start.End, frame));
-                i++;
                 continue;
             }
-            var arcs = new List<SectionArc> { arc };
-            // Compared with the first arc, so that the radius cannot drift along the path.
-            while (++i < segments.Count && segments[(first + i) % segments.Count] is SectionArc next && Continues(arc, next))
-                arcs.Add(next);
-            // A closed path is a full circle, which its centre and radius describe without any of its points.
-            bool closed = arc.Start == arcs[^1].End;
-            paths.Add(new(closed ? arc.Center : arc.Start, closed ? arc.Center : arcs[^1].End, frame)
-            {
-                Segment = CircularSegment.Create(arcs, closed, frame),
-                Turn = arc.Direction == ArcDirection.Counterclockwise ? 1 : -1
-            });
+            var chain = new List<SectionArc> { arc };
+            while (i < segments.Count && Continues(chain[^1], segments[(first + i) % segments.Count]))
+                chain.Add((SectionArc)segments[(first + i++) % segments.Count]);
+            if (OnOneCircle(chain))
+                paths.Add(Circular(chain, frame));
+            else
+                paths.AddRange(chain.Select(single => Circular([single], frame)));
         }
         return paths.ToArray();
     }
 
-    /// <summary>
-    /// Whether an arc stays on the circle of another one: the same stored centre and direction, and radii that agree
-    /// within the budget that already lets the endpoints of a single arc lie on its circle.
-    /// </summary>
+    private static BoundaryPath Circular(IReadOnlyList<SectionArc> arcs, GeometryFrame frame)
+    {
+        SectionArc first = arcs[0], last = arcs[^1];
+        // A closed path is a full circle, which its centre and radius describe without any of its points.
+        bool closed = first.Start == last.End;
+        return new(closed ? first.Center : first.Start, closed ? first.Center : last.End, frame)
+        {
+            Segment = CircularSegment.Create(arcs, closed, frame),
+            Turn = first.Direction == ArcDirection.Counterclockwise ? 1 : -1
+        };
+    }
+
+    /// <summary>Whether two neighbours can lie on one circle: arcs around the same stored centre in the same direction.</summary>
     private static bool Continues(SectionSegment previous, SectionSegment next) => previous is SectionArc a &&
-        next is SectionArc b && a.Center == b.Center && a.Direction == b.Direction &&
-        GeometryMath.SameRadius(a.Radius.Meters, b.Radius.Meters, Math.Max(GeometryMath.Magnitude(a.Center),
-            Math.Max(GeometryMath.Magnitude(a.Start), GeometryMath.Magnitude(b.Start))));
+        next is SectionArc b && a.Center == b.Center && a.Direction == b.Direction;
+
+    /// <summary>
+    /// Whether all points of a chain lie on one circle, by the condition for the two endpoints of a single arc. The chain
+    /// is judged as a whole: agreement within a budget is not transitive, so comparing its arcs one after the other would
+    /// let the first stored element decide, or let the radius drift.
+    /// </summary>
+    private static bool OnOneCircle(IReadOnlyList<SectionArc> chain)
+    {
+        var center = chain[0].Center;
+        double smallest = double.PositiveInfinity, largest = 0, coordinate = GeometryMath.Magnitude(center);
+        Include(chain[0].Start);
+        foreach (var arc in chain)
+            Include(arc.End);
+        return GeometryMath.SameRadius(smallest, largest, coordinate);
+
+        void Include(SectionPoint point)
+        {
+            double radius = GeometryMath.Hypot(point.Y.Meters - center.Y.Meters, point.Z.Meters - center.Z.Meters);
+            smallest = Math.Min(smallest, radius);
+            largest = Math.Max(largest, radius);
+            coordinate = Math.Max(coordinate, GeometryMath.Magnitude(point));
+        }
+    }
 }
 
 /// <summary>
