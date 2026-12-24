@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using SpanDraft.Desktop.ViewModels;
 using SpanDraft.Import;
 
 namespace SpanDraft.Desktop;
@@ -28,7 +29,9 @@ public sealed class CadPreviewCanvas : Control
     internal IReadOnlySet<ImportEntityId> Selected { get; set; } = new HashSet<ImportEntityId>();
     internal ImportEntityId? OuterBoundary { get; set; }
     internal IReadOnlyList<PlacedPoint> OpenNodes { get; set; } = [];
-    internal IReadOnlyList<PlacedPoint> ProposedJoints { get; set; } = [];
+    /// <summary>The place the user is being shown: its elements are emphasized and its points circled.</summary>
+    internal CadImportProblem? Focused { get; set; }
+    internal bool FocusIsProblem { get; set; }
     internal double Zoom => zoom;
     internal Vector Offset => offset;
 
@@ -125,6 +128,41 @@ public sealed class CadPreviewCanvas : Control
         offset = new(Bounds.Width / 2 - (minX + maxX) / 2 * zoom, top + (Bounds.Height - top - bottom) / 2 + (minY + maxY) / 2 * zoom); InvalidateVisual();
     }
 
+    /// <summary>
+    /// Centres the given place. Marked points are shown with a quarter of the selection around them, so that the place can be
+    /// recognised in the section, or closer until the gap between them becomes visible. A place without points shows its
+    /// elements completely.
+    /// </summary>
+    internal void Show(CadImportProblem place, PreviewBounds? elements, PreviewBounds? selection)
+    {
+        if (Bounds.Width <= 0 || Bounds.Height <= 0) return;
+        var pts = Visible.SelectMany(s => s.Points).Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y)).ToArray();
+        if (pts.Length == 0) return;
+        double drawing = Math.Max(pts.Max(p => p.X) - pts.Min(p => p.X), pts.Max(p => p.Y) - pts.Min(p => p.Y));
+        double width, height;
+        Point centre;
+        if (place.Points.Length > 0)
+        {
+            var (minX, maxX) = (place.Points.Min(p => p.X), place.Points.Max(p => p.X));
+            var (minY, maxY) = (place.Points.Min(p => p.Y), place.Points.Max(p => p.Y));
+            centre = new((minX + maxX) / 2, (minY + maxY) / 2);
+            double context = (selection is { } s ? Math.Max(s.MaxX - s.MinX, s.MaxY - s.MinY) : drawing) / 4;
+            // A gap too small to see at a useful zoom keeps the overview: the ring marks it.
+            width = height = place.Gap is { } gap && gap * 40 > context / 50 ? Math.Max(Math.Min(gap * 40, context), gap * 3) : context;
+        }
+        else if (elements is { } bounds)
+        {
+            centre = new((bounds.MinX + bounds.MaxX) / 2, (bounds.MinY + bounds.MaxY) / 2);
+            (width, height) = ((bounds.MaxX - bounds.MinX) * 1.3, (bounds.MaxY - bounds.MinY) * 1.3);
+        }
+        else return;
+        double smallest = Math.Max(drawing, 1e-9) * 1e-6;
+        zoom = Math.Min(Bounds.Width / Math.Max(width, smallest), Bounds.Height / Math.Max(height, smallest));
+        offset = new(Bounds.Width / 2 - centre.X * zoom, Bounds.Height / 2 + centre.Y * zoom);
+        fitPending = false;
+        InvalidateVisual();
+    }
+
     /// <summary>Zooms about the centre of the visible area.</summary>
     public void ZoomBy(bool enlarge) => ZoomAt(new Point(Bounds.Width / 2, Bounds.Height / 2), enlarge ? ZoomStep : 1 / ZoomStep);
 
@@ -170,8 +208,14 @@ public sealed class CadPreviewCanvas : Control
             }
         var error = Brush("Error", Brushes.OrangeRed);
         foreach (var node in OpenNodes) context.DrawEllipse(error, null, Screen(ToPoint(node)), 4, 4);
-        var repair = new Pen(Brush("AccentPressed", Brushes.Navy), 2);
-        foreach (var node in ProposedJoints) context.DrawEllipse(null, repair, Screen(ToPoint(node)), 8, 8);
+        if (Focused is { } place)
+        {
+            var mark = FocusIsProblem ? error : Brush("AccentPressed", Brushes.Navy);
+            var element = new Pen(mark, 3.5);
+            foreach (var s in visible.Where(s => place.Elements.Contains(s.Curve) || place.Elements.Contains(s.Entity)))
+                for (int i = 1; i < s.Points.Length; i++) context.DrawLine(element, Screen(s.Points[i - 1]), Screen(s.Points[i]));
+            foreach (var node in place.Points) context.DrawEllipse(null, new Pen(mark, 2), Screen(ToPoint(node)), 12, 12);
+        }
         if (dragStart is { } start && !panning)
             context.DrawRectangle(null, new Pen(accent, 1, new DashStyle([4, 3], 0)), new Rect(start, dragCurrent));
     }

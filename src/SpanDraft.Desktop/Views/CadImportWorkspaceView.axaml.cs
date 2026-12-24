@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using SpanDraft.Desktop.ViewModels;
 using SpanDraft.Import;
 
@@ -28,9 +29,9 @@ public sealed partial class CadImportWorkspaceView : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (_model is not null) _model.PropertyChanged -= ModelChanged;
+        if (_model is not null) { _model.PropertyChanged -= ModelChanged; _model.LocateRequested -= Locate; }
         _model = DataContext as CadImportWorkspaceViewModel;
-        if (_model is not null) _model.PropertyChanged += ModelChanged;
+        if (_model is not null) { _model.PropertyChanged += ModelChanged; _model.LocateRequested += Locate; }
         SyncCanvas();
     }
 
@@ -40,6 +41,9 @@ public sealed partial class CadImportWorkspaceView : UserControl
             or nameof(CadImportWorkspaceViewModel.ActiveSpace) or nameof(CadImportWorkspaceViewModel.SelectedEntities)
             or nameof(CadImportWorkspaceViewModel.OuterBoundary))
             SyncCanvas();
+        // In a small window the outcome and its actions can lie below the visible part of the tool column.
+        if (e.PropertyName is nameof(CadImportWorkspaceViewModel.OutcomeTitle) && _model?.OutcomeTitle is not null)
+            Dispatcher.UIThread.Post(PreparationSection.BringIntoView, DispatcherPriority.Background);
     }
 
     private void SyncCanvas()
@@ -49,7 +53,8 @@ public sealed partial class CadImportWorkspaceView : UserControl
         canvas.Selected = model?.SelectedEntities ?? new HashSet<ImportEntityId>();
         canvas.OuterBoundary = model?.OuterBoundary;
         canvas.OpenNodes = model?.OpenNodes ?? [];
-        canvas.ProposedJoints = model?.ProposedJoints ?? [];
+        canvas.Focused = model?.Focus;
+        canvas.FocusIsProblem = model is { HasProblems: true };
         bool spaceChanged = canvas.Space != model?.ActiveSpace;
         canvas.Space = model?.ActiveSpace;
         if (!ReferenceEquals(_geometry, model?.Geometry))
@@ -61,6 +66,8 @@ public sealed partial class CadImportWorkspaceView : UserControl
             canvas.Fit();
         canvas.InvalidateVisual();
     }
+
+    private void Locate(CadImportProblem place) => DrawingCanvas.Show(place, _model?.BoundsOf(place), _model?.SelectionBounds);
 
     private void ZoomIn(object? sender, RoutedEventArgs e) => DrawingCanvas.ZoomBy(true);
     private void ZoomOut(object? sender, RoutedEventArgs e) => DrawingCanvas.ZoomBy(false);

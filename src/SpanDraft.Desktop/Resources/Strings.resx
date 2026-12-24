@@ -826,7 +826,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportViewSectionTip" xml:space="preserve"><value>Show the verified section</value></data>
   <data name="CadImportCanvasName" xml:space="preserve"><value>Original drawing</value></data>
   <data name="CadImportCanvasHint" xml:space="preserve"><value>Click selects, dragging selects an area, the right or middle mouse button pans.</value></data>
-  <data name="CadImportCanvasLegend" xml:space="preserve"><value>Selection in blue · open ends in red · proposed repairs circled</value></data>
+  <data name="CadImportCanvasLegend" xml:space="preserve"><value>Selection in blue · open ends in red · shown place circled</value></data>
   <data name="CadImportEmptyHint" xml:space="preserve"><value>No CAD file open. Use “Open file …” to load a DXF or DWG drawing.</value></data>
   <data name="CadImportSelectionCaption" xml:space="preserve"><value>{0} elements selected · {1} closed contours</value></data>
   <data name="CadImportSelectionHeading" xml:space="preserve"><value>Selection and dimensions</value></data>
@@ -848,19 +848,55 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportPreparationHeading" xml:space="preserve"><value>Preparation</value></data>
   <data name="CadImportPrepare" xml:space="preserve"><value>Prepare</value></data>
   <data name="CadImportPrepareAgain" xml:space="preserve"><value>Prepare again</value></data>
-  <data name="CadImportPrepareTip" xml:space="preserve"><value>Prepare and verify the selected contours with the current unit, scale and tolerances</value></data>
-  <data name="CadImportApproveRepairs" xml:space="preserve"><value>Apply repairs</value></data>
-  <data name="CadImportApproveRepairsTip" xml:space="preserve"><value>Approve the checked repairs for the current inputs and prepare again</value></data>
-  <data name="CadImportRepairTitle" xml:space="preserve"><value>Connection repair required</value></data>
-  <data name="CadImportRepairDetail" xml:space="preserve"><value>Open contour ends lie within the connection tolerance. Check the proposed repairs and apply them.</value></data>
-  <data name="CadImportRepairMerge" xml:space="preserve"><value>Join endpoints</value></data>
+  <data name="CadImportPrepareTip" xml:space="preserve"><value>Prepare and verify the selected contours; clear rounding gaps are corrected</value></data>
+  <data name="CadImportApproveRepairs" xml:space="preserve"><value>Close gaps</value></data>
+  <data name="CadImportApproveRepairsTip" xml:space="preserve"><value>Close the listed gaps for the current inputs and prepare again</value></data>
+  <data name="CadImportRepairMerge" xml:space="preserve"><value>Endpoints</value></data>
   <data name="CadImportRepairQuarter" xml:space="preserve"><value>Quarter arc</value></data>
-  <data name="CadImportRepairApproximation" xml:space="preserve"><value>Adjust arc endpoint</value></data>
+  <data name="CadImportRepairApproximation" xml:space="preserve"><value>Arc endpoint</value></data>
   <data name="CadImportRepairItem" xml:space="preserve"><value>{0}. {1} · {2}</value></data>
-  <data name="CadImportRepairSummary" xml:space="preserve"><value>{0} repairs proposed · {1} chosen · max. {2}
-Open endpoints: {3} · without chosen proposal: {4} · conflicts: {5}</value></data>
+  <data name="CadImportRepairsHint" xml:space="preserve"><value>Select a row to see the place in the drawing. A connection you uncheck stays open.</value></data>
+  <data name="CadImportRepairsName" xml:space="preserve"><value>Corrected connections</value></data>
+  <data name="CadImportRepairsChanged" xml:space="preserve"><value>Corrections changed</value></data>
+  <data name="CadImportRepairsChangedDetail" xml:space="preserve"><value>Prepare again to verify the section with this choice.</value></data>
+  <data name="CadImportShowProblem" xml:space="preserve"><value>Show in drawing</value></data>
+  <data name="CadImportShowProblemTip" xml:space="preserve"><value>Mark this place in the drawing and zoom in</value></data>
+  <data name="CadImportPreviousProblem" xml:space="preserve"><value>Previous place</value></data>
+  <data name="CadImportNextProblem" xml:space="preserve"><value>Next place</value></data>
+  <data name="CadImportProblemPosition" xml:space="preserve"><value>{0} of {1}</value></data>
+  <data name="CadImportOpenOne" xml:space="preserve"><value>1 open connection</value></data>
+  <data name="CadImportOpenMany" xml:space="preserve"><value>{0} open connections</value></data>
+  <data name="CadImportOpenGap" xml:space="preserve"><value>The next open end is {0} away. Up to {1} is joined automatically. Complete the selection or check the drawing.</value></data>
+  <data name="CadImportOpenSeveral" xml:space="preserve"><value>There is no unique connection partner for this endpoint. Deselect elements that do not belong to the contour.</value></data>
+  <data name="CadImportOpenContinued" xml:space="preserve"><value>An element that is not selected continues here. Add it to the selection.</value></data>
+  <data name="CadImportOpenUnsupported" xml:space="preserve"><value>This end belongs to a spline or an ellipse. Such ends are not corrected automatically. Please close the gap in the drawing.</value></data>
+  <data name="CadImportOpenCollapse" xml:space="preserve"><value>Joining these ends would remove an element or close it onto itself. Please check the drawing.</value></data>
+  <data name="CadImportOpenExcluded" xml:space="preserve"><value>You excluded this connection. The contour stays open until it is included again under “Preparation details”.</value></data>
+  <data name="CadImportOpenLarge" xml:space="preserve"><value>The gap is {0} wide. Please check whether an element is missing here.</value></data>
+  <data name="CadImportLargeGapOne" xml:space="preserve"><value>1 gap wider than {1}</value></data>
+  <data name="CadImportLargeGapMany" xml:space="preserve"><value>{0} gaps wider than {1}</value></data>
+  <data name="CadImportLargeGapDetail" xml:space="preserve"><value>The ends are up to {0} apart. Above {1}, an element may be missing. Please check the places before closing the gaps.</value></data>
+  <data name="CadImportBranchOne" xml:space="preserve"><value>1 branch</value></data>
+  <data name="CadImportBranchMany" xml:space="preserve"><value>{0} branches</value></data>
+  <data name="CadImportBranchDetail" xml:space="preserve"><value>More than two selected elements meet here. Deselect elements that do not belong to the contour.</value></data>
+  <data name="CadImportRegionsTitle" xml:space="preserve"><value>{0} separate sections selected</value></data>
+  <data name="CadImportPlaneTitle" xml:space="preserve"><value>Contours not in one plane</value></data>
+  <data name="CadImportCrossingTitle" xml:space="preserve"><value>Contours overlap or touch</value></data>
+  <data name="CadImportCrossingDetail" xml:space="preserve"><value>Two selected contours cross or touch here. The section cannot be prepared. Please check the selection or the drawing.</value></data>
+  <data name="CadImportCrossingOneTitle" xml:space="preserve"><value>Contour overlaps or touches itself</value></data>
+  <data name="CadImportCrossingOneDetail" xml:space="preserve"><value>A contour crosses or touches itself here. The section cannot be prepared. Please check the drawing.</value></data>
+  <data name="CadImportUnusableOne" xml:space="preserve"><value>1 unusable element</value></data>
+  <data name="CadImportUnusableMany" xml:space="preserve"><value>{0} unusable elements</value></data>
+  <data name="CadImportUnusableDetail" xml:space="preserve"><value>This element cannot be used as a contour. Deselect it, or replace it by lines and arcs in the drawing.</value></data>
+  <data name="CadImportNotPossibleTitle" xml:space="preserve"><value>Preparation not possible</value></data>
+  <data name="CadImportResultSolid" xml:space="preserve"><value>1 outer contour</value></data>
+  <data name="CadImportResultHole" xml:space="preserve"><value>1 outer contour · 1 hole</value></data>
+  <data name="CadImportResultHoles" xml:space="preserve"><value>1 outer contour · {0} holes</value></data>
+  <data name="CadImportCorrectedOne" xml:space="preserve"><value>1 connection corrected automatically</value></data>
+  <data name="CadImportCorrectedMany" xml:space="preserve"><value>{0} connections corrected automatically</value></data>
+  <data name="CadImportCorrectedByDecisionOne" xml:space="preserve"><value>1 connection corrected after your check</value></data>
+  <data name="CadImportCorrectedByDecisionMany" xml:space="preserve"><value>{0} connections corrected, larger gaps after your check</value></data>
   <data name="CadImportVerifiedTitle" xml:space="preserve"><value>Section ready</value></data>
-  <data name="CadImportResultTopology" xml:space="preserve"><value>1 outer contour · holes: {0}</value></data>
   <data name="CadImportDecisionTitle" xml:space="preserve"><value>Decision required</value></data>
   <data name="CadImportBlockedTitle" xml:space="preserve"><value>Import blocked</value></data>
   <data name="CadImportInputTitle" xml:space="preserve"><value>Input required</value></data>
@@ -870,10 +906,8 @@ Open endpoints: {3} · without chosen proposal: {4} · conflicts: {5}</value></d
   <data name="CadImportBlockSpace" xml:space="preserve"><value>The selection does not belong to one drawing space. Choose the drawing space and select again.</value></data>
   <data name="CadImportBlockOuter" xml:space="preserve"><value>Several material regions were found. Use “Outer contour” to click an edge of the intended outer contour.</value></data>
   <data name="CadImportBlockPlane" xml:space="preserve"><value>The contours cannot be proved to lie in one common plane.</value></data>
-  <data name="CadImportBlockOpen" xml:space="preserve"><value>The selection contains open contours without an admissible connection repair. Open ends are marked in red.</value></data>
-  <data name="CadImportBlockBranched" xml:space="preserve"><value>The selection contains branched contours. Deselect auxiliary geometry or select contours individually.</value></data>
   <data name="CadImportBlockResource" xml:space="preserve"><value>A processing limit was reached.</value></data>
-  <data name="CadImportBlockGeneric" xml:space="preserve"><value>The section could not be verified. See “Technical diagnostics” for details.</value></data>
+  <data name="CadImportBlockGeneric" xml:space="preserve"><value>The section could not be verified. “Technical diagnostics” states the reason.</value></data>
   <data name="CadImportBlockError" xml:space="preserve"><value>A processing error occurred.</value></data>
   <data name="CadImportOpenFailed" xml:space="preserve"><value>The file could not be opened: {0}</value></data>
   <data name="CadImportReadFailed" xml:space="preserve"><value>The file contains no readable drawing ({0}). See “Technical diagnostics” for details.</value></data>
@@ -900,13 +934,19 @@ Open endpoints: {3} · without chosen proposal: {4} · conflicts: {5}</value></d
   <data name="CadImportPlaneTolerance" xml:space="preserve"><value>Plane tolerance (mm)</value></data>
   <data name="CadImportDetailsHeading" xml:space="preserve"><value>Preparation details</value></data>
   <data name="CadImportDetailRun" xml:space="preserve"><value>Reader: {0} · placement: {1} · contour chains: {2} · open endpoints: {3} · import time: {4} ms</value></data>
+  <data name="CadImportDetailMerges" xml:space="preserve"><value>Endpoints joined: {0}</value></data>
+  <data name="CadImportDetailArcEnds" xml:space="preserve"><value>Arc endpoints adjusted: {0}</value></data>
+  <data name="CadImportDetailQuarters" xml:space="preserve"><value>Quarter arc ends aligned: {0}</value></data>
+  <data name="CadImportDetailDeviation" xml:space="preserve"><value>Largest correction: {0}</value></data>
+  <data name="CadImportDetailOpen" xml:space="preserve"><value>Open ends: {0} · without a unique partner: {1}</value></data>
+  <data name="CadImportDetailArcs" xml:space="preserve"><value>Arcs kept: {0} · approximated by chords: {1}</value></data>
+  <data name="CadImportDetailNormalized" xml:space="preserve"><value>Common points recognised: {0}</value></data>
   <data name="CadImportDetailRegions" xml:space="preserve"><value>Outer contours: {0} found · 1 imported · holes: {1}</value></data>
   <data name="CadImportDetailSegments" xml:space="preserve"><value>{0} analytic lines · {1} analytic arcs · {2} approximated segments</value></data>
   <data name="CadImportDetailPolygonal" xml:space="preserve"><value>Arc contours prepared as polygons: {0}</value></data>
   <data name="CadImportDetailPlanes" xml:space="preserve"><value> · {0} XY planes unified</value></data>
-  <data name="CadImportDetailRepairs" xml:space="preserve"><value>Normalisations: {0} · merges: {1} · gap closures: {2} · quarter arcs: {3}</value></data>
   <data name="CadImportDetailBounds" xml:space="preserve"><value>Error bounds in mm · connection {0} · plane {1} · conversion {2} · approximation {3} · refinement {4}</value></data>
-  <data name="CadImportDetailTotal" xml:space="preserve"><value>Total bound {0} / {1} mm</value></data>
+  <data name="CadImportDetailTotal" xml:space="preserve"><value>Total error bound: {0} of {1}</value></data>
   <data name="CadImportDetailCentroid" xml:space="preserve"><value>A = {0} mm² · centroid y/z = {1} / {2} mm</value></data>
   <data name="CadImportDetailInertia" xml:space="preserve"><value>Iy = {0} · Iz = {1} · Iyz = {2} mm⁴</value></data>
   <data name="CadImportDiagnosticsHeading" xml:space="preserve"><value>Technical diagnostics</value></data>

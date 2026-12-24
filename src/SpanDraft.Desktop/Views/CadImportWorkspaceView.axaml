@@ -79,6 +79,14 @@
       <Setter Property="FontSize" Value="{DynamicResource BodySize}" />
       <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
     </Style>
+    <Style Selector="ListBox#RepairList ListBoxItem">
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="MinHeight" Value="32" />
+    </Style>
+    <Style Selector="ListBox#RepairList CheckBox">
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
     <Style Selector="Border#DrawingArea :is(TextBlock).canvasCaption">
       <Setter Property="FontSize" Value="{DynamicResource SecondarySize}" />
       <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
@@ -230,20 +238,24 @@
                 </Grid>
                 <TextBlock x:Name="OutcomeDetailText" Classes="hint" Text="{Binding OutcomeDetail}"
                            IsVisible="{Binding OutcomeDetail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <TextBlock x:Name="OutcomeTechnicalText" Classes="hint" FontFamily="{DynamicResource MonospaceFont}" Text="{Binding OutcomeTechnical}"
-                           IsVisible="{Binding OutcomeTechnical, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-              </StackPanel>
-              <StackPanel x:Name="RepairPanel" Spacing="{StaticResource Space4}" IsVisible="{Binding HasRepairs}">
-                <ItemsControl x:Name="RepairList" ItemsSource="{Binding Repairs}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:CadRepairProposalItem">
-                      <CheckBox Content="{Binding Label}" IsChecked="{Binding IsIncluded}" AutomationProperties.Name="{Binding Label}" />
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock x:Name="RepairSummaryText" Classes="hint" Text="{Binding RepairSummary}" />
-                <Button x:Name="ApproveRepairsButton" Classes="secondary" Command="{Binding ApproveRepairsCommand}" HorizontalAlignment="Left"
-                        Height="{DynamicResource StandardControl}" Content="{x:Static resources:Strings.CadImportApproveRepairs}"
+                <!-- Where the drawing needs a look: one button for the place, arrows for the next ones. -->
+                <Grid x:Name="ProblemPanel" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="{StaticResource Space4}" Margin="0,4,0,0" IsVisible="{Binding HasProblems}">
+                  <Button x:Name="ShowProblemButton" Classes="secondary" Command="{Binding ShowProblemCommand}" Height="{DynamicResource StandardControl}"
+                          Content="{x:Static resources:Strings.CadImportShowProblem}" AutomationProperties.Name="{x:Static resources:Strings.CadImportShowProblem}"
+                          ToolTip.Tip="{x:Static resources:Strings.CadImportShowProblemTip}" />
+                  <TextBlock x:Name="ProblemPositionText" Grid.Column="1" Classes="caption" Text="{Binding ProblemPosition}" IsVisible="{Binding HasSeveralProblems}"
+                             HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="NoWrap" Margin="0,0,4,0" />
+                  <Button x:Name="PreviousProblemButton" Grid.Column="2" Classes="iconToolbar" Width="28" Padding="0" Command="{Binding PreviousProblemCommand}" IsVisible="{Binding HasSeveralProblems}"
+                          AutomationProperties.Name="{x:Static resources:Strings.CadImportPreviousProblem}" ToolTip.Tip="{x:Static resources:Strings.CadImportPreviousProblem}">
+                    <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ChevronLeft}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                  </Button>
+                  <Button x:Name="NextProblemButton" Grid.Column="3" Classes="iconToolbar" Width="28" Padding="0" Command="{Binding NextProblemCommand}" IsVisible="{Binding HasSeveralProblems}"
+                          AutomationProperties.Name="{x:Static resources:Strings.CadImportNextProblem}" ToolTip.Tip="{x:Static resources:Strings.CadImportNextProblem}">
+                    <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ChevronRight}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                  </Button>
+                </Grid>
+                <Button x:Name="ApproveRepairsButton" Classes="secondary" Command="{Binding ApproveRepairsCommand}" HorizontalAlignment="Left" Margin="0,4,0,0"
+                        IsVisible="{Binding HasPendingRepairs}" Height="{DynamicResource StandardControl}" Content="{x:Static resources:Strings.CadImportApproveRepairs}"
                         AutomationProperties.Name="{x:Static resources:Strings.CadImportApproveRepairs}" ToolTip.Tip="{x:Static resources:Strings.CadImportApproveRepairsTip}" />
               </StackPanel>
             </StackPanel>
@@ -282,7 +294,23 @@
                   <TextBlock Classes="bodyStrong" Text="{x:Static resources:Strings.CadImportDetailsHeading}" />
                 </StackPanel>
               </Expander.Header>
-              <SelectableTextBlock x:Name="DetailsText" Classes="hint" Text="{Binding DetailsText}" TextWrapping="Wrap" />
+              <StackPanel Spacing="{StaticResource Space8}">
+                <StackPanel x:Name="RepairPanel" Spacing="{StaticResource Space4}" IsVisible="{Binding HasRepairs}">
+                  <TextBlock Classes="hint" Text="{x:Static resources:Strings.CadImportRepairsHint}" />
+                  <ListBox x:Name="RepairList" Classes="materialFilters" ItemsSource="{Binding Repairs}" SelectedItem="{Binding SelectedRepair}" MaxHeight="200"
+                           AutomationProperties.Name="{x:Static resources:Strings.CadImportRepairsName}">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CadRepairProposalItem">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Space8}">
+                          <CheckBox IsChecked="{Binding IsIncluded}" MinWidth="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding Label}" />
+                          <TextBlock Grid.Column="1" Classes="definitionLabel" Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+                <SelectableTextBlock x:Name="DetailsText" Classes="hint" Text="{Binding DetailsText}" TextWrapping="Wrap" />
+              </StackPanel>
             </Expander>
           </Border>
           <Border Classes="inspectorDivider">

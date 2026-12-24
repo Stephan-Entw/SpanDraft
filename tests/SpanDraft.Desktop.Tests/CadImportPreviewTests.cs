@@ -52,7 +52,8 @@ public sealed class CadImportPreviewTests
         Assert.False(model.HasRepairs);
         Assert.False(Named<Button>(window, "ApproveRepairsButton").IsEffectivelyEnabled);
         Assert.Equal("Querschnitt bereit", model.OutcomeTitle);
-        Assert.Equal("1 Außenkontur · Löcher: 1", model.ResultTopology);
+        Assert.Equal("1 Außenkontur · 1 Aussparung", model.ResultTopology);
+        Assert.Equal(model.ResultTopology, model.OutcomeDetail); // no repair, no mention of one
         Assert.Contains("XY-Ebenen vereinigt", model.DetailsText);
         Assert.Contains("7 analytische Geraden · 1 analytische Bögen · 0 approximierte Segmente", model.DetailsText);
         Assert.Equal("Querschnitt bereit", model.StatusText);
@@ -106,7 +107,7 @@ public sealed class CadImportPreviewTests
     }
 
     [Fact]
-    public void ConfirmedConnectionsUseTheCurrentToleranceAndAreInvalidatedOnScaleChange()
+    public void ASmallGapIsCorrectedInOneRunAndTheResultFollowsEveryInput()
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
@@ -115,28 +116,36 @@ public sealed class CadImportPreviewTests
         var drawing = Read(GapSquare);
         Complete(window.LoadDrawingAsync(drawing));
         model.SetSelection(drawing.Document!.Entities.Select(entity => new ImportEntityId(entity.Id)));
+        // The preparation closes this gap by itself, so it is no open end of the selection.
+        Assert.Empty(model.OpenNodes);
+        Named<TextBox>(window, "ConnectionToleranceInput").Text = "0,00001";
+        Assert.Equal(2, model.OpenNodes.Count);
+        Named<TextBox>(window, "ConnectionToleranceInput").Text = "0,0001";
         var stopped = window.PrepareAsync();
         // Cancelling the calculation in the status bar stops the run and keeps the window.
         Press(Named<Button>(window, "CancelOperationButton"));
         Complete(stopped);
         Assert.Equal("Aufbereitung abgebrochen.", model.OutcomeTitle);
         Assert.Equal("Aufbereitung abgebrochen.", model.StatusText);
+        Assert.False(model.CanApply);
+        Assert.False(model.HasRepairs);
 
         Complete(window.PrepareAsync());
-        var confirm = Named<Button>(window, "ApproveRepairsButton");
-        Assert.True(confirm.IsEffectivelyEnabled);
-        Assert.False(model.CanApply);
-        Assert.False(model.IsSectionView);
-        Assert.Equal("Anschlussreparatur erforderlich", model.OutcomeTitle);
-        Assert.StartsWith("1 Reparaturen vorgeschlagen", model.RepairSummary);
-        Assert.NotEmpty(model.ProposedJoints);
-        Press(confirm);
-        WaitUntil(() => Named<Button>(window, "PrepareButton").IsEffectivelyEnabled);
         Assert.Equal("Querschnitt bereit", model.OutcomeTitle);
-        Assert.False(model.HasRepairs);
+        Assert.Equal(CadImportTone.Success, model.OutcomeTone);
+        Assert.Equal("1 Außenkontur\n1 Verbindung automatisch korrigiert", model.OutcomeDetail);
+        Assert.True(model.CanApply);
+        Assert.True(model.IsSectionView);
+        Assert.False(model.HasProblems);
+        Assert.False(Named<Button>(window, "ApproveRepairsButton").IsVisible);
+        Assert.Contains("Endpunkte vereint: 1", model.DetailsText);
+        Assert.Contains("Größte Korrektur: 5E-05 mm", model.DetailsText);
+        Assert.Equal("1", model.ContourCountText);
         var scale = Named<TextBox>(window, "ScaleInput");
         Assert.Equal("1:1", scale.Text);
         scale.Text = "1:2";
+        Assert.False(model.HasRepairs);
+        Assert.False(model.CanApply);
         Assert.DoesNotContain("Iyz =", model.DetailsText);
         Assert.Equal("8 × 8 mm", model.ExtentText);
         Assert.Equal("Außenabmessungen aus der Vorschau (indikativ)", model.ExtentLabel);
@@ -156,14 +165,206 @@ public sealed class CadImportPreviewTests
         Complete(stale);
         Assert.Null(model.OutcomeTitle);
         Assert.False(model.HasRepairs);
+        Assert.Null(model.Section);
         Assert.Equal("2 × 2 mm", model.ExtentText);
         Complete(window.PrepareAsync());
-        Assert.StartsWith("1 Reparaturen vorgeschlagen", model.RepairSummary);
-        Assert.Null(model.Section);
+        Assert.NotNull(model.Section);
+        model.ShowOriginalCommand.Execute(null);
         Press(Named<Button>(window, "ClearSelectionButton"));
+        Assert.Null(model.Section);
         Assert.Null(model.ExtentText);
         Assert.False(model.HasRepairs);
         window.Close();
+    }
+
+    [Fact]
+    public void ACorrectionCanBeLocatedAndExcludedAndEveryChoiceIsVerifiedAgain()
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
+        var window = new CadImportPreviewWindow();
+        var model = window.Model;
+        DesktopControlEnvironment.ArrangeSection(window, 1300, 800);
+        Complete(window.LoadDrawingAsync(Read(GapSquare)));
+        DesktopControlEnvironment.ArrangeSection(window, 1300, 800);
+        model.SetSelection(model.Geometry!.Strokes.Select(stroke => stroke.Entity));
+        Complete(window.PrepareAsync());
+        var item = Assert.Single(model.Repairs);
+        Assert.True(item.IsIncluded);
+
+        // Selecting a row shows the place in the original drawing and keeps the verified section.
+        var canvas = Named<CadPreviewCanvas>(window, "DrawingCanvas");
+        double zoom = canvas.Zoom;
+        model.SelectedRepair = item;
+        Assert.True(model.IsOriginalView);
+        Assert.Equal(item.Proposal.FirstOriginal, model.Focus!.Points[0]);
+        Assert.Same(model.Focus, canvas.Focused);
+        Assert.True(canvas.Zoom > zoom);
+        Assert.Equal(0, Centre(canvas).X, 6);
+        Assert.Equal(0, Centre(canvas).Y, 3);
+        Assert.True(model.CanApply);
+
+        // Excluding it takes the result back at once. The contour then stays open and says why.
+        item.IsIncluded = false;
+        Assert.Null(model.Section);
+        Assert.False(model.CanApply);
+        Assert.Null(model.Focus);
+        Assert.Equal("Korrekturen geändert", model.OutcomeTitle);
+        Complete(window.PrepareAsync());
+        Assert.Null(model.Section);
+        Assert.Equal("1 offene Verbindung", model.OutcomeTitle);
+        Assert.Contains("von Ihnen abgewählt", model.OutcomeDetail);
+        Assert.False(model.HasPendingRepairs);
+        item = Assert.Single(model.Repairs);
+        Assert.False(item.IsIncluded);
+
+        item.IsIncluded = true;
+        Assert.False(model.CanApply);
+        Complete(window.PrepareAsync());
+        Assert.Equal("Querschnitt bereit", model.OutcomeTitle);
+        Assert.True(model.CanApply);
+
+        // A choice made while the previous one is still being prepared discards that run.
+        Assert.Single(model.Repairs).IsIncluded = false;
+        var stale = window.PrepareAsync();
+        Named<TextBox>(window, "ScaleInput").Text = "2:1";
+        Complete(stale);
+        Assert.Null(model.Section);
+        Assert.False(model.HasRepairs);
+        // The exclusion belonged to the old input.
+        Complete(window.PrepareAsync());
+        Assert.NotNull(model.Section);
+        window.Close();
+    }
+
+    [Fact]
+    public void LargerGapsNeedADecisionThatEndsWithTheInputItWasMadeFor()
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
+        var window = new CadImportPreviewWindow();
+        var model = window.Model;
+        Complete(window.LoadDrawingAsync(Read(GapSquare.Replace("0.00005", "0.05", StringComparison.Ordinal))));
+        model.SetSelection(model.Geometry!.Strokes.Select(stroke => stroke.Entity));
+        Named<TextBox>(window, "ConnectionToleranceInput").Text = "0,1";
+        Named<TextBox>(window, "ContourToleranceInput").Text = "0,2";
+        Complete(window.PrepareAsync());
+        Assert.Null(model.Section);
+        Assert.False(model.CanApply);
+        Assert.Equal(CadImportTone.Warning, model.OutcomeTone);
+        Assert.Equal("1 Lücke über 0,01 mm", model.OutcomeTitle);
+        Assert.StartsWith("Die Enden liegen bis zu 0,05 mm auseinander.", model.OutcomeDetail);
+        Assert.False(Assert.Single(model.Repairs).IsIncluded);
+        Assert.Equal(2, model.OpenNodes.Count);
+        Press(Named<Button>(window, "ShowProblemButton"));
+        Assert.Equal(2, model.Focus!.Points.Length);
+
+        var approve = Named<Button>(window, "ApproveRepairsButton");
+        Assert.True(approve.IsVisible);
+        Press(approve);
+        WaitUntil(() => Named<Button>(window, "PrepareButton").IsEffectivelyEnabled);
+        Assert.Equal("Querschnitt bereit", model.OutcomeTitle);
+        Assert.EndsWith("1 Verbindung nach Ihrer Prüfung korrigiert", model.OutcomeDetail);
+        Assert.True(Assert.Single(model.Repairs).IsIncluded);
+
+        // The same input keeps the decision, a changed one asks again.
+        Complete(window.PrepareAsync());
+        Assert.NotNull(model.Section);
+        Named<TextBox>(window, "ConnectionToleranceInput").Text = "0,09";
+        Complete(window.PrepareAsync());
+        Assert.Null(model.Section);
+        Assert.True(model.HasPendingRepairs);
+        window.Close();
+    }
+
+    [Fact]
+    public void ProblemsAreNamedAndVisitedOneAfterTheOther()
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
+        var window = new CadImportPreviewWindow();
+        var model = window.Model;
+        DesktopControlEnvironment.ArrangeSection(window, 1300, 800);
+        // Three places: a gap of 0.5, an end where a second line starts just as close, and the loose end of that line.
+        Complete(window.LoadDrawingAsync(Read(
+            "0|LINE|5|100|100|AcDbEntity|8|0|100|AcDbLine|10|0|20|0|30|0|11|4|21|0|31|0|" +
+            "0|LINE|5|101|100|AcDbEntity|8|0|100|AcDbLine|10|4|20|0.5|30|0|11|4|21|4|31|0|" +
+            "0|LINE|5|102|100|AcDbEntity|8|0|100|AcDbLine|10|4|20|4|30|0|11|0|21|4|31|0|" +
+            "0|LINE|5|103|100|AcDbEntity|8|0|100|AcDbLine|10|0|20|4|30|0|11|0|21|0.00005|31|0|" +
+            "0|LINE|5|104|100|AcDbEntity|8|0|100|AcDbLine|10|-0.00005|20|0|30|0|11|-3|21|-3|31|0|")));
+        DesktopControlEnvironment.ArrangeSection(window, 1300, 800);
+        model.SetSelection(model.Geometry!.Strokes.Select(stroke => stroke.Entity));
+        Complete(window.PrepareAsync());
+        Assert.Equal("3 offene Verbindungen", model.OutcomeTitle);
+        Assert.Equal(CadImportTone.Warning, model.OutcomeTone);
+        Assert.True(model.IsOriginalView);
+        Assert.False(model.HasPendingRepairs);
+        Assert.Equal(new[] { 3, 2, 1 }, model.Problems.Select(problem => problem.Points.Length));
+
+        var canvas = Named<CadPreviewCanvas>(window, "DrawingCanvas");
+        Press(Named<Button>(window, "ShowProblemButton"));
+        Assert.Equal("1 von 3", model.ProblemPosition);
+        Assert.Contains("keinen eindeutigen Verbindungspartner", model.OutcomeDetail);
+        Assert.Equal(0, Centre(canvas).X, 3);
+        Press(Named<Button>(window, "NextProblemButton"));
+        Assert.Equal("2 von 3", model.ProblemPosition);
+        Assert.StartsWith("Das nächste offene Ende ist 0,5 mm entfernt. Automatisch verbunden wird bis 0,0001 mm.", model.OutcomeDetail);
+        Assert.Equal((4, .25), (Math.Round(Centre(canvas).X, 6), Math.Round(Centre(canvas).Y, 6)));
+        // The gap itself is visible at this zoom.
+        Assert.InRange(.5 * canvas.Zoom, 10, canvas.Bounds.Height);
+        Press(Named<Button>(window, "PreviousProblemButton"));
+        Press(Named<Button>(window, "PreviousProblemButton"));
+        Assert.Equal("3 von 3", model.ProblemPosition);
+        Assert.Equal(-3, Centre(canvas).X, 6);
+
+        // Leaving out the element that belongs to the contour is recognised as an incomplete selection.
+        model.SetSelection(model.Geometry!.Strokes.Where(stroke => stroke.Points[0].Y != .5).Select(stroke => stroke.Entity).Take(3));
+        Complete(window.PrepareAsync());
+        Assert.Contains(model.Problems, problem => problem.Description.StartsWith("Hier schließt ein nicht ausgewähltes Element an.", StringComparison.Ordinal));
+        window.Close();
+    }
+
+    [Fact]
+    public void CrossingContoursBranchesAndSeparateSectionsPointToTheirPlace()
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
+        var window = new CadImportPreviewWindow();
+        var model = window.Model;
+        DesktopControlEnvironment.ArrangeSection(window, 1300, 800);
+        const string circle = "0|CIRCLE|5|140|100|AcDbEntity|8|0|100|AcDbCircle|10|4|20|2|30|0|40|1|";
+        Prepare(ClosedSquare + circle);
+        Assert.Equal("Konturen überschneiden oder berühren sich", model.OutcomeTitle);
+        Assert.Equal(CadImportTone.Error, model.OutcomeTone);
+        Assert.False(model.CanApply);
+        Press(Named<Button>(window, "ShowProblemButton"));
+        // One of the two crossings of the circle with the right-hand side.
+        var at = Assert.Single(model.Focus!.Points);
+        Assert.Equal((4, 1), (Math.Round(at.X, 2), Math.Round(Math.Abs(at.Y - 2), 2)));
+        Assert.Equal(2, model.Focus.Elements.Count);
+
+        Prepare(Branch);
+        Assert.Equal("1 Verzweigung", model.OutcomeTitle);
+        Assert.Equal(new PlacedPoint(32, 0, 0), Assert.Single(Assert.Single(model.Problems).Points));
+
+        Prepare(ClosedSquare + ClosedSquare.Replace("|10|0|", "|10|10|", StringComparison.Ordinal).Replace("|10|4|", "|10|14|", StringComparison.Ordinal)
+            .Replace("|11|0|", "|11|10|", StringComparison.Ordinal).Replace("|11|4|", "|11|14|", StringComparison.Ordinal).Replace("|5|1", "|5|2", StringComparison.Ordinal));
+        Assert.Equal("2 getrennte Querschnitte ausgewählt", model.OutcomeTitle);
+        Assert.Equal(CadImportTone.Warning, model.OutcomeTone);
+        Press(Named<Button>(window, "NextProblemButton"));
+        Assert.Equal(4, model.Focus!.Elements.Count);
+        Assert.Equal(12, Centre(Named<CadPreviewCanvas>(window, "DrawingCanvas")).X, 6);
+        window.Close();
+
+        void Prepare(string entities)
+        {
+            Complete(window.LoadDrawingAsync(Read(entities)));
+            DesktopControlEnvironment.ArrangeSection(window, 1300, 800);
+            model.SetSelection(model.Geometry!.Strokes.Select(stroke => stroke.Entity));
+            Complete(window.PrepareAsync());
+            Assert.Null(model.Section);
+            Assert.True(model.HasProblems);
+        }
     }
 
     [Fact]
@@ -231,10 +432,10 @@ public sealed class CadImportPreviewTests
         Assert.Null(model.Section);
         Assert.False(apply.IsEffectivelyEnabled);
 
-        // A blocked result never enables the action.
+        // An unfinished result never enables the action. Open ends are a question about the selection, not a refusal.
         model.SetSelection([new ImportEntityId(drawing.Document.Entities[0].Id)]);
         Complete(window.PrepareAsync());
-        Assert.Equal(CadImportTone.Error, model.OutcomeTone);
+        Assert.Equal(CadImportTone.Warning, model.OutcomeTone);
         Assert.False(apply.IsEffectivelyEnabled);
         window.Close();
     }
@@ -366,10 +567,14 @@ public sealed class CadImportPreviewTests
         using var culture = new UiCultureScope(cultureName);
         var window = new CadImportPreviewWindow();
         Assert.Equal((1100d, 650d), (window.MinWidth, window.MinHeight));
-        Complete(window.LoadDrawingAsync(Read(GapSquare)));
+        // The state with the most controls: gaps that need a decision, at two places.
+        Complete(window.LoadDrawingAsync(Read(GapSquare.Replace("0.00005", "0.05", StringComparison.Ordinal).Replace("10|4|20|4|", "10|4|20|4.05|", StringComparison.Ordinal))));
         window.Model.SetSelection(window.Model.Geometry!.Strokes.Select(s => s.Entity));
+        window.Model.ConnectionToleranceText = "0.1";
+        window.Model.ContourToleranceText = "0.2";
         Complete(window.PrepareAsync());
-        Assert.True(window.Model.HasRepairs);
+        Assert.True(window.Model.HasPendingRepairs);
+        Assert.True(window.Model.HasSeveralProblems);
         foreach (string name in new[] { "AccuracyGroup", "DetailsGroup", "DiagnosticsGroup" })
             Assert.False(Named<Expander>(window, name).IsExpanded);
         window.Show();
@@ -412,7 +617,14 @@ public sealed class CadImportPreviewTests
         Assert.True(status.Bounds.Height >= 28);
         Assert.Equal(drawing.TranslatePoint(new Point(0, drawing.Bounds.Height), root)!.Value.Y,
             status.TranslatePoint(default, root)!.Value.Y, 3);
-        // Only the side columns scroll: the repair proposal stays reachable within the tool column.
+        // The controls of the outcome lie side by side within the tool column.
+        var problem = Named<Grid>(window, "ProblemPanel");
+        foreach (string name in new[] { "ShowProblemButton", "PreviousProblemButton", "NextProblemButton" })
+            Assert.True(Within(Named<Button>(window, name), problem), name);
+        Assert.True(Within(Named<TextBlock>(window, "ProblemPositionText"), problem));
+        Assert.Equal(1, Named<TextBlock>(window, "ProblemPositionText").TextLayout.TextLines.Count);
+        Assert.True(Named<TextBlock>(window, "ProblemPositionText").Bounds.Left >= Named<Button>(window, "ShowProblemButton").Bounds.Right);
+        // Only the side columns scroll: the outcome stays reachable within the tool column.
         var inspector = Named<ScrollViewer>(window, "InspectorScroll");
         Assert.True(inspector.Extent.Height >= inspector.Viewport.Height);
 
@@ -476,14 +688,7 @@ public sealed class CadImportPreviewTests
         model.SetSelection(drawing.Document!.Entities.Select(entity => new ImportEntityId(entity.Id)));
         Complete(window.PrepareAsync());
         Assert.True(model.HasRepairs);
-        Assert.Null(model.Section);
-        // While the repair is open only the indicative preview extent is known.
-        Assert.Equal("4 × 4 mm", model.ExtentText);
-        Assert.Equal("Außenabmessungen aus der Vorschau (indikativ)", model.ExtentLabel);
-
         // The repair moves an arc end, whose import enclosure is its whole circle of 8 × 8 mm.
-        Press(Named<Button>(window, "ApproveRepairsButton"));
-        WaitUntil(() => Named<Button>(window, "PrepareButton").IsEffectivelyEnabled);
         Assert.Equal("Querschnitt bereit", model.OutcomeTitle);
         Assert.Equal("4 × 4 mm", model.ExtentText);
         Assert.Equal("Tatsächliche Außenabmessungen", model.ExtentLabel);
@@ -501,14 +706,18 @@ public sealed class CadImportPreviewTests
             .Replace("10|4|", "10|1000004|", StringComparison.Ordinal).Replace("11|4|", "11|1000004|", StringComparison.Ordinal);
         Complete(window.LoadDrawingAsync(Read(far)));
         model.SetSelection(model.Geometry!.Strokes.Select(stroke => stroke.Entity));
-        Assert.All(model.OpenNodes, node => Assert.Equal(1000000, node.X));
+        Assert.Empty(model.OpenNodes);
         Complete(window.PrepareAsync());
-        Assert.True(model.HasRepairs);
-        Assert.Equal(2, model.OpenNodes.Count);
-        Assert.All(model.OpenNodes.Concat(model.ProposedJoints), node => Assert.Equal(1000000, node.X));
-        Press(Named<Button>(window, "ApproveRepairsButton"));
-        WaitUntil(() => Named<Button>(window, "PrepareButton").IsEffectivelyEnabled);
         Assert.Equal("4 × 4 mm", model.ExtentText);
+        model.SelectedRepair = Assert.Single(model.Repairs);
+        Assert.Equal(2, model.Focus!.Points.Length);
+        Assert.All(model.Focus.Points, node => Assert.Equal(1000000, node.X));
+
+        // Excluded, the gap is an open end of the drawing and a problem at the same place.
+        model.SelectedRepair.IsIncluded = false;
+        Complete(window.PrepareAsync());
+        Assert.Equal(2, model.OpenNodes.Count);
+        Assert.All(model.OpenNodes.Concat(Assert.Single(model.Problems).Points), node => Assert.Equal(1000000, node.X));
         window.Close();
     }
 

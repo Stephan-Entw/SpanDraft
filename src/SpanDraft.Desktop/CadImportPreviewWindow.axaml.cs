@@ -24,7 +24,7 @@ public sealed partial class CadImportPreviewWindow : Window
 
     internal Task LoadDrawingAsync(CadReadResult drawing, string name = "") => Model.LoadDrawingAsync(drawing, name);
 
-    internal Task PrepareAsync(CadPreparationApproval? approval = null) => Model.PrepareAsync(approval);
+    internal Task PrepareAsync() => Model.PrepareAsync();
 
     private async Task<IStorageFile?> PickFileAsync()
     {
