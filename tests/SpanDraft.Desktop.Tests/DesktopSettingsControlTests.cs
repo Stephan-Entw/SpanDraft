@@ -1,6 +1,8 @@
+using System.Runtime.ExceptionServices;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
@@ -580,6 +582,78 @@ public sealed class DesktopSettingsControlTests
             Assert.All(view.GetVisualDescendants().OfType<ResultDiagram>(), d => Assert.Same(layout, d.Projection!.StationLayout));
         }
     }
+
+    /// <summary>
+    /// The profile choice belongs to one window. A named radio button group ties together every settings window that is not
+    /// on screen: a new window then cleared the choice of another one, and when that one belonged to a different thread (as
+    /// between two control tests), the access failure inside the two-way binding recursed until the stack overflowed.
+    /// </summary>
+    [Fact]
+    public void AnotherSettingsWindowDoesNotTouchTheProfileChoice()
+    {
+        var windows = new List<SettingsWindow>();
+        OnItsOwnUiThread(() =>
+        {
+            // On one thread a shared group shows as a lost choice, without ending the test process.
+            foreach (var kind in ProfileOptions[..3])
+            {
+                windows.Add(Create(kind));
+                Assert.Equal(ProfileOptions.Take(windows.Count), windows.Select(CheckedProfile));
+            }
+        });
+        // The windows above still exist and belong to a thread that has ended.
+        OnItsOwnUiThread(() => Assert.All(ProfileOptions[..3], kind => Assert.Equal(kind, CheckedProfile(Create(kind)))));
+        GC.KeepAlive(windows);
+
+        static SettingsWindow Create(UnitProfileKind kind) =>
+            new(new SettingsViewModel(UserSettings.Default.Select(kind), _ => Task.FromResult<string?>(null)));
+
+        static void OnItsOwnUiThread(Action action)
+        {
+            Exception? failure = null;
+            var thread = new Thread(() =>
+            {
+                try { using var environment = new DesktopControlEnvironment(); action(); }
+                catch (Exception exception) { failure = exception; }
+            });
+            thread.Start(); thread.Join();
+            if (failure is not null) ExceptionDispatchInfo.Throw(failure);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClickingAProfileSelectsExactlyThisOne(bool shown)
+    {
+        using var environment = new DesktopControlEnvironment();
+        var settings = UserSettings.Default.WithUnit(QuantityKind.BeamLength, UnitCatalog.Inch);
+        var model = new SettingsViewModel(settings, _ => Task.FromResult<string?>(null));
+        var window = new SettingsWindow(model);
+        if (shown) { var owner = new Window(); owner.Show(); window.Show(owner); }
+        Assert.Equal(UnitProfileKind.Custom, CheckedProfile(window));
+        foreach (var kind in new[] { UnitProfileKind.UnitedStates, UnitProfileKind.MechanicalEngineering, UnitProfileKind.Custom,
+            UnitProfileKind.StructuralEngineering, UnitProfileKind.StructuralEngineering })
+        {
+            ClickProfile(window, kind);
+            Assert.Equal(kind, CheckedProfile(window));
+            Assert.Equal(kind, model.Pending.Profile.Kind);
+        }
+    }
+
+    // The options in the order of the row.
+    private static readonly UnitProfileKind[] ProfileOptions = [UnitProfileKind.MechanicalEngineering,
+        UnitProfileKind.StructuralEngineering, UnitProfileKind.UnitedStates, UnitProfileKind.Custom];
+
+    /// <summary>The profile whose option is checked; fails unless it is exactly one.</summary>
+    internal static UnitProfileKind CheckedProfile(Window window) =>
+        Assert.Single(ProfileOptions.Zip(ProfileRadios(window)), option => option.Second.IsChecked == true).First;
+
+    internal static void ClickProfile(Window window, UnitProfileKind kind) =>
+        ((IToggleProvider)ControlAutomationPeer.CreatePeerForElement(ProfileRadios(window)[Array.IndexOf(ProfileOptions, kind)])).Toggle();
+
+    private static RadioButton[] ProfileRadios(Window window) =>
+        window.FindControl<StackPanel>("ProfileRow")!.Children.OfType<RadioButton>().ToArray();
 
     private static void Click(SettingsWindow window, string name) =>
         window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

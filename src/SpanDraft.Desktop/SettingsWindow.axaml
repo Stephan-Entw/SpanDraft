@@ -52,14 +52,16 @@
                   IsEnabled="{Binding !IsSaving}">
         <StackPanel Spacing="{StaticResource Space16}">
           <TextBlock Text="{x:Static resources:Strings.SettingsUnits}" Classes="sectionTitle" />
+          <!-- No GroupName: the options exclude each other as siblings. Avalonia keeps named groups of all windows that are
+               not on screen in one static list, so a named group would tie this window to other settings windows. -->
           <StackPanel x:Name="ProfileRow" Orientation="Horizontal" Spacing="{StaticResource Space16}">
-            <RadioButton Content="{x:Static resources:Strings.ProfileMechanical}" GroupName="Units"
+            <RadioButton Content="{x:Static resources:Strings.ProfileMechanical}"
                          IsChecked="{Binding IsMechanical, Mode=TwoWay}" />
-            <RadioButton Content="{x:Static resources:Strings.ProfileStructural}" GroupName="Units"
+            <RadioButton Content="{x:Static resources:Strings.ProfileStructural}"
                          IsChecked="{Binding IsStructural, Mode=TwoWay}" />
-            <RadioButton Content="{x:Static resources:Strings.ProfileUnitedStates}" GroupName="Units"
+            <RadioButton Content="{x:Static resources:Strings.ProfileUnitedStates}"
                          IsChecked="{Binding IsUnitedStates, Mode=TwoWay}" />
-            <RadioButton x:Name="CustomProfileOption" Content="{x:Static resources:Strings.ProfileCustom}" GroupName="Units"
+            <RadioButton x:Name="CustomProfileOption" Content="{x:Static resources:Strings.ProfileCustom}"
                          IsVisible="{Binding HasCustomProfile}" IsChecked="{Binding IsCustom, Mode=TwoWay}" />
           </StackPanel>
           <!-- Two columns, so that switching the unit system shows every changed field without scrolling. -->

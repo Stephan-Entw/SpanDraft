@@ -196,6 +196,30 @@ public sealed partial class WorkspaceWindowManagerTests
     }
 
     [Fact]
+    public void SettingsReopenedFromAnotherWorkspaceShowTheAppliedProfile()
+    {
+        using var environment = new DesktopControlEnvironment();
+        WithUiContext(() =>
+        {
+            var (host, _, start, editor) = StartAndProject("profiles");
+            var applied = host.Settings.CurrentSettings.Profile.Kind;
+            foreach (var kind in new[] { UnitProfileKind.UnitedStates, UnitProfileKind.StructuralEngineering, UnitProfileKind.MechanicalEngineering })
+                foreach (var (workspace, button) in new[] { (editor, "CancelButton"), (start, "CancelButton"), (editor, "OkButton"), (start, "OkButton") })
+                {
+                    ClickMenu(workspace.Window, "SettingsMenuItem");
+                    var dialog = host.AppDialogs.Find(AppDialogKind.Settings)!;
+                    Assert.Equal(applied, DesktopSettingsControlTests.CheckedProfile(dialog));
+                    DesktopSettingsControlTests.ClickProfile(dialog, kind);
+                    Assert.Equal(kind, DesktopSettingsControlTests.CheckedProfile(dialog));
+                    ClickButton(dialog.FindControl<Button>(button)!);
+                    Assert.Null(host.AppDialogs.Find(AppDialogKind.Settings));
+                    if (button == "OkButton") applied = kind;
+                    Assert.Equal(applied, host.Settings.CurrentSettings.Profile.Kind);
+                }
+        });
+    }
+
+    [Fact]
     public void AnOperationInOneWindowLeavesTheOtherUsableByItsOwnState()
     {
         using var environment = new DesktopControlEnvironment();
