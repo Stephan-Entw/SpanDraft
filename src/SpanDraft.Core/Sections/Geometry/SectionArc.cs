@@ -4,7 +4,7 @@ namespace SpanDraft.Core.Sections.Geometry;
 
 /// <summary>
 /// A circular arc specified by centre, endpoints and direction. Equal endpoints mean one full turn.
-/// Endpoint radii must agree within floating-point roundoff; endpoints are never snapped.
+/// Endpoint radii must agree within the rounding of the stored coordinates; endpoints are never snapped.
 /// </summary>
 public sealed class SectionArc : SectionSegment
 {
@@ -22,7 +22,8 @@ public sealed class SectionArc : SectionSegment
         var endRadius = DomainGuard.Positive(GeometryMath.Hypot(
             DomainGuard.Finite(end.Y.Meters - center.Y.Meters, nameof(end)),
             DomainGuard.Finite(end.Z.Meters - center.Z.Meters, nameof(end))), nameof(end));
-        if (Math.Abs(radius - endRadius) / Math.Max(radius, endRadius) > GeometryMath.Roundoff)
+        var magnitude = Math.Max(GeometryMath.Magnitude(center), Math.Max(GeometryMath.Magnitude(start), GeometryMath.Magnitude(end)));
+        if (!GeometryMath.SameRadius(radius, endRadius, magnitude))
             throw new ArgumentException("The endpoints must lie on the same circle.", nameof(end));
 
         Radius = Length.FromMeters(radius);
@@ -34,6 +35,14 @@ public sealed class SectionArc : SectionSegment
         EndZDirection = endZ;
         var angle = Math.Atan2(StartYDirection * endZ - StartZDirection * endY,
             StartYDirection * endY + StartZDirection * endZ);
+        // Two rounded directions fix a small angle only to an absolute accuracy, while the area of the circular segment
+        // depends on its cube. The chord is almost normal to the radius there and gives the angle its relative accuracy.
+        var chordY = (end.Y.Meters - start.Y.Meters) / radius;
+        var chordZ = (end.Z.Meters - start.Z.Meters) / radius;
+        var shallow = start != end && Math.Abs(angle) < 1;
+        if (shallow)
+            angle = Math.Atan2(StartYDirection * chordZ - StartZDirection * chordY,
+                1 + StartYDirection * chordY + StartZDirection * chordZ);
         if (start != end && angle == 0)
             throw new ArgumentException("Distinct endpoints must define a non-zero representable angle.", nameof(end));
         var sign = direction == ArcDirection.Counterclockwise ? 1 : -1;
@@ -48,6 +57,13 @@ public sealed class SectionArc : SectionSegment
         var (sine, cosine) = Math.SinCos(SweepRadians / 2);
         MidYDirection = StartYDirection * cosine - StartZDirection * sine;
         MidZDirection = StartZDirection * cosine + StartYDirection * sine;
+        if (shallow && sweep < 1)
+        {
+            // The circular segment stands on its stored chord, so its axis is the chord normal.
+            var chord = sign * GeometryMath.Hypot(chordY, chordZ);
+            MidYDirection = chordZ / chord;
+            MidZDirection = -chordY / chord;
+        }
     }
 
     private SectionArc(SectionArc source) : base(source.End, source.Start)

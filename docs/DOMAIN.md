@@ -69,10 +69,23 @@ ordered line segments and exact circular arcs with matching endpoints. They
 must not self-intersect or have overlapping elements. Either contour
 orientation gives the same properties. Holes always subtract material.
 
+Two boundary elements are in contact when they are closer than
+`64 × 2⁻⁵²` times the largest of the contour size, the distance of its
+coordinates from the coordinate origin and its radii. This is the rounding
+budget of the stored coordinates, not a physical tolerance: a rotated or
+translated drawing can round an exact contact to a tiny gap. A wider gap is
+a gap, and nothing is snapped or repaired. An element shorter than this
+distance, such as a residual edge between two tangent arcs, belongs to the
+joint of its neighbors. It still counts in the properties. Contours made
+only of axis-parallel lines are compared exactly.
+
 An arc is defined by its center, endpoints and direction. Equal endpoints
 denote a full circle. Otherwise the sweep must be representable and nonzero.
-The endpoint radii may differ by at most `64 × 2⁻⁵²` relative. The start
-radius defines the arc, endpoints stay fixed, and reversal preserves the
+The endpoint radii may differ by at most `64 × 2⁻⁵²` times the larger of the
+radius and the largest coordinate of the arc, because the rounding of a small
+fillet follows its coordinates. The difference may never exceed `2⁻³⁰` of the
+radius: coarser coordinates do not define the circle. The start radius
+defines the arc, endpoints stay fixed, and reversal preserves the
 radius and sweep magnitude. The original start point is kept through
 reversals: its exact distance from the center is the radius of the represented
 circle where an exact boundary is needed
@@ -137,6 +150,14 @@ is +y. Angles offer U and V, the larger and smaller principal axes, with sides
 from the directed axes above. Their full geometry retains y/z properties.
 Y/Z and U/V retain distinct identities even when properties are equal.
 
+`ContourSectionDefinition` offers a section given directly by its contours.
+It has Y and Z when |Iᵧz| ≤ `64 × 2⁻⁵² × √(Iᵧ I_z)`, the criterion of the
+[installed tensor](COUPLED_BENDING.md#numerical-contract), and U and V
+otherwise. The stored geometry is its only input. It accepts no import
+deviation or drawing tolerance, so no such value can hide a coupling. A
+nominally symmetric drawing with coordinate residue is therefore coupled and
+cannot stand next to a manual section in that position.
+
 A manual definition supplies positive finite A and positive finite I and W
 per explicitly named axis. Each manual axis has W⁺ = W⁻ = W. One axis can be
 Y, Z, U or V. Two axes must be the distinct pair Y/Z or U/V. Axis lists are
@@ -144,8 +165,8 @@ immutable and use that canonical order. A manual definition has only the
 supplied properties. `GetAxis` raises `ArgumentOutOfRangeException` for an
 undefined designation and `KeyNotFoundException` for a defined but absent axis.
 
-Parametric sections implement `IGeometricSectionDefinition`, which exposes
-their complete geometry and geometric properties. Manual and legacy
+Parametric and contour sections implement `IGeometricSectionDefinition`, which
+exposes their complete geometry and geometric properties. Manual and legacy
 sections do not.
 
 ## Segment bending

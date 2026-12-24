@@ -5,12 +5,23 @@ internal static class GeometryMath
     internal const double Epsilon = 2.2204460492503131e-16;
     // A rounding budget, never a physical length or area tolerance.
     internal const double Roundoff = 64 * Epsilon;
+    // The coarsest radius an arc may have: coordinates that resolve it worse lie too far from the origin for its size.
+    private const double RadiusResolution = 1.0 / (1 << 30);
 
     internal static double Hypot(double y, double z)
     {
         var scale = Math.Max(Math.Abs(y), Math.Abs(z));
         return scale == 0 ? 0 : scale * Math.Sqrt((y / scale) * (y / scale) + (z / scale) * (z / scale));
     }
+
+    /// <summary>
+    /// Whether two radii differ by no more than the rounding of the coordinates they come from. That rounding scales
+    /// with the coordinates, not with the radius, so a small fillet far from the origin has the larger budget.
+    /// </summary>
+    internal static bool SameRadius(double a, double b, double coordinate) => Math.Abs(a - b) <=
+        Math.Min(Roundoff * Math.Max(coordinate, Math.Max(a, b)), RadiusResolution * Math.Min(a, b));
+
+    internal static double Magnitude(SectionPoint point) => Math.Max(Math.Abs(point.Y.Meters), Math.Abs(point.Z.Meters));
 
     internal static double ArcParameter(SectionArc arc, double yDirection, double zDirection)
     {
@@ -140,6 +151,26 @@ internal sealed class GeometryFrame
             DomainGuard.Finite(point.Z, nameof(contours));
             size = Math.Max(size, Math.Max(Math.Abs(point.Y), Math.Abs(point.Z)));
         }
+    }
+
+    /// <summary>
+    /// The distance below which the stored coordinates do not separate two boundary elements: the rounding budget at
+    /// the scale of the contours, of their distance from the coordinate origin and of their radii. It is zero for
+    /// contours of axis-parallel lines only: comparing their stored coordinates is exact at any scale.
+    /// </summary>
+    internal double ContactDistance(IEnumerable<SectionContour> contours)
+    {
+        double magnitude = 0;
+        var exact = true;
+        foreach (var contour in contours)
+        foreach (var segment in contour.Segments)
+        {
+            exact &= segment is SectionLine && (segment.Start.Y == segment.End.Y || segment.Start.Z == segment.End.Z);
+            magnitude = Math.Max(magnitude, GeometryMath.Magnitude(segment.Start));
+            if (segment is SectionArc arc)
+                magnitude = Math.Max(magnitude, Math.Max(GeometryMath.Magnitude(arc.Center), arc.Radius.Meters));
+        }
+        return exact ? 0 : GeometryMath.Roundoff * Math.Max(1, Math.ScaleB(magnitude, -Exponent));
     }
 
     internal Point2 Point(SectionPoint point) => new(

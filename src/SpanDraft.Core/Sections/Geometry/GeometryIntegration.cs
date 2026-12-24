@@ -4,12 +4,20 @@ namespace SpanDraft.Core.Sections.Geometry;
 
 internal static class GeometryIntegration
 {
-    internal static SectionGeometryProperties Calculate(SectionGeometry geometry) => Calculate(geometry, false, out _);
+    internal static SectionGeometryProperties Calculate(SectionGeometry geometry) => Calculate(geometry, false, out _, out _);
 
     internal static SectionGeometryProperties Calculate(SectionGeometry geometry, out CoordinateAxisModuli moduli) =>
-        Calculate(geometry, true, out moduli);
+        Calculate(geometry, true, out moduli, out _);
 
-    private static SectionGeometryProperties Calculate(SectionGeometry geometry, bool coordinateAxes, out CoordinateAxisModuli moduli)
+    /// <summary>
+    /// Also decides whether the product moment is roundoff, |Iyz| &lt;= 64 * 2^-52 * sqrt(Iy Iz). The decision uses the
+    /// scaled frame, so an underflow of Iyz in SI units cannot hide a coupling.
+    /// </summary>
+    internal static SectionGeometryProperties Calculate(SectionGeometry geometry, out CoordinateAxisModuli moduli,
+        out bool uncoupled) => Calculate(geometry, true, out moduli, out uncoupled);
+
+    private static SectionGeometryProperties Calculate(SectionGeometry geometry, bool coordinateAxes,
+        out CoordinateAxisModuli moduli, out bool uncoupled)
     {
         var contours = new[] { geometry.OuterContour }.Concat(geometry.Holes).ToArray();
         var frame = GeometryFrame.Create(contours);
@@ -27,6 +35,7 @@ internal static class GeometryIntegration
         DomainGuard.Positive(iy.Value, nameof(geometry));
         DomainGuard.Positive(iz.Value, nameof(geometry));
         DomainGuard.Finite(iyz.Value, nameof(geometry));
+        uncoupled = Math.Abs(iyz.Value) <= GeometryMath.Roundoff * Math.Sqrt(iy.Value) * Math.Sqrt(iz.Value);
 
         var scale = Math.Max(iy.Value, iz.Value);
         var difference = (iy - iz).Value / scale;

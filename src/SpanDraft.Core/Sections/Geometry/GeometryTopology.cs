@@ -1,263 +1,196 @@
 namespace SpanDraft.Core.Sections.Geometry;
 
-/// <summary>Analytic intersections and ray crossings; no boundary tessellation or repair.</summary>
+/// <summary>
+/// Validity of analytic boundaries; no tessellation, no snapping and no repair. Two elements conflict when they cross
+/// or come within the contact distance of each other, except around a joint they share. The least distance of two
+/// elements that do not cross lies at an endpoint of one of them or on a common normal, so checking the crossings,
+/// the endpoints and the normals is complete. Every quantity is accurate to a few units of the stored coordinates,
+/// far below the contact distance: contact is always refused and a gap of twice the contact distance never is.
+/// </summary>
 internal static class GeometryTopology
 {
     internal static void ValidateContour(SectionContour contour)
     {
         var frame = GeometryFrame.Create([contour]);
-        var segments = contour.Segments;
-        for (var i = 0; i < segments.Count; i++)
-        for (var j = i + 1; j < segments.Count; j++)
+        double contact = frame.ContactDistance([contour]);
+        var elements = BoundaryElement.Resolve(contour, frame, contact);
+        for (var i = 0; i < elements.Length; i++)
         {
-            var adjacent = j == i + 1 || i == 0 && j == segments.Count - 1;
-            if (Conflict(segments[i], segments[j], frame, adjacent))
-                throw new ArgumentException("A contour must be simple, without self-intersections or overlapping segments.", nameof(contour));
+            if (elements[i].IsFullTurn && contour.Segments.Count > 1)
+                throw NotSimple();
+            for (var j = i + 1; j < elements.Length; j++)
+            {
+                if (JoinedConflict(elements[i], elements[j], contact) ?? Conflict(elements[i], elements[j], contact))
+                    throw NotSimple();
+            }
         }
         var area = GeometryIntegration.Integrate(contour, frame, 0, 0).Area.Value;
         DomainGuard.Positive(Math.Abs(area), nameof(contour));
+
+        static ArgumentException NotSimple() =>
+            new("A contour must be simple, without self-intersections or overlapping segments.", nameof(contour));
     }
 
     internal static void ValidateHoles(SectionGeometry geometry)
     {
         if (geometry.Holes.Count == 0)
             return;
-        var frame = GeometryFrame.Create(new[] { geometry.OuterContour }.Concat(geometry.Holes));
-        foreach (var hole in geometry.Holes)
+        SectionContour[] contours = [geometry.OuterContour, .. geometry.Holes];
+        var frame = GeometryFrame.Create(contours);
+        double contact = frame.ContactDistance(contours);
+        var boundaries = Array.ConvertAll(contours, contour => BoundaryElement.Resolve(contour, frame, contact));
+        for (var i = 1; i < contours.Length; i++)
         {
-            if (BoundariesConflict(geometry.OuterContour, hole, frame) ||
-                !Contains(geometry.OuterContour, frame.Point(hole.Segments[0].Start), frame))
+            if (BoundariesConflict(boundaries[0], boundaries[i], contact) ||
+                !Contains(contours[0], boundaries[i][0].Start, frame))
                 throw new ArgumentException("A hole must be strictly inside the outer contour, without touching its boundary.", nameof(geometry));
         }
-        for (var i = 0; i < geometry.Holes.Count; i++)
-        for (var j = i + 1; j < geometry.Holes.Count; j++)
+        var bounds = Array.ConvertAll(boundaries, elements => elements.Select(element => element.Bounds).Aggregate(BoundaryBox.Union));
+        for (var i = 1; i < contours.Length; i++)
+        for (var j = i + 1; j < contours.Length; j++)
         {
-            var a = geometry.Holes[i];
-            var b = geometry.Holes[j];
-            if (BoundariesConflict(a, b, frame) ||
-                Contains(a, frame.Point(b.Segments[0].Start), frame) ||
-                Contains(b, frame.Point(a.Segments[0].Start), frame))
+            // Holes in separate boxes can neither touch nor contain one another.
+            if (bounds[i].IsApart(bounds[j], contact))
+                continue;
+            if (BoundariesConflict(boundaries[i], boundaries[j], contact) ||
+                Contains(contours[i], boundaries[j][0].Start, frame) ||
+                Contains(contours[j], boundaries[i][0].Start, frame))
                 throw new ArgumentException("Holes must be disjoint and cannot touch or contain one another.", nameof(geometry));
         }
     }
 
-    private static bool BoundariesConflict(SectionContour a, SectionContour b, GeometryFrame frame) =>
-        a.Segments.Any(first => b.Segments.Any(second => Conflict(first, second, frame, false)));
-
-    private static bool Conflict(SectionSegment a, SectionSegment b, GeometryFrame frame, bool allowSharedEndpoints)
+    private static bool BoundariesConflict(BoundaryElement[] a, BoundaryElement[] b, double contact)
     {
-        if (a is SectionLine lineA && b is SectionLine lineB)
-            return LinesConflict(lineA, lineB, frame, allowSharedEndpoints);
-
-        if (a is SectionLine line && b is SectionArc arc)
-            return LineArcIntersections(line, arc, frame).Any(point => !Allowed(point));
-        if (a is SectionArc arcA && b is SectionLine otherLine)
-            return LineArcIntersections(otherLine, arcA, frame).Any(point => !Allowed(point));
-
-        var first = (SectionArc)a;
-        var second = (SectionArc)b;
-        var centerA = frame.Point(first.Center);
-        var centerB = frame.Point(second.Center);
-        var radiusA = frame.Radius(first);
-        var radiusB = frame.Radius(second);
-        var commonEndpoints = first.Start == second.Start || first.Start == second.End ||
-            first.End == second.Start || first.End == second.End;
-        if (centerA == centerB && (radiusA == radiusB ||
-            commonEndpoints && Math.Abs(radiusA - radiusB) <= GeometryMath.Roundoff * Math.Max(radiusA, radiusB)))
+        foreach (var first in a)
+        foreach (var second in b)
         {
-            if (Math.Abs(first.SweepRadians) == Math.Tau || Math.Abs(second.SweepRadians) == Math.Tau ||
-                Interior(first, second.Start) || Interior(first, second.End) ||
-                Interior(second, first.Start) || Interior(second, first.End) ||
-                InteriorPoint(first, second) || InteriorPoint(second, first))
-                return true;
-            return new[] { first.Start, first.End }.Any(point =>
-                OnCircleArc(second, frame.Point(point), frame) && !Allowed(frame.Point(point)));
-        }
-        return ArcIntersections(first, second, frame).Any(point => !Allowed(point));
-
-        bool Allowed(Point2 point) => SharedEndpointAllowed(a, b, point, frame, allowSharedEndpoints);
-
-        bool Interior(SectionArc target, SectionPoint point)
-        {
-            var relative = frame.Point(point) - frame.Point(target.Center);
-            return GeometryMath.OnArc(target, GeometryMath.ArcParameter(target, relative.Y, relative.Z), true);
-        }
-
-        bool InteriorPoint(SectionArc source, SectionArc target)
-        {
-            var point = frame.ArcPoint(source, Math.Abs(source.SweepRadians) / 2);
-            var relative = point - frame.Point(target.Center);
-            return GeometryMath.OnArc(target, GeometryMath.ArcParameter(target, relative.Y, relative.Z), true);
-        }
-    }
-
-    private static bool LinesConflict(SectionLine a, SectionLine b, GeometryFrame frame, bool allowSharedEndpoints)
-    {
-        var start = frame.Point(a.Start);
-        var direction = frame.Point(a.End) - start;
-        var other = frame.Point(b.Start);
-        var otherDirection = frame.Point(b.End) - other;
-        var separation = other - start;
-        var determinant = GeometryMath.Cross(direction, otherDirection);
-        if (determinant.Value == 0)
-        {
-            if (GeometryMath.Cross(separation, direction).Value != 0)
-                return false;
-            var useY = Math.Abs(direction.Y) >= Math.Abs(direction.Z);
-            var t0 = useY ? separation.Y / direction.Y : separation.Z / direction.Z;
-            var difference = frame.Point(b.End) - start;
-            var t1 = useY ? difference.Y / direction.Y : difference.Z / direction.Z;
-            var low = Math.Max(0, Math.Min(t0, t1));
-            var high = Math.Min(1, Math.Max(t0, t1));
-            if (low > high)
-                return false;
-            if (low < high)
-                return true;
-            return !SharedEndpointAllowed(a, b, start + direction * low, frame, allowSharedEndpoints);
-        }
-
-        var t = (GeometryMath.Cross(separation, otherDirection) / determinant).Value;
-        var u = (GeometryMath.Cross(separation, direction) / determinant).Value;
-        if (!InSegment(t) || !InSegment(u))
-            return false;
-        return !SharedEndpointAllowed(a, b, start + direction * t, frame, allowSharedEndpoints);
-    }
-
-    private static IEnumerable<Point2> LineArcIntersections(SectionLine line, SectionArc arc, GeometryFrame frame)
-    {
-        var start = frame.Point(line.Start);
-        var direction = frame.Point(line.End) - start;
-        var relative = start - frame.Point(arc.Center);
-        var radius = frame.Radius(arc);
-        var a = GeometryMath.Dot(direction, direction);
-        var b = 2 * GeometryMath.Dot(relative, direction);
-        var c = GeometryMath.Dot(relative, relative) - Extended.Product(radius, radius);
-        // Declared shared endpoints are known roots. Factoring them avoids an
-        // ill-conditioned discriminant at shallow, almost tangent arc/chord joins.
-        var startShared = line.Start == arc.Start || line.Start == arc.End;
-        var endShared = line.End == arc.Start || line.End == arc.End;
-        if (startShared || endShared)
-        {
-            if (startShared)
-                yield return start;
-            if (endShared)
-                yield return frame.Point(line.End);
-            if (!(startShared && endShared))
-            {
-                var other = (-b / a).Value - (startShared ? 0 : 1);
-                if (InSegment(other))
-                {
-                    var point = start + direction * other;
-                    if (OnCircleArc(arc, point, frame))
-                        yield return point;
-                }
-            }
-            yield break;
-        }
-        var discriminant = b * b - 4 * a * c;
-        if (discriminant.Value < 0)
-            yield break;
-        var root = Math.Sqrt(discriminant.Value);
-        var q = -0.5 * (b.Value + Math.CopySign(root, b.Value));
-        if (q == 0)
-        {
-            var t = (-b / (2 * a)).Value;
-            if (InSegment(t))
-            {
-                var point = start + direction * t;
-                if (OnCircleArc(arc, point, frame))
-                    yield return point;
-            }
-            yield break;
-        }
-        foreach (var t in new[] { ((Extended)q / a).Value, (c / q).Value })
-        {
-            if (InSegment(t))
-            {
-                var point = start + direction * t;
-                if (OnCircleArc(arc, point, frame))
-                    yield return point;
-            }
-        }
-    }
-
-    private static IEnumerable<Point2> ArcIntersections(SectionArc a, SectionArc b, GeometryFrame frame)
-    {
-        var centerA = frame.Point(a.Center);
-        var centerB = frame.Point(b.Center);
-        var separation = centerB - centerA;
-        var distance = GeometryMath.Hypot(separation.Y, separation.Z);
-        if (distance == 0)
-            yield break;
-
-        // Shared endpoints are known intersections. Reflecting one across the
-        // centre line finds the other without an ill-conditioned square root
-        // at tangency. A full circle has only one distinct endpoint.
-        var startShared = a.Start == b.Start || a.Start == b.End;
-        var endShared = a.End == b.Start || a.End == b.End;
-        if (startShared || endShared)
-        {
-            var shared = frame.Point(startShared ? a.Start : a.End);
-            yield return shared;
-            if (startShared && endShared && a.Start != a.End)
-            {
-                yield return frame.Point(a.End);
-                yield break;
-            }
-
-            var reflectionNormal = new Point2(-separation.Z / distance, separation.Y / distance);
-            var offset = GeometryMath.Dot(shared - centerA, reflectionNormal);
-            var reflected = shared - reflectionNormal * (2 * offset).Value;
-            if (OnCircleArc(a, reflected, frame) && OnCircleArc(b, reflected, frame))
-                yield return reflected;
-            yield break;
-        }
-
-        var ra = frame.Radius(a);
-        var rb = frame.Radius(b);
-        if (distance > (ra + rb) * (1 + GeometryMath.Roundoff) ||
-            distance < Math.Abs(ra - rb) * (1 - GeometryMath.Roundoff))
-            yield break;
-        var along = ((Extended.Product(ra, ra) - Extended.Product(rb, rb) +
-            GeometryMath.Dot(separation, separation)) / (2 * distance)).Value;
-        var heightSquared = Extended.Product(ra - along, ra + along).Value;
-        if (heightSquared < -GeometryMath.Roundoff * ra * ra)
-            yield break;
-        var height = Math.Sqrt(Math.Max(0, heightSquared));
-        var direction = separation * (1 / distance);
-        var midpoint = centerA + direction * along;
-        var normal = new Point2(-direction.Z, direction.Y);
-        foreach (var point in new[] { midpoint + normal * height, midpoint - normal * height })
-        {
-            if (OnCircleArc(a, point, frame) && OnCircleArc(b, point, frame))
-                yield return point;
-        }
-    }
-
-    private static bool InSegment(double parameter) =>
-        parameter >= -GeometryMath.Roundoff && parameter <= 1 + GeometryMath.Roundoff;
-
-    private static bool OnCircleArc(SectionArc arc, Point2 point, GeometryFrame frame)
-    {
-        var relative = point - frame.Point(arc.Center);
-        return GeometryMath.OnArc(arc, GeometryMath.ArcParameter(arc, relative.Y, relative.Z));
-    }
-
-    private static bool SharedEndpointAllowed(SectionSegment a, SectionSegment b, Point2 point,
-        GeometryFrame frame, bool allow)
-    {
-        if (!allow)
-            return false;
-        foreach (var endpoint in new[] { a.Start, a.End })
-        {
-            if (endpoint != b.Start && endpoint != b.End)
-                continue;
-            var shared = frame.Point(endpoint);
-            var error = GeometryMath.Hypot(point.Y - shared.Y, point.Z - shared.Z);
-            if (error <= GeometryMath.Roundoff * Math.Max(1, GeometryMath.Hypot(shared.Y, shared.Z)))
+            if (Conflict(first, second, contact))
                 return true;
         }
         return false;
+    }
+
+    /// <summary>Two elements without a common joint: any crossing or contact.</summary>
+    private static bool Conflict(BoundaryElement a, BoundaryElement b, double contact)
+    {
+        // Every point lies in the box of its element up to rounding, so elements in boxes farther apart than the
+        // contact distance have at least this distance.
+        if (a.Bounds.IsApart(b.Bounds, contact))
+            return false;
+        if (b.DistanceTo(a.Start) <= contact || b.DistanceTo(a.End) <= contact ||
+            a.DistanceTo(b.Start) <= contact || a.DistanceTo(b.End) <= contact)
+            return true;
+        if (a.IsArc && b.IsArc)
+            return ArcsMeet(a, b, contact);
+        if (a.IsArc || b.IsArc)
+            return a.IsArc ? LineMeetsArc(b, a, contact) : LineMeetsArc(a, b, contact);
+        var u = a.End - a.Start;
+        var v = b.End - b.Start;
+        return OppositeSides(u, b.Start - a.Start, b.End - a.Start) && OppositeSides(v, a.Start - b.Start, a.End - b.Start);
+
+        static bool OppositeSides(Point2 direction, Point2 first, Point2 second) =>
+            Math.Sign(GeometryMath.Cross(direction, first).Value) * Math.Sign(GeometryMath.Cross(direction, second).Value) < 0;
+    }
+
+    /// <summary>
+    /// Two elements that meet in a joint, or null when they have none. Their joint is no conflict; a free endpoint on the
+    /// other element and a second intersection are. The stored joint is taken as the known intersection: solving for it
+    /// again would be ill-conditioned at a tangent joint, whose rounded circles may just miss or cross each other.
+    /// </summary>
+    private static bool? JoinedConflict(BoundaryElement a, BoundaryElement b, double contact)
+    {
+        bool startJoined = a.StartJoint == b.StartJoint || a.StartJoint == b.EndJoint;
+        bool endJoined = a.EndJoint == b.StartJoint || a.EndJoint == b.EndJoint;
+        if (!startJoined && !endJoined)
+            return null;
+        if (startJoined && endJoined)
+        {
+            // The two elements close the contour. Two lines enclose nothing, and two arcs must be distinct.
+            return a.IsArc && b.IsArc ? b.DistanceTo(a.PointAt(a.Sweep / 2)) <= contact : !a.IsArc && !b.IsArc;
+        }
+        bool otherStartJoined = b.StartJoint == a.StartJoint || b.StartJoint == a.EndJoint;
+        if (b.DistanceTo(startJoined ? a.End : a.Start) <= contact ||
+            a.DistanceTo(otherStartJoined ? b.End : b.Start) <= contact)
+            return true;
+        if (a.IsArc && b.IsArc)
+            return ArcsMeetAgain(a, startJoined, b, contact);
+        if (a.IsArc)
+            return LineMeetsArcAgain(b, otherStartJoined, a, contact);
+        return b.IsArc && LineMeetsArcAgain(a, startJoined, b, contact);
+    }
+
+    private static bool LineMeetsArc(BoundaryElement line, BoundaryElement arc, double contact)
+    {
+        var direction = line.End - line.Start;
+        double length = GeometryMath.Hypot(direction.Y, direction.Z);
+        direction *= 1 / length;
+        double along = GeometryMath.Dot(arc.Center - line.Start, direction).Value;
+        // The foot of the centre is the only point of the line whose normal is a normal of the circle.
+        var foot = line.Start + direction * along;
+        double offset = arc.OffsetFromCircle(foot);
+        if (Math.Abs(offset) <= contact)
+            return along >= 0 && along <= length && arc.Covers(foot);
+        if (offset > 0)
+            return false;
+        double half = Math.Sqrt(-offset * (2 * arc.Radius + offset));
+        return Meets(along - half) || Meets(along + half);
+
+        bool Meets(double position) =>
+            position >= 0 && position <= length && arc.Covers(line.Start + direction * position);
+    }
+
+    private static bool LineMeetsArcAgain(BoundaryElement line, bool fromStart, BoundaryElement arc, double contact)
+    {
+        var joint = fromStart ? line.Start : line.End;
+        var direction = (fromStart ? line.End : line.Start) - joint;
+        double length = GeometryMath.Hypot(direction.Y, direction.Z);
+        direction *= 1 / length;
+        double chord = -2 * GeometryMath.Dot(joint - arc.Center, direction).Value;
+        // A chord whose arc nowhere leaves it by more than the contact distance belongs to the joint.
+        return chord > contact && chord <= length && arc.Covers(joint + direction * chord) &&
+            Math.Abs(arc.OffsetFromCircle(joint + direction * (chord / 2))) > contact;
+    }
+
+    private static bool ArcsMeet(BoundaryElement a, BoundaryElement b, double contact)
+    {
+        var separation = b.Center - a.Center;
+        double distance = GeometryMath.Hypot(separation.Y, separation.Z);
+        // Concentric arcs have a constant distance, which their endpoints already decide.
+        if (distance == 0)
+            return false;
+        var direction = separation * (1 / distance);
+        if (NormalContact(direction) || NormalContact(direction * -1))
+            return true;
+        double along = ((a.Radius - b.Radius) * ((a.Radius + b.Radius) / distance) + distance) / 2;
+        double heightSquared = (a.Radius - along) * (a.Radius + along);
+        if (!(heightSquared > 0))
+            return false;
+        var height = new Point2(-direction.Z, direction.Y) * Math.Sqrt(heightSquared);
+        var middle = a.Center + direction * along;
+        return Meets(middle + height) || Meets(middle - height);
+
+        bool NormalContact(Point2 normal) => a.Covers(a.Center + normal * a.Radius) &&
+            b.DistanceTo(a.PointAt(a.ParameterOf(a.Center + normal * a.Radius))) <= contact;
+
+        bool Meets(Point2 point) => a.Covers(point) && b.Covers(point);
+    }
+
+    private static bool ArcsMeetAgain(BoundaryElement a, bool fromStart, BoundaryElement b, double contact)
+    {
+        var separation = b.Center - a.Center;
+        double distance = GeometryMath.Hypot(separation.Y, separation.Z);
+        if (distance == 0)
+            return false;
+        // The second intersection is the mirror image of the joint across the line of centres.
+        var joint = fromStart ? a.Start : a.End;
+        var normal = new Point2(-separation.Z / distance, separation.Y / distance);
+        double chord = 2 * GeometryMath.Dot(joint - a.Center, normal).Value;
+        var second = joint - normal * chord;
+        if (Math.Abs(chord) <= contact || !a.Covers(second) || !b.Covers(second))
+            return false;
+        // As for a line, arcs that nowhere separate by more than the contact distance up to there share the joint.
+        double parameter = a.ParameterOf(second);
+        return b.DistanceTo(a.PointAt(((fromStart ? 0 : a.Sweep) + parameter) / 2)) > contact;
     }
 
     private static bool Contains(SectionContour contour, Point2 point, GeometryFrame frame)
