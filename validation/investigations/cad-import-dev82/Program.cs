@@ -241,7 +241,8 @@ static CadMeasuredSection RunAutomatic(CadImportSession session, CadImportDecisi
     if (decisions.SelectedElements is not null)
         decisions = decisions with { DrawingSpace = null };
     var result = CadSectionMeasurement.ImportAutomatic(session, decisions, drawingScale, tolerances);
-    if (approve && result.Geometry.Candidate?.Preparation is { } plan)
+    // Small repairs are applied without approval. Only larger ones wait for it.
+    if (approve && result.Geometry.Candidate is { DecisionPending: true, Preparation: { } plan })
     {
         var included = Enumerable.Range(0, plan.Connections.Items.Length).ToImmutableHashSet();
         result = CadSectionMeasurement.ImportAutomatic(session, decisions, drawingScale, tolerances, new(plan, included));

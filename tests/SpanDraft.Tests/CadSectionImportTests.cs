@@ -735,7 +735,7 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void AutomaticPreparationRequestsRepairsAndRejectsStaleConsent()
+    public void AutomaticPreparationAppliesSmallRepairsAndRejectsStaleDecisions()
     {
         var doc = new CadPlacementDocument();
         doc.Add(doc.Model, Line(0, 0, 4, 0));
@@ -745,13 +745,16 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
         var session = Session(doc, 1e-5);
         var choices = Decisions(doc, .001);
         var options = new CadPreparationTolerances(1e-7, 1e-7);
-        var pending = CadSectionImport.DeriveAutomatic(session, choices, options, cancellationToken: Token);
-        Assert.Equal(CadSectionImportIssue.PreparationApprovalRequired, Assert.Single(pending.Findings).Issue);
-        var plan = Assert.IsType<CadPreparationPlan>(pending.Candidate!.Preparation);
-        Assert.Single(plan.Connections.Items);
-        Assert.Empty(pending.Candidate.AppliedConnections);
+        var automatic = CadSectionImport.DeriveAutomatic(session, choices, options, cancellationToken: Token);
+        var snapshot = Verified(automatic);
+        var plan = Assert.IsType<CadPreparationPlan>(automatic.Candidate!.Preparation);
+        Assert.Equal(Assert.Single(plan.Connections.Items), Assert.Single(automatic.Candidate.AppliedConnections));
+        Assert.Empty(plan.DecisionRequired);
+        Assert.False(automatic.Candidate.DecisionPending);
         var approval = new CadPreparationApproval(plan, [0]);
-        var snapshot = Verified(CadSectionImport.DeriveAutomatic(session, choices, options, approval, cancellationToken: Token));
+        var approved = Verified(CadSectionImport.DeriveAutomatic(session, choices, options, approval, cancellationToken: Token));
+        Assert.Equal(snapshot.Points.AsEnumerable(), approved.Points);
+        Assert.Equal(snapshot.Summary, approved.Summary);
         Assert.InRange(snapshot.Summary.RepairBoundMeters, 5e-8, options.ConnectionMeters);
         Assert.InRange(snapshot.Summary.TotalBoundMeters, snapshot.Summary.RepairBoundMeters, 1e-5);
         var wrongScale = CadSectionImport.DeriveAutomatic(session, Decisions(doc, .0005), options, approval, cancellationToken: Token);
@@ -759,6 +762,7 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
         var declined = CadSectionImport.DeriveAutomatic(session, choices, options, new(plan, []), cancellationToken: Token);
         Assert.Null(declined.Snapshot);
         Assert.Empty(declined.Candidate!.AppliedConnections);
+        Assert.Equal(new[] { CadOpenEndReason.Excluded, CadOpenEndReason.Excluded }, declined.Candidate.OpenEnds.Select(end => end.Reason));
         var stale = CadSectionImport.DeriveAutomatic(session, choices, new(2e-7, 1e-7), approval, cancellationToken: Token);
         Assert.Equal(CadSectionImportIssue.StalePreparationApproval, Assert.Single(stale.Findings).Issue);
         var changed = session.WithParameters(new CadImportParameters(1e-6));

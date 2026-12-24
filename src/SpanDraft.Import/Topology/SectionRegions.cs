@@ -69,10 +69,11 @@ internal sealed partial class SectionImportRun
                 if (quarterOutput.Count != 0 && !adjacent &&
                     !SweepBounds(prior.Edge).Separate(SweepBounds(next.Edge)) &&
                     !QuarterSourceDisjoint(prior.Edge.Segment.Source!.Value, next.Edge.Segment.Source!.Value))
-                    throw new Refusal(CadSectionImportIssue.BoundaryRelationshipUnproved, next.Edge.Segment.Source);
+                    throw new Refusal(CadSectionImportIssue.BoundaryRelationshipUnproved, next.Edge.Segment.Source,
+                        other: prior.Edge.Segment.Source);
                 if (!Disjoint(prior.Edge, next.Edge, adjacent))
                     throw new Refusal(sameRing ? CadSectionImportIssue.InvalidBoundary : CadSectionImportIssue.BoundaryRelationshipUnproved,
-                        rings[next.Ring].Sources[0]);
+                        next.Edge.Segment.Source ?? rings[next.Ring].Sources[0], other: prior.Edge.Segment.Source);
             }
             active.Add(next);
         }

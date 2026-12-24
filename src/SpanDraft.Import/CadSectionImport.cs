@@ -54,7 +54,8 @@ public enum CadSectionImportIssue
     StaleDecisionRevision, PreparationApprovalRequired, StalePreparationApproval, DrawingSpaceSelectionRequired, InvalidDrawingScale,
 }
 
-public sealed record CadSectionImportFinding(CadSectionImportIssue Issue, ImportEntityId? Subject = null);
+/// <param name="Other">The second element if the finding concerns the relationship of two elements.</param>
+public sealed record CadSectionImportFinding(CadSectionImportIssue Issue, ImportEntityId? Subject = null, ImportEntityId? Other = null);
 public sealed record CadMaterialRegion(ImportEntityId OuterSource, ImmutableArray<ImportEntityId> HoleSources);
 
 public sealed class CadSectionImportResult

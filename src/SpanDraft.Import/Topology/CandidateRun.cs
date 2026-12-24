@@ -136,8 +136,8 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
                         Connections = approval is null ? null : new(approval.Plan.Connections, approval.Connections, true),
                     };
                     Connect(space);
-                    if (approval is null && connectionProposals is { Items.IsEmpty: false } proposals)
-                        preparation = new(session, planInputs, automatic.Tolerances, proposals);
+                    if (connectionProposals is { Items.IsEmpty: false } proposals)
+                        preparation = approval?.Plan ?? new(session, planInputs, automatic.Tolerances, proposals);
                 }
                 if (findings.Count == beforeRepair &&
                     (merges.Count != 0 || gaps.Count != 0 || quarterArcRepairs.Count != 0 || appliedConnections.Count != 0))
@@ -149,6 +149,9 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
             }
         }
         DeriveScale(space, frame);
+        var openEnds = automatic is null ? [] : FindOpenEnds(nodes);
+        bool decisionPending = automatic is { Approval: null } && preparation is not null && !openEnds.IsEmpty &&
+            openEnds.All(end => end.Reason == CadOpenEndReason.DecisionRequired);
         if (selected.Count == 0)
             Report(new(CadCandidateIssue.NoSelectedGeometry));
 
@@ -157,7 +160,7 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
         bool unresolved = source.Findings.Any(f => f.Issue is not (CadSourceIssue.OpenChain or CadSourceIssue.BranchedTopology))
             || findings.Any(f => f.Issue is not (CadCandidateIssue.ConflictingScaleEvidence or
                 CadCandidateIssue.NormalizationAmbiguous));
-        var status = blocked ? CadSourceTopologyStatus.Blocked : unresolved || preparation is not null
+        var status = blocked ? CadSourceTopologyStatus.Blocked : unresolved
             ? CadSourceTopologyStatus.DecisionRequired : CadSourceTopologyStatus.Analyzed;
         Check();
         return new()
@@ -168,7 +171,7 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
             ConnectionProposals = connectionProposals, AppliedConnections = [.. appliedConnections],
             ApproximateMerges = [.. approximateMerges],
             ExperimentalPlane = experimentalPlane, ExperimentalPlaneRefusal = experimentalPlaneRefusal,
-            ProvedFrame = frame, Charged = source.Charged + charged, Preparation = preparation, PhysicalExtentMeters = physicalExtent,
+            ProvedFrame = frame, Charged = source.Charged + charged, Preparation = preparation, DecisionPending = decisionPending, OpenEnds = openEnds, PhysicalExtentMeters = physicalExtent,
             GapEdges = [.. gaps], ScaleCandidates = [.. scaleCandidates],
             ConfirmedMetersPerDrawingUnit = confirmedScale, Findings = [.. findings],
         };

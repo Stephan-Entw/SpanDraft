@@ -73,7 +73,7 @@ internal sealed partial class CandidateRun
         }
 
         var proposals = ImmutableArray.CreateBuilder<CadConnectionProposal>();
-        int conflicts = 0;
+        var conflicts = ImmutableDictionary.CreateBuilder<ImportEndpointId, CadOpenEndReason>();
         foreach (var first in neighbors.Keys.Order(Comparer<ImportEndpointId>.Create(CompareEndpoints)))
         {
             Check();
@@ -84,7 +84,8 @@ internal sealed partial class CandidateRun
             var b = endpoints[second];
             if (count != 1 || degrees[b.Point] != 1 || neighbors.GetValueOrDefault(second).Count != 1 || first.Segment == second.Segment)
             {
-                conflicts++;
+                Conflict(first, count == 1 && first.Segment == second.Segment
+                    ? CadOpenEndReason.ElementWouldCollapse : CadOpenEndReason.SeveralPartners);
                 continue;
             }
 
@@ -92,11 +93,13 @@ internal sealed partial class CandidateRun
             var bound = Physical(DistanceUpper(a - b), scale.MetersPerDrawingUnit);
             var firstCurve = curves[first.Segment].Analytic;
             var secondCurve = curves[second.Segment].Analytic;
-            if (!(bound <= tolerance) || !(distance.Value > 0) ||
-                !Supported(firstCurve) || !Supported(secondCurve) ||
-                (a - endpoints[Other(second)]).MayBeZero || (b - endpoints[Other(first)]).MayBeZero)
+            CadOpenEndReason? refusal = !(bound <= tolerance) || !(distance.Value > 0) ? CadOpenEndReason.NoPartner :
+                !Supported(firstCurve) || !Supported(secondCurve) ? CadOpenEndReason.UnsupportedCurve :
+                (a - endpoints[Other(second)]).MayBeZero || (b - endpoints[Other(first)]).MayBeZero
+                    ? CadOpenEndReason.ElementWouldCollapse : null;
+            if (refusal is { } reason)
             {
-                conflicts++;
+                Conflict(first, reason);
                 continue;
             }
             if (CompareEndpoints(first, second) >= 0)
@@ -123,19 +126,27 @@ internal sealed partial class CandidateRun
 
         var quarters = FindQuarters(proposals, degrees, scale.MetersPerDrawingUnit, tolerance);
         connectionProposals = new(session.Revision, scale, tolerance, decisions.OuterBoundarySource,
-            selection, decisions.SelectedElements, proposals.ToImmutable(), conflicts, quarters);
+            selection, decisions.SelectedElements, proposals.ToImmutable(), conflicts.ToImmutable(), quarters);
+        ImmutableHashSet<int> included;
         if (confirmation is null)
-            return;
-        if (!confirmation.Proposals.Items.SequenceEqual(connectionProposals.Items) ||
+        {
+            if (decisions.AutomaticPreparation is null)
+                return;
+            // Not a confirmation: these repairs are admissible without one. The larger ones stay open.
+            included = [.. Enumerable.Range(0, proposals.Count).Where(i => proposals[i].Unattended)];
+        }
+        else if (!confirmation.Proposals.Items.SequenceEqual(connectionProposals.Items) ||
             !confirmation.Proposals.QuarterArcRepairs.SequenceEqual(quarters) ||
             confirmation.Included.Any(index => index < 0 || index >= proposals.Count))
         {
             Report(new(CadCandidateIssue.StaleConnections));
             return;
         }
+        else
+            included = confirmation.Included;
 
         // Quarter edits share the existing whole-ring proof and are confirmed as a group.
-        int selectedQuarters = confirmation.Included.Count(i => proposals[i].Kind == CadConnectionKind.QuarterArc);
+        int selectedQuarters = included.Count(i => proposals[i].Kind == CadConnectionKind.QuarterArc);
         if (selectedQuarters != 0 && selectedQuarters != proposals.Count(p => p.Kind == CadConnectionKind.QuarterArc))
         {
             Report(new(CadCandidateIssue.ConflictingRepair));
@@ -144,14 +155,14 @@ internal sealed partial class CandidateRun
         bool acceptQuarters = selectedQuarters != 0;
         var exactMerges = ImmutableArray.CreateBuilder<CadEndpointMerge>();
         var moves = new Dictionary<ImportEndpointId, BoundedVector>();
-        foreach (int i in confirmation.Included.Order())
+        foreach (int i in included.Order())
         {
             Check();
             var proposal = proposals[i];
             if (acceptQuarters && proposal.Kind == CadConnectionKind.QuarterArc)
                 continue;
             var merge = proposal.Merge;
-            if (proposal.Kind == CadConnectionKind.Approximation && !confirmation.AllowApproximation)
+            if (proposal.Kind == CadConnectionKind.Approximation && confirmation is { AllowApproximation: false })
             {
                 Report(new(CadCandidateIssue.InvalidRepair, First: proposal.First, Second: proposal.Second));
                 return;
@@ -191,7 +202,7 @@ internal sealed partial class CandidateRun
         Repair(exactMerges.ToImmutable(), acceptQuarters ? quarters : []);
         if (before != findings.Count)
             return;
-        foreach (int i in confirmation.Included.Order())
+        foreach (int i in included.Order())
         {
             Check();
             var proposal = proposals[i];
@@ -205,6 +216,12 @@ internal sealed partial class CandidateRun
                 { DisplacementBound = DistanceUpper(Exact(target.Point) - original) });
             endpoints[merge.Moved] = target;
             movedCurves.Add(merge.Moved.Segment);
+        }
+
+        void Conflict(ImportEndpointId end, CadOpenEndReason reason)
+        {
+            Charge(96);
+            conflicts.Add(end, reason);
         }
 
         void AddNeighbor(ImportEndpointId first, ImportEndpointId second)

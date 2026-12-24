@@ -343,18 +343,23 @@ public sealed class CadDividedArcTests
         return section;
     }
 
-    /// <summary>The product path: the first run proposes the repairs, the second one applies all of them after approval.</summary>
+    /// <summary>
+    /// The product path: one run finds and applies the repairs. The explicit approval of all of them must give the same section.
+    /// </summary>
     private static CadMeasuredSection ImportWithRepairs(CadPlacementDocument doc, double connectionMeters)
     {
         var session = CadImportSession.Create(doc.Build(), new CadImportParameters(Tolerance), Token);
         var limits = new CadPreparationTolerances(connectionMeters, 1e-7);
-        var proposed = CadSectionMeasurement.ImportAutomatic(session, Decisions(session), Millimeters, limits, cancellationToken: Token);
-        Assert.Null(proposed.Section);
-        var plan = proposed.Geometry.Candidate!.Preparation!;
-        Assert.Contains(plan.Connections.Items, item => item.Kind == CadConnectionKind.Approximation);
-        var section = CadSectionMeasurement.ImportAutomatic(session, Decisions(session), Millimeters, limits,
-            new(plan, Enumerable.Range(0, plan.Connections.Items.Length).ToImmutableHashSet()), cancellationToken: Token);
+        var section = CadSectionMeasurement.ImportAutomatic(session, Decisions(session), Millimeters, limits, cancellationToken: Token);
         Assert.True(section.Status == CadSectionImportStatus.Verified, section.CoreRefusal ?? string.Join(", ", section.Geometry.Findings));
+        var plan = section.Geometry.Candidate!.Preparation!;
+        Assert.Contains(plan.Connections.Items, item => item.Kind == CadConnectionKind.Approximation);
+        Assert.Equal(plan.Connections.Items.AsEnumerable(), section.Geometry.Candidate.AppliedConnections);
+        var approved = CadSectionMeasurement.ImportAutomatic(session, Decisions(session), Millimeters, limits,
+            new(plan, Enumerable.Range(0, plan.Connections.Items.Length).ToImmutableHashSet()), cancellationToken: Token);
+        Assert.Equal(approved.Geometry.Snapshot!.Points.AsEnumerable(), section.Geometry.Snapshot!.Points);
+        Assert.Equal(Segments(approved), Segments(section));
+        Assert.Equal(approved.Geometry.Snapshot.Summary, section.Geometry.Snapshot.Summary);
         return section;
     }
 

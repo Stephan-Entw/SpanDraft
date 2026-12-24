@@ -153,9 +153,6 @@ public sealed class CadLocalOriginTests
         var scale = new CadDrawingScale(CadDrawingUnit.Millimeter, 1, 1);
         var tolerances = new CadPreparationTolerances(1e-7, 1e-7);
         var measured = CadSectionMeasurement.ImportAutomatic(session, decisions, scale, tolerances, cancellationToken: Token);
-        if (measured.Geometry.Candidate?.Preparation is { } plan)
-            measured = CadSectionMeasurement.ImportAutomatic(session, decisions, scale, tolerances,
-                new(plan, [.. Enumerable.Range(0, plan.Connections.Items.Length)]), cancellationToken: Token);
         if (verified)
             Assert.True(measured.Status == CadSectionImportStatus.Verified, measured.CoreRefusal ?? string.Join(", ", measured.Geometry.Findings));
         return (measured.Geometry, measured);

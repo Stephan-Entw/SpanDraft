@@ -23,7 +23,7 @@ internal sealed partial class SectionImportRun
             if (failure is null)
                 return boundaries;
             if (pass == 11 || split.Count == 0)
-                throw new Refusal(failure.Issue, failure.Subject);
+                throw new Refusal(failure.Issue, failure.Subject, other: failure.Other);
             for (int i = 0; i < rings.Count; i++)
             {
                 Check();
@@ -165,16 +165,16 @@ internal sealed partial class SectionImportRun
                     (IsPolygonalRepair(earlier) || IsPolygonalRepair(next)) &&
                     !Disjoint(earlier.Edge, next.Edge, forward || backward))
                     throw new Refusal(sameRing ? CadSectionImportIssue.InvalidBoundary :
-                        CadSectionImportIssue.BoundaryRelationshipUnproved, next.Edge.Segment.Source);
+                        CadSectionImportIssue.BoundaryRelationshipUnproved, next.Edge.Segment.Source, other: earlier.Edge.Segment.Source);
                 bool proved = forward ? ProveAdjacent(earlier, next) :
                     backward ? ProveAdjacent(next, earlier) : Separate(earlier, next);
                 if (!proved)
                 {
                     var issue = sameRing ? CadSectionImportIssue.InvalidBoundary : CadSectionImportIssue.BoundaryRelationshipUnproved;
                     if (earlier.Approximate)
-                        Mark(issue, earlier.Edge.Segment);
+                        Mark(issue, earlier.Edge.Segment, next.Edge.Segment);
                     if (next.Approximate)
-                        Mark(issue, next.Edge.Segment);
+                        Mark(issue, next.Edge.Segment, earlier.Edge.Segment);
                 }
             }
             active.Add(next);
@@ -200,11 +200,11 @@ internal sealed partial class SectionImportRun
             return Adjacent(first, second, commonPlacedPoint);
         }
 
-        void Mark(CadSectionImportIssue issue, CadMeterSegment segment)
+        void Mark(CadSectionImportIssue issue, CadMeterSegment segment, CadMeterSegment? other = null)
         {
             if (split.Add(segment))
                 Charge(96);
-            failure ??= new(issue, segment.Source);
+            failure ??= new(issue, segment.Source, other?.Source);
         }
     }
 

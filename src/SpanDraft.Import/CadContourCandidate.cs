@@ -19,14 +19,38 @@ public readonly record struct CadScaleConfirmation(RawBlockId Space, double Mete
 public enum CadConnectionKind { EndpointMerge, QuarterArc, Approximation }
 public sealed record CadConnectionProposal(ImportEndpointId First, ImportEndpointId Second,
     PlacedPoint FirstOriginal, PlacedPoint SecondOriginal, double DistanceMeters,
-    double DisplacementBoundMeters, CadConnectionKind Kind, CadEndpointMerge Merge);
+    double DisplacementBoundMeters, CadConnectionKind Kind, CadEndpointMerge Merge)
+{
+    /// <summary>Whether the automatic preparation may apply this repair without a decision of the user.</summary>
+    public bool Unattended => DisplacementBoundMeters <= CadPreparationTolerances.UnattendedRepairMeters;
+}
+
+public enum CadOpenEndReason
+{
+    /// <summary>No other end lies within the connection tolerance.</summary>
+    NoPartner,
+    /// <summary>Several ends or joints lie within the connection tolerance.</summary>
+    SeveralPartners,
+    /// <summary>One of the two ends belongs to a curve whose ends are not repaired.</summary>
+    UnsupportedCurve,
+    /// <summary>Both ends belong to one element, or joining them would leave an element without length.</summary>
+    ElementWouldCollapse,
+    /// <summary>The repair is known, but too large to be applied without a decision.</summary>
+    DecisionRequired,
+    /// <summary>The user excluded the repair.</summary>
+    Excluded,
+}
+
+/// <summary>A contour end that is still open after the automatic preparation, with the nearest other open end.</summary>
+public sealed record CadOpenEnd(ImportEndpointId Endpoint, PlacedPoint Point, CadOpenEndReason Reason,
+    ImportEndpointId? Nearest, double? NearestDistanceMeters);
 
 public sealed class CadConnectionProposals
 {
     internal CadConnectionProposals(Guid revision, CadScaleConfirmation scale, double toleranceMeters,
         ImportEntityId? outerBoundary, ImmutableHashSet<ImportEntityId> selection,
         ImmutableHashSet<ImportEntityId>? explicitSelection,
-        ImmutableArray<CadConnectionProposal> items, int conflictCount,
+        ImmutableArray<CadConnectionProposal> items, ImmutableDictionary<ImportEndpointId, CadOpenEndReason> conflicts,
         ImmutableArray<CadQuarterArcRepair> quarterArcRepairs)
     {
         Revision = revision;
@@ -36,7 +60,7 @@ public sealed class CadConnectionProposals
         Selection = selection;
         ExplicitSelection = explicitSelection;
         Items = items;
-        ConflictCount = conflictCount;
+        Conflicts = conflicts;
         QuarterArcRepairs = quarterArcRepairs;
     }
 
@@ -47,7 +71,9 @@ public sealed class CadConnectionProposals
     internal ImmutableHashSet<ImportEntityId> Selection { get; }
     internal ImmutableHashSet<ImportEntityId>? ExplicitSelection { get; }
     public ImmutableArray<CadConnectionProposal> Items { get; }
-    public int ConflictCount { get; }
+    /// <summary>Ends with a partner within the tolerance that cannot be joined, with the reason.</summary>
+    public ImmutableDictionary<ImportEndpointId, CadOpenEndReason> Conflicts { get; }
+    public int ConflictCount => Conflicts.Count;
     public ImmutableArray<CadQuarterArcRepair> QuarterArcRepairs { get; }
 }
 
@@ -142,7 +168,11 @@ public sealed class CadContourCandidateResult
     public ImmutableArray<CadAppliedQuarterArcRepair> QuarterArcRepairs { get; internal init; } = [];
     public ImmutableArray<CadGapEdge> GapEdges { get; internal init; } = [];
     public ImmutableArray<CadScaleCandidate> ScaleCandidates { get; internal init; } = [];
+    /// <summary>The connection repairs the automatic preparation found, applied or not.</summary>
     public CadPreparationPlan? Preparation { get; internal init; }
+    /// <summary>Whether only repairs that need a decision of the user are missing for closed contours.</summary>
+    public bool DecisionPending { get; internal init; }
+    public ImmutableArray<CadOpenEnd> OpenEnds { get; internal init; } = [];
     public PlaneCoordinate? PhysicalExtentMeters { get; internal init; }
     public double? ConfirmedMetersPerDrawingUnit { get; internal init; }
     public ImmutableArray<CadCandidateFinding> Findings { get; internal init; } = [];

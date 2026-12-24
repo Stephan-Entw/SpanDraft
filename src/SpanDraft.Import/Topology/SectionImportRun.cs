@@ -7,14 +7,18 @@ namespace SpanDraft.Import.Topology;
 internal sealed partial class SectionImportRun(CadContourCandidateResult candidate, CadImportDecisions decisions,
     double tolerance, long budget, CancellationToken token, Action<CadSourceNode>? converted, bool keepRoundedArcs)
 {
-    private sealed class Refusal(CadSectionImportIssue issue, ImportEntityId? subject = null, bool radialRepresentation = false) : Exception
+    private sealed class Refusal(CadSectionImportIssue issue, ImportEntityId? subject = null, bool radialRepresentation = false,
+        ImportEntityId? other = null) : Exception
     {
         internal bool RadialRepresentation { get; } = radialRepresentation;
-        internal CadSectionImportFinding Finding { get; } = new(issue, subject);
+        internal CadSectionImportFinding Finding { get; } = new(issue, subject, other);
     }
 
     private readonly Planarity.ProvedFrame frame = candidate.ProvedFrame!.Value;
     private readonly double scale = candidate.ConfirmedMetersPerDrawingUnit!.Value;
+    private readonly bool approximateConnections = !candidate.AppliedConnections.IsEmpty &&
+        (decisions.AutomaticPreparation is not null || decisions.Connections?.AllowApproximation == true);
+    private readonly double? repairLimit = RepairLimit(candidate, decisions);
     private readonly Dictionary<ImportEndpointId, Joint> joints = [];
     private readonly Dictionary<ImportEntityId, PlacedCurve> analytic = [];
     private readonly Dictionary<ImportEntityId, BoundedVector> envelopes = [];
@@ -70,8 +74,8 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
                 CadSourceTopologyStatus.ResourceFailure => Terminal(CadSectionImportStatus.ResourceFailure, CadSectionImportIssue.ResourceLimit),
                 CadSourceTopologyStatus.Blocked => WithCandidate(CadSectionImportStatus.Blocked,
                     new(CadSectionImportIssue.CandidateBlocked)),
-                _ => WithCandidate(CadSectionImportStatus.DecisionRequired, new(candidate.Preparation is null ? CadSectionImportIssue.CandidateUnresolved :
-                        CadSectionImportIssue.PreparationApprovalRequired)),
+                _ => WithCandidate(CadSectionImportStatus.DecisionRequired, new(candidate.DecisionPending ? CadSectionImportIssue.PreparationApprovalRequired :
+                        CadSectionImportIssue.CandidateUnresolved)),
             };
         if (decisions.OuterBoundarySource is { } outer &&
             !candidate.Chains.Any(chain => chain.Steps.Any(step => step.Curve == outer)))
@@ -79,12 +83,6 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
         if (repairsRequested && decisions.Connections is null &&
             (decisions.RepairLimitMeters is not { } cap || !double.IsFinite(cap) || cap <= 0))
             return WithCandidate(CadSectionImportStatus.DecisionRequired, new(CadSectionImportIssue.RepairLimitRequired));
-        if (decisions.AutomaticPreparation?.Approval is { } approval)
-            decisions = decisions with
-            {
-                ConnectionToleranceMeters = approval.Plan.Connections.ToleranceMeters,
-                Connections = new(approval.Plan.Connections, approval.Connections, true),
-            };
         decisions.AutomaticPreparation?.Progress?.Report(CadImportPhase.Conversion);
         SectionImportRun Create(bool keepRoundedArcs) => new(candidate, decisions, parameters.ContourToleranceMeters,
             budget - session.Placement.Charged - candidate.Charged, token, converted, keepRoundedArcs)
@@ -383,7 +381,6 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
     private void PrepareCircularOutput()
     {
         bool selectiveApproximation = decisions.ExperimentalSelectiveArcApproximation;
-        bool approximateConnections = decisions.Connections?.AllowApproximation == true && !candidate.AppliedConnections.IsEmpty;
         if (!selectiveApproximation && !approximateConnections)
             return;
         var affected = new HashSet<ImportEntityId>();
@@ -501,11 +498,18 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
         repairBound = Math.Max(repairBound, metres);
     }
 
-    private bool WithinRepairLimit(double metres)
+    private bool WithinRepairLimit(double metres) => double.IsFinite(metres) && metres <= repairLimit!.Value;
+
+    private static double? RepairLimit(CadContourCandidateResult candidate, CadImportDecisions decisions)
     {
-        var limit = decisions.Connections is null ? decisions.RepairLimitMeters : decisions.ConnectionToleranceMeters;
-        return double.IsFinite(metres) && metres <= limit!.Value &&
-            (decisions.AutomaticPreparation is not { } automatic || metres <= automatic.Tolerances.ConnectionMeters);
+        if (decisions.AutomaticPreparation is not { } automatic)
+            return decisions.Connections is null ? decisions.RepairLimitMeters : decisions.ConnectionToleranceMeters;
+        if (candidate.AppliedConnections.IsEmpty)
+            return decisions.RepairLimitMeters is { } limit ? Math.Min(limit, automatic.Tolerances.ConnectionMeters) : null;
+        // Without a decision on a larger repair, no point of a refitted arc may move further than an unattended repair.
+        double tolerance = candidate.ConnectionProposals!.ToleranceMeters;
+        return candidate.AppliedConnections.All(connection => connection.Unattended)
+            ? Math.Min(tolerance, CadPreparationTolerances.UnattendedRepairMeters) : tolerance;
     }
 
     private CadSectionSnapshot CompactSnapshot(CadMeterRing outer, IEnumerable<CadMeterRing> holes, CadSectionImportSummary summary)
