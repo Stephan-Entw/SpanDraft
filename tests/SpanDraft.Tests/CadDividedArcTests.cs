@@ -166,8 +166,11 @@ public sealed class CadDividedArcTests
         static (double X, double Y) On(double angle) => (10 * Math.Cos(angle), 10 * Math.Sin(angle));
         var (a, b, c) = (On(0), On(1.2), On(1.2 * (1 - back)));
         Refused(Measure([Loop((a.X, a.Y, Math.Tan(.3)), (b.X, b.Y, -Math.Tan(.3 * back)), (c.X, c.Y, 0), (0, 0, 0))]));
-        // Returning all the way, it encloses nothing.
-        Refused(Measure([Loop((a.X, a.Y, Math.Tan(.3)), (b.X, b.Y, -Math.Tan(.3)))]));
+        // Returning all the way, it encloses nothing. The last bits of the coordinates decide whether the two rounded
+        // circles cross, touch or lie inside each other, so all these cases must be covered on every platform.
+        for (int x = -3; x <= 3; x++)
+        for (int y = -3; y <= 3; y++)
+            Refused(Measure([Loop((a.X, a.Y, Math.Tan(.3)), (Ulps(b.X, x), Ulps(b.Y, y), -Math.Tan(.3)))]));
     }
 
     [Fact]
@@ -261,6 +264,9 @@ public sealed class CadDividedArcTests
         }
         return area;
     }
+
+    private static double Ulps(double value, int count) =>
+        BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(value) + count);
 
     private static readonly CadDrawingScale Millimeters = new(CadDrawingUnit.Millimeter, 1, 1);
 

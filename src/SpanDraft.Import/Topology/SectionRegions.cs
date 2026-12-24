@@ -270,6 +270,9 @@ internal sealed partial class SectionImportRun
         }
         if (a.Segment.Arc is { } ac && b.Segment.Arc is { } bc)
         {
+            // Before any exact comparison: rounding alone may put one of two equal circles inside the other.
+            if (keepRoundedArcs && !ac.FullTurn && !bc.FullTurn && SameCircle(ac, bc))
+                return ApartOnOneCircle(a.Segment, b.Segment, Share);
             var delta = Vector(ac.Center, bc.Center);
             Dyadic q = MeterDot(delta, delta), sum = (Dyadic)ac.Radius + bc.Radius, difference = (Dyadic)ac.Radius - bc.Radius;
             if (q.Exceeds(sum * sum) || (difference * difference).Exceeds(q))
@@ -289,25 +292,34 @@ internal sealed partial class SectionImportRun
         return a.Segment.Arc is null ? LineArc(a, b, adjacent) : LineArc(b, a, adjacent);
     }
 
+    // Centres and radii of one divided circle differ by no more than the certified rounding.
+    private bool SameCircle(CadMeterArc a, CadMeterArc b)
+    {
+        var delta = Meter(b.Center) - Meter(a.Center);
+        return Bounded.Add(Bounded.Add(Up(delta.X), Up(delta.Y)), Math.Abs(a.Radius - b.Radius)) <= conversionBound;
+    }
+
+    /// <summary>
+    /// Whether two arcs of one divided circle meet only in their shared joints. The rounded circles have no meaningful
+    /// intersections. The arcs overlap exactly if one contains an end of the other or both joints close the same way round.
+    /// </summary>
+    private bool ApartOnOneCircle(CadMeterSegment a, CadMeterSegment b, Func<CadMeterPointId, bool> shared)
+    {
+        keptRoundedArcs |= a.Arc!.Value.Center != b.Arc!.Value.Center || a.Arc.Value.Radius != b.Arc.Value.Radius;
+        if (shared(a.Start) && shared(a.End))
+            return (a.Start == b.Start) != (a.Arc.Value.Counterclockwise == b.Arc.Value.Counterclockwise);
+        return Off(a, b.Start) && Off(a, b.End) && Off(b, a.Start) && Off(b, a.End);
+
+        bool Off(CadMeterSegment arc, CadMeterPointId id) => shared(id) && (id == arc.Start || id == arc.End) ||
+            OnArc(arc, Meter(points[id.Value]) - Meter(arc.Arc!.Value.Center)) == false;
+    }
+
     /// <summary>Whether two open arcs on circles that are not separated as a whole meet only in their shared joints.</summary>
     private bool ArcsDisjoint(Edge a, CadMeterArc ac, Edge b, CadMeterArc bc, Func<CadMeterPointId, bool> shared)
     {
         bool aStart = shared(a.Segment.Start), aEnd = shared(a.Segment.End);
         var delta = Meter(bc.Center) - Meter(ac.Center);
         var square = delta.Dot(delta);
-        if (Bounded.Add(Bounded.Add(Up(delta.X), Up(delta.Y)), Math.Abs(ac.Radius - bc.Radius)) <= conversionBound)
-        {
-            // One divided circle whose centres and radii differ by rounding only, so its intersections are undefined. The
-            // arcs overlap exactly if one contains an end point of the other or both joints close the same way round.
-            keptRoundedArcs = true;
-            if (aStart && aEnd)
-                return (a.Segment.Start == b.Segment.Start) != (ac.Counterclockwise == bc.Counterclockwise);
-            return Clear(a, b) && Clear(b, a);
-
-            bool Clear(Edge arc, Edge other) => Off(arc, other.Segment.Start) && Off(arc, other.Segment.End);
-            bool Off(Edge arc, CadMeterPointId id) => shared(id) && (id == arc.Segment.Start || id == arc.Segment.End) ||
-                OnArc(arc.Segment, Meter(points[id.Value]) - Meter(arc.Segment.Arc!.Value.Center)) == false;
-        }
         if (Sign(square) <= 0)
             return false;
         // Distinct circles have at most two common points, which are then the two joints.
