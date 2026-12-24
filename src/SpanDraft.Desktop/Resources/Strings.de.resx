@@ -805,6 +805,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportApplyNotConnected" xml:space="preserve"><value>Die Übernahme ist in dieser experimentellen Version noch nicht angebunden. Es wurde nichts gespeichert.</value></data>
   <data name="CadImportOpen" xml:space="preserve"><value>Datei öffnen …</value></data>
   <data name="CadImportOpenTip" xml:space="preserve"><value>DXF- oder DWG-Datei öffnen</value></data>
+  <data name="CadImportSectionOutdated" xml:space="preserve"><value>Veraltet: Dieser Querschnitt passt nicht mehr zur aktuellen Auswahl oder zu den Einstellungen.</value></data>
   <data name="CadImportFileType" xml:space="preserve"><value>CAD-Zeichnungen</value></data>
   <data name="CadImportModeElement" xml:space="preserve"><value>Element</value></data>
   <data name="CadImportModeElementTip" xml:space="preserve"><value>Einzelne Zeichnungselemente aus- oder abwählen</value></data>
@@ -812,6 +813,25 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportModeContourTip" xml:space="preserve"><value>Ganze Kontur oder unverzweigte offene Kette auswählen; bei verzweigter Geometrie wird das angeklickte Element gewählt</value></data>
   <data name="CadImportModeOuter" xml:space="preserve"><value>Außenkontur</value></data>
   <data name="CadImportModeOuterTip" xml:space="preserve"><value>Eine Kante der Außenkontur des Materials anklicken</value></data>
+  <data name="CadImportModeLine" xml:space="preserve"><value>Linie</value></data>
+  <data name="CadImportModeLineTip" xml:space="preserve"><value>Fehlende Linie mit zwei Klicks ergänzen. Endpunkte und Schnittpunkte werden gefangen, mit Umschalt bleibt die Linie waagerecht oder senkrecht. Die Datei ändert sich nicht.</value></data>
+  <data name="CadImportModeArc" xml:space="preserve"><value>Bogen</value></data>
+  <data name="CadImportModeArcTip" xml:space="preserve"><value>Fehlenden Bogen mit drei Klicks ergänzen: Anfang, Ende und Wölbung. Nahe am knickfreien Übergang rastet die Wölbung ein. Die Datei ändert sich nicht.</value></data>
+  <data name="CadImportSketchStart" xml:space="preserve"><value>Anfangspunkt</value></data>
+  <data name="CadImportSketchEnd" xml:space="preserve"><value>Endpunkt</value></data>
+  <data name="CadImportSketchCurvature" xml:space="preserve"><value>Wölbung</value></data>
+  <data name="CadImportLegendAdded" xml:space="preserve"><value>Ergänztes gestrichelt</value></data>
+  <data name="CadImportAdditions" xml:space="preserve"><value>Ergänzt: {0}</value></data>
+  <data name="CadImportAdditionsNone" xml:space="preserve"><value>Nichts ergänzt</value></data>
+  <data name="CadImportAdditionsTip" xml:space="preserve"><value>Nicht Teil der CAD-Datei. Ein ergänztes Element wird auch entfernt, wenn es mit dem Werkzeug „Element“ abgewählt wird.</value></data>
+  <data name="CadImportAddedLineOne" xml:space="preserve"><value>{0} Linie</value></data>
+  <data name="CadImportAddedLineMany" xml:space="preserve"><value>{0} Linien</value></data>
+  <data name="CadImportAddedArcOne" xml:space="preserve"><value>{0} Bogen</value></data>
+  <data name="CadImportAddedArcMany" xml:space="preserve"><value>{0} Bögen</value></data>
+  <data name="CadImportUndoAddition" xml:space="preserve"><value>Ergänzung rückgängig machen</value></data>
+  <data name="CadImportUndoAdditionTip" xml:space="preserve"><value>Letzte Ergänzung rückgängig machen (Strg+Z)</value></data>
+  <data name="CadImportBridge" xml:space="preserve"><value>Mit Linie schließen</value></data>
+  <data name="CadImportBridgeTip" xml:space="preserve"><value>Eine gerade Linie zwischen den beiden Enden ergänzen</value></data>
   <data name="CadImportClearSelection" xml:space="preserve"><value>Auswahl löschen</value></data>
   <data name="CadImportClearSelectionTip" xml:space="preserve"><value>Auswahl und Außenkontur verwerfen (Esc)</value></data>
   <data name="CadImportZoomIn" xml:space="preserve"><value>Vergrößern</value></data>
@@ -820,18 +840,16 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportZoomOutTip" xml:space="preserve"><value>Verkleinern (−)</value></data>
   <data name="CadImportFit" xml:space="preserve"><value>Gesamtansicht</value></data>
   <data name="CadImportFitTip" xml:space="preserve"><value>Ganze Zeichnung anzeigen (0)</value></data>
-  <data name="CadImportViewOriginal" xml:space="preserve"><value>Zeichnung</value></data>
-  <data name="CadImportViewOriginalTip" xml:space="preserve"><value>Originalzeichnung anzeigen</value></data>
   <data name="CadImportViewSection" xml:space="preserve"><value>Querschnitt</value></data>
-  <data name="CadImportViewSectionTip" xml:space="preserve"><value>Verifizierten Querschnitt anzeigen</value></data>
   <data name="CadImportCanvasName" xml:space="preserve"><value>Originalzeichnung</value></data>
   <data name="CadImportCanvasHint" xml:space="preserve"><value>Klicken wählt aus, Ziehen wählt einen Bereich, rechte oder mittlere Maustaste verschiebt.</value></data>
-  <data name="CadImportCanvasLegend" xml:space="preserve"><value>Auswahl blau · offene Enden rot · gezeigte Stelle umkreist</value></data>
+  <data name="CadImportCanvasLegend" xml:space="preserve"><value>Auswahl blau · offene Stellen rot · gezeigte Stelle hervorgehoben</value></data>
   <data name="CadImportEmptyHint" xml:space="preserve"><value>Keine CAD-Datei geöffnet. Mit „Datei öffnen …“ eine DXF- oder DWG-Zeichnung laden.</value></data>
-  <data name="CadImportSelectionCaption" xml:space="preserve"><value>{0} Elemente ausgewählt · {1} geschlossene Konturen</value></data>
-  <data name="CadImportSelectionHeading" xml:space="preserve"><value>Auswahl und Abmessungen</value></data>
-  <data name="CadImportSelectedElements" xml:space="preserve"><value>Ausgewählte Elemente</value></data>
-  <data name="CadImportClosedContours" xml:space="preserve"><value>Geschlossene Konturen</value></data>
+  <data name="CadImportSelectedOne" xml:space="preserve"><value>{0} Element ausgewählt</value></data>
+  <data name="CadImportSelectedMany" xml:space="preserve"><value>{0} Elemente ausgewählt</value></data>
+  <data name="CadImportClosedContoursOne" xml:space="preserve"><value>{0} geschlossene Kontur</value></data>
+  <data name="CadImportClosedContoursMany" xml:space="preserve"><value>{0} geschlossene Konturen</value></data>
+  <data name="CadImportDimensionsHeading" xml:space="preserve"><value>Abmessungen</value></data>
   <data name="CadImportSpace" xml:space="preserve"><value>Zeichnungsraum</value></data>
   <data name="CadImportModelSpace" xml:space="preserve"><value>Modellbereich</value></data>
   <data name="CadImportPaperSpace" xml:space="preserve"><value>Layout {0}</value></data>
@@ -849,24 +867,49 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportPrepare" xml:space="preserve"><value>Aufbereiten</value></data>
   <data name="CadImportPrepareAgain" xml:space="preserve"><value>Erneut aufbereiten</value></data>
   <data name="CadImportPrepareTip" xml:space="preserve"><value>Ausgewählte Konturen aufbereiten und prüfen; eindeutige kleine Lücken werden dabei korrigiert</value></data>
-  <data name="CadImportApproveRepairs" xml:space="preserve"><value>Lücken schließen</value></data>
-  <data name="CadImportApproveRepairsTip" xml:space="preserve"><value>Die gemeldeten Lücken für die aktuellen Eingaben schließen und erneut aufbereiten</value></data>
+  <data name="CadImportApproveRepairs" xml:space="preserve"><value>Alle Lücken schließen</value></data>
+  <data name="CadImportApproveRepairsTip" xml:space="preserve"><value>Alle gemeldeten Lücken schließen</value></data>
   <data name="CadImportRepairMerge" xml:space="preserve"><value>Endpunkte</value></data>
   <data name="CadImportRepairQuarter" xml:space="preserve"><value>Viertelkreis</value></data>
   <data name="CadImportRepairApproximation" xml:space="preserve"><value>Bogenende</value></data>
   <data name="CadImportRepairItem" xml:space="preserve"><value>{0}. {1} · {2}</value></data>
   <data name="CadImportRepairsHint" xml:space="preserve"><value>Eine Zeile auswählen, um die Stelle in der Zeichnung zu sehen. Eine abgewählte Verbindung bleibt offen.</value></data>
   <data name="CadImportRepairsName" xml:space="preserve"><value>Korrigierte Verbindungen</value></data>
-  <data name="CadImportRepairsChanged" xml:space="preserve"><value>Korrekturen geändert</value></data>
-  <data name="CadImportRepairsChangedDetail" xml:space="preserve"><value>Erneut aufbereiten, um den Querschnitt mit dieser Auswahl zu prüfen.</value></data>
   <data name="CadImportShowProblem" xml:space="preserve"><value>Problemstelle anzeigen</value></data>
   <data name="CadImportShowProblemTip" xml:space="preserve"><value>Die Stelle in der Zeichnung markieren und heranzoomen</value></data>
   <data name="CadImportPreviousProblem" xml:space="preserve"><value>Vorherige Stelle</value></data>
   <data name="CadImportNextProblem" xml:space="preserve"><value>Nächste Stelle</value></data>
   <data name="CadImportProblemPosition" xml:space="preserve"><value>{0} von {1}</value></data>
+  <data name="CadImportPlacesOpen" xml:space="preserve"><value>{0} offene Stellen</value></data>
+  <data name="CadImportPlaceOpen" xml:space="preserve"><value>Offene Verbindung</value></data>
+  <data name="CadImportPlaceGap" xml:space="preserve"><value>Lücke</value></data>
+  <data name="CadImportPlaceBranch" xml:space="preserve"><value>Verzweigung</value></data>
+  <data name="CadImportPlaceLoose" xml:space="preserve"><value>Lose Linie</value></data>
+  <data name="CadImportPlaceOverhang" xml:space="preserve"><value>Überstehende Linie</value></data>
+  <data name="CadImportPlaceOverhangs" xml:space="preserve"><value>Überstehender Linienzug</value></data>
+  <data name="CadImportLooseDetail" xml:space="preserve"><value>Diese Linie schließt an keinem Ende an. Abwählen, wenn sie nicht zur Kontur gehört, sonst mit Linie oder Bogen anschließen.</value></data>
+  <data name="CadImportOverhangDetail" xml:space="preserve"><value>Diese Linie zweigt von der Kontur ab und endet frei. Abwählen, wenn sie nicht zur Kontur gehört, sonst mit Linie oder Bogen anschließen.</value></data>
+  <data name="CadImportOverhangsDetail" xml:space="preserve"><value>Diese {0} Elemente zweigen von der Kontur ab und enden frei. Abwählen, wenn sie nicht zur Kontur gehören, sonst mit Linie oder Bogen anschließen.</value></data>
+  <data name="CadImportLooseOne" xml:space="preserve"><value>1 lose Linie</value></data>
+  <data name="CadImportLooseMany" xml:space="preserve"><value>{0} lose Linien</value></data>
+  <data name="CadImportDeselect" xml:space="preserve"><value>Abwählen</value></data>
+  <data name="CadImportDeselectTip" xml:space="preserve"><value>Die markierte Linie aus der Auswahl nehmen</value></data>
+  <data name="CadImportShowSolved" xml:space="preserve"><value>Gelöste Stellen ansehen</value></data>
+  <data name="CadImportPlaceRegion" xml:space="preserve"><value>Getrennter Querschnitt</value></data>
+  <data name="CadImportPlaceUnusable" xml:space="preserve"><value>Nicht verwendbares Element</value></data>
+  <data name="CadImportPlaceSolved" xml:space="preserve"><value>Gelöst</value></data>
+  <data name="CadImportPlaceRestOne" xml:space="preserve"><value>Noch 1 Stelle ist offen.</value></data>
+  <data name="CadImportPlaceRestMany" xml:space="preserve"><value>Noch {0} Stellen sind offen.</value></data>
+  <data name="CadImportPlaceRestNone" xml:space="preserve"><value>Alle Stellen sind gelöst.</value></data>
+  <data name="CadImportCloseGap" xml:space="preserve"><value>Lücke schließen</value></data>
+  <data name="CadImportCloseGapTip" xml:space="preserve"><value>Die beiden Enden an dieser Stelle verbinden</value></data>
+  <data name="CadImportReviewName" xml:space="preserve"><value>Problemstelle</value></data>
+  <data name="CadImportReviewDone" xml:space="preserve"><value>Fertig</value></data>
+  <data name="CadImportReviewDoneTip" xml:space="preserve"><value>Hinweis ausblenden. Die Markierungen bleiben in der Zeichnung.</value></data>
+  <data name="CadImportChecking" xml:space="preserve"><value>Wird geprüft …</value></data>
   <data name="CadImportOpenOne" xml:space="preserve"><value>1 offene Verbindung</value></data>
   <data name="CadImportOpenMany" xml:space="preserve"><value>{0} offene Verbindungen</value></data>
-  <data name="CadImportOpenGap" xml:space="preserve"><value>Das nächste offene Ende ist {0} entfernt. Automatisch verbunden wird bis {1}. Auswahl ergänzen oder Zeichnung prüfen.</value></data>
+  <data name="CadImportOpenGap" xml:space="preserve"><value>Das nächste offene Ende ist {0} entfernt. Automatisch verbunden wird bis {1}. Auswahl ergänzen oder die Lücke mit einer Linie oder einem Bogen schließen.</value></data>
   <data name="CadImportOpenSeveral" xml:space="preserve"><value>Für diesen Endpunkt gibt es keinen eindeutigen Verbindungspartner. Elemente abwählen, die nicht zur Kontur gehören.</value></data>
   <data name="CadImportOpenContinued" xml:space="preserve"><value>Hier schließt ein nicht ausgewähltes Element an. Bitte die Auswahl ergänzen.</value></data>
   <data name="CadImportOpenUnsupported" xml:space="preserve"><value>Dieses Ende gehört zu einem Spline oder einer Ellipse. Solche Enden werden nicht automatisch korrigiert. Bitte die Lücke in der Zeichnung schließen.</value></data>
@@ -875,7 +918,6 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportOpenLarge" xml:space="preserve"><value>Die Lücke ist {0} breit. Bitte prüfen, ob hier ein Element fehlt.</value></data>
   <data name="CadImportLargeGapOne" xml:space="preserve"><value>1 Lücke über {1}</value></data>
   <data name="CadImportLargeGapMany" xml:space="preserve"><value>{0} Lücken über {1}</value></data>
-  <data name="CadImportLargeGapDetail" xml:space="preserve"><value>Die Enden liegen bis zu {0} auseinander. Über {1} kann ein Element fehlen. Bitte die Stellen prüfen, bevor die Lücken geschlossen werden.</value></data>
   <data name="CadImportBranchOne" xml:space="preserve"><value>1 Verzweigung</value></data>
   <data name="CadImportBranchMany" xml:space="preserve"><value>{0} Verzweigungen</value></data>
   <data name="CadImportBranchDetail" xml:space="preserve"><value>Hier treffen mehr als zwei ausgewählte Elemente zusammen. Elemente abwählen, die nicht zur Kontur gehören.</value></data>
@@ -926,7 +968,6 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportPhaseConversion" xml:space="preserve"><value>Kurven analytisch konvertieren und bei Bedarf approximieren …</value></data>
   <data name="CadImportPhaseTopology" xml:space="preserve"><value>Topologie und Materialregionen validieren …</value></data>
   <data name="CadImportPhaseCore" xml:space="preserve"><value>Querschnittswerte berechnen …</value></data>
-  <data name="CadImportTotalBound" xml:space="preserve"><value>Gesamtfehlergrenze</value></data>
   <data name="CadImportAccuracyHeading" xml:space="preserve"><value>Genauigkeit</value></data>
   <data name="CadImportAccuracyHint" xml:space="preserve"><value>Die Grenzen gelten für die tatsächliche Querschnittsgröße. Anschluss- und Ebenentoleranz sind lokale Grenzen innerhalb des gesamten Konturbudgets.</value></data>
   <data name="CadImportContourTolerance" xml:space="preserve"><value>Konturtoleranz (mm)</value></data>

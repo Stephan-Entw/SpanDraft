@@ -3,21 +3,11 @@
              xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels"
              xmlns:controls="clr-namespace:SpanDraft.Desktop.Controls"
              xmlns:desktop="clr-namespace:SpanDraft.Desktop"
+             xmlns:views="clr-namespace:SpanDraft.Desktop.Views"
              xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
              x:Class="SpanDraft.Desktop.Views.CadImportWorkspaceView"
              x:DataType="vm:CadImportWorkspaceViewModel">
   <UserControl.Styles>
-    <Style Selector="Border#ImportToolbar :is(Button).toolbar">
-      <Setter Property="Padding" Value="6,4,10,4" />
-    </Style>
-    <!-- The zoom glyphs come from the 16 px Fluent set and the fit glyph from the 24 px set: scale each
-         artboard into the same box so that all three share one centre line. -->
-    <Style Selector="PathIcon.toolbarGlyph">
-      <Setter Property="Width" Value="20" />
-      <Setter Property="Height" Value="20" />
-      <Setter Property="HorizontalAlignment" Value="Center" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
     <Style Selector="StackPanel.inspectorSection">
       <Setter Property="Spacing" Value="{StaticResource Space8}" />
       <Setter Property="Margin" Value="16,16,16,16" />
@@ -87,14 +77,18 @@
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="Padding" Value="0" />
     </Style>
+    <!-- An outdated section stays readable for comparison, but never looks like a current result. -->
+    <Style Selector="views|SectionSummaryView.outdated">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
     <Style Selector="Border#DrawingArea :is(TextBlock).canvasCaption">
       <Setter Property="FontSize" Value="{DynamicResource SecondarySize}" />
       <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,Auto,*" Background="{DynamicResource AppBackground}">
-    <!-- Header: title and the final actions, as in the section editor. -->
+  <Grid RowDefinitions="Auto,*" Background="{DynamicResource AppBackground}">
+    <!-- Header: title, the open file and the final actions, as in the section editor. -->
     <Border x:Name="ImportHeaderBar" Classes="workspaceHeader">
       <Grid x:Name="ImportCommandHeader" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Space16}" Height="{DynamicResource StandardControl}">
         <TextBlock x:Name="ImportTitle" Classes="pageTitle" Text="{x:Static resources:Strings.CadImportTitle}" VerticalAlignment="Center" />
@@ -111,94 +105,141 @@
       </Grid>
     </Border>
 
-    <!-- Toolbar: file, selection tools, navigation and the displayed view. -->
-    <Border x:Name="ImportToolbar" Grid.Row="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}"
-            BorderThickness="{DynamicResource BottomBorder}" Padding="{DynamicResource ToolbarPadding}">
-      <StackPanel x:Name="ImportToolStrip" Orientation="Horizontal" Spacing="{StaticResource Space4}" VerticalAlignment="Center">
-        <Button x:Name="OpenFileButton" Classes="toolbar" Command="{Binding OpenCommand}"
-                AutomationProperties.Name="{x:Static resources:Strings.CadImportOpen}" ToolTip.Tip="{x:Static resources:Strings.CadImportOpenTip}">
-          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
-            <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.FolderOpen}"
-                      Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-            <TextBlock Text="{x:Static resources:Strings.CadImportOpen}" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-        <Rectangle Width="1" Fill="{DynamicResource Border}" Margin="{DynamicResource SeparatorMargin}" />
-        <ToggleButton x:Name="ElementModeButton" Classes="toolbar" IsChecked="{Binding IsElementMode, Mode=OneWay}" Command="{Binding ElementModeCommand}"
-                      Content="{x:Static resources:Strings.CadImportModeElement}"
-                      AutomationProperties.Name="{x:Static resources:Strings.CadImportModeElement}" ToolTip.Tip="{x:Static resources:Strings.CadImportModeElementTip}" />
-        <ToggleButton x:Name="ContourModeButton" Classes="toolbar" IsChecked="{Binding IsContourMode, Mode=OneWay}" Command="{Binding ContourModeCommand}"
-                      Content="{x:Static resources:Strings.CadImportModeContour}"
-                      AutomationProperties.Name="{x:Static resources:Strings.CadImportModeContour}" ToolTip.Tip="{x:Static resources:Strings.CadImportModeContourTip}" />
-        <ToggleButton x:Name="OuterModeButton" Classes="toolbar" IsChecked="{Binding IsOuterMode, Mode=OneWay}" Command="{Binding OuterModeCommand}"
-                      Content="{x:Static resources:Strings.CadImportModeOuter}"
-                      AutomationProperties.Name="{x:Static resources:Strings.CadImportModeOuter}" ToolTip.Tip="{x:Static resources:Strings.CadImportModeOuterTip}" />
-        <Button x:Name="ClearSelectionButton" Classes="toolbar" Command="{Binding ClearSelectionCommand}"
-                Content="{x:Static resources:Strings.CadImportClearSelection}"
-                AutomationProperties.Name="{x:Static resources:Strings.CadImportClearSelection}" ToolTip.Tip="{x:Static resources:Strings.CadImportClearSelectionTip}" />
-        <Rectangle Width="1" Fill="{DynamicResource Border}" Margin="{DynamicResource SeparatorMargin}" />
-        <Button x:Name="ZoomOutButton" Classes="iconToolbar" Click="ZoomOut" IsEnabled="{Binding CanNavigateDrawing}"
-                AutomationProperties.Name="{x:Static resources:Strings.CadImportZoomOut}" ToolTip.Tip="{x:Static resources:Strings.CadImportZoomOutTip}">
-          <PathIcon Classes="fluentIcon toolbarGlyph" Data="{StaticResource FluentIcon.ZoomOut}"
-                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-        </Button>
-        <Button x:Name="ZoomInButton" Classes="iconToolbar" Click="ZoomIn" IsEnabled="{Binding CanNavigateDrawing}"
-                AutomationProperties.Name="{x:Static resources:Strings.CadImportZoomIn}" ToolTip.Tip="{x:Static resources:Strings.CadImportZoomInTip}">
-          <PathIcon Classes="fluentIcon toolbarGlyph" Data="{StaticResource FluentIcon.ZoomIn}"
-                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-        </Button>
-        <Button x:Name="FitButton" Classes="iconToolbar" Click="FitDrawing" IsEnabled="{Binding CanNavigateDrawing}"
-                AutomationProperties.Name="{x:Static resources:Strings.CadImportFit}" ToolTip.Tip="{x:Static resources:Strings.CadImportFitTip}">
-          <PathIcon Classes="fluentIcon24 toolbarGlyph" Data="{StaticResource FluentIcon.DocumentFit}"
-                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-        </Button>
-        <Rectangle Width="1" Fill="{DynamicResource Border}" Margin="{DynamicResource SeparatorMargin}" />
-        <ToggleButton x:Name="OriginalViewButton" Classes="toolbar" IsChecked="{Binding IsOriginalView, Mode=OneWay}" Command="{Binding ShowOriginalCommand}"
-                      Content="{x:Static resources:Strings.CadImportViewOriginal}"
-                      AutomationProperties.Name="{x:Static resources:Strings.CadImportViewOriginal}" ToolTip.Tip="{x:Static resources:Strings.CadImportViewOriginalTip}" />
-        <ToggleButton x:Name="SectionViewButton" Classes="toolbar" IsChecked="{Binding IsSectionView, Mode=OneWay}" Command="{Binding ShowSectionCommand}"
-                      Content="{x:Static resources:Strings.CadImportViewSection}"
-                      AutomationProperties.Name="{x:Static resources:Strings.CadImportViewSection}" ToolTip.Tip="{x:Static resources:Strings.CadImportViewSectionTip}" />
-      </StackPanel>
-    </Border>
-
-    <!-- Tools on the left, the drawing in the middle and, once a section is verified, its values on the right,
-         as in the section editor. -->
-    <Grid x:Name="ImportMain" Grid.Row="2" ColumnDefinitions="320,*,Auto">
-      <!-- Drawing area: the original drawing or, after verification, the filled section in the same place. -->
+    <!-- Inputs on the left, the drawing in the middle and, from the first recognized section on, that section on the right. -->
+    <Grid x:Name="ImportMain" Grid.Row="1" ColumnDefinitions="320,*,Auto">
+      <!-- Drawing area: the original drawing with its tools, always shown and always active. -->
       <Border x:Name="DrawingArea" Grid.Column="1" Background="{DynamicResource CanvasBackground}">
-        <Grid>
-          <desktop:CadPreviewCanvas x:Name="DrawingCanvas" IsVisible="{Binding IsOriginalView}"
+        <Grid ColumnDefinitions="Auto,*">
+          <!-- Tool rail as in the project workspace, in its own column so that it never covers the drawing. -->
+          <Grid x:Name="ImportRailColumn" Width="{x:Static vm:EditorViewModel.RailColumnWidth}">
+            <Border x:Name="ImportToolRail" Classes="toolRail">
+            <StackPanel x:Name="ImportRailTools" Spacing="3">
+              <ToggleButton x:Name="RailElementButton" Classes="toolbar" IsChecked="{Binding IsElementMode, Mode=OneWay}" Command="{Binding ElementModeCommand}"
+                            AutomationProperties.Name="{x:Static resources:Strings.CadImportModeElement}" AutomationProperties.HelpText="{x:Static resources:Strings.CadImportModeElementTip}">
+                <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadElement}" Stretch="Uniform" />
+              </ToggleButton>
+              <ToggleButton x:Name="RailContourButton" Classes="toolbar" IsChecked="{Binding IsContourMode, Mode=OneWay}" Command="{Binding ContourModeCommand}"
+                            AutomationProperties.Name="{x:Static resources:Strings.CadImportModeContour}" AutomationProperties.HelpText="{x:Static resources:Strings.CadImportModeContourTip}">
+                <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadContour}" Stretch="Uniform" />
+              </ToggleButton>
+              <ToggleButton x:Name="RailOuterButton" Classes="toolbar" IsChecked="{Binding IsOuterMode, Mode=OneWay}" Command="{Binding OuterModeCommand}"
+                            AutomationProperties.Name="{x:Static resources:Strings.CadImportModeOuter}" AutomationProperties.HelpText="{x:Static resources:Strings.CadImportModeOuterTip}">
+                <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadOuterContour}" Stretch="Uniform" />
+              </ToggleButton>
+              <Button x:Name="RailClearButton" Classes="toolbar" Command="{Binding ClearSelectionCommand}"
+                      AutomationProperties.Name="{x:Static resources:Strings.CadImportClearSelection}" AutomationProperties.HelpText="{x:Static resources:Strings.CadImportClearSelectionTip}">
+                <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadClearSelection}" Stretch="Uniform" />
+              </Button>
+              <Rectangle Classes="railSeparator" />
+              <ToggleButton x:Name="RailLineButton" Classes="toolbar" IsChecked="{Binding IsLineMode, Mode=OneWay}" Command="{Binding LineModeCommand}"
+                            AutomationProperties.Name="{x:Static resources:Strings.CadImportModeLine}" AutomationProperties.HelpText="{x:Static resources:Strings.CadImportModeLineTip}">
+                <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadLine}" Stretch="Uniform" />
+              </ToggleButton>
+              <ToggleButton x:Name="RailArcButton" Classes="toolbar" IsChecked="{Binding IsArcMode, Mode=OneWay}" Command="{Binding ArcModeCommand}"
+                            AutomationProperties.Name="{x:Static resources:Strings.CadImportModeArc}" AutomationProperties.HelpText="{x:Static resources:Strings.CadImportModeArcTip}">
+                <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadArc}" Stretch="Uniform" />
+              </ToggleButton>
+              <Rectangle Classes="railSeparator" />
+              <Button x:Name="RailZoomInButton" Classes="toolbar" Click="ZoomIn" IsEnabled="{Binding CanNavigateDrawing}"
+                      AutomationProperties.Name="{x:Static resources:Strings.CadImportZoomIn}" ToolTip.Tip="{x:Static resources:Strings.CadImportZoomInTip}">
+                <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.ZoomIn}" Stretch="Uniform" />
+              </Button>
+              <Button x:Name="RailZoomOutButton" Classes="toolbar" Click="ZoomOut" IsEnabled="{Binding CanNavigateDrawing}"
+                      AutomationProperties.Name="{x:Static resources:Strings.CadImportZoomOut}" ToolTip.Tip="{x:Static resources:Strings.CadImportZoomOutTip}">
+                <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.ZoomOut}" Stretch="Uniform" />
+              </Button>
+              <Button x:Name="RailFitButton" Classes="toolbar" Click="FitDrawing" IsEnabled="{Binding CanNavigateDrawing}"
+                      AutomationProperties.Name="{x:Static resources:Strings.CadImportFit}" AutomationProperties.HelpText="{x:Static resources:Strings.CadImportFitTip}">
+                <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.ZoomFit}" Stretch="Uniform" />
+              </Button>
+            </StackPanel>
+            </Border>
+          </Grid>
+          <desktop:CadPreviewCanvas x:Name="DrawingCanvas" Grid.Column="1"
                                     AutomationProperties.Name="{x:Static resources:Strings.CadImportCanvasName}"
                                     AutomationProperties.HelpText="{x:Static resources:Strings.CadImportCanvasHint}" />
-          <controls:SectionPreviewControl x:Name="SectionView" IsVisible="{Binding IsSectionView}" Margin="16"
-                                          Geometry="{Binding SectionPreview}" BothAxisPairs="True"
-                                          AutomationProperties.Name="{x:Static resources:Strings.CadImportViewSection}" />
-          <TextBlock x:Name="EmptyDrawingHint" Classes="caption" IsVisible="{Binding HasNoDrawing}" TextWrapping="Wrap" MaxWidth="360"
-                     HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
-                     Text="{x:Static resources:Strings.CadImportEmptyHint}" />
-          <Border x:Name="SelectionBadge" IsVisible="{Binding CanNavigateDrawing}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12"
+          <StackPanel x:Name="EmptyDrawing" Grid.Column="1" IsVisible="{Binding HasNoDrawing}" Spacing="{StaticResource Space12}" MaxWidth="360"
+                      HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock x:Name="EmptyDrawingHint" Classes="caption" TextWrapping="Wrap" TextAlignment="Center" Text="{x:Static resources:Strings.CadImportEmptyHint}" />
+            <Button x:Name="OpenFileButton" Classes="secondary" Command="{Binding OpenCommand}" HorizontalAlignment="Center" Height="{DynamicResource StandardControl}"
+                    AutomationProperties.Name="{x:Static resources:Strings.CadImportOpen}" ToolTip.Tip="{x:Static resources:Strings.CadImportOpenTip}">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.FolderOpen}"
+                          Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                <TextBlock Text="{x:Static resources:Strings.CadImportOpen}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+          <Border x:Name="CanvasLegend" Grid.Column="1" IsVisible="{Binding CanNavigateDrawing}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12"
                   Padding="8,4" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
                   CornerRadius="{DynamicResource RadiusXS}" IsHitTestVisible="False">
-            <TextBlock Classes="canvasCaption" Text="{Binding SelectionCaption}" />
+            <TextBlock Classes="canvasCaption" x:Name="CanvasCaptionText" Text="{Binding CanvasCaption}" />
           </Border>
-          <Border x:Name="CanvasLegend" IsVisible="{Binding CanNavigateDrawing}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12"
-                  Padding="8,4" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
-                  CornerRadius="{DynamicResource RadiusXS}" IsHitTestVisible="False">
-            <TextBlock Classes="canvasCaption" Text="{x:Static resources:Strings.CadImportCanvasLegend}" />
-          </Border>
+          <!-- The note beside the current place, in the style of the entity flyouts. It belongs to the drawing and stays open
+               while elements are clicked, so it lies on the drawing instead of in a popup. -->
+          <Canvas x:Name="ReviewLayer" Grid.Column="1" ClipToBounds="True">
+            <Border x:Name="ReviewFlyout" Classes="supportFlyout" Width="340" IsVisible="{Binding IsReviewOpen}" KeyDown="ReviewKeyDown"
+                    AutomationProperties.Name="{x:Static resources:Strings.CadImportReviewName}">
+              <StackPanel Spacing="{StaticResource Space8}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Space8}">
+                  <Panel VerticalAlignment="Center">
+                    <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ErrorCircle}" Foreground="{DynamicResource Error}" IsVisible="{Binding IsCurrentOpen}" />
+                    <PathIcon x:Name="ReviewSolvedIcon" Classes="fluentIcon" Data="{StaticResource FluentIcon.CheckmarkCircle}" Foreground="{DynamicResource Accent}" IsVisible="{Binding IsCurrentSolved}" />
+                  </Panel>
+                  <TextBlock x:Name="ReviewTitle" Grid.Column="1" Classes="outcomeTitle" Classes.success="{Binding IsCurrentSolved}" Text="{Binding ProblemTitle}" VerticalAlignment="Center" />
+                  <TextBlock x:Name="ProblemPositionText" Grid.Column="2" Classes="caption" Text="{Binding ProblemPosition}" IsVisible="{Binding HasSeveralProblems}"
+                             VerticalAlignment="Center" TextWrapping="NoWrap" />
+                </Grid>
+                <TextBlock x:Name="ReviewDetail" Classes="hint" Text="{Binding ProblemDetail}" AutomationProperties.LiveSetting="Polite" />
+                <Button x:Name="ApproveRepairsButton" Classes="secondary" Command="{Binding ApproveRepairsCommand}" IsVisible="{Binding HasSeveralPendingRepairs}" HorizontalAlignment="Right"
+                        Height="{DynamicResource StandardControl}" Content="{x:Static resources:Strings.CadImportApproveRepairs}"
+                        AutomationProperties.Name="{x:Static resources:Strings.CadImportApproveRepairs}" ToolTip.Tip="{x:Static resources:Strings.CadImportApproveRepairsTip}" />
+                <Grid x:Name="ReviewActions" ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="{StaticResource Space4}">
+                  <Button x:Name="PreviousProblemButton" Classes="iconToolbar" Width="32" Padding="0" Command="{Binding PreviousProblemCommand}" IsVisible="{Binding HasSeveralProblems}"
+                          AutomationProperties.Name="{x:Static resources:Strings.CadImportPreviousProblem}" ToolTip.Tip="{x:Static resources:Strings.CadImportPreviousProblem}">
+                    <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ChevronLeft}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                  </Button>
+                  <Button x:Name="NextProblemButton" Grid.Column="1" Classes="iconToolbar" Width="32" Padding="0" Command="{Binding NextProblemCommand}" IsVisible="{Binding HasSeveralProblems}"
+                          AutomationProperties.Name="{x:Static resources:Strings.CadImportNextProblem}" ToolTip.Tip="{x:Static resources:Strings.CadImportNextProblem}">
+                    <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ChevronRight}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                  </Button>
+                  <Button x:Name="CloseGapButton" Grid.Column="3" Classes="secondary" Command="{Binding CloseGapCommand}" IsVisible="{Binding CanCloseGap}"
+                          Height="{DynamicResource StandardControl}" Content="{x:Static resources:Strings.CadImportCloseGap}"
+                          AutomationProperties.Name="{x:Static resources:Strings.CadImportCloseGap}" ToolTip.Tip="{x:Static resources:Strings.CadImportCloseGapTip}" />
+                  <Button x:Name="DeselectButton" Grid.Column="3" Classes="secondary" Command="{Binding DeselectCommand}" IsVisible="{Binding CanDeselect}"
+                          Height="{DynamicResource StandardControl}" Content="{x:Static resources:Strings.CadImportDeselect}"
+                          AutomationProperties.Name="{x:Static resources:Strings.CadImportDeselect}" ToolTip.Tip="{x:Static resources:Strings.CadImportDeselectTip}" />
+                  <Button x:Name="BridgeButton" Grid.Column="3" Classes="secondary" Command="{Binding BridgeCommand}" IsVisible="{Binding CanBridge}"
+                          Height="{DynamicResource StandardControl}" Content="{x:Static resources:Strings.CadImportBridge}"
+                          AutomationProperties.Name="{x:Static resources:Strings.CadImportBridge}" ToolTip.Tip="{x:Static resources:Strings.CadImportBridgeTip}" />
+                  <Button x:Name="ReviewDoneButton" Grid.Column="4" Classes="secondary" Command="{Binding CloseReviewCommand}" Height="{DynamicResource StandardControl}"
+                          Content="{x:Static resources:Strings.CadImportReviewDone}" AutomationProperties.Name="{x:Static resources:Strings.CadImportReviewDone}"
+                          ToolTip.Tip="{x:Static resources:Strings.CadImportReviewDoneTip}" />
+                </Grid>
+              </StackPanel>
+            </Border>
+          </Canvas>
+          <!-- What the next click sets, and the length or radius it gives: beside the pointer, where the user is looking. -->
+          <Canvas x:Name="SketchLayer" Grid.Column="1" ClipToBounds="True" IsHitTestVisible="False">
+            <Border x:Name="SketchLabel" IsVisible="False" Padding="6,2" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
+                    CornerRadius="{DynamicResource RadiusXS}">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
+                <TextBlock x:Name="SketchStepText" Classes="canvasCaption" Text="{Binding SketchStep}" />
+                <TextBlock x:Name="SketchMeasureText" Classes="canvasCaption" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Text="{Binding SketchMeasure}"
+                           IsVisible="{Binding SketchMeasure, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+            </Border>
+          </Canvas>
         </Grid>
       </Border>
 
-      <!-- Tool column: selection, scale, preparation and diagnostics. Only the side columns scroll. -->
+      <!-- Tool column: drawing space, scale, preparation and diagnostics. Only the side columns scroll. -->
       <Border x:Name="InspectorColumn" Grid.Column="0" Background="{DynamicResource AppBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0">
       <ScrollViewer x:Name="InspectorScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel x:Name="Inspector" Grid.IsSharedSizeScope="True">
           <Border Classes="inspectorDivider">
-            <StackPanel x:Name="SelectionSection" Classes="inspectorSection">
-              <TextBlock Classes="sectionTitle" Text="{x:Static resources:Strings.CadImportSelectionHeading}" />
-              <controls:SectionPropertyRow x:Name="SelectedElementsRow" Label="{Binding SelectedElementsLabel}" Value="{Binding SelectionCountText}" />
-              <controls:SectionPropertyRow x:Name="SelectedContoursRow" Label="{Binding ClosedContoursLabel}" Value="{Binding ContourCountText}" />
+            <StackPanel x:Name="DimensionsSection" Classes="inspectorSection">
+              <TextBlock Classes="sectionTitle" Text="{x:Static resources:Strings.CadImportDimensionsHeading}" />
               <StackPanel Spacing="{StaticResource Space4}" IsVisible="{Binding ShowSpaceSelector}">
                 <TextBlock Classes="caption" Text="{x:Static resources:Strings.CadImportSpace}" />
                 <ComboBox x:Name="SpaceSelector" ItemsSource="{Binding SpaceNames}" SelectedIndex="{Binding SelectedSpaceIndex}" HorizontalAlignment="Stretch"
@@ -238,26 +279,19 @@
                 </Grid>
                 <TextBlock x:Name="OutcomeDetailText" Classes="hint" Text="{Binding OutcomeDetail}"
                            IsVisible="{Binding OutcomeDetail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <!-- Where the drawing needs a look: one button for the place, arrows for the next ones. -->
-                <Grid x:Name="ProblemPanel" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="{StaticResource Space4}" Margin="0,4,0,0" IsVisible="{Binding HasProblems}">
-                  <Button x:Name="ShowProblemButton" Classes="secondary" Command="{Binding ShowProblemCommand}" Height="{DynamicResource StandardControl}"
-                          Content="{x:Static resources:Strings.CadImportShowProblem}" AutomationProperties.Name="{x:Static resources:Strings.CadImportShowProblem}"
-                          ToolTip.Tip="{x:Static resources:Strings.CadImportShowProblemTip}" />
-                  <TextBlock x:Name="ProblemPositionText" Grid.Column="1" Classes="caption" Text="{Binding ProblemPosition}" IsVisible="{Binding HasSeveralProblems}"
-                             HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="NoWrap" Margin="0,0,4,0" />
-                  <Button x:Name="PreviousProblemButton" Grid.Column="2" Classes="iconToolbar" Width="28" Padding="0" Command="{Binding PreviousProblemCommand}" IsVisible="{Binding HasSeveralProblems}"
-                          AutomationProperties.Name="{x:Static resources:Strings.CadImportPreviousProblem}" ToolTip.Tip="{x:Static resources:Strings.CadImportPreviousProblem}">
-                    <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ChevronLeft}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                  </Button>
-                  <Button x:Name="NextProblemButton" Grid.Column="3" Classes="iconToolbar" Width="28" Padding="0" Command="{Binding NextProblemCommand}" IsVisible="{Binding HasSeveralProblems}"
-                          AutomationProperties.Name="{x:Static resources:Strings.CadImportNextProblem}" ToolTip.Tip="{x:Static resources:Strings.CadImportNextProblem}">
-                    <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ChevronRight}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                  </Button>
-                </Grid>
-                <Button x:Name="ApproveRepairsButton" Classes="secondary" Command="{Binding ApproveRepairsCommand}" HorizontalAlignment="Left" Margin="0,4,0,0"
-                        IsVisible="{Binding HasPendingRepairs}" Height="{DynamicResource StandardControl}" Content="{x:Static resources:Strings.CadImportApproveRepairs}"
-                        AutomationProperties.Name="{x:Static resources:Strings.CadImportApproveRepairs}" ToolTip.Tip="{x:Static resources:Strings.CadImportApproveRepairsTip}" />
+                <!-- The places are explained and visited in the drawing. This button opens the note there again. -->
+                <Button x:Name="ShowProblemButton" Classes="secondary" Command="{Binding ShowProblemCommand}" IsVisible="{Binding HasPlaces}" Height="{DynamicResource StandardControl}"
+                        HorizontalAlignment="Left" Margin="0,4,0,0" Content="{Binding ShowProblemText}"
+                        AutomationProperties.Name="{Binding ShowProblemText}" ToolTip.Tip="{x:Static resources:Strings.CadImportShowProblemTip}" />
               </StackPanel>
+              <!-- What the user added to the drawing. The file does not contain it. -->
+              <Grid x:Name="AdditionsRow" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space8}" IsVisible="{Binding ShowsAdditions}">
+                <TextBlock x:Name="AdditionsLabel" Classes="hint" Text="{Binding AdditionsText}" VerticalAlignment="Center" ToolTip.Tip="{x:Static resources:Strings.CadImportAdditionsTip}" />
+                <Button x:Name="UndoAdditionButton" Grid.Column="1" Classes="iconToolbar" Width="32" Padding="0" Command="{Binding UndoAdditionCommand}"
+                        AutomationProperties.Name="{x:Static resources:Strings.CadImportUndoAddition}" ToolTip.Tip="{x:Static resources:Strings.CadImportUndoAdditionTip}">
+                  <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ArrowCounterclockwise}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </Button>
+              </Grid>
             </StackPanel>
           </Border>
 
@@ -330,17 +364,41 @@
       </ScrollViewer>
       </Border>
 
-      <!-- Result column: shown from the first verified section until an input change invalidates it. -->
-      <Border x:Name="ResultColumn" Grid.Column="2" Width="360" IsVisible="{Binding HasResult}" Background="{DynamicResource AppBackground}"
+      <!-- Result column: the last recognized section as in the section library. An input change marks it as outdated. -->
+      <Border x:Name="ResultColumn" Grid.Column="2" Width="360" IsVisible="{Binding HasSection}" Background="{DynamicResource SurfaceSubtle}"
               BorderBrush="{DynamicResource Border}" BorderThickness="1,0,0,0">
-        <Grid x:Name="ValuesColumn" RowDefinitions="Auto,*" RowSpacing="16" Margin="12,24,12,24" Grid.IsSharedSizeScope="True">
-          <TextBlock Classes="sectionTitle" Text="{x:Static resources:Strings.SectionValues}" TextWrapping="Wrap" Margin="12,0,12,0" />
-          <ScrollViewer x:Name="ResultScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="ResultSection" Spacing="16">
-              <controls:SectionPropertiesTable x:Name="SectionPropertiesTable" Margin="12,0,12,0" View="{Binding SectionProperties}" />
-              <controls:SectionPropertyRow x:Name="TotalBoundRow" Margin="12,0,12,0" Label="{Binding TotalBoundLabel}" Value="{Binding TotalBoundText}" />
-            </StackPanel>
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
+          <!-- Rename, favorite, cancel and save are shown for the layout only: storing the section is not connected yet. -->
+          <Grid x:Name="ResultHeader" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2" Margin="20,12,20,0">
+            <TextBlock x:Name="ResultTitle" Classes="sectionTitle" FontWeight="Medium" Text="{Binding SectionTitle}" ToolTip.Tip="{Binding SectionTitle}"
+                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <Button x:Name="ResultRenameButton" Grid.Column="1" Classes="star" Height="32" Width="32" VerticalAlignment="Top"
+                    AutomationProperties.Name="{x:Static resources:Strings.EditSectionName}" ToolTip.Tip="{x:Static resources:Strings.EditSectionName}">
+              <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Edit}" />
+            </Button>
+            <Button x:Name="ResultFavoriteButton" Grid.Column="2" Classes="star" Height="32" Width="32" VerticalAlignment="Top"
+                    AutomationProperties.Name="{x:Static resources:Strings.Favorites}" ToolTip.Tip="{x:Static resources:Strings.Favorites}">
+              <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Star}" />
+            </Button>
+          </Grid>
+          <Border x:Name="OutdatedNotice" Grid.Row="1" IsVisible="{Binding ShowsOutdated}" Margin="20,8,20,0" Padding="8" Background="{DynamicResource AccentSubtle}"
+                  CornerRadius="{DynamicResource RadiusXS}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Space8}">
+              <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Info}" Foreground="{DynamicResource Accent}" VerticalAlignment="Top" Margin="0,1,0,0" />
+              <TextBlock x:Name="OutdatedText" Grid.Column="1" Text="{x:Static resources:Strings.CadImportSectionOutdated}" TextWrapping="Wrap"
+                         AutomationProperties.LiveSetting="Polite" />
+            </Grid>
+          </Border>
+          <ScrollViewer x:Name="ResultScroll" Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <Border x:Name="ResultBody" Padding="20,8,20,0">
+              <views:SectionSummaryView x:Name="ResultSummary" Classes.outdated="{Binding ShowsOutdated}"
+                                        Geometry="{Binding SectionPreview}" Properties="{Binding SectionProperties}" />
+            </Border>
           </ScrollViewer>
+          <StackPanel x:Name="ResultActions" Grid.Row="3" Orientation="Horizontal" Spacing="{StaticResource Space8}" HorizontalAlignment="Right" Margin="20,12">
+            <Button x:Name="ResultCancelButton" Classes="secondary" Content="{x:Static resources:Strings.Cancel}" AutomationProperties.Name="{x:Static resources:Strings.Cancel}" />
+            <Button x:Name="ResultSaveButton" Classes="primary" IsEnabled="{Binding CanApply}" Content="{x:Static resources:Strings.Save}" AutomationProperties.Name="{x:Static resources:Strings.Save}" />
+          </StackPanel>
         </Grid>
       </Border>
     </Grid>

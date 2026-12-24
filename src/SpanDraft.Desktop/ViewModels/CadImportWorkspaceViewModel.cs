@@ -19,9 +19,10 @@ public enum CadImportTone { Neutral, Success, Warning, Error }
 /// <summary>
 /// Window-local state of the experimental CAD import workspace. It holds the one authoritative geometry
 /// selection, runs the qualified automatic import in the background and invalidates every dependent result
-/// and repair decision when an input changes. Nothing is persisted.
+/// when an input changes. From the first preparation on, every change of the selection is prepared again by itself, and
+/// the places that need attention stay in one list until the user starts over. Nothing is persisted.
 /// </summary>
-public sealed class CadImportWorkspaceViewModel : ObservableObject
+public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 {
     private static readonly ResultPresentationOptions Options = ResultPresentationOptions.Default;
     private readonly HashSet<ImportEntityId> selected = [];
@@ -41,18 +42,29 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
     private bool updating;
     private bool closed;
     private bool repairGrouping;
+    // One round of corrections: it starts with a preparation the user asked for and follows every later change.
+    private bool following;
     private ImmutableArray<CadImportProblem> problems = [];
     private int problemIndex;
+    private bool showFirstProblem;
+    private CadImportTool? modeBeforeReview;
+    // What the user decided about single gaps, by the two ends they join. It holds while units and tolerances stay the same.
+    private readonly Dictionary<(ImportEndpointId, ImportEndpointId), bool> gapDecisions = [];
+    // Runs: a change during a run cancels it and queues the next one. A run the user did not ask for stays silent while it is short.
+    private static readonly TimeSpan SilentRun = TimeSpan.FromMilliseconds(250);
+    private Task running = Task.CompletedTask;
+    private bool queued, silent, inputPending;
+    private long activeRevision;
 
-    private CadSelectionMode _mode = CadSelectionMode.Contour;
-    private bool _sectionView;
+    private CadImportTool _mode = CadImportTool.Contour;
+    private bool _inputsChanged;
     private int _spaceIndex = -1;
     private int _unitIndex;
     private string _scale = "1:1";
     private string _contourTolerance = Number(0.01), _connectionTolerance = Number(0.0001), _planeTolerance = Number(0.0001);
     private string? _fileName, _unitHint, _scaleHint, _extentText, _extentLabel, _outcomeTitle, _outcomeDetail;
     private string _status = Strings.CadImportStatusNoFile, _details = "", _diagnostics = "";
-    private string _topology = "", _bound = "—";
+    private string _topology = "";
     private CadImportTone _tone;
     private bool _busy;
     private SectionPropertiesView? _properties;
@@ -65,20 +77,21 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
     {
         OpenCommand = new AsyncActionCommand(async () => { await OpenAsync(); return true; }, () => !IsBusy && FilePicker is not null);
         PrepareCommand = new AsyncActionCommand(async () => { await PrepareAsync(); return true; }, () => !IsBusy && HasDrawing);
-        ApproveRepairsCommand = new AsyncActionCommand(async () => { await ApproveRepairsAsync(); return true; },
-            () => !IsBusy && HasPendingRepairs);
-        ShowProblemCommand = new ActionCommand(() => ShowProblem(0), () => HasProblems);
+        ApproveRepairsCommand = new ActionCommand(() => DecideGaps(Undecided()), () => HasPendingRepairs);
+        CloseGapCommand = new ActionCommand(CloseGap, () => CanCloseGap);
+        DeselectCommand = new ActionCommand(DeselectLoose, () => CanDeselect);
+        ShowProblemCommand = new ActionCommand(() => ShowProblem(0), () => HasPlaces);
+        CloseReviewCommand = new ActionCommand(CloseReview);
         PreviousProblemCommand = new ActionCommand(() => ShowProblem(-1), () => HasSeveralProblems);
         NextProblemCommand = new ActionCommand(() => ShowProblem(1), () => HasSeveralProblems);
         CancelRunCommand = new ActionCommand(CancelRun, () => IsBusy && active is { IsCancellationRequested: false });
         ApplyCommand = new ActionCommand(Apply, () => CanApply);
         CancelCommand = new ActionCommand(() => CloseRequested?.Invoke());
-        ClearSelectionCommand = new ActionCommand(ClearSelection, () => !IsSectionView && (selected.Count > 0 || outer is not null));
-        ElementModeCommand = new ActionCommand(() => SetMode(CadSelectionMode.Element), () => !IsSectionView);
-        ContourModeCommand = new ActionCommand(() => SetMode(CadSelectionMode.Contour), () => !IsSectionView);
-        OuterModeCommand = new ActionCommand(() => SetMode(CadSelectionMode.OuterBoundary), () => !IsSectionView);
-        ShowOriginalCommand = new ActionCommand(() => SetView(false));
-        ShowSectionCommand = new ActionCommand(() => SetView(true), () => CanShowSection);
+        ClearSelectionCommand = new ActionCommand(ClearSelection, () => selected.Count > 0 || outer is not null);
+        ElementModeCommand = new ActionCommand(() => SetMode(CadImportTool.Element));
+        ContourModeCommand = new ActionCommand(() => SetMode(CadImportTool.Contour));
+        OuterModeCommand = new ActionCommand(() => SetMode(CadImportTool.OuterBoundary));
+        CreateDrawingCommands();
         Invalidate();
     }
 
@@ -89,8 +102,14 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
 
     public AsyncActionCommand OpenCommand { get; }
     public AsyncActionCommand PrepareCommand { get; }
-    public AsyncActionCommand ApproveRepairsCommand { get; }
+    /// <summary>Closes all gaps that wait for a decision.</summary>
+    public ActionCommand ApproveRepairsCommand { get; }
+    /// <summary>Closes the gap at the current place.</summary>
+    public ActionCommand CloseGapCommand { get; }
+    /// <summary>Takes the loose element at the current place out of the selection.</summary>
+    public ActionCommand DeselectCommand { get; }
     public ActionCommand ShowProblemCommand { get; }
+    public ActionCommand CloseReviewCommand { get; }
     public ActionCommand PreviousProblemCommand { get; }
     public ActionCommand NextProblemCommand { get; }
     public ActionCommand CancelRunCommand { get; }
@@ -100,12 +119,10 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
     public ActionCommand ElementModeCommand { get; }
     public ActionCommand ContourModeCommand { get; }
     public ActionCommand OuterModeCommand { get; }
-    public ActionCommand ShowOriginalCommand { get; }
-    public ActionCommand ShowSectionCommand { get; }
 
     // Drawing and selection -------------------------------------------------------------------------------------
 
-    public string? FileName { get => _fileName; private set { if (Set(ref _fileName, value)) RefreshContext(); } }
+    public string? FileName { get => _fileName; private set { if (Set(ref _fileName, value)) { RefreshContext(); Notify(nameof(SectionTitle)); } } }
     public bool HasDrawing => session is not null;
     internal CadPreviewCanvas.Geometry? Geometry => geometry;
     public IReadOnlySet<ImportEntityId> SelectedEntities => selected;
@@ -118,6 +135,8 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
     public CadImportProblem? Focus { get; private set; }
     /// <summary>Asks the drawing canvas to bring the focus into view.</summary>
     internal event Action<CadImportProblem>? LocateRequested;
+    /// <summary>Asks the drawing canvas to show the whole drawing.</summary>
+    internal event Action? OverviewRequested;
     // An import far from the drawing origin reports positions relative to a local zero point.
     private PlacedPoint InDrawing(PlacedPoint point) => candidate?.LocalOrigin?.ToDrawing(point) ?? point;
     /// <summary>Changes whenever anything the drawing canvas displays has changed.</summary>
@@ -133,71 +152,43 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
             Notify();
             Notify(nameof(ActiveSpace));
             RefreshContext();
+            CancelSketch();
             // A selection never spans drawing spaces and never stays selected out of sight.
             selected.Clear();
             outer = null;
+            following = false;
             SelectionChanged();
         }
     }
 
-    public CadSelectionMode SelectionMode
-    {
-        get => _mode;
-        set
-        {
-            if (!Set(ref _mode, value)) return;
-            Notify(nameof(IsElementMode)); Notify(nameof(IsContourMode)); Notify(nameof(IsOuterMode));
-        }
-    }
-
     // A toggle button that is clicked while already checked unchecks itself; restate the authoritative state.
-    private void SetMode(CadSelectionMode mode)
+    private void SetMode(CadImportTool mode)
     {
-        SelectionMode = mode;
+        if (mode is CadImportTool.Line or CadImportTool.Arc && !IsDrawing) modeBeforeDrawing = _mode;
+        if (mode != _mode) CancelSketch();
+        _mode = mode;
         Notify(nameof(IsElementMode)); Notify(nameof(IsContourMode)); Notify(nameof(IsOuterMode));
+        Notify(nameof(IsLineMode)); Notify(nameof(IsArcMode)); Notify(nameof(IsDrawing)); NotifySketch();
     }
 
-    private void SetView(bool section)
-    {
-        IsSectionView = section;
-        Notify(nameof(IsSectionView)); Notify(nameof(IsOriginalView));
-    }
+    public bool IsElementMode => _mode == CadImportTool.Element;
+    public bool IsContourMode => _mode == CadImportTool.Contour;
+    public bool IsOuterMode => _mode == CadImportTool.OuterBoundary;
 
-    public bool IsElementMode => _mode == CadSelectionMode.Element;
-    public bool IsContourMode => _mode == CadSelectionMode.Contour;
-    public bool IsOuterMode => _mode == CadSelectionMode.OuterBoundary;
-
-    public bool IsSectionView
-    {
-        get => _sectionView;
-        set
-        {
-            if (value && !CanShowSection) value = false;
-            if (!Set(ref _sectionView, value)) return;
-            Notify(nameof(IsOriginalView)); Notify(nameof(CanNavigateDrawing));
-            foreach (var command in new[] { ClearSelectionCommand, ElementModeCommand, ContourModeCommand, OuterModeCommand })
-                command.Refresh();
-        }
-    }
-
-    public bool IsOriginalView => !_sectionView;
-    public bool CanNavigateDrawing => !_sectionView && HasDrawing;
+    public bool CanNavigateDrawing => HasDrawing;
     public bool HasNoDrawing => !HasDrawing;
-    public bool CanShowSection => verified?.Section is not null;
 
-    public TechnicalText SelectedElementsLabel => Strings.CadImportSelectedElements;
-    public TechnicalText ClosedContoursLabel => Strings.CadImportClosedContours;
-    public string SelectionCountText => selected.Count.ToString(CultureInfo.CurrentCulture);
-    public string ContourCountText => ContourCount.ToString(CultureInfo.CurrentCulture);
     // Once the section is verified, its contours are closed even where the drawing itself has rounding gaps.
-    private int ContourCount => verified is null ? CompleteContours() : candidate?.Chains.Length ?? 0;
-    public string SelectionCaption => string.Format(CultureInfo.CurrentUICulture, Strings.CadImportSelectionCaption, selected.Count, ContourCount);
+    internal int ContourCount => verified is null ? CompleteContours() : candidate?.Chains.Length ?? 0;
+    /// <summary>What is selected in the drawing, for the status bar.</summary>
+    public string SelectionCaption => Count(selected.Count, Strings.CadImportSelectedOne, Strings.CadImportSelectedMany)
+        + " · " + Count(ContourCount, Strings.CadImportClosedContoursOne, Strings.CadImportClosedContoursMany);
 
     /// <summary>A click with the active tool on the given placed entity, hit through the given curve.</summary>
     public void Click(ImportEntityId entity, ImportEntityId curve)
     {
-        if (IsSectionView) return;
-        if (_mode == CadSelectionMode.OuterBoundary)
+        if (IsDrawing || IsElementMode && selected.Contains(entity) && RemoveAdditions([entity])) return;
+        if (_mode == CadImportTool.OuterBoundary)
         {
             // The outer boundary is one of the selected material contours: an unselected contour joins the selection.
             if (!selected.Contains(entity))
@@ -206,17 +197,31 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
             SelectionChanged();
             return;
         }
-        var ids = _mode == CadSelectionMode.Contour ? CadContourSelection.Resolve(Components(), curve, entity) : [entity];
-        bool remove = ids.All(selected.Contains);
-        foreach (var id in ids) { if (remove) selected.Remove(id); else selected.Add(id); }
-        if (outer is { } boundary && !selected.Contains(CadContourSelection.EntityOf(boundary))) outer = null;
+        var ids = _mode == CadImportTool.Contour ? CadContourSelection.Resolve(Components(), curve, entity) : [entity];
+        if (ids.All(selected.Contains)) selected.ExceptWith(ids);
+        else selected.UnionWith(ids);
+        KeepOuterSelected();
         SelectionChanged();
+    }
+
+    private void KeepOuterSelected()
+    {
+        if (outer is { } boundary && !selected.Contains(CadContourSelection.EntityOf(boundary))) outer = null;
+    }
+
+    private void DeselectLoose()
+    {
+        if (!CanDeselect) return;
+        var loose = CurrentProblem!.Elements.Select(CadContourSelection.EntityOf).ToArray();
+        selected.ExceptWith(loose);
+        KeepOuterSelected();
+        SelectionChanged();
+        RemoveAdditions(loose);
     }
 
     /// <summary>Adds every entity touched by an area drag.</summary>
     public void SelectArea(IEnumerable<ImportEntityId> entities)
     {
-        if (IsSectionView) return;
         int count = selected.Count;
         selected.UnionWith(entities);
         if (selected.Count != count) SelectionChanged();
@@ -230,12 +235,13 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
         SelectionChanged();
     }
 
-    /// <summary>Replaces the selection, as a test or automation entry point.</summary>
+    /// <summary>Replaces the selection and starts over, as a test or automation entry point.</summary>
     internal void SetSelection(IEnumerable<ImportEntityId> entities)
     {
         selected.Clear();
         selected.UnionWith(entities);
         outer = null;
+        following = false;
         SelectionChanged();
     }
 
@@ -258,21 +264,45 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
 
     private void SelectionChanged()
     {
-        scaleFactors = [];
         Notify(nameof(SelectedEntities)); Notify(nameof(OuterBoundary));
-        Notify(nameof(SelectionCountText)); Notify(nameof(ContourCountText)); Notify(nameof(SelectionCaption));
+        RefreshContext();
         ClearSelectionCommand.Refresh();
-        Invalidate();
+        // Without a selection there is nothing left to correct.
+        if (selected.Count == 0) following = false;
+        if (following && !inputPending) Follow();
+        else
+        {
+            scaleFactors = [];
+            Invalidate();
+        }
     }
 
     // Inputs ----------------------------------------------------------------------------------------------------
 
     public IReadOnlyList<string> Units { get; } = ["mm", "cm", "m", "in"];
-    public int UnitIndex { get => _unitIndex; set { if (Set(ref _unitIndex, value)) Invalidate(); } }
-    public string ScaleText { get => _scale; set { if (Set(ref _scale, value ?? "")) Invalidate(); } }
-    public string ContourToleranceText { get => _contourTolerance; set { if (Set(ref _contourTolerance, value ?? "")) Invalidate(); } }
-    public string ConnectionToleranceText { get => _connectionTolerance; set { if (Set(ref _connectionTolerance, value ?? "")) Invalidate(); } }
-    public string PlaneToleranceText { get => _planeTolerance; set { if (Set(ref _planeTolerance, value ?? "")) Invalidate(); } }
+    public int UnitIndex { get => _unitIndex; set { if (Set(ref _unitIndex, value)) { InputChanged(); CommitInputs(); } } }
+    public string ScaleText { get => _scale; set { if (Set(ref _scale, value ?? "")) InputChanged(); } }
+    public string ContourToleranceText { get => _contourTolerance; set { if (Set(ref _contourTolerance, value ?? "")) InputChanged(); } }
+    public string ConnectionToleranceText { get => _connectionTolerance; set { if (Set(ref _connectionTolerance, value ?? "")) InputChanged(); } }
+    public string PlaneToleranceText { get => _planeTolerance; set { if (Set(ref _planeTolerance, value ?? "")) InputChanged(); } }
+
+    // A half-typed number is no input yet: the result is withdrawn at once, the next preparation waits for the commit.
+    private void InputChanged()
+    {
+        if (updating) return;
+        gapDecisions.Clear();
+        inputPending = true;
+        Invalidate();
+    }
+
+    /// <summary>The user has finished an entry: during a round of corrections it is prepared like any other change.</summary>
+    public void CommitInputs()
+    {
+        if (updating || !inputPending || !following) return;
+        inputPending = false;
+        Follow();
+    }
+
     public string AccuracySummary => TryPositive(_contourTolerance, out double mm) ? Number(mm) + " mm" : "—";
     public string? UnitHint { get => _unitHint; private set => Set(ref _unitHint, value); }
     public string? ScaleHint { get => _scaleHint; private set => Set(ref _scaleHint, value); }
@@ -300,21 +330,47 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
     public ObservableCollection<CadRepairProposalItem> Repairs { get; } = [];
     public bool HasRepairs => plan is not null;
     /// <summary>Whether larger gaps have to be closed by a decision of the user before the section can be verified.</summary>
-    public bool HasPendingRepairs => candidate?.DecisionPending == true && verified is null;
+    public bool HasPendingRepairs => verified is null && Undecided().Any();
+    public bool HasSeveralPendingRepairs => verified is null && Undecided().Skip(1).Any();
     public CadRepairProposalItem? SelectedRepair
     {
         get => _selectedRepair;
-        set { if (Set(ref _selectedRepair, value) && value is not null) Locate(value.Proposal); }
+        set { if (Set(ref _selectedRepair, value) && value is not null) { CloseReview(); Locate(value.Proposal); } }
     }
+    /// <summary>All places of this round that needed attention, including the solved ones. Their order never changes.</summary>
     public IReadOnlyList<CadImportProblem> Problems => problems;
-    public bool HasProblems => problems.Any(Locatable);
-    public bool HasSeveralProblems => HasProblems && problems.Length > 1;
+    public bool HasProblems => problems.Any(place => !place.IsSolved);
+    public bool HasPlaces => !problems.IsEmpty;
+    public bool HasSeveralProblems => problems.Length > 1;
+    public string ShowProblemText => HasProblems || !HasPlaces ? Strings.CadImportShowProblem : Strings.CadImportShowSolved;
+    /// <summary>Whether the note beside the current place is shown in the drawing.</summary>
+    public bool IsReviewOpen { get; private set; }
+    /// <summary>The place the note belongs to.</summary>
+    public CadImportProblem? CurrentProblem => IsReviewOpen && problemIndex < problems.Length ? problems[problemIndex] : null;
+    public bool IsCurrentSolved => CurrentProblem is { IsSolved: true };
+    public bool IsCurrentOpen => CurrentProblem is { IsSolved: false };
+    public string? ProblemTitle => IsCurrentSolved ? Strings.CadImportPlaceSolved : CurrentProblem?.Title;
+    public string? ProblemDetail => CurrentProblem switch
+    {
+        null => null,
+        { IsSolved: false } place => place.Description,
+        _ => problems.Count(place => !place.IsSolved) is var open && open == 0 ? Strings.CadImportPlaceRestNone
+            : Count(open, Strings.CadImportPlaceRestOne, Strings.CadImportPlaceRestMany),
+    };
+    public bool CanDeselect => CurrentProblem is { IsSolved: false, Kind: CadImportProblemKind.Loose };
+    /// <summary>Whether the current place is a gap whose repair is known and only needs the decision of the user.</summary>
+    public bool CanCloseGap => IsCurrentOpen && GapsHere().Any();
     public string ProblemPosition => Format(Strings.CadImportProblemPosition, problemIndex + 1, problems.Length);
-    public bool HasResult => verified?.Section is not null;
+    /// <summary>Whether a section of this drawing has been recognized. It stays on display until another file is opened.</summary>
+    public bool HasSection => SectionPreview is not null;
+    /// <summary>The section on display belongs to earlier inputs: it is history and never the subject of an action.</summary>
+    public bool IsSectionOutdated => HasSection && _inputsChanged;
+    /// <summary>The outdated state as shown: a silent run usually replaces the section before a notice could be read.</summary>
+    public bool ShowsOutdated => IsSectionOutdated && !silent;
+    /// <summary>A drawing carries no section name, so its file name stands in for one.</summary>
+    public string SectionTitle => Path.GetFileNameWithoutExtension(FileName) is { Length: > 0 } name ? name : Strings.CadImportViewSection;
     public string ResultTopology { get => _topology; private set => Set(ref _topology, value); }
-    public TechnicalText TotalBoundLabel => Strings.CadImportTotalBound;
-    public string TotalBoundText { get => _bound; private set => Set(ref _bound, value); }
-    /// <summary>Area, inertia tensor, principal axes and section moduli of the verified section.</summary>
+    /// <summary>Area, inertia tensor, principal axes and section moduli of the section on display.</summary>
     public SectionPropertiesView? SectionProperties { get => _properties; private set => Set(ref _properties, value); }
     public SectionPreviewGeometry? SectionPreview { get => _preview; private set => Set(ref _preview, value); }
     internal ContourSectionDefinition? Section => verified?.Section;
@@ -323,7 +379,7 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
 
     /// <summary>
     /// Apply requires a current, fully verified section and no running calculation. Open decisions and blockers leave none.
-    /// Every input change clears the result and with it this condition.
+    /// Every input change withdraws the verification and with it this condition; the section stays on display as outdated.
     /// </summary>
     public bool CanApply => !IsBusy && verified is { Status: CadSectionImportStatus.Verified, Section: not null };
 
@@ -336,16 +392,18 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
     // Status ----------------------------------------------------------------------------------------------------
 
     public string StatusText { get => _status; private set => Set(ref _status, value); }
-    public string? ContextText => FileName is null ? null : ShowSpaceSelector && ActiveSpace is not null
-        ? FileName + " · " + SpaceName(spaceItems[_spaceIndex]) : FileName;
+    /// <summary>The selection and the drawing it belongs to. The selection comes first: a long file name is what gets trimmed.</summary>
+    public string? ContextText => FileName is null ? null
+        : string.Join(" · ", new[] { HasDrawing ? SelectionCaption : null, FileName,
+            ShowSpaceSelector && ActiveSpace is not null ? SpaceName(spaceItems[_spaceIndex]) : null }.OfType<string>());
     public bool IsBusy
     {
         get => _busy;
         private set
         {
             if (!Set(ref _busy, value)) return;
-            foreach (var command in new[] { OpenCommand, PrepareCommand, ApproveRepairsCommand })
-                command.Refresh();
+            OpenCommand.Refresh();
+            PrepareCommand.Refresh();
             CancelRunCommand.Refresh();
             ApplyCommand.Refresh();
             Notify(nameof(CanApply)); Notify(nameof(IsIdle));
@@ -371,6 +429,7 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
 
     private void CancelRun()
     {
+        queued = false;
         active?.Cancel();
         CancelRunCommand.Refresh();
         StatusText = Strings.CadImportCancelRequested;
@@ -378,12 +437,16 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
 
     // Invalidation ------------------------------------------------------------------------------------------------
 
+    /// <summary>Withdraws the result and shows the state before a preparation. Outside a round nothing of the last one remains.</summary>
     private void Invalidate()
     {
         if (updating)
             return;
         revision++;
+        queued = false;
         active?.Cancel();
+        MarkSectionOutdated();
+        if (!following) EndRound();
         ResetResult();
         ShowScaleEvidence();
         SetOutcome(null, null, CadImportTone.Neutral);
@@ -398,37 +461,68 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
         CanvasChanged();
     }
 
+    /// <summary>
+    /// Prepares a change of a running round at once. The result is withdrawn immediately, while the places, their note and the
+    /// outcome stay on display until the new ones are known. That takes a moment only and nothing flickers.
+    /// </summary>
+    private void Follow()
+    {
+        if (updating)
+            return;
+        revision++;
+        active?.Cancel();
+        verified = null;
+        MarkSectionOutdated();
+        if (Focus is not null && !problems.Contains(Focus)) Focus = null;
+        ShowIndicativeExtent();
+        Notify(nameof(CanApply)); Notify(nameof(IsSectionOutdated)); Notify(nameof(ShowsOutdated));
+        ApplyCommand.Refresh();
+        RefreshContext();
+        CanvasChanged();
+        _ = Run(automatic: true);
+    }
+
+    private void EndRound()
+    {
+        following = inputPending = showFirstProblem = false;
+        gapDecisions.Clear();
+        CloseReview();
+        problems = [];
+        problemIndex = 0;
+        NotifyProblems();
+    }
+
     private double DrawingTolerance(double limit = double.PositiveInfinity) => TryTolerance(_connectionTolerance, out double connection) && TryTolerance(_contourTolerance, out double contour) &&
         TryScale(out var drawingScale) && drawingScale.TryMetersPerDrawingUnit(out double factor) ? Math.Min(limit, Math.Min(connection, contour)) / factor : 0;
 
-    private void ResetResult(bool keepRepairs = false)
+    private void ResetResult()
     {
         verified = null;
-        if (!keepRepairs)
-        {
-            plan = null;
-            candidate = null;
-            Repairs.Clear();
-            SelectedRepair = null;
-        }
-        Focus = null;
-        SetProblems([]);
-        SectionPreview = null;
-        SectionProperties = null;
+        plan = null;
+        candidate = null;
+        Repairs.Clear();
+        SelectedRepair = null;
+        if (CurrentProblem is null) Focus = null;
         ResultTopology = "";
-        TotalBoundText = "—";
         DetailsText = "";
-        IsSectionView = false;
         ShowIndicativeExtent();
         NotifyResult();
     }
 
+    /// <summary>The section on display no longer follows from the inputs. Only a new verified section makes it current again.</summary>
+    private void MarkSectionOutdated()
+    {
+        _inputsChanged = true;
+        Notify(nameof(IsSectionOutdated)); Notify(nameof(ShowsOutdated));
+    }
+
     private void NotifyResult()
     {
-        Notify(nameof(HasRepairs)); Notify(nameof(HasPendingRepairs)); Notify(nameof(HasResult)); Notify(nameof(CanShowSection));
+        Notify(nameof(HasRepairs)); Notify(nameof(HasPendingRepairs)); Notify(nameof(HasSection)); Notify(nameof(IsSectionOutdated)); Notify(nameof(ShowsOutdated));
         Notify(nameof(CanApply)); Notify(nameof(PrepareText));
-        Notify(nameof(ContourCountText)); Notify(nameof(SelectionCaption));
-        ApplyCommand.Refresh(); ApproveRepairsCommand.Refresh(); ShowSectionCommand.Refresh();
+        RefreshContext();
+        ApplyCommand.Refresh();
+        NotifyProblems();
     }
 
     private void CanvasChanged()
@@ -515,9 +609,14 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
         read = null;
         geometry = null;
         topologies = [];
+        DropAdditions();
         selected.Clear();
         outer = null;
+        following = false;
         scaleFactors = [];
+        // A section of another drawing is no earlier state of this one.
+        SectionPreview = null;
+        SectionProperties = null;
         spaceItems.Clear();
         _spaceIndex = -1;
         updating = false;
@@ -532,15 +631,7 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
                 return (drawing, null, null, new Dictionary<RawBlockId, CadSourceTopologyResult>());
 
             report.Report(Strings.CadImportPhasePlace);
-            var placed = CadImportSession.Create(raw, token);
-            var curves = CadCurveDerivation.Derive(placed.Placement, .01, token);
-            var prepared = CadPreviewCanvas.PrepareGeometry(placed.Placement, curves, token);
-            var graphs = new Dictionary<RawBlockId, CadSourceTopologyResult>();
-            foreach (var block in DrawingSpaces(raw))
-            {
-                token.ThrowIfCancellationRequested();
-                graphs.Add(block.Id, CadSourceTopology.Analyze(placed, new(block.Id), token));
-            }
+            var (placed, prepared, graphs) = Place(raw, token);
             return (drawing, (CadImportSession?)placed, (CadPreviewCanvas.Geometry?)prepared, graphs);
         }, result =>
         {
@@ -566,12 +657,28 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
         });
     }
 
+    /// <summary>Everything that follows from the drawing alone: its placed elements, their display and their connections.</summary>
+    private static (CadImportSession Session, CadPreviewCanvas.Geometry Geometry, Dictionary<RawBlockId, CadSourceTopologyResult> Topologies) Place(
+        RawCadDocument document, CancellationToken token)
+    {
+        var placed = CadImportSession.Create(document, token);
+        var curves = CadCurveDerivation.Derive(placed.Placement, .01, token);
+        var prepared = CadPreviewCanvas.PrepareGeometry(placed.Placement, curves, token);
+        var graphs = new Dictionary<RawBlockId, CadSourceTopologyResult>();
+        foreach (var block in DrawingSpaces(document))
+        {
+            token.ThrowIfCancellationRequested();
+            graphs.Add(block.Id, CadSourceTopology.Analyze(placed, new(block.Id), token));
+        }
+        return (placed, prepared, graphs);
+    }
+
     private void NotifyDrawing()
     {
         Notify(nameof(HasDrawing)); Notify(nameof(HasNoDrawing)); Notify(nameof(CanNavigateDrawing)); Notify(nameof(Geometry)); Notify(nameof(SpaceNames)); Notify(nameof(SelectedSpaceIndex));
         Notify(nameof(ShowSpaceSelector)); Notify(nameof(ActiveSpace));
         RefreshContext();
-        PrepareCommand.Refresh();
+        PrepareCommand.Refresh(); LineModeCommand.Refresh(); ArcModeCommand.Refresh();
     }
 
     private static IEnumerable<RawBlock> DrawingSpaces(RawCadDocument document) =>
@@ -579,22 +686,47 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
 
     // Preparation ------------------------------------------------------------------------------------------------
 
-    private Task ApproveRepairsAsync()
-    {
-        foreach (var item in Repairs.Where(r => plan!.DecisionRequired.Contains(r.Index)))
-            item.SetIncludedSilently(true);
-        return PrepareAsync();
-    }
-
-    // The preparation applies the small repairs by itself. Only a list the user has changed is passed on as a decision.
-    private CadPreparationApproval? Decision() =>
-        plan is { } known && Repairs.Any(r => r.IsIncluded == known.DecisionRequired.Contains(r.Index))
-            ? new(known, Repairs.Where(r => r.IsIncluded).Select(r => r.Index).ToImmutableHashSet()) : null;
-
+    /// <summary>
+    /// Prepares the selection because the user asked for it. This starts a new round: the solved places of the last one are
+    /// dropped, and the first place that needs attention is shown.
+    /// </summary>
     internal Task PrepareAsync()
     {
-        if (active is not null || session is null)
+        if (session is null || closed)
             return Task.CompletedTask;
+        inputPending = false;
+        CloseReview();
+        problems = [];
+        NotifyProblems();
+        showFirstProblem = true;
+        // The same inputs are being prepared already.
+        if (active is { IsCancellationRequested: false } && activeRevision == revision)
+        {
+            if (!silent) return Task.CompletedTask;
+            Settle();
+            return running;
+        }
+        return Run(automatic: false);
+    }
+
+    /// <summary>The preparation in progress, including the queued one.</summary>
+    internal Task Running => running;
+
+    private Task Run(bool automatic)
+    {
+        if (active is not null)
+        {
+            queued = true;
+            if (!automatic) Settle();
+            return running;
+        }
+        silent = automatic;
+        if (silent) Notify(nameof(ShowsOutdated));
+        return running = StartAsync();
+    }
+
+    private Task StartAsync()
+    {
         if (!TryScale(out var drawingScale))
             return InputRequired(Strings.CadImportInputScale);
         if (!TryTolerance(_contourTolerance, out double contour) ||
@@ -604,25 +736,34 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
         var selection = selected.ToImmutableHashSet();
         if (selection.Count == 0)
             return InputRequired(Strings.CadImportInputSelection);
-        var placed = session = session.WithParameters(new CadImportParameters(contour));
+        following = true;
+        var placed = session = session!.WithParameters(new CadImportParameters(contour));
         var decisions = new CadImportDecisions
         {
             SelectedElements = selection, OuterBoundarySource = outer, Revision = placed.Revision,
         };
         var tolerances = new CadPreparationTolerances(connection, plane);
-        var approval = Decision();
-        ResetResult();
+        var decided = gapDecisions.ToDictionary();
+        if (!silent) ResetResult();
         return RunInBackground(Strings.CadImportPhasePrepare, (token, report) =>
         {
             var watch = Stopwatch.StartNew();
-            var measured = CadSectionMeasurement.ImportAutomatic(placed, decisions, drawingScale, tolerances, approval,
-                new PhaseReporter(report), token);
-            return (measured, watch.Elapsed);
-        }, result => ShowResult(result.measured, result.Elapsed, contour, connection, approval));
+            var phases = new PhaseReporter(report);
+            CadPreparationApproval? approval = null;
+            var measured = CadSectionMeasurement.ImportAutomatic(placed, decisions, drawingScale, tolerances, null, phases, token);
+            // Decisions belong to the two ends they were made for. The plan names them again for the current selection.
+            if (measured.Geometry.Candidate?.Preparation is { } found && Approval(found, decided) is { } decision)
+            {
+                approval = decision;
+                measured = CadSectionMeasurement.ImportAutomatic(placed, decisions, drawingScale, tolerances, approval, phases, token);
+            }
+            return (measured, approval, watch.Elapsed);
+        }, result => ShowResult(result.measured, result.Elapsed, contour, connection, result.approval));
     }
 
     private Task InputRequired(string message)
     {
+        silent = showFirstProblem = false;
         ResetResult();
         SetOutcome(Strings.CadImportInputTitle, message, CadImportTone.Warning);
         ShowDiagnostics();
@@ -633,12 +774,17 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
     {
         using var cancellation = new CancellationTokenSource();
         active = cancellation;
-        var inputRevision = revision;
-        IsBusy = true;
-        StatusText = text;
+        var inputRevision = activeRevision = revision;
+        if (silent)
+            DispatcherTimer.RunOnce(() => { if (active == cancellation) Settle(); }, SilentRun);
+        else
+        {
+            IsBusy = true;
+            StatusText = text;
+        }
         var report = new UiProgress(message =>
         {
-            if (active == cancellation && revision == inputRevision && !cancellation.IsCancellationRequested)
+            if (active == cancellation && revision == inputRevision && !cancellation.IsCancellationRequested && !silent)
                 StatusText = message;
         });
         string? final = null;
@@ -676,16 +822,38 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
         }
         finally
         {
+            Task next = Task.CompletedTask;
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 active = null;
+                if (queued && !closed)
+                {
+                    queued = false;
+                    next = StartAsync();
+                    if (active is not null) return;
+                }
+                silent = false;
                 IsBusy = false;
                 StatusText = final ?? OutcomeTitle ?? (session is null ? Strings.CadImportStatusNoFile
                     : selected.Count == 0 ? Strings.CadImportStatusSelect : Strings.CadImportStatusReady);
                 CancelRunCommand.Refresh();
-                Notify(nameof(CanApply));
+                Notify(nameof(CanApply)); Notify(nameof(ShowsOutdated));
             });
+            await next;
         }
+    }
+
+    /// <summary>A silent run takes longer than a moment, or the user asked for it meanwhile: say what is going on.</summary>
+    private void Settle()
+    {
+        if (!silent) return;
+        silent = false;
+        ResetResult();
+        SetOutcome(Strings.CadImportChecking, null, CadImportTone.Neutral);
+        IsBusy = true;
+        StatusText = Strings.CadImportPhasePrepare;
+        Notify(nameof(ShowsOutdated));
+        CanvasChanged();
     }
 
     private string Cancelled()
@@ -763,22 +931,59 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
 
     private void RepairChanged(CadRepairProposalItem item)
     {
-        if (repairGrouping) return;
-        // Quarter-arc repairs are proved for the whole ring and are therefore applied together.
-        if (item.Proposal.Kind == CadConnectionKind.QuarterArc)
-        {
-            repairGrouping = true;
-            foreach (var other in Repairs.Where(r => r.Proposal.Kind == CadConnectionKind.QuarterArc))
-                other.SetIncludedSilently(item.IsIncluded);
-            repairGrouping = false;
-        }
+        if (repairGrouping || plan is null) return;
+        Decide([item.Index], item.IsIncluded);
         // The result belongs to the previous choice. The new one is prepared and verified completely.
-        revision++;
-        active?.Cancel();
-        ResetResult(keepRepairs: true);
-        SetOutcome(Strings.CadImportRepairsChanged, Strings.CadImportRepairsChangedDetail, CadImportTone.Neutral);
-        if (!IsBusy) StatusText = Strings.CadImportRepairsChanged;
-        CanvasChanged();
+        Follow();
+    }
+
+    // Which end is the first one can depend on the rest of the selection.
+    private static bool? Decided(Dictionary<(ImportEndpointId, ImportEndpointId), bool> decisions, ImportEndpointId first, ImportEndpointId second) =>
+        decisions.TryGetValue((first, second), out bool close) || decisions.TryGetValue((second, first), out close) ? close : null;
+
+    // The preparation applies the small repairs by itself. Only decisions that differ from that are passed on.
+    private static CadPreparationApproval? Approval(CadPreparationPlan found, Dictionary<(ImportEndpointId, ImportEndpointId), bool> decided)
+    {
+        var items = found.Connections.Items;
+        if (items.All(item => Decided(decided, item.First, item.Second) is null)) return null;
+        var standard = Enumerable.Range(0, items.Length).Where(i => !found.DecisionRequired.Contains(i)).ToImmutableHashSet();
+        var chosen = Enumerable.Range(0, items.Length)
+            .Where(i => Decided(decided, items[i].First, items[i].Second) ?? standard.Contains(i)).ToHashSet();
+        // Quarter-arc repairs are proved for the whole ring and are therefore applied together.
+        var quarters = Enumerable.Range(0, items.Length).Where(i => items[i].Kind == CadConnectionKind.QuarterArc).ToArray();
+        if (!quarters.All(chosen.Contains)) chosen.ExceptWith(quarters);
+        return standard.SetEquals(chosen) ? null : new(found, [.. chosen]);
+    }
+
+    private IEnumerable<int> Undecided() => plan is not { } known ? []
+        : known.DecisionRequired.Where(i => Decided(gapDecisions, known.Connections.Items[i].First, known.Connections.Items[i].Second) is null);
+
+    // The repairs the current place still lacks.
+    private IEnumerable<int> GapsHere() => CurrentProblem is { } place
+        ? Repairs.Where(r => !r.IsIncluded && (place.Ends.Contains(r.Proposal.First) || place.Ends.Contains(r.Proposal.Second))).Select(r => r.Index) : [];
+
+    private void CloseGap() => DecideGaps(GapsHere());
+
+    private void DecideGaps(IEnumerable<int> gaps)
+    {
+        var indices = gaps.ToArray();
+        if (indices.Length == 0) return;
+        Decide(indices, true);
+        Follow();
+    }
+
+    private void Decide(int[] indices, bool include)
+    {
+        bool quarter = indices.Any(i => plan!.Connections.Items[i].Kind == CadConnectionKind.QuarterArc);
+        repairGrouping = true;
+        foreach (var item in Repairs.Where(r => indices.Contains(r.Index) || quarter && r.Proposal.Kind == CadConnectionKind.QuarterArc))
+        {
+            gapDecisions.Remove((item.Proposal.Second, item.Proposal.First));
+            gapDecisions[(item.Proposal.First, item.Proposal.Second)] = include;
+            item.SetIncludedSilently(include);
+        }
+        repairGrouping = false;
+        NotifyProblems();
     }
 
     // Places in the drawing -------------------------------------------------------------------------------------------
@@ -791,26 +996,56 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
 
     internal CadPreviewCanvas.PreviewBounds? SelectionBounds => geometry?.BoundsOf(selected);
 
-    private void SetProblems(ImmutableArray<CadImportProblem> found)
+    /// <summary>Takes over the places a preparation found. The note stays at its place, also when that place is solved now.</summary>
+    private void SetProblems(ImmutableArray<CadImportProblem> found, Func<CadImportProblem, bool> solved)
     {
-        problems = found;
-        problemIndex = 0;
+        bool atProblem = Focus is not null && ReferenceEquals(Focus, CurrentProblem);
+        problems = CadImportProblems.Continue(problems, [.. found.Where(Locatable)], DrawingTolerance(), solved);
+        if (atProblem) Focus = CurrentProblem;
         NotifyProblems();
     }
 
     private void NotifyProblems()
     {
         Notify(nameof(Problems)); Notify(nameof(HasProblems)); Notify(nameof(HasSeveralProblems)); Notify(nameof(ProblemPosition));
+        Notify(nameof(IsReviewOpen)); Notify(nameof(CurrentProblem)); Notify(nameof(IsCurrentSolved)); Notify(nameof(IsCurrentOpen));
+        Notify(nameof(ProblemTitle)); Notify(nameof(ProblemDetail)); Notify(nameof(CanCloseGap)); Notify(nameof(CanBridge));
+        Notify(nameof(CanDeselect)); Notify(nameof(HasPlaces)); Notify(nameof(ShowProblemText));
+        Notify(nameof(HasPendingRepairs)); Notify(nameof(HasSeveralPendingRepairs));
         ShowProblemCommand.Refresh(); PreviousProblemCommand.Refresh(); NextProblemCommand.Refresh();
+        CloseGapCommand.Refresh(); DeselectCommand.Refresh(); BridgeCommand.Refresh(); ApproveRepairsCommand.Refresh();
     }
 
-    private void ShowProblem(int step)
+    // Without a step the note opens at the place it was last at, or at the next one that is still open.
+    private void ShowProblem(int step, bool keepTool = false)
     {
         if (problems.IsEmpty) return;
         problemIndex = (problemIndex + step + problems.Length) % problems.Length;
-        if (!HasPendingRepairs) OutcomeDetail = problems[problemIndex].Description;
+        for (int i = 0; step == 0 && problems[problemIndex].IsSolved && i < problems.Length; i++)
+            problemIndex = (problemIndex + 1) % problems.Length;
+        if (!IsReviewOpen)
+        {
+            modeBeforeReview = IsDrawing ? modeBeforeDrawing : _mode;
+            IsReviewOpen = true;
+        }
+        // Corrections concern single elements. Only the choice between separate sections is made with the outer contour.
+        // A contour tool chosen during the corrections stays when the next place appears by itself, and a drawing tool in any case.
+        if (problems[problemIndex].Kind == CadImportProblemKind.Regions) SetMode(CadImportTool.OuterBoundary);
+        else if (!keepTool && !IsDrawing || IsOuterMode) SetMode(CadImportTool.Element);
         NotifyProblems();
         Locate(problems[problemIndex]);
+    }
+
+    /// <summary>Hides the note. The markings stay in the drawing, and the tool the user had chosen before is active again.</summary>
+    internal void CloseReview()
+    {
+        if (!IsReviewOpen) return;
+        if (ReferenceEquals(Focus, CurrentProblem)) Focus = null;
+        IsReviewOpen = false;
+        if (modeBeforeReview is { } mode) SetMode(mode);
+        modeBeforeReview = null;
+        NotifyProblems();
+        CanvasChanged();
     }
 
     private void Locate(CadConnectionProposal proposal) => Locate(new CadImportProblem(CadImportProblemKind.OpenConnection, "",
@@ -819,7 +1054,6 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
     private void Locate(CadImportProblem place)
     {
         Focus = place;
-        SetView(false);
         CanvasChanged();
         LocateRequested?.Invoke(place);
     }
@@ -828,10 +1062,15 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
 
     private void ShowResult(CadMeasuredSection measured, TimeSpan elapsed, double contour, double connection, CadPreparationApproval? approval)
     {
+        bool atOpenPlace = IsCurrentOpen;
+        ResetResult();
         var result = measured.Geometry;
         candidate = result.Candidate;
         ShowScaleEvidence(candidate);
         _openNodes = candidate?.Nodes.Where(n => n.Endpoints.Length == 1).Select(n => InDrawing(n.Point)).ToArray() ?? [];
+        // Beside a branch no gap is closed yet. Those that will be closed without a question are not marked, as before a run.
+        if (candidate?.Chains.Any(chain => chain.Kind == CadSourceComponentKind.Branched) == true)
+            _openNodes = CadImportProblems.Beyond(_openNodes, DrawingTolerance(CadPreparationTolerances.UnattendedRepairMeters));
         var technical = Format(Strings.CadImportDetailRun, read?.Status, session?.Placement.Status, candidate?.Chains.Length ?? 0,
             _openNodes.Length, elapsed.TotalMilliseconds.ToString("F0", CultureInfo.CurrentCulture));
         if (candidate?.Preparation is { } found)
@@ -841,10 +1080,18 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
         if (measured.Section is { } section && result.Snapshot is { } snapshot && measured.Status == CadSectionImportStatus.Verified)
         {
             verified = measured;
+            showFirstProblem = false;
+            bool repaired = HasProblems;
+            SetProblems([], _ => true);
             ShowSection(section, snapshot, result, contour, details, technical);
             ShowDiagnostics(Strings.CadImportDiagnosticsClear, candidate);
-            IsSectionView = true;
             CanvasChanged();
+            // The last correction completes the section: the whole drawing is of interest now, no longer a single place.
+            if (repaired)
+            {
+                CloseReview();
+                OverviewRequested?.Invoke();
+            }
             return;
         }
 
@@ -859,11 +1106,17 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
             .Concat(result.Findings.Select(f => f.ToString()))), candidate);
         NotifyResult();
         CanvasChanged();
+        if (showFirstProblem && HasProblems) ShowProblem(0);
+        // The place just worked on is solved: go on to the next open one. A solved place the user went back to stays, and so
+        // does the view while the next element is being drawn already.
+        else if (atOpenPlace && IsCurrentSolved && HasProblems && picked.Count == 0) ShowProblem(0, keepTool: true);
+        showFirstProblem = false;
     }
 
     private List<string> RepairDetails()
     {
         var details = new List<string>();
+        if (HasAdditions) details.Add(AdditionsText);
         var applied = candidate?.AppliedConnections ?? [];
         if (!applied.IsEmpty)
         {
@@ -882,7 +1135,8 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
 
     /// <summary>
     /// States why there is no section. What the user can resolve in the drawing, the selection or by a decision is a
-    /// question. What the preparation cannot turn into a section is a refusal.
+    /// question. What the preparation cannot turn into a section is a refusal. The preparation examines the elements, then
+    /// the connections, the separation of the contours and at last the regions: places of a later step stay as they are.
     /// </summary>
     private void ShowRefusal(CadMeasuredSection measured, double tolerance)
     {
@@ -900,60 +1154,110 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
             SetOutcome(Strings.CadImportDecisionTitle, Strings.CadImportBlockSpace, CadImportTone.Warning);
         else if (unusable.Length > 0)
             Problems(Count(unusable.Length, Strings.CadImportUnusableOne, Strings.CadImportUnusableMany), CadImportTone.Error,
-                [.. unusable.Select(id => new CadImportProblem(CadImportProblemKind.Element, Strings.CadImportUnusableDetail, [], [id]))]);
-        else if (HasPendingRepairs)
+                [.. unusable.Select(id => new CadImportProblem(CadImportProblemKind.Element, Strings.CadImportUnusableDetail, [], [id]) { Title = Strings.CadImportPlaceUnusable })],
+                Step.Elements);
+        else if (Connections() is { IsEmpty: false } connections)
         {
-            var gaps = OpenConnections();
-            int count = plan!.DecisionRequired.Count;
-            string limit = Deviation(CadPreparationTolerances.UnattendedRepairMeters);
-            Problems(Count(count, Strings.CadImportLargeGapOne, Strings.CadImportLargeGapMany, limit), CadImportTone.Warning, gaps,
-                Format(Strings.CadImportLargeGapDetail, Deviation(plan.DecisionRequired.Max(i => plan.Connections.Items[i].DisplacementBoundMeters)), limit));
-        }
-        else if (candidate?.Chains.Any(chain => chain.Kind == CadSourceComponentKind.Branched) == true)
-        {
-            var branches = CadImportProblems.Branches(candidate);
-            Problems(Count(branches.Length, Strings.CadImportBranchOne, Strings.CadImportBranchMany), CadImportTone.Warning, branches);
-        }
-        else if (candidate?.Chains.Any(chain => chain.Kind == CadSourceComponentKind.OpenChain) == true)
-        {
-            var open = OpenConnections();
-            Problems(Count(open.Length, Strings.CadImportOpenOne, Strings.CadImportOpenMany), CadImportTone.Warning, open);
+            // All kinds of places are found together, so that nothing new appears only because something else was solved.
+            var undecided = UndecidedEnds();
+            var kinds = connections.Select(place => place.Kind).Distinct().ToArray();
+            string title = kinds switch
+            {
+                [CadImportProblemKind.Branch] => Count(connections.Length, Strings.CadImportBranchOne, Strings.CadImportBranchMany),
+                [CadImportProblemKind.Loose] => Count(connections.Length, Strings.CadImportLooseOne, Strings.CadImportLooseMany),
+                [_, _, ..] => Format(Strings.CadImportPlacesOpen, connections.Length),
+                _ => undecided.Count > 0 && connections.All(place => place.Ends.All(undecided.Contains))
+                    ? Count(Undecided().Count(), Strings.CadImportLargeGapOne, Strings.CadImportLargeGapMany, Deviation(CadPreparationTolerances.UnattendedRepairMeters))
+                    : Count(connections.Length, Strings.CadImportOpenOne, Strings.CadImportOpenMany),
+            };
+            Problems(title, CadImportTone.Warning, connections, Step.Connections);
         }
         else if (issues.Contains(CadSectionImportIssue.MaterialSelectionRequired))
         {
             var regions = CadImportProblems.Regions(result);
-            Problems(Format(Strings.CadImportRegionsTitle, regions.Length), CadImportTone.Warning, regions, Strings.CadImportBlockOuter);
+            Problems(Format(Strings.CadImportRegionsTitle, regions.Length), CadImportTone.Warning, regions, Step.Regions, Strings.CadImportBlockOuter);
         }
         else if (candidate?.Findings.FirstOrDefault(f => f.Issue == CadCandidateIssue.PlaneRefused) is { } plane)
-            Problems(Strings.CadImportPlaneTitle, CadImportTone.Error, Element(plane.Subject, Strings.CadImportBlockPlane), Strings.CadImportBlockPlane);
+            Problems(Strings.CadImportPlaneTitle, CadImportTone.Error, Element(CadImportProblemKind.Plane, plane.Subject, Strings.CadImportPlaneTitle, Strings.CadImportBlockPlane),
+                Step.Connections, Strings.CadImportBlockPlane);
         else if (result.Findings.FirstOrDefault(f => f is { Issue: CadSectionImportIssue.InvalidBoundary or CadSectionImportIssue.BoundaryRelationshipUnproved,
             Subject: not null, Other: not null }) is { Subject: { } first, Other: { } second } crossing)
         {
             // Both findings mean that a separation could not be proved, so a contact cannot be told from a crossing here.
             bool one = crossing.Issue == CadSectionImportIssue.InvalidBoundary;
-            Problems(one ? Strings.CadImportCrossingOneTitle : Strings.CadImportCrossingTitle, CadImportTone.Error,
-                [CadImportProblems.Contours(geometry, first, second, one ? Strings.CadImportCrossingOneDetail : Strings.CadImportCrossingDetail)]);
+            string title = one ? Strings.CadImportCrossingOneTitle : Strings.CadImportCrossingTitle;
+            Problems(title, CadImportTone.Error,
+                [CadImportProblems.Contours(geometry, first, second, title, one ? Strings.CadImportCrossingOneDetail : Strings.CadImportCrossingDetail)], Step.Contours);
         }
         else
             Problems(Strings.CadImportNotPossibleTitle, CadImportTone.Error,
-                Element(result.Findings.FirstOrDefault(f => f.Subject is not null)?.Subject, Strings.CadImportBlockGeneric), Strings.CadImportBlockGeneric);
+                Element(CadImportProblemKind.Unproved, result.Findings.FirstOrDefault(f => f.Subject is not null)?.Subject, Strings.CadImportNotPossibleTitle, Strings.CadImportBlockGeneric),
+                Step.Contours, Strings.CadImportBlockGeneric);
 
-        ImmutableArray<CadImportProblem> OpenConnections()
+        ImmutableArray<CadImportProblem> Connections()
+        {
+            bool branched = candidate?.Chains.Any(chain => chain.Kind == CadSourceComponentKind.Branched) == true;
+            return !branched && candidate?.Chains.Any(chain => chain.Kind == CadSourceComponentKind.OpenChain) != true ? [] : Found(branched);
+        }
+
+        HashSet<ImportEndpointId> UndecidedEnds() =>
+            [.. Undecided().Select(i => plan!.Connections.Items[i]).SelectMany(gap => new[] { gap.First, gap.Second })];
+
+        ImmutableArray<CadImportProblem> Found(bool branched)
         {
             var nodes = ActiveSpace is { } space && topologies.TryGetValue(space, out var topology) ? topology.Nodes : [];
             var continued = CadImportProblems.ContinuedBySource(candidate!, nodes, selected, DrawingTolerance());
-            return CadImportProblems.OpenConnections(candidate!, tolerance, continued, Deviation);
+            var refused = Repairs.Where(r => Decided(gapDecisions, r.Proposal.First, r.Proposal.Second) == false)
+                .SelectMany(r => new[] { r.Proposal.First, r.Proposal.Second }).ToHashSet();
+            // An approval of some gaps leaves the others out. Those still wait for a decision: the user has not refused them.
+            IReadOnlyList<CadOpenEnd> open = [.. candidate!.OpenEnds.Select(end => end.Reason == CadOpenEndReason.Excluded && !refused.Contains(end.Endpoint)
+                ? end with { Reason = CadOpenEndReason.DecisionRequired } : end)];
+            // Beside a branch no gap is closed yet. Those that will be closed without a question are no problem of their own.
+            var joined = new Dictionary<ImportEndpointId, ImportEndpointId>();
+            if (branched || candidate.Findings.Any(f => f.Issue == CadCandidateIssue.PlaneRefused))
+            {
+                var nearest = open.ToDictionary(end => end.Endpoint, end => end.Nearest);
+                foreach (var end in open)
+                    if (end.Nearest is { } other && nearest.GetValueOrDefault(other) == end.Endpoint && ClosesItself(end, other))
+                        joined.Add(end.Endpoint, other);
+                open = [.. open.Where(end => !joined.ContainsKey(end.Endpoint))];
+            }
+            var loose = CadLooseElements.Find(candidate, open, joined, continued, geometry, DrawingTolerance(), out var branches, out var remaining);
+            return [.. CadImportProblems.Branches(candidate, branches), .. loose,
+                .. CadImportProblems.OpenConnections(candidate, remaining, tolerance, continued, Deviation)];
         }
 
-        static ImmutableArray<CadImportProblem> Element(ImportEntityId? id, string description) =>
-            id is { } subject ? [new(CadImportProblemKind.Element, description, [], [subject])] : [];
+        bool ClosesItself(CadOpenEnd end, ImportEndpointId other) =>
+            Decided(gapDecisions, end.Endpoint, other) ?? end.NearestDistanceMeters <= Math.Min(tolerance, CadPreparationTolerances.UnattendedRepairMeters);
 
-        void Problems(string title, CadImportTone tone, ImmutableArray<CadImportProblem> found, string? detail = null)
+        static ImmutableArray<CadImportProblem> Element(CadImportProblemKind kind, ImportEntityId? id, string title, string description) =>
+            id is { } subject ? [new(kind, description, [], [subject]) { Title = title }] : [];
+
+        // The note in the drawing explains each place. Only a problem without a place is explained beside its title.
+        void Problems(string title, CadImportTone tone, ImmutableArray<CadImportProblem> found, Step reached, string? detail = null)
         {
-            SetProblems(found);
-            SetOutcome(title, detail ?? found.FirstOrDefault()?.Description, tone);
+            SetProblems(found, place => Deselected(place) || Examined(place, reached));
+            SetOutcome(title, found.Any(Locatable) ? null : detail, tone);
         }
+
+        bool Deselected(CadImportProblem place)
+        {
+            var elements = place.Elements.Select(CadContourSelection.EntityOf);
+            return place.IsConnection || place.Kind == CadImportProblemKind.Regions ? !elements.Any(selected.Contains) : !elements.All(selected.Contains);
+        }
+
+        bool Examined(CadImportProblem place, Step reached) => place.Kind switch
+        {
+            CadImportProblemKind.Element => true,
+            CadImportProblemKind.OpenConnection or CadImportProblemKind.Branch or CadImportProblemKind.Loose => reached >= Step.Connections,
+            CadImportProblemKind.Plane => reached >= Step.Connections && candidate?.Findings.Any(f => f.Issue == CadCandidateIssue.PlaneRefused) != true,
+            // The search ends at the first contact it finds, so another one can still be there.
+            CadImportProblemKind.Contours or CadImportProblemKind.Unproved => reached >= Step.Regions,
+            _ => reached >= Step.Regions,
+        };
     }
+
+    private enum Step { Elements, Connections, Contours, Regions }
 
     private static string Count(int count, string one, string many, string? extra = null) => Format(count == 1 ? one : many, count, extra);
 
@@ -989,13 +1293,13 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
         DetailsText = string.Join("\n", details);
         ResultTopology = snapshot.Holes.Length == 0 ? Strings.CadImportResultSolid
             : Count(snapshot.Holes.Length, Strings.CadImportResultHole, Strings.CadImportResultHoles);
-        TotalBoundText = QuantityFormatter.FormatResult(summary.TotalBoundMeters, QuantityKind.SectionDimension, Options);
         // The candidate's physical extent is a conservative enclosure (whole circles for moved arcs), so the actual
         // dimensions come from the verified section itself.
         SectionPreview = SectionPreviewGeometryResolver.FromSection(section);
         ExtentText = Dimensions(SectionPreview.Width, SectionPreview.Height);
         ExtentLabel = Strings.CadImportExtentProved;
         SectionProperties = SectionPropertyPresenter.Present(SectionPropertyModel.Of(section), Options);
+        _inputsChanged = false;
         var applied = candidate!.AppliedConnections;
         string? repaired = applied.IsEmpty ? null : applied.All(c => c.Unattended)
             ? Count(applied.Length, Strings.CadImportCorrectedOne, Strings.CadImportCorrectedMany)

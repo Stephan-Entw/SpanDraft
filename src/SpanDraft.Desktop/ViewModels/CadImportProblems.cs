@@ -6,14 +6,26 @@ using SpanDraft.Import;
 
 namespace SpanDraft.Desktop.ViewModels;
 
-public enum CadImportProblemKind { OpenConnection, Branch, Contours, Regions, Element }
+public enum CadImportProblemKind { OpenConnection, Branch, Loose, Contours, Regions, Element, Plane, Unproved }
 
 /// <summary>
 /// One place of the drawing that keeps the preparation from finishing, with the marked points and elements in drawing
 /// coordinates. <see cref="Gap"/> is the distance of the points in drawing units and only guides the zoom.
 /// </summary>
 public sealed record CadImportProblem(CadImportProblemKind Kind, string Description, ImmutableArray<PlacedPoint> Points,
-    ImmutableHashSet<ImportEntityId> Elements, double? Gap = null);
+    ImmutableHashSet<ImportEntityId> Elements, double? Gap = null)
+{
+    /// <summary>What is wrong here, in a few words.</summary>
+    public string Title { get; init; } = "";
+    /// <summary>The open ends that meet at this place.</summary>
+    public ImmutableArray<ImportEndpointId> Ends { get; init; } = [];
+    /// <summary>Whether a straight line between the two open ends would close this place.</summary>
+    public bool CanBridge { get; init; }
+    /// <summary>A later preparation no longer found this problem. The place stays in the list so that it can be visited again.</summary>
+    public bool IsSolved { get; init; }
+    /// <summary>Branches, loose elements and open ends are found together, and solving one can turn it into the other at the same point.</summary>
+    internal bool IsConnection => Kind is CadImportProblemKind.OpenConnection or CadImportProblemKind.Branch or CadImportProblemKind.Loose;
+}
 
 /// <summary>Turns the findings of a preparation into places the user can be shown, without changing any geometry.</summary>
 internal static class CadImportProblems
@@ -22,45 +34,95 @@ internal static class CadImportProblems
     /// The open connections. Two ends that are each other's nearest one form a single gap. Ends without a clear partner
     /// that lie within the tolerance of each other form a single place, too.
     /// </summary>
-    internal static ImmutableArray<CadImportProblem> OpenConnections(CadContourCandidateResult candidate, double toleranceMeters,
-        IReadOnlySet<ImportEndpointId> continued, Func<double, string> length)
+    internal static ImmutableArray<CadImportProblem> OpenConnections(CadContourCandidateResult candidate, IReadOnlyList<CadOpenEnd> open,
+        double toleranceMeters, IReadOnlySet<ImportEndpointId> continued, Func<double, string> length)
     {
-        var ends = candidate.OpenEnds.ToDictionary(end => end.Endpoint);
+        var ends = open.ToDictionary(end => end.Endpoint);
         var used = new HashSet<ImportEndpointId>();
+        var nearest = candidate.OpenEnds.Where(end => end.Nearest is not null).Select(end => (end.Endpoint, end.Nearest!.Value)).ToHashSet();
         var problems = ImmutableArray.CreateBuilder<CadImportProblem>();
         // Every end of an ambiguous place names its nearest neighbor there, so the places follow from these links.
-        var close = candidate.OpenEnds.Where(end => end is { Reason: CadOpenEndReason.SeveralPartners, Nearest: not null } && end.NearestDistanceMeters <= toleranceMeters)
+        var close = open.Where(end => end is { Reason: CadOpenEndReason.SeveralPartners, Nearest: not null } && end.NearestDistanceMeters <= toleranceMeters)
             .SelectMany(end => new[] { (From: end.Endpoint, To: end.Nearest!.Value), (From: end.Nearest!.Value, To: end.Endpoint) })
             .ToLookup(link => link.From, link => link.To);
-        foreach (var end in candidate.OpenEnds)
+        foreach (var end in open)
         {
             if (!used.Add(end.Endpoint))
                 continue;
             var place = new List<CadOpenEnd> { end };
             if (close.Contains(end.Endpoint))
                 for (int i = 0; i < place.Count; i++)
-                    place.AddRange(close[place[i].Endpoint].Where(used.Add).Select(id => ends[id]));
-            else if (end.Nearest is { } nearest && ends[nearest].Nearest == end.Endpoint && used.Add(nearest))
-                place.Add(ends[nearest]);
+                    place.AddRange(close[place[i].Endpoint].Where(id => ends.ContainsKey(id) && used.Add(id)).Select(id => ends[id]));
+            else if (end.Nearest is { } other && ends.TryGetValue(other, out var partner) && partner.Nearest == end.Endpoint && used.Add(other))
+                place.Add(partner);
             double gap = place.Count < 2 ? 0 : Distance(place[0].Point, place[1].Point);
-            problems.Add(new(CadImportProblemKind.OpenConnection, Describe(place),
+            var (title, description) = Describe(place);
+            problems.Add(new(CadImportProblemKind.OpenConnection, description,
                 [.. place.Select(p => candidate.LocalOrigin?.ToDrawing(p.Point) ?? p.Point)],
-                [.. place.Select(p => p.Endpoint.Segment)], gap > 0 ? gap : null));
+                [.. place.Select(p => p.Endpoint.Segment)], gap > 0 ? gap : null)
+            {
+                Title = title, Ends = [.. place.Select(p => p.Endpoint)],
+                // Where the drawing already continues or the partner is unclear, the selection is what has to change. An end of a
+                // loose element between the two also counts: a line past it would cut off a part of the contour.
+                CanBridge = place.Count == 2 && nearest.Contains((place[0].Endpoint, place[1].Endpoint)) && nearest.Contains((place[1].Endpoint, place[0].Endpoint)) && place[0].NearestDistanceMeters > toleranceMeters
+                    && place.All(p => p.Reason != CadOpenEndReason.SeveralPartners && !continued.Contains(p.Endpoint)),
+            });
         }
         return problems.ToImmutable();
 
-        string Describe(List<CadOpenEnd> place)
+        (string Title, string Description) Describe(List<CadOpenEnd> place)
         {
             string distance = place[0].NearestDistanceMeters is { } meters ? length(meters) : "—";
             var reasons = place.Select(p => p.Reason).ToHashSet();
-            if (reasons.Contains(CadOpenEndReason.SeveralPartners)) return Strings.CadImportOpenSeveral;
-            if (reasons.Contains(CadOpenEndReason.DecisionRequired)) return Format(Strings.CadImportOpenLarge, distance);
-            if (reasons.Contains(CadOpenEndReason.Excluded)) return Strings.CadImportOpenExcluded;
-            if (reasons.Contains(CadOpenEndReason.UnsupportedCurve)) return Strings.CadImportOpenUnsupported;
-            if (reasons.Contains(CadOpenEndReason.ElementWouldCollapse)) return Strings.CadImportOpenCollapse;
-            if (place.Any(p => continued.Contains(p.Endpoint))) return Strings.CadImportOpenContinued;
-            return Format(Strings.CadImportOpenGap, distance, length(toleranceMeters));
+            if (reasons.Contains(CadOpenEndReason.SeveralPartners)) return Open(Strings.CadImportOpenSeveral);
+            if (reasons.Contains(CadOpenEndReason.DecisionRequired)) return Gap();
+            if (reasons.Contains(CadOpenEndReason.Excluded)) return (Strings.CadImportPlaceGap, Strings.CadImportOpenExcluded);
+            if (reasons.Contains(CadOpenEndReason.UnsupportedCurve)) return Open(Strings.CadImportOpenUnsupported);
+            if (reasons.Contains(CadOpenEndReason.ElementWouldCollapse)) return Open(Strings.CadImportOpenCollapse);
+            if (place.Any(p => continued.Contains(p.Endpoint))) return Open(Strings.CadImportOpenContinued);
+            // Within the tolerance the ends are not "too far apart": they wait for the rest of the contour or for a decision.
+            if (place.Count > 1 && place[0].NearestDistanceMeters <= toleranceMeters) return Gap();
+            return Open(Format(Strings.CadImportOpenGap, distance, length(toleranceMeters)));
+
+            (string, string) Gap() => (Strings.CadImportPlaceGap, Format(Strings.CadImportOpenLarge, distance));
+            static (string, string) Open(string text) => (Strings.CadImportPlaceOpen, text);
         }
+    }
+
+    /// <summary>
+    /// The list of places after another preparation. A place that is still a problem keeps its position and takes over the
+    /// new description, a solved one stays as solved, and new ones follow at the end. A place the preparation did not get to
+    /// examine again keeps its state: <paramref name="solved"/> decides that for the places that were not found.
+    /// </summary>
+    internal static ImmutableArray<CadImportProblem> Continue(ImmutableArray<CadImportProblem> known, ImmutableArray<CadImportProblem> found,
+        double tolerance, Func<CadImportProblem, bool> solved)
+    {
+        var places = known.ToArray();
+        var matched = new bool[places.Length];
+        var remaining = found.ToList();
+        foreach (bool sameKind in new[] { true, false })
+            for (int i = 0; i < places.Length; i++)
+            {
+                if (matched[i]) continue;
+                int at = remaining.FindIndex(place => (!sameKind || place.Kind == places[i].Kind) && SamePlace(places[i], place, tolerance));
+                if (at < 0) continue;
+                (places[i], matched[i]) = (remaining[at], true);
+                remaining.RemoveAt(at);
+            }
+        for (int i = 0; i < places.Length; i++)
+            if (!matched[i] && !places[i].IsSolved && solved(places[i]))
+                places[i] = places[i] with { IsSolved = true };
+        return [.. places, .. remaining];
+    }
+
+    private static bool SamePlace(CadImportProblem known, CadImportProblem found, double tolerance)
+    {
+        // The coordinates of a section far from the origin are converted back, so equal points can differ by rounding.
+        if (known.IsConnection && found.IsConnection)
+            return known.Points.Any(a => found.Points.Any(b =>
+                Distance(a, b) <= Math.Max(tolerance, 1e-9 * Math.Max(Math.Abs(a.X), Math.Abs(a.Y)))));
+        return known.Kind == found.Kind && (known.Kind == CadImportProblemKind.Regions
+            ? known.Elements.Overlaps(found.Elements) : known.Elements.SetEquals(found.Elements));
     }
 
     /// <summary>The open ends that an element outside the selection continues within the tolerance.</summary>
@@ -87,20 +149,21 @@ internal static class CadImportProblems
     }
 
     /// <summary>The points where more than two selected ends meet.</summary>
-    internal static ImmutableArray<CadImportProblem> Branches(CadContourCandidateResult candidate) =>
-        [.. candidate.Nodes.Where(node => node.Endpoints.Length > 2).Select(node => new CadImportProblem(CadImportProblemKind.Branch,
+    internal static ImmutableArray<CadImportProblem> Branches(CadContourCandidateResult candidate, ImmutableArray<CadSourceNode> branches) =>
+        [.. branches.Select(node => new CadImportProblem(CadImportProblemKind.Branch,
             Strings.CadImportBranchDetail, [candidate.LocalOrigin?.ToDrawing(node.Point) ?? node.Point],
-            [.. node.Endpoints.Select(endpoint => endpoint.Segment)]))];
+            [.. node.Endpoints.Select(endpoint => endpoint.Segment)]) { Title = Strings.CadImportPlaceBranch })];
 
     /// <summary>The selected material regions to choose from, each with its whole outer contour.</summary>
     internal static ImmutableArray<CadImportProblem> Regions(CadSectionImportResult result) =>
         [.. result.Regions.Select(region => new CadImportProblem(CadImportProblemKind.Regions, Strings.CadImportBlockOuter, [],
             [.. result.Candidate!.Chains.First(chain => chain.Steps.Any(step => step.Curve == region.OuterSource))
-                .Steps.Where(step => step.Curve is not null).Select(step => step.Curve!.Value)]))];
+                .Steps.Where(step => step.Curve is not null).Select(step => step.Curve!.Value)]) { Title = Strings.CadImportPlaceRegion })];
 
     /// <summary>Two elements that cross, touch or come too close, marked where their drawn curves are closest.</summary>
-    internal static CadImportProblem Contours(CadPreviewCanvas.Geometry? geometry, ImportEntityId first, ImportEntityId second, string description) =>
-        new(CadImportProblemKind.Contours, description, Closest(geometry, first, second) is { } point ? [point] : [], [first, second]);
+    internal static CadImportProblem Contours(CadPreviewCanvas.Geometry? geometry, ImportEntityId first, ImportEntityId second,
+        string title, string description) =>
+        new(CadImportProblemKind.Contours, description, Closest(geometry, first, second) is { } point ? [point] : [], [first, second]) { Title = title };
 
     private static PlacedPoint? Closest(CadPreviewCanvas.Geometry? geometry, ImportEntityId first, ImportEntityId second)
     {
@@ -131,15 +194,16 @@ internal static class CadImportProblems
             if (distance < best)
                 (best, at) = (distance, new Point((p.X + x) / 2, (p.Y + y) / 2));
         }
+    }
 
-        static Point? Crossing(Point a, Point b, Point c, Point d)
-        {
-            var (r, s, w) = (b - a, d - c, c - a);
-            double cross = r.X * s.Y - r.Y * s.X;
-            if (cross == 0) return null;
-            double t = (w.X * s.Y - w.Y * s.X) / cross, u = (w.X * r.Y - w.Y * r.X) / cross;
-            return t is >= 0 and <= 1 && u is >= 0 and <= 1 ? a + r * t : null;
-        }
+    /// <summary>The point where two segments cross, or null.</summary>
+    internal static Point? Crossing(Point a, Point b, Point c, Point d)
+    {
+        var (r, s, w) = (b - a, d - c, c - a);
+        double cross = r.X * s.Y - r.Y * s.X;
+        if (cross == 0) return null;
+        double t = (w.X * s.Y - w.Y * s.X) / cross, u = (w.X * r.Y - w.Y * r.X) / cross;
+        return t is >= 0 and <= 1 && u is >= 0 and <= 1 ? a + r * t : null;
     }
 
     /// <summary>The ends whose nearest other end lies beyond the tolerance. The preparation joins or reports the others.</summary>

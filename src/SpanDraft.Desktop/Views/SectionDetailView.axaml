@@ -59,18 +59,14 @@
       <StackPanel>
         <views:SectionLibraryManualPanel IsVisible="{Binding IsEditingManual}" />
         <Border x:Name="DetailBody" Padding="20,8,20,0" IsVisible="{Binding ShowDetailBody}">
-          <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
-            <!-- The drawing area: a framed, nearly white canvas that holds everything the sketch shows. -->
-            <Border x:Name="DrawingCanvas" IsVisible="{Binding ShowDrawing}" Background="{DynamicResource CanvasBackground}" BorderBrush="{DynamicResource Border}"
-                BorderThickness="{DynamicResource BorderWidth}" CornerRadius="{DynamicResource RadiusXS}">
-              <controls:SectionPreviewControl x:Name="Drawing" Height="240" BothAxisPairs="True" FitContent="True" Geometry="{Binding DetailGeometry}"
-                  HighlightedParameter="{Binding Editor.HighlightedParameter}" Presentation="{Binding Presentation}"/>
-            </Border>
-            <StackPanel Grid.Row="1" Spacing="8" IsVisible="{Binding HasDetail}">
-              <TextBlock Text="{x:Static resources:Strings.SectionValues}" FontWeight="Medium" FontSize="{DynamicResource SubtitleSize}" IsVisible="{Binding ShowDetailValues}"/>
-              <controls:SectionPropertiesTable View="{Binding DetailProperties}" IsVisible="{Binding ShowDetailValues}"/>
-            </StackPanel>
-            <StackPanel Grid.Row="2" Spacing="4">
+          <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
+            <views:SectionSummaryView x:Name="Summary" Geometry="{Binding DetailGeometry}" Properties="{Binding DetailProperties}"
+                HighlightedParameter="{Binding Editor.HighlightedParameter}" Presentation="{Binding Presentation}" ShowDrawing="{Binding ShowDrawing}">
+              <views:SectionSummaryView.ShowValues>
+                <MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="HasDetail"/><Binding Path="ShowDetailValues"/></MultiBinding>
+              </views:SectionSummaryView.ShowValues>
+            </views:SectionSummaryView>
+            <StackPanel Grid.Row="1" Spacing="4">
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16" IsVisible="{Binding ShowDetailStorage}">
                 <TextBlock Text="{x:Static resources:Strings.GroupFieldLabel}" Classes="secondary"/>
                 <TextBlock Grid.Column="1" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Text="{Binding StorageName}" ToolTip.Tip="{Binding StorageName}"/>

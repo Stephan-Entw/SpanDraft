@@ -57,18 +57,22 @@ public sealed class ContextHelp : AvaloniaObject
             return;
         }
 
-        ToolTip.SetTip(control, new StackPanel
-        {
-            MaxWidth = 270, Spacing = 4,
-            Children =
-            {
-                new TextBlock { Text = strings.Item1, FontWeight = FontWeight.SemiBold },
-                new TextBlock { Text = strings.Item2, TextWrapping = TextWrapping.Wrap },
-                new TextBlock { Text = Strings.HelpPressF1, Opacity = 0.75 }
-            }
-        });
+        var tip = Describe(strings.Item1, strings.Item2);
+        tip.Children.Add(new TextBlock { Text = Strings.HelpPressF1, Opacity = 0.75 });
+        ToolTip.SetTip(control, tip);
         AutomationProperties.SetHelpText(control, strings.Item2 + " " + Strings.HelpPressF1);
     }
+
+    /// <summary>Tooltip content of a tool: its name and a short explanation.</summary>
+    internal static StackPanel Describe(string? name, string text) => new()
+    {
+        MaxWidth = 270, Spacing = 4,
+        Children =
+        {
+            new TextBlock { Text = name, FontWeight = FontWeight.SemiBold },
+            new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }
+        }
+    };
 
     internal static void Attach(Window window, Func<Control?>? activeFlyout = null,
         Func<string?, Task>? openHelp = null, Func<bool>? canOpen = null)

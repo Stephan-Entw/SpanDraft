@@ -24,7 +24,7 @@ public sealed class DesktopIconTests : DesktopIconTestSupport
     public void NativeArtworkKeepsArtboardsAndRendersInBothThemes()
     {
         using var environment = new DesktopControlEnvironment();
-        foreach (string key in Toolbar)
+        foreach (string key in Toolbar.Concat(ImportToolbar))
         {
             var image = Resource<DrawingImage>("ToolbarIcon." + key);
             Assert.Equal(new Size(48, 48), image.Size);

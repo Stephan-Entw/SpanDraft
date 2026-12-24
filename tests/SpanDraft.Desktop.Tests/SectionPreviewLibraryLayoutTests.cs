@@ -101,4 +101,33 @@ public sealed class SectionPreviewLibraryLayoutTests
         // Once the width limits the drawing, more height does not enlarge it.
         Assert.Equal(At(900).Scale, At(1800).Scale, 9);
     }
+
+    [Theory]
+    [InlineData(100, 60, 50, 30, null)]
+    [InlineData(100, 60, 54, 27, null)]    // the centroid moves the axes, never the profile
+    [InlineData(400, 20, 200, 10, null)]
+    [InlineData(20, 400, 10, 200, null)]
+    [InlineData(80, 80, 25, 25, -.7)]      // principal axes with their captions and the angle arc
+    [InlineData(60, 100, 18, 60, .35)]
+    public void ADrawingWithoutDimensionsPutsTheProfileInTheMiddleAndKeepsTheAxesInside(double width, double height, double y, double z, double? angle)
+    {
+        PreviewSegment[] outline = [new(new(0, 0), new(width, 0)), new(new(width, 0), new(width, height)),
+            new(new(width, height), new(0, height)), new(new(0, height), new(0, 0))];
+        var geometry = new SectionPreviewGeometry(SectionEditorType.Manual, width, height, [outline],
+            new Dictionary<string, PreviewDimension>(), new Point(y, z), angle) { IsContour = true };
+        SectionPreviewDrawingLayout Create(Size size, Thickness margins) => SectionPreviewDrawingLayout.Create(geometry, size,
+            UnitCatalog.Millimeter, text => new Size(text.PlainText.Length * 7, 14), bothAxisPairs: true, margins: margins);
+        var margins = SectionPreviewDrawingLayout.CenteredMargins(Create, 8);
+        foreach (var size in new[] { new Size(318, 182), new Size(318, 220), new Size(354, 220) })
+        {
+            var layout = Create(size, margins);
+            Assert.Equal(size.Width / 2, layout.ProfileBounds.Center.X, 6);
+            Assert.Equal(size.Height / 2, layout.ProfileBounds.Center.Y, 6);
+            var content = layout.ContentBounds();
+            Assert.True(new Rect(size).Contains(content), $"{size}: {content}");
+            // The room is used: the profile reaches the margins in one direction.
+            Assert.True(Math.Abs(layout.ProfileBounds.Width - (size.Width - margins.Left - margins.Right)) < .01
+                || Math.Abs(layout.ProfileBounds.Height - (size.Height - margins.Top - margins.Bottom)) < .01);
+        }
+    }
 }

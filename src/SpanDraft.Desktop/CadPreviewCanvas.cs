@@ -22,6 +22,8 @@ public sealed class CadPreviewCanvas : Control
     private Point dragCurrent;
     private bool panning;
     private bool fitPending = true;
+    // The whole drawing is shown and the user has not chosen a view of their own yet.
+    private bool fitted;
 
     public CadPreviewCanvas() { ClipToBounds = true; Focusable = true; }
 
@@ -31,7 +33,25 @@ public sealed class CadPreviewCanvas : Control
     internal IReadOnlyList<PlacedPoint> OpenNodes { get; set; } = [];
     /// <summary>The place the user is being shown: its elements are emphasized and its points circled.</summary>
     internal CadImportProblem? Focused { get; set; }
-    internal bool FocusIsProblem { get; set; }
+    /// <summary>All places of the running round. Open ones are marked as problems, solved ones quietly.</summary>
+    internal IReadOnlyList<CadImportProblem> Places { get; set; } = [];
+    /// <summary>Elements that are not part of the file. They are drawn with dashes.</summary>
+    internal IReadOnlySet<ImportEntityId> Added { get; set; } = new HashSet<ImportEntityId>();
+    /// <summary>What is being drawn at the moment.</summary>
+    internal CadSketch? Sketch { get; set; }
+    private bool drawingTool;
+    /// <summary>With a drawing tool a click sets a point instead of hitting an element.</summary>
+    internal bool IsDrawing
+    {
+        get => drawingTool;
+        set
+        {
+            if (drawingTool == value) return;
+            drawingTool = value;
+            PointerAt = null;
+            Cursor = value ? new Cursor(StandardCursorType.Cross) : null;
+        }
+    }
     internal double Zoom => zoom;
     internal Vector Offset => offset;
 
@@ -40,6 +60,20 @@ public sealed class CadPreviewCanvas : Control
     /// <summary>An area drag touched the given visible entities.</summary>
     internal event Action<IReadOnlyList<ImportEntityId>>? AreaSelected;
     internal event Action? ClearRequested;
+    /// <summary>A position while drawing, in drawing coordinates, with the distance for taking over points and whether to draw straight.</summary>
+    internal delegate void DrawingInput(Point at, double radius, bool straight);
+    internal event DrawingInput? Hovered;
+    internal event DrawingInput? Picked;
+    internal event Action? HoverEnded;
+    /// <summary>Where the pointer is while drawing, or null while it is outside or moves the drawing.</summary>
+    internal Point? PointerAt { get; private set; }
+    private bool straight;
+    /// <summary>The distance on the screen within which a point of the drawing is taken over.</summary>
+    internal const double SnapDistance = 10;
+    /// <summary>The visible part of the drawing has moved, so that whatever is attached to a point of it has to follow.</summary>
+    internal event Action? ViewChanged;
+    /// <summary>The height below a located place that stays free for the note beside it.</summary>
+    internal const double NoteRoom = 176;
 
     internal readonly record struct PreviewBounds(double MinX, double MinY, double MaxX, double MaxY)
     {
@@ -105,33 +139,66 @@ public sealed class CadPreviewCanvas : Control
         return new(prepared, bounds, curves.Diagnostics.Select(d => $"Curve {d.Issue}: {d.Description}").ToArray());
     }
 
-    internal void SetGeometry(Geometry? geometry)
+    /// <param name="geometry">The elements to display.</param>
+    /// <param name="keepView">The same drawing with other additions: the user goes on working at the same place.</param>
+    internal void SetGeometry(Geometry? geometry, bool keepView = false)
     {
         strokes = geometry?.Strokes ?? [];
+        if (keepView && !fitPending) { ShowView(); return; }
         fitPending = true;
         Fit();
     }
 
     private static Point ToPoint(PlacedPoint p) => new(p.X, p.Y);
     private IEnumerable<Stroke> Visible => strokes.Where(s => Space is null || s.Space == Space);
+    /// <summary>The height of the upper part of the drawing, in whose middle a located place is shown.</summary>
+    internal double PlaceHeight => Math.Max(Bounds.Height - NoteRoom, Bounds.Height / 2);
+
+    private void ShowView()
+    {
+        InvalidateVisual();
+        HoverAgain();
+        ViewChanged?.Invoke();
+    }
+
+    /// <summary>The pointer rests while the drawing below it or the element being drawn has changed.</summary>
+    internal void HoverAgain()
+    {
+        if (IsDrawing && PointerAt is { } at) Hovered?.Invoke(Drawing(at), SnapDistance / zoom, straight);
+    }
+
+    /// <summary>What a note must not cover: the whole loose element, or the marked points with their rings.</summary>
+    internal Rect? ScreenOf(CadImportProblem place, PreviewBounds? elements)
+    {
+        const double ring = 14;
+        if (elements is { } bounds && (place.Points.Length == 0 || place.Kind == CadImportProblemKind.Loose))
+            return new Rect(Screen(new(bounds.MinX, bounds.MaxY)), Screen(new(bounds.MaxX, bounds.MinY))).Inflate(place.Points.Length == 0 ? 0 : ring);
+        if (place.Points.Length == 0) return null;
+        var points = place.Points.Select(p => Screen(ToPoint(p))).ToArray();
+        return new Rect(new Point(points.Min(p => p.X), points.Min(p => p.Y)), new Point(points.Max(p => p.X), points.Max(p => p.Y))).Inflate(ring);
+    }
+
     private Point Screen(Point p) => new(p.X * zoom + offset.X, -p.Y * zoom + offset.Y);
+
+    private Point Drawing(Point p) => new((p.X - offset.X) / zoom, (offset.Y - p.Y) / zoom);
 
     public void Fit()
     {
         var pts = Visible.SelectMany(s => s.Points).Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y)).ToArray();
         if (pts.Length == 0 || Bounds.Width <= 0 || Bounds.Height <= 0) { InvalidateVisual(); return; }
         fitPending = false;
+        fitted = true;
         var minX = pts.Min(p => p.X); var maxX = pts.Max(p => p.X); var minY = pts.Min(p => p.Y); var maxY = pts.Max(p => p.Y);
-        // Keep the drawing clear of the selection badge at the top and the legend at the bottom.
-        const double side = 32, top = 64, bottom = 56;
+        // Keep the drawing clear of the legend at the bottom and centred: the top leaves the same room.
+        const double side = 32, top = 56, bottom = 56;
         zoom = Math.Min(Math.Max(1, Bounds.Width - 2 * side) / Math.Max(maxX - minX, 1e-9), Math.Max(1, Bounds.Height - top - bottom) / Math.Max(maxY - minY, 1e-9));
-        offset = new(Bounds.Width / 2 - (minX + maxX) / 2 * zoom, top + (Bounds.Height - top - bottom) / 2 + (minY + maxY) / 2 * zoom); InvalidateVisual();
+        offset = new(Bounds.Width / 2 - (minX + maxX) / 2 * zoom, top + (Bounds.Height - top - bottom) / 2 + (minY + maxY) / 2 * zoom); ShowView();
     }
 
     /// <summary>
-    /// Centres the given place. Marked points are shown with a quarter of the selection around them, so that the place can be
-    /// recognised in the section, or closer until the gap between them becomes visible. A place without points shows its
-    /// elements completely.
+    /// Shows the given place in the middle of the upper part of the drawing, with room for its note below. A place is shown
+    /// completely and as large as that allows, but with at least a quarter of the selection around it, so that it can be
+    /// recognised in the section, or closer until a small gap becomes visible. A place without points shows its elements.
     /// </summary>
     internal void Show(CadImportProblem place, PreviewBounds? elements, PreviewBounds? selection)
     {
@@ -139,28 +206,28 @@ public sealed class CadPreviewCanvas : Control
         var pts = Visible.SelectMany(s => s.Points).Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y)).ToArray();
         if (pts.Length == 0) return;
         double drawing = Math.Max(pts.Max(p => p.X) - pts.Min(p => p.X), pts.Max(p => p.Y) - pts.Min(p => p.Y));
-        double width, height;
-        Point centre;
-        if (place.Points.Length > 0)
+        double least = (selection is { } s ? Math.Max(s.MaxX - s.MinX, s.MaxY - s.MinY) : drawing) / 4;
+        PreviewBounds extent;
+        if (place.Points.Length > 0 && place.Kind != CadImportProblemKind.Loose)
         {
-            var (minX, maxX) = (place.Points.Min(p => p.X), place.Points.Max(p => p.X));
-            var (minY, maxY) = (place.Points.Min(p => p.Y), place.Points.Max(p => p.Y));
-            centre = new((minX + maxX) / 2, (minY + maxY) / 2);
-            double context = (selection is { } s ? Math.Max(s.MaxX - s.MinX, s.MaxY - s.MinY) : drawing) / 4;
+            extent = new(place.Points.Min(p => p.X), place.Points.Min(p => p.Y), place.Points.Max(p => p.X), place.Points.Max(p => p.Y));
             // A gap too small to see at a useful zoom keeps the overview: the ring marks it.
-            width = height = place.Gap is { } gap && gap * 40 > context / 50 ? Math.Max(Math.Min(gap * 40, context), gap * 3) : context;
+            if (place.Gap is { } gap && gap * 40 > least / 50) least = Math.Min(gap * 40, least);
         }
         else if (elements is { } bounds)
         {
-            centre = new((bounds.MinX + bounds.MaxX) / 2, (bounds.MinY + bounds.MaxY) / 2);
-            (width, height) = ((bounds.MaxX - bounds.MinX) * 1.3, (bounds.MaxY - bounds.MinY) * 1.3);
+            extent = bounds;
+            if (place.Kind != CadImportProblemKind.Loose) least = 0;
         }
         else return;
+        // Each direction counts for itself: a long level line needs the width of the drawing, not its height.
+        var centre = new Point((extent.MinX + extent.MaxX) / 2, (extent.MinY + extent.MaxY) / 2);
+        double width = Math.Max((extent.MaxX - extent.MinX) * 1.3, least), height = Math.Max((extent.MaxY - extent.MinY) * 1.3, least);
         double smallest = Math.Max(drawing, 1e-9) * 1e-6;
-        zoom = Math.Min(Bounds.Width / Math.Max(width, smallest), Bounds.Height / Math.Max(height, smallest));
-        offset = new(Bounds.Width / 2 - centre.X * zoom, Bounds.Height / 2 + centre.Y * zoom);
-        fitPending = false;
-        InvalidateVisual();
+        zoom = Math.Min(Bounds.Width / Math.Max(width, smallest), PlaceHeight / Math.Max(height, smallest));
+        offset = new(Bounds.Width / 2 - centre.X * zoom, PlaceHeight / 2 + centre.Y * zoom);
+        fitPending = fitted = false;
+        ShowView();
     }
 
     /// <summary>Zooms about the centre of the visible area.</summary>
@@ -168,21 +235,22 @@ public sealed class CadPreviewCanvas : Control
 
     private void ZoomAt(Point p, double factor)
     {
+        fitted = false;
         zoom *= factor;
         offset = new(p.X - (p.X - offset.X) * factor, p.Y - (p.Y - offset.Y) * factor);
-        InvalidateVisual();
+        ShowView();
     }
 
-    // Only the first arrangement with a size fits the drawing. Later size changes, such as the result column
-    // appearing, keep the zoom and the drawing point at the centre of the visible area.
+    // A drawing shown as a whole stays whole when the size changes, such as when the result column appears. A view the user
+    // has chosen keeps its zoom and the drawing point at the centre of the visible area.
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
-        if (fitPending) { Fit(); return; }
+        if (fitPending || fitted) { Fit(); return; }
         if (e.PreviousSize.Width > 0 && e.PreviousSize.Height > 0)
         {
             offset += new Vector(e.NewSize.Width - e.PreviousSize.Width, e.NewSize.Height - e.PreviousSize.Height) / 2;
-            InvalidateVisual();
+            ShowView();
         }
     }
 
@@ -204,20 +272,69 @@ public sealed class CadPreviewCanvas : Control
             foreach (var s in visible.Where(s => Selected.Contains(s.Entity) == pass))
             {
                 var pen = OuterBoundary == s.Curve ? outer : pass ? selected : context1;
-                for (int i = 1; i < s.Points.Length; i++) context.DrawLine(pen, Screen(s.Points[i - 1]), Screen(s.Points[i]));
+                if (Added.Contains(s.Entity)) DrawPath(context, new Pen(pen.Brush, pen.Thickness, new DashStyle([5, 2], 0)), s.Points);
+                else for (int i = 1; i < s.Points.Length; i++) context.DrawLine(pen, Screen(s.Points[i - 1]), Screen(s.Points[i]));
             }
         var error = Brush("Error", Brushes.OrangeRed);
+        var quiet = Brush("TextSecondary", Brushes.Gray);
+        // A deselected element shows by itself that it is solved. The other solved places keep a quiet ring, so that they can be found again. Every open one stays marked, also when another is shown.
+        foreach (var solved in Places.Where(p => p is { IsSolved: true, Kind: not CadImportProblemKind.Loose } && !ReferenceEquals(p, Focused)))
+            foreach (var node in solved.Points) context.DrawEllipse(null, new Pen(quiet, 1), Screen(ToPoint(node)), 6, 6);
         foreach (var node in OpenNodes) context.DrawEllipse(error, null, Screen(ToPoint(node)), 4, 4);
+        foreach (var open in Places.Where(p => !p.IsSolved))
+        {
+            foreach (var node in open.Points) context.DrawEllipse(error, null, Screen(ToPoint(node)), 4, 4);
+            if (open.Kind is CadImportProblemKind.Element or CadImportProblemKind.Loose) DrawElements(context, open, new Pen(error, 2));
+        }
         if (Focused is { } place)
         {
-            var mark = FocusIsProblem ? error : Brush("AccentPressed", Brushes.Navy);
-            var element = new Pen(mark, 3.5);
-            foreach (var s in visible.Where(s => place.Elements.Contains(s.Curve) || place.Elements.Contains(s.Entity)))
-                for (int i = 1; i < s.Points.Length; i++) context.DrawLine(element, Screen(s.Points[i - 1]), Screen(s.Points[i]));
-            foreach (var node in place.Points) context.DrawEllipse(null, new Pen(mark, 2), Screen(ToPoint(node)), 12, 12);
+            var mark = place.IsSolved ? quiet : Places.Any(p => ReferenceEquals(p, place)) ? error : Brush("AccentPressed", Brushes.Navy);
+            // A loose element is the problem as a whole, so its ends need no rings.
+            bool loose = place.Kind == CadImportProblemKind.Loose;
+            if (!place.IsSolved || loose) DrawElements(context, place, new Pen(mark, place.IsSolved ? 2 : 3.5));
+            foreach (var node in loose ? [] : place.Points) context.DrawEllipse(null, new Pen(mark, 2), Screen(ToPoint(node)), 12, 12);
         }
-        if (dragStart is { } start && !panning)
+        if (IsDrawing && Sketch is { } sketch) DrawSketch(context, sketch, accent);
+        if (dragStart is { } start && !panning && !IsDrawing)
             context.DrawRectangle(null, new Pen(accent, 1, new DashStyle([4, 3], 0)), new Rect(start, dragCurrent));
+    }
+
+    // One path for the whole curve: the dashes run through instead of starting again at every point.
+    private void DrawPath(DrawingContext context, IPen pen, IReadOnlyList<Point> points)
+    {
+        if (points.Count < 2) return;
+        var path = new StreamGeometry();
+        using (var line = path.Open())
+        {
+            line.BeginFigure(Screen(points[0]), false);
+            for (int i = 1; i < points.Count; i++) line.LineTo(Screen(points[i]));
+            line.EndFigure(false);
+        }
+        context.DrawGeometry(null, pen, path);
+    }
+
+    private void DrawSketch(DrawingContext context, CadSketch sketch, IBrush accent)
+    {
+        DrawPath(context, new Pen(accent, 2), sketch.Points);
+        if (sketch.Points.Length > 0) context.DrawEllipse(accent, null, Screen(sketch.Points[0]), 3.5, 3.5);
+        if (sketch.Marker is not { } marker) return;
+        // The usual marks of CAD programs: a square for an end point, a cross for an intersection, a circle for a tangent.
+        var at = Screen(ToPoint(marker));
+        var pen = new Pen(Brush("AccentPressed", Brushes.Navy), 2);
+        const double half = 6;
+        if (sketch.Snap == CadSnapKind.Endpoint) context.DrawRectangle(null, pen, new Rect(at.X - half, at.Y - half, 2 * half, 2 * half));
+        else if (sketch.Snap == CadSnapKind.Tangent) context.DrawEllipse(null, pen, at, half, half);
+        else
+        {
+            context.DrawLine(pen, at + new Vector(-half, -half), at + new Vector(half, half));
+            context.DrawLine(pen, at + new Vector(-half, half), at + new Vector(half, -half));
+        }
+    }
+
+    private void DrawElements(DrawingContext context, CadImportProblem place, Pen pen)
+    {
+        foreach (var s in Visible.Where(s => place.Elements.Contains(s.Curve) || place.Elements.Contains(s.Entity)))
+            for (int i = 1; i < s.Points.Length; i++) context.DrawLine(pen, Screen(s.Points[i - 1]), Screen(s.Points[i]));
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
@@ -246,21 +363,58 @@ public sealed class CadPreviewCanvas : Control
         if (!properties.IsLeftButtonPressed && !properties.IsMiddleButtonPressed && !properties.IsRightButtonPressed) return;
         Focus();
         panning = !properties.IsLeftButtonPressed; dragStart = dragCurrent = e.GetPosition(this); e.Pointer.Capture(this); e.Handled = true;
+        if (!IsDrawing) return;
+        if (panning) { LeavePointer(); return; }
+        // The first point is set at once, so that the element can also be drawn by dragging to its second point.
+        bool begins = Sketch is not { Points.Length: > 0 };
+        Input(Picked, e);
+        draggingEnd = begins && Sketch is { Points.Length: > 0 };
+    }
+
+    private bool draggingEnd;
+
+    private void Input(DrawingInput? target, PointerEventArgs e)
+    {
+        var at = e.GetPosition(this);
+        // While a button is held the pointer can also be outside.
+        PointerAt = new Rect(Bounds.Size).Contains(at) ? at : null;
+        straight = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        target?.Invoke(Drawing(at), SnapDistance / zoom, straight);
+    }
+
+    private void LeavePointer()
+    {
+        PointerAt = null;
+        HoverEnded?.Invoke();
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        if (IsDrawing) LeavePointer();
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
+        if (IsDrawing && (dragStart is null || !panning)) { Input(Hovered, e); return; }
         if (dragStart is null) return;
         var p = e.GetPosition(this);
-        if (panning) { offset += p - dragCurrent; }
-        dragCurrent = p; InvalidateVisual();
+        if (panning) { offset += p - dragCurrent; fitted = false; }
+        dragCurrent = p;
+        if (panning) ShowView(); else InvalidateVisual();
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         if (dragStart is not { } start) return;
         var end = e.GetPosition(this); dragStart = null; e.Pointer.Capture(null);
-        if (!panning)
+        if (!panning && IsDrawing)
+        {
+            if (draggingEnd && Point.Distance(start, end) >= 5) Input(Picked, e);
+            draggingEnd = false;
+        }
+        else if (IsDrawing) Input(Hovered, e);
+        else if (!panning)
         {
             if (Math.Sqrt(Math.Pow(end.X - start.X, 2) + Math.Pow(end.Y - start.Y, 2)) < 5)
             {
@@ -293,7 +447,7 @@ public sealed class CadPreviewCanvas : Control
         }
     }
 
-    private static double Distance(Point p, Point a, Point b)
+    internal static double Distance(Point p, Point a, Point b)
     {
         var d = b - a; var length = d.X * d.X + d.Y * d.Y;
         var t = length == 0 ? 0 : Math.Clamp(((p.X - a.X) * d.X + (p.Y - a.Y) * d.Y) / length, 0, 1);

@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources" xmlns:controls="clr-namespace:SpanDraft.Desktop.Controls"
+    xmlns:views="clr-namespace:SpanDraft.Desktop.Views" x:Class="SpanDraft.Desktop.Views.SectionSummaryView">
+  <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
+    <!-- The drawing area: a framed, nearly white canvas that holds everything the sketch shows. -->
+    <Border x:Name="DrawingCanvas" IsVisible="{Binding $parent[views:SectionSummaryView].ShowDrawing}"
+        Background="{DynamicResource CanvasBackground}" BorderBrush="{DynamicResource Border}"
+        BorderThickness="{DynamicResource BorderWidth}" CornerRadius="{DynamicResource RadiusXS}">
+      <controls:SectionPreviewControl x:Name="Drawing" Height="240" BothAxisPairs="True" FitContent="True"
+          Geometry="{Binding $parent[views:SectionSummaryView].Geometry}"
+          HighlightedParameter="{Binding $parent[views:SectionSummaryView].HighlightedParameter}"
+          Presentation="{Binding $parent[views:SectionSummaryView].Presentation}" />
+    </Border>
+    <StackPanel Grid.Row="1" Spacing="8" IsVisible="{Binding $parent[views:SectionSummaryView].ShowValues}">
+      <TextBlock Text="{x:Static resources:Strings.SectionValues}" FontWeight="Medium" FontSize="{DynamicResource SubtitleSize}" />
+      <controls:SectionPropertiesTable x:Name="ValuesTable" View="{Binding $parent[views:SectionSummaryView].Properties}" />
+    </StackPanel>
+  </Grid>
+</UserControl>

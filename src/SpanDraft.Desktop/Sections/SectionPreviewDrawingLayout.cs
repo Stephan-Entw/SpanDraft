@@ -99,6 +99,19 @@ public sealed class SectionPreviewDrawingLayout
         var content = best.ContentBounds();
         return (best, content.Height <= height ? (height - content.Height) / 2 - content.Top : 0);
     }
+    /// <summary>
+    /// The margins that keep the profile of a drawing without dimensions in the middle: opposite sides reserve the same room,
+    /// which is what the axes and their labels need on the larger of the two plus <paramref name="padding"/>.
+    /// </summary>
+    public static Thickness CenteredMargins(Func<Size, Thickness, SectionPreviewDrawingLayout> create, double padding)
+    {
+        // Axes and labels stand off the profile by fixed distances. Measure them where nothing pushes a label back inside.
+        var roomy = create(new Size(900, 900), new Thickness(200));
+        var (content, profile) = (roomy.ContentBounds(), roomy.ProfileBounds);
+        double horizontal = Math.Max(profile.Left - content.Left, content.Right - profile.Right) + padding;
+        double vertical = Math.Max(profile.Top - content.Top, content.Bottom - profile.Bottom) + padding;
+        return new(horizontal, vertical);
+    }
     public PreviewDrawingArc? AngleArc { get; private set; }
     public Point Project(Point point) => new(ProfileBounds.Left + point.X * Scale, ProfileBounds.Top + (_height - point.Y) * Scale);
 
@@ -125,7 +138,7 @@ public sealed class SectionPreviewDrawingLayout
 
     public static SectionPreviewDrawingLayout Create(SectionPreviewGeometry geometry, Size size, UnitDefinition unit, Func<TechnicalText, Size> measure, bool compact = false,
         ResultPresentationOptions? presentation = null, bool orientationPreview = false, bool alignOrientationTopLeft = false,
-        bool bothAxisPairs = false)
+        bool bothAxisPairs = false, Thickness? margins = null)
     {
         presentation ??= ResultPresentationOptions.Default;
         TechnicalText Label(PreviewDimension dimension) => (dimension.Key is "d" or "D" ? TechnicalSymbols.Diameter : TechnicalSymbols.SectionInput(dimension.Key))
@@ -157,6 +170,7 @@ public sealed class SectionPreviewDrawingLayout
             right += left - (AxisStartOverhang + 2);
             left = AxisStartOverhang + 2;
         }
+        if (margins is { } room) (left, top, right, bottom) = (room.Left, room.Top, room.Right, room.Bottom);
         double width = Math.Max(1, size.Width - left - right), height = Math.Max(1, size.Height - top - bottom);
         // Match the reference's generous drawing space without enlarging the physical profile indefinitely.
         double scale = Math.Min(Math.Min(width / geometry.Width, height / geometry.Height),

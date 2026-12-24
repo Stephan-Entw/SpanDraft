@@ -644,7 +644,53 @@ The preview distinguishes three outcomes. A verified section is shown at once wi
 its values and the number of corrected connections, if any. Open connections,
 branches, several material regions and larger gaps ask the user to look at the
 drawing. Crossing contours, unusable elements and unproved planes are refused.
-Every place can be located in the drawing. Before a run, only ends without a
+Every place can be located in the drawing.
+
+The user can add straight lines and circular arcs that a contour lacks. They join
+an in-memory copy of the document as ordinary entities of the active drawing
+space with identities the file does not use, so placement, preparation and
+verification treat them like all other elements. The file and the document that
+was read never change, and opening a drawing discards the additions. An added
+element takes over end points with their exact source coordinates. Arcs are
+stored as a bulged segment between their two end points, because centre, radius
+and angles would only come close to them. Existing identities, the selection
+and the decisions stay valid when an element is added or removed. A line
+between two open ends is offered only if each is the nearest open end of the
+other and no unselected element continues there. It is never added without the
+user.
+
+The first preparation is started by the user and opens a round of corrections.
+From then on, every change of the selection, the unit or a repair decision is
+prepared again without a request, and a typed number once its entry is
+finished. The previous result is withdrawn at once and never applies to the
+changed inputs. The places of a round keep their order. A place counts as
+solved only when a later run has examined it and no longer finds the problem,
+or when its elements are deselected. A run that stops earlier, for example at
+a branch, leaves the state of contour crossings unchanged. Branches and open
+ends are reported together. Small gaps beside a branch, which the preparation
+closes without a decision afterwards, are not reported.
+
+A selected element that most likely belongs to no contour is reported as one
+place with the whole element instead of one place for each end. This concerns
+a single element without a connection at either end, such as a centre line,
+and a chain that leaves a contour at a branch and ends freely while the
+contour continues without it. An end counts as free when no repair applies to
+it and the nearest foreign end is farther away than a tenth of the length of
+its element or chain. Ends whose gap closes without a decision and ends of
+elements already recognized as loose are not considered there. One end of a
+single element may also stop within the connection tolerance of a complete
+corner, or touch or cross the neighboring element near its end, as extension
+and dimension lines do. Chains of several elements without a branch, single
+segments of a polyline and branches where the contour cannot be told apart
+keep the places of their ends. The classification only presents the findings
+of the import. An element leaves the selection only when the user deselects it.
+
+A decision about a gap belongs to the two ends it joins. It outlives other
+changes of the selection within the round and ends with a change of unit,
+scale or tolerance, a cleared selection, another drawing space or another
+file. Each run derives its `CadPreparationApproval` from a new plan.
+
+Before a run, only ends without a
 partner within the tolerance are marked as open. The contour tool selects across the
 gaps that the preparation closes without a decision, by the same rule of unique free
 ends. Every other gap ends the selected chain. This changes no geometry.

@@ -583,4 +583,44 @@
     <Setter Property="MaxWidth" Value="520" />
     <Setter Property="Padding" Value="12" />
   </Style>
+  <!-- The tool rail is a floating vertical column of icon-only tools; every tool keeps its name and tooltip. -->
+  <Style Selector="Border.toolRail">
+    <Setter Property="Width" Value="46" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Margin" Value="10,10,0,0" />
+    <Setter Property="Padding" Value="3,6" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusM}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceSubtle}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BoxShadow" Value="0 1 3 0 #08000000" />
+  </Style>
+  <!-- Spec §4: tool button 36 x 34, icon 23, group separator 26 x 1. -->
+  <Style Selector="Border.toolRail :is(Button).toolbar">
+    <Setter Property="Width" Value="36" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <!-- 24 px is exactly half of the 48 px source grid, so the strokes stay crisp. -->
+  <Style Selector="Border.toolRail Image.toolbarIcon">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+  </Style>
+  <Style Selector="Border.toolRail Rectangle.railSeparator">
+    <Setter Property="Width" Value="26" />
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Margin" Value="0,3" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Fill" Value="{DynamicResource Border}" />
+  </Style>
+  <!-- The flat icon buttons of a section: rename and favorite. -->
+  <Style Selector="Button.star">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="4" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+  </Style>
 </Styles>

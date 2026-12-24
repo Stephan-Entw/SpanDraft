@@ -18,7 +18,7 @@ public partial class SectionDetailView : UserControl
     public SectionDetailView()
     {
         InitializeComponent();
-        LayoutUpdated += (_, _) => FitDrawing();
+        LayoutUpdated += (_, _) => Summary.FitDrawing(DetailScroll, DetailBody);
         DataContextChanged += (_, _) => Attach();
     }
 
@@ -103,22 +103,6 @@ public partial class SectionDetailView : UserControl
         editor.CancelNameEdit();
         if (inside && !editor.IsEditingName) FocusPencil(NavigationMethod.Tab);
         return true;
-    }
-
-    /// <summary>The drawing takes the height that header, values and storage leave free, so the pane does not scroll
-    /// while there is room; below its minimum the pane scrolls instead of shrinking the technical drawing further.</summary>
-    /// <summary>Upper bound of the drawing height: compact shapes (circle, hollow sections) would otherwise grow with the pane width.</summary>
-    private const double MaxDrawingHeight = 220;
-    private const double MinDrawingHeight = 182;
-
-    private void FitDrawing()
-    {
-        if (!Drawing.IsVisible || DetailScroll.Viewport.Height <= 0) return;
-        double others = DetailBody.Bounds.Height - Drawing.Bounds.Height;
-        if (Drawing.HeightAtFullWidth(Drawing.Bounds.Width) is not { } natural) return;
-        // Never higher than the full width needs (values and storage follow directly), never below what the control can draw.
-        double height = Math.Floor(Math.Max(MinDrawingHeight, Math.Min(MaxDrawingHeight, Math.Min(natural, DetailScroll.Viewport.Height - others))));
-        if (Math.Abs(Drawing.Height - height) >= 1) Drawing.Height = height;
     }
 
     private async void DetailStarClick(object? sender, RoutedEventArgs e)
