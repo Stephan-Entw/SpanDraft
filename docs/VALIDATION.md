@@ -32,7 +32,7 @@ reports untouched.
 
 [The current source report](../validation/results/acceptance-contour-sections.json)
 matches the CI pin
-`5f2640b40541afdd169d2040ea257bedad61b17f4f2530530fb95dee443f6a74`.
+`16da334c41feb090d6cf56a55c6ac0873fd245329d3945570ca9709bfe564a05`.
 It passes 40 cases and 33,228 comparisons (including 5,088 external,
 3,137 analytical, 228 metamorphic and 2,765 physical comparisons), with
 six documented nonapplicable comparisons. The catalog primarily checks

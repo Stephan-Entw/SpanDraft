@@ -207,7 +207,7 @@ jobs:
         shell: bash
         run: |
           # Reviewed source acceptance: validation/results/acceptance-contour-sections.json
-          expected_hash='5f2640b40541afdd169d2040ea257bedad61b17f4f2530530fb95dee443f6a74'
+          expected_hash='16da334c41feb090d6cf56a55c6ac0873fd245329d3945570ca9709bfe564a05'
           actual_hash=$(jq -er '.solverSourceSha256' \
             "${RUNNER_TEMP}/spandraft-validation-report.json")
 
