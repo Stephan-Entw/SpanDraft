@@ -1,6 +1,6 @@
 #!/bin/bash
 # Usage: prepare.sh <baseline-copy> <final-copy> <evidence-dir>
-# Inserts the scratch-only capture hooks and the corpus driver into two isolated source copies: the baseline a4e9d7f
+# Inserts the scratch-only capture hooks and the corpus driver into two isolated source copies: the baseline fa56372
 # (git archive) and the final state (rsync of the worktree without bin, obj and .git). Never run it on a worktree.
 set -euo pipefail
 E=$3

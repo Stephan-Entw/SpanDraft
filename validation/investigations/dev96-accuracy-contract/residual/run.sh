@@ -4,7 +4,7 @@ repo=$(git rev-parse --show-toplevel)
 scripts=$(cd "$(dirname "$0")" && pwd)
 mkdir "${1:?Pass a new output directory}"
 out=$(cd "$1" && pwd)
-git -C "$repo" archive 814d6c1 | tar -x -C "$out"
+git -C "$repo" archive 6f91a0f | tar -x -C "$out"
 cp "$repo/validation/investigations/dev96-block2d-performance/"{Program.cs,Probe.csproj} "$out/"
 cp "$scripts/ResidualProbe.cs" "$out/"
 cd "$out"

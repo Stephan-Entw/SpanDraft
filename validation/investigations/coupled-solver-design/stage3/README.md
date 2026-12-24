@@ -2,10 +2,10 @@
 
 Verdict: **PASS** (21 of 21 cases), fully accepted: locally verified on macOS
 ARM64, independently reviewed and approved, and
-[CI run 47826693454](https://github.com/Stephan-Entw/SpanDraft/actions/runs/47826693454) of `3e017cb`
+[CI run 47826693454](https://github.com/Stephan-Entw/SpanDraft/actions/runs/47826693454) of `e9895c0`
 passed all jobs. Machine-readable result: [result.json](result.json).
 
-- Reference revision: `f175853`. The solver and Core sources are unchanged
+- Reference revision: `731d00e`. The solver and Core sources are unchanged
   since then; Stage 3 changes tests and adds this evidence only.
 - Solver source SHA-256:
   `6ea0559d961a663f92e479e549205d51954348d66cb1e0195a6627d84596a9e6`.
@@ -105,7 +105,7 @@ Not repeated, since the solver sources are unchanged:
 - Mutation campaign: 48 mutants, 47 killed, M30c proven equivalent
   ([result](../block6/mutation/result.json)).
 - E8 floating-point modes on Windows x86-64 and macOS ARM64:
-  [CI run at `f175853`](https://github.com/Stephan-Entw/SpanDraft/actions/runs/47821755874).
+  [CI run at `731d00e`](https://github.com/Stephan-Entw/SpanDraft/actions/runs/47821755874).
 - Stability, reflection, exact half turn, the 90 degree references,
   equilibrium, energy, reciprocity and the decoupled fast path against the
   forced coupled path: see [traceability](../stage2-traceability.md); these

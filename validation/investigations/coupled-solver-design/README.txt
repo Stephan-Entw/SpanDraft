@@ -1,5 +1,5 @@
 SpanDraft DEV-96 — Etappe 2 concept review, 2026-12-06
-Repository baseline: 813495f3f12bfff687531d067abc5394b33994a7.
+Repository baseline: 71364ccc8e798c3d9084b6e8978adf7ffc62953b.
 Independent experiments, not production implementation or product acceptance.
 Python 3, SymPy 1.14.0 for the concept, rank, events and review scripts;
 compliance uses only the standard library.

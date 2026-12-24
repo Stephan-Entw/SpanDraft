@@ -77,6 +77,6 @@ def main():
     assert governing(groups[0])==1 # legacy relative tie would keep segment 0
     assert governing(groups[4])==1 and safety(*groups[4][0])==safety(*groups[4][1])==MAX
     assert governing(groups[5])==0 and safety(*groups[5][0])==safety(*groups[5][1])==0
-    result={'status':'PASS','baseline':'7d2a7275c11d97dd32dcaaa6126f535f7d2d2791','directed_division_checks':len(pairs)+2048,'zero_stress_checks':1,'signed_interval_checks':len(interval_cases)+2048,'governing_selection_checks':len(groups),'examples':examples,'scope':'pure arithmetic contract; no C# implementation, solve, geometry or CI validation'}
+    result={'status':'PASS','baseline':'8cfa46ef55dd11dba9906162c9d30e2937424bdb','directed_division_checks':len(pairs)+2048,'zero_stress_checks':1,'signed_interval_checks':len(interval_cases)+2048,'governing_selection_checks':len(groups),'examples':examples,'scope':'pure arithmetic contract; no C# implementation, solve, geometry or CI validation'}
     out=Path(__file__).with_name('prototype-result.json');out.write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result,indent=2))
 if __name__=='__main__': main()

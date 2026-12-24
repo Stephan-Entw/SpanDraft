@@ -1,6 +1,6 @@
 # DEV-96 radial contour pruning
 
-Measured on Apple M5, macOS 27.2.1 ARM64, .NET SDK 10.0.403 and runtime 10.0.14 in Release. Run `bash validation/investigations/dev96-radial-pruning/measure.sh` from the target checkout. The script uses the existing 2D.2 model catalog and isolated copies of baseline 442ebdf and its two modified kernel files. It runs each fixture in baseline/candidate/candidate/baseline order. Each process performs four warmups and eight timed samples. Separate instrumented one-shot processes count radial bracket calls and explicit exact rejections. [Raw measurements](measurements.json) include timing samples and matching before/after result snapshots.
+Measured on Apple M5, macOS 27.2.1 ARM64, .NET SDK 10.0.403 and runtime 10.0.14 in Release. Run `bash validation/investigations/dev96-radial-pruning/measure.sh` from the target checkout. The script uses the existing 2D.2 model catalog and isolated copies of baseline 8d5601d and its two modified kernel files. It runs each fixture in baseline/candidate/candidate/baseline order. Each process performs four warmups and eight timed samples. Separate instrumented one-shot processes count radial bracket calls and explicit exact rejections. [Raw measurements](measurements.json) include timing samples and matching before/after result snapshots.
 
 | Fixture | Median Engineering ms before → after | Allocations MB before → after | Radial brackets before → after | Explicitly rejected |
 |---|---:|---:|---:|---:|

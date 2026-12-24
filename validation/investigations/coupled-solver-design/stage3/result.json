@@ -1,13 +1,13 @@
 {
   "task": "DEV-96 Stage 3, independent solver acceptance",
   "date": "2026-12-07",
-  "referenceRevision": "f175853aa25483f6aa2a54001ad7e06943dd10ee",
+  "referenceRevision": "731d00e186c58d04622b3feed2af9ea992413399",
   "solverSourceChangedSinceReference": false,
   "solverSourceSha256": "6ea0559d961a663f92e479e549205d51954348d66cb1e0195a6627d84596a9e6",
   "pinnedBaselineSha256": "4e95f6cc3c2567bd04574b39639e3353e2e99190231c72fb2789190219e7451e",
   "pinStatus": "re-pinned to solverSourceSha256 after independent acceptance; DEV-96 CI exception removed; pinnedBaselineSha256 is the pin at the time of the acceptance run",
   "verdict": "PASS",
-  "ciStatus": "passed, all jobs, for commit 3e017cb: https://github.com/Stephan-Entw/SpanDraft/actions/runs/47826693454",
+  "ciStatus": "passed, all jobs, for commit e9895c0: https://github.com/Stephan-Entw/SpanDraft/actions/runs/47826693454",
   "platform": {
     "operatingSystem": "macOS 27.2.1",
     "architecture": "Arm64",

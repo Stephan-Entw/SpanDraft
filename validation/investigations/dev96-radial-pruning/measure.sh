@@ -6,7 +6,7 @@ echo "$root"
 for variant in before after; do
   dir="$root/$variant"
   mkdir "$dir"
-  git archive 442ebdf41327091abde245618955d7dcf5b9a40b | tar -x -C "$dir"
+  git archive 8d5601d0575279f7e18facdd7ecbe2342d0991d3 | tar -x -C "$dir"
   cp validation/investigations/dev96-block2d-performance/{Program.cs,Probe.csproj} "$dir/"
   if [ "$variant" = after ]; then
     cp src/SpanDraft.Solver/Kernel/Stress/{AlgebraicBracket.cs,ContourSupport.cs} "$dir/src/SpanDraft.Solver/Kernel/Stress/"

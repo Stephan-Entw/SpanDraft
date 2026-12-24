@@ -4,7 +4,7 @@ repo=$(git rev-parse --show-toplevel)
 out=${1:?Pass a new output directory}
 mkdir "$out"
 out=$(cd "$out" && pwd)
-git -C "$repo" archive 647a49a451ce93cbfcc35fddf8d3bc10e4e0c4b7 | tar -x -C "$out"
+git -C "$repo" archive 67393112824f4899d56dabbf9008db7e2bf3ab35 | tar -x -C "$out"
 cp "$repo/validation/investigations/dev96-block2d-performance/"{Program.cs,Probe.csproj} "$out/"
 cd "$out"
 patch -s Program.cs "$repo/validation/investigations/dev96-accuracy-contract/diagnostic.patch"

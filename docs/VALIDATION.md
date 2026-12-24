@@ -77,7 +77,7 @@ proof tests and product integration tests are distinct.
 The original records, including earlier scalar solver revisions, load,
 spring, multi-segment and release acceptance and the global bending
 development campaigns, are preserved unchanged at the
-[pre-consolidation revision](https://github.com/Stephan-Entw/SpanDraft/blob/72ed168ef068ae86d4948e257802a4ba8e93dc8f/docs/VALIDATION.md).
+[pre-consolidation revision](https://github.com/Stephan-Entw/SpanDraft/blob/b41ee4eed089768e34b8b522878eb092e72299f4/docs/VALIDATION.md).
 The versioned [reports](../validation/results/) and
 [investigations](../validation/investigations/) remain in the repository.
 Use the current instructions above for new acceptance, not the historical

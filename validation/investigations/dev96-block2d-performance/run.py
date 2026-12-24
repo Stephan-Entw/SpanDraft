@@ -5,9 +5,9 @@ No product edits, no test suite, no pushes. Python standard library only.
 import argparse, hashlib, json, pathlib, shutil, subprocess, tempfile, sys
 
 HERE=pathlib.Path(__file__).resolve().parent
-REVISIONS=[('block1','498148978f5ca856761c97f291cf203344596785',''),
-           ('block2c','4972ce3f71668fdc3d502971153c42bc09f6ab14','FULL_RESULTANTS'),
-           ('current','647a49a451ce93cbfcc35fddf8d3bc10e4e0c4b7','FULL_RESULTANTS;CURRENT')]
+REVISIONS=[('block1','c00bc0d3078cbdc44979b906164dbe19c19a8c6e',''),
+           ('block2c','8671ff048de46b46eeb7d202903b3223eb5ecb06','FULL_RESULTANTS'),
+           ('current','67393112824f4899d56dabbf9008db7e2bf3ab35','FULL_RESULTANTS;CURRENT')]
 BOUNDARIES=[f'near-{what}-{p}' for p in (10,20,30,40,52) for what in ('shear','moment')]
 
 def git(repo,*args):

@@ -96,7 +96,7 @@ with the killing tests of every mutant, are in `block6/README.md`.
 
 The legacy suites show the bit-identity of the shared-code changes only
 through their own assertions. Block 6 therefore adds a direct comparison:
-the planar solver of the baseline revision a4e9d7f and of the final Stage 2
+the planar solver of the baseline revision fa56372 and of the final Stage 2
 revision are run in gradual mode on one fixed corpus, and every output is
 compared bit for bit. The corpus contains the validation cases, the planar
 fixtures of the Numerics and Product solver tests and seeded random planar

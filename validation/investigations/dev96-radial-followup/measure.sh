@@ -7,8 +7,8 @@ out=$(cd "$1" && pwd)
 for variant in reference pruning reuse combined; do
   dir="$out/$variant"
   mkdir "$dir"
-  rev=442ebdf
-  case "$variant" in pruning|combined) rev=35d3092;; esac
+  rev=8d5601d
+  case "$variant" in pruning|combined) rev=7f09614;; esac
   git archive "$rev" | tar -x -C "$dir"
   cp validation/investigations/dev96-block2d-performance/{Program.cs,Probe.csproj} "$dir/"
   case "$variant" in reuse|combined) python3 "$scripts/variants.py" "$dir" "$variant";; esac

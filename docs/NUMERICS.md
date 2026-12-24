@@ -260,7 +260,7 @@ theorem over boundary bounds and exponents.
 See `SolverCoupledBoundedMajorantTests`, `SolverCoupledOutputGateTests`
 and `SolverCoupledFloatingPointModeTests`. The complete proofs, rounding
 inventory and negative controls are preserved in the
-[reviewed implementation record](https://github.com/Stephan-Entw/SpanDraft/blob/72ed168ef068ae86d4948e257802a4ba8e93dc8f/docs/COUPLED_SOLVER_DESIGN.md#11-implementation-record).
+[reviewed implementation record](https://github.com/Stephan-Entw/SpanDraft/blob/b41ee4eed089768e34b8b522878eb092e72299f4/docs/COUPLED_SOLVER_DESIGN.md#11-implementation-record).
 Upstream geometric construction under altered FP modes is not claimed.
 
 ## Exact net loads and zero proofs
@@ -598,8 +598,8 @@ The active [validation matrix](VALIDATION.md#global-bending-evidence) identifies
 the independent references, tests and acceptance scope. Historical derivations,
 review counterexamples, implementation audits and their original instructions
 are available at the reviewed revision:
-[solver design](https://github.com/Stephan-Entw/SpanDraft/blob/72ed168ef068ae86d4948e257802a4ba8e93dc8f/docs/COUPLED_SOLVER_DESIGN.md),
-[verification specification](https://github.com/Stephan-Entw/SpanDraft/blob/72ed168ef068ae86d4948e257802a4ba8e93dc8f/docs/COUPLED_SOLVER_VERIFICATION.md)
-and [automatic compatibility design](https://github.com/Stephan-Entw/SpanDraft/blob/72ed168ef068ae86d4948e257802a4ba8e93dc8f/docs/AUTOMATIC_BENDING_COMPATIBILITY.md).
+[solver design](https://github.com/Stephan-Entw/SpanDraft/blob/b41ee4eed089768e34b8b522878eb092e72299f4/docs/COUPLED_SOLVER_DESIGN.md),
+[verification specification](https://github.com/Stephan-Entw/SpanDraft/blob/b41ee4eed089768e34b8b522878eb092e72299f4/docs/COUPLED_SOLVER_VERIFICATION.md)
+and [automatic compatibility design](https://github.com/Stephan-Entw/SpanDraft/blob/b41ee4eed089768e34b8b522878eb092e72299f4/docs/AUTOMATIC_BENDING_COMPATIBILITY.md).
 They describe their respective development stages, not additional active
 requirements. The current contracts take precedence.

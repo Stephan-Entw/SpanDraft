@@ -2,7 +2,7 @@
 
 ## Scope and reproducibility
 
-This headless investigation used candidate `647a49a451ce93cbfcc35fddf8d3bc10e4e0c4b7`, Block 2C `4972ce3f71668fdc3d502971153c42bc09f6ab14` and Block 1 `498148978f5ca856761c97f291cf203344596785`. The candidate's [CI run](https://github.com/Stephan-Entw/SpanDraft/actions/runs/48278845882) completed successfully for that exact SHA. Its existing [independent acceptance report](../../results/acceptance-dev-96-block-2d-zero.json) remains applicable: 469 tests, 40 cases, 33,228 comparisons and solver hash `3dba69802452e9f2ce32fe71cd732200a2fa19797805e484c6d9acf702abccf4`. No solver source changed here and validation was not repeated.
+This headless investigation used candidate `67393112824f4899d56dabbf9008db7e2bf3ab35`, Block 2C `8671ff048de46b46eeb7d202903b3223eb5ecb06` and Block 1 `c00bc0d3078cbdc44979b906164dbe19c19a8c6e`. The candidate's [CI run](https://github.com/Stephan-Entw/SpanDraft/actions/runs/48278845882) completed successfully for that exact SHA. Its existing [independent acceptance report](../../results/acceptance-dev-96-block-2d-zero.json) remains applicable: 469 tests, 40 cases, 33,228 comparisons and solver hash `3dba69802452e9f2ce32fe71cd732200a2fa19797805e484c6d9acf702abccf4`. No solver source changed here and validation was not repeated.
 
 Machine: Apple M5, 10 logical processors, macOS 27.2.1 (26B131), ARM64, .NET SDK 10.0.403 and runtime 10.0.14, workstation GC. AC power, battery charging, low-power mode off; no debugger or concurrent builds/tests during measurement. Thermal state and other background workload were not instrumented. Results are one-machine evidence, not an SLA.
 

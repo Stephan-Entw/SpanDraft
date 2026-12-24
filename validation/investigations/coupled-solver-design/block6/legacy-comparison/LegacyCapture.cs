@@ -1,5 +1,5 @@
 // DEV-96 block 6, B2-F2: scratch-only instrumentation for the direct legacy before/after comparison. Copied into two
-// isolated source copies (baseline a4e9d7f and the final state); never part of the product worktree.
+// isolated source copies (baseline fa56372 and the final state); never part of the product worktree.
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Globalization;

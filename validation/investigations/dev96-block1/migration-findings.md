@@ -27,7 +27,7 @@ dimensions before giving the model to the scalar solver.
 `HistoricalStrongAxisMigratesAndSolvesWithEngineering`
 constructs a valid V6 project with a one-metre fixed cantilever, rectangle
 width 1 m and height 2^-100 m, modulus 2^-730 Pa, axis Z, and a tip load of
--2^-830 N. The unchanged codec and scalar solver at `651b4d2` read the same V6
+-2^-830 N. The unchanged codec and scalar solver at `79454df` read the same V6
 bytes and return a tip deflection of -4 m. The active principal stiffness is
 approximately 2^-830 / 12 N m² (1.16391791488325763e-251), and the inactive
 one is approximately 2^-1030 / 12 N m² (7.24307896649479617e-312).
@@ -35,7 +35,7 @@ Before the path-specific range change, the migrated project opened and
 roundtripped as V8, but global analysis returned `NumericalFailure` with
 the inner message “An exact principal stiffness is outside the normal
 range.” The full-principal check rejected the inactive stiffness. Under the
-[revised range contract](https://github.com/Stephan-Entw/SpanDraft/blob/72ed168ef068ae86d4948e257802a4ba8e93dc8f/docs/COUPLED_SOLVER_DESIGN.md#3-dispatch-and-exact-reference),
+[revised range contract](https://github.com/Stephan-Entw/SpanDraft/blob/b41ee4eed089768e34b8b522878eb092e72299f4/docs/COUPLED_SOLVER_DESIGN.md#3-dispatch-and-exact-reference),
 the same V8 model solves on the scalar path with a tip deflection of -4 m
 and completes the engineering assessment. The full-principal check still
 applies on the coupled path.

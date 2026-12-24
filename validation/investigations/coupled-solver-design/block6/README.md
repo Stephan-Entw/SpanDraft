@@ -10,7 +10,7 @@ isolated source copies, never on a worktree in place. The record is
 `legacy-comparison/` holds the capture hooks (`LegacyCapture.cs`), the
 corpus driver and the comparison script.
 
-1. Create two copies: `git archive a4e9d7f` (baseline) and an rsync of the
+1. Create two copies: `git archive fa56372` (baseline) and an rsync of the
    final worktree without `bin`, `obj` and `.git`.
 2. `prepare.sh <baseline-copy> <final-copy> <this directory>/legacy-comparison`
    wraps `EulerBernoulliBeamSolver.Solve` and `SolverKernel.Solve` with the

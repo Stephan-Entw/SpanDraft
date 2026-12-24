@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 repo=$(git rev-parse --show-toplevel)
-base=647a49a451ce93cbfcc35fddf8d3bc10e4e0c4b7
+base=67393112824f4899d56dabbf9008db7e2bf3ab35
 out=${1:?Pass a new output directory}
 mkdir "$out"
 out=$(cd "$out" && pwd)

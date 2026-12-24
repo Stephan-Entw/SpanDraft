@@ -1,7 +1,7 @@
 # DEV-96 Stage 4, block 1: resultant displacement
 
 The contract is section 12 of
-[COUPLED_SOLVER_DESIGN.md](https://github.com/Stephan-Entw/SpanDraft/blob/72ed168ef068ae86d4948e257802a4ba8e93dc8f/docs/COUPLED_SOLVER_DESIGN.md). This
+[COUPLED_SOLVER_DESIGN.md](https://github.com/Stephan-Entw/SpanDraft/blob/b41ee4eed089768e34b8b522878eb092e72299f4/docs/COUPLED_SOLVER_DESIGN.md). This
 directory keeps the independent concept evidence that preceded the
 implementation and the recorded results of the implementation.
 
