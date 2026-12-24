@@ -101,7 +101,8 @@ internal sealed partial class SectionImportRun
             var delta = new BoundedVector((Bounded)point.X - center.X, (Bounded)point.Y - center.Y, 0);
             var length = delta.Length();
             var discrepancy = Up(length - radius.Value);
-            // Use half the DEV-80 relative allowance, leaving room for its binary64 hypot evaluation.
+            // The Core takes the radius from the start point. It accepts a larger difference far from the origin of the
+            // section, but an arc beyond this limit goes to the certified approximation, whose topology proof is stronger.
             if (!length.IsFinite || length.MayBeZero ||
                 discrepancy > Math.ScaleB(Math.Min(radius.Value, length.Value), -47))
                 throw new Refusal(CadSectionImportIssue.InsufficientPrecision, conic.Id,

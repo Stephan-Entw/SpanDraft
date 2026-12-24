@@ -296,8 +296,11 @@ internal sealed partial class SectionImportRun
             var radial = hasStart ? p : q;
             var direction = hasStart ? delta : -delta;
             var numerator = -2 * radial.Dot(direction);
-            if (numerator is { Value: 0, Error: 0 })
-                return true; // proved tangent at the declared joint
+            // A tangent joint puts the second circle point into the joint itself, up to the rounding of the stored points.
+            // Within the certified error of these points the two are the same; the Core then checks the joint it represents.
+            double chord = Math.Abs(length.Value) > length.Error ? Math.Sqrt(Math.BitDecrement(length.Value - length.Error)) : 0;
+            if (numerator is { Value: 0, Error: 0 } || Up(numerator) <= conversionBound * chord)
+                return true;
             return Misses(radial, direction, numerator / length);
         }
 

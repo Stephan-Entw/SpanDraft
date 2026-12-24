@@ -96,4 +96,4 @@ Neither tests nor CI promote candidates. Promotion makes no commit.
 
 ## CAD import investigation
 
-[DEV-82](investigations/cad-import-dev82/README.md) holds the independent section references of the CAD import. The original drawings are private and not part of the repository.
+[DEV-82](investigations/cad-import-dev82/README.md) holds the independent section references of the CAD import, and the [DXF-V2 replay](investigations/cad-import-dev82/DXF_V2_REPLAY.md) their results on the current section kernel. The original drawings are private and not part of the repository.

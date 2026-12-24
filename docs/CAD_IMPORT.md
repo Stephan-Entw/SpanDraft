@@ -692,6 +692,11 @@ outer ring.
 The import, placement and curve-derivation stages share one estimated-data
 budget. The final pipeline also respects the stricter curve-derivation limit.
 Cancellation and global budget exhaustion discard final geometry.
+A line tangent to an arc meets its circle a second time in the shared joint.
+The metre conversion rounds this second point to either side of it. If its
+distance from the joint is within the certified conversion bound, both count
+as one point; a crossing farther along the line is refused.
+
 The independent DEV-82 validation still gates release by format and geometry
 coverage, including any future qualification of fit-only sources.
 
@@ -828,4 +833,6 @@ the [DEV-79 investigation](../validation/investigations/cad-readers/README.md)
 for historical evidence, the [public fixture record](../tests/SpanDraft.Tests/Fixtures/CadImport/README.md)
 for DWG generation and independent checks, and the
 [DEV-82 product evidence](../validation/investigations/cad-import-dev82/PRODUCT_RESULTS.md)
-for the observed acceptance matrix and remaining format and geometry gates.
+for the observed acceptance matrix and remaining format and geometry gates. The
+[DXF-V2 replay](../validation/investigations/cad-import-dev82/DXF_V2_REPLAY.md)
+repeats this evidence on the current section kernel.
