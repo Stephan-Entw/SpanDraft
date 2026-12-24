@@ -1,4 +1,5 @@
 using SpanDraft.Core.Sections.Geometry;
+using SpanDraft.Core.Units;
 
 namespace SpanDraft.Core.Sections;
 
@@ -10,6 +11,19 @@ internal sealed class SectionAxes
     internal static SectionAxes Coordinate(SectionGeometryProperties properties, CoordinateAxisModuli moduli) => new(
         new(SectionAxisDesignation.Y, properties.Iy, moduli.WyPositive, moduli.WyNegative),
         new(SectionAxisDesignation.Z, properties.Iz, moduli.WzPositive, moduli.WzNegative));
+
+    /// <summary>The coordinate axes with the second moments bending uses; the extreme fibres stay those of the geometry.</summary>
+    internal static SectionAxes Coordinate(SectionGeometryProperties properties, CoordinateAxisModuli moduli,
+        SecondMomentOfArea iy, SecondMomentOfArea iz)
+    {
+        double y = iy.MetersToTheFourth / properties.Iy.MetersToTheFourth, z = iz.MetersToTheFourth / properties.Iz.MetersToTheFourth;
+        return new(
+            new(SectionAxisDesignation.Y, iy, Scaled(moduli.WyPositive, y), Scaled(moduli.WyNegative, y)),
+            new(SectionAxisDesignation.Z, iz, Scaled(moduli.WzPositive, z), Scaled(moduli.WzNegative, z)));
+
+        static SectionModulus Scaled(SectionModulus modulus, double factor) =>
+            SectionModulus.FromCubicMeters(modulus.CubicMeters * factor);
+    }
 
     internal static SectionAxes Principal(SectionGeometryProperties properties) => new(
         new(SectionAxisDesignation.U, properties.I1, properties.W1Positive, properties.W1Negative),

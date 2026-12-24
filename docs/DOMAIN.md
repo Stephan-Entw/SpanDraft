@@ -172,12 +172,12 @@ from the directed axes above. Their full geometry retains y/z properties.
 Y/Z and U/V retain distinct identities even when properties are equal.
 
 `ContourSectionDefinition` offers a section given directly by its contours.
-It has Y and Z when |Iᵧz| ≤ `64 × 2⁻⁵² × √(Iᵧ I_z)`, the criterion of the
-[installed tensor](COUPLED_BENDING.md#numerical-contract), and U and V
-otherwise. The stored geometry is its only input. It accepts no import
-deviation or drawing tolerance, so no such value can hide a coupling. A
-nominally symmetric drawing with coordinate residue is therefore coupled and
-cannot stand next to a manual section in that position.
+It has Y and Z when its [idealized](#idealization-of-contour-sections) tensor
+is decoupled in the drawn position, which is the installation 0°, and U and V
+otherwise. The second moments of Y and Z are those of that tensor, and the
+section moduli combine them with the extreme fibers of the actual contour. The
+stored geometry is its only input. It accepts no import deviation or drawing
+tolerance, so no such value has a mechanical effect.
 
 A manual definition supplies positive finite A and positive finite I and W
 per explicitly named axis. Each manual axis has W⁺ = W⁻ = W. One axis can be
@@ -189,6 +189,52 @@ undefined designation and `KeyNotFoundException` for a defined but absent axis.
 Parametric and contour sections implement `IGeometricSectionDefinition`, which
 exposes their complete geometry and geometric properties. Manual and legacy
 sections do not.
+
+### Idealization of contour sections
+
+The coordinates of a contour are data with a limited resolution. Residue in
+them gives a nominally symmetric section a tiny product moment and, if it is
+nearly isotropic, an arbitrary principal axis angle. A contour section is
+therefore idealized by two rules with one limit, ε = 10⁻⁸:
+
+1. With (I₁ − I₂) / (I₁ + I₂) ≤ ε the section is isotropic. Both moments are
+   the mean (I₁ + I₂) / 2, and every installation is decoupled.
+2. Otherwise, with |Iᵧz| ≤ ε I₂ in the installed position, its principal axes
+   are taken along y and z. I₁ and I₂ stay unchanged. Wherever this holds, I₂
+   and min(Iᵧ, I_z) differ by no more than a relative ε, so either can state
+   the rule.
+
+Otherwise the section keeps its full coupling. The rules know no shape, source
+or import tolerance and have no setting. A parametric section is not
+idealized: its dimensions are exact, so its smallest angle is meant.
+
+The first rule depends on the principal moments alone. The second one reads
+the total angle of the drawn principal axes and the installation. So the same
+position has the same mechanics however drawing and installation share the
+angle, and a neglected residue does not return as a coupling when the section
+is turned back. The rules fit together: a section that satisfies the second
+one in every position satisfies the first.
+
+Only the tensor is idealized. `GeometryProperties`, centroid, area, contour
+and extreme fibers stay those of the drawing, and stresses use the actual
+fibers in the installed position. The resultant axial force of the stresses
+remains zero.
+
+ε is an assumption of the model. It does not follow from the
+[accuracy of the results](ENGINEERING.md), which holds for the
+idealized model. Its effect is bounded separately. The tensor changes by at
+most √2 ε I₂ in the spectral norm. For given moments the curvature vector and
+the moment equilibrium of the stresses therefore change by at most √2 ε
+relative to their magnitude. For statically indeterminate beams the same bound
+holds for the displacement in the energy norm. Relating the limit to the
+smaller moment makes the bound independent of the ratio I₁/I₂. There is no such
+proof for the stress at a fiber far from the axis of bending; in the
+investigated shapes it changed by at most 1.6 ε.
+
+At the limits the model changes by the amounts above, but the classification
+is discrete: just beyond them a section is coupled and does not fit next to a
+manual one. Drawings with about six decimals or fewer can exceed the limit in
+an oblique position or with odd dimensions and then stay coupled.
 
 ## Segment bending
 
@@ -216,15 +262,17 @@ has no installed tensor.
 
 The installed tensor is defined as follows:
 
-- A geometric section that exposes Y and Z as its canonical axes has
+- A contour section uses its principal moments and total principal axis angle
+  within the [idealization](#idealization-of-contour-sections).
+- A parametric section that exposes Y and Z as its canonical axes has
   classified its product moment as zero for the domain model. The tensor
   uses the I of these axes with zero coupling.
 - Other geometric sections use their principal moments I₁ ≥ I₂ and the
   principal axis angle φ, installed at β = a + φ.
 - The tensor is stored as I₁, I₂ and a direction of principal axis 1, is
   positive definite by construction and canonicalizes coupling within
-  `64 × 2⁻⁵² × √(Iy Iz)` exactly. Its rounded component projection may be
-  indefinite and is never inverted. See the
+  `64 × 2⁻⁵² × √(Iy Iz)` exactly, for every section. Its rounded component
+  projection may be indefinite and is never inverted. See the
   [numerical contract](COUPLED_BENDING.md#numerical-contract).
 
 A beam states its contract in `Mechanics`. `LegacyPlanar` takes planar axes

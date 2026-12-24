@@ -1,3 +1,5 @@
+using SpanDraft.Core.Beams;
+using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Geometry;
 using Xunit;
 
@@ -67,6 +69,17 @@ internal static class SectionGeometryTestSupport
     {
         var (s, c) = Math.SinCos(angle);
         return P(c * point.Y.Meters - s * point.Z.Meters, s * point.Y.Meters + c * point.Z.Meters);
+    }
+
+    /// <summary>
+    /// The contour itself has no coupling beyond roundoff in this position. Its offered axes do not show that, because
+    /// they already neglect a coupling within the idealization of contour sections.
+    /// </summary>
+    internal static void UncoupledUpToRoundoff(ContourSectionDefinition section, double installation = 0)
+    {
+        var p = section.GeometryProperties;
+        Assert.True(InstalledSectionTensor.FromPrincipal(p.I1, p.I2, p.PrincipalAxisAngleRadians,
+            SectionInstallation.FromRadians(installation)).IsDecoupled, $"Iyz {p.Iyz.MetersToTheFourth:R}, I1 {p.I1.MetersToTheFourth:R}");
     }
 
     internal static void SameIntrinsic(SectionGeometryProperties expected, SectionGeometryProperties actual)

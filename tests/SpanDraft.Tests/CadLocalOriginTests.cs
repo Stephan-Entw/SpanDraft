@@ -4,6 +4,7 @@ using SpanDraft.Engineering;
 using SpanDraft.Import;
 using Xunit;
 using static SpanDraft.Tests.CadPlacementDocument;
+using static SpanDraft.Tests.SectionGeometryTestSupport;
 
 namespace SpanDraft.Tests;
 
@@ -75,6 +76,7 @@ public sealed class CadLocalOriginTests
         Assert.Equal(width * height, far.Section!.Area.SquareMillimeters, width * height * 1e-14);
         Assert.Equal(60.2 * 40.6, far.Section.Area.SquareMillimeters, 100 * 2.4e-7);
         // No straightening either: the coordinate axes follow from exact right angles, not from a tolerance.
+        UncoupledUpToRoundoff(far.Section);
         Assert.Equal([SectionAxisDesignation.Y, SectionAxisDesignation.Z], far.Section.Axes.Select(axis => axis.AxisDesignation));
     }
 

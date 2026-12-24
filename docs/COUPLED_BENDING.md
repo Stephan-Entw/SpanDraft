@@ -101,7 +101,8 @@ the canonical tensor as given.
 ## Numerical contract
 
 **Representation.** The installed tensor is authoritatively stored as two
-Binary64 principal moments I₁ ≥ I₂ > 0, taken exactly from the section, and
+Binary64 principal moments I₁ ≥ I₂ > 0, taken exactly from the section or as
+their mean for an [isotropic contour](DOMAIN.md#idealization-of-contour-sections), and
 a Binary64 direction d = (dy, dz) of principal axis 1. It represents exactly
 
 ```text
@@ -127,7 +128,10 @@ platform sin and cos.
 `|Jyz| ≤ 64 × 2⁻⁵² × √(Jyy Jzz)` is applied exactly to the represented
 tensor before any rounded projection, as the equivalent integer inequality
 `dy² dz² Δ² (2⁹² − 1) ≤ |d|⁴ I₁ I₂` with Δ = I₁ − I₂. If it holds, d is set
-to the cardinal vector of the nearest quadrant. I₁ and I₂ stay exact.
+to the cardinal vector of the nearest quadrant. I₁ and I₂ stay exact. A
+contour section applies the wider limit of its
+[idealization](DOMAIN.md#idealization-of-contour-sections) in the same place and
+arithmetic. E2 below states the roundoff criterion only.
 
 **Projection.** `Projection` returns (Iz, Iyz, Iy) as rounded Binary64
 components. The formula branch depends only on component magnitudes, so

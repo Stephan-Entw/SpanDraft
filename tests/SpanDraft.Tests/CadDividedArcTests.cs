@@ -4,6 +4,7 @@ using SpanDraft.Engineering;
 using SpanDraft.Import;
 using Xunit;
 using static SpanDraft.Tests.CadPlacementDocument;
+using static SpanDraft.Tests.SectionGeometryTestSupport;
 
 namespace SpanDraft.Tests;
 
@@ -43,7 +44,8 @@ public sealed class CadDividedArcTests
             Close(p.Area.SquareMeters, q.Area.SquareMeters);
             Close(p.Iy.MetersToTheFourth, q.Iy.MetersToTheFourth);
             Close(p.Iz.MetersToTheFourth, q.Iz.MetersToTheFourth);
-            // The unchanged axis rule finds no coupling, because the import adds none.
+            // The import adds no coupling, not even one that the idealization of a contour would neglect.
+            UncoupledUpToRoundoff(section.Section);
             Assert.Equal([SectionAxisDesignation.Y, SectionAxisDesignation.Z], section.Section.Axes.Select(a => a.AxisDesignation));
         }
     }

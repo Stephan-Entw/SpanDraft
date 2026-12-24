@@ -46,6 +46,7 @@ public sealed class SectionGeometryCircleTests
     private static void CheckUncoupled(ContourSectionDefinition section)
     {
         Assert.Equal([SectionAxisDesignation.Y, SectionAxisDesignation.Z], section.Axes.Select(axis => axis.AxisDesignation));
+        UncoupledUpToRoundoff(section);
         Assert.True(InstalledSectionTensor.For(section, SectionInstallation.Zero).IsDecoupled);
         Assert.True(FitsManual(section, 0));
     }
@@ -74,6 +75,7 @@ public sealed class SectionGeometryCircleTests
         Close(moment, actual.Iz.MetersToTheFourth, ulps: 4);
         Close(0, actual.Iyz.MetersToTheFourth, moment, 1);
         CheckUncoupled(section);
+        UncoupledUpToRoundoff(section, .5);
         Assert.True(FitsManual(section, .5));
     }
 
@@ -100,19 +102,31 @@ public sealed class SectionGeometryCircleTests
                 [Circle(eccentricityY * wall, eccentricityZ * wall, Radius * Inner)]));
             CheckUncoupled(section);
             if (eccentricityY == 0 && eccentricityZ == 0)
+            {
+                UncoupledUpToRoundoff(section, .5);
                 Assert.True(FitsManual(section, .5));
+            }
         }
     }
 
-    [Fact]
-    public void RealCouplingOfAThinRingRemains()
+    [Theory]
+    [InlineData(1e-6, false)]
+    [InlineData(1.35e-4, false)]
+    [InlineData(1.5e-4, true)]
+    public void AThinRingWithADisplacedHoleIsCoupledBeyondTheIdealizationOnly(double share, bool coupled)
     {
-        // The same thin ring with its hole displaced diagonally by a millionth of the wall.
-        double shift = Radius * (1 - Inner) * 1e-6;
+        // The same thin ring with its hole displaced diagonally by a share s of the wall: |Iyz| / I is s^2 / 2 for a thin
+        // wall, so the limit 1e-8 lies at 1.41e-4 of the wall.
+        double shift = Radius * (1 - Inner) * share;
         var section = new ContourSectionDefinition(new SectionGeometry(Exact("halves", 1),
             [Divided(P(shift, shift), P(shift + Radius * Inner, shift))]));
-        Assert.Equal(SectionAxisDesignation.U, section.Axes[0].AxisDesignation);
-        Assert.False(FitsManual(section, 0));
+        // The kernel resolves the smallest displacement either way; 1e-13 of the moment is its rounding.
+        var actual = section.GeometryProperties;
+        Assert.Equal(-share * share / 2, actual.Iyz.MetersToTheFourth / actual.I2.MetersToTheFourth, share * share * .01 + 1e-14);
+        Assert.Equal(Math.PI / 4, actual.PrincipalAxisAngleRadians, .01);
+        Assert.Equal(coupled ? SectionAxisDesignation.U : SectionAxisDesignation.Y, section.Axes[0].AxisDesignation);
+        Assert.Equal(!coupled, FitsManual(section, 0));
+        Assert.Equal(!coupled, FitsManual(section, Math.PI / 2));
     }
 
     [Fact]

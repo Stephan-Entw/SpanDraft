@@ -132,23 +132,24 @@ public sealed class ContourSectionDefinitionTests
     private static BeamSegment Segment(double start, double end, IGeometricSectionDefinition section, double installation) =>
         new(M(start), M(end), Steel, section, new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(installation)));
 
-    private static void CheckCantilever(Expected expected, IGeometricSectionDefinition section, double installation)
+    private static void CheckCantilever(Expected expected, IGeometricSectionDefinition section, double installation,
+        double tolerance = 1e-12)
     {
         var solution = new EulerBernoulliBeamSolver().Solve(new BeamModel(M(Length), [Segment(0, Length, section, installation)],
             [new Support(M(0), SupportType.Fixed)], [new PointForce(M(Length), Core.Units.Force.FromNewtons(Force))]));
         double determinant = expected.Iy * expected.Iz - expected.Iyz * expected.Iyz;
         double deflection = Force * Length * Length * Length / (3 * Modulus * determinant);
         double y = -deflection * expected.Iyz, z = deflection * expected.Iz, size = Math.Sqrt(y * y + z * z);
-        Assert.Equal(y, solution.Nodes[^1].DisplacementY!.Value.Meters, size * 1e-12);
-        Assert.Equal(z, solution.Nodes[^1].DisplacementZ!.Value.Meters, size * 1e-12);
+        Assert.Equal(y, solution.Nodes[^1].DisplacementY!.Value.Meters, size * tolerance);
+        Assert.Equal(z, solution.Nodes[^1].DisplacementZ!.Value.Meters, size * tolerance);
 
         // sigma = -[Y Z] J^-1 [0 M] at the fixed end.
         double moment = Force * Length / determinant;
         double a = moment * expected.Iyz, b = -moment * expected.Iz;
         var stress = BeamEngineeringAnalysis.Analyze(solution).GoverningSegment.InstalledStress!;
         double tension = expected.Support(a, b), compression = -expected.Support(-a, -b);
-        Assert.Equal(tension, stress.MaximumTensileStress.Value.Pascals, tension * 1e-12);
-        Assert.Equal(compression, stress.MinimumCompressiveStress.Value.Pascals, -compression * 1e-12);
+        Assert.Equal(tension, stress.MaximumTensileStress.Value.Pascals, tension * tolerance);
+        Assert.Equal(compression, stress.MinimumCompressiveStress.Value.Pascals, -compression * tolerance);
     }
 
     [Theory]
@@ -189,10 +190,11 @@ public sealed class ContourSectionDefinitionTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(1e-13)]
-    [InlineData(1e-10)]
-    public void NearlyEqualPrincipalMomentsAreComparedByTensorAndResults(double excess)
+    [InlineData(0, 1e-12)]
+    [InlineData(1e-13, 1e-12)]
+    [InlineData(1e-10, 1e-10)] // idealized as isotropic, which moves the results by about half the excess
+    [InlineData(1e-6, 1e-12)] // coupled
+    public void NearlyEqualPrincipalMomentsAreComparedByTensorAndResults(double excess, double tolerance)
     {
         double height = .05 * (1 + excess);
         var shape = new Shape(new RectangleSectionGeometry(M(.05), M(height)), Reference(0, .05, height),
@@ -203,7 +205,7 @@ public sealed class ContourSectionDefinitionTests
         Close(expected.Iy, section.GeometryProperties.Iy.MetersToTheFourth);
         Close(expected.Iz, section.GeometryProperties.Iz.MetersToTheFourth);
         Close(expected.Iyz, section.GeometryProperties.Iyz.MetersToTheFourth, expected.Iy);
-        CheckCantilever(expected, section, 0);
+        CheckCantilever(expected, section, 0, tolerance);
         CheckCantilever(expected, shape.Parametric, FreeAngle);
     }
 
@@ -256,6 +258,8 @@ public sealed class ContourSectionDefinitionTests
         Close(integrals.Jz - integrals.A * cy * cy, actual.Iz.MetersToTheFourth, scale);
         Close(integrals.Jyz - integrals.A * cy * cz, actual.Iyz.MetersToTheFourth, scale);
         // Only the symmetric thin tube is uncoupled; a one-micrometre step already is not.
+        if (name == "thin wall")
+            UncoupledUpToRoundoff(section);
         Assert.Equal(name == "thin wall" ? SectionAxisDesignation.Y : SectionAxisDesignation.U, section.Axes[0].AxisDesignation);
     }
 

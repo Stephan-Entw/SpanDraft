@@ -12,11 +12,19 @@ namespace SpanDraft.Core.Beams;
 /// Binary64 components, which may be singular or indefinite for strong anisotropy and must never be inverted.
 /// Coupling that the frozen criterion |Iyz| &lt;= 64 * 2^-52 * sqrt(Iy Iz) classifies as roundoff is removed in the
 /// authoritative representation itself; the solver applies no tolerance of its own. See docs/COUPLED_BENDING.md.
+/// A contour section is additionally idealized within <see cref="NegligibleDeviation"/>.
 /// </summary>
 public sealed record InstalledSectionTensor
 {
     // The squared criterion Iyz^2 <= 2^-92 Iy Iz with Iy Iz = I1 I2 + Iyz^2 reads Iyz^2 (2^92 - 1) <= I1 I2.
     private static readonly Dyadic CriterionFactor = Dyadic.Create((System.Numerics.BigInteger.One << 92) - 1, 0);
+
+    /// <summary>
+    /// The relative deviation from isotropy or decoupling that the model neglects for a contour, whose coordinates are
+    /// data and not exact dimensions. A model assumption, not a numerical tolerance: see
+    /// docs/DOMAIN.md#idealization-of-contour-sections.
+    /// </summary>
+    internal const double NegligibleDeviation = 1e-8;
 
     private InstalledSectionTensor(double i1, double i2, double axis1Y, double axis1Z)
     {
@@ -64,13 +72,16 @@ public sealed record InstalledSectionTensor
     public InstalledSectionProjection Projection { get; }
 
     /// <summary>
-    /// The installed tensor of a geometric section. A section exposing Y and Z as its canonical axes has classified
-    /// its product moment as zero, so its principal axes are y and z with the second moments of these axes. Other
-    /// sections use their principal moments and principal axis angle, never rotated coordinate moments.
+    /// The installed tensor of a geometric section. A contour is idealized in its installed position. A parametric
+    /// section exposing Y and Z as its canonical axes has classified its product moment as zero, so its principal axes
+    /// are y and z with the second moments of these axes. Other sections use their principal moments and principal axis
+    /// angle, never rotated coordinate moments.
     /// </summary>
     public static InstalledSectionTensor For(IGeometricSectionDefinition section, SectionInstallation installation)
     {
         ArgumentNullException.ThrowIfNull(section);
+        if (section is ContourSectionDefinition)
+            return Idealized(section.GeometryProperties, installation);
         if (section.Axes.Any(axis => axis.AxisDesignation == SectionAxisDesignation.Y) &&
             section.Axes.Any(axis => axis.AxisDesignation == SectionAxisDesignation.Z))
         {
@@ -85,6 +96,30 @@ public sealed record InstalledSectionTensor
 
         SectionGeometryProperties properties = section.GeometryProperties;
         return FromPrincipal(properties.I1, properties.I2, properties.PrincipalAxisAngleRadians, installation);
+    }
+
+    /// <summary>
+    /// The installed tensor of a contour. With (I1 - I2) / (I1 + I2) &lt;= <see cref="NegligibleDeviation"/> it is
+    /// isotropic with the mean moment. Otherwise |Iyz| &lt;= <see cref="NegligibleDeviation"/> * I2 in the installed
+    /// position turns the principal axes onto y and z and keeps both principal moments. The decision reads the total angle
+    /// of the drawn principal axes and the installation, so it does not depend on how a position is divided between them.
+    /// </summary>
+    internal static InstalledSectionTensor Idealized(SectionGeometryProperties properties, SectionInstallation installation)
+    {
+        double i1 = properties.I1.MetersToTheFourth, i2 = properties.I2.MetersToTheFourth;
+        Dyadic limit = Dyadic.FromDouble(NegligibleDeviation), major = Dyadic.FromDouble(i1), minor = Dyadic.FromDouble(i2);
+        if ((major - minor).CompareTo(limit * (major + minor)) <= 0)
+        {
+            double mean = i2 + (i1 - i2) / 2;
+            return Install(mean, mean, InstallationAngle.Cardinal(0), installation);
+        }
+
+        InstalledSectionTensor tensor = Install(i1, i2, InstallationAngle.FromRadians(properties.PrincipalAxisAngleRadians), installation);
+        // |Iyz| = |dy dz| (I1 - I2) / |d|^2, decided in exact arithmetic.
+        Dyadic y = Dyadic.FromDouble(tensor.Axis1Y).Abs(), z = Dyadic.FromDouble(tensor.Axis1Z).Abs();
+        if ((y * z * (major - minor)).CompareTo(limit * minor * (y * y + z * z)) > 0)
+            return tensor;
+        return y.CompareTo(z) >= 0 ? new(i1, i2, 1, 0) : new(i1, i2, 0, 1);
     }
 
     /// <summary>

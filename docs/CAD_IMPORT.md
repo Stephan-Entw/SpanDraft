@@ -739,8 +739,9 @@ may be from the drawing and never enter the
 [axis selection](DOMAIN.md#cross-section-definitions-and-axis-selection) or
 another mechanical decision, so equal geometry has equal properties whatever
 its source or deviation. Coordinate residue of an exported, nominally
-symmetric contour therefore appears as a small product moment and is not
-straightened.
+symmetric contour stays in the geometry and is not straightened. The Core
+neglects its mechanical effect within the fixed limit of the
+[idealization of contour sections](DOMAIN.md#idealization-of-contour-sections).
 
 The Core takes the radius of an arc from its start point, while the snapshot
 keeps the converted radius for the topology proofs. Every stored arc end misses

@@ -53,6 +53,37 @@ public sealed class CadSectionMeasurementTests
         }
     }
 
+    [Theory]
+    [InlineData(2e-7)]
+    [InlineData(-4e-7)]
+    [InlineData(5)]
+    public void ARectangleDrawnAndInstalledBackToUprightIsTheUprightRectangle(double degrees)
+    {
+        // The same position as an upright drawing at 0 degrees. A neglected residue of the drawing must not return as a
+        // coupling when the installation turns it back.
+        static ContourSectionDefinition Rectangle(double angle)
+        {
+            var doc = new CadPlacementDocument();
+            var corners = Corners(60, 40, angle);
+            for (int i = 0; i < 4; i++)
+                doc.Add(doc.Model, Line(corners[i].X, corners[i].Y, corners[(i + 1) % 4].X, corners[(i + 1) % 4].Y));
+            return CadSectionMeasurement.ValidateAndMeasure(Import(doc, 1e-5));
+        }
+        double angle = degrees * Math.PI / 180;
+        var turned = Rectangle(angle);
+        var back = SectionInstallation.FromRadians(-angle);
+        Assert.True(InstalledSectionTensor.For(turned, back).IsDecoupled);
+        Assert.Equal(Math.Abs(degrees) < 1, InstalledSectionTensor.For(turned, SectionInstallation.Zero).IsDecoupled);
+        var manual = new ManualSectionDefinition(Area.FromSquareMeters(.003), new ManualSectionAxis(SectionAxisDesignation.Y,
+            SecondMomentOfArea.FromMetersToTheFourth(4e-7), SectionModulus.FromCubicMeters(1e-5)));
+        Assert.True(BendingCompatibility.Evaluate(BeamMechanics.GlobalBending, [new(manual, new SegmentBending.PlanarAxis(SectionAxisDesignation.Y)),
+            new(turned, new SegmentBending.InstalledGeometry(back))]).IsValid);
+        var (vertical, lateral) = CantileverEnd(turned, back);
+        Assert.Equal(0, lateral);
+        double upright = CantileverEnd(Rectangle(0)).Vertical;
+        Assert.Equal(upright, vertical, -upright * 1e-13);
+    }
+
     [Fact]
     public void AnImportedSectionEqualsTheSameSectionFromAnyOtherSource()
     {
@@ -66,6 +97,7 @@ public sealed class CadSectionMeasurementTests
         SameProperties(parametric.GeometryProperties, plain.GeometryProperties);
         Assert.Equal(CantileverEnd(parametric).Vertical, CantileverEnd(plain).Vertical, 1e-15);
         Assert.Equal([SectionAxisDesignation.Y, SectionAxisDesignation.Z], plain.Axes.Select(axis => axis.AxisDesignation));
+        UncoupledUpToRoundoff(plain);
 
         doc.Add(doc.Model, new RawCircle(new(20, 15, 0), 5, Up, 0));
         var imported = CadSectionMeasurement.ValidateAndMeasure(Import(doc, 1e-5));
@@ -116,12 +148,13 @@ public sealed class CadSectionMeasurementTests
         return result.Snapshot!;
     }
 
-    private static (double Vertical, double Lateral) CantileverEnd(IGeometricSectionDefinition section)
+    private static (double Vertical, double Lateral) CantileverEnd(IGeometricSectionDefinition section,
+        SectionInstallation installation = default)
     {
         var steel = new Material("Steel", Pressure.FromPascals(210e9), Pressure.FromMegapascals(235), MaterialStrengthType.Re);
         var length = Length.FromMeters(1.5);
         var solution = new EulerBernoulliBeamSolver().Solve(new BeamModel(length,
-            [new(Length.FromMeters(0), length, steel, section, new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(0)))],
+            [new(Length.FromMeters(0), length, steel, section, new SegmentBending.InstalledGeometry(installation))],
             [new Support(Length.FromMeters(0), SupportType.Fixed)], [new PointForce(length, Core.Units.Force.FromNewtons(-1000))]));
         var tip = solution.Nodes[^1];
         return (tip.DisplacementZ!.Value.Meters, tip.DisplacementY?.Meters ?? 0);
