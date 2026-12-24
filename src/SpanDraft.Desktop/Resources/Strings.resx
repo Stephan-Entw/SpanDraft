@@ -855,7 +855,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportRepairDetail" xml:space="preserve"><value>Open contour ends lie within the connection tolerance. Check the proposed repairs and apply them.</value></data>
   <data name="CadImportRepairMerge" xml:space="preserve"><value>Join endpoints</value></data>
   <data name="CadImportRepairQuarter" xml:space="preserve"><value>Quarter arc</value></data>
-  <data name="CadImportRepairApproximation" xml:space="preserve"><value>Endpoint, polygonal output</value></data>
+  <data name="CadImportRepairApproximation" xml:space="preserve"><value>Adjust arc endpoint</value></data>
   <data name="CadImportRepairItem" xml:space="preserve"><value>{0}. {1} · {2}</value></data>
   <data name="CadImportRepairSummary" xml:space="preserve"><value>{0} repairs proposed · {1} chosen · max. {2}
 Open endpoints: {3} · without chosen proposal: {4} · conflicts: {5}</value></data>

@@ -855,7 +855,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportRepairDetail" xml:space="preserve"><value>Offene Konturenden liegen innerhalb der Anschlusstoleranz. Vorgeschlagene Reparaturen prüfen und übernehmen.</value></data>
   <data name="CadImportRepairMerge" xml:space="preserve"><value>Endpunkte vereinen</value></data>
   <data name="CadImportRepairQuarter" xml:space="preserve"><value>Viertelkreis</value></data>
-  <data name="CadImportRepairApproximation" xml:space="preserve"><value>Endpunkt, polygonale Ausgabe</value></data>
+  <data name="CadImportRepairApproximation" xml:space="preserve"><value>Bogenendpunkt anpassen</value></data>
   <data name="CadImportRepairItem" xml:space="preserve"><value>{0}. {1} · {2}</value></data>
   <data name="CadImportRepairSummary" xml:space="preserve"><value>{0} Reparaturen vorgeschlagen · {1} gewählt · max. {2}
 Offene Endpunkte: {3} · ohne gewählten Vorschlag: {4} · Konflikte: {5}</value></data>
