@@ -498,6 +498,48 @@ public sealed class CadImportPreviewTests
     }
 
     [Fact]
+    public void TheContourToolCrossesOnlyGapsThePreparationClosesItself()
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
+        var window = new CadImportPreviewWindow();
+        var model = window.Model;
+        // A quarter disc whose divided arc has a rounding gap: one click takes the whole contour.
+        Assert.Equal((4, "1"), Click(GapQuarterDisc));
+        Complete(window.PrepareAsync());
+        Assert.NotNull(model.Section);
+        // A single chain whose own ends lie next to each other counts as closed, too.
+        Assert.Equal((4, "1"), Click(GapSquare));
+        // The rule follows the inputs: with a tighter tolerance or a larger scale the same gap ends the chain.
+        Named<TextBox>(window, "ConnectionToleranceInput").Text = "0,00001";
+        Assert.Equal("0", model.ContourCountText);
+        Named<TextBox>(window, "ConnectionToleranceInput").Text = "0,0001";
+        Named<TextBox>(window, "ScaleInput").Text = "1:10";
+        Assert.Equal("0", model.ContourCountText);
+
+        // Two gaps leave two chains. A raised tolerance does not cross what needs a decision.
+        string two = GapSquare.Replace("0.00005", "0.05", StringComparison.Ordinal).Replace("10|4|20|4|", "10|4|20|4.05|", StringComparison.Ordinal);
+        Named<TextBox>(window, "ConnectionToleranceInput").Text = "0,1";
+        Named<TextBox>(window, "ContourToleranceInput").Text = "0,2";
+        Assert.Equal((2, "0"), Click(two));
+        Assert.Equal((4, "1"), Click(two.Replace("0.05", "0.005", StringComparison.Ordinal).Replace("4.05", "4.005", StringComparison.Ordinal)));
+
+        // A third end at the gap makes it ambiguous: the contour ends there and the foreign line stays out.
+        Named<TextBox>(window, "ConnectionToleranceInput").Text = "0,0001";
+        var (count, closed) = Click(GapSquare + "0|LINE|5|104|100|AcDbEntity|8|0|100|AcDbLine|10|-0.00005|20|0|30|0|11|-3|21|-3|31|0|");
+        Assert.Equal((4, "0"), (count, closed));
+        window.Close();
+
+        (int, string) Click(string entities)
+        {
+            Complete(window.LoadDrawingAsync(Read(entities)));
+            var first = model.Geometry!.Strokes[0];
+            model.Click(first.Entity, first.Curve);
+            return (model.SelectedEntities.Count, model.ContourCountText);
+        }
+    }
+
+    [Fact]
     public void ContourResolutionUsesSourceConnectivityOnly()
     {
         var a = Id(1); var b = Id(2); var c = Id(3); var d = Id(4);

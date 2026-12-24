@@ -645,7 +645,9 @@ its values and the number of corrected connections, if any. Open connections,
 branches, several material regions and larger gaps ask the user to look at the
 drawing. Crossing contours, unusable elements and unproved planes are refused.
 Every place can be located in the drawing. Before a run, only ends without a
-partner within the tolerance are marked as open.
+partner within the tolerance are marked as open. The contour tool selects across the
+gaps that the preparation closes without a decision, by the same rule of unique free
+ends. Every other gap ends the selected chain. This changes no geometry.
 
 
 ## Final section import

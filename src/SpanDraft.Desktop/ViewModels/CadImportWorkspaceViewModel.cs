@@ -27,6 +27,7 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
     private readonly HashSet<ImportEntityId> selected = [];
     private readonly List<RawBlock> spaceItems = [];
     private Dictionary<RawBlockId, CadSourceTopologyResult> topologies = [];
+    private (CadSourceTopologyResult Topology, double Tolerance, IReadOnlyList<CadSourceComponent> Components)? contours;
     private CadReadResult? read;
     private CadImportSession? session;
     private CadPreviewCanvas.Geometry? geometry;
@@ -238,8 +239,20 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
         SelectionChanged();
     }
 
-    private IReadOnlyList<CadSourceComponent> Components() =>
-        ActiveSpace is { } space && topologies.TryGetValue(space, out var topology) ? topology.Components : [];
+    // The contours as the preparation will see them with the current tolerances, kept until one of the inputs changes.
+    private IReadOnlyList<CadSourceComponent> Components()
+    {
+        if (ActiveSpace is not { } space || !topologies.TryGetValue(space, out var topology) || session is not { } placed)
+            return [];
+        double tolerance = DrawingTolerance(CadPreparationTolerances.UnattendedRepairMeters);
+        if (contours is not { } known || !ReferenceEquals(known.Topology, topology) || known.Tolerance != tolerance)
+        {
+            var repairable = placed.Placement.Curves.Where(curve => curve is PlacedLine or PlacedConic { CircleRadius: not null })
+                .Select(curve => curve.Id).ToHashSet();
+            contours = known = (topology, tolerance, CadContourSelection.Bridge(topology, tolerance, repairable.Contains));
+        }
+        return known.Components;
+    }
 
     private int CompleteContours() => CadContourSelection.CompleteContours(Components(), selected);
 
@@ -385,8 +398,8 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
         CanvasChanged();
     }
 
-    private double DrawingTolerance() => TryTolerance(_connectionTolerance, out double connection) && TryTolerance(_contourTolerance, out double contour) &&
-        TryScale(out var drawingScale) && drawingScale.TryMetersPerDrawingUnit(out double factor) ? Math.Min(connection, contour) / factor : 0;
+    private double DrawingTolerance(double limit = double.PositiveInfinity) => TryTolerance(_connectionTolerance, out double connection) && TryTolerance(_contourTolerance, out double contour) &&
+        TryScale(out var drawingScale) && drawingScale.TryMetersPerDrawingUnit(out double factor) ? Math.Min(limit, Math.Min(connection, contour)) / factor : 0;
 
     private void ResetResult(bool keepRepairs = false)
     {
