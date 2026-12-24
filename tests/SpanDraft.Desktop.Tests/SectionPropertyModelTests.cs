@@ -1,4 +1,5 @@
 using SpanDraft.Core.Sections;
+using SpanDraft.Core.Sections.Geometry;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Presentation;
@@ -96,6 +97,46 @@ public sealed class SectionPropertyModelTests
             var block = Assert.Single(view.Blocks);
             Assert.DoesNotContain(block.Rows, row => row.Spans);
         }
+    }
+
+    // A 60 mm wide parallelogram whose upper side is displaced by the skew, as a drawing with coordinate residue stores it.
+    private static ContourSectionDefinition Skewed(double height, double skew)
+    {
+        var points = new[] { (0d, 0d), (60, 0), (60 + skew, height), (skew, height) }
+            .Select(p => SectionPoint.FromMeters(p.Item1 / 1000, p.Item2 / 1000)).ToArray();
+        return new(new SectionGeometry(new SectionContour(points.Select((p, i) => new SectionLine(p, points[(i + 1) % 4])))));
+    }
+
+    [Theory]
+    [InlineData(60, 1)]
+    [InlineData(40, 2)]
+    public void AContourWithNeglectedResidueShowsTheValuesBendingUses(double height, int columns)
+    {
+        using var culture = new UiCultureScope("en-US");
+        var section = Skewed(height, 1e-8);
+        Assert.NotEqual(0, section.GeometryProperties.Iyz.MetersToTheFourth);
+        var block = Assert.Single(View(section).Blocks);
+        Assert.Equal(columns == 1 ? ["y and z"] : new[] { "y", "z" }, block.Headers.Select(h => h.PlainText));
+        // Neither a product moment nor a principal axis angle.
+        Assert.DoesNotContain(block.Rows, row => row.Spans);
+        var model = SectionPropertyModel.Of(section);
+        Assert.Null(model.Principal);
+        var tensor = Core.Beams.InstalledSectionTensor.For(section, Core.Beams.SectionInstallation.Zero).Projection;
+        Assert.Equal(tensor.Iy.MetersToTheFourth, model.ListAxes.Y!.Inertia);
+        Assert.Equal(tensor.Iz.MetersToTheFourth, model.ListAxes.Z!.Inertia);
+        Assert.Null(SectionPreviewGeometryResolver.FromSection(section).PrincipalAngle);
+    }
+
+    [Fact]
+    public void ACoupledContourShowsBothAxisPairs()
+    {
+        using var culture = new UiCultureScope("en-US");
+        var section = Skewed(60, 1e-3);
+        var view = View(section);
+        Assert.Equal(2, view.Blocks.Count);
+        Assert.Contains(view.Blocks[0].Rows, row => row.Spans && row.Label.PlainText.Contains("Product"));
+        Assert.EndsWith("°", Assert.Single(view.Blocks[1].Rows[^1].Cells));
+        Assert.Equal(section.GeometryProperties.PrincipalAxisAngleRadians, SectionPreviewGeometryResolver.FromSection(section).PrincipalAngle);
     }
 
     [Fact]

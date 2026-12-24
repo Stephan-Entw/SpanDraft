@@ -41,7 +41,7 @@ public sealed class SectionPropertyModel
     public bool IsGiven { get; }
     /// <summary>Axes y and z (the drawn orientation). Absent for custom u/v sections.</summary>
     public AxisBlock? Reference { get; }
-    /// <summary>Axes u and v. Present for angle and contour sections and for custom u/v sections.</summary>
+    /// <summary>Axes u and v. Present for angles, coupled contours and custom u/v sections.</summary>
     public AxisBlock? Principal { get; }
     public bool IsAngle => Principal?.AngleRadians is not null;
 
@@ -63,9 +63,9 @@ public sealed class SectionPropertyModel
             var principal = new AxisBlock(angle.Axes.Select(Values).ToArray(), AngleRadians: angle.GeometryProperties.PrincipalAxisAngleRadians);
             return new(angle.Area.SquareMeters, false, reference, principal);
         }
-        if (section is ContourSectionDefinition contour)
+        // A contour offering y and z is bent about them like any other decoupled shape and shows the values of these axes.
+        if (section is ContourSectionDefinition contour && contour.Axes[0].AxisDesignation == SectionAxisDesignation.U)
         {
-            // A contour has no form that tells which axes matter, so both pairs are shown, whichever the definition offers.
             var p = GeometryIntegration.Calculate(contour.Geometry, out var moduli);
             return new(p.Area.SquareMeters, false,
                 new([new(SectionAxisDesignation.Y, p.Iy.MetersToTheFourth, moduli.WyPositive.CubicMeters, moduli.WyNegative.CubicMeters),

@@ -206,7 +206,9 @@ public static class SectionPreviewGeometryResolver
         return new(SectionEditorType.Manual, max.X - min.X, max.Y - min.Y,
             new[] { section.Geometry.OuterContour }.Concat(section.Geometry.Holes).Select(Convert).ToArray(),
             new Dictionary<string, PreviewDimension>(), Local(section.GeometryProperties.Centroid),
-            section.GeometryProperties.PrincipalAxisAngleRadians) { IsContour = true };
+            // Principal axes belong to the drawing only where bending uses them.
+            section.Axes[0].AxisDesignation == SectionAxisDesignation.U ? section.GeometryProperties.PrincipalAxisAngleRadians : null)
+            { IsContour = true };
 
         static Vector Turn(Vector v, double angle) => new(v.X * Math.Cos(angle) - v.Y * Math.Sin(angle), v.X * Math.Sin(angle) + v.Y * Math.Cos(angle));
     }

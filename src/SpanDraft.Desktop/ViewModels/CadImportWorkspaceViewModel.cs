@@ -813,8 +813,11 @@ public sealed class CadImportWorkspaceViewModel : ObservableObject
         details.Add(Format(Strings.CadImportDetailTotal, Mm(summary.TotalBoundMeters), Mm(contour)));
         details.Add(Format(Strings.CadImportDetailCentroid, p.Area.SquareMillimeters.ToString("G8", CultureInfo.CurrentCulture),
             Mm(p.Centroid.Y.Meters), Mm(p.Centroid.Z.Meters)));
-        details.Add(Format(Strings.CadImportDetailInertia, p.Iy.MillimetersToTheFourth.ToString("G8", CultureInfo.CurrentCulture),
-            p.Iz.MillimetersToTheFourth.ToString("G8", CultureInfo.CurrentCulture), p.Iyz.MillimetersToTheFourth.ToString("G8", CultureInfo.CurrentCulture)));
+        // The same values as in the table: those bending uses, without a neglected coupling.
+        var reference = SectionPropertyModel.Of(section).Reference!;
+        string Mm4(double? value) => ((value ?? 0) * 1e12).ToString("G8", CultureInfo.CurrentCulture);
+        details.Add(Format(Strings.CadImportDetailInertia, Mm4(reference.Find(SectionAxisDesignation.Y)!.Inertia),
+            Mm4(reference.Find(SectionAxisDesignation.Z)!.Inertia), Mm4(reference.ProductInertia)));
         DetailsText = string.Join("\n", details);
         ResultTopology = Format(Strings.CadImportResultTopology, snapshot.Holes.Length);
         TotalBoundText = QuantityFormatter.FormatResult(summary.TotalBoundMeters, QuantityKind.SectionDimension, Options);

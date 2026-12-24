@@ -80,6 +80,31 @@ public sealed class CadImportPreviewTests
         window.Close();
     }
 
+    [Theory]
+    [InlineData("0.00000001", true)]
+    [InlineData("0.001", false)]
+    public void TheResultShowsTheValuesBendingUsesWithoutANeglectedResidue(string skew, bool neglected)
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
+        var window = new CadImportPreviewWindow();
+        var model = window.Model;
+        var drawing = Read("0|LWPOLYLINE|5|100|100|AcDbEntity|8|0|100|AcDbPolyline|90|4|70|1|10|0|20|0|10|60|20|0|" +
+            $"10|{60 + decimal.Parse(skew, System.Globalization.CultureInfo.InvariantCulture)}|20|60|10|{skew}|20|60|".Replace(',', '.'));
+        Complete(window.LoadDrawingAsync(drawing));
+        model.SetSelection(drawing.Document!.Entities.Select(entity => new ImportEntityId(entity.Id)));
+        Complete(window.PrepareAsync());
+        Assert.Equal("Querschnitt bereit", model.OutcomeTitle);
+        Assert.NotEqual(0, model.Section!.GeometryProperties.Iyz.MetersToTheFourth);
+        var preview = Named<SectionPreviewControl>(window, "SectionView");
+        Assert.Equal(neglected, preview.Geometry!.PrincipalAngle is null);
+        Assert.Equal(neglected, model.DetailsText!.Contains("Iyz = 0 mm⁴", StringComparison.Ordinal));
+        Assert.Equal(neglected ? 1 : 2, model.SectionProperties!.Blocks.Count);
+        if (neglected)
+            Assert.Equal("y und z", Assert.Single(model.SectionProperties.Blocks[0].Headers).PlainText);
+        window.Close();
+    }
+
     [Fact]
     public void ConfirmedConnectionsUseTheCurrentToleranceAndAreInvalidatedOnScaleChange()
     {
