@@ -200,7 +200,7 @@ internal sealed partial class SectionImportRun
         return edges;
     }
 
-    private static BoundedVector Vertex(CadMeterPoint point, CadMeterArc? previous, CadMeterArc? next)
+    private BoundedVector Vertex(CadMeterPoint point, CadMeterArc? previous, CadMeterArc? next)
     {
         var value = Meter(point);
         if ((previous ?? next) is not { } arc)
@@ -208,16 +208,26 @@ internal sealed partial class SectionImportRun
         bool onCircle = OnCircle(point, arc);
         if (previous is { } first && next is { } second &&
             !SharedArcPointRepresentable(point, first, second))
-            throw new Refusal(CadSectionImportIssue.BoundaryRelationshipUnproved);
-        if (onCircle)
-            return value;
+        {
+            if (!keepRoundedArcs)
+                throw new Refusal(CadSectionImportIssue.BoundaryRelationshipUnproved);
+            keptRoundedArcs = true;
+            // Enclose the stored joint together with its radius-defined point on either circle.
+            BoundedVector a = OnRadius(first) - value, b = OnRadius(second) - value;
+            return new(value.X.Widen(Math.Max(Up(a.X), Up(b.X))), value.Y.Widen(Math.Max(Up(a.Y), Up(b.Y))), 0);
+        }
         // Enclose the radius-defined point for predicates only. The published joint is unchanged.
-        var center = Meter(arc.Center);
-        var radial = value - center;
-        return center + radial * ((Bounded)arc.Radius / radial.Length());
+        return onCircle ? value : OnRadius(arc);
+
+        BoundedVector OnRadius(CadMeterArc circle)
+        {
+            var center = Meter(circle.Center);
+            var radial = value - center;
+            return center + radial * ((Bounded)circle.Radius / radial.Length());
+        }
     }
 
-    // Distinct circle supports must share a point that is exactly on both.
+    // Whether two circle supports share the point exactly; otherwise it is a joint of rounded arcs.
     private static bool SharedArcPointRepresentable(CadMeterPoint point, CadMeterArc first, CadMeterArc second) =>
         first.Center == second.Center && first.Radius == second.Radius ||
         OnCircle(point, first) && OnCircle(point, second);
@@ -264,8 +274,10 @@ internal sealed partial class SectionImportRun
             Dyadic q = MeterDot(delta, delta), sum = (Dyadic)ac.Radius + bc.Radius, difference = (Dyadic)ac.Radius - bc.Radius;
             if (q.Exceeds(sum * sum) || (difference * difference).Exceeds(q))
                 return true;
-            if (q.Sign != 0 || ac.Radius != bc.Radius || !adjacent || ac.FullTurn || bc.FullTurn)
+            if (ac.FullTurn || bc.FullTurn)
                 return false;
+            if (q.Sign != 0 || ac.Radius != bc.Radius || !adjacent)
+                return keepRoundedArcs && ArcsDisjoint(a, ac, b, bc, Share);
             if (Share(a.Segment.Start) && Share(a.Segment.End))
                 return (a.Segment.Start == b.Segment.Start) != (ac.Counterclockwise == bc.Counterclockwise);
             var aTest = Share(a.Segment.Start) ? a.Segment.End : a.Segment.Start;
@@ -275,6 +287,78 @@ internal sealed partial class SectionImportRun
                 OnArc(a.Segment, Meter(points[bTest.Value]) - Meter(ac.Center)) == false;
         }
         return a.Segment.Arc is null ? LineArc(a, b, adjacent) : LineArc(b, a, adjacent);
+    }
+
+    /// <summary>Whether two open arcs on circles that are not separated as a whole meet only in their shared joints.</summary>
+    private bool ArcsDisjoint(Edge a, CadMeterArc ac, Edge b, CadMeterArc bc, Func<CadMeterPointId, bool> shared)
+    {
+        bool aStart = shared(a.Segment.Start), aEnd = shared(a.Segment.End);
+        var delta = Meter(bc.Center) - Meter(ac.Center);
+        var square = delta.Dot(delta);
+        if (Bounded.Add(Bounded.Add(Up(delta.X), Up(delta.Y)), Math.Abs(ac.Radius - bc.Radius)) <= conversionBound)
+        {
+            // One divided circle whose centres and radii differ by rounding only, so its intersections are undefined. The
+            // arcs overlap exactly if one contains an end point of the other or both joints close the same way round.
+            keptRoundedArcs = true;
+            if (aStart && aEnd)
+                return (a.Segment.Start == b.Segment.Start) != (ac.Counterclockwise == bc.Counterclockwise);
+            return Clear(a, b) && Clear(b, a);
+
+            bool Clear(Edge arc, Edge other) => Off(arc, other.Segment.Start) && Off(arc, other.Segment.End);
+            bool Off(Edge arc, CadMeterPointId id) => shared(id) && (id == arc.Segment.Start || id == arc.Segment.End) ||
+                OnArc(arc.Segment, Meter(points[id.Value]) - Meter(arc.Segment.Arc!.Value.Center)) == false;
+        }
+        if (Sign(square) <= 0)
+            return false;
+        // Distinct circles have at most two common points, which are then the two joints.
+        if (aStart && aEnd)
+            return true;
+        var normal = new BoundedVector(-delta.Y, delta.X, 0);
+        if (aStart || aEnd)
+        {
+            // The second intersection is the mirror image of the joint across the line of centres.
+            var id = aStart ? a.Segment.Start : a.Segment.End;
+            var joint = Meter(points[id.Value]);
+            var step = normal * ((joint - Meter(ac.Center)).Dot(normal) * -2 / square);
+            double chord = Bounded.Add(Up(step.X), Up(step.Y));
+            return chord <= conversionBound || Misses(joint + step) ||
+                OnlyBehindJoint(a.Segment, id, step) && OnlyBehindJoint(b.Segment, id, step) && WithinRounding(chord, Math.Min(ac.Radius, bc.Radius) / 2);
+        }
+        var along = (square + (Bounded)ac.Radius * ac.Radius - (Bounded)bc.Radius * bc.Radius) / (square * 2);
+        var height = (Bounded)ac.Radius * ac.Radius / square - along * along;
+        if (Sign(height) <= 0)
+            return Sign(height) < 0;
+        var root = Bounded.Sqrt(height);
+        var foot = Meter(ac.Center) + delta * along;
+        return Misses(foot + normal * root) && Misses(foot - normal * root);
+
+        bool Misses(BoundedVector point) => OnArc(a.Segment, point - Meter(ac.Center)) == false ||
+            OnArc(b.Segment, point - Meter(bc.Center)) == false;
+    }
+
+    // Rounding lets the neighbours of a tangent joint cross again close behind it. The distance to that crossing grows with
+    // the radius and says nothing by itself. What counts is how far the elements separate in between: at most the sagitta
+    // s^2 / (4 r) of the common chord s <= r. Two arcs add theirs, so they pass half of the smaller radius. Within the
+    // certified error of the stored points this is no separate crossing; the Core then checks the joint it represents.
+    private bool WithinRounding(double chord, double radius)
+    {
+        if (!keepRoundedArcs || !(chord <= radius) || Bounded.Multiply(chord, chord) > 4 * radius * conversionBound)
+            return false;
+        return keptRoundedArcs = true;
+    }
+
+    // Whether an arc can have a close point of its circle only right behind the joint. An arc of up to three quarters of a
+    // turn never comes back to the joint. A longer one must leave the joint towards that point: from the other side it
+    // reaches the point after almost a full turn, and the crossing is a real one.
+    private bool OnlyBehindJoint(CadMeterSegment segment, CadMeterPointId joint, BoundedVector step)
+    {
+        var arc = segment.Arc!.Value;
+        var start = Vector(points[segment.Start.Value], arc.Center);
+        var end = Vector(points[segment.End.Value], arc.Center);
+        if (MeterCross(start, end).Sign * (arc.Counterclockwise ? 1 : -1) >= 0 || MeterDot(start, end).Sign <= 0)
+            return true;
+        var turn = Cross(Meter(points[joint.Value]) - Meter(arc.Center), step);
+        return Sign(arc.Counterclockwise == (joint == segment.Start) ? turn : -turn) > 0;
     }
 
     private bool LineArc(Edge line, Edge circle, bool adjacent)
@@ -296,10 +380,12 @@ internal sealed partial class SectionImportRun
             var radial = hasStart ? p : q;
             var direction = hasStart ? delta : -delta;
             var numerator = -2 * radial.Dot(direction);
-            // A tangent joint puts the second circle point into the joint itself, up to the rounding of the stored points.
-            // Within the certified error of these points the two are the same; the Core then checks the joint it represents.
             double chord = Math.Abs(length.Value) > length.Error ? Math.Sqrt(Math.BitDecrement(length.Value - length.Error)) : 0;
+            // Within the certified error of the stored points, the second circle point is the joint itself.
             if (numerator is { Value: 0, Error: 0 } || Up(numerator) <= conversionBound * chord)
+                return true;
+            if (chord > 0 && OnlyBehindJoint(circle.Segment, hasStart ? line.Segment.Start : line.Segment.End, direction * numerator) &&
+                WithinRounding(Math.BitIncrement(Up(numerator) / chord), arc.Radius))
                 return true;
             return Misses(radial, direction, numerator / length);
         }

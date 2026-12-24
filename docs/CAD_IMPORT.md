@@ -641,12 +641,26 @@ conversion bounds are reported separately. Their conservative sum must fit
 the frozen tolerance. Normalization displacement and explicit repair counts
 remain separate from the Stage-5 bound.
 
-An explicitly approved approximate connection may map circular endpoints to
-a common existing point. The automatic path tries the existing analytic
-conversion, then uses Stage-5 chords for the circular arcs of a contour only
-when radial representation fails, an analytic arc-to-arc joint cannot be
-certified, or an approved connection needs that representation. Endpoints
-remain unchanged unless a separate repair was authorized.
+Circular arcs stay analytic, however a drawing divides them, so the division
+of an arc and the contour tolerance change neither the section nor its axes.
+Stored coordinates are rounded, and a joint of two arcs lies on neither circle
+exactly. An arc is kept if both stored ends fit its circle within the
+[radius budget of the Core](DOMAIN.md#cross-section-definitions-and-axis-selection).
+If they do not, the similar arc with the same sweep through the stored ends
+replaces it, up to a sweep of two thirds of a turn. This happens in two cases:
+
+- The ends differ from the source by rounding only. The displacement of the
+  arc is part of the conversion bound.
+- An explicitly approved approximate connection maps a circular endpoint to a
+  common existing point. The displacement of the arc, at most the endpoint
+  displacement divided by `cos(sweep / 4)`, is part of the repair budget. It
+  never widens a topology comparison.
+
+Endpoints remain unchanged unless a separate repair was authorized. If the
+topology of the kept arcs cannot be proved, the automatic path repeats the
+conversion with Stage-5 chords for the arcs of every contour that needs one of
+these allowances. That result, including a refusal, is final. An arc
+next to a spline or ellipse segment is such a case.
 
 Chords follow the original parameter intervals and retain source bounds for
 nonadjacent topology checks. A projected control hull and both chord
@@ -692,10 +706,15 @@ outer ring.
 The import, placement and curve-derivation stages share one estimated-data
 budget. The final pipeline also respects the stricter curve-derivation limit.
 Cancellation and global budget exhaustion discard final geometry.
-A line tangent to an arc meets its circle a second time in the shared joint.
-The metre conversion rounds this second point to either side of it. If its
-distance from the joint is within the certified conversion bound, both count
-as one point; a crossing farther along the line is refused.
+A line tangent to an arc meets its circle a second time in the shared joint,
+and so do two tangent arcs. Rounding moves this second point to either side of
+the joint, by a distance that grows with the radius. Both count as one point if
+their distance is within the certified conversion bound, or if the two elements
+stay closer together than this bound all the way up to the second point. An arc
+of more than three quarters of a turn must also leave the joint towards that
+point; otherwise it comes back to it after almost a full turn. Every other
+crossing is refused. Two arcs of one divided circle have no defined
+intersection. They are separate if neither contains an end of the other.
 
 The independent DEV-82 validation still gates release by format and geometry
 coverage, including any future qualification of fit-only sources.
@@ -714,10 +733,10 @@ symmetric contour therefore appears as a small product moment and is not
 straightened.
 
 The Core takes the radius of an arc from its start point, while the snapshot
-keeps the converted source radius for the topology proofs. Every stored arc end
-misses that radius by at most `2⁻⁴⁷` relative, and the conversion bound contains
-this difference, so the circle of the Core lies inside the certified contour
-error. The bridge checks the radius difference against the conversion bound
+keeps the converted radius for the topology proofs. Every stored arc end misses
+that radius by less than half of the difference the Core allows between both
+ends, and the conversion bound contains this difference, so the circle of the
+Core lies inside the certified contour error. The bridge checks the radius difference against the conversion bound
 and refuses a snapshot that violates it.
 
 ### Sections far from the drawing origin

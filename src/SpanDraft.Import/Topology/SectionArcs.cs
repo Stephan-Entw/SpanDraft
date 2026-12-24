@@ -41,6 +41,8 @@ internal sealed partial class SectionImportRun
             throw new Refusal(CadSectionImportIssue.InsufficientPrecision, conic.Id);
 
         bool counterclockwise = (handedness.Value > 0) == (shape.SweepBounds.Value > 0);
+        var sourceRadius = radius;
+        double refitError = 0;
         Joint start, end;
         if (shape.IsClosed)
         {
@@ -55,6 +57,14 @@ internal sealed partial class SectionImportRun
         }
         var aPoint = points[start.Id.Value];
         var bPoint = points[end.Id.Value];
+        if (keepRoundedArcs && !shape.IsClosed && !(Fits(aPoint) && Fits(bPoint)))
+        {
+            bool repaired = moved.Contains(new(conic.Id, ImportEndpoint.Start)) || moved.Contains(new(conic.Id, ImportEndpoint.End));
+            if (!repaired)
+                refitError = Refit();
+            else if (refittable.Contains(conic.Id))
+                refitBound = Math.Max(refitBound, Refit());
+        }
         double aError = RadialError(aPoint);
         double bError = RadialError(bPoint);
 
@@ -89,25 +99,79 @@ internal sealed partial class SectionImportRun
         var ux = u.Length() * scale;
         var vy = v.Length() * scale;
         var skew = (u.Dot(v) / u.Length()) * scale;
-        double circleError = Bounded.Add(Up(ux - radius), Bounded.Add(Up(vy - radius), Up(skew)));
+        double circleError = Bounded.Add(Up(ux - sourceRadius), Bounded.Add(Up(vy - sourceRadius), Up(skew)));
         double endpointsError = Math.Max(Bounded.Add(aError, start.Error), Bounded.Add(bError, end.Error));
-        double bound = Bounded.Add(centerError, Bounded.Add(radius.Error,
+        double bound = Bounded.Add(Bounded.Add(centerError, refitError), Bounded.Add(radius.Error,
             Bounded.Add(circleError, Bounded.Multiply(4, Bounded.Add(centerError, endpointsError)))));
         conversionBound = Math.Max(conversionBound, bound);
         return new(start.Id, end.Id, new(center, radius.Value, counterclockwise, shape.IsClosed), conic.Id, null);
 
         double RadialError(CadMeterPoint point)
         {
-            var delta = new BoundedVector((Bounded)point.X - center.X, (Bounded)point.Y - center.Y, 0);
-            var length = delta.Length();
-            var discrepancy = Up(length - radius.Value);
-            // The Core takes the radius from the start point. It accepts a larger difference far from the origin of the
-            // section, but an arc beyond this limit goes to the certified approximation, whose topology proof is stronger.
-            if (!length.IsFinite || length.MayBeZero ||
-                discrepancy > Math.ScaleB(Math.Min(radius.Value, length.Value), -47))
+            var (length, discrepancy) = Radial(point);
+            if (!Fits(point))
                 throw new Refusal(CadSectionImportIssue.InsufficientPrecision, conic.Id,
                     radialRepresentation: length.IsFinite && !length.MayBeZero && double.IsFinite(discrepancy));
             return discrepancy;
+        }
+
+        // The Core compares the radii of both arc ends and allows 2^-46 of the largest coordinate or radius, but no more
+        // than 2^-30 of the radius. Each end may use half of it, less the rounding of the radii computed there.
+        bool Fits(CadMeterPoint point)
+        {
+            var (length, discrepancy) = Radial(point);
+            if (!length.IsFinite || length.MayBeZero)
+                return false;
+            double reach = Math.Min(radius.Value, length.Value);
+            if (discrepancy <= Math.ScaleB(reach, -47))
+                return true;
+            double coordinate = Math.Max(reach, Math.Max(Math.Abs(point.X), Math.Abs(point.Y)));
+            if (!keepRoundedArcs || !(discrepancy <= Math.Min(Math.ScaleB(30 * coordinate, -52), Math.ScaleB(reach, -32))))
+                return false;
+            return keptRoundedArcs = true;
+        }
+
+        (Bounded Length, double Discrepancy) Radial(CadMeterPoint point)
+        {
+            var length = new BoundedVector((Bounded)point.X - center.X, (Bounded)point.Y - center.Y, 0).Length();
+            return (length, Up(length - radius.Value));
+        }
+
+        // The similar arc through the stored end points, which differ from the source ends by rounding or by an approved
+        // repair. The similarity takes one pair of ends to the other, so a point p of the source moves by at most
+        // (|p - a| + |p - b|) / |b - a| times the largest end displacement. On an arc this factor is largest at its middle,
+        // where it is 1 / cos(sweep / 4). Beyond a factor of two, two thirds of a turn, the ends do not fix the arc well.
+        double Refit()
+        {
+            var sweep = shape.SweepBounds * Math.Sign(shape.SweepBounds.Value);
+            var (sine, cosine) = Enclosed(sweep.ScaleB(-1));
+            var (_, quarter) = Enclosed(sweep.ScaleB(-2));
+            if (Sign(sweep) != 1 || Sign(sine) != 1 || Sign(quarter - .5) != 1)
+                throw new Refusal(CadSectionImportIssue.InsufficientPrecision, conic.Id, radialRepresentation: true);
+            var from = Meter(aPoint);
+            var chord = Meter(bPoint) - from;
+            var left = new BoundedVector(-chord.Y, chord.X, 0) * (counterclockwise ? .5 : -.5);
+            var middle = from + chord * .5 + left * (cosine / sine);
+            radius = chord.Length() * .5 / sine;
+            if (!middle.IsFinite || !radius.IsFinite || radius.Value <= radius.Error)
+                throw new Refusal(CadSectionImportIssue.InsufficientPrecision, conic.Id, radialRepresentation: true);
+            center = new(middle.X.Value, middle.Y.Value);
+            centerError = Bounded.Add(middle.X.Error, middle.Y.Error);
+            double displacement = Math.Max(Displacement(shape.Start!.Value, start), Displacement(shape.End!.Value, end));
+            keptRoundedArcs = true;
+            return Up((Bounded)displacement / quarter);
+
+            double Displacement(BoundedVector source, Joint joint)
+            {
+                var difference = source - Exact(joint.Placed);
+                return Up(((Dyadic)Up(difference.X) + Up(difference.Y) + Up(difference.Z)) * scale);
+            }
+
+            static (Bounded Sine, Bounded Cosine) Enclosed(Bounded angle)
+            {
+                var (sine, cosine) = Trigonometry.SinCos(angle.Value);
+                return (sine.Widen(angle.Error), cosine.Widen(angle.Error));
+            }
         }
     }
 

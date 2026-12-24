@@ -65,6 +65,36 @@ contour error of 0.0022 mm.
 | Rounded rectangle, turned by 0.3 rad | 4 | 0 |
 | Rounded rectangle, LINE and ARC | 146 | 0 |
 
+## Arcs stay analytic
+
+The tables above describe the import that turned all arcs of a contour into
+chords when a joint of two arcs did not lie exactly on both circles. The replay
+was repeated after arcs were kept within the rounding of the stored
+coordinates: 111 recorded selections of the eleven originals and one additional
+angle drawing, each at 0.01, 0.005 and 0.0025 mm. No selection was lost or
+gained, all axes stayed the same, 39 verified results are equal bit for bit and
+21 changed as follows. The new results are equal at all three tolerances.
+
+| Section | Area before, at 0.01 mm | Area now | Arcs before and now | Certified bound now |
+| --- | ---: | ---: | --- | ---: |
+| 8080, all ten polylines | 1549.119496 mm² | 1549.079190 mm² | 16, 388 of 388 | 1.0e-10 mm |
+| 1108061 | 2686.587655 mm² | 2686.516392 mm² | 16, 100 of 100 | 1.0e-10 mm |
+| Historical front, DXF and DWG | 1270.350577 mm² | 1270.372339 mm² | 15, 35 of 35 | 1.8e-11 mm |
+
+The areas and second moments of 8080 and 1108061 agree with an independent
+60-digit integration of the stored drawing in all printed digits. Their small
+product moments are unchanged, because they are stored in the drawings.
+
+2000 random outlines with tangent and divided arcs, turned, displaced and
+partly rounded to 6 or 10 decimals, gave no lost import and no refusal by the
+Core. All 1894 accepted outlines keep their arcs. The largest area error
+fell from 1.8e-4 to 8e-12.
+
+A symmetric section far from the drawing origin can still have a product moment
+slightly above the axis criterion. In four of 600 tubes at up to 1650 mm the exact
+integral of the stored coordinates has the same value: it is the rounding of
+the file to 2.3e-13 mm, not an effect of the import.
+
 ## Not repeated
 
 - The twelve Inventor exports of [INVENTOR-SHA256SUMS](INVENTOR-SHA256SUMS) were not

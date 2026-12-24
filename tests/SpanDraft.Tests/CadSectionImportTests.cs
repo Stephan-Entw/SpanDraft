@@ -138,30 +138,34 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
         Assert.Equal(Assert.Single(baseline.Holes.Single().Segments), Assert.Single(result.Holes.Single().Segments));
     }
 
-    [Fact]
-    public void SelectivePolygonalFallbackUsesSharedArcProofForIndividuallyValidArcs()
-    {
-        var doc = new CadPlacementDocument();
-        doc.Add(doc.Model, new RawPolyline(RawPolylineKind.Lightweight, RawFrame.Object, 1,
-            RawField<double>.Stored(0), RawField<RawVector>.Stored(Up), default, default, default, default, default,
-            [Vertex(-1, 0) with { Bulge = RawField<double>.Stored(.5) },
-             Vertex(1, 0) with { Bulge = RawField<double>.Stored(.3) }], [], null));
-        var session = Session(doc);
-        var choices = Decisions(doc);
-        var baseline = CadSectionImport.Derive(session, choices, Token);
-        Assert.Equal(CadSectionImportIssue.BoundaryRelationshipUnproved, Assert.Single(baseline.Findings).Issue);
-        var measured = SpanDraft.Engineering.CadSectionMeasurement.Import(session,
-            choices with { ExperimentalSelectiveArcApproximation = true }, Token);
-        Assert.NotNull(measured.Section);
-        var snapshot = Verified(measured.Geometry);
-        Assert.Equal(snapshot.Outer.Segments.Length, snapshot.Summary.ApproximationSegmentCount);
-        Assert.Equal(0, snapshot.Summary.RepairBoundMeters);
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void SelectivePolygonalFallbackImportsOriginal3F7Bulge(bool secondArc)
+    public void TwoArcsThatShareBothEndsStayAnalytic(bool selective)
+    {
+        // Distinct circles have at most two common points. Here these are the two joints, although rounding keeps
+        // neither circle from passing exactly through them.
+        var doc = new CadPlacementDocument();
+        RawVertex[] vertices = [Vertex(-1, 0) with { Bulge = RawField<double>.Stored(.5) },
+            Vertex(1, 0) with { Bulge = RawField<double>.Stored(.3) }];
+        doc.Add(doc.Model, new RawPolyline(RawPolylineKind.Lightweight, RawFrame.Object, 1,
+            RawField<double>.Stored(0), RawField<RawVector>.Stored(Up), default, default, default, default, default, [.. vertices], [], null));
+        var measured = SpanDraft.Engineering.CadSectionMeasurement.Import(Session(doc),
+            Decisions(doc) with { ExperimentalSelectiveArcApproximation = selective }, Token);
+        var snapshot = Verified(measured.Geometry);
+        Assert.Equal(2, snapshot.Outer.Segments.Length);
+        Assert.All(snapshot.Outer.Segments, segment => Assert.NotNull(segment.Arc));
+        Assert.Equal(0, snapshot.Summary.ApproximationSegmentCount);
+        Assert.Equal(0, snapshot.Summary.RepairBoundMeters);
+        Near(CadDividedArcTests.Area(vertices.Select(v => (v.Point.X, v.Point.Y, v.Bulge.Value)).ToArray()), measured.Section!.Area.SquareMeters);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Original3F7BulgeStaysAnalyticWithinTheRoundingOfItsCoordinates(bool secondArc, bool selective)
     {
         const double elevation = 2000.000000000009;
         const double x = -7.8000000000286, y = 34.949988053412196;
@@ -170,45 +174,73 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
         AddLine(doc, new(-30, y, 2000), new(-30, 0, 2000));
         AddLine(doc, new(-30, 0, 2000), new(x, 0, 2000));
         AddLine(doc, new(x, 0, 2000), new(x, y, 2000));
-        // Original handle 3F7, segment 0, from vertices 3F8 and 3F9.
+        // Original handle 3F7, segment 0, from vertices 3F8 and 3F9. Its ends miss the circle by more than 2^-47 of the
+        // small radius, but by no more than the rounding of the coordinates.
         var start = Vertex(-18.34684788823017, 14.23223716722237) with
         { Bulge = RawField<double>.Stored(-0.4297215771585148) };
         var end = Vertex(-18.72184432919675, 14.45326059012814);
         if (secondArc)
             end = end with { Bulge = RawField<double>.Stored(-0.25) };
+        RawVertex[] vertices = [start, end, Vertex(-19, 14.9), Vertex(-17, 14.9)];
         var polyline = doc.Add(doc.Model, new RawPolyline(RawPolylineKind.TwoDimensional, RawFrame.Object, 1,
             RawField<double>.Stored(elevation), RawField<RawVector>.Stored(Up), default, default, default, default, default,
-            [start, end, Vertex(-19, 14.9), Vertex(-17, 14.9)], [], null));
-        var session = Session(doc, 0.00001);
-        var choices = Decisions(doc, .001) with
+            [.. vertices], [], null));
+        var product = SpanDraft.Engineering.CadSectionMeasurement.Import(Session(doc, 0.00001), Decisions(doc, .001) with
         {
             ExperimentalXyPlaneReconciliation = true,
             ExperimentalPlaneToleranceMeters = 1e-7,
-        };
-        var disabled = CadSectionImport.Derive(session, choices, Token);
-        var finding = Assert.Single(disabled.Findings);
-        Assert.Equal(CadSectionImportIssue.InsufficientPrecision, finding.Issue);
-        var id = new ImportEntityId(polyline, sourceSegment: 0);
-        Assert.Equal(id, finding.Subject);
+            ExperimentalSelectiveArcApproximation = selective,
+        }, Token);
+        var snapshot = Verified(product.Geometry);
+        Assert.Equal(0, snapshot.Summary.ApproximationSegmentCount);
+        Assert.Equal(0, snapshot.Summary.RepairBoundMeters);
+        Assert.InRange(snapshot.Summary.ConversionBoundMeters, 0, 1e-15);
 
-        var polygonal = choices with { ExperimentalSelectiveArcApproximation = true };
-        var polygonalProduct = SpanDraft.Engineering.CadSectionMeasurement.Import(session, polygonal, Token);
-        var polygonalSnapshot = Verified(polygonalProduct.Geometry);
-        Assert.NotNull(polygonalProduct.Section);
-        Assert.All(polygonalSnapshot.Holes.Single().Segments, segment => Assert.Null(segment.Arc));
-        Assert.True(polygonalSnapshot.Summary.ApproximationSegmentCount > 0);
-        Assert.Equal(0, polygonalSnapshot.Summary.RepairBoundMeters);
-        Assert.InRange(polygonalSnapshot.Summary.TotalBoundMeters, 0, .00001);
+        var contour = Assert.Single(snapshot.Holes);
+        Assert.Equal(4, contour.Segments.Length);
+        Assert.Equal(secondArc ? 2 : 1, contour.Segments.Count(segment => segment.Arc.HasValue));
+        var arc = Assert.Single(contour.Segments, segment => segment.Source == new ImportEntityId(polyline, sourceSegment: 0));
+        CadMeterPoint[] ends = [snapshot.Points[arc.Start.Value], snapshot.Points[arc.End.Value]];
+        Assert.Contains(new CadMeterPoint((start.Point.X - x) * .001, (start.Point.Y - y) * .001), ends);
+        Assert.Contains(new CadMeterPoint((end.Point.X - x) * .001, (end.Point.Y - y) * .001), ends);
+        double area = (-7.8000000000286 + 30) * y - Math.Abs(CadDividedArcTests.Area(
+            vertices.Select(v => (v.Point.X, v.Point.Y, v.Bulge.HasValue ? v.Bulge.Value : 0)).ToArray()));
+        Assert.Equal(area, product.Section!.Area.SquareMillimeters, area * 1e-13);
+    }
 
-        var contour = Assert.Single(polygonalSnapshot.Holes);
-        var arcSegments = contour.Segments.Where(segment => segment.Source == id).ToArray();
-        Assert.True(arcSegments.Length > 1);
-        var endpoints = arcSegments.SelectMany(segment => new[] { segment.Start, segment.End })
-            .GroupBy(point => point).Where(group => group.Count() == 1)
-            .Select(group => polygonalSnapshot.Points[group.Key.Value]).ToArray();
-        Assert.Equal(2, endpoints.Length);
-        Assert.Contains(new CadMeterPoint((start.Point.X - x) * .001, (start.Point.Y - y) * .001), endpoints);
-        Assert.Contains(new CadMeterPoint((end.Point.X - x) * .001, (end.Point.Y - y) * .001), endpoints);
+    [Fact]
+    public void ArcsNextToASplineFallBackToSourceChordsWithUnchangedEnds()
+    {
+        // The topology proof compares a spline with its neighbors through control hulls, which an analytic arc has not.
+        // The arcs of the contour then take the certified approximation where it is enabled.
+        var doc = new CadPlacementDocument();
+        var polyline = doc.Add(doc.Model, new RawPolyline(RawPolylineKind.Lightweight, RawFrame.Object, 0,
+            RawField<double>.Stored(0), RawField<RawVector>.Stored(Up), default, default, default, default, default,
+            [Vertex(-1, 0) with { Bulge = RawField<double>.Stored(.3) }, Vertex(.1, -.9) with { Bulge = RawField<double>.Stored(.2) },
+             Vertex(1, 0)], [], null));
+        doc.Add(doc.Model, CadSplineEvaluationTests.Raw(2, [new(1, 0, 0), new(0, 1, 0), new(-1, 0, 0)], [0, 0, 0, 1, 1, 1]));
+        var session = Session(doc);
+        var refused = CadSectionImport.Derive(session, Decisions(doc), Token);
+        Assert.Null(refused.Snapshot);
+        Assert.Equal(CadSectionImportStatus.Blocked, refused.Status);
+
+        var snapshot = Verified(CadSectionImport.Derive(session,
+            Decisions(doc) with { ExperimentalSelectiveArcApproximation = true }, Token));
+        Assert.All(snapshot.Outer.Segments, segment => Assert.Null(segment.Arc));
+        Assert.InRange(snapshot.Summary.TotalBoundMeters, double.Epsilon, snapshot.Summary.ContourToleranceMeters);
+        Assert.Equal(0, snapshot.Summary.RepairBoundMeters);
+        // Without a plane frame of its own the section starts in the first proved point; compare the end distances.
+        foreach (var (segment, length) in new[] { (0, double.Hypot(1.1, .9)), (1, double.Hypot(.9, .9)) })
+        {
+            var pieces = snapshot.Outer.Segments.Where(s => s.Source == new ImportEntityId(polyline, sourceSegment: segment)).ToArray();
+            Assert.True(pieces.Length > 1);
+            var ends = pieces.SelectMany(s => new[] { s.Start, s.End }).GroupBy(id => id).Where(group => group.Count() == 1)
+                .Select(group => snapshot.Points[group.Key.Value]).ToArray();
+            Assert.Equal(2, ends.Length);
+            Near(length, double.Hypot(ends[0].X - ends[1].X, ends[0].Y - ends[1].Y));
+        }
+        double area = CadDividedArcTests.Area([(-1, 0, .3), (.1, -.9, .2), (1, 0, 0)]) + 2.0 / 3;
+        Assert.InRange(Handoff(snapshot).Area.SquareMeters, area - .01, area + .01);
     }
 
     [Fact]

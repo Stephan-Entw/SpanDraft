@@ -5,7 +5,7 @@ using SpanDraft.Import.Placement;
 namespace SpanDraft.Import.Topology;
 
 internal sealed partial class SectionImportRun(CadContourCandidateResult candidate, CadImportDecisions decisions,
-    double tolerance, long budget, CancellationToken token, Action<CadSourceNode>? converted)
+    double tolerance, long budget, CancellationToken token, Action<CadSourceNode>? converted, bool keepRoundedArcs)
 {
     private sealed class Refusal(CadSectionImportIssue issue, ImportEntityId? subject = null, bool radialRepresentation = false) : Exception
     {
@@ -22,6 +22,8 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
     private readonly Dictionary<CadGapId, CadGapEdge> gaps = [];
     private readonly HashSet<ImportEndpointId> moved = [];
     private readonly HashSet<ImportEntityId> polygonalCircles = [];
+    // Arcs with an approved approximate repair: they may be fitted to their repaired end points.
+    private readonly HashSet<ImportEntityId> refittable = [];
     private readonly HashSet<CadMeterPointId> repairedJoints = [];
     private readonly Dictionary<CadMeterPointId, PlacedPoint> polygonalJoints = [];
     private readonly List<CadMeterPoint> points = [];
@@ -34,6 +36,10 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
     private long charged;
     private double conversionBound;
     private double repairBound;
+    // Displacement of the refitted arcs from their sources. It counts as repair and never widens a topology comparison.
+    private double refitBound;
+    // Whether an arc was kept that only fits its circle within the rounding of the stored coordinates.
+    private bool keptRoundedArcs;
     private double refinementBound;
 
     private readonly record struct Joint(CadMeterPointId Id, PlacedPoint Placed, double Error);
@@ -80,14 +86,23 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
                 Connections = new(approval.Plan.Connections, approval.Connections, true),
             };
         decisions.AutomaticPreparation?.Progress?.Report(CadImportPhase.Conversion);
-        var run = new SectionImportRun(candidate, decisions, parameters.ContourToleranceMeters,
-            budget - session.Placement.Charged - candidate.Charged, token, converted)
+        SectionImportRun Create(bool keepRoundedArcs) => new(candidate, decisions, parameters.ContourToleranceMeters,
+            budget - session.Placement.Charged - candidate.Charged, token, converted, keepRoundedArcs)
         {
             observeApproximation = observeApproximation,
         };
         try
         {
-            return run.Derive(session.Placement);
+            var run = Create(keepRoundedArcs: true);
+            try
+            {
+                return run.Derive(session.Placement);
+            }
+            catch (Refusal refusal) when (run.keptRoundedArcs && refusal.Finding.Issue != CadSectionImportIssue.ResourceLimit)
+            {
+                // The arcs cannot be proved as they are. Their certified approximation decides, and its refusal is final.
+                return Create(keepRoundedArcs: false).Derive(session.Placement);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -231,7 +246,7 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             }
             repairBound = decisions.AutomaticPreparation is null ? approximationReserve : Math.Max(repairBound, approximationReserve);
         }
-        double repairReserve = decisions.AutomaticPreparation is null ? approximationReserve : repairBound;
+        double repairReserve = Math.Max(refitBound, decisions.AutomaticPreparation is null ? approximationReserve : repairBound);
         double drawingTolerance = DrawingTolerance(tolerance, Bounded.Add(Bounded.Add(conversionBound, repairReserve), candidate.ExperimentalPlane?.ProjectionBoundMeters ?? 0), scale);
         // A perforated section subtracts the moments of its individual boundaries. Allocate
         // half the available chord error to each side of a wall, and half of that to the
@@ -409,9 +424,15 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
                 continue;
 
             bool polygon = ids.Overlaps(requiresPolygon);
+            if (polygon && keepRoundedArcs)
+            {
+                refittable.UnionWith(circles.Where(requiresPolygon.Contains));
+                keptRoundedArcs = true;
+                polygon = false;
+            }
             if (!polygon)
             {
-                double before = conversionBound;
+                double before = conversionBound, refitBefore = refitBound;
                 try
                 {
                     foreach (var id in circles)
@@ -420,8 +441,8 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
                         Charge(160);
                         exactSegments.Add(id, ExactSegment(analytic[id]));
                     }
-                    // An exact arc-to-arc joint must survive conversion on both circle supports.
-                    for (int i = 0; i < chain.Steps.Length; i++)
+                    // Without rounded arcs, an exact arc-to-arc joint must survive conversion on both circle supports.
+                    for (int i = 0; !keepRoundedArcs && i < chain.Steps.Length; i++)
                     {
                         Check();
                         var step = chain.Steps[i];
@@ -444,6 +465,7 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
                 {
                     polygon = true;
                     conversionBound = before;
+                    refitBound = refitBefore;
                 }
             }
             if (!polygon)

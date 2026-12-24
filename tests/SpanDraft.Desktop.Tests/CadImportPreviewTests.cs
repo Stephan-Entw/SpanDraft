@@ -54,7 +54,7 @@ public sealed class CadImportPreviewTests
         Assert.Equal("Querschnitt bereit", model.OutcomeTitle);
         Assert.Equal("1 Außenkontur · Löcher: 1", model.ResultTopology);
         Assert.Contains("XY-Ebenen vereinigt", model.DetailsText);
-        Assert.Matches(@"[1-9]\d* approximierte Segmente", model.DetailsText);
+        Assert.Contains("7 analytische Geraden · 1 analytische Bögen · 0 approximierte Segmente", model.DetailsText);
         Assert.Equal("Querschnitt bereit", model.StatusText);
 
         // The verified section replaces the drawing in the same area: one outer contour and one hole, filled even-odd.
