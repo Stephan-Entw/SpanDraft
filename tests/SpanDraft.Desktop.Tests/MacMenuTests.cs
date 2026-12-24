@@ -43,7 +43,8 @@ public sealed class MacMenuTests : IDisposable
         Assert.Equal(new[] { Strings.NewProject, Strings.Open, Strings.RecoveryMenuItem, "-", Strings.Save, Strings.SaveAs,
             Strings.ReportCommand, Strings.SectionsMenu, Strings.InfoMenu, Strings.CloseProject }, Headers(Strings.File));
         Assert.Equal(new[] { Strings.Undo, Strings.Redo, "-", Strings.ProfilesMenu, Strings.MaterialsMenu }, Headers(Strings.Edit));
-        Assert.Equal(new[] { Strings.UserManual, Strings.WhatsNew, Strings.Diagnostics }, Headers(Strings.Help));
+        Assert.Equal(new[] { Strings.UserManual, Strings.WhatsNew, Strings.Diagnostics, Strings.CadImportPreviewMenuItem },
+            Headers(Strings.Help));
         Assert.Equal(new KeyGesture(Key.S, Primary), Item(Strings.File, Strings.Save).Gesture);
         Assert.Equal(_window.Title, Submenu(Strings.MenuWindow).Items.OfType<NativeMenuItem>().Last().Header);
     }

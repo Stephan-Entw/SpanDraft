@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Avalonia;
+using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Geometry;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Desktop.ViewModels;
@@ -14,7 +15,11 @@ public sealed record PreviewDimension(string Key, double Value, bool IsConfirmed
 }
 public sealed record SectionPreviewGeometry(SectionEditorType Type, double Width, double Height,
     IReadOnlyList<IReadOnlyList<PreviewSegment>> Contours, IReadOnlyDictionary<string, PreviewDimension> Dimensions,
-    Point? Centroid = null, double? PrincipalAngle = null);
+    Point? Centroid = null, double? PrincipalAngle = null)
+{
+    /// <summary>A contour without a form: it has no dimensions, and like an angle section it can show both axis pairs.</summary>
+    public bool IsContour { get; init; }
+}
 
 public sealed class PreviewGeometryException(string key) : Exception
 {
@@ -181,6 +186,60 @@ public static class SectionPreviewGeometryResolver
             PrincipalAngle = section.GeometryProperties.PrincipalAxisAngleRadians
         };
     }
+
+    /// <summary>The boundary of a contour section, moved to the lower left corner of its extent for the drawing.</summary>
+    public static SectionPreviewGeometry FromSection(ContourSectionDefinition section)
+    {
+        var (min, max) = Extent(section.Geometry.OuterContour);
+        Point Local(SectionPoint p) => PointOf(p) - (Vector)min;
+        IReadOnlyList<PreviewSegment> Convert(SectionContour contour) => contour.Segments.SelectMany(segment =>
+        {
+            Point start = Local(segment.Start), end = Local(segment.End);
+            if (segment is not SectionArc arc) return [new PreviewSegment(start, end)];
+            // A drawn arc needs two distinct ends, so a long sweep and with it the full circle is drawn in quarters.
+            var center = Local(arc.Center);
+            int parts = (int)Math.Ceiling(Math.Abs(arc.SweepRadians) / (Math.PI / 2) - 1e-9);
+            var points = Enumerable.Range(0, parts + 1).Select(i => i == 0 ? start : i == parts ? end
+                : center + Turn(start - center, arc.SweepRadians * i / parts)).ToArray();
+            return Enumerable.Range(0, parts).Select(i => new PreviewSegment(points[i], points[i + 1], center, arc.SweepRadians / parts));
+        }).ToArray();
+        return new(SectionEditorType.Manual, max.X - min.X, max.Y - min.Y,
+            new[] { section.Geometry.OuterContour }.Concat(section.Geometry.Holes).Select(Convert).ToArray(),
+            new Dictionary<string, PreviewDimension>(), Local(section.GeometryProperties.Centroid),
+            section.GeometryProperties.PrincipalAxisAngleRadians) { IsContour = true };
+
+        static Vector Turn(Vector v, double angle) => new(v.X * Math.Cos(angle) - v.Y * Math.Sin(angle), v.X * Math.Sin(angle) + v.Y * Math.Cos(angle));
+    }
+
+    /// <summary>The corners of the axis-parallel extent. An arc reaches its extremes at its ends or at the quadrant points its sweep passes.</summary>
+    internal static (Point Min, Point Max) Extent(SectionContour contour)
+    {
+        double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+        double minZ = double.PositiveInfinity, maxZ = double.NegativeInfinity;
+        foreach (var segment in contour.Segments)
+        {
+            Add(PointOf(segment.Start));
+            Add(PointOf(segment.End));
+            if (segment is not SectionArc arc)
+                continue;
+            var center = PointOf(arc.Center);
+            double start = Math.Atan2(arc.Start.Z.Meters - center.Y, arc.Start.Y.Meters - center.X);
+            foreach (var axis in new Vector[] { new(1, 0), new(0, 1), new(-1, 0), new(0, -1) })
+            {
+                double turn = Math.Sign(arc.SweepRadians) * (Math.Atan2(axis.Y, axis.X) - start);
+                if (turn - Math.Tau * Math.Floor(turn / Math.Tau) <= Math.Abs(arc.SweepRadians))
+                    Add(center + axis * arc.Radius.Meters);
+            }
+        }
+        return (new(minY, minZ), new(maxY, maxZ));
+
+        void Add(Point p)
+        {
+            minY = Math.Min(minY, p.X); maxY = Math.Max(maxY, p.X);
+            minZ = Math.Min(minZ, p.Y); maxZ = Math.Max(maxZ, p.Y);
+        }
+    }
+
     private static Point PointOf(SectionPoint p) => new(p.Y.Meters, p.Z.Meters);
     private static void Require(bool condition, string key) { if (!condition) throw new PreviewGeometryException(key); }
     private static IReadOnlyList<PreviewSegment> Circle(double y, double z, double r)

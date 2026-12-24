@@ -482,7 +482,7 @@ public sealed class SectionPreviewDrawingLayout
             PlaceAxisLabels();
         }
         layout.Dimensions = dimensions;
-        if (bothAxisPairs && geometry.Type == SectionEditorType.Angle && geometry.PrincipalAngle is { } alpha && geometry.Centroid is { } centroidPoint)
+        if (bothAxisPairs && (geometry.Type == SectionEditorType.Angle || geometry.IsContour) && geometry.PrincipalAngle is { } alpha && geometry.Centroid is { } centroidPoint)
             layout.AddPrincipalAnnotations(Project(centroidPoint), alpha, bounds, size, measure);
         return layout;
     }

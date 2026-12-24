@@ -135,9 +135,10 @@ public sealed class DesktopDocumentTests
     }
 
     [Theory]
-    [InlineData("en-US", "What's new", "Release notes", "Privacy")]
-    [InlineData("de-DE", "Was ist neu?", "Versionshinweise", "Datenschutz")]
-    public void HelpAndAboutOpenTheExpectedLocalizedDocuments(string culture, string whatsNew, string notesHeading, string privacy)
+    [InlineData("en-US", "What's new", "CAD Import (experimental)", "Release notes", "Privacy")]
+    [InlineData("de-DE", "Was ist neu?", "CAD-Import (experimentell)", "Versionshinweise", "Datenschutz")]
+    public void HelpAndAboutOpenTheExpectedLocalizedDocuments(string culture, string whatsNew, string cadImport,
+        string notesHeading, string privacy)
     {
         using var environment = new DesktopControlEnvironment();
         using var scope = new UiCultureScope(culture);
@@ -155,7 +156,7 @@ public sealed class DesktopDocumentTests
                 var menu = main.FindControl<Menu>("MainMenu")!;
                 var help = Assert.Single(menu.Items.OfType<MenuItem>(), item => Equals(item.Header, Strings.Help));
                 var notes = main.FindControl<MenuItem>("WhatsNewMenuItem")!;
-                Assert.Equal(new object?[] { Strings.UserManual, whatsNew, Strings.Diagnostics, null, Strings.About },
+                Assert.Equal(new object?[] { Strings.UserManual, whatsNew, Strings.Diagnostics, cadImport, null, Strings.About },
                     help.Items.Select(item => (item as MenuItem)?.Header));
                 Assert.Equal(whatsNew, notes.Header);
                 notes.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
