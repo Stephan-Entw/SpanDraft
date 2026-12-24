@@ -563,23 +563,25 @@ of each run. Its preview shows indicative XY extents from the selected
 drawing strokes before preparation and reports proved planar bounds when
 available. Missing or conflicting scale evidence remains visible. Any
 future project adoption must accept the concrete displayed scale as part
-of that action. With a valid scale, the contour candidate can propose tolerance-based
+of that action. With a valid scale, the contour candidate can find tolerance-based
 connections after normalization. The prototype starts at 0.0001 mm. Each
-proposal identifies two degree-one endpoints with mutually unique partners
+connection repair identifies two degree-one endpoints with mutually unique partners
 within the physical tolerance. Nearby third endpoints, existing incidences,
-and potential collapses prevent a proposal. Proposals are ordered by stable
-endpoint IDs and leave the drawing intact. Confirmation addresses the current
-session revision, selection, scale, and connection tolerance. A changed input
-requires new proposals. Exact merges retain an existing endpoint, preferring
-the circular endpoint at a line-to-arc joint. A quarter-arc group can be
-confirmed together when the existing whole-ring quarter proof is applicable.
+and potential collapses prevent a repair and are kept as conflicts with their
+reason. Repairs are ordered by stable endpoint IDs and leave the drawing intact.
+The [automatic preparation](#automatic-preparation-and-decisions) applies the
+small ones. A decision of the user addresses the current session revision,
+selection, scale, and connection tolerance. A changed input requires a new
+decision. Exact merges retain an existing endpoint, preferring
+the circular endpoint at a line-to-arc joint. A quarter-arc group is
+applied together when the existing whole-ring quarter proof is applicable.
 
 The analysis charges one shared 256 MiB estimated data envelope for
 placement, Block 1 and this derivation. It includes the retained structures
 and temporary working storage of both analysis blocks. Exhaustion and
 cancellation discard the candidate topology.
 
-### Automatic preparation and consent
+### Automatic preparation and decisions
 
 `CadSectionImport.DeriveAutomatic` accepts an explicit selection, a
 valid drawing scale and physical tolerances. It infers the drawing space
@@ -592,15 +594,36 @@ stored geometry, independently of visual sheet layout.
 After the original plane proof, the candidate stage searches automatically
 for connections only if unbranched chains remain open and the source is
 eligible. The physical search cap is the lesser of the connection tolerance
-and the contour tolerance. A returned plan contains connection repairs
-available for consent. Consent is bound to the session
-revision, geometry selection, scale, crop, outer selection and local
-tolerances. A different contour tolerance creates a new revision with the
-same underlying placement. Approval resumes the normal path with the
-validated decision and the same placement. The final conversion and
-topology proof run after approval. Explicitly supplied legacy gap decisions
-still use their existing validation. The automatic dialog proposes endpoint
-merges and qualified quarter repairs through the established search.
+and the contour tolerance. The tolerance is never raised, no element is added,
+and an end without a unique partner is never joined.
+
+In the same run, the preparation applies every repair of up to 0.01 mm
+(`CadPreparationTolerances.UnattendedRepairMeters`): endpoint merges, adjusted
+arc endpoints and qualified quarter repairs. This includes every point of an
+arc that is fitted to repaired ends. The complete conversion, topology and Core
+validation follows. These repairs are derived geometry. The user accepts them
+with the finished section, so the preparation does not record a consent that
+nobody gave.
+
+The limit equals the default contour tolerance, so an unattended repair changes
+the contour no more than the import may do by default. It does not follow a raised
+connection tolerance, because the geometric validation cannot detect a lost
+detail: if the end faces of a channel with 1 mm walls are missing, joining the
+ends at a tolerance of 1.5 mm gives a valid contour with 69 instead of 98 mm².
+
+`CadPreparationPlan` lists the repairs that were found, and `DecisionRequired`
+those above the limit. If only these are missing for closed contours,
+`DecisionPending` is set and the result asks for a `CadPreparationApproval`.
+The same type carries the exclusion of single repairs. It states exactly the
+repairs to apply and is bound to the session revision, geometry selection, scale,
+crop, outer selection and local tolerances. A different contour tolerance creates
+a new revision with the same underlying placement. Every decision is followed by
+the complete preparation. An excluded repair always leaves its contour open.
+
+`OpenEnds` names each end that is still open, the reason and the distance to the
+nearest other open end. A finding about two elements that cross, touch or come
+too close names both. This proof cannot tell a contact from a crossing. Explicitly
+supplied legacy gap decisions still use their existing validation.
 
 The automatic path uses proved displacement, conversion and approximation
 bounds in one contour budget. Connection and plane tolerances are local
@@ -616,6 +639,13 @@ when input changes. The synchronous reader and Core calls can finish their
 current operation before cancellation takes effect. Cancelled or superseded
 results are discarded. The normal workflow retains reader diagnostics and
 uses the existing evidence-based relevance rules.
+
+The preview distinguishes three outcomes. A verified section is shown at once with
+its values and the number of corrected connections, if any. Open connections,
+branches, several material regions and larger gaps ask the user to look at the
+drawing. Crossing contours, unusable elements and unproved planes are refused.
+Every place can be located in the drawing. Before a run, only ends without a
+partner within the tolerance are marked as open.
 
 
 ## Final section import
@@ -658,9 +688,10 @@ replaces it, up to a sweep of two thirds of a turn. This happens in two cases:
 
 - The ends differ from the source by rounding only. The displacement of the
   arc is part of the conversion bound.
-- An explicitly approved approximate connection maps a circular endpoint to a
+- An approximate connection repair maps a circular endpoint to a
   common existing point. The connection tolerance limits the displacement of
-  every point of the arc, not only of its ends. With both ends repaired, the
+  every point of the arc, not only of its ends, and without a decision on a larger
+  repair the unattended limit does. With both ends repaired, the
   middle moves by up to the larger end displacement divided by
   `cos(sweep / 4)`. The certified displacement is part of the reported repair
   bound and does not widen the comparisons between lines and arcs.
