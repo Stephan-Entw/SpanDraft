@@ -94,12 +94,19 @@ The endpoint radii may differ by at most `64 × 2⁻⁵²` times the larger of t
 radius and the largest coordinate of the arc, because the rounding of a small
 fillet follows its coordinates. The difference may never exceed `2⁻³⁰` of the
 radius: coarser coordinates do not define the circle. Consecutive arcs with
-the same stored center and direction, and radii that agree within this
-budget, are one circular path for the section properties. Its radius is the
-quadratic mean of theirs, and a closed path is the circle around its center.
-So the number and position of the points that divide a circle do not change
-its properties. Otherwise the start radius defines the arc, endpoints stay fixed, and reversal preserves the
-radius and sweep magnitude. The original start point is kept through
+the same stored center and direction form a chain. The chain is one circle for
+the section properties if all its points together satisfy this condition for
+two endpoints. Its radius is then the quadratic mean of the arc radii, and a
+closed chain is the circle around its center. So the number and position of
+the points that divide a circle do not change its properties. If the radii
+drift further apart along the chain, every arc keeps its own circle. Judging
+the chain as a whole makes the result independent of the first stored element
+and of the direction.
+
+The start radius defines a single arc, endpoints stay fixed, and reversal
+preserves the radius and sweep magnitude. Extreme fibers and stresses always
+use the circle of the single arc. It differs from the mean radius of a chain
+by less than the budget above. The original start point is kept through
 reversals: its exact distance from the center is the radius of the represented
 circle where an exact boundary is needed
 ([represented geometry and stress](NUMERICS.md#represented-geometry-and-support)).
