@@ -30,9 +30,9 @@ try
         var unexpected = committedNotices.Keys.Where(package => !runtimePackages.Contains(package)).ToArray();
         if (unexpected.Length != 0)
             throw new InvalidOperationException($"Unexpected runtime package notices: {string.Join(", ", unexpected)}");
-        if (!existingText.EndsWith(await ReadFontNotice(repositoryRoot), StringComparison.Ordinal))
-            throw new InvalidOperationException("The bundled IBM Plex font notice is missing or outdated.");
-        Console.WriteLine($"Local third-party notices match {runtimePackages.Count} runtime packages and the bundled font notice.");
+        if (!existingText.EndsWith(await ReadBundledNotices(repositoryRoot), StringComparison.Ordinal))
+            throw new InvalidOperationException("The bundled component notices are missing or outdated.");
+        Console.WriteLine($"Local third-party notices match {runtimePackages.Count} runtime packages and the bundled component notices.");
         return 0;
     }
 
@@ -50,7 +50,7 @@ try
         .OrderBy(package => package.Split('/')[0], StringComparer.OrdinalIgnoreCase)
         .ThenBy(package => package.Split('/')[1], StringComparer.OrdinalIgnoreCase);
     var content = string.Join("\n\n\n", orderedPackages.Select(package => notices[package].TrimEnd('\n'))) + "\n";
-    content += await ReadFontNotice(repositoryRoot);
+    content += await ReadBundledNotices(repositoryRoot);
     var bytes = new UTF8Encoding(false).GetBytes(content);
     var existing = File.Exists(output) ? await File.ReadAllBytesAsync(output) : null;
     var current = existing != null && bytes.AsSpan().SequenceEqual(existing);
@@ -89,12 +89,15 @@ finally
 
 static string GetScriptDirectory([CallerFilePath] string sourcePath = "") => Path.GetDirectoryName(sourcePath)!;
 
-static async Task<string> ReadFontNotice(string root)
+static async Task<string> ReadBundledNotices(string root)
 {
     var directory = Path.Combine(root, "src", "SpanDraft.Desktop", "Assets", "Fonts");
+    var cadLicense = await File.ReadAllTextAsync(Path.Combine(root, "src", "SpanDraft.Import", "ACadSharp-LICENSE.txt"));
     return "\n\nLicense notice for bundled IBM Plex Sans and Mono\n" + new string('-', 48) + "\n"
         + (await File.ReadAllTextAsync(Path.Combine(directory, "NOTICE.txt"))).TrimEnd()
-        + "\n\n" + (await File.ReadAllTextAsync(Path.Combine(directory, "OFL.txt"))).TrimEnd() + "\n";
+        + "\n\n" + (await File.ReadAllTextAsync(Path.Combine(directory, "OFL.txt"))).TrimEnd()
+        + "\n\nLicense notices for ACadSharp and its embedded code\n" + new string('-', 54) + "\n"
+        + cadLicense.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd() + "\n";
 }
 
 static void RequireRuntimeNotices(IEnumerable<string> packages, Dictionary<string, string> notices)

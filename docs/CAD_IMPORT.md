@@ -1,0 +1,809 @@
+# CAD cross-section import
+
+Start with `CadReaders.CreateDefault().Read` and create an import session from the
+immutable `RawCadDocument`. `CadSectionMeasurement.Import` is the UI-free product
+entry point for a usable section. The neutral importer prepares and converts the
+selected material boundary. The engineering bridge validates and measures the
+result with the existing Core geometry operations. ASCII DXF, binary DXF and DWG
+share the same path after the reader. `CadSourceTopology.Analyze` supplies
+connectivity for drawing preview. Preview findings describe the displayed scope
+and may differ from the findings for the selected material boundary.
+
+## Read and resource contract
+
+Call `CadReaders.CreateDefault().Read(stream, format, token)` with a readable,
+seekable stream at position zero and an explicit DXF or DWG format. The call
+takes ownership of the stream, including on failure or cancellation. It reads
+the source sequentially into a bounded snapshot and closes it before decoding.
+The DXF inspector and the single ACadSharp document read share that snapshot.
+Input is dispatched by the requested format and checked against the DXF
+drawing structure and signatures. The result carries ASCII DXF, binary DXF
+or DWG encoding. The source stream, snapshot, reader, and mutable CAD objects
+have no lifetime beyond the call.
+
+| Result | Contract |
+| --- | --- |
+| `Complete` | Materialization completed within the documented extraction scope. A valid empty drawing can be complete. |
+| `Partial` | The document structure is usable and diagnostics identify known or possible losses. |
+| `Failed` | There is no reliable usable raw document, for example after a fatal format, I/O, or budget error. |
+| `Cancelled` | The call observed cancellation at a supported checkpoint. |
+
+The staging limits are one active reader per process, 64 MiB per source,
+one million charged items, and 128 MiB of accounted variable data. Item and
+data accounting includes the inspection index and the copied raw contents,
+including vertices, knots, weights, strings, HATCH paths and edges. These
+are technical guards. They do not measure peak process memory. The diagnostic
+log retains up to 1,024 entries, with a document-level omission summary if
+the entry or text budget is exhausted. An unexpected implementation exception
+propagates even if a reader recovery path originally reported it as a notice.
+
+Cancellation is checked while waiting for the reader, during copying and DXF
+inspection, between extraction steps, and after ACadSharp returns. The pinned
+readers are synchronous. A running parser operation has no reliable
+interruption mechanism. DWG decompresses sections internally before the
+materialization limits apply. The measured runtime and peak memory are listed
+under the version qualification. Peak memory is a multiple of the source size,
+so the 64 MiB source limit does not bound it. Establish acceptable cancellation
+behavior and validate large malformed files before exposing the product import
+to drawing files.
+
+## Raw geometry and field provenance
+
+Raw points and vectors are separate binary64 value types. Lengths are in drawing
+units. A field in the owner's coordinate frame is in drawing WCS for a drawing
+space and in the local definition frame inside a block. Normals are vectors in
+that frame, including when they define an entity's OCS. The adapter preserves
+ordered values before applying OCS conversion, scale, plane selection,
+clipping, expansion, or approximation.
+
+| Type | Coordinates and representation |
+| --- | --- |
+| LINE | Endpoints in the owner frame. Normal and thickness are independent. |
+| ARC and CIRCLE | Centre in OCS. ARC retains the original start and end angles in radians without wrapping. The types distinguish a full circle from an arc. |
+| LWPOLYLINE and 2D POLYLINE | OCS vertex coordinates and header elevation are separate. The 2D LWPOLYLINE XY has a zero Z component in the storage type. Legacy stored vertex Z is retained separately from the elevation semantics. Bulges are signed and belong to the segment starting at the vertex. |
+| 3D POLYLINE and meshes | Vertex coordinates in the owner frame. Original variant, flags, available mesh dimensions and face indices are retained. Meshes have no ordinary polyline contour contract. |
+| ELLIPSE | Centre and semimajor vector in the owner frame, axis ratio scalar, and unwrapped parameter range. |
+| SPLINE | Control and fit points and tangent vectors in the owner frame. Degree, flags, parameters, tolerances, weights, and knots retain their distinct meanings. |
+| INSERT and ATTRIB | Insertion and attribute anchor points in OCS. Array spacing is in local drawing units. Raw scale and rotation are separate from base point and normal. Clip boundary coordinates belong to the clip frame. The two 4-by-3 matrix arrays retain their wire order. |
+| DIMENSION | Definition and most subtype reference points in the owner frame. Text midpoint, clone insertion point, and the two-line angular arc point are in OCS. The extension-angle unit follows the source reader representation. Fields with unverified representation, including arc-length leader point frames and arc-length bounds, are marked accordingly. |
+| HATCH | Path XY in OCS with entity elevation and orientation retained separately. Arc direction is explicit. The library's packed polyline bulge and spline weight values become scalars, not Z coordinates. The paths are selection evidence and reference their original graphics when known. |
+| Other graphics | Type, entity properties and available native anchors. An anchor does not establish a footprint. |
+
+`RawField<T>` distinguishes missing, explicitly stored, proven format
+default, reader value of unproven provenance, and unavailable data. Use its
+presence before consuming a value. A zero or an empty array can be genuine
+data. Reader-provided handles and source handles also have separate provenance.
+The DWG builder can assign replacement handles. DXF source evidence can
+identify duplicate handles without assigning those handles as keys.
+
+DXF source inspection is limited to format framing, source record inventory,
+ownership and sequence evidence, and fields that the pinned reader drops,
+conflates, or assigns incorrectly. It retains standard handle references and
+the dictionary slots used to resolve INSERT clipping and prove the narrow
+presentation classifications below. ASCII pairs, legacy escaped byte codes,
+and modern 16-bit binary codes use separate lexical handling. Scoped fields
+include header units, DXF spline field presence, the common DIMENSION
+measurement, the two SPATIAL_FILTER matrices, the [ARC geometry](#dxf-arc-geometry),
+the [subclass markers](#dxf-subclass-markers), the
+[pre-R13 INSERT groups and elevation](#pre-r13-dxf-insert-and-elevation), and
+the pre-R13 linear DIMENSION groups that the reader drops.
+The inspector correlates
+records only with evidence from their type, owner, sequence, and unique
+handles. Unresolved order or ownership is reported. Source-only graphics are
+retained as placeholders rather than silently removed.
+
+### DXF ARC geometry
+
+The geometry of a DXF ARC that is tied to its source record comes from that
+record alone, in every DXF version and in the ASCII and binary forms. The
+centre is groups 10, 20 and 30, the radius group 40, the start and end angle
+groups 50 and 51 converted from degrees to radians, the thickness group 39 and
+the normal groups 210, 220 and 230. The raw location is that centre. An absent
+group 30 or 39 is 0, and an entirely absent normal is (0, 0, 1). `RawArc` holds
+plain values, so it does not distinguish these format defaults from stored
+values.
+
+A repeated, unreadable or non-finite group, a nonpositive radius, a missing
+group 10, 20, 40, 50 or 51 and a partial normal leave the entity incomplete
+without geometry. An `InvalidField` diagnostic names the group. The values of
+the reader are not compared with the source. Record binding is unchanged: an
+ARC without a unique source record stays incomplete with the unverified values
+of the reader. DWG arcs come from the reader. From R13 on, the record also needs
+its [subclass markers](#dxf-subclass-markers).
+
+### DXF subclass markers
+
+From R13 on, the reader assigns the groups of a record by its subclass markers.
+A drawing whose `$ACADVER` is `AC1012` or later, or declared more than once,
+needs these markers:
+
+| Record | Type marker |
+| --- | --- |
+| LINE | `AcDbLine` |
+| CIRCLE | `AcDbCircle` |
+| ARC | `AcDbCircle`, then `AcDbArc` |
+| ELLIPSE | `AcDbEllipse` |
+| LWPOLYLINE | `AcDbPolyline` |
+| INSERT | `AcDbBlockReference` or `AcDbMInsertBlock` |
+| POLYLINE | `AcDb2dPolyline`, `AcDb3dPolyline`, `AcDbPolygonMesh` or `AcDbPolyFaceMesh` |
+| VERTEX | `AcDb2dVertex`, `AcDb3dPolylineVertex`, `AcDbPolygonMeshVertex`, `AcDbPolyFaceMeshVertex` or `AcDbFaceRecord` |
+| BLOCK | `AcDbBlockBegin` |
+
+Each type marker occurs once and precedes the geometry groups it covers.
+`AcDbEntity`, and `AcDbVertex` of a VERTEX, may precede it once; the reader does
+not need them. A missing, repeated, foreign or late marker leaves the entity
+incomplete without geometry, with an `InvalidField` diagnostic for
+`DXF subclass markers`. A violating VERTEX does the same to its POLYLINE. A
+violating BLOCK record leaves the block base point unavailable, so placement
+refuses its references. No value is reconstructed or compared with the reader.
+
+Pre-R13 drawings need no markers, and a [pre-R13 INSERT](#pre-r13-dxf-insert-and-elevation)
+must not have any. A drawing without `$ACADVER` is treated like them, because
+the reader reads it that way.
+
+### Pre-R13 DXF INSERT and elevation
+
+The placement of a pre-R13 DXF INSERT that is tied to its source record comes
+from that record, in any group order. The block reference follows the common
+reference rules.
+
+| Value | Groups | Value of an absent group |
+| --- | --- | --- |
+| Insertion point | 10, 20, 30 | 10 and 20 are required; 30 is 0 |
+| Scale | 41, 42, 43 | 1 each |
+| Rotation in degrees | 50 | 0 |
+| Column and row count | 70, 71 | 1 each |
+| Column and row spacing | 44, 45 | 0 each |
+| Normal | 210, 220, 230 | (0, 0, 1) if all three are absent |
+
+A missing required group, a partial normal, a repeated, unreadable or
+non-finite group, a zero scale and a count outside 1 to 32767 leave the entity
+incomplete without geometry. An `InvalidField` diagnostic names the group. The
+values of the reader are not compared with the source.
+
+That format defines no subclass markers. A pre-R13 INSERT with any group 100 is
+malformed: it is incomplete without geometry, with an `InvalidField` diagnostic
+for `DXF subclass markers`, and nothing is reconstructed. This includes a
+drawing with such markers but without `$ACADVER`.
+
+Group 38 is the entity elevation of drawings before R11. The reader applies it
+to LWPOLYLINE only. In a drawing before `AC1009`, or without `$ACADVER`, a
+single nonzero value of a LINE, CIRCLE, ARC or INSERT that stores no group 30 or
+31 becomes the Z coordinate of both LINE end points, the centre or the insertion
+point, in the frame of those points. Every other record of a pre-R13 drawing
+with a nonzero or repeated group 38 is incomplete without geometry, with an
+`InvalidField` diagnostic for `DXF group 38`. This includes all `AC1009` records,
+a stored Z coordinate next to the elevation, and a POLYLINE whose header or
+vertex carries the group. A BLOCK record with such a group has no usable base
+point. LWPOLYLINE keeps the elevation of the reader.
+
+### Other source checks
+
+The DXF inspector checks each LWPOLYLINE vertex's X and Y groups and the
+declared count against the source sequence and decoded vertices. Historical
+coordinate vertices need X and Y, plus Z for 3D and mesh coordinates. A 2D
+vertex can omit its unused Z. Polyface face records use indices in place
+of coordinates. SPLINE control and fit points need all three components.
+Declared knot, control-point and fit-point counts must agree with both
+inventories. An omitted fit-point count means zero fits. An entirely omitted
+weight series means unit weights for the existing control points. A supplied
+series must contain one weight per control point. Ambiguous point groups,
+missing mandatory coordinates and count mismatches yield incomplete graphics
+with scoped diagnostics. Adjacent decoded graphics remain available.
+
+The R12 reader can split handled and handleless vertices. A mixed sequence is
+used only when its anchored vertices can be reconciled with the complete
+handleless subsequence. Some old variants expose only part of their mesh
+data. Known producer-specific clipping inversion markers are retained when
+exposed. Unknown effective clipping remains a reference issue.
+Both DXF encodings verify the stored INSERT extension dictionary, its
+`ACAD_FILTER` dictionary, and the declared `SPATIAL` target against the unique
+handles, ownership, types and decoded spatial filter. A missing, malformed,
+ambiguous or wrong-type target yields an unavailable clip.
+`RawInsert.ClipDependencies` preserves the known handles, roles and resolution
+states. In DWG, read-stage progress retains the INSERT's extension-dictionary
+declaration, including a target the document builder could not resolve. A
+decoded `ACAD_FILTER` entry must resolve to a spatial filter. The reader can
+rename built dictionary entries, so a present DWG extension dictionary with
+unproved stored keys cannot establish the absence of clipping. A named proxy
+in the root dictionary tree carries an unresolved dependency finding.
+
+### Presentation evidence
+
+The DXF inspector can classify the pinned notice families for detail view
+styles, section view styles, table cell style maps and unnamed text styles.
+Every potential source subject in the reported family must have a unique
+handle, the corresponding standard owner path and only the permitted standard
+handle uses. The original notices are retained with optional-information
+impact. Missing or conflicting source evidence preserves the original
+completeness impact. DWG notices lack equivalent coverage of opaque reference
+payloads, so this classification is limited to DXF.
+XRef, overlay and external-dependency flags identify external definitions.
+A path on an unflagged block is provenance. A resolved local definition
+with contents remains local, while a path without established local contents
+leaves the target ambiguous. External links retain their source information
+without opening files or network resources.
+
+The DWG reader provides `$INSUNITS` from R2000 onwards. The stored DWG
+DIMENSION measurement is consumed internally and discarded by ACadSharp. The
+raw adapter records that limitation and leaves the later explicit scale and
+reference-measurement paths available.
+
+The DWG reader replaces an ELLIPSE ratio of 0 or less by 1e-12 and a ratio
+above 1 by 1, and it retains a zero INSERT scale factor, all without a notice.
+An ELLIPSE with a ratio of exactly 1e-12 or exactly 1 is therefore incomplete,
+with a `FieldUnavailable` diagnostic. An INSERT with a zero scale factor is
+incomplete with an `InvalidField` diagnostic. Both diagnostics have the impact
+`GeometryUnavailable`. The raw geometry is retained for diagnosis only and
+must not be used as verified contour geometry. This also affects valid
+ellipses: a stored 1 cannot be told from a replaced ratio above 1, nor a stored
+1e-12 from a replaced ratio of 0 or less. The comparisons are exact, without a
+tolerance. The DXF source states the stored values and keeps its own checks.
+
+Fit-only SPLINE reconstruction can use
+the retained source fit points, degree, available flags, parameterization,
+tolerances, tangents and coordinate context. Missing evidence remains missing.
+Reconstruction accuracy against the source CAD curve is a separate validation
+contract.
+
+## Identity, roles and diagnostics
+
+An entity whose geometry has a `GeometryUnavailable` finding is never
+`Extracted`. `RawSupport` carries this itself and does not depend on the
+bounded diagnostic log.
+
+Raw entity and block IDs are document-local and assigned before any later
+selection. Ownership and the roles of drawing graphics, INSERT attributes,
+attribute definitions and dimension pictures determine where an item is
+eligible for later processing. A definition is stored once. References can be
+resolved, missing, ambiguous, external, unsupported or cyclic. Block graph
+analysis does not create geometric instances.
+
+An instance ID combines a raw entity ID with its ordered path of INSERT IDs
+and zero-based array row and column coordinates. An optional source segment
+index addresses a polyline segment by its start vertex. Endpoint IDs extend
+that instance/segment ID with directed start or end. Full analytic curves have
+no artificial seam endpoint. Path equality is structural. IDs remain stable
+across selection, clipping, and approximation.
+
+Diagnostics carry stable codes, severity, step, impact, and the narrowest
+known document, block, entity or field scope, with origin and coordinates
+when available. `OptionalInformation` covers losses such as a stored
+dimension measurement. `GeometryUnavailable` and
+`ContourCompletenessUncertain` cover different cases, including retained
+uninterpretable geometry versus graphics the reader may have omitted.
+`ReferenceUnresolved` associates missing, cyclic, ambiguous or otherwise
+unsafe paths with the affected reference. Reader free text is retained for
+investigation. Later stages decide relevance from the scope and impact of the
+diagnostic together with the user selection, regardless of `Partial` alone.
+
+## Placement and planar analytic geometry
+
+`CadPlacement.Place(document, token)` is a deterministic function of the raw
+document. It expands block instances, composes their affine placements and
+returns analytic curves in the coordinates of their drawing space. Raw data and
+raw diagnostics stay unchanged. Placement does not approximate, repair
+endpoints, build topology, convert units or select.
+
+| Status | Contract |
+| --- | --- |
+| `Complete` | No placement diagnostic. Entities can still be `Deferred`. |
+| `Partial` | The result is usable and its diagnostics name missing or limited geometry. |
+| `Failed` | The data budget or the depth limit was exceeded. There are no entities or curves. |
+| `Cancelled` | Cancellation was observed. There are no entities or curves. |
+
+The limits are 256 MiB of estimated retained data, 64 nested block instances
+and angles of at most 2^20 radians. The size of an INSERT array is checked
+before it is expanded.
+
+### Instances
+
+Model space and then the paper space blocks are traversed in block order. Every
+instantiated entity is retained with its `ImportEntityId`, drawing space and
+placement. Only `Extracted` entities with the `Drawing` role yield curves or
+expand. Graphics without an established owner are only reported. An INSERT
+expands for a resolved local definition with a usable base point, a rotation in
+radians, finite nonzero scales, a usable normal, positive array counts and a
+finite spacing wherever it is used. Cyclic references are refused.
+
+An array cell is the parent placement applied to
+`OCS(N) * (P + Rz(a) * (column * dx, row * dy, 0) + Rz(a) * S * (p - base))`.
+The full affine map including shear is kept. A placement that is not finite and
+provably non-singular is refused. Every declared row and column stays a separate
+instance, even where zero spacing makes instances coincide. This preserves the
+source; ezdxf yields only distinct positions.
+
+Clips are not applied. A clipped INSERT instance has one `UnresolvedClip`
+diagnostic, and its descendants carry the clip with the placements needed to
+apply it. Their curves are in `Curves`, so a consumer must evaluate
+`PlacedEntity.Clips`.
+
+### Curves
+
+Object coordinates follow the DXF Arbitrary Axis Algorithm with its strict
+1/64 threshold. The axis choice is proved with exact arithmetic on the
+unnormalized components and their error bounds. A conic is
+`P(t) = Center + U cos t + V sin t` from a start
+parameter over a signed sweep in source order. `U` and `V` need not be
+orthogonal or equally long. `CircleRadius` is set only where the placed basis is
+circular within the placement roundoff.
+
+| Source | Result |
+| --- | --- |
+| LINE, 3D POLYLINE | Lines. A polyline segment ID uses the index of its start vertex. |
+| ARC | Counter-clockwise from the stored start angle, reduced with the binary64 period. An exact nonzero multiple of the period is a full turn. Equal angles, or a sweep within 8 ULP of zero or a full turn without being exact, are refused. ELLIPSE parameters follow the same rule. |
+| CIRCLE | Closed, without endpoints or a seam. |
+| ELLIPSE | `U` is the major axis and `V = ratio * |U| * unit(N x U)`. |
+| LWPOLYLINE, 2D POLYLINE | Vertices in OCS at the header elevation. A bulge is the circular arc with the signed sweep `4 atan(bulge)`; its endpoints are the placed vertices. |
+| Spline-fit and curve-fit polylines, meshes | Refused. |
+| SPLINE, DIMENSION, HATCH and other graphics | `Deferred`. |
+
+`PlacedCurve` represents the placed analytic base curve. `Curves` holds only
+verified base curves, and `PlacedEntity.Source` preserves non-zero source
+thickness. Stage 4 leaves thickness unapplied and produces no extruded
+geometry. Consumers must account for source effects separately from the
+verified base curves. A later derivation stage must explicitly decide
+whether geometry with non-zero thickness is admissible as section-contour
+input. Zero-length or indistinguishable geometry is reported and, where
+representable, kept in `DegenerateCurves`.
+
+### Numerical contract
+
+Raw values are exact inputs. Each placement operation adds a bound for its own
+rounding; exact operations add none. Sine, cosine and arctangent are evaluated
+internally with a bound. Circularity, coplanarity and non-degeneracy are decided
+with exact dyadic arithmetic against the propagated bounds. A positive claim is
+also withheld where a bound exceeds 2^-26 of the relevant scale; this limit
+never creates equality. The identity placement keeps model space values bit for
+bit, and no endpoint is snapped.
+
+### Plane projection
+
+`CadPlaneProjection.Project(curves)` checks that all selected curves belong
+to the same drawing space before proving that they share a plane. On success
+it returns the curves in plane coordinates in the supplied order. A mixed
+selection returns `DifferentDrawingSpaces` with the first curve outside the
+first curve's drawing space as evidence, and no frame or projected curves.
+The largest component of the frame normal is positive, the axes follow the
+Arbitrary Axis Algorithm and the origin is the lexicographically smallest
+witness point, so the frame does not depend on curve order. The other refusal
+statuses are `Empty`, `DegenerateInput`, `PlaneUndetermined`, `NotCoplanar` and
+`InsufficientPrecision`. The latter also covers a proved plane whose axis
+choice is numerically undecidable. No coordinate is dropped. Tilted geometry
+whose raw decimals are not exactly coplanar after placement is refused with
+the deviation as evidence. Normalization is a later stage.
+
+## Curve derivation
+
+`CadCurveDerivation.Derive(placement, tolerance, token)` derives Stage-5
+geometry in the placed 3D drawing space. The caller supplies a finite,
+strictly positive absolute tolerance in drawing units. Stage 6 determines
+the tolerance to request after scale and units are known. Stage 5 carries
+through the original `PlacedLine` and circular `PlacedConic` objects. It
+derives line approximations of general conics and qualified control-point
+splines. Source thickness and unresolved clips remain available through
+`PlacedEntity`. The output describes the base curves. Topology, section
+selection, clipping, and thickness admissibility belong to later stages.
+
+Each approximation has the original `ImportEntityId`, including its structural
+`SourceSegment`, and the original `PlacedEntity` with its drawing space.
+Segment index i joins nodes i and i + 1 and records its parameter interval and
+upper curve-to-segment deviation bound. Conics use a fraction from 0 to 1
+along the signed Stage-4 interval. Splines use their source knot parameters.
+The curve bound is the largest segment bound. For open curves, the first and
+last nodes represent the source endpoints. Open conics reuse the Stage-4
+endpoints, and clamped splines use the placed end control points. Closed
+curves have no source endpoints. An approximation repeats its first internal
+node at the end to represent the seam.
+
+For a conic the linear interpolation error is bounded by
+`M * width^2 / 8`, with `M` bounded by the sum of the two placed basis-vector
+L1 norms in angle coordinates. The proof includes the parameter conversion,
+bounded trigonometry, and displacement of the output chord endpoints from
+their evaluated positions. Spline evaluation uses homogeneous De Boor.
+Stage 5 validates degrees 1 through 11, the stored knot and control structure,
+and strictly positive rational weights. It supports non-clamped ends of
+explicit knot vectors and refuses interior knot jumps and unproved closure.
+Each nonempty span is converted to homogeneous Bézier controls. Positive
+weights give a convex combination of the placed Euclidean controls. An
+upward distance bound from each enclosed control to a point on the finite
+chord therefore bounds the entire piece. Midpoint subdivision uses the
+actual split parameter, with homogeneous De Casteljau for splines. All
+accepted bounds include roundoff. Tighter tolerances retain or increase the
+segment count and retain or reduce the reported curve bound for successful
+derivations of the same curve.
+
+`Partial` can carry exact curves and fully verified approximations together
+with individual derivation diagnostics. A partial input placement also gives
+a partial derivation. A non-progressing interval, an unproved bound after 64
+subdivisions along one path, and unsupported source geometry refuse the
+affected curve. A 64 MiB estimated data budget charges retained curves,
+segments, diagnostics, and active spline control arrays. Cancellation and
+global budget exhaustion discard all Stage-5 geometry and return
+`Cancelled` or `Failed`.
+
+Fit-only candidates use an independently implemented source-space cubic
+interpolant with stored chord parameterization. The candidate uses natural
+end conditions when both tangents are absent and uses both stored nonzero
+tangent directions when present. Its chord parameter is unnormalized, so the
+clamped derivative has unit magnitude in that parameter. It solves a
+bounded tridiagonal system and then applies affine placement to the Bézier
+controls. The analytical and ezdxf 1.4.3 tests compare the complete cubics
+and cover anisotropy after reconstruction. The synthetic DEV-79 ODA DWG
+also exercises stored directions. Its positive stored fit tolerance does
+not establish exact interpolation for other drawings. Independent
+full-curve validation on the real DWG corpus is pending. Until that gate
+passes, matching raw definitions produce `FitOnlyUnqualified`. Missing or
+different parameterization, closed or periodic fit-only curves, and
+ambiguous tangents produce `UnsupportedFitOnly`.
+
+## Source topology
+
+Create a `CadImportSession` from the immutable raw document to compute and
+retain placement once. `CadSourceTopology.Analyze` reuses it with immutable
+`CadImportDecisions`. The decisions in this stage are a root drawing space
+and explicit inclusion or exclusion of whole placed entity instances.
+Classification keys use structural `ImportEntityId` equality. Unknown IDs
+are stale, and existing but inadmissible overrides are reported separately.
+`SelectedElements` optionally supplies the whole placed element instances to
+process, including instance paths. Null retains the classification contract;
+an empty selection imports nothing. In explicit selection mode, classification
+overrides cannot be combined with the selection. Only selected instances and
+their required INSERT ancestors participate in source qualification. Scoped raw
+diagnostics remain relevant for selected source elements and required blocks;
+placement diagnostics retain their instance identity. Unlocated structured
+loss and errors remain blocking. A global unscoped ReaderNotice warning without
+an exception remains visible but does not block explicit selection. A verified
+section does not establish that the reader captured the whole drawing.
+
+A valid explicit space controls analysis. A single plausible space can be
+chosen automatically; multiple plausible spaces require a decision. A
+definition has no topology of its own outside a placed instance.
+
+Semantic annotation and evidence entities are auxiliary. The explicit
+source-type list also recognizes these when the reader has no geometry
+contract for them. Layer and linetype do not establish relevance. An
+unavailable or unknown source remains blocking wherever its relevance cannot
+be ruled out. Entity-specific losses for known auxiliary types do not
+establish a boundary loss. In the legacy classification mode, unscoped source-completeness warnings and
+unplaced unknown graphics remain blocking even with an explicit space.
+An explicit exclusion can resolve a known, individually identified decoded
+SOLID occurrence. The finding still blocks if a relevant occurrence of the
+same definition remains unresolved. A source-only placeholder or a proxy
+cannot use this exclusion contract.
+Unresolved clipping blocks potentially relevant descendants. Source
+thickness and polyline width remain in the raw provenance. Affected base
+curves do not enter the graph, and classification cannot authorize using
+their centerlines.
+
+Nodes group directed source endpoint IDs by exact equality of the finite
+placed XYZ coordinates. The original points, identities and placements
+remain available. Analytic endpoints come from placement. Supported
+control-point splines use the same source validation, evaluation and closure
+proof as curve derivation. Fit-only remains gated. Neither tessellation nodes
+nor seams of intrinsically closed curves enter the graph. The component
+kinds describe connectivity only. Component `Members` is connectivity
+membership in traversal order. Consumers derive chain order from the
+endpoint graph. Output is ordered by placement traversal,
+source segment and endpoint incidence; no decisions refer to output indices.
+
+Analysis with open chains, branches or unresolved choices can retain the
+verified graph. A source blocker can retain independently usable topology
+with structured findings. Cancelled or resource-failed results carry no
+topology. Topology charges estimated bytes for inventories, descriptors,
+graph storage, worklists, findings, and result copies. It uses the part of
+the 256 MiB placement accounting envelope left after the existing placement
+charge. Raw and placed objects are shared by reference. This is accounting
+for pipeline data, not a bound on process memory or on results retained by a
+caller across multiple analyses.
+
+## Selected contour candidate
+
+`CadContourCandidate.Derive` reevaluates immutable decisions using the
+session's exact source analysis. Preview and preparation share one endpoint
+graph algorithm. The final import builds the directed graph after selection,
+normalization and explicit repairs, without building a separate preview
+graph. With an explicit outer-ring source, preparation discards other closed
+components only when their conservative footprints prove separation. An
+overlapping footprint at a different elevation can still block as a possible
+hole or an inconsistent section plane. A crop is a rectangle in a plane fixed by
+three explicit source references in the selected space. These may address
+true source endpoints, conic basis witnesses, or spline control points.
+The frame is derived from the anchors alone. A curve on a provably separate
+plane is outside even when its footprint overlaps. Line intervals,
+conservative conic parameter-interval bounds and positive-weight spline
+control hulls bound whole elements. A boundary crossing requires evidence
+and a whole-element decision. An unproved relationship stays unresolved.
+No crop operation splits source geometry.
+
+Normalization and repairs work in placed 3D coordinates. Exact joins retain
+their source endpoints. For a circular ARC at the stored zero parameter and
+a LINE, the common-owner-point proof requires an exact owner-frame point and
+the same affine instance. The ARC's existing point can represent the joint
+only if it satisfies the unchanged analytic circle and the eligible pair is
+unique. The result records original points, the shared representation, and
+bounds on the displacement and evaluation errors. Decimal digits alone
+provide no quantization interval. ASCII DXF groups 50 and 51 do not establish
+the export precision or rounding rule used for an individual value. The
+reduced-precision ARC requires explicit geometric repair unless independent
+evidence proves original point identity.
+
+Explicit merges retain the requested target and cannot collapse a segment.
+Moving a circular endpoint requires an exact circle-membership proof and
+distinct directed endpoints. A gap edge connects current free endpoints and
+has an identity derived from their canonical pair. Conflicting repairs are
+reported before the batch is applied. Directed traversal uses incidences
+and stable IDs. Closed sources have no new endpoint IDs. A single shared
+plane is proved for the selected, effective source curves and repairs,
+including analytic witnesses and spline control points together. The
+effective endpoint positions remain available in the graph.
+The automatic path first proves the original common plane after identifying
+mathematically coincident endpoints and building contour chains. A
+non-coplanar result can prepare a parallel XY reconciliation only through
+the existing closed-contour proof. This requires a valid scale, proved
+horizontal source geometry and enough room in the physical plane and
+contour budgets. Starting automatic preparation authorizes this bounded
+projection of different stored planes. The operation retains the source
+geometry, records the displacement and must still pass downstream topology,
+material and budget validation. When the original common plane follows
+from the roundoff enclosure, no displacement is needed. Necessary plane
+reconciliation and necessary connection repair cannot be combined.
+
+Scale proposals rank explicit endpoint references and qualified Aligned
+dimensions above stored insertion units and the millimetre fallback.
+Dimension evidence is limited to direct model-space dimensions whose
+extension origins match two selected endpoints, with a matching stored
+measurement, an understood inch display format and an applicable positive
+linear factor. Conflicting evidence stays visible. Confirmation consists of
+one positive finite metres-per-drawing-unit value for the selected space.
+The automatic prototype uses the visible valid unit and ratio at the start
+of each run. Its preview shows indicative XY extents from the selected
+drawing strokes before preparation and reports proved planar bounds when
+available. Missing or conflicting scale evidence remains visible. Any
+future project adoption must accept the concrete displayed scale as part
+of that action. With a valid scale, the contour candidate can propose tolerance-based
+connections after normalization. The prototype starts at 0.0001 mm. Each
+proposal identifies two degree-one endpoints with mutually unique partners
+within the physical tolerance. Nearby third endpoints, existing incidences,
+and potential collapses prevent a proposal. Proposals are ordered by stable
+endpoint IDs and leave the drawing intact. Confirmation addresses the current
+session revision, selection, scale, and connection tolerance. A changed input
+requires new proposals. Exact merges retain an existing endpoint, preferring
+the circular endpoint at a line-to-arc joint. A quarter-arc group can be
+confirmed together when the existing whole-ring quarter proof is applicable.
+
+The analysis charges one shared 256 MiB estimated data envelope for
+placement, Block 1 and this derivation. It includes the retained structures
+and temporary working storage of both analysis blocks. Exhaustion and
+cancellation discard the candidate topology.
+
+### Automatic preparation and consent
+
+`CadSectionImport.DeriveAutomatic` accepts an explicit selection, a
+valid drawing scale and physical tolerances. It infers the drawing space
+from the selected placed instances. A supplied space must agree with the
+selection. The unit/ratio overload converts the unit once using
+`metresPerUnit × actual / drawing`. The placement already includes block and
+view transformations. The user-supplied ratio applies to the selected
+stored geometry, independently of visual sheet layout.
+
+After the original plane proof, the candidate stage searches automatically
+for connections only if unbranched chains remain open and the source is
+eligible. The physical search cap is the lesser of the connection tolerance
+and the contour tolerance. A returned plan contains connection repairs
+available for consent. Consent is bound to the session
+revision, geometry selection, scale, crop, outer selection and local
+tolerances. A different contour tolerance creates a new revision with the
+same underlying placement. Approval resumes the normal path with the
+validated decision and the same placement. The final conversion and
+topology proof run after approval. Explicitly supplied legacy gap decisions
+still use their existing validation. The automatic dialog proposes endpoint
+merges and qualified quarter repairs through the established search.
+
+The automatic path uses proved displacement, conversion and approximation
+bounds in one contour budget. Connection and plane tolerances are local
+caps. The direct bound established by local topology refinement already
+encloses its source and output, so the final check takes the maximum of that
+bound and the ordinary conversion and approximation budget before adding
+the plane displacement. A contour error certificate does not specify the
+error of each calculated section property.
+
+The preview runs reading, placement, curve preparation and import in the
+background, reports actual processing phases, and invalidates outdated work
+when input changes. The synchronous reader and Core calls can finish their
+current operation before cancellation takes effect. Cancelled or superseded
+results are discarded. The normal workflow retains reader diagnostics and
+uses the existing evidence-based relevance rules.
+
+
+## Final section import
+
+`CadImportSession.Create` can freeze a finite, positive physical contour
+tolerance in metres. The final `CadSectionImport.Derive` entry point requires
+that parameter, resolved selection and topology, a proved common plane, and an
+explicitly confirmed scale. An explicitly excluded, fully extracted fit-only
+instance can stay out of the selected set even in the current drawing space.
+An unresolved qualified-form fit-only instance still carries
+`FitOnlyUnqualified`. Exclusion cannot override independent source loss.
+
+Selective curve derivation accepts stable curve IDs, including polyline
+segment IDs, and visits only those curves in the original placement. The
+existing full-placement entry point retains its diagnostic scope. Preparation
+caches validated spline definitions by raw definition and retains the placed
+endpoints for conversion. Before approximation, the final import reserves a conversion bound from the proved
+frame, confirmed scale, and conservative spatial envelopes. It rounds the
+remaining drawing-unit tolerance down. An approximation node outside the
+proved numerical envelope, an unrepresentable tolerance, or an unproved
+total physical bound refuses the snapshot. The scaled Stage-5 deviation and
+conversion bounds are reported separately. Their conservative sum must fit
+the frozen tolerance. Normalization displacement and explicit repair counts
+remain separate from the Stage-5 bound.
+
+An explicitly approved approximate connection may map circular endpoints to
+a common existing point. The automatic path tries the existing analytic
+conversion, then uses Stage-5 chords for the circular arcs of a contour only
+when radial representation fails, an analytic arc-to-arc joint cannot be
+certified, or an approved connection needs that representation. Endpoints
+remain unchanged unless a separate repair was authorized.
+
+Chords follow the original parameter intervals and retain source bounds for
+nonadjacent topology checks. A projected control hull and both chord
+endpoints strictly inside the error-enclosed disk of a retained analytic
+circle are separated from its circular boundary. The existing projection
+checks and refinement remain applicable where radial separation is unproved.
+At a confirmed repaired joint, adjacent segments are checked
+on the generated contour. The repair contribution is bounded by the largest
+endpoint displacement under linear interpolation. The converter reserves it
+along with numerical conversion before subdivision and checks the combined
+physical budget. The repaired model passes the section region and Core
+validation gates. Where multiple boundaries are being
+classified together, the chord allocation is one quarter of the remaining
+physical budget to reduce error when subtracting boundary moments. Mechanical
+accuracy still uses the independent case-specific evidence.
+
+Each effective joint is projected and scaled once. Its immutable point-table
+ID is shared by adjacent segments. These IDs are local to the result and
+never identify source decisions. Circular geometry retains its analytical
+radius and orientation in the proved plane. A full turn uses one
+representation seam without creating a source endpoint. A moved arc
+endpoint must have an unambiguous lift relative to its original parameter,
+preserving direction, closure class and sweep branch. An unjustified endpoint
+adjustment never makes an arc admissible. The earlier conclusion about
+reduced-precision ASCII DXF ARC angles still applies.
+
+The neutral snapshot stores only ordered metre lines and circular arcs, their
+provenance, one outer ring, its holes and import metadata. A positive-weight
+control hull encloses every approximated piece. This includes rational conic
+subarcs and subdivided spline spans. Conversion checks monotone projections
+within pieces, strict separation of nonadjacent hulls and separation at
+adjacent joints. The proof includes the final metre chords. Subdivision
+handles geometric error and local monotonicity, then bisects pieces whose
+pair relationships remain unproved. Each replacement chord has its own
+physical bound measured in the final representation. The summary records the
+maximum replacement bound. Exhaustion of the depth, comparison or memory
+budget refuses the affected conversion. Unresolved intersections and
+containment are blocking. Disjoint containment determines material regions
+independent of source winding. A nested material island is a separate
+candidate. Select among multiple candidates by any source ID on the chosen
+outer ring.
+
+The import, placement and curve-derivation stages share one estimated-data
+budget. The final pipeline also respects the stricter curve-derivation limit.
+Cancellation and global budget exhaustion discard final geometry.
+The independent DEV-82 validation still gates release by format and geometry
+coverage, including any future qualification of fit-only sources.
+
+### Handing the section to the Core
+
+`CadSectionMeasurement` builds `SectionContour`, `SectionGeometry` and
+`ContourSectionDefinition` from the points, lines and arcs of the snapshot and
+hands over nothing else. A Core refusal blocks the measured result. Tolerances
+and error bounds stay in the import summary. They state how far the geometry
+may be from the drawing and never enter the
+[axis selection](DOMAIN.md#cross-section-definitions-and-axis-selection) or
+another mechanical decision, so equal geometry has equal properties whatever
+its source or deviation. Coordinate residue of an exported, nominally
+symmetric contour therefore appears as a small product moment and is not
+straightened.
+
+The Core takes the radius of an arc from its start point, while the snapshot
+keeps the converted source radius for the topology proofs. Every stored arc end
+misses that radius by at most `2⁻⁴⁷` relative, and the conversion bound contains
+this difference, so the circle of the Core lies inside the certified contour
+error. The bridge checks the radius difference against the conversion bound
+and refuses a snapshot that violates it.
+
+## Dependency and verification
+
+The adapter pins [ACadSharp 3.8.60](https://www.nuget.org/packages/ACadSharp/3.8.60),
+commit [3a6bc591](https://github.com/DomCR/ACadSharp/tree/3a6bc59164f23529a4367a204c22710e821ea4df).
+That commit adds only the publish workflow to the source of tag `v3.8.60`
+(`bdc91c95`). The package SHA-256 is
+`6c3b40450b0e203a83ef619e40d9c6378128ca49009abafb344a69663ee15ed1`. Its
+`net10.0` asset is managed with no transitive NuGet package or native runtime
+assets. It embeds CSMath and CSUtilities from the pinned CSUtilities
+submodule at `07a173b3`, which added only `ObservableList<T>` since 3.8.35.
+See the [ACadSharp MIT notice](https://github.com/DomCR/ACadSharp/blob/3a6bc59164f23529a4367a204c22710e821ea4df/LICENSE)
+and the [embedded-code MIT notice](https://github.com/DomCR/CSUtilities/blob/07a173b3f40aeb4164cf86e81976ada7f49e5a9b/LICENSE).
+Both license texts are byte-identical to those of 3.8.35.
+Desktop third-party notices follow its shipped runtime dependency graph.
+Package inclusion and notices must be verified when the reader is first
+bundled for Windows/MSIX and macOS.
+
+### Qualification of ACadSharp 3.8.60
+
+The update from 3.8.35 was qualified with the unchanged DEV-79 oracles and
+the product adapter on identical inputs: seven public DEV-79 files, the
+product fixtures, eleven local CAD files, 23 synthetic ASCII DXF probes written
+by a separate stdlib script (AC1009 to AC1032, covering MINSERT, the dimension
+kinds except arc length, the known HATCH boundary kinds, splines, bulges,
+invalid ELLIPSE ratios and zero scales) and DWG probes written by 3.8.60. The
+raw-model dump walks every public property of every runtime type. Its
+sensitivity was checked with eight source mutations (HATCH ellipse ratio, HATCH
+spline weight, HATCH polyline bulge, SPLINE knot, polyline bulge, ELLIPSE ratio,
+INSERT spacing and DIMENSION point), not with every geometry kind or HATCH edge
+kind. The comparison preceded the DWG rules for a ratio of 1 and for zero
+scales; apart from the library-written probes, no compared DWG input contains
+either case.
+
+| Aspect | Result |
+| --- | --- |
+| DEV-79 audit | All 573 check rows and their measured errors are identical. The recorded status matrix reproduces on both versions with 360 passes and 213 genuine failures. The defects of `Explode`, `ApplyTransform`, `GetTransform` and `PointOnSpline` persist and stay unused. |
+| Raw model | Apart from the items below, entities, fields, provenance, order, references and IDs are identical for all inputs. Pre-R13 reader-assigned handles are numbered one lower. |
+| Fixed in the library | DWG `MEASUREMENT` is read for zero-filled template sections (an AC1032 file changes from 256 to 1). The spurious DWG TableStyle warning and the DXF VisualStyle dictionary warnings are gone, so five R2000 DXF files change from `Partial` to `Complete`. |
+| Regressed, now guarded | A pre-R13 DXF INSERT loses every array group after the first count above one, and a pre-R13 linear DIMENSION loses its extension points. Both were silent. The DXF inspector now supplies these groups and reports repeated ones. DWG ELLIPSE ratios outside (0, 1] and zero DWG INSERT scales, which 3.8.35 rejects with a reader error, pass silently; the adapter reports them as described above. The DWG evidence comes from drawings written by 3.8.60, for zero scales only in R14. |
+| Reader limits | The source value behind a replaced DWG ratio is lost, and valid ratios of exactly 1e-12 or 1 are unverified with it. Orphan SPLINE components still throw in the reader. The R12 mesh groups 71 to 74 stay unexposed. With both versions, a pre-R13 INSERT array count of 65536 is reported as an invalid DXF group, while a count of -1 leaves the call as an `OverflowException`. |
+| Guards kept | Orphan SPLINE stack-frame match (unchanged method), range exceptions of CIRCLE, ELLIPSE and INSERT as input failures (only CIRCLE still triggers them, the others stay as harmless), DXF checks for INSERT scale and ELLIPSE ratio. The reader's new tolerance for a DXF ellipse ratio a rounding error above 1 does not change product results, because the DXF inspector reports any ratio above 1 as invalid. |
+
+#### Correction: DXF records without subclass markers
+
+This qualification was incomplete, and the raw model row above does not hold for
+DXF records without subclass markers. 3.8.35 reads the following probes
+correctly. 3.8.60 refuses none of them and only notes unhandled group codes.
+
+- A pre-R13 ARC loses centre, thickness and normal. The adapter takes
+  [ARC geometry](#dxf-arc-geometry) from the source record.
+- In R13+ drawings without subclass markers, LINE loses both end points, normal
+  and thickness; CIRCLE and ARC lose centre, normal and thickness, ARC also its
+  angles; INSERT loses insertion point, scale, rotation and normal; ELLIPSE
+  loses centre, major axis and parameter range; LWPOLYLINE loses the closed
+  flag, elevation, normal and thickness; BLOCK loses its base point. Such
+  records are not conformant. SpanDraft does not support them silently: the
+  [marker rule](#dxf-subclass-markers) refuses them.
+
+AC1009 probes of LINE, CIRCLE, 2D POLYLINE, BLOCK and a single INSERT without
+markers were correct. In a pre-R13 INSERT, the reader drops groups depending on
+where an array count above one appears, and subclass markers lose array values;
+SpanDraft [places such records from the source or refuses
+them](#pre-r13-dxf-insert-and-elevation). The reader ignores group 38 except on
+LWPOLYLINE, which the same section covers.
+
+The reader also throws on R13+ POLYLINE vertices without their type marker and
+on a repeated POLYLINE type marker; that exception leaves the read call.
+
+Reader runtime and memory were measured in separate cold processes on
+Windows x64 with .NET 10.0.15, in alternating order with seven repetitions per
+input and five for the largest. The serialization used for the comparison is
+excluded. The 3.8.60 values were measured with the adapter before its
+corrections and were not repeated.
+
+| Input | Read time 3.8.35 / 3.8.60 | Peak working set increase 3.8.35 / 3.8.60 |
+| --- | --- | --- |
+| 20 files from 15 to 346 KiB | 132 to 178 / 132 to 183 ms, medians per file at most 2.5 % apart. JIT start dominates; warm reads take 1 to 19 ms. | 17 to 37 / 17 to 33 MiB. Only one file differs by more than 1 MiB (37 / 33 MiB). |
+| Synthetic ASCII DXF, 4.3 MiB, about 23,000 entities | 377 / 356 ms | 162 / 142 MiB |
+| Synthetic ASCII DXF, 21 MiB, about 104,500 entities | 1.31 / 1.19 s | 525 / 434 MiB |
+
+The spread between repetitions has a median of 3 % of the median time; one
+164 ms input reached 19 %. The absolute peak working set of any run was 573 MiB
+for 3.8.35 and 482 MiB for 3.8.60. The 21 MiB input raises the peak working set
+by about 25 (3.8.35) or 21 (3.8.60) times its size. The 768 MiB and 90 s limits
+of the DEV-79 worker bound that investigation only; the product has no runtime
+or memory guard. The DEV-79 audit analysis itself is too slow for inputs of
+this size and hit the 90 s limit on both versions.
+
+The existing Product test module exercises the product adapter offline. See
+the [DEV-79 investigation](../validation/investigations/cad-readers/README.md)
+for historical evidence, the [public fixture record](../tests/SpanDraft.Tests/Fixtures/CadImport/README.md)
+for DWG generation and independent checks, and the
+[DEV-82 product evidence](../validation/investigations/cad-import-dev82/PRODUCT_RESULTS.md)
+for the observed acceptance matrix and remaining format and geometry gates.

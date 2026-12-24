@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/SpanDraft.Desktop/SpanDraft.Desktop.csproj" />
+    <ProjectReference Include="../../src/SpanDraft.Import/SpanDraft.Import.csproj" />
     <ProjectReference Include="../../src/SpanDraft.Core/SpanDraft.Core.csproj" />
     <ProjectReference Include="../../src/SpanDraft.Solver/SpanDraft.Solver.csproj" />
     <ProjectReference Include="../../src/SpanDraft.Engineering/SpanDraft.Engineering.csproj" />
@@ -45,6 +46,13 @@
   </ItemGroup>
   <ItemGroup>
     <None Update="Fixtures/**/*.spandraft" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../validation/investigations/cad-readers/fixtures/*.dxf"
+          Link="Fixtures/CadImport/DEV-79/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../validation/investigations/cad-readers/fixtures/00-invalid.dwg"
+          Link="Fixtures/CadImport/DEV-79/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../validation/investigations/cad-readers/fixtures/*oracle.json"
+          Link="Fixtures/CadImport/DEV-79/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures/CadImport/*.dxf;Fixtures/CadImport/*.dwg" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- The native helper of the floating-point mode tests from the source of the Numerics project (docs/TESTING.md). It is
        built here separately so that the Numerics inputs stay closed. -->

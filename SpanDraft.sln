@@ -45,6 +45,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SpanDraft.Platform.Tests", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SpanDraft.Numerics.Tests", "tests\SpanDraft.Numerics.Tests\SpanDraft.Numerics.Tests.csproj", "{74AE9E6D-937D-43B8-8675-3D742A00C0AB}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SpanDraft.Import", "src\SpanDraft.Import\SpanDraft.Import.csproj", "{9F25E3B6-A691-4920-A880-CF196B30658B}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -55,6 +57,18 @@ Global
 		Release|x86 = Release|x86
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{9F25E3B6-A691-4920-A880-CF196B30658B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9F25E3B6-A691-4920-A880-CF196B30658B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9F25E3B6-A691-4920-A880-CF196B30658B}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{9F25E3B6-A691-4920-A880-CF196B30658B}.Debug|x64.Build.0 = Debug|Any CPU
+		{9F25E3B6-A691-4920-A880-CF196B30658B}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{9F25E3B6-A691-4920-A880-CF196B30658B}.Debug|x86.Build.0 = Debug|Any CPU
+		{9F25E3B6-A691-4920-A880-CF196B30658B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9F25E3B6-A691-4920-A880-CF196B30658B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9F25E3B6-A691-4920-A880-CF196B30658B}.Release|x64.ActiveCfg = Release|Any CPU
+		{9F25E3B6-A691-4920-A880-CF196B30658B}.Release|x64.Build.0 = Release|Any CPU
+		{9F25E3B6-A691-4920-A880-CF196B30658B}.Release|x86.ActiveCfg = Release|Any CPU
+		{9F25E3B6-A691-4920-A880-CF196B30658B}.Release|x86.Build.0 = Release|Any CPU
 		{B9B2075A-15DA-4A63-AC1F-3983866D945B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{B9B2075A-15DA-4A63-AC1F-3983866D945B}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B9B2075A-15DA-4A63-AC1F-3983866D945B}.Debug|x64.ActiveCfg = Debug|Any CPU
@@ -252,6 +266,7 @@ Global
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
+		{9F25E3B6-A691-4920-A880-CF196B30658B} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{B9B2075A-15DA-4A63-AC1F-3983866D945B} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{04A3E8DD-5298-4B05-A512-56717A73E625} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{71B85292-F356-4D12-9B95-5918EBECA121} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
