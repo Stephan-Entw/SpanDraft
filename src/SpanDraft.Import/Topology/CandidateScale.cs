@@ -117,8 +117,8 @@ internal sealed partial class CandidateRun
         if (a.Role != RawDimensionPointRole.First || b.Role != RawDimensionPointRole.Second ||
             a.Location.Frame != RawFrame.Owner || b.Location.Frame != RawFrame.Owner)
             return null;
-        var first = BoundedVector.Exact(a.Location.Point);
-        var second = BoundedVector.Exact(b.Location.Point);
+        var first = entity.Placement.Point(BoundedVector.Exact(a.Location.Point));
+        var second = entity.Placement.Point(BoundedVector.Exact(b.Location.Point));
         if (!first.IsFinite || !second.IsFinite || !anchors.Contains(first.Point) || !anchors.Contains(second.Point))
             return null;
         var distance = (second - first).Length();

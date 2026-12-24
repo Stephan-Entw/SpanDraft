@@ -85,7 +85,7 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
     {
         Check();
         if (source.Space is not { } space)
-            return new() { Status = source.Status, Source = source };
+            return new() { Status = source.Status, Source = source, LocalOrigin = session.Placement.LocalOrigin };
 
         Index(space);
         Select(space);
@@ -162,7 +162,7 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
         Check();
         return new()
         {
-            Status = status, Source = source, CropPlane = cropPlane, Plane = contourPlane, Elements = [.. elements],
+            Status = status, Source = source, LocalOrigin = session.Placement.LocalOrigin, CropPlane = cropPlane, Plane = contourPlane, Elements = [.. elements],
             Nodes = nodes, Chains = chains, Normalizations = [.. normalizations], Merges = [.. merges],
             QuarterArcRepairs = [.. quarterArcRepairs],
             ConnectionProposals = connectionProposals, AppliedConnections = [.. appliedConnections],

@@ -55,6 +55,7 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             return Terminal(CadSectionImportStatus.DecisionRequired, CadSectionImportIssue.StaleDecisionRevision);
 
         decisions.AutomaticPreparation?.Progress?.Report(CadImportPhase.Analyze);
+        session = session.Near(decisions.SelectedElements, token);
         var candidate = CandidateRun.Run(session, decisions, budget, token, previewGraph: false);
         if (candidate.Status != CadSourceTopologyStatus.Analyzed)
             return candidate.Status switch

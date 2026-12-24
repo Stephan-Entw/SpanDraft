@@ -46,8 +46,20 @@ public sealed class CadPlacementResult
     public ImmutableArray<PlacedCurve> DegenerateCurves { get; }
     public ImmutableArray<CadPlacementDiagnostic> Diagnostics { get; }
 
+    /// <summary>Set when one drawing space is placed relative to a point near the selected geometry; null otherwise.</summary>
+    public CadLocalOrigin? LocalOrigin { get; internal init; }
+
     // Estimated retained bytes charged against the placement budget.
     internal long Charged { get; }
+}
+
+/// <summary>
+/// The drawing-space position of the zero point of locally placed geometry. It only changes the representation: adding
+/// it to a placed point gives the position in the drawing.
+/// </summary>
+public readonly record struct CadLocalOrigin(RawBlockId Space, PlacedPoint Position)
+{
+    public PlacedPoint ToDrawing(PlacedPoint point) => new(point.X + Position.X, point.Y + Position.Y, point.Z + Position.Z);
 }
 
 public enum PlacedEntityState

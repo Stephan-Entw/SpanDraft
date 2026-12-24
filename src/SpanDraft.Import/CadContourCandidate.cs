@@ -133,6 +133,8 @@ public sealed class CadContourCandidateResult
     public CadExperimentalPlaneEvidence? ExperimentalPlane { get; internal init; }
     public string? ExperimentalPlaneRefusal { get; internal init; }
     public ImmutableArray<CadCandidateElement> Elements { get; internal init; } = [];
+    /// <summary>The zero point of all positions in this result if the selection lies far from the drawing origin.</summary>
+    public CadLocalOrigin? LocalOrigin { get; internal init; }
     public ImmutableArray<CadSourceNode> Nodes { get; internal init; } = [];
     public ImmutableArray<CadCandidateChain> Chains { get; internal init; } = [];
     public ImmutableArray<CadEndpointNormalization> Normalizations { get; internal init; } = [];
@@ -159,5 +161,6 @@ public static class CadContourCandidate
 {
     public static CadContourCandidateResult Derive(CadImportSession session, CadImportDecisions decisions,
         CancellationToken cancellationToken = default) =>
-        CandidateRun.Run(session, decisions, PlacementLimits.Default.Budget, cancellationToken);
+        CandidateRun.Run(session.Near(decisions.SelectedElements, cancellationToken), decisions, PlacementLimits.Default.Budget,
+            cancellationToken);
 }

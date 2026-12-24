@@ -67,7 +67,9 @@ internal sealed partial class CandidateRun
             return Refuse("Die Ebenenverschiebung lässt keinen Spielraum im Konturbudget.");
         var first = origin!.Value;
         var local = new BoundedVector(first.X, first.Y, target);
-        experimentalPlane = new(chains.Length, heights.Distinct().Count(), target, maximum, target, physical, tolerance);
+        // The evidence names heights in the drawing.
+        double zero = session.Placement.LocalOrigin?.Position.Z ?? 0;
+        experimentalPlane = new(chains.Length, heights.Distinct().Count(), target + zero, maximum + zero, target + zero, physical, tolerance);
         return new(local, new ObjectBasis(new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)));
     }
 }

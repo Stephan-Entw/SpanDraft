@@ -8,11 +8,14 @@ namespace SpanDraft.Import;
 /// <summary>One raw document and its decision-independent placement. Create a new session to retry interrupted placement.</summary>
 public sealed class CadImportSession
 {
-    private CadImportSession(RawCadDocument document, CadPlacementResult placement, CadImportParameters? parameters = null) =>
-        (Document, Placement, Parameters) = (document, placement, parameters);
+    private readonly PlacementLimits limits;
+
+    private CadImportSession(RawCadDocument document, CadPlacementResult placement, PlacementLimits limits,
+        CadImportParameters? parameters = null) =>
+        (Document, Placement, this.limits, Parameters) = (document, placement, limits, parameters);
 
     public RawCadDocument Document { get; }
-    public Guid Revision { get; } = Guid.NewGuid();
+    public Guid Revision { get; private init; } = Guid.NewGuid();
     public CadImportParameters? Parameters { get; }
     public CadPlacementResult Placement { get; }
 
@@ -20,8 +23,13 @@ public sealed class CadImportSession
     {
         ArgumentNullException.ThrowIfNull(parameters);
         return Parameters?.ContourToleranceMeters == parameters.ContourToleranceMeters
-            ? this : new(Document, Placement, parameters);
+            ? this : new(Document, Placement, limits, parameters);
     }
+
+    // The same session with the selected geometry placed near zero, see LocalPlacement.
+    internal CadImportSession Near(ImmutableHashSet<ImportEntityId>? selection, CancellationToken token) =>
+        selection is null || LocalPlacement.OriginOf(Placement, selection) is not { } origin ? this
+            : new(Document, PlacementRun.Run(Document, limits, token, origin), limits, Parameters) { Revision = Revision };
 
     public static CadImportSession Create(RawCadDocument document, CancellationToken cancellationToken = default) =>
         Create(document, PlacementLimits.Default, cancellationToken);
@@ -30,11 +38,11 @@ public sealed class CadImportSession
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(parameters);
-        return new(document, CadPlacement.Place(document, cancellationToken), parameters);
+        return new(document, CadPlacement.Place(document, cancellationToken), PlacementLimits.Default, parameters);
     }
 
     internal static CadImportSession Create(RawCadDocument document, PlacementLimits limits, CancellationToken token) =>
-        new(document, CadPlacement.Place(document, limits, token));
+        new(document, CadPlacement.Place(document, limits, token), limits);
 }
 
 public enum CadClassificationDecision { Include, Exclude }

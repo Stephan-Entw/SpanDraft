@@ -440,7 +440,9 @@ ambiguous tangents produce `UnsupportedFitOnly`.
 ## Source topology
 
 Create a `CadImportSession` from the immutable raw document to compute and
-retain placement once. `CadSourceTopology.Analyze` reuses it with immutable
+retain placement once. Only an import
+[far from the drawing origin](#sections-far-from-the-drawing-origin) places the
+document a second time. `CadSourceTopology.Analyze` reuses it with immutable
 `CadImportDecisions`. The decisions in this stage are a root drawing space
 and explicit inclusion or exclusion of whole placed entity instances.
 Classification keys use structural `ImportEntityId` equality. Unknown IDs
@@ -712,6 +714,26 @@ misses that radius by at most `2⁻⁴⁷` relative, and the conversion bound co
 this difference, so the circle of the Core lies inside the certified contour
 error. The bridge checks the radius difference against the conversion bound
 and refuses a snapshot that violates it.
+
+### Sections far from the drawing origin
+
+A drawing can hold its section kilometres from the origin. The stored
+coordinates still describe the shape finely, but a computed arc end or block
+point rounded at that distance does not. The import of an explicit selection
+therefore places the selected drawing space again relative to a zero point near
+the selection if an axis coordinate exceeds eight times the largest half
+extent. The zero point is subtracted from the source values before any other
+operation. The subtraction is exact for points near it, and bounded otherwise.
+`LocalOrigin` of the candidate names the zero point; `ToDrawing` leads back to
+drawing coordinates. Nearer selections keep the drawing coordinates bit for
+bit. Unselected geometry has no influence on the zero point.
+
+A block placement is anchored in the block base point for the same reason, and
+the centre of a bulged segment is computed from its first vertex.
+
+This removes rounding that the import itself would add. The rounding stored in
+the file remains: a coordinate near 10⁹ mm resolves about 10⁻⁷ mm. It is part of
+the imported geometry and is neither estimated nor repaired.
 
 ## Dependency and verification
 

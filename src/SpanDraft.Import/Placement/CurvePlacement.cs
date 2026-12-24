@@ -188,12 +188,11 @@ internal sealed partial class PlacementRun
         Bounded ax = a.X, ay = a.Y, bx = b.X, by = b.Y;
         var dx = bx - ax;
         var dy = by - ay;
-        // The centre lies on the perpendicular bisector, offset by chord * (1 / bulge - bulge) / 4.
+        // The centre lies on the perpendicular bisector, offset by chord * (1 / bulge - bulge) / 4. It is taken from the
+        // first vertex, so the rounding of its position does not enter the radius.
         var offset = ((Bounded)1 / bulge - bulge).ScaleB(-2);
-        var centerX = (ax + bx).ScaleB(-1) - dy * offset;
-        var centerY = (ay + by).ScaleB(-1) + dx * offset;
-        var ux = ax - centerX;
-        var uy = ay - centerY;
+        var ux = dy * offset - dx.ScaleB(-1);
+        var uy = -(dx * offset) - dy.ScaleB(-1);
         var chord = new BoundedVector(dx, dy, 0).Length();
         var start = Vertex(entity, basis, ax, ay, elevation);
         var end = Vertex(entity, basis, bx, by, elevation);
@@ -205,8 +204,8 @@ internal sealed partial class PlacementRun
             start + entity.Placement.Direction(basis.Y * chord),
         ];
         var sweep = Trigonometry.ArcTangent(bulge).ScaleB(2);
-        Conic(entity, id, new(Vertex(entity, basis, centerX, centerY, elevation),
-            entity.Placement.Direction(basis.ToOwner(new(ux, uy, 0))),
+        var u = entity.Placement.Direction(basis.ToOwner(new(ux, uy, 0)));
+        Conic(entity, id, new(start - u, u,
             entity.Placement.Direction(basis.ToOwner(new(-uy, ux, 0))),
             0, sweep, false, start, end, witnesses), ref tally);
     }

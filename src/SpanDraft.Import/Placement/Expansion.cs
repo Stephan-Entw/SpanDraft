@@ -43,8 +43,11 @@ internal sealed partial class PlacementRun
         ImmutableArray.CreateBuilder<CadPlacementDiagnostic>();
     private long charged;
 
-    private PlacementRun(RawCadDocument document, PlacementLimits limits, CancellationToken token)
+    private readonly CadLocalOrigin? origin;
+
+    private PlacementRun(RawCadDocument document, PlacementLimits limits, CadLocalOrigin? origin, CancellationToken token)
     {
+        this.origin = origin;
         this.limits = limits;
         this.token = token;
         blocks = document.Blocks.ToDictionary(block => block.Id);
@@ -55,19 +58,20 @@ internal sealed partial class PlacementRun
             .Select(d => d.Scope.Entity!.Value)];
     }
 
-    internal static CadPlacementResult Run(RawCadDocument document, PlacementLimits limits, CancellationToken token)
+    internal static CadPlacementResult Run(RawCadDocument document, PlacementLimits limits, CancellationToken token,
+        CadLocalOrigin? origin = null)
     {
         PlacementRun? run = null;
         try
         {
             Checkpoint(limits, token);
-            run = new(document, limits, token);
+            run = new(document, limits, origin, token);
             run.Spaces(document);
             // A cancellation during the last entity must not pass as a finished result.
             Checkpoint(limits, token);
             return new(run.diagnostics.Count == 0 ? CadPlacementStatus.Complete : CadPlacementStatus.Partial,
                 run.entities.ToImmutable(), run.curves.ToImmutable(), run.degenerate.ToImmutable(),
-                run.diagnostics.ToImmutable(), run.charged);
+                run.diagnostics.ToImmutable(), run.charged) { LocalOrigin = origin };
         }
         catch (Abort abort)
         {
@@ -113,7 +117,8 @@ internal sealed partial class PlacementRun
             foreach (var space in document.Blocks.Where(b => b.Kind == kind).OrderBy(b => b.Id.Value))
             {
                 active.Add(space.Id);
-                Walk(space, space.Id, AffinePlacement.Identity, [], []);
+                Walk(space, space.Id, origin is { } local && local.Space == space.Id
+                    ? AffinePlacement.RelativeTo(local.Position) : AffinePlacement.Identity, [], []);
                 active.Remove(space.Id);
             }
 

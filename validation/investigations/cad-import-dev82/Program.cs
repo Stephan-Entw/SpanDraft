@@ -62,7 +62,7 @@ if (args.Length is 3 or 4 && args[0] is "--selective-arc-approximation" or "--au
             Plane = product.Geometry.Candidate?.ExperimentalPlane, Summary = snapshot?.Summary,
             HoleCount = snapshot?.Holes.Length, AnalyticArcs = snapshot is null ? (int?)null : segments.Count(s => s.Arc.HasValue),
             SegmentCount = snapshot is null ? (int?)null : segments.Length,
-            FrameOrigin = product.Geometry.Candidate?.ProvedFrame?.Origin.Point,
+            FrameOrigin = DrawingPlane(product.Geometry.Candidate)?.Frame?.Origin,
             product.Geometry.EstimatedChargedBytes,
             Preliminary = preliminary, Properties = product.Section?.GeometryProperties, Axes = product.Section?.Axes,
             PlacementMilliseconds = placementMilliseconds, ImportMilliseconds = importMilliseconds,
@@ -196,7 +196,7 @@ foreach (var path in Directory.EnumerateFiles(args[0]).Order(StringComparer.Ordi
                 {
                     candidate.Status, candidate.Findings, candidate.Elements, candidate.ScaleCandidates,
                     candidate.Normalizations, candidate.Merges, candidate.GapEdges, AppliedQuarters = candidate.QuarterArcRepairs,
-                    candidate.Nodes, candidate.Chains, candidate.Plane, candidate.ConnectionProposals, candidate.AppliedConnections,
+                    candidate.Nodes, candidate.Chains, candidate.LocalOrigin, Plane = DrawingPlane(candidate), candidate.ConnectionProposals, candidate.AppliedConnections,
                     Source = source == null ? null : new
                     {
                         source.Status, source.Space, source.PlausibleSpaces, source.Findings, source.Components,
@@ -224,6 +224,11 @@ foreach (var path in Directory.EnumerateFiles(args[0]).Order(StringComparer.Ordi
     File.WriteAllText(Path.Combine(args[1], name + ".json"), JsonSerializer.Serialize(report, json));
     Console.WriteLine($"{name}: {read.Status}, {attempts.Count} attempts");
 }
+
+// The checkers compare with the stored drawing, so the frame origin is reported in drawing coordinates.
+static CadCandidatePlane? DrawingPlane(CadContourCandidateResult? candidate) =>
+    candidate is { LocalOrigin: { } zero, Plane: { Frame: { } frame } plane }
+        ? plane with { Frame = frame with { Origin = zero.ToDrawing(frame.Origin) } } : candidate?.Plane;
 
 static CadMeasuredSection RunAutomatic(CadImportSession session, CadImportDecisions decisions, bool approve)
 {
