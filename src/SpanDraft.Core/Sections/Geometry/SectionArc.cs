@@ -54,16 +54,6 @@ public sealed class SectionArc : SectionSegment
         if (sweep <= 0 || sweep > Math.Tau)
             throw new ArgumentException("The arc sweep must be representable and non-zero.", nameof(end));
         SweepRadians = sign * sweep;
-        var (sine, cosine) = Math.SinCos(SweepRadians / 2);
-        MidYDirection = StartYDirection * cosine - StartZDirection * sine;
-        MidZDirection = StartZDirection * cosine + StartYDirection * sine;
-        if (shallow && sweep < 1)
-        {
-            // The circular segment stands on its stored chord, so its axis is the chord normal.
-            var chord = sign * GeometryMath.Hypot(chordY, chordZ);
-            MidYDirection = chordZ / chord;
-            MidZDirection = -chordY / chord;
-        }
     }
 
     private SectionArc(SectionArc source) : base(source.End, source.Start)
@@ -77,8 +67,6 @@ public sealed class SectionArc : SectionSegment
         StartZDirection = source.EndZDirection;
         EndYDirection = source.StartYDirection;
         EndZDirection = source.StartZDirection;
-        MidYDirection = source.MidYDirection;
-        MidZDirection = source.MidZDirection;
     }
 
     public SectionPoint Center { get; }
@@ -95,10 +83,8 @@ public sealed class SectionArc : SectionSegment
 
     private double EndYDirection { get; }
     private double EndZDirection { get; }
-    internal double MidYDirection { get; }
-    internal double MidZDirection { get; }
 
-    // Preserve the same analytic circle and midpoint, rather than infer a new
+    // Preserve the same analytic circle, rather than infer a new
     // radius/angle from endpoints whose coordinates can differ by rounding.
     public override SectionArc Reversed() => new(this);
 }

@@ -81,6 +81,93 @@ public sealed class SectionGeometryContactTests
         }
     }
 
+    // An arc of radius 1024 leaves the origin along +y. The other element returns to the origin with the given slope and
+    // crosses the arc again 2^-12 = 0.244 mm behind it when the slope is 2^-23.
+    private static SectionSegment[] Returning(bool curved, double slope)
+    {
+        double end = 1024 - Math.Sqrt(1024.0 * 1024 - 1.0 / 64);
+        var arc = Arc(0, 1024, 0, 0, .125, end);
+        if (!curved)
+            return [arc, Line(.125, end, .125, .1), Line(.125, .1, -.1, .1), Line(-.1, .1, -.1, -.1),
+                Line(-.1, -.1, .0625, -.1), Line(.0625, -.1, .0625, slope / 16), Line(.0625, slope / 16, 0, 0)];
+        // The circle of radius 512 whose tangent in the origin has the slope -2^-23, or zero.
+        double center = 512 * slope, square = 512.0 * 512 + center * center, distance = .0625 - center;
+        double start = 512 - Math.Sqrt(square - distance * distance);
+        return [arc, Line(.125, end, .125, .1), Line(.125, .1, .0625, .1), Line(.0625, .1, .0625, start),
+            Arc(center, 512, .0625, start, 0, 0, ArcDirection.Clockwise)];
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASecondIntersectionBehindAJointIsRefusedAtLargeRadii(bool curved)
+    {
+        double slope = Math.ScaleB(1, -23);
+        // The elements separate by only 7e-12 m in between, less than the rounding of the distant centre.
+        var crossing = Returning(curved, slope);
+        Assert.Throws<ArgumentException>(() => new SectionContour(crossing));
+        Assert.Throws<ArgumentException>(() => new SectionContour(crossing.Reverse().Select(segment => segment.Reversed())));
+        // Neither a tangent joint nor one that opens to the other side has a second intersection.
+        foreach (double valid in new[] { 0, -slope })
+        {
+            var contour = new SectionContour(Returning(curved, valid));
+            _ = contour.Reversed();
+            _ = Transform(contour, point => P(-point.Z.Meters, point.Y.Meters));
+            Assert.True(new SectionGeometry(contour).CalculateProperties().Area.SquareMeters > 0);
+        }
+    }
+
+    [Theory]
+    [InlineData(12)]
+    [InlineData(8)]
+    [InlineData(6)]
+    public void TangentJointsOfRoundedDrawingsStayValid(int decimals)
+    {
+        // Rounding to decimals of a millimetre turns about half of the tangents into the circle of their fillet.
+        var tube = new RectangularHollowSectionGeometry(M(.12), M(.08), M(.005), M(.012));
+        for (int i = 0; i < 60; i++)
+        {
+            SectionPoint Drawn(SectionPoint point)
+            {
+                var turned = Rotate(point, .1 * i + .05);
+                return SectionPoint.FromMillimeters(Math.Round(1000 * turned.Y.Meters + 100, decimals),
+                    Math.Round(1000 * turned.Z.Meters + 200, decimals));
+            }
+            // As a polyline stores its arcs: vertices and the tangent of a quarter of the sweep.
+            SectionContour Polyline(SectionContour contour) => new(contour.Segments.Select(segment =>
+            {
+                SectionPoint a = Drawn(segment.Start), b = Drawn(segment.End);
+                if (segment is not SectionArc arc)
+                    return (SectionSegment)new SectionLine(a, b);
+                double bulge = Math.Tan(arc.SweepRadians / 4), k = (1 - bulge * bulge) / (4 * bulge);
+                double y = b.Y.Meters - a.Y.Meters, z = b.Z.Meters - a.Z.Meters;
+                return new SectionArc(P((a.Y.Meters + b.Y.Meters) / 2 - k * z, (a.Z.Meters + b.Z.Meters) / 2 + k * y), a, b, arc.Direction);
+            }));
+            var geometry = new SectionGeometry(Polyline(tube.Geometry.OuterContour), tube.Geometry.Holes.Select(Polyline));
+            Assert.Equal(tube.Area.SquareMeters, geometry.CalculateProperties().Area.SquareMeters, 1e-9);
+        }
+    }
+
+    [Fact]
+    public void AxisParallelContoursAreComparedInTheirStoredCoordinates()
+    {
+        // Translated by -1, the coordinates 0.5 and its successor would become equal.
+        double next = Math.BitIncrement(.5);
+        Assert.Equal(.5 + 1, next + 1);
+        SectionContour Box(double left, double bottom, double right, double top) =>
+            Polygon(P(left, bottom), P(right, bottom), P(right, top), P(left, top));
+        _ = new SectionGeometry(Box(-1, -1, 1, 1), [Box(.25, 0, .5, .25), Box(next, 0, .75, .25)]);
+        _ = new SectionGeometry(Box(-1, -1, next, 1), [Box(0, 0, .5, .25)]);
+        Assert.Throws<ArgumentException>(() => new SectionGeometry(Box(-1, -1, 1, 1), [Box(.25, 0, .5, .25), Box(.5, 0, .75, .25)]));
+        Assert.Throws<ArgumentException>(() => new SectionGeometry(Box(-1, -1, 1, 1), [Box(.25, 0, next, .25), Box(.5, 0, .75, .25)]));
+        Assert.Throws<ArgumentException>(() => new SectionGeometry(Box(-1, -1, .5, 1), [Box(0, 0, .5, .25)]));
+        // One contour whose slot is open by a single unit in the last place, and closed.
+        SectionContour Slotted(double right) => Polygon(P(-1, -1), P(1, -1), P(1, 1), P(right, 1), P(right, 0), P(.5, 0), P(.5, 1), P(-1, 1));
+        Assert.Equal(4, new SectionGeometry(Slotted(next)).CalculateProperties().Area.SquareMeters, 1e-15);
+        Assert.Throws<ArgumentException>(() => Slotted(.5));
+        Assert.Throws<ArgumentException>(() => Slotted(Math.BitDecrement(.5)));
+    }
+
     [Fact]
     public void AxisParallelContoursAreDecidedExactly()
     {

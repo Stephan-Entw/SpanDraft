@@ -48,6 +48,7 @@ internal sealed class BoundaryElement
     internal double Sweep { get; }
     internal BoundaryBox Bounds { get; }
     internal bool IsArc => arc is not null;
+    internal bool IsCounterclockwise => arc!.Direction == ArcDirection.Counterclockwise;
     internal bool IsFullTurn => arc is not null && arc.Start == arc.End;
 
     // Joints are numbered along the contour; elements of different contours are never compared by them.
@@ -95,6 +96,17 @@ internal sealed class BoundaryElement
 
     /// <summary>Whether the direction from the centre to the point lies in the closed sweep of the arc.</summary>
     internal bool Covers(Point2 point) => GeometryMath.OnArc(arc!, ParameterOf(point));
+
+    /// <summary>The height of the arc between one of its ends and a point it covers, above the chord of both.</summary>
+    internal double HeightTo(Point2 point, bool fromStart)
+    {
+        double parameter = ParameterOf(point);
+        // A covered point can lie beyond an end by the angular rounding budget.
+        if (parameter > Sweep)
+            parameter = parameter - Sweep <= Math.Tau - parameter ? Sweep : 0;
+        double sine = Math.Sin((fromStart ? parameter : Sweep - parameter) / 4);
+        return 2 * Radius * sine * sine;
+    }
 
     /// <summary>
     /// The signed distance from the circle, positive outside. The difference of squares is referred to the start point,

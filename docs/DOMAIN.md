@@ -77,15 +77,28 @@ translated drawing can round an exact contact to a tiny gap. A wider gap is
 a gap, and nothing is snapped or repaired. An element shorter than this
 distance, such as a residual edge between two tangent arcs, belongs to the
 joint of its neighbors. It still counts in the properties. Contours made
-only of axis-parallel lines are compared exactly.
+only of axis-parallel lines are compared exactly in their stored
+coordinates, without a translation or a contact distance.
+
+Neighbors meet in their joint and must not cross again. Rounded coordinates
+make about half of all tangent joints cross a second time, close behind the
+joint. Such a crossing is ignored if both elements stay closer together up
+to there than the contact distance of the contour points alone. A deeper one
+is a self-intersection, however close to the joint it is. Radii and centers do
+not count here, because the rounding of a distant center only turns the arc
+about the joint.
 
 An arc is defined by its center, endpoints and direction. Equal endpoints
 denote a full circle. Otherwise the sweep must be representable and nonzero.
 The endpoint radii may differ by at most `64 × 2⁻⁵²` times the larger of the
 radius and the largest coordinate of the arc, because the rounding of a small
 fillet follows its coordinates. The difference may never exceed `2⁻³⁰` of the
-radius: coarser coordinates do not define the circle. The start radius
-defines the arc, endpoints stay fixed, and reversal preserves the
+radius: coarser coordinates do not define the circle. Consecutive arcs with
+the same stored center and direction, and radii that agree within this
+budget, are one circular path for the section properties. Its radius is the
+quadratic mean of theirs, and a closed path is the circle around its center.
+So the number and position of the points that divide a circle do not change
+its properties. Otherwise the start radius defines the arc, endpoints stay fixed, and reversal preserves the
 radius and sweep magnitude. The original start point is kept through
 reversals: its exact distance from the center is the radius of the represented
 circle where an exact boundary is needed
@@ -108,7 +121,8 @@ e₁ = (cos θ, sin θ) and e₂ = (−sin θ, cos θ) diagonalize
 `[[Iᵧ, −Iᵧz], [−Iᵧz, I_z]]`. The angle from +y to +z is in
 [−π/2, π/2), so a vertical e₁ points toward −z. A difference at most
 `64 × 2⁻⁵² × max(Iᵧ, I_z)` sets θ to zero while preserving the computed
-moments and product moment.
+moments and product moment. With |Iᵧz| ≤ `64 × 2⁻⁵² × √(Iᵧ I_z)` the axes lie
+exactly along y and z, so roundoff cannot exchange their sides.
 
 For bending about e₁ or e₂ use the signed projections (Y, Z) · e₂ or
 (Y, Z) · e₁ respectively. For each projection d, the extreme-fiber distances are

@@ -11,20 +11,21 @@ internal static class GeometryTopology
 {
     internal static void ValidateContour(SectionContour contour)
     {
-        var frame = GeometryFrame.Create([contour]);
-        double contact = frame.ContactDistance([contour]);
-        var elements = BoundaryElement.Resolve(contour, frame, contact);
+        var (frame, contact) = GeometryFrame.ForContacts([contour]);
+        var elements = BoundaryElement.Resolve(contour, frame, contact.Distance);
         for (var i = 0; i < elements.Length; i++)
         {
             if (elements[i].IsFullTurn && contour.Segments.Count > 1)
                 throw NotSimple();
             for (var j = i + 1; j < elements.Length; j++)
             {
-                if (JoinedConflict(elements[i], elements[j], contact) ?? Conflict(elements[i], elements[j], contact))
+                if (JoinedConflict(elements[i], elements[j], contact) ?? Conflict(elements[i], elements[j], contact.Distance))
                     throw NotSimple();
             }
         }
-        var area = GeometryIntegration.Integrate(contour, frame, 0, 0).Area.Value;
+        // The stored frame of an exact comparison is not translated, but the integration needs one near the contour.
+        var local = frame == GeometryFrame.Stored ? GeometryFrame.Create([contour]) : frame;
+        var area = GeometryIntegration.Integrate(BoundaryPath.Resolve(contour, local), 0, 0).Area.Value;
         DomainGuard.Positive(Math.Abs(area), nameof(contour));
 
         static ArgumentException NotSimple() =>
@@ -36,12 +37,11 @@ internal static class GeometryTopology
         if (geometry.Holes.Count == 0)
             return;
         SectionContour[] contours = [geometry.OuterContour, .. geometry.Holes];
-        var frame = GeometryFrame.Create(contours);
-        double contact = frame.ContactDistance(contours);
-        var boundaries = Array.ConvertAll(contours, contour => BoundaryElement.Resolve(contour, frame, contact));
+        var (frame, contact) = GeometryFrame.ForContacts(contours);
+        var boundaries = Array.ConvertAll(contours, contour => BoundaryElement.Resolve(contour, frame, contact.Distance));
         for (var i = 1; i < contours.Length; i++)
         {
-            if (BoundariesConflict(boundaries[0], boundaries[i], contact) ||
+            if (BoundariesConflict(boundaries[0], boundaries[i], contact.Distance) ||
                 !Contains(contours[0], boundaries[i][0].Start, frame))
                 throw new ArgumentException("A hole must be strictly inside the outer contour, without touching its boundary.", nameof(geometry));
         }
@@ -50,9 +50,9 @@ internal static class GeometryTopology
         for (var j = i + 1; j < contours.Length; j++)
         {
             // Holes in separate boxes can neither touch nor contain one another.
-            if (bounds[i].IsApart(bounds[j], contact))
+            if (bounds[i].IsApart(bounds[j], contact.Distance))
                 continue;
-            if (BoundariesConflict(boundaries[i], boundaries[j], contact) ||
+            if (BoundariesConflict(boundaries[i], boundaries[j], contact.Distance) ||
                 Contains(contours[i], boundaries[j][0].Start, frame) ||
                 Contains(contours[j], boundaries[i][0].Start, frame))
                 throw new ArgumentException("Holes must be disjoint and cannot touch or contain one another.", nameof(geometry));
@@ -77,6 +77,9 @@ internal static class GeometryTopology
         // contact distance have at least this distance.
         if (a.Bounds.IsApart(b.Bounds, contact))
             return false;
+        // Without a contact distance both elements are axis-parallel lines, which are their boxes.
+        if (contact == 0)
+            return true;
         if (b.DistanceTo(a.Start) <= contact || b.DistanceTo(a.End) <= contact ||
             a.DistanceTo(b.Start) <= contact || a.DistanceTo(b.End) <= contact)
             return true;
@@ -97,7 +100,7 @@ internal static class GeometryTopology
     /// other element and a second intersection are. The stored joint is taken as the known intersection: solving for it
     /// again would be ill-conditioned at a tangent joint, whose rounded circles may just miss or cross each other.
     /// </summary>
-    private static bool? JoinedConflict(BoundaryElement a, BoundaryElement b, double contact)
+    private static bool? JoinedConflict(BoundaryElement a, BoundaryElement b, ContactDistance contact)
     {
         bool startJoined = a.StartJoint == b.StartJoint || a.StartJoint == b.EndJoint;
         bool endJoined = a.EndJoint == b.StartJoint || a.EndJoint == b.EndJoint;
@@ -106,17 +109,17 @@ internal static class GeometryTopology
         if (startJoined && endJoined)
         {
             // The two elements close the contour. Two lines enclose nothing, and two arcs must be distinct.
-            return a.IsArc && b.IsArc ? b.DistanceTo(a.PointAt(a.Sweep / 2)) <= contact : !a.IsArc && !b.IsArc;
+            return a.IsArc && b.IsArc ? b.DistanceTo(a.PointAt(a.Sweep / 2)) <= contact.Distance : !a.IsArc && !b.IsArc;
         }
         bool otherStartJoined = b.StartJoint == a.StartJoint || b.StartJoint == a.EndJoint;
-        if (b.DistanceTo(startJoined ? a.End : a.Start) <= contact ||
-            a.DistanceTo(otherStartJoined ? b.End : b.Start) <= contact)
+        if (b.DistanceTo(startJoined ? a.End : a.Start) <= contact.Distance ||
+            a.DistanceTo(otherStartJoined ? b.End : b.Start) <= contact.Distance)
             return true;
         if (a.IsArc && b.IsArc)
-            return ArcsMeetAgain(a, startJoined, b, contact);
+            return ArcsMeetAgain(a, startJoined, b, otherStartJoined, contact.Joint);
         if (a.IsArc)
-            return LineMeetsArcAgain(b, otherStartJoined, a, contact);
-        return b.IsArc && LineMeetsArcAgain(a, startJoined, b, contact);
+            return LineMeetsArcAgain(b, otherStartJoined, a, startJoined, contact.Joint);
+        return b.IsArc && LineMeetsArcAgain(a, startJoined, b, otherStartJoined, contact.Joint);
     }
 
     private static bool LineMeetsArc(BoundaryElement line, BoundaryElement arc, double contact)
@@ -139,16 +142,20 @@ internal static class GeometryTopology
             position >= 0 && position <= length && arc.Covers(line.Start + direction * position);
     }
 
-    private static bool LineMeetsArcAgain(BoundaryElement line, bool fromStart, BoundaryElement arc, double contact)
+    /// <summary>
+    /// A line and an arc cross again behind their joint if they separate in between by more than the coordinates near the
+    /// joint are rounded. Rounding makes about half of all tangent joints cross again, but only behind a gap that is
+    /// far thinner. The distance to the second intersection does not tell the cases apart: it grows with the radius.
+    /// </summary>
+    private static bool LineMeetsArcAgain(BoundaryElement line, bool lineFromStart, BoundaryElement arc, bool arcFromStart, double depth)
     {
-        var joint = fromStart ? line.Start : line.End;
-        var direction = (fromStart ? line.End : line.Start) - joint;
+        var joint = lineFromStart ? line.Start : line.End;
+        var direction = (lineFromStart ? line.End : line.Start) - joint;
         double length = GeometryMath.Hypot(direction.Y, direction.Z);
         direction *= 1 / length;
         double chord = -2 * GeometryMath.Dot(joint - arc.Center, direction).Value;
-        // A chord whose arc nowhere leaves it by more than the contact distance belongs to the joint.
-        return chord > contact && chord <= length && arc.Covers(joint + direction * chord) &&
-            Math.Abs(arc.OffsetFromCircle(joint + direction * (chord / 2))) > contact;
+        var second = joint + direction * chord;
+        return chord > 0 && chord <= length && arc.Covers(second) && arc.HeightTo(second, arcFromStart) > depth;
     }
 
     private static bool ArcsMeet(BoundaryElement a, BoundaryElement b, double contact)
@@ -175,22 +182,22 @@ internal static class GeometryTopology
         bool Meets(Point2 point) => a.Covers(point) && b.Covers(point);
     }
 
-    private static bool ArcsMeetAgain(BoundaryElement a, bool fromStart, BoundaryElement b, double contact)
+    /// <summary>As for a line and an arc; the heights of both arcs stand on their common chord.</summary>
+    private static bool ArcsMeetAgain(BoundaryElement a, bool aFromStart, BoundaryElement b, bool bFromStart, double depth)
     {
         var separation = b.Center - a.Center;
         double distance = GeometryMath.Hypot(separation.Y, separation.Z);
         if (distance == 0)
             return false;
         // The second intersection is the mirror image of the joint across the line of centres.
-        var joint = fromStart ? a.Start : a.End;
+        var joint = aFromStart ? a.Start : a.End;
         var normal = new Point2(-separation.Z / distance, separation.Y / distance);
-        double chord = 2 * GeometryMath.Dot(joint - a.Center, normal).Value;
-        var second = joint - normal * chord;
-        if (Math.Abs(chord) <= contact || !a.Covers(second) || !b.Covers(second))
+        var second = joint - normal * (2 * GeometryMath.Dot(joint - a.Center, normal).Value);
+        if (!a.Covers(second) || !b.Covers(second))
             return false;
-        // As for a line, arcs that nowhere separate by more than the contact distance up to there share the joint.
-        double parameter = a.ParameterOf(second);
-        return b.DistanceTo(a.PointAt(((fromStart ? 0 : a.Sweep) + parameter) / 2)) > contact;
+        double first = a.HeightTo(second, aFromStart), other = b.HeightTo(second, bFromStart);
+        bool sameSide = a.IsCounterclockwise == aFromStart == (b.IsCounterclockwise == bFromStart);
+        return (sameSide ? Math.Abs(first - other) : first + other) > depth;
     }
 
     private static bool Contains(SectionContour contour, Point2 point, GeometryFrame frame)

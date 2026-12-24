@@ -71,6 +71,8 @@ internal readonly struct Extended
         this.high = sum;
     }
 
+    internal static Extended Pi { get; } = new(Math.PI, 1.2246467991473532e-16);
+
     public double Value => high + low;
     internal double High => high;
     internal double Low => low;
@@ -80,6 +82,47 @@ internal readonly struct Extended
     {
         var product = a * b;
         return new(product, Math.FusedMultiplyAdd(a, b, -product));
+    }
+
+    /// <summary>The exact difference of two coordinates.</summary>
+    internal static Extended Difference(double a, double b)
+    {
+        var difference = a - b;
+        var carry = difference - a;
+        return new(difference, (a - (difference - carry)) - (b + carry));
+    }
+
+    /// <summary>The value times a power of two.</summary>
+    internal Extended Scale(int exponent) => new(Math.ScaleB(high, exponent), Math.ScaleB(low, exponent));
+
+    internal static Extended Sqrt(Extended value)
+    {
+        if (value.high <= 0)
+            return 0;
+        var root = Math.Sqrt(value.high);
+        return root + (value - Product(root, root)) / (2 * root);
+    }
+
+    /// <summary>
+    /// Sine and cosine of an angle in [0, 2 pi]: the Taylor series of the angle divided by 64, doubled six times. The
+    /// absolute error stays below 2^-90.
+    /// </summary>
+    internal static (Extended Sine, Extended Cosine) SinCos(double angle)
+    {
+        Extended reduced = angle / 64;
+        var square = reduced * reduced;
+        // With |x| below 0.1 the last terms are x^19 / 19! and x^18 / 18!. The sum 1 - cos keeps its relative accuracy.
+        Extended sine = 0, versine = 0;
+        for (var k = 9; k >= 1; k--)
+        {
+            sine = -square * (1 + sine) / (2.0 * k * (2.0 * k + 1));
+            versine = -square * (1 + versine) / ((2.0 * k + 1) * (2.0 * k + 2));
+        }
+        sine = reduced * (1 + sine);
+        versine = square / 2 * (1 + versine);
+        for (var i = 0; i < 6; i++)
+            (sine, versine) = (2 * sine * (1 - versine), 2 * versine * (2 - versine));
+        return (sine, 1 - versine);
     }
 
     public static Extended operator +(Extended a, Extended b)
@@ -109,6 +152,13 @@ internal readonly struct Extended
     }
 }
 
+/// <summary>
+/// The distance below which the stored coordinates do not separate two boundary elements, and the depth below which they
+/// do not separate two elements that leave a common joint. The latter excludes the radii: near the joint the rounding of
+/// a distant centre only turns a curve about the joint, so it says nothing about the distance of the curves there.
+/// </summary>
+internal readonly record struct ContactDistance(double Distance, double Joint);
+
 /// <summary>One translated frame with an exact power-of-two scale for all contours.</summary>
 internal sealed class GeometryFrame
 {
@@ -120,6 +170,9 @@ internal sealed class GeometryFrame
 
     internal SectionPoint Origin { get; }
     internal int Exponent { get; }
+
+    /// <summary>The stored coordinates themselves, for contours that are compared exactly.</summary>
+    internal static GeometryFrame Stored { get; } = new(SectionPoint.FromMeters(0, 0), 0);
 
     internal static GeometryFrame Create(IEnumerable<SectionContour> contours)
     {
@@ -154,28 +207,42 @@ internal sealed class GeometryFrame
     }
 
     /// <summary>
-    /// The distance below which the stored coordinates do not separate two boundary elements: the rounding budget at
-    /// the scale of the contours, of their distance from the coordinate origin and of their radii. It is zero for
-    /// contours of axis-parallel lines only: comparing their stored coordinates is exact at any scale.
+    /// The frame and the contact distances in which the boundaries of the contours are compared. Contours of
+    /// axis-parallel lines only are compared in their stored coordinates and without any distance: a translation could
+    /// already round a difference away. All others have the rounding budget at the scale of the contours and of their
+    /// distance from the coordinate origin, <see cref="ContactDistance.Joint"/>, and of their radii in addition.
     /// </summary>
-    internal double ContactDistance(IEnumerable<SectionContour> contours)
+    internal static (GeometryFrame Frame, ContactDistance Contact) ForContacts(SectionContour[] contours)
     {
-        double magnitude = 0;
+        double points = 0, circles = 0;
         var exact = true;
         foreach (var contour in contours)
         foreach (var segment in contour.Segments)
         {
             exact &= segment is SectionLine && (segment.Start.Y == segment.End.Y || segment.Start.Z == segment.End.Z);
-            magnitude = Math.Max(magnitude, GeometryMath.Magnitude(segment.Start));
+            points = Math.Max(points, GeometryMath.Magnitude(segment.Start));
             if (segment is SectionArc arc)
-                magnitude = Math.Max(magnitude, Math.Max(GeometryMath.Magnitude(arc.Center), arc.Radius.Meters));
+                circles = Math.Max(circles, Math.Max(GeometryMath.Magnitude(arc.Center), arc.Radius.Meters));
         }
-        return exact ? 0 : GeometryMath.Roundoff * Math.Max(1, Math.ScaleB(magnitude, -Exponent));
+        if (exact)
+            return (Stored, default);
+        var frame = Create(contours);
+        return (frame, new(Budget(Math.Max(points, circles)), Budget(points)));
+
+        double Budget(double magnitude) => GeometryMath.Roundoff * Math.Max(1, Math.ScaleB(magnitude, -frame.Exponent));
     }
 
     internal Point2 Point(SectionPoint point) => new(
         Math.ScaleB(DomainGuard.Finite(point.Y.Meters - Origin.Y.Meters, nameof(point)), -Exponent),
         Math.ScaleB(DomainGuard.Finite(point.Z.Meters - Origin.Z.Meters, nameof(point)), -Exponent));
+
+    /// <summary>The coordinates of a point without the rounding of the translation.</summary>
+    internal (Extended Y, Extended Z) Exact(SectionPoint point) => Exact(point, Origin);
+
+    /// <summary>The exact scaled vector between two stored points.</summary>
+    internal (Extended Y, Extended Z) Exact(SectionPoint point, SectionPoint origin) => (
+        Extended.Difference(point.Y.Meters, origin.Y.Meters).Scale(-Exponent),
+        Extended.Difference(point.Z.Meters, origin.Z.Meters).Scale(-Exponent));
 
     internal double Radius(SectionArc arc) => DomainGuard.Positive(
         Math.ScaleB(arc.Radius.Meters, -Exponent), nameof(arc));
