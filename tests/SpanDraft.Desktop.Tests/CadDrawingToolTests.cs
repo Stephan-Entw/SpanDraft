@@ -60,7 +60,10 @@ public sealed class CadDrawingToolTests
         Assert.Equal(file, model.SelectedEntities.Count);
         Assert.Null(model.Section);
         Assert.True(model.HasProblems);
-        Assert.False(drawing.Named<Grid>("EditsRow").IsVisible);
+        // No change is left. The row stays only for the way forward again.
+        Assert.Equal("Keine Änderung", model.EditsText);
+        Assert.False(model.CanUndoEdit || model.CanResetEdits);
+        Assert.True(model.CanRedoEdit && drawing.Named<Grid>("EditsRow").IsVisible);
     }
 
     [Theory]

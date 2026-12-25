@@ -105,9 +105,9 @@ internal sealed class CadImportDrawing : IDisposable
     internal void Key(Key key, KeyModifiers modifiers) =>
         Canvas.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = modifiers });
 
-    // Positions are given in the drawing, with a deviation in pixels.
-    private Point Screen(double x, double y, double dx, double dy) => Canvas.TranslatePoint(new(
-        (x + origin) * Canvas.Zoom + Canvas.Offset.X + dx, Canvas.Offset.Y - (y + origin) * Canvas.Zoom + dy), Window)!.Value;
+    // Positions are given in the drawing, with a deviation in pixels. They are where the drawing is shown, however it is turned.
+    private Point Screen(double x, double y, double dx, double dy) =>
+        Canvas.TranslatePoint(Canvas.Screen(new(x + origin, y + origin)) + new Vector(dx, dy), Window)!.Value;
 
     internal void Move(double x, double y, double dx = 0, double dy = 0, KeyModifiers modifiers = KeyModifiers.None) =>
         Canvas.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, Canvas, mouse, Window, Screen(x, y, dx, dy), 0,

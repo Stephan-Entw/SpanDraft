@@ -829,8 +829,28 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportEditsTip" xml:space="preserve"><value>Your changes to this drawing. The CAD file stays as it is. An added element is also removed when it is deselected with the Element tool.</value></data>
   <data name="CadImportUndoEdit" xml:space="preserve"><value>Undo last change</value></data>
   <data name="CadImportUndoEditTip" xml:space="preserve"><value>Undo the last change (Ctrl+Z)</value></data>
+  <data name="CadImportRedoEdit" xml:space="preserve"><value>Redo last change</value></data>
+  <data name="CadImportRedoEditTip" xml:space="preserve"><value>Redo the change taken back last (Ctrl+Shift+Z)</value></data>
+  <data name="CadImportEditsTurned" xml:space="preserve"><value>Rotated: {0}°</value></data>
+  <data name="CadImportEditsMirrored" xml:space="preserve"><value>Mirrored: {0}</value></data>
+  <data name="CadImportRotate" xml:space="preserve"><value>Rotate</value></data>
+  <data name="CadImportRotateTip" xml:space="preserve"><value>Rotate the whole drawing or align it with a straight edge. The centre is the selection, or the visible area without one.</value></data>
+  <data name="CadImportTurnLeft" xml:space="preserve"><value>90° left</value></data>
+  <data name="CadImportTurnRight" xml:space="preserve"><value>90° right</value></data>
+  <data name="CadImportFreeAngle" xml:space="preserve"><value>Custom angle</value></data>
+  <data name="CadImportEdgeLevel" xml:space="preserve"><value>Edge horizontal</value></data>
+  <data name="CadImportEdgeUpright" xml:space="preserve"><value>Edge vertical</value></data>
+  <data name="CadImportMirror" xml:space="preserve"><value>Mirror</value></data>
+  <data name="CadImportMirrorTip" xml:space="preserve"><value>Mirror the whole drawing. The centre is the selection, or the visible area without one.</value></data>
+  <data name="CadImportMirrorSideways" xml:space="preserve"><value>Left ↔ right</value></data>
+  <data name="CadImportMirrorUpright" xml:space="preserve"><value>Top ↕ bottom</value></data>
+  <data name="CadImportPickEdge" xml:space="preserve"><value>Pick a straight edge</value></data>
+  <data name="CadImportAngle" xml:space="preserve"><value>Angle</value></data>
+  <data name="CadImportAngleHint" xml:space="preserve"><value>Positive: counter-clockwise</value></data>
+  <data name="CadImportAngleError" xml:space="preserve"><value>Enter an angle from −360° to 360°</value></data>
+  <data name="CadImportOrientationRefused" xml:space="preserve"><value>The section cannot be represented in this orientation.</value></data>
   <data name="CadImportResetEdits" xml:space="preserve"><value>Reset changes</value></data>
-  <data name="CadImportResetEditsTip" xml:space="preserve"><value>Remove added elements and decisions about gaps, and select loose elements again that were deselected. Selection, unit, scale and accuracy stay.</value></data>
+  <data name="CadImportResetEditsTip" xml:space="preserve"><value>Remove added elements and decisions about gaps, select loose elements again that were deselected, and show the drawing as in the file. Selection, unit, scale and accuracy stay.</value></data>
   <data name="CadImportAddedLineOne" xml:space="preserve"><value>{0} line</value></data>
   <data name="CadImportAddedLineMany" xml:space="preserve"><value>{0} lines</value></data>
   <data name="CadImportAddedArcOne" xml:space="preserve"><value>{0} arc</value></data>

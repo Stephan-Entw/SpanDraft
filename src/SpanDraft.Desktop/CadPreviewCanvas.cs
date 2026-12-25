@@ -13,7 +13,10 @@ namespace SpanDraft.Desktop;
 /// </summary>
 public sealed class CadPreviewCanvas : Control
 {
-    internal sealed record Stroke(ImportEntityId Entity, ImportEntityId Curve, RawBlockId Space, Point[] Points);
+    /// <param name="Points">The curve as it is drawn, in the coordinates of the drawing.</param>
+    /// <param name="IsStraight">Whether the curve is a straight line of the drawing, which can be levelled.</param>
+    /// <param name="Conic">The exact curve of an arc, a circle or an ellipse.</param>
+    internal sealed record Stroke(ImportEntityId Entity, ImportEntityId Curve, RawBlockId Space, Point[] Points, bool IsStraight = false, PlacedConic? Conic = null);
     private const double ZoomStep = 1.25;
     private IReadOnlyList<Stroke> strokes = [];
     private double zoom = 1;
@@ -54,6 +57,36 @@ public sealed class CadPreviewCanvas : Control
             Cursor = value ? new Cursor(StandardCursorType.Cross) : null;
         }
     }
+    private bool aligning;
+    /// <summary>With the tool for levelling a click picks a straight line of the drawing.</summary>
+    internal bool IsAligning
+    {
+        get => aligning;
+        set
+        {
+            if (aligning == value) return;
+            aligning = value;
+            (PointerAt, Edge) = (null, null);
+            // The tool that was active before keeps its own pointer.
+            Cursor = drawingTool ? new Cursor(StandardCursorType.Cross) : null;
+        }
+    }
+    /// <summary>The straight line a click would pick.</summary>
+    internal Stroke? Edge { get; private set; }
+    private CadDrawingPose pose = CadDrawingPose.Original;
+    /// <summary>How the drawing is turned and mirrored. Zoom and the visible area stay the same when it changes.</summary>
+    internal CadDrawingPose Pose
+    {
+        get => pose;
+        set
+        {
+            if (ReferenceEquals(pose, value)) return;
+            pose = value;
+            if (!fitPending) ShowView();
+        }
+    }
+    /// <summary>The middle of the visible area, in the coordinates in which the drawing is shown.</summary>
+    internal Point VisibleCentre => new((Bounds.Width / 2 - offset.X) / zoom, (offset.Y - Bounds.Height / 2) / zoom);
     internal double Zoom => zoom;
     internal Vector Offset => offset;
 
@@ -67,7 +100,11 @@ public sealed class CadPreviewCanvas : Control
     internal event DrawingInput? Hovered;
     internal event DrawingInput? Picked;
     internal event Action? HoverEnded;
-    /// <summary>Where the pointer is while drawing, or null while it is outside or moves the drawing.</summary>
+    /// <summary>A straight line was picked for levelling.</summary>
+    internal event Action<Stroke>? EdgePicked;
+    /// <summary>The pointer has moved while a line is being picked for levelling.</summary>
+    internal event Action? EdgeSought;
+    /// <summary>Where the pointer is while drawing or picking a line, or null while it is outside or moves the drawing.</summary>
     internal Point? PointerAt { get; private set; }
     private bool straight;
     /// <summary>The distance on the screen within which a point of the drawing is taken over.</summary>
@@ -101,6 +138,22 @@ public sealed class CadPreviewCanvas : Control
             return extent;
         }
 
+        private ILookup<ImportEntityId, Stroke>? strokesOf;
+
+        /// <summary>The extent of the given entities as they are shown, or null when it is empty or spans drawing spaces.</summary>
+        internal PreviewBounds? BoundsOf(IEnumerable<ImportEntityId> entities, CadDrawingPose pose)
+        {
+            var ids = entities as IReadOnlyCollection<ImportEntityId> ?? [.. entities];
+            // Without a turn the extents are known already. They also tell whether all entities lie in one space.
+            var known = BoundsOf(ids);
+            if (known is null || pose.IsOriginal) return known;
+            strokesOf ??= Strokes.ToLookup(stroke => stroke.Entity);
+            PreviewBounds? extent = null;
+            foreach (var stroke in ids.SelectMany(id => strokesOf[id]))
+                if (pose.BoundsOf(stroke) is { } bounds) extent = extent?.Union(bounds) ?? bounds;
+            return extent ?? known;
+        }
+
         internal IEnumerable<RawBlockId> Spaces => Strokes.Select(stroke => stroke.Space).Distinct();
     }
 
@@ -116,7 +169,8 @@ public sealed class CadPreviewCanvas : Control
                 PlacedConic conic => Enumerable.Range(0, 97).Select(i => ToPoint(conic.PointAt(conic.StartParameter + conic.Sweep * i / 96))).ToArray(),
                 _ => []
             };
-            if (points.Length > 0) prepared.Add(new(c.Entity.Id, c.Id, c.Entity.Space, points));
+            if (points.Length > 0)
+                prepared.Add(new(c.Entity.Id, c.Id, c.Entity.Space, points, c is PlacedLine { IsDegenerate: false } && points[0] != points[1], c as PlacedConic));
         }
         foreach (var a in curves.Approximations)
         {
@@ -127,15 +181,7 @@ public sealed class CadPreviewCanvas : Control
         foreach (var stroke in prepared)
         {
             token.ThrowIfCancellationRequested();
-            PreviewBounds? extent = null;
-            foreach (var point in stroke.Points)
-            {
-                if (!double.IsFinite(point.X) || !double.IsFinite(point.Y))
-                    continue;
-                var bound = new PreviewBounds(point.X, point.Y, point.X, point.Y);
-                extent = extent?.Union(bound) ?? bound;
-            }
-            if (extent is { } value)
+            if (CadDrawingPose.Original.BoundsOf(stroke) is { } value)
                 bounds[stroke.Entity] = (stroke.Space, bounds.TryGetValue(stroke.Entity, out var existing) ? existing.Bounds.Union(value) : value);
         }
         return new(prepared, bounds, curves.Diagnostics.Select(d => $"Curve {d.Issue}: {d.Description}").ToArray());
@@ -146,6 +192,8 @@ public sealed class CadPreviewCanvas : Control
     internal void SetGeometry(Geometry? geometry, bool keepView = false)
     {
         strokes = geometry?.Strokes ?? [];
+        // The line under the pointer belongs to the earlier drawing.
+        Edge = null;
         if (keepView && !fitPending) { ShowView(); return; }
         fitPending = true;
         Fit();
@@ -166,27 +214,37 @@ public sealed class CadPreviewCanvas : Control
     /// <summary>The pointer rests while the drawing below it or the element being drawn has changed.</summary>
     internal void HoverAgain()
     {
-        if (IsDrawing && PointerAt is { } at) Hovered?.Invoke(Drawing(at), SnapDistance / zoom, straight);
+        if (PointerAt is not { } at) return;
+        if (IsDrawing) Hovered?.Invoke(Drawing(at), SnapDistance / zoom, straight);
+        else if (IsAligning) Seek(at);
     }
 
     /// <summary>What a note must not cover: the whole loose element, or the marked points with their rings.</summary>
+    /// <param name="place">The place with its points in the coordinates of the drawing.</param>
+    /// <param name="elements">The extent of its elements as they are shown.</param>
     internal Rect? ScreenOf(CadImportProblem place, PreviewBounds? elements)
     {
         const double ring = 14;
         if (elements is { } bounds && (place.Points.Length == 0 || place.Kind == CadImportProblemKind.Loose))
-            return new Rect(Screen(new(bounds.MinX, bounds.MaxY)), Screen(new(bounds.MaxX, bounds.MinY))).Inflate(place.Points.Length == 0 ? 0 : ring);
+            return new Rect(View(new(bounds.MinX, bounds.MaxY)), View(new(bounds.MaxX, bounds.MinY))).Inflate(place.Points.Length == 0 ? 0 : ring);
         if (place.Points.Length == 0) return null;
         var points = place.Points.Select(p => Screen(ToPoint(p))).ToArray();
         return new Rect(new Point(points.Min(p => p.X), points.Min(p => p.Y)), new Point(points.Max(p => p.X), points.Max(p => p.Y))).Inflate(ring);
     }
 
-    private Point Screen(Point p) => new(p.X * zoom + offset.X, -p.Y * zoom + offset.Y);
+    // The drawing as it is shown, and from there the screen.
+    private Point View(Point shown) => new(shown.X * zoom + offset.X, -shown.Y * zoom + offset.Y);
 
-    private Point Drawing(Point p) => new((p.X - offset.X) / zoom, (offset.Y - p.Y) / zoom);
+    /// <summary>The position on the canvas of a point of the drawing.</summary>
+    internal Point Screen(Point drawing) => View(pose.ToShown(drawing));
+
+    private Point Drawing(Point p) => pose.ToDrawing(new((p.X - offset.X) / zoom, (offset.Y - p.Y) / zoom));
+
+    private Point[] ShownPoints() => [.. Visible.SelectMany(s => s.Points).Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y)).Select(pose.ToShown)];
 
     public void Fit()
     {
-        var pts = Visible.SelectMany(s => s.Points).Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y)).ToArray();
+        var pts = ShownPoints();
         if (pts.Length == 0 || Bounds.Width <= 0 || Bounds.Height <= 0) { InvalidateVisual(); return; }
         fitPending = false;
         fitted = true;
@@ -202,17 +260,21 @@ public sealed class CadPreviewCanvas : Control
     /// completely and as large as that allows, but with at least a quarter of the selection around it, so that it can be
     /// recognised in the section, or closer until a small gap becomes visible. A place without points shows its elements.
     /// </summary>
+    /// <param name="place">The place with its points in the coordinates of the drawing.</param>
+    /// <param name="elements">The extent of its elements as they are shown.</param>
+    /// <param name="selection">The extent of the selection as it is shown.</param>
     internal void Show(CadImportProblem place, PreviewBounds? elements, PreviewBounds? selection)
     {
         if (Bounds.Width <= 0 || Bounds.Height <= 0) return;
-        var pts = Visible.SelectMany(s => s.Points).Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y)).ToArray();
+        var pts = ShownPoints();
         if (pts.Length == 0) return;
         double drawing = Math.Max(pts.Max(p => p.X) - pts.Min(p => p.X), pts.Max(p => p.Y) - pts.Min(p => p.Y));
         double least = (selection is { } s ? Math.Max(s.MaxX - s.MinX, s.MaxY - s.MinY) : drawing) / 4;
         PreviewBounds extent;
         if (place.Points.Length > 0 && place.Kind != CadImportProblemKind.Loose)
         {
-            extent = new(place.Points.Min(p => p.X), place.Points.Min(p => p.Y), place.Points.Max(p => p.X), place.Points.Max(p => p.Y));
+            var points = place.Points.Select(p => pose.ToShown(ToPoint(p))).ToArray();
+            extent = new(points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y));
             // A gap too small to see at a useful zoom keeps the overview: the ring marks it.
             if (place.Gap is { } gap && gap * 40 > least / 50) least = Math.Min(gap * 40, least);
         }
@@ -299,7 +361,8 @@ public sealed class CadPreviewCanvas : Control
             foreach (var node in loose ? [] : place.Points) context.DrawEllipse(null, new Pen(mark, 2), Screen(ToPoint(node)), 12, 12);
         }
         if (IsDrawing && Sketch is { } sketch) DrawSketch(context, sketch, accent);
-        if (dragStart is { } start && !panning && !IsDrawing)
+        if (Edge is { } edge) context.DrawLine(new Pen(accent, 4, lineCap: PenLineCap.Round), Screen(edge.Points[0]), Screen(edge.Points[1]));
+        if (dragStart is { } start && !panning && !IsDrawing && !IsAligning)
             context.DrawRectangle(null, new Pen(accent, 1, new DashStyle([4, 3], 0)), new Rect(start, dragCurrent));
 
         void DrawOpen(PlacedPoint node, bool decision) =>
@@ -370,8 +433,9 @@ public sealed class CadPreviewCanvas : Control
         if (!properties.IsLeftButtonPressed && !properties.IsMiddleButtonPressed && !properties.IsRightButtonPressed) return;
         Focus();
         panning = !properties.IsLeftButtonPressed; dragStart = dragCurrent = e.GetPosition(this); e.Pointer.Capture(this); e.Handled = true;
-        if (!IsDrawing) return;
+        if (!IsDrawing && !IsAligning) return;
         if (panning) { LeavePointer(); return; }
+        if (IsAligning) return;
         // The first point is set at once, so that the element can also be drawn by dragging to its second point.
         bool begins = Sketch is not { Points.Length: > 0 };
         Input(Picked, e);
@@ -389,21 +453,44 @@ public sealed class CadPreviewCanvas : Control
         target?.Invoke(Drawing(at), SnapDistance / zoom, straight);
     }
 
+    private const double HitDistance = 7;
+
+    private void Seek(Point at)
+    {
+        PointerAt = at;
+        var edge = Nearest(at, Visible.Where(s => s.IsStraight));
+        if (!ReferenceEquals(edge, Edge))
+        {
+            Edge = edge;
+            Cursor = edge is null ? null : new Cursor(StandardCursorType.Hand);
+            InvalidateVisual();
+        }
+        EdgeSought?.Invoke();
+    }
+
+    private Stroke? Nearest(Point at, IEnumerable<Stroke> among)
+    {
+        var hit = among.SelectMany(s => Enumerable.Range(1, s.Points.Length - 1).Select(i => (Stroke: s, Distance: Distance(at, Screen(s.Points[i - 1]), Screen(s.Points[i]))))).OrderBy(x => x.Distance).FirstOrDefault();
+        return hit.Stroke is not null && hit.Distance <= HitDistance ? hit.Stroke : null;
+    }
+
     private void LeavePointer()
     {
         PointerAt = null;
+        if (Edge is not null) { (Edge, Cursor) = (null, null); InvalidateVisual(); }
         HoverEnded?.Invoke();
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
-        if (IsDrawing) LeavePointer();
+        if (IsDrawing || IsAligning) LeavePointer();
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         if (IsDrawing && (dragStart is null || !panning)) { Input(Hovered, e); return; }
+        if (IsAligning && (dragStart is null || !panning)) { Seek(e.GetPosition(this)); return; }
         if (dragStart is null) return;
         var p = e.GetPosition(this);
         if (panning) { offset += p - dragCurrent; fitted = false; }
@@ -421,13 +508,16 @@ public sealed class CadPreviewCanvas : Control
             draggingEnd = false;
         }
         else if (IsDrawing) Input(Hovered, e);
+        else if (IsAligning)
+        {
+            Seek(end);
+            if (!panning && Point.Distance(start, end) < 5 && Edge is { } edge) EdgePicked?.Invoke(edge);
+        }
         else if (!panning)
         {
             if (Math.Sqrt(Math.Pow(end.X - start.X, 2) + Math.Pow(end.Y - start.Y, 2)) < 5)
             {
-                var hit = Visible.SelectMany(s => Enumerable.Range(1, s.Points.Length - 1).Select(i => (Stroke: s, Distance: Distance(end, Screen(s.Points[i - 1]), Screen(s.Points[i]))))).OrderBy(x => x.Distance).FirstOrDefault();
-                if (hit.Stroke is not null && hit.Distance <= 7)
-                    ElementClicked?.Invoke(hit.Stroke.Entity, hit.Stroke.Curve);
+                if (Nearest(end, Visible) is { } hit) ElementClicked?.Invoke(hit.Entity, hit.Curve);
             }
             else
             {

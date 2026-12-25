@@ -8,6 +8,23 @@
              x:Class="SpanDraft.Desktop.Views.CadImportWorkspaceView"
              x:DataType="vm:CadImportWorkspaceViewModel">
   <UserControl.Styles>
+    <!-- The button of a group looks like an active tool while its menu is open. -->
+    <Style Selector="Border.toolRail Button.toolbar:flyout-open">
+      <Setter Property="Background" Value="{DynamicResource AccentSubtle}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentPressed}" />
+    </Style>
+    <!-- The commands of a group show their icons as large as the rail does. -->
+    <Style Selector="MenuFlyoutPresenter.toolGroup">
+      <Setter Property="MinWidth" Value="194" />
+    </Style>
+    <Style Selector="MenuFlyoutPresenter.toolGroup MenuItem">
+      <Setter Property="MinHeight" Value="38" />
+    </Style>
+    <Style Selector="MenuFlyoutPresenter.toolGroup MenuItem /template/ ContentControl#PART_IconPresenter">
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="24" />
+    </Style>
     <Style Selector="StackPanel.inspectorSection">
       <Setter Property="Spacing" Value="{StaticResource Space8}" />
       <Setter Property="Margin" Value="16,16,16,16" />
@@ -140,6 +157,46 @@
                 <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadArc}" Stretch="Uniform" />
               </ToggleButton>
               <Rectangle Classes="railSeparator" />
+              <!-- Commands for the whole drawing. The triangle of the icon stands for the menu, and the whole button opens it. -->
+              <Button x:Name="RailRotateButton" Classes="toolbar" IsEnabled="{Binding HasDrawing}"
+                      AutomationProperties.Name="{x:Static resources:Strings.CadImportRotate}" AutomationProperties.HelpText="{x:Static resources:Strings.CadImportRotateTip}">
+                <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadRotate}" Stretch="Uniform" />
+                <Button.Flyout>
+                  <MenuFlyout Placement="RightEdgeAlignedTop" HorizontalOffset="14" FlyoutPresenterClasses="toolGroup">
+                    <MenuItem x:Name="TurnLeftItem" Header="{x:Static resources:Strings.CadImportTurnLeft}" Command="{Binding TurnLeftCommand}">
+                      <MenuItem.Icon><Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadRotateCcw}" Stretch="Uniform" /></MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem x:Name="TurnRightItem" Header="{x:Static resources:Strings.CadImportTurnRight}" Command="{Binding TurnRightCommand}">
+                      <MenuItem.Icon><Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadRotateCw}" Stretch="Uniform" /></MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem x:Name="FreeAngleItem" Header="{x:Static resources:Strings.CadImportFreeAngle}" Click="OpenAngle">
+                      <MenuItem.Icon><Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadRotateAngle}" Stretch="Uniform" /></MenuItem.Icon>
+                    </MenuItem>
+                    <Separator />
+                    <MenuItem x:Name="EdgeLevelItem" Header="{x:Static resources:Strings.CadImportEdgeLevel}" Command="{Binding LevelModeCommand}">
+                      <MenuItem.Icon><Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadAlignHorizontal}" Stretch="Uniform" /></MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem x:Name="EdgeUprightItem" Header="{x:Static resources:Strings.CadImportEdgeUpright}" Command="{Binding UprightModeCommand}">
+                      <MenuItem.Icon><Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadAlignVertical}" Stretch="Uniform" /></MenuItem.Icon>
+                    </MenuItem>
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
+              <Button x:Name="RailMirrorButton" Classes="toolbar" IsEnabled="{Binding HasDrawing}"
+                      AutomationProperties.Name="{x:Static resources:Strings.CadImportMirror}" AutomationProperties.HelpText="{x:Static resources:Strings.CadImportMirrorTip}">
+                <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadMirror}" Stretch="Uniform" />
+                <Button.Flyout>
+                  <MenuFlyout Placement="RightEdgeAlignedTop" HorizontalOffset="14" FlyoutPresenterClasses="toolGroup">
+                    <MenuItem x:Name="MirrorSidewaysItem" Header="{x:Static resources:Strings.CadImportMirrorSideways}" Command="{Binding MirrorSidewaysCommand}">
+                      <MenuItem.Icon><Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadMirrorHorizontal}" Stretch="Uniform" /></MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem x:Name="MirrorUprightItem" Header="{x:Static resources:Strings.CadImportMirrorUpright}" Command="{Binding MirrorUprightCommand}">
+                      <MenuItem.Icon><Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadMirrorVertical}" Stretch="Uniform" /></MenuItem.Icon>
+                    </MenuItem>
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
+              <Rectangle Classes="railSeparator" />
               <Button x:Name="RailZoomInButton" Classes="toolbar" Click="ZoomIn" IsEnabled="{Binding CanNavigateDrawing}"
                       AutomationProperties.Name="{x:Static resources:Strings.CadImportZoomIn}" ToolTip.Tip="{x:Static resources:Strings.CadImportZoomInTip}">
                 <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.ZoomIn}" Stretch="Uniform" />
@@ -154,6 +211,10 @@
               </Button>
             </StackPanel>
             </Border>
+            <Popup x:Name="AnglePopup" PlacementTarget="{Binding #RailRotateButton}" Placement="RightEdgeAlignedTop" HorizontalOffset="14"
+                   IsLightDismissEnabled="True" ShouldUseOverlayLayer="True">
+              <controls:CadAngleFlyout x:Name="AngleEditor" />
+            </Popup>
           </Grid>
           <desktop:CadPreviewCanvas x:Name="DrawingCanvas" Grid.Column="1"
                                     AutomationProperties.Name="{x:Static resources:Strings.CadImportCanvasName}"
@@ -289,13 +350,19 @@
                         AutomationProperties.Name="{Binding ShowProblemText}" ToolTip.Tip="{x:Static resources:Strings.CadImportShowProblemTip}" />
               </StackPanel>
               <!-- What the user has changed. The file does not contain it, and every step can be taken back. -->
-              <Grid x:Name="EditsRow" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource Space8}" IsVisible="{Binding ShowsEdits}">
+              <Grid x:Name="EditsRow" ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource Space4}" IsVisible="{Binding ShowsEdits}">
                 <TextBlock x:Name="EditsLabel" Classes="hint" Text="{Binding EditsText}" VerticalAlignment="Center" ToolTip.Tip="{x:Static resources:Strings.CadImportEditsTip}" />
                 <Button x:Name="UndoEditButton" Grid.Column="1" Classes="iconToolbar" Width="32" Padding="0" VerticalAlignment="Top" Command="{Binding UndoEditCommand}"
                         AutomationProperties.Name="{x:Static resources:Strings.CadImportUndoEdit}" ToolTip.Tip="{x:Static resources:Strings.CadImportUndoEditTip}">
                   <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ArrowCounterclockwise}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                 </Button>
-                <Button x:Name="ResetEditsButton" Grid.Row="1" Grid.ColumnSpan="2" Classes="ghost" HorizontalAlignment="Left" Margin="-8,4,0,0" Padding="8,0"
+                <Button x:Name="RedoEditButton" Grid.Column="2" Classes="iconToolbar" Width="32" Padding="0" VerticalAlignment="Top" Command="{Binding RedoEditCommand}"
+                        AutomationProperties.Name="{x:Static resources:Strings.CadImportRedoEdit}" ToolTip.Tip="{x:Static resources:Strings.CadImportRedoEditTip}">
+                  <!-- The arrow for undo, mirrored. -->
+                  <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ArrowCounterclockwise}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                            RenderTransform="scaleX(-1)" />
+                </Button>
+                <Button x:Name="ResetEditsButton" Grid.Row="1" Grid.ColumnSpan="3" Classes="ghost" HorizontalAlignment="Left" Margin="-8,4,0,0" Padding="8,0"
                         Command="{Binding ResetEditsCommand}" IsVisible="{Binding CanResetEdits}" Content="{x:Static resources:Strings.CadImportResetEdits}"
                         AutomationProperties.Name="{x:Static resources:Strings.CadImportResetEdits}" ToolTip.Tip="{x:Static resources:Strings.CadImportResetEditsTip}" />
               </Grid>

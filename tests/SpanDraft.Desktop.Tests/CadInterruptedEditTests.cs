@@ -95,7 +95,8 @@ public sealed class CadInterruptedEditTests
             Again(copy);
             Assert.Equal(state, State(copy));
         }
-        Assert.False(copy.Model.CanUndoEdit || copy.Model.CanResetEdits || copy.Model.ShowsEdits);
+        Assert.False(copy.Model.CanUndoEdit || copy.Model.CanResetEdits);
+        Assert.Equal("Keine Änderung", copy.Model.EditsText);
     }
 
     [Theory]

@@ -815,7 +815,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportModeOuterTip" xml:space="preserve"><value>Eine Kante der Außenkontur des Materials anklicken</value></data>
   <data name="CadImportModeLine" xml:space="preserve"><value>Linie</value></data>
   <data name="CadImportModeLineTip" xml:space="preserve"><value>Fehlende Linie mit zwei Klicks ergänzen. Endpunkte und Schnittpunkte werden gefangen, mit Umschalt bleibt die Linie waagerecht oder senkrecht. Die Datei ändert sich nicht.</value></data>
-  <data name="CadImportModeArc" xml:space="preserve"><value>Bogen</value></data>
+  <data name="CadImportModeArc" xml:space="preserve"><value>Kreisbogen</value></data>
   <data name="CadImportModeArcTip" xml:space="preserve"><value>Fehlenden Bogen mit drei Klicks ergänzen: Anfang, Ende und Wölbung. Nahe am knickfreien Übergang rastet die Wölbung ein. Die Datei ändert sich nicht.</value></data>
   <data name="CadImportSketchStart" xml:space="preserve"><value>Anfangspunkt</value></data>
   <data name="CadImportSketchEnd" xml:space="preserve"><value>Endpunkt</value></data>
@@ -829,21 +829,41 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportEditsTip" xml:space="preserve"><value>Ihre Änderungen an dieser Zeichnung. Die CAD-Datei bleibt unverändert. Ein ergänztes Element wird auch entfernt, wenn es mit dem Werkzeug „Element“ abgewählt wird.</value></data>
   <data name="CadImportUndoEdit" xml:space="preserve"><value>Letzte Änderung rückgängig machen</value></data>
   <data name="CadImportUndoEditTip" xml:space="preserve"><value>Letzte Änderung rückgängig machen (Strg+Z)</value></data>
+  <data name="CadImportRedoEdit" xml:space="preserve"><value>Letzte Änderung wiederholen</value></data>
+  <data name="CadImportRedoEditTip" xml:space="preserve"><value>Zurückgenommene Änderung wiederholen (Strg+Umschalt+Z)</value></data>
+  <data name="CadImportEditsTurned" xml:space="preserve"><value>Gedreht: {0}°</value></data>
+  <data name="CadImportEditsMirrored" xml:space="preserve"><value>Gespiegelt: {0}</value></data>
+  <data name="CadImportRotate" xml:space="preserve"><value>Drehen</value></data>
+  <data name="CadImportRotateTip" xml:space="preserve"><value>Die ganze Zeichnung drehen oder nach einer geraden Kante ausrichten. Mitte ist die Auswahl, ohne Auswahl der sichtbare Ausschnitt.</value></data>
+  <data name="CadImportTurnLeft" xml:space="preserve"><value>90° nach links</value></data>
+  <data name="CadImportTurnRight" xml:space="preserve"><value>90° nach rechts</value></data>
+  <data name="CadImportFreeAngle" xml:space="preserve"><value>Freier Winkel</value></data>
+  <data name="CadImportEdgeLevel" xml:space="preserve"><value>Kante horizontal</value></data>
+  <data name="CadImportEdgeUpright" xml:space="preserve"><value>Kante vertikal</value></data>
+  <data name="CadImportMirror" xml:space="preserve"><value>Spiegeln</value></data>
+  <data name="CadImportMirrorTip" xml:space="preserve"><value>Die ganze Zeichnung spiegeln. Mitte ist die Auswahl, ohne Auswahl der sichtbare Ausschnitt.</value></data>
+  <data name="CadImportMirrorSideways" xml:space="preserve"><value>Links ↔ rechts</value></data>
+  <data name="CadImportMirrorUpright" xml:space="preserve"><value>Oben ↕ unten</value></data>
+  <data name="CadImportPickEdge" xml:space="preserve"><value>Gerade Kante wählen</value></data>
+  <data name="CadImportAngle" xml:space="preserve"><value>Drehwinkel</value></data>
+  <data name="CadImportAngleHint" xml:space="preserve"><value>Positiv: gegen den Uhrzeigersinn</value></data>
+  <data name="CadImportAngleError" xml:space="preserve"><value>Winkel von −360° bis 360° eingeben</value></data>
+  <data name="CadImportOrientationRefused" xml:space="preserve"><value>Der Querschnitt ist in dieser Ausrichtung nicht darstellbar.</value></data>
   <data name="CadImportResetEdits" xml:space="preserve"><value>Bearbeitung zurücksetzen</value></data>
-  <data name="CadImportResetEditsTip" xml:space="preserve"><value>Ergänzte Elemente und Entscheidungen zu Lücken entfernen und abgewählte lose Elemente wieder auswählen. Auswahl, Einheit, Maßstab und Genauigkeit bleiben.</value></data>
+  <data name="CadImportResetEditsTip" xml:space="preserve"><value>Ergänzte Elemente und Entscheidungen zu Lücken entfernen und abgewählte lose Elemente wieder auswählen und die Zeichnung wie in der Datei ausrichten. Auswahl, Einheit, Maßstab und Genauigkeit bleiben.</value></data>
   <data name="CadImportAddedLineOne" xml:space="preserve"><value>{0} Linie</value></data>
   <data name="CadImportAddedLineMany" xml:space="preserve"><value>{0} Linien</value></data>
   <data name="CadImportAddedArcOne" xml:space="preserve"><value>{0} Bogen</value></data>
   <data name="CadImportAddedArcMany" xml:space="preserve"><value>{0} Bögen</value></data>
   <data name="CadImportBridge" xml:space="preserve"><value>Mit Linie verbinden</value></data>
   <data name="CadImportBridgeTip" xml:space="preserve"><value>Eine neue gerade Linie zwischen den beiden Endpunkten ergänzen. Die vorhandenen Elemente bleiben unverändert.</value></data>
-  <data name="CadImportClearSelection" xml:space="preserve"><value>Auswahl löschen</value></data>
+  <data name="CadImportClearSelection" xml:space="preserve"><value>Auswahl aufheben</value></data>
   <data name="CadImportClearSelectionTip" xml:space="preserve"><value>Auswahl und Außenkontur verwerfen (Esc)</value></data>
   <data name="CadImportZoomIn" xml:space="preserve"><value>Vergrößern</value></data>
   <data name="CadImportZoomInTip" xml:space="preserve"><value>Vergrößern (+)</value></data>
   <data name="CadImportZoomOut" xml:space="preserve"><value>Verkleinern</value></data>
   <data name="CadImportZoomOutTip" xml:space="preserve"><value>Verkleinern (−)</value></data>
-  <data name="CadImportFit" xml:space="preserve"><value>Gesamtansicht</value></data>
+  <data name="CadImportFit" xml:space="preserve"><value>Ansicht einpassen</value></data>
   <data name="CadImportFitTip" xml:space="preserve"><value>Ganze Zeichnung anzeigen (0)</value></data>
   <data name="CadImportViewSection" xml:space="preserve"><value>Querschnitt</value></data>
   <data name="CadImportCanvasName" xml:space="preserve"><value>Originalzeichnung</value></data>
