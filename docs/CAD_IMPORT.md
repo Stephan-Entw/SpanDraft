@@ -649,10 +649,16 @@ the plane displacement. A contour error certificate does not specify the
 error of each calculated section property.
 
 The preview runs reading, placement, curve preparation and import in the
-background, reports actual processing phases, and invalidates outdated work
-when input changes. The synchronous reader and Core calls can finish their
-current operation before cancellation takes effect. Cancelled or superseded
-results are discarded. The normal workflow retains reader diagnostics and
+background and reports actual processing phases. Only one step runs at a time. A
+change withdraws the previous result before anything is calculated, cancels the
+running step if it became useless, and lets the next step start from the latest
+state. Any number of quick changes therefore needs at most one more run. The
+synchronous reader and Core calls can finish their current operation before
+cancellation takes effect. Cancelled, failed or superseded steps release nothing: a
+section can be applied only while it is the verified result of the current state.
+The previous section stays on display meanwhile and is marked as outdated only if
+the calculation takes longer than a moment. An addition that cannot be placed, or
+whose placement the user stops, is taken back. The normal workflow retains reader diagnostics and
 uses the existing evidence-based relevance rules.
 
 The preview distinguishes three outcomes. A verified section is shown at once with

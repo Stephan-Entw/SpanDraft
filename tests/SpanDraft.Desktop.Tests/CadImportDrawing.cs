@@ -41,6 +41,13 @@ internal sealed class CadImportDrawing : IDisposable
 
     internal void Load(string lines, string? circle = null, string raw = "")
     {
+        Complete(Open(lines, circle, raw));
+        Relayout();
+    }
+
+    /// <summary>Starts to open another drawing.</summary>
+    internal Task Open(string lines, string? circle = null, string raw = "")
+    {
         string At(string value) => (double.Parse(value, CultureInfo.InvariantCulture) + origin).ToString("R", CultureInfo.InvariantCulture);
         var text = new StringBuilder("0|SECTION|2|HEADER|9|$ACADVER|1|AC1015|0|ENDSEC|0|SECTION|2|ENTITIES|");
         int id = 0x100;
@@ -50,8 +57,7 @@ internal sealed class CadImportDrawing : IDisposable
         if (circle?.Split(' ') is [var x, var y, var radius])
             text.Append(CultureInfo.InvariantCulture, $"0|CIRCLE|5|{id:X}|100|AcDbEntity|8|0|100|AcDbCircle|10|{At(x)}|20|{At(y)}|30|0|40|{radius}|");
         using var stream = new MemoryStream(Encoding.ASCII.GetBytes((text + raw + "0|ENDSEC|0|EOF|").Replace('|', '\n')));
-        Complete(Window.LoadDrawingAsync(CadReaders.CreateDefault().Read(stream, CadFormat.Dxf, TestContext.Current.CancellationToken)));
-        Relayout();
+        return Window.LoadDrawingAsync(CadReaders.CreateDefault().Read(stream, CadFormat.Dxf, TestContext.Current.CancellationToken));
     }
 
     internal void Tolerances(string connection, string contour)
@@ -119,7 +125,6 @@ internal sealed class CadImportDrawing : IDisposable
     /// <summary>Waits until the drawing contains the last change and the preparation that follows from it is done.</summary>
     internal void Settle()
     {
-        Complete(Model.Rebuilding);
         Complete(Model.Running);
         Relayout();
     }
