@@ -5,20 +5,28 @@ using SpanDraft.Import;
 namespace SpanDraft.Desktop.ViewModels;
 
 /// <summary>
-/// The corrections of the user: added elements, decisions about gaps, and elements taken out of the selection at a place. Each
-/// completed one can be taken back in the order in which they were made, and all of them together lead back to the drawing as
-/// it was read. Selecting, viewing and walking through the places is no correction. The history ends with the file.
+/// The corrections of the user: added elements, decisions about gaps, elements taken out of the selection at a place, and turning
+/// or mirroring the drawing. Each completed one can be taken back in the order in which they were made and made again, and all of
+/// them together lead back to the drawing as it was read. Selecting, viewing and walking through the places is no correction. The
+/// history ends with the file.
 /// </summary>
 public sealed partial class CadImportWorkspaceViewModel
 {
+    /// <summary>
+    /// The way back from a correction. Going it gives the way to the correction again in the same form, so that one step serves
+    /// both directions.
+    /// </summary>
     /// <param name="Additions">The added elements before the correction. The entries share the elements themselves.</param>
     /// <param name="Decisions">The decisions about gaps before the correction.</param>
+    /// <param name="Poses">How the drawing spaces were shown before the correction.</param>
     /// <param name="Deselected">What the correction took out of the selection.</param>
     /// <param name="Selected">What it added to the selection.</param>
     /// <param name="Outer">The outer contour before the correction.</param>
     /// <param name="IsReset">Whether it took back all corrections before it.</param>
+    /// <param name="Turned">The drawing space that was turned or mirrored, if the correction was nothing else.</param>
     private sealed record Correction(ImmutableArray<RawEntity> Additions, ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> Decisions,
-        ImmutableHashSet<ImportEntityId> Deselected, ImmutableHashSet<ImportEntityId> Selected, ImportEntityId? Outer, bool IsReset);
+        ImmutableDictionary<RawBlockId, CadDrawingPose> Poses, ImmutableHashSet<ImportEntityId> Deselected, ImmutableHashSet<ImportEntityId> Selected,
+        ImportEntityId? Outer, bool IsReset, RawBlockId? Turned = null);
 
     /// <summary>
     /// The state before the first change that the drawing on display does not contain yet. It ends when the drawing has been
@@ -26,7 +34,8 @@ public sealed partial class CadImportWorkspaceViewModel
     /// </summary>
     /// <param name="Selection">Whether an element that corrections have selected or deselected since then was selected before.</param>
     private sealed record Unplaced(ImmutableArray<RawEntity> Additions, ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> Decisions,
-        ImmutableList<Correction> History, ImportEntityId? Outer, Dictionary<ImportEntityId, bool> Selection);
+        ImmutableDictionary<RawBlockId, CadDrawingPose> Poses, ImmutableList<Correction> History, ImmutableList<Correction> Undone, ImportEntityId? Outer,
+        Dictionary<ImportEntityId, bool> Selection);
 
     private static readonly ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> NoDecisions = ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool>.Empty;
 
@@ -36,17 +45,22 @@ public sealed partial class CadImportWorkspaceViewModel
     // also when other elements are selected: a refused repair never comes back by itself.
     private ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> gapDecisions = NoDecisions;
     private ImmutableList<Correction> history = [];
+    // What was taken back, the last one at the end. A new correction ends it.
+    private ImmutableList<Correction> undone = [];
     private Unplaced? unplaced;
 
     /// <summary>Takes back the last correction.</summary>
     public ActionCommand UndoEditCommand { get; private set; } = null!;
+    /// <summary>Makes the correction taken back last again.</summary>
+    public ActionCommand RedoEditCommand { get; private set; } = null!;
     /// <summary>Takes back all corrections in one step.</summary>
     public ActionCommand ResetEditsCommand { get; private set; } = null!;
 
     public bool CanUndoEdit => history.Any(Changes);
-    public bool CanResetEdits => !additions.IsEmpty || !gapDecisions.IsEmpty || Dropped().Any();
-    /// <summary>Whether there is a correction to name or to take back.</summary>
-    public bool ShowsEdits => CanUndoEdit || CanResetEdits;
+    public bool CanRedoEdit => undone.Any(Changes);
+    public bool CanResetEdits => !additions.IsEmpty || !gapDecisions.IsEmpty || poses.Values.Any(pose => !pose.IsOriginal) || Dropped().Any();
+    /// <summary>Whether there is a correction to name, to take back or to make again.</summary>
+    public bool ShowsEdits => CanUndoEdit || CanRedoEdit || CanResetEdits;
 
     /// <summary>What the user has changed, one kind in each line.</summary>
     public string EditsText
@@ -58,6 +72,7 @@ public sealed partial class CadImportWorkspaceViewModel
             if (gapDecisions.Count(gap => gap.Value) is > 0 and var merged) lines.Add(Format(Strings.CadImportEditsMerged, merged));
             if (gapDecisions.Count(gap => !gap.Value) is > 0 and var refused) lines.Add(Format(Strings.CadImportEditsRefused, refused));
             if (Dropped().Count() is > 0 and var dropped) lines.Add(Format(Strings.CadImportEditsDeselected, dropped));
+            lines.AddRange(OrientationTexts());
             return lines.Count == 0 ? Strings.CadImportEditsNone : string.Join("\n", lines);
         }
     }
@@ -65,14 +80,15 @@ public sealed partial class CadImportWorkspaceViewModel
     private void CreateEditCommands()
     {
         UndoEditCommand = new ActionCommand(() => UndoEdit(), () => CanUndoEdit);
+        RedoEditCommand = new ActionCommand(() => RedoEdit(), () => CanRedoEdit);
         ResetEditsCommand = new ActionCommand(() => Correct([], NoDecisions, select: Dropped(), reset: true), () => CanResetEdits);
     }
 
     private void NotifyEdits()
     {
         Notify(nameof(HasAdditions)); Notify(nameof(AdditionsText)); Notify(nameof(CanvasCaption));
-        Notify(nameof(ShowsEdits)); Notify(nameof(EditsText)); Notify(nameof(CanUndoEdit)); Notify(nameof(CanResetEdits));
-        UndoEditCommand.Refresh(); ResetEditsCommand.Refresh();
+        Notify(nameof(ShowsEdits)); Notify(nameof(EditsText)); Notify(nameof(CanUndoEdit)); Notify(nameof(CanRedoEdit)); Notify(nameof(CanResetEdits));
+        UndoEditCommand.Refresh(); RedoEditCommand.Refresh(); ResetEditsCommand.Refresh();
     }
 
     /// <summary>
@@ -86,32 +102,58 @@ public sealed partial class CadImportWorkspaceViewModel
         var removed = additions.Where(entity => next.All(kept => kept.Id != entity.Id)).Select(entity => new ImportEntityId(entity.Id));
         var off = (deselect ?? []).Concat(removed).Where(IsSelected).ToImmutableHashSet();
         var on = (select ?? []).Where(id => !IsSelected(id)).ToImmutableHashSet();
-        if (Same(next, additions) && Same(decided, gapDecisions) && off.IsEmpty && on.IsEmpty) return false;
-        Change(history.Add(new(additions, gapDecisions, off, on, outer, reset)), next, decided, off, on, outer);
+        var shown = reset ? NoPoses : poses;
+        if (Same(next, additions) && Same(decided, gapDecisions) && Same(shown, poses) && off.IsEmpty && on.IsEmpty) return false;
+        Change(history.Add(new(additions, gapDecisions, poses, off, on, outer, reset)), [], next, decided, shown, off, on, outer);
         return true;
     }
 
     /// <summary>Takes back the last correction that still makes a difference. Returns whether there was one.</summary>
-    private bool UndoEdit()
+    private bool UndoEdit() => Go(back: true);
+
+    /// <summary>Makes the correction taken back last again, if that still makes a difference. Returns whether there was one.</summary>
+    private bool RedoEdit() => Go(back: false);
+
+    private bool Go(bool back)
     {
         // The user may have restored the same state by hand, for example by selecting an element again.
-        int index = history.FindLastIndex(Changes);
+        int index = (back ? history : undone).FindLastIndex(Changes);
         if (index < 0) return false;
-        var last = history[index];
-        Change(history.GetRange(0, index), last.Additions, last.Decisions, last.Selected, last.Deselected, last.Outer);
+        // Turning a drawing space out of sight would change it unnoticed.
+        if ((back ? history : undone)[index].Turned is { } space && space != ActiveSpace)
+            SelectedSpaceIndex = spaceItems.FindIndex(item => item.Id == space);
+        var steps = back ? history : undone;
+        var step = steps[index];
+        steps = steps.GetRange(0, index);
+        // The way in the other direction starts from the state as it is now.
+        var opposite = new Correction(additions, gapDecisions, poses, step.Selected, step.Deselected, outer, step.IsReset, step.Turned);
+        var (past, future) = back ? (steps, undone.Add(opposite)) : (history.Add(opposite), steps);
+        if (step.Turned is null) Change(past, future, step.Additions, step.Decisions, step.Poses, step.Selected, step.Deselected, step.Outer);
+        else Change(past, future, additions, gapDecisions, step.Poses, [], [], outer);
         return true;
     }
 
-    private bool Changes(Correction correction) => !Same(correction.Additions, additions) || !Same(correction.Decisions, gapDecisions)
-        || correction.Deselected.Any(id => !IsSelected(id)) || correction.Selected.Any(IsSelected);
+    private bool Changes(Correction correction) => correction.Turned is { } space ? !PoseOf(correction.Poses, space).ShowsAs(PoseOf(poses, space))
+        : !Same(correction.Additions, additions) || !Same(correction.Decisions, gapDecisions) || !Same(correction.Poses, poses)
+            || correction.Deselected.Any(id => !IsSelected(id)) || correction.Selected.Any(IsSelected);
 
-    private void Change(ImmutableList<Correction> steps, ImmutableArray<RawEntity> next, ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> decided,
-        IReadOnlySet<ImportEntityId> deselect, IReadOnlySet<ImportEntityId> select, ImportEntityId? boundary)
+    private void Change(ImmutableList<Correction> past, ImmutableList<Correction> future, ImmutableArray<RawEntity> next,
+        ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> decided, ImmutableDictionary<RawBlockId, CadDrawingPose> shown,
+        ImmutableHashSet<ImportEntityId> deselect, ImmutableHashSet<ImportEntityId> select, ImportEntityId? boundary)
     {
+        bool turned = !Same(shown, poses);
+        if (Same(next, additions) && Same(decided, gapDecisions) && !deselect.Any(IsSelected) && select.All(IsSelected))
+        {
+            // The drawing is only shown in another way. Nothing that was found in it changes, and what is being drawn goes on.
+            (history, undone, poses) = (past, future, shown);
+            NotifyEdits();
+            if (turned) PosesChanged();
+            return;
+        }
         if (!Same(next, additions)) CancelSketch();
-        unplaced ??= new(additions, gapDecisions, history, outer, []);
+        unplaced ??= new(additions, gapDecisions, poses, history, undone, outer, []);
         foreach (var id in deselect.Concat(select)) unplaced.Selection.TryAdd(id, selected.Contains(id));
-        (history, additions, gapDecisions) = (steps, next, decided);
+        (history, undone, additions, gapDecisions, poses) = (past, future, next, decided, shown);
         // Decisions and the selection need no other drawing: such a change is complete at once.
         if (!PlacementPending) unplaced = null;
         // An element that is not in the drawing yet is selected as soon as it is. A removed one stays as it is on display until then.
@@ -125,6 +167,7 @@ public sealed partial class CadImportWorkspaceViewModel
         ForgetGaps();
         // The result does not contain the change yet: it is withdrawn at once, and the new state is examined completely.
         SelectionChanged();
+        if (turned) PosesChanged();
     }
 
     private bool IsSelected(ImportEntityId id) => selected.Contains(id) || joining.Contains(id);
@@ -146,8 +189,8 @@ public sealed partial class CadImportWorkspaceViewModel
     private void ForgetDecisions()
     {
         gapDecisions = NoDecisions;
-        history = Without(history);
-        if (unplaced is { } before) unplaced = before with { Decisions = NoDecisions, History = Without(before.History) };
+        (history, undone) = (Without(history), Without(undone));
+        if (unplaced is { } before) unplaced = before with { Decisions = NoDecisions, History = Without(before.History), Undone = Without(before.Undone) };
         ForgetGaps();
         NotifyEdits();
 
@@ -158,8 +201,8 @@ public sealed partial class CadImportWorkspaceViewModel
     private void ForgetSelectionChanges()
     {
         joining.Clear();
-        history = Without(history);
-        if (unplaced is { } before) unplaced = before with { Outer = null, Selection = [], History = Without(before.History) };
+        (history, undone) = (Without(history), Without(undone));
+        if (unplaced is { } before) unplaced = before with { Outer = null, Selection = [], History = Without(before.History), Undone = Without(before.Undone) };
 
         static ImmutableList<Correction> Without(ImmutableList<Correction> steps) => [.. steps.Select(step => step with { Deselected = [], Selected = [] })];
     }
@@ -176,7 +219,8 @@ public sealed partial class CadImportWorkspaceViewModel
     {
         if (unplaced is not { } before) return;
         unplaced = null;
-        (additions, gapDecisions, history) = (before.Additions, before.Decisions, before.History);
+        bool turned = !Same(before.Poses, poses);
+        (additions, gapDecisions, poses, history, undone) = (before.Additions, before.Decisions, before.Poses, before.History, before.Undone);
         joining.Clear();
         foreach (var (id, wasSelected) in before.Selection)
             if (wasSelected) selected.Add(id);
@@ -188,5 +232,6 @@ public sealed partial class CadImportWorkspaceViewModel
         RefreshContext();
         ClearSelectionCommand.Refresh();
         NotifyEdits();
+        if (turned) PosesChanged();
     }
 }

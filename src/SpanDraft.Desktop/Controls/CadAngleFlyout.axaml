@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels"
+             xmlns:controls="clr-namespace:SpanDraft.Desktop.Controls"
+             xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
+             x:Class="SpanDraft.Desktop.Controls.CadAngleFlyout"
+             x:DataType="vm:CadImportWorkspaceViewModel" KeyDown="FlyoutKeyDown" KeyboardNavigation.TabNavigation="Cycle">
+  <Border Classes="supportFlyout">
+    <StackPanel Spacing="{StaticResource Space8}" Grid.IsSharedSizeScope="True">
+      <StackPanel Spacing="{StaticResource Space4}">
+        <controls:FlyoutFormRow>
+          <TextBlock Text="{x:Static resources:Strings.CadImportAngle}" Classes="propertyLabel" VerticalAlignment="Center" />
+          <TextBox Classes="numeric" Grid.Column="1" x:Name="AngleInput" Text="{Binding AngleText, Mode=TwoWay}" Classes.error="{Binding HasAngleError}"
+                   AutomationProperties.Name="{x:Static resources:Strings.CadImportAngle}" AutomationProperties.HelpText="{x:Static resources:Strings.CadImportAngleHint}" />
+          <TextBlock Grid.Column="2" Text="°" Classes="propertyLabel" VerticalAlignment="Center" />
+        </controls:FlyoutFormRow>
+        <TextBlock x:Name="AngleHint" Text="{x:Static resources:Strings.CadImportAngleHint}" Classes="hint" IsVisible="{Binding !HasAngleError}" />
+        <TextBlock x:Name="AngleError" Text="{x:Static resources:Strings.CadImportAngleError}" Classes="validationMessage" IsVisible="{Binding HasAngleError}" />
+      </StackPanel>
+      <controls:FlyoutFooterPanel x:Name="Footer" Classes="editorFlyoutFooter">
+        <Button x:Name="CancelAngleAction" Content="{x:Static resources:Strings.Cancel}" Classes="secondary" Click="Cancel" />
+        <Button x:Name="ConfirmAngleAction" Classes="primary" AutomationProperties.Name="{x:Static resources:Strings.OK}" IsEnabled="{Binding IsAngleValid}" Click="Confirm">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+            <TextBlock Text="{x:Static resources:Strings.OK}" VerticalAlignment="Center" />
+            <controls:EngineeringIcon Data="{StaticResource Return}" Width="16" Height="16" StrokeThickness="2.25" VerticalAlignment="Center" IsHitTestVisible="False" />
+          </StackPanel>
+        </Button>
+      </controls:FlyoutFooterPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

@@ -123,6 +123,7 @@ public sealed partial class CadImportWorkspaceViewModel
         };
         var tolerances = new CadPreparationTolerances(connection, plane);
         var decided = gapDecisions;
+        var orientation = Pose.Orientation;
         if (!silent) ResetResult();
         long input = activeRevision = revision;
         return RunInBackground(CadImportWork.Prepare, Strings.CadImportPhasePrepare, () => input == revision, (token, report) =>
@@ -137,8 +138,13 @@ public sealed partial class CadImportWorkspaceViewModel
                 approval = decision;
                 measured = CadSectionMeasurement.ImportAutomatic(placed, decisions, drawingScale, tolerances, approval, phases, token);
             }
-            return (measured, approval, watch.Elapsed);
-        }, result => ShowResult(result.measured, result.Elapsed, contour, connection, result.approval));
+            var elapsed = watch.Elapsed;
+            return (measured, approval, elapsed, turned: measured.Section is { } section ? TryOrient(section, orientation) : null);
+        }, result =>
+        {
+            turnedInBackground = result.measured.Section is { } source ? (source, orientation, result.turned) : null;
+            ShowResult(result.measured, result.elapsed, contour, connection, result.approval);
+        });
     }
 
     private Task InputRequired(string message)

@@ -55,8 +55,20 @@ public sealed class CadEditHistoryTests
             drawing.Settle();
             Assert.True(states[i] == State(drawing), $"{steps[i].Name}\n{states[i]}\n--\n{State(drawing)}");
         }
-        Assert.False(model.CanUndoEdit || model.CanResetEdits || model.ShowsEdits);
+        Assert.False(model.CanUndoEdit || model.CanResetEdits);
+        Assert.Equal("Keine Änderung", model.EditsText);
         Assert.False(model.Undo());
+
+        // And forward again through every state, each step once.
+        for (int i = 0; i < steps.Length; i++)
+        {
+            Assert.True(model.CanRedoEdit, steps[i].Name);
+            Redo(drawing);
+            Assert.False(model.CanApply);
+            drawing.Settle();
+            Assert.True(states[i + 1] == State(drawing), $"{steps[i].Name}\n{states[i + 1]}\n--\n{State(drawing)}");
+        }
+        Assert.False(model.CanRedoEdit || model.Redo());
     }
 
     [Fact]
@@ -290,6 +302,12 @@ public sealed class CadEditHistoryTests
     internal static void Undo(CadImportDrawing drawing)
     {
         var gesture = Application.Current!.PlatformSettings!.HotkeyConfiguration.Undo[0];
+        drawing.Key(gesture.Key, gesture.KeyModifiers);
+    }
+
+    internal static void Redo(CadImportDrawing drawing)
+    {
+        var gesture = Application.Current!.PlatformSettings!.HotkeyConfiguration.Redo[0];
         drawing.Key(gesture.Key, gesture.KeyModifiers);
     }
 

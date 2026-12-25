@@ -670,9 +670,9 @@ diagnostics and uses the existing evidence-based relevance rules.
 
 A correction, a step back or a reset is complete once the drawing on display contains
 it. Decisions and the selection need no other drawing, so they are complete at once. If
-placing the drawing fails or the user stops it, the elements, the decisions, what the
-corrections changed in the selection, and the history all return to the state before
-the first change that had not been placed. A step taken back in that way can therefore
+placing the drawing fails or the user stops it, the elements, the decisions, the
+orientations, what the corrections changed in the selection, and the history all return
+to the state before the first change that had not been placed. A step taken back in that way can therefore
 be taken back again. Stopping or failing later, during the preparation, only leaves the
 present state unexamined.
 
@@ -700,17 +700,19 @@ other, neither has several possible partners, and no unselected element continue
 there. It is never added without the
 user.
 
-The added elements, the decisions about gaps and the loose elements taken out at a
-place are the corrections of the user. They form one history in the order in which
-they were made. A step contains the state before it: the list of added elements,
-which it shares with the other steps, the decisions, and what the correction itself
-changed in the selection. It holds neither the drawing nor a result. Repairs confirmed
+The added elements, the decisions about gaps, the loose elements taken out at a
+place and the [orientation of the drawing](#orientation-of-the-drawing) are the
+corrections of the user. They form one history in the order in which they were made. A
+step contains the state before it: the list of added elements, which it shares with the
+other steps, the decisions, the orientations, and what the correction itself changed in
+the selection. Going back leaves the same kind of step for the way forward again. A new
+correction ends that way, while selecting and viewing keep it. It holds neither the drawing nor a result. Repairs confirmed
 together are one step. Selecting, viewing, choosing tools and going through the places
 are none, and steps whose effect the user has already reversed by hand are skipped.
 While an element is being drawn, undo first takes back its points. "Reset changes"
 removes all corrections in one step, which can be undone as well. It selects the loose
-elements again that corrections had taken out and keeps the file, the other choices
-in the selection, unit, scale and tolerances. A change of unit, scale or tolerance
+elements again that corrections had taken out, shows the drawing as in the file, and
+keeps the file, the other choices in the selection, unit, scale and tolerances. A change of unit, scale or tolerance
 removes the decisions from the whole history. After clearing the selection the history
 restores nothing in it. Every restored state is examined like any other change.
 
@@ -981,6 +983,35 @@ the centre of a bulged segment is computed from its first vertex.
 This removes rounding that the import itself would add. The rounding stored in
 the file remains: a coordinate near 10⁹ mm resolves about 10⁻⁷ mm. It is part of
 the imported geometry and is neither estimated nor repaired.
+
+### Orientation of the drawing
+
+The user can turn and mirror the drawing, freely or until a picked straight edge is
+level or upright. This changes only how the drawing is shown. Placement, selection,
+connections, repairs, additions and results keep the coordinates of the drawing, so an
+orientation never causes a preparation and never changes what one finds. The preview
+converts between the drawing and its shown position in one place, for display and input
+alike.
+
+`CadOrientation` describes every sequence of steps as at most one mirroring followed by
+one counter-clockwise turn. The angle is a decimal number of degrees with 18 places and
+is added exactly. Inverse steps therefore cancel completely, and quarter turns exchange
+coordinates without rounding. An edge is turned the shorter way, by at most 90 degrees,
+and a deviation below 10⁻¹⁰ degrees counts as the rounding of its coordinates.
+
+Each drawing space has its own orientation. It covers the whole space, including what is
+not selected. The middle of the outer dimensions of the selection stays in place, or the
+middle of the visible area without a selection. As long as the selection or the view is
+the same as for the last step, the point of the drawing found then remains the reference
+point. The outer dimensions of a turned section have another middle, and a turn back
+about that one would displace the drawing.
+
+`CadSectionOrientation` turns the verified section from the one the preparation has
+measured, never from an earlier orientation, and the original orientation is that
+section itself. The Core validates and measures the turned geometry like any other. The
+result is the basic position of the section, to which an installation angle of zero
+refers. Contours that are separated by no more than the rounding of their coordinates,
+about 10⁻¹² mm, can touch in another orientation. The section is then refused there.
 
 ## Dependency and verification
 

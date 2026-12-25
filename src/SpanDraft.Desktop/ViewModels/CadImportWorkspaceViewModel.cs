@@ -84,6 +84,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         ContourModeCommand = new ActionCommand(() => SetMode(CadImportTool.Contour));
         OuterModeCommand = new ActionCommand(() => SetMode(CadImportTool.OuterBoundary));
         CreateDrawingCommands();
+        CreateOrientationCommands();
         CreateEditCommands();
         Invalidate();
     }
@@ -154,18 +155,20 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             following = false;
             SelectionChanged();
             Notify();
-            Notify(nameof(ActiveSpace));
+            Notify(nameof(ActiveSpace)); Notify(nameof(Pose));
         }
     }
 
     // A toggle button that is clicked while already checked unchecks itself; restate the authoritative state.
     private void SetMode(CadImportTool mode)
     {
-        if (mode is CadImportTool.Line or CadImportTool.Arc && !IsDrawing) modeBeforeDrawing = _mode;
+        // Levelling an edge interrupts another tool, which is active again afterwards.
+        if (mode is CadImportTool.Level or CadImportTool.Upright) modeBeforeAligning = Tool;
+        else if (Draws(mode) && !Draws(Tool)) modeBeforeDrawing = Tool;
         if (mode != _mode) CancelSketch();
         _mode = mode;
         Notify(nameof(IsElementMode)); Notify(nameof(IsContourMode)); Notify(nameof(IsOuterMode));
-        Notify(nameof(IsLineMode)); Notify(nameof(IsArcMode)); Notify(nameof(IsDrawing)); NotifySketch();
+        Notify(nameof(IsLineMode)); Notify(nameof(IsArcMode)); Notify(nameof(IsDrawing)); Notify(nameof(IsAligning)); NotifySketch();
     }
 
     public bool IsElementMode => _mode == CadImportTool.Element;
@@ -185,7 +188,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     public void Click(ImportEntityId entity, ImportEntityId curve)
     {
         // An added element exists for the selection only: deselected as a single element, it is removed.
-        if (IsDrawing || IsElementMode && selected.Contains(entity) && Correct(WithoutAdditions([entity]))) return;
+        if (IsDrawing || IsAligning || IsElementMode && selected.Contains(entity) && Correct(WithoutAdditions([entity]))) return;
         if (_mode == CadImportTool.OuterBoundary)
         {
             // The outer boundary is one of the selected material contours. Its whole contour joins the selection, also when
@@ -381,7 +384,8 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     /// <summary>Area, inertia tensor, principal axes and section moduli of the section on display.</summary>
     public SectionPropertiesView? SectionProperties { get => _properties; private set => Set(ref _properties, value); }
     public SectionPreviewGeometry? SectionPreview { get => _preview; private set => Set(ref _preview, value); }
-    internal ContourSectionDefinition? Section => verified?.Section;
+    /// <summary>The verified section as the drawing is shown. This orientation is its basic position in a beam.</summary>
+    internal ContourSectionDefinition? Section => verified is null ? null : orientedSection;
     public string DetailsText { get => _details; private set => Set(ref _details, value); }
     public string DiagnosticsText { get => _diagnostics; private set => Set(ref _diagnostics, value); }
 
@@ -469,6 +473,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             return;
         Supersede();
         verified = null;
+        current = null;
         MarkSectionOutdated();
         if (Focus is not null && !problems.Contains(Focus)) Focus = null;
         ShowIndicativeExtent();
@@ -513,6 +518,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     private void ResetResult()
     {
         verified = null;
+        current = null;
         plan = null;
         candidate = null;
         Repairs.Clear();
@@ -557,7 +563,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     {
         ExtentText = null;
         ExtentLabel = Strings.CadImportExtentIndicative;
-        if (geometry?.BoundsOf(selected) is not { } bounds || !TryScale(out var drawingScale) ||
+        if (geometry?.BoundsOf(selected, Pose) is not { } bounds || !TryScale(out var drawingScale) ||
             !drawingScale.TryMetersPerDrawingUnit(out double factor) || selected.Count == 0)
             return;
         double width = (bounds.MaxX - bounds.MinX) * factor;
@@ -631,6 +637,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         // A section of another drawing is no earlier state of this one.
         SectionPreview = null;
         SectionProperties = null;
+        displayed = null;
         spaceItems.Clear();
         _spaceIndex = -1;
         updating = false;
@@ -704,6 +711,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         Notify(nameof(ShowSpaceSelector)); Notify(nameof(ActiveSpace));
         RefreshContext();
         PrepareCommand.Refresh(); LineModeCommand.Refresh(); ArcModeCommand.Refresh();
+        RefreshOrientationCommands();
     }
 
     private static IEnumerable<RawBlock> DrawingSpaces(RawCadDocument document) =>
@@ -813,11 +821,11 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 
     private bool Locatable(CadImportProblem problem) => problem.Points.Length > 0 || BoundsOf(problem) is not null;
 
-    /// <summary>The drawing extent of the marked elements, in drawing units.</summary>
+    /// <summary>The extent of the marked elements as they are shown, in drawing units.</summary>
     internal CadPreviewCanvas.PreviewBounds? BoundsOf(CadImportProblem problem) =>
-        geometry?.BoundsOf(problem.Elements.Select(CadContourSelection.EntityOf).Distinct());
+        geometry?.BoundsOf(problem.Elements.Select(CadContourSelection.EntityOf).Distinct(), Pose);
 
-    internal CadPreviewCanvas.PreviewBounds? SelectionBounds => geometry?.BoundsOf(selected);
+    internal CadPreviewCanvas.PreviewBounds? SelectionBounds => geometry?.BoundsOf(selected, Pose);
 
     /// <summary>Takes over the places a preparation found. The note stays at its place, also when that place is solved now.</summary>
     private void SetProblems(ImmutableArray<CadImportProblem> found, Func<CadImportProblem, bool> solved)
@@ -848,13 +856,13 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             problemIndex = (problemIndex + 1) % problems.Length;
         if (!IsReviewOpen)
         {
-            modeBeforeReview = IsDrawing ? modeBeforeDrawing : _mode;
+            modeBeforeReview = Draws(Tool) ? modeBeforeDrawing : Tool;
             IsReviewOpen = true;
         }
         // Corrections concern single elements. Only the choice between separate sections is made with the outer contour.
         // A contour tool chosen during the corrections stays when the next place appears by itself, and a drawing tool in any case.
-        if (problems[problemIndex].Kind == CadImportProblemKind.Regions) SetMode(CadImportTool.OuterBoundary);
-        else if (!keepTool && !IsDrawing || IsOuterMode) SetMode(CadImportTool.Element);
+        if (problems[problemIndex].Kind == CadImportProblemKind.Regions) ChangeTool(CadImportTool.OuterBoundary);
+        else if (!keepTool && !Draws(Tool) || Tool == CadImportTool.OuterBoundary) ChangeTool(CadImportTool.Element);
         NotifyProblems();
         Locate(problems[problemIndex]);
     }
@@ -865,7 +873,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         if (!IsReviewOpen) return;
         if (ReferenceEquals(Focus, CurrentProblem)) Focus = null;
         IsReviewOpen = false;
-        if (modeBeforeReview is { } mode) SetMode(mode);
+        if (modeBeforeReview is { } mode) ChangeTool(mode);
         modeBeforeReview = null;
         NotifyProblems();
         CanvasChanged();
@@ -887,6 +895,8 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     {
         bool atOpenPlace = IsCurrentOpen;
         ResetResult();
+        current = (measured, elapsed, contour, connection, approval);
+        measured = Oriented(measured);
         var result = measured.Geometry;
         candidate = result.Candidate;
         ShowScaleEvidence(candidate);
@@ -894,17 +904,13 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             ShowRepairs(found, approval);
         var openEnds = OpenEnds();
         MarkOpenEnds(openEnds.Select(end => (InDrawing(end.Point), end.Reason)));
-        var technical = Format(Strings.CadImportDetailRun, read?.Status, session?.Placement.Status, candidate?.Chains.Length ?? 0,
-            _openNodes.Length, elapsed.TotalMilliseconds.ToString("F0", CultureInfo.CurrentCulture));
-        var details = RepairDetails();
-
         if (measured.Section is { } section && result.Snapshot is { } snapshot && measured.Status == CadSectionImportStatus.Verified)
         {
             verified = measured;
             showFirstProblem = false;
             bool repaired = HasProblems;
             SetProblems([], _ => true);
-            ShowSection(section, snapshot, result, contour, details, technical);
+            ShowSection(section, snapshot, result, contour, elapsed);
             ShowDiagnostics(Strings.CadImportDiagnosticsClear, candidate);
             CanvasChanged();
             // The last correction completes the section: the whole drawing is of interest now, no longer a single place.
@@ -916,8 +922,9 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             return;
         }
 
+        var details = RepairDetails();
         details.Add("");
-        details.Add(technical);
+        details.Add(RunDetail(elapsed));
         DetailsText = string.Join("\n", details).TrimStart('\n');
         ShowRefusal(measured, openEnds, Math.Min(connection, contour));
         ShowDiagnostics(string.Join("\n", new[] { measured.CoreRefusal, candidate?.ExperimentalPlaneRefusal }.OfType<string>()
@@ -950,6 +957,9 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         return [.. candidate.OpenEnds.Select(end => end.Reason == CadOpenEndReason.Excluded && !refused.Contains(end.Endpoint)
             ? end with { Reason = CadOpenEndReason.DecisionRequired } : end)];
     }
+
+    private string RunDetail(TimeSpan elapsed) => Format(Strings.CadImportDetailRun, read?.Status, session?.Placement.Status, candidate?.Chains.Length ?? 0,
+        _openNodes.Length, elapsed.TotalMilliseconds.ToString("F0", CultureInfo.CurrentCulture));
 
     private List<string> RepairDetails()
     {
@@ -1079,8 +1089,9 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     private static string Count(int count, string one, string many, string? extra = null) => Format(count == 1 ? one : many, count, extra);
 
     private void ShowSection(ContourSectionDefinition section, CadSectionSnapshot snapshot, CadSectionImportResult result,
-        double contour, List<string> details, string technical)
+        double contour, TimeSpan elapsed)
     {
+        var details = RepairDetails();
         var summary = snapshot.Summary;
         var segments = snapshot.Outer.Segments.Concat(snapshot.Holes.SelectMany(h => h.Segments)).ToArray();
         int arcs = segments.Count(segment => segment.Arc is not null);
@@ -1092,7 +1103,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         details.Add(Format(Strings.CadImportDetailArcs, arcs, approximated));
         details.Add(Format(Strings.CadImportDetailTotal, Deviation(summary.TotalBoundMeters), Deviation(contour)));
         details.Add("");
-        details.Add(technical);
+        details.Add(RunDetail(elapsed));
         details.Add(Format(Strings.CadImportDetailRegions, result.Regions.Length, snapshot.Holes.Length));
         details.Add(Format(Strings.CadImportDetailSegments, lines, arcs, summary.ApproximationSegmentCount));
         details.Add(Format(Strings.CadImportDetailPolygonal, summary.PolygonalContourCount) +
@@ -1112,10 +1123,9 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             : Count(snapshot.Holes.Length, Strings.CadImportResultHole, Strings.CadImportResultHoles);
         // The candidate's physical extent is a conservative enclosure (whole circles for moved arcs), so the actual
         // dimensions come from the verified section itself.
-        SectionPreview = SectionPreviewGeometryResolver.FromSection(section);
-        ExtentText = Dimensions(SectionPreview.Width, SectionPreview.Height);
+        ShowGeometry(section, current!.Value.Measured.Section!, ActiveSpace!.Value);
+        ExtentText = Dimensions(SectionPreview!.Width, SectionPreview.Height);
         ExtentLabel = Strings.CadImportExtentProved;
-        SectionProperties = SectionPropertyPresenter.Present(SectionPropertyModel.Of(section), Options);
         _inputsChanged = false;
         var applied = candidate!.AppliedConnections;
         string? repaired = applied.IsEmpty ? null : applied.All(c => c.Unattended)

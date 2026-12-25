@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -34,6 +35,10 @@ public sealed partial class CadImportWorkspaceView : UserControl
         DrawingCanvas.Hovered += (at, radius, straight) => { _model?.Hover(at, radius, straight); PlaceSketchLabel(); };
         DrawingCanvas.Picked += (at, radius, straight) => { _model?.Pick(at, radius, straight); PlaceSketchLabel(); };
         DrawingCanvas.HoverEnded += () => { _model?.EndHover(); PlaceSketchLabel(); };
+        DrawingCanvas.EdgePicked += edge => { _model?.Align(edge); DrawingCanvas.HoverAgain(); PlaceSketchLabel(); };
+        DrawingCanvas.EdgeSought += PlaceSketchLabel;
+        AnglePopup.PropertyChanged += (_, e) => { if (e.Property == Popup.IsOpenProperty) MarkRotate(); };
+        AngleEditor.Finished += () => { AnglePopup.IsOpen = false; DrawingCanvas.Focus(); };
         // Escape first leaves what is being drawn, then the drawing tool, then the note. Only without them does it clear the selection.
         DrawingCanvas.ClearRequested += () =>
         {
@@ -57,9 +62,9 @@ public sealed partial class CadImportWorkspaceView : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (_model is not null) { _model.PropertyChanged -= ModelChanged; _model.LocateRequested -= Locate; _model.OverviewRequested -= DrawingCanvas.Fit; }
+        if (_model is not null) { _model.PropertyChanged -= ModelChanged; _model.LocateRequested -= Locate; _model.OverviewRequested -= DrawingCanvas.Fit; _model.VisibleCentre = null; }
         _model = DataContext as CadImportWorkspaceViewModel;
-        if (_model is not null) { _model.PropertyChanged += ModelChanged; _model.LocateRequested += Locate; _model.OverviewRequested += DrawingCanvas.Fit; }
+        if (_model is not null) { _model.PropertyChanged += ModelChanged; _model.LocateRequested += Locate; _model.OverviewRequested += DrawingCanvas.Fit; _model.VisibleCentre = () => DrawingCanvas.VisibleCentre; }
         SyncCanvas();
     }
 
@@ -67,7 +72,7 @@ public sealed partial class CadImportWorkspaceView : UserControl
     {
         if (e.PropertyName is nameof(CadImportWorkspaceViewModel.CanvasRevision) or nameof(CadImportWorkspaceViewModel.Geometry)
             or nameof(CadImportWorkspaceViewModel.ActiveSpace) or nameof(CadImportWorkspaceViewModel.SelectedEntities)
-            or nameof(CadImportWorkspaceViewModel.OuterBoundary))
+            or nameof(CadImportWorkspaceViewModel.OuterBoundary) or nameof(CadImportWorkspaceViewModel.Pose))
             SyncCanvas();
         if (e.PropertyName is nameof(CadImportWorkspaceViewModel.Sketch))
         {
@@ -80,6 +85,14 @@ public sealed partial class CadImportWorkspaceView : UserControl
             // The keys for drawing belong to the drawing, not to the button of the tool.
             if (model.IsDrawing) DrawingCanvas.Focus();
             PlaceSketchLabel();
+        }
+        if (e.PropertyName is nameof(CadImportWorkspaceViewModel.IsAligning) && _model is { } aligning && aligning.IsAligning != DrawingCanvas.IsAligning)
+        {
+            DrawingCanvas.IsAligning = aligning.IsAligning;
+            MarkRotate();
+            PlaceSketchLabel();
+            // The menu gives the focus back to its button first.
+            if (aligning.IsAligning) Dispatcher.UIThread.Post(() => DrawingCanvas.Focus(), DispatcherPriority.Input);
         }
         // In a small window the outcome and its actions can lie below the visible part of the tool column.
         if (e.PropertyName is nameof(CadImportWorkspaceViewModel.OutcomeTitle) && _model?.OutcomeTitle is not null)
@@ -98,9 +111,11 @@ public sealed partial class CadImportWorkspaceView : UserControl
         canvas.Places = model?.Problems ?? [];
         canvas.Added = model?.AddedEntities ?? new HashSet<ImportEntityId>();
         canvas.Sketch = model?.Sketch;
+        canvas.IsAligning = model?.IsAligning == true;
         canvas.IsDrawing = model?.IsDrawing == true;
         bool spaceChanged = canvas.Space != model?.ActiveSpace;
         canvas.Space = model?.ActiveSpace;
+        canvas.Pose = model?.Pose ?? CadDrawingPose.Original;
         if (!ReferenceEquals(_geometry, model?.Geometry))
         {
             _geometry = model?.Geometry;
@@ -144,7 +159,7 @@ public sealed partial class CadImportWorkspaceView : UserControl
     // changes to the other side, so it never covers the point it belongs to.
     private void PlaceSketchLabel()
     {
-        SketchLabel.IsVisible = DrawingCanvas is { IsDrawing: true, PointerAt: not null };
+        SketchLabel.IsVisible = DrawingCanvas is { IsDrawing: true, PointerAt: not null } or { IsAligning: true, PointerAt: not null };
         if (DrawingCanvas.PointerAt is not { } at || !SketchLabel.IsVisible) return;
         const double right = 16, below = 18, margin = 4;
         SketchLabel.Measure(Size.Infinity);
@@ -161,12 +176,34 @@ public sealed partial class CadImportWorkspaceView : UserControl
         e.Handled = true;
     }
 
+    // The group stays marked as long as one of its commands waits for the user.
+    private void MarkRotate() => RailRotateButton.Classes.Set("selected", AnglePopup.IsOpen || _model?.IsAligning == true);
+
+    // Next to the button, where its menu was.
+    private void OpenAngle(object? sender, RoutedEventArgs e)
+    {
+        _model?.BeginAngle();
+        AnglePopup.IsOpen = true;
+        // The menu gives the focus back to its button first.
+        Dispatcher.UIThread.Post(AngleEditor.FocusAngle, DispatcherPriority.Input);
+    }
+
     // A text field takes back its own entries.
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Handled || e.Source is TextBox || Application.Current?.PlatformSettings?.HotkeyConfiguration.Undo.Any(key => key.Matches(e)) != true) return;
-        e.Handled = _model?.Undo() == true;
+        if (e.Handled || e.Source is TextBox) return;
+        // Wherever the focus is, Escape ends picking an edge.
+        if (e.Key == Key.Escape && _model is { IsAligning: true })
+        {
+            e.Handled = _model.LeaveDrawing();
+            DrawingCanvas.HoverAgain();
+            return;
+        }
+        if (Application.Current?.PlatformSettings?.HotkeyConfiguration is not { } keys) return;
+        if (keys.Undo.Any(key => key.Matches(e))) e.Handled = _model?.Undo() == true;
+        else if (keys.Redo.Any(key => key.Matches(e))) e.Handled = _model?.Redo() == true;
+        else return;
         DrawingCanvas.HoverAgain();
     }
 

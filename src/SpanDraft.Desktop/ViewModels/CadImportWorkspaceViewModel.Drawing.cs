@@ -55,7 +55,7 @@ public sealed partial class CadImportWorkspaceViewModel
     /// <summary>Explains the marks of the drawing.</summary>
     public string CanvasCaption => Strings.CadImportCanvasLegend + (_decisionNodes.Length > 0 ? " · " + Strings.CadImportLegendDecision : "") + (HasAdditions ? " · " + Strings.CadImportLegendAdded : "");
     /// <summary>The point the next click sets, for the label at the pointer.</summary>
-    public string? SketchStep => !IsDrawing ? null : (picked.Count switch
+    public string? SketchStep => IsAligning ? Strings.CadImportPickEdge : !IsDrawing ? null : (picked.Count switch
     {
         0 => Strings.CadImportSketchStart,
         1 => Strings.CadImportSketchEnd,
@@ -155,9 +155,13 @@ public sealed partial class CadImportWorkspaceViewModel
         return UndoEdit();
     }
 
-    /// <summary>One step back from drawing: first the points set so far, then the tool.</summary>
+    /// <summary>Makes the correction taken back last again. The points of an element being drawn stay as they are.</summary>
+    internal bool Redo() => picked.Count == 0 && RedoEdit();
+
+    /// <summary>One step back from drawing: first the points set so far, then the tool. Levelling an edge ends with the tool.</summary>
     internal bool LeaveDrawing()
     {
+        if (IsAligning) { SetMode(modeBeforeAligning); return true; }
         if (CancelSketch()) return true;
         if (!IsDrawing) return false;
         SetMode(IsReviewOpen ? CadImportTool.Element : modeBeforeDrawing);
@@ -174,8 +178,13 @@ public sealed partial class CadImportWorkspaceViewModel
         if (!straight || picked.Count != 1) return (found?.Kind ?? CadSnapKind.None, point);
         // The position decides the direction, and the point taken over still decides how far it goes.
         var start = picked[0];
-        var level = Math.Abs(at.X - start.X) >= Math.Abs(at.Y - start.Y) ? point with { Y = start.Y } : point with { X = start.X };
-        return (level == point ? found?.Kind ?? CadSnapKind.None : CadSnapKind.None, level with { Z = start.Z });
+        // Level and upright are the directions of the screen, however the drawing is turned.
+        Point origin = Pose.ToShown(ToPoint(start)), pointer = Pose.ToShown(at), target = Pose.ToShown(ToPoint(point));
+        var shown = Math.Abs(pointer.X - origin.X) >= Math.Abs(pointer.Y - origin.Y) ? target.WithY(origin.Y) : target.WithX(origin.X);
+        // A point taken over that lies in this direction already keeps its exact coordinates.
+        if (Point.Distance(shown, target) <= radius * 1e-9) return (found?.Kind ?? CadSnapKind.None, point with { Z = start.Z });
+        var level = Pose.ToDrawing(shown);
+        return (CadSnapKind.None, new(level.X, level.Y, start.Z));
     }
 
     // The arc through a position, or the one without a kink if the position lies close to it.
@@ -248,13 +257,16 @@ public sealed partial class CadImportWorkspaceViewModel
         DrawingRevision++;
         additions = placedAdditions = [];
         gapDecisions = NoDecisions;
-        history = [];
+        history = undone = [];
+        poses = NoPoses;
         unplaced = null;
         additionCount = 0;
         joining.Clear();
         CancelSketch();
+        if (IsAligning) SetMode(modeBeforeAligning);
         if (IsDrawing) SetMode(modeBeforeDrawing);
         NotifyEdits();
+        Notify(nameof(Pose));
     }
 
     // Until the drawing is placed again, the old one stays complete on display.
@@ -311,9 +323,9 @@ public sealed partial class CadImportWorkspaceViewModel
         if (visited)
         {
             // The note goes on to a place that is still open, and the tool stays the one the user is working with.
-            var tool = _mode;
+            var tool = Tool;
             if (kept.IsEmpty) CloseReview();
-            if (tool is CadImportTool.Line or CadImportTool.Arc && !IsDrawing) SetMode(tool);
+            if (Draws(tool) && !Draws(Tool)) ChangeTool(tool);
             showFirstProblem = following;
         }
         NotifyProblems();

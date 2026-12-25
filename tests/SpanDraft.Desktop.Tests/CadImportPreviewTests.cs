@@ -1328,9 +1328,10 @@ public sealed class CadImportPreviewTests
         (string Name, string Icon, string Label)[] expected =
         [
             ("RailElementButton", "CadElement", "Element"), ("RailContourButton", "CadContour", "Kontur"),
-            ("RailOuterButton", "CadOuterContour", "Außenkontur"), ("RailClearButton", "CadClearSelection", "Auswahl löschen"),
-            ("RailLineButton", "CadLine", "Linie"), ("RailArcButton", "CadArc", "Bogen"),
-            ("RailZoomInButton", "ZoomIn", "Vergrößern"), ("RailZoomOutButton", "ZoomOut", "Verkleinern"), ("RailFitButton", "ZoomFit", "Gesamtansicht"),
+            ("RailOuterButton", "CadOuterContour", "Außenkontur"), ("RailClearButton", "CadClearSelection", "Auswahl aufheben"),
+            ("RailLineButton", "CadLine", "Linie"), ("RailArcButton", "CadArc", "Kreisbogen"),
+            ("RailRotateButton", "CadRotate", "Drehen"), ("RailMirrorButton", "CadMirror", "Spiegeln"),
+            ("RailZoomInButton", "ZoomIn", "Vergrößern"), ("RailZoomOutButton", "ZoomOut", "Verkleinern"), ("RailFitButton", "ZoomFit", "Ansicht einpassen"),
         ];
         var tools = Named<StackPanel>(window, "ImportRailTools").Children.OfType<Button>().ToArray();
         Assert.Equal(expected.Select(tool => tool.Name), tools.Select(tool => tool.Name));
@@ -1355,7 +1356,7 @@ public sealed class CadImportPreviewTests
         Assert.Equal(area.Bounds.Width, canvas.TranslatePoint(new Point(canvas.Bounds.Width, 0), area)!.Value.X, 3);
 
         // Without a drawing there is nothing to zoom or clear.
-        string[] needDrawing = ["RailClearButton", "RailLineButton", "RailArcButton", "RailZoomInButton", "RailZoomOutButton", "RailFitButton"];
+        string[] needDrawing = ["RailClearButton", "RailLineButton", "RailArcButton", "RailRotateButton", "RailMirrorButton", "RailZoomInButton", "RailZoomOutButton", "RailFitButton"];
         Assert.All(needDrawing, name => Assert.False(Named<Button>(window, name).IsEffectivelyEnabled, name));
         Complete(window.LoadDrawingAsync(Read(ClosedSquare)));
         DesktopControlEnvironment.ArrangeSection(window, 1100, 650);
