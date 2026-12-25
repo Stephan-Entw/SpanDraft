@@ -28,7 +28,7 @@ public sealed class CadConnectionDecisionTests
         Assert.Equal(3, model.SelectedEntities.Count);
         model.SetSelection(model.Geometry.Strokes.Select(stroke => stroke.Entity));
         Assert.Equal((4, 4, 0), (model.OpenNodes.Count, model.DecisionNodes.Count, model.ContourCount));
-        Assert.Contains("zu entscheiden als Ring", model.CanvasCaption);
+        Assert.True(model.EndsAreExpected && drawing.Canvas.EndsAreExpected); // not examined yet, so no mistake
 
         drawing.Prepare();
         Assert.Null(model.Section);
@@ -59,7 +59,7 @@ public sealed class CadConnectionDecisionTests
         drawing.Load(ThinChannel);
         drawing.Tolerances("0,01", "0,01");
         drawing.Prepare();
-        drawing.Press("ApproveRepairsButton");
+        drawing.Press("ApproveRepairsMenuItem");
         drawing.Settle();
         Assert.InRange(drawing.Area, Full - Wall * 30 - 1e-9, Full - Wall * (30 - Wall) + 1e-9);
         Assert.StartsWith("Vorhandene Elemente angepasst · In der Mitte der Lücke angenähert: 2\n", model.DetailsText);
@@ -181,7 +181,7 @@ public sealed class CadConnectionDecisionTests
         model.ClearSelection();
         foreach (var side in model.Geometry.Strokes.Take(4)) model.Click(side.Entity, side.Curve);
         Assert.Equal((4, 2, 0), (model.SelectedEntities.Count, model.OpenNodes.Count, model.ContourCount));
-        drawing.Complete(drawing.Window.PrepareAsync());
+        drawing.Settle();
         Assert.Null(model.Section);
 
         // Both ways to close it are offered again.
@@ -235,7 +235,7 @@ public sealed class CadConnectionDecisionTests
         Assert.Equal(2, model.OpenNodes.Count);
         Assert.Equal(middle + 1 + ". Exakt · < 0,000001 mm", model.Repairs[middle].Label);
         Assert.False(model.Repairs[middle].IsIncluded);
-        drawing.Press("UndoEditButton");
+        drawing.Press("UndoMenuItem");
         drawing.Settle();
         Assert.Equal(499.775, drawing.Area, 9);
         Assert.Equal(3, model.Repairs.Count(repair => repair.IsIncluded));

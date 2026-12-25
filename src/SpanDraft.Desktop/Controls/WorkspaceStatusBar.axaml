@@ -6,8 +6,13 @@
     <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="{StaticResource Space8}">
       <ProgressBar x:Name="BusyIndicator" IsIndeterminate="True" IsVisible="False" Width="80" MinWidth="0" Height="4"
                    VerticalAlignment="Center" Foreground="{DynamicResource Accent}" />
-      <TextBlock x:Name="StatusLabel" Grid.Column="1" Classes="caption" VerticalAlignment="Center"
-                 TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+      <!-- The action belongs to the status, so it follows the text. Without one the text may take all the width. -->
+      <Grid x:Name="StatusArea" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space4}">
+        <TextBlock x:Name="StatusLabel" Classes="caption" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                   AutomationProperties.LiveSetting="Polite" />
+        <Button x:Name="StatusActionButton" Grid.Column="1" Classes="ghost" IsVisible="False" Padding="8,0" VerticalAlignment="Center"
+                HorizontalAlignment="Left" Foreground="{DynamicResource Accent}" />
+      </Grid>
       <TextBlock x:Name="ContextLabel" Grid.Column="2" Classes="caption" VerticalAlignment="Center"
                  TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="480" />
       <Button x:Name="CancelOperationButton" Grid.Column="3" Classes="ghost" IsVisible="False" Padding="8,0"

@@ -38,6 +38,8 @@ public sealed class CadPreviewCanvas : Control
     internal IReadOnlyList<PlacedPoint> OpenNodes { get; set; } = [];
     /// <summary>Those of the open ends that wait for a decision. They are drawn as rings, the others as dots.</summary>
     internal IReadOnlyList<PlacedPoint> DecisionNodes { get; set; } = [];
+    /// <summary>The open ends belong to a selection that is not finished. They are drawn quietly.</summary>
+    internal bool EndsAreExpected { get; set; }
     /// <summary>The place the user is being shown: its elements are emphasized and its points circled.</summary>
     internal CadImportProblem? Focused { get; set; }
     /// <summary>All places of the running round. Open ones are marked as problems, solved ones quietly.</summary>
@@ -292,8 +294,7 @@ public sealed class CadPreviewCanvas : Control
         FitTo(section, Math.Max(FitSide, Bounds.Width * SectionMargin), Math.Max(FitEdge, Bounds.Height * SectionMargin));
     }
 
-    // The room at the bottom keeps the drawing clear of the legend. The top leaves the same, so that the drawing is centred.
-    private const double FitSide = 32, FitEdge = 56;
+    private const double FitSide = 32, FitEdge = 32;
     /// <summary>The part of the visible area that stays free on each side of the finished section.</summary>
     internal const double SectionMargin = .12;
 
@@ -405,10 +406,10 @@ public sealed class CadPreviewCanvas : Control
             foreach (var node in solved.Points) context.DrawEllipse(null, new Pen(quiet, 1), Screen(ToPoint(node)), 6, 6);
         var canvas = Brush("CanvasBackground", Brushes.White);
         var undecided = DecisionNodes.ToHashSet();
-        foreach (var node in OpenNodes) DrawOpen(node, undecided.Contains(node));
+        foreach (var node in OpenNodes) DrawOpen(node, undecided.Contains(node), EndsAreExpected ? quiet : error);
         foreach (var open in Places.Where(p => !p.IsSolved))
         {
-            foreach (var node in open.Points) DrawOpen(node, open.NeedsDecision);
+            foreach (var node in open.Points) DrawOpen(node, open.NeedsDecision, error);
             if (open.Kind is CadImportProblemKind.Element or CadImportProblemKind.Loose) DrawElements(context, open, new Pen(error, 2));
         }
         if (Focused is { } place)
@@ -425,8 +426,8 @@ public sealed class CadPreviewCanvas : Control
         if (dragStart is { } start && !panning && !IsDrawing && !IsAligning)
             context.DrawRectangle(null, new Pen(accent, 1, new DashStyle([4, 3], 0)), new Rect(start, dragCurrent));
 
-        void DrawOpen(PlacedPoint node, bool decision) =>
-            context.DrawEllipse(decision ? canvas : error, decision ? new Pen(error, 2) : null, Screen(ToPoint(node)), decision ? 5 : 4, decision ? 5 : 4);
+        void DrawOpen(PlacedPoint node, bool decision, IBrush color) =>
+            context.DrawEllipse(decision ? canvas : color, decision ? new Pen(color, 2) : null, Screen(ToPoint(node)), decision ? 5 : 4, decision ? 5 : 4);
     }
 
     private void DrawArea(DrawingContext context, IBrush brush, CadProfileArea area)

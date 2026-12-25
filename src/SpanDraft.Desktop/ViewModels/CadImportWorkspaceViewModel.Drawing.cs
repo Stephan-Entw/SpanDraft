@@ -52,8 +52,6 @@ public sealed partial class CadImportWorkspaceViewModel
 
     /// <summary>The element being drawn with the current position of the pointer.</summary>
     internal CadSketch? Sketch { get => _sketch; private set => Set(ref _sketch, value); }
-    /// <summary>Explains the marks of the drawing.</summary>
-    public string CanvasCaption => Strings.CadImportCanvasLegend + (_decisionNodes.Length > 0 ? " · " + Strings.CadImportLegendDecision : "") + (HasAdditions ? " · " + Strings.CadImportLegendAdded : "");
     /// <summary>The point the next click sets, for the label at the pointer.</summary>
     public string? SketchStep => IsAligning ? Strings.CadImportPickEdge : !IsDrawing ? null : (picked.Count switch
     {
@@ -67,6 +65,7 @@ public sealed partial class CadImportWorkspaceViewModel
     private void NotifySketch()
     {
         Notify(nameof(SketchStep)); Notify(nameof(SketchMeasure));
+        UndoCommand.Refresh(); RedoCommand.Refresh();
     }
 
     /// <summary>The pointer has moved to a position of the drawing while a drawing tool is active.</summary>

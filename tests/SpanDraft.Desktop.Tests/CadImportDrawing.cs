@@ -95,11 +95,15 @@ internal sealed class CadImportDrawing : IDisposable
     internal T Named<T>(string name) where T : Control =>
         Assert.Single(Window.GetLogicalDescendants().OfType<T>(), control => control.Name == name);
 
+    /// <summary>Presses a button, or chooses an entry of the menu by its name.</summary>
     internal void Press(string name)
     {
-        var button = Named<Button>(name);
-        Assert.True(button.IsEffectivelyEnabled, name);
-        button.Command!.Execute(button.CommandParameter);
+        var control = Window.GetLogicalDescendants().OfType<Control>().Single(control => control.Name == name);
+        // An entry of a closed menu is only as enabled as its command.
+        Assert.True(control is MenuItem ? control.IsEnabled : control.IsEffectivelyEnabled, name);
+        var (command, parameter) = control is MenuItem item ? (item.Command, item.CommandParameter) : (((Button)control).Command, ((Button)control).CommandParameter);
+        Assert.True(command!.CanExecute(parameter), name);
+        command.Execute(parameter);
     }
 
     internal void Key(Key key, KeyModifiers modifiers) =>

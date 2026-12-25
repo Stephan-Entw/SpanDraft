@@ -61,13 +61,12 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     private SectionPropertiesView? _properties;
     private SectionPreviewGeometry? _preview;
     private PlacedPoint[] _openNodes = [], _decisionNodes = [];
-    private CadRepairProposalItem? _selectedRepair;
     private int _canvasRevision;
 
     public CadImportWorkspaceViewModel()
     {
-        OpenCommand = new AsyncActionCommand(async () => { await OpenAsync(); return true; }, () => !IsBusy && FilePicker is not null);
-        PrepareCommand = new AsyncActionCommand(async () => { await PrepareAsync(); return true; }, () => !IsBusy && HasDrawing);
+        OpenCommand = new AsyncActionCommand(async () => { await OpenFromMenuAsync(); return true; }, () => !IsBusy && FilePicker is not null);
+        PrepareCommand = new AsyncActionCommand(async () => { await PrepareAsync(); return true; }, () => !IsBusy && selected.Count > 0);
         ApproveRepairsCommand = new ActionCommand(() => DecideGaps(Undecided()), () => HasPendingRepairs);
         CloseGapCommand = new ActionCommand(CloseGap, () => CanCloseGap);
         DeselectCommand = new ActionCommand(DeselectLoose, () => CanDeselect);
@@ -84,6 +83,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         CreateDrawingCommands();
         CreateOrientationCommands();
         CreateEditCommands();
+        CreateShellCommands();
         Invalidate();
     }
 
@@ -123,6 +123,8 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     public IReadOnlyList<PlacedPoint> OpenNodes => _openNodes;
     /// <summary>Those of the open ends that wait for a decision of the user.</summary>
     public IReadOnlyList<PlacedPoint> DecisionNodes => _decisionNodes;
+    /// <summary>Whether the selection has not been examined yet. An end that waits for the next line is no mistake.</summary>
+    public bool EndsAreExpected { get; private set; }
     /// <summary>The problem or repair the user is looking at in the drawing.</summary>
     public CadImportProblem? Focus { get; private set; }
     /// <summary>Asks the drawing canvas to bring the focus into view.</summary>
@@ -189,6 +191,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         if (ids.All(selected.Contains)) selected.ExceptWith(ids);
         else selected.UnionWith(ids);
         SelectionChanged();
+        PrepareIfClosed();
     }
 
     private void DeselectLoose()
@@ -205,7 +208,9 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         var touched = entities.ToArray();
         SelectedByHand(touched);
         selected.UnionWith(touched);
-        if (selected.Count != count) SelectionChanged();
+        if (selected.Count == count) return;
+        SelectionChanged();
+        PrepareIfClosed();
     }
 
     public void ClearSelection()
@@ -257,9 +262,12 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         Notify(nameof(SelectedEntities));
         RefreshContext();
         ClearSelectionCommand.Refresh();
+        PrepareCommand.Refresh();
         NotifyEdits();
         // Without a selection there is nothing left to correct.
         if (selected.Count == 0 && joining.Count == 0) following = false;
+        // Areas that lack the one between them wait for the next click, however they were selected.
+        if (following && !IsReviewOpen && Unfinished is not null) following = false;
         if (following && !inputPending) Follow();
         else
         {
@@ -302,8 +310,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 
     // Preparation, outcome and result ---------------------------------------------------------------------------
 
-    public string PrepareText => _outcomeTitle is null ? Strings.CadImportPrepare : Strings.CadImportPrepareAgain;
-    public string? OutcomeTitle { get => _outcomeTitle; private set { if (Set(ref _outcomeTitle, value)) Notify(nameof(PrepareText)); } }
+    public string? OutcomeTitle { get => _outcomeTitle; private set => Set(ref _outcomeTitle, value); }
     public string? OutcomeDetail { get => _outcomeDetail; private set => Set(ref _outcomeDetail, value); }
     public CadImportTone OutcomeTone
     {
@@ -311,7 +318,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         private set
         {
             if (!Set(ref _tone, value)) return;
-            Notify(nameof(IsSuccess)); Notify(nameof(IsWarning)); Notify(nameof(IsError)); Notify(nameof(PrepareText));
+            Notify(nameof(IsSuccess)); Notify(nameof(IsWarning)); Notify(nameof(IsError)); Notify(nameof(IsStatusError)); Notify(nameof(HasDiagnosis));
         }
     }
 
@@ -323,17 +330,11 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     /// <summary>Whether larger gaps have to be closed by a decision of the user before the section can be verified.</summary>
     public bool HasPendingRepairs => verified is null && Undecided().Any();
     public bool HasSeveralPendingRepairs => verified is null && Undecided().Skip(1).Any();
-    public CadRepairProposalItem? SelectedRepair
-    {
-        get => _selectedRepair;
-        set { if (Set(ref _selectedRepair, value) && value is not null) { CloseReview(); Locate(value.Proposal); } }
-    }
     /// <summary>All places of this round that needed attention, including the solved ones. Their order never changes.</summary>
     public IReadOnlyList<CadImportProblem> Problems => problems;
     public bool HasProblems => problems.Any(place => !place.IsSolved);
     public bool HasPlaces => !problems.IsEmpty;
     public bool HasSeveralProblems => problems.Length > 1;
-    public string ShowProblemText => HasProblems || !HasPlaces ? Strings.CadImportShowProblem : Strings.CadImportShowSolved;
     /// <summary>Whether the note beside the current place is shown in the drawing.</summary>
     public bool IsReviewOpen { get; private set; }
     /// <summary>The place the note belongs to.</summary>
@@ -384,13 +385,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         StatusText = Strings.CadImportApplyNotConnected;
     }
 
-    // Status ----------------------------------------------------------------------------------------------------
-
-    public string StatusText { get => _status; private set => Set(ref _status, value); }
-    /// <summary>The selection and the drawing it belongs to. The selection comes first: a long file name is what gets trimmed.</summary>
-    public string? ContextText => FileName is null ? null
-        : string.Join(" · ", new[] { HasDrawing ? SelectionCaption : null, FileName,
-            ShowSpaceSelector && ActiveSpace is not null ? SpaceName(spaceItems[_spaceIndex]) : null }.OfType<string>());
     public bool IsBusy
     {
         get => _busy;
@@ -401,13 +395,16 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             PrepareCommand.Refresh();
             CancelRunCommand.Refresh();
             ApplyCommand.Refresh();
-            Notify(nameof(CanApply)); Notify(nameof(IsIdle));
+            Notify(nameof(CanApply)); Notify(nameof(IsIdle)); Notify(nameof(IsStatusError));
         }
     }
 
     public bool IsIdle => !_busy;
 
-    private void RefreshContext() => Notify(nameof(ContextText));
+    private void RefreshContext()
+    {
+        Notify(nameof(ContextText)); Notify(nameof(HasDiagnosis));
+    }
 
     private static string SpaceName(RawBlock block) => block.Kind == RawBlockKind.ModelSpace ? Strings.CadImportModelSpace
         : string.Format(CultureInfo.CurrentUICulture, Strings.CadImportPaperSpace, block.Name);
@@ -435,8 +432,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         ResetResult();
         ShowScaleEvidence();
         SetOutcome(null, null, CadImportTone.Neutral);
-        if (!IsBusy)
-            StatusText = IdleStatus;
         MarkExpectedEnds();
         Notify(nameof(AccuracySummary));
         ShowDiagnostics();
@@ -477,8 +472,12 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     }
 
     // Gaps the preparation closes by itself are not marked as open ends of the selection. All others already are.
-    private void MarkExpectedEnds() => MarkOpenEnds(CurrentSpace is { } space ? space.Topology.Nodes.SelectMany(node =>
-        node.Endpoints.Where(SelectionGaps.Open.ContainsKey).Select(end => (node.Point, SelectionGaps.Open[end]))) : []);
+    private void MarkExpectedEnds()
+    {
+        MarkOpenEnds(CurrentSpace is { } space ? space.Topology.Nodes.SelectMany(node =>
+            node.Endpoints.Where(SelectionGaps.Open.ContainsKey).Select(end => (node.Point, SelectionGaps.Open[end]))) : []);
+        EndsAreExpected = true;
+    }
 
     // Without a result the markings still belong to the drawing, the selection and the decisions as they are now.
     private void ShowState()
@@ -489,6 +488,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 
     private void MarkOpenEnds(IEnumerable<(PlacedPoint Point, CadOpenEndReason Reason)> ends)
     {
+        EndsAreExpected = false;
         var marked = ends.ToArray();
         _openNodes = [.. marked.Select(end => end.Point)];
         _decisionNodes = [.. marked.Where(end => CadImportProblems.NeedsDecision(end.Reason)).Select(end => end.Point)];
@@ -504,7 +504,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         plan = null;
         candidate = null;
         Repairs.Clear();
-        SelectedRepair = null;
         if (CurrentProblem is null) Focus = null;
         ResultTopology = "";
         DetailsText = "";
@@ -522,7 +521,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     private void NotifyResult()
     {
         Notify(nameof(HasRepairs)); Notify(nameof(HasPendingRepairs)); Notify(nameof(HasSection)); Notify(nameof(IsSectionOutdated)); Notify(nameof(ShowsOutdated));
-        Notify(nameof(CanApply)); Notify(nameof(PrepareText));
+        Notify(nameof(CanApply));
         RefreshContext();
         ApplyCommand.Refresh();
         NotifyProblems();
@@ -531,7 +530,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     private void CanvasChanged()
     {
         _canvasRevision++;
-        Notify(nameof(OpenNodes)); Notify(nameof(DecisionNodes)); Notify(nameof(CanvasCaption)); Notify(nameof(Focus)); Notify(nameof(CanvasRevision));
+        Notify(nameof(OpenNodes)); Notify(nameof(DecisionNodes)); Notify(nameof(Focus)); Notify(nameof(CanvasRevision));
     }
 
     private void SetOutcome(string? title, string? detail, CadImportTone tone)
@@ -539,6 +538,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         OutcomeTitle = title;
         OutcomeDetail = detail;
         OutcomeTone = tone;
+        ShowStatus();
     }
 
     private void ShowIndicativeExtent()
@@ -567,20 +567,23 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             UnitHint = ScaleHint = null;
             return;
         }
+        // Only what the user should check is worth a hint: a unit the file does not name, or evidence against the present scale.
         bool known = session.Document.Header.InsertionUnits is { Presence: RawPresence.Stored, Value: 4 or 5 or 6 or 1 };
-        UnitHint = known ? Strings.CadImportUnitFromFile : Strings.CadImportUnitUnknown;
+        UnitHint = known || UnitIndex != 0 ? null : Strings.CadImportUnitUnknown;
         if (result is not null)
             scaleFactors = result.ScaleCandidates
                 .Where(c => c.Evidence.Any(e => e.Kind != CadScaleEvidenceKind.MillimeterFallback))
                 .Select(c => c.MetersPerDrawingUnit).ToArray();
-        ScaleHint = scaleFactors.Length == 0 ? null : string.Format(CultureInfo.CurrentUICulture,
+        bool agrees = scaleFactors.Length == 0 || scaleFactors.Length == 1 && TryScale(out var chosen) && chosen.TryMetersPerDrawingUnit(out double factor)
+            && Math.Abs(scaleFactors[0] - factor) <= 1e-6 * factor;
+        ScaleHint = agrees ? null : string.Format(CultureInfo.CurrentUICulture,
             scaleFactors.Length > 1 ? Strings.CadImportScaleConflict : Strings.CadImportScaleEvidence,
             string.Join(" / ", scaleFactors.Select(Mm)));
     }
 
     // Reading -----------------------------------------------------------------------------------------------------
 
-    private async Task OpenAsync()
+    internal async Task OpenFromMenuAsync()
     {
         if (FilePicker is null)
             return;
@@ -588,6 +591,9 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         {
             var file = await FilePicker();
             if (closed || file is null)
+                return;
+            // Choosing a profile again takes a click, but corrections would be lost for good.
+            if (CanResetEdits && ConfirmReplace is not null && !await ConfirmReplace(FileName ?? "") || closed)
                 return;
             var format = file.Name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) ? CadFormat.Dwg : CadFormat.Dxf;
             await using var stream = await file.OpenReadAsync();
@@ -630,6 +636,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         SectionPreview = null;
         SectionProperties = null;
         displayed = null;
+        IsDrawingPanelOpen = true;
         spaceItems.Clear();
         _spaceIndex = -1;
         updating = false;
@@ -671,8 +678,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             NotifyDrawing();
             SelectionChanged();
             if (session is null)
-                SetOutcome(Strings.CadImportBlockedTitle, string.Format(CultureInfo.CurrentUICulture, Strings.CadImportReadFailed, read?.Status),
-                    CadImportTone.Error);
+                SetOutcome(Strings.CadImportBlockedTitle, Strings.CadImportReadFailed, CadImportTone.Error);
         });
         if (active is null) return Run(automatic: false);
         silent = false;
@@ -839,7 +845,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         Notify(nameof(Problems)); Notify(nameof(HasProblems)); Notify(nameof(HasSeveralProblems)); Notify(nameof(ProblemPosition));
         Notify(nameof(IsReviewOpen)); Notify(nameof(CurrentProblem)); Notify(nameof(IsCurrentSolved)); Notify(nameof(IsCurrentOpen)); Notify(nameof(IsCurrentDecision)); Notify(nameof(IsCurrentError)); Notify(nameof(HasGapActions));
         Notify(nameof(ProblemTitle)); Notify(nameof(ProblemDetail)); Notify(nameof(CanCloseGap)); Notify(nameof(CanBridge));
-        Notify(nameof(CanDeselect)); Notify(nameof(HasPlaces)); Notify(nameof(ShowProblemText));
+        Notify(nameof(CanDeselect)); Notify(nameof(HasPlaces)); Notify(nameof(OffersPlaces));
         Notify(nameof(HasPendingRepairs)); Notify(nameof(HasSeveralPendingRepairs));
         ShowProblemCommand.Refresh(); PreviousProblemCommand.Refresh(); NextProblemCommand.Refresh();
         CloseGapCommand.Refresh(); DeselectCommand.Refresh(); BridgeCommand.Refresh(); CornerCommand.Refresh(); CurveCommand.Refresh(); ApproveRepairsCommand.Refresh();
@@ -877,9 +883,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         NotifyProblems();
         CanvasChanged();
     }
-
-    private void Locate(CadConnectionProposal proposal) => Locate(new CadImportProblem(CadImportProblemKind.OpenConnection, "",
-        [InDrawing(proposal.FirstOriginal), InDrawing(proposal.SecondOriginal)], [proposal.First.Segment, proposal.Second.Segment]));
 
     private void Locate(CadImportProblem place)
     {

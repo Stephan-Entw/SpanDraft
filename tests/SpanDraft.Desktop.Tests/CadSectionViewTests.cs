@@ -73,8 +73,8 @@ public sealed class CadSectionViewTests
         Assert.NotEqual(upright, canvas.Zoom, 1e-3);
         Step(() => model.MirrorSidewaysCommand.Execute(null));
         Step(() => { model.AngleText = "33"; Assert.True(model.ConfirmAngle()); });
-        Step(() => model.UndoEditCommand.Execute(null));
-        Step(() => model.RedoEditCommand.Execute(null));
+        Step(() => model.UndoCommand.Execute(null));
+        Step(() => model.RedoCommand.Execute(null));
         Step(() => model.ResetEditsCommand.Execute(null));
         Assert.Equal(upright, canvas.Zoom, 1e-9);
 
@@ -104,7 +104,7 @@ public sealed class CadSectionViewTests
             drawing.Pointer(14, 66, press: false, button: MouseButton.Middle);
         }
         var view = (canvas.Zoom, canvas.Offset);
-        foreach (var command in new[] { model.TurnLeftCommand, model.MirrorUprightCommand, model.UndoEditCommand, model.RedoEditCommand, model.ResetEditsCommand })
+        foreach (var command in new[] { model.TurnLeftCommand, model.MirrorUprightCommand, model.UndoCommand, model.RedoCommand, model.ResetEditsCommand })
         {
             command.Execute(null);
             Assert.Equal(view, (canvas.Zoom, canvas.Offset));

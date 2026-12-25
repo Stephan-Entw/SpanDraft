@@ -139,9 +139,9 @@ public sealed class CadBackgroundWorkTests
             Assert.Equal(4, model.Geometry!.Strokes.Count);
             Assert.Contains(Assert.Single(model.AddedEntities), model.SelectedEntities);
             Assert.Equal(round ? 3 : 4, model.SelectedEntities.Count);
-            Assert.False(model.CanApply);
-            // Before the first round nothing is prepared unasked.
-            Assert.Equal(round, gate.Started.Contains(CadImportWork.Prepare));
+            // The click adds the last side, or in a round it takes that side away. Either way the state is examined once.
+            Assert.Equal(!round, model.CanApply);
+            Assert.Single(gate.Started, CadImportWork.Prepare);
         }
     }
 
@@ -214,7 +214,7 @@ public sealed class CadBackgroundWorkTests
         drawing.Press("CancelOperationButton");
         gate.Open();
         drawing.Settle();
-        Assert.Equal("Aufbereitung abgebrochen.", model.OutcomeTitle);
+        Assert.Equal("Berechnung abgebrochen.", model.OutcomeTitle);
         Assert.False(model.IsBusy || model.CanApply);
         Assert.Empty(model.AddedEntities);
         Assert.Equal([CadImportWork.Place], gate.Started);
@@ -253,7 +253,7 @@ public sealed class CadBackgroundWorkTests
             model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(model.Geometry)) stopped.Add($"{model.Geometry?.Strokes.Count}"); };
             var next = drawing.Open("0 0 10 0|10 0 10 10|10 10 0 10|0 10 0 0|50 50 60 60");
             Assert.True(model.IsBusy);
-            Assert.False(model.HasDrawing || model.ShowsEdits || model.CanApply);
+            Assert.False(model.HasDrawing || model.CanApply);
             gate.Open();
             drawing.Complete(next);
             Assert.Equal(5, model.Geometry!.Strokes.Count);

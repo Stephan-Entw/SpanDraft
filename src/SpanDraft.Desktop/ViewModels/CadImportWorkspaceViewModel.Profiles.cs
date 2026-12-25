@@ -135,8 +135,11 @@ public sealed partial class CadImportWorkspaceViewModel
         // Edges that go on beyond the part wait for the next one. A question about them would only be in the way.
         : picked.Any(areas.IsPart) && !areas.AreComplete(picked) ? Strings.CadImportStatusPart : null;
 
-    private string IdleStatus => session is null ? Strings.CadImportStatusNoFile
-        : selected.Count == 0 ? Strings.CadImportStatusSelect : Unfinished ?? Strings.CadImportStatusReady;
+    // Elements selected one by one or by a drag need no request either, as soon as they enclose something.
+    private void PrepareIfClosed()
+    {
+        if (!following && PickedAreas.Count > 0 && Unfinished is null) _ = PrepareAsync();
+    }
 
     // An element drawn beside a complete choice closes another area, which waits for its own click.
     private bool CompletesChoice => picks.IsEmpty || Areas is not { } areas || PickedAreas is not { Count: > 0 } picked

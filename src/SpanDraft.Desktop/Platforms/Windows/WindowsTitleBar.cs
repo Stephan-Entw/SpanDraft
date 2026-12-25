@@ -64,8 +64,8 @@ internal sealed class WindowsTitleBar : Panel
         return new StyleInclude(source) { Source = source };
     }
 
-    /// <summary>Moves the menu into the title bar; the content and the editor overlay start below it.</summary>
-    public static WindowsTitleBar Attach(Window window, Menu menu, Control overlay)
+    /// <summary>Moves the menu into the title bar; the content and the editor overlay, if there is one, start below it.</summary>
+    public static WindowsTitleBar Attach(Window window, Menu menu, Control? overlay)
     {
         var root = (Panel)window.Content!;
         var body = (Control)root.Children[0];
@@ -86,13 +86,14 @@ internal sealed class WindowsTitleBar : Panel
         });
 
         var bar = new WindowsTitleBar(menu);
-        body.Margin = overlay.Margin = new(0, BarHeight, 0, 0);
+        body.Margin = new(0, BarHeight, 0, 0);
+        if (overlay is not null) overlay.Margin = body.Margin;
         root.Children.Add(bar);
         window.ExtendClientAreaToDecorationsHint = true;
         window.ExtendClientAreaTitleBarHeightHint = BarHeight;
 
         // The overlay blocks the menu only; the window stays movable.
-        overlay.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) menu.IsEnabled = !overlay.IsVisible; };
+        if (overlay is not null) overlay.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) menu.IsEnabled = !overlay.IsVisible; };
         window.PropertyChanged += (_, e) =>
         {
             if (e.Property == Window.TitleProperty) bar.ShowTitle(window.Title);

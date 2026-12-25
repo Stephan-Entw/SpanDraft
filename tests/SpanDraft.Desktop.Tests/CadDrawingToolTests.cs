@@ -51,19 +51,19 @@ public sealed class CadDrawingToolTests
         Assert.Equal(file + 1, model.Geometry.Strokes.Count);
         Assert.Equal(6000, drawing.Area, 6);
         Assert.Equal("Ergänzt: 1 Linie", model.AdditionsText);
-        Assert.True(drawing.Named<Grid>("EditsRow").IsVisible);
+        Assert.True(model.UndoCommand.CanExecute(null));
 
         // Taken back, the drawing is the one of the file again, and the place is open again.
-        drawing.Press("UndoEditButton");
+        drawing.Press("UndoMenuItem");
         drawing.Settle();
         Assert.Equal(file, model.Geometry!.Strokes.Count);
         Assert.Equal(file, model.SelectedEntities.Count);
         Assert.Null(model.Section);
         Assert.True(model.HasProblems);
-        // No change is left. The row stays only for the way forward again.
+        // No change is left, only the way forward again.
         Assert.Equal("Keine Änderung", model.EditsText);
         Assert.False(model.CanUndoEdit || model.CanResetEdits);
-        Assert.True(model.CanRedoEdit && drawing.Named<Grid>("EditsRow").IsVisible);
+        Assert.True(model.CanRedoEdit && model.RedoCommand.CanExecute(null) && !model.UndoCommand.CanExecute(null));
     }
 
     [Theory]
@@ -159,7 +159,6 @@ public sealed class CadDrawingToolTests
         var label = drawing.Named<Border>("SketchLabel");
         // Room beside the drawing for the arc.
         for (int i = 0; i < 3; i++) canvas.ZoomBy(false);
-        string legend = drawing.Named<TextBlock>("CanvasCaptionText").Text!;
         drawing.Move(50, 30);
         Assert.False(label.IsVisible);
         drawing.Press("RailArcButton");
@@ -181,8 +180,6 @@ public sealed class CadDrawingToolTests
         drawing.Key(Avalonia.Input.Key.Z, Application.Current!.PlatformSettings!.HotkeyConfiguration.CommandModifiers);
         Assert.StartsWith("Endpunkt", model.SketchStep);
         Assert.NotNull(model.SketchMeasure);
-        // The legend keeps its text and place.
-        Assert.Equal(legend, drawing.Named<TextBlock>("CanvasCaptionText").Text);
 
         // In every corner of the drawing the label is complete and leaves the pointer and its mark free.
         foreach (double x in new[] { 1, canvas.Bounds.Width - 1 })
@@ -328,7 +325,7 @@ public sealed class CadDrawingToolTests
         Assert.Empty(model.AddedEntities);
         Assert.Equal("Keine Änderung", model.EditsText);
         Assert.Null(model.Section);
-        drawing.Press("UndoEditButton");
+        drawing.Press("UndoMenuItem");
         drawing.Settle();
         Assert.Equal(added, Assert.Single(model.AddedEntities));
         Assert.Equal(6000, drawing.Area, 6);
@@ -336,8 +333,7 @@ public sealed class CadDrawingToolTests
         // Another file has nothing of it.
         drawing.Load(OpenRight);
         Assert.Empty(model.AddedEntities);
-        Assert.False(model.ShowsEdits);
-        Assert.False(model.UndoEditCommand.CanExecute(null));
+        Assert.False(model.UndoCommand.CanExecute(null));
         Assert.Equal(3, model.Geometry!.Strokes.Count);
     }
 
@@ -354,7 +350,7 @@ public sealed class CadDrawingToolTests
         drawing.Click(60, 35);
         drawing.Settle();
         Assert.Equal(2, model.AddedEntities.Count);
-        while (!model.CanDeselect) drawing.Press(model.IsReviewOpen ? "NextProblemButton" : "ShowProblemButton");
+        while (!model.CanDeselect) drawing.Press(model.IsReviewOpen ? "NextProblemButton" : "ShowProblemMenuItem");
         drawing.Press("DeselectButton");
         drawing.Settle();
         Assert.Single(model.AddedEntities);

@@ -273,7 +273,7 @@ public sealed class CadOrientationToolTests
             ("mirror again", () => model.MirrorSidewaysCommand.Execute(null)),
             ("last repair", () => { CadEditHistoryTests.Visit(model, () => model.CanCloseGap); drawing.Press("CloseGapButton"); }),
             ("level", () => { model.LevelModeCommand.Execute(null); drawing.Click(50, 0); }),
-            ("reset", () => drawing.Press("ResetEditsButton")),
+            ("reset", () => drawing.Press("ResetEditsMenuItem")),
         ];
         foreach (var (name, step) in steps)
         {
@@ -296,7 +296,7 @@ public sealed class CadOrientationToolTests
             Assert.False(model.CanUndoEdit || model.CanResetEdits);
             for (int i = 0; i < steps.Length; i++)
             {
-                if (i % 2 == 0) drawing.Press("RedoEditButton"); else CadEditHistoryTests.Redo(drawing);
+                if (i % 2 == 0) drawing.Press("RedoMenuItem"); else CadEditHistoryTests.Redo(drawing);
                 drawing.Settle();
                 Assert.True(states[i + 1] == Seen(drawing), $"forward: {steps[i].Name}\n{states[i + 1]}\n--\n{Seen(drawing)}");
             }
@@ -317,7 +317,7 @@ public sealed class CadOrientationToolTests
         foreach (string nothing in new[] { "0", "360", "-360", "0,0" }) Turn(model, nothing);
         model.LevelModeCommand.Execute(null);
         drawing.Click(35, 0);
-        Assert.False(model.IsAligning || model.CanUndoEdit || model.CanRedoEdit || drawing.Named<Grid>("EditsRow").IsVisible);
+        Assert.False(model.IsAligning || model.CanUndoEdit || model.CanRedoEdit || model.CanResetEdits);
 
         model.TurnLeftCommand.Execute(null);
         model.MirrorSidewaysCommand.Execute(null);
@@ -326,9 +326,9 @@ public sealed class CadOrientationToolTests
         model.Click(drawing.Entity(7), drawing.Entity(7));
         drawing.Canvas.ZoomBy(true);
         Turn(model, "0");
-        Assert.True(model.CanRedoEdit && drawing.Named<Button>("RedoEditButton").IsEffectivelyEnabled);
+        Assert.True(model.CanRedoEdit && model.RedoCommand.CanExecute(null));
         model.TurnRightCommand.Execute(null);
-        Assert.False(model.CanRedoEdit || drawing.Named<Button>("RedoEditButton").IsEffectivelyEnabled);
+        Assert.False(model.CanRedoEdit || model.RedoCommand.CanExecute(null));
         Undo(drawing);
         Undo(drawing);
         Assert.True(model.Pose.IsOriginal);
@@ -337,7 +337,7 @@ public sealed class CadOrientationToolTests
         model.TurnLeftCommand.Execute(null);
         drawing.Load(Two);
         Assert.True(model.Pose.IsOriginal && drawing.Canvas.Pose.IsOriginal);
-        Assert.False(model.CanUndoEdit || model.CanRedoEdit || model.ShowsEdits);
+        Assert.False(model.CanUndoEdit || model.CanRedoEdit);
     }
 
     [Theory]
@@ -423,7 +423,7 @@ public sealed class CadOrientationToolTests
 
         // The section on display belongs to the space it was found in.
         model.SelectedSpaceIndex = 0;
-        drawing.Press("ResetEditsButton");
+        drawing.Press("ResetEditsMenuItem");
         model.SetSelection(Enumerable.Range(0, 6).Select(drawing.Entity));
         drawing.Complete(drawing.Window.PrepareAsync());
         var shown = model.SectionPreview;

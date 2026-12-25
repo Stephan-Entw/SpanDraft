@@ -472,7 +472,7 @@ public sealed class CadProfileSelectionTests
 
     private static double Size(Point[] line) => line.Select((point, i) => (point, next: line[(i + 1) % line.Length])).Sum(side => side.point.X * side.next.Y - side.next.X * side.point.Y) / 2;
 
-    private static byte[] Dxf(string lines)
+    internal static byte[] Dxf(string lines)
     {
         var text = new StringBuilder("0|SECTION|2|HEADER|9|$ACADVER|1|AC1015|0|ENDSEC|0|SECTION|2|ENTITIES|");
         foreach (var at in lines.Split('|').Select(line => line.Split(' ')))

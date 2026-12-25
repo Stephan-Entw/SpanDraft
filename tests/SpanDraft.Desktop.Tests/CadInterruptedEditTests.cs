@@ -19,9 +19,9 @@ public sealed class CadInterruptedEditTests
         ["undo two corrections"] = drawing => { Undo(drawing); Undo(drawing); },
         ["undo all corrections"] = drawing => { for (int i = 0; i < 4; i++) Undo(drawing); },
         ["undo more than there is"] = drawing => { for (int i = 0; i < 7; i++) Undo(drawing); },
-        ["reset"] = drawing => drawing.Press("ResetEditsButton"),
-        ["reset and undo an earlier step"] = drawing => { Undo(drawing); drawing.Press("ResetEditsButton"); },
-        ["reset and draw"] = drawing => { drawing.Press("ResetEditsButton"); Draw(drawing, 70, 30, 90, 30); },
+        ["reset"] = drawing => drawing.Press("ResetEditsMenuItem"),
+        ["reset and undo an earlier step"] = drawing => { Undo(drawing); drawing.Press("ResetEditsMenuItem"); },
+        ["reset and draw"] = drawing => { drawing.Press("ResetEditsMenuItem"); Draw(drawing, 70, 30, 90, 30); },
         ["remove the line"] = drawing => { var line = Last(drawing); drawing.Model.Click(line, line); },
         ["remove the line and draw another one"] = drawing =>
         {
@@ -200,7 +200,7 @@ public sealed class CadInterruptedEditTests
         Assert.Contains("Offen gelassen: 1", model.EditsText);
         using (var gate = new CadWorkGate(model, CadImportWork.Place, passesOvertaken: true))
         {
-            drawing.Press("ResetEditsButton");
+            drawing.Press("ResetEditsMenuItem");
             model.ScaleText = "1:2";
             model.CommitInputs();
             model.ClearSelection();

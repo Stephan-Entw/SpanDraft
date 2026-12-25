@@ -29,6 +29,7 @@ public sealed partial class CadImportWorkspaceView : UserControl
         foreach (var tool in ImportRailTools.Children.OfType<Button>())
             if (AutomationProperties.GetHelpText(tool) is { Length: > 0 } text)
                 ToolTip.SetTip(tool, ContextHelp.Describe(AutomationProperties.GetName(tool), text));
+        SizeChanged += (_, e) => { if (_model is not null) _model.WorkspaceWidth = e.NewSize.Width; };
         LayoutUpdated += (_, _) => ResultSummary.FitDrawing(ResultScroll, ResultBody);
         DrawingCanvas.ElementClicked += (entity, curve) => _model?.Click(entity, curve);
         DrawingCanvas.AreaPicked = (at, line) => _model?.PickArea(at, line) == true;
@@ -72,9 +73,10 @@ public sealed partial class CadImportWorkspaceView : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (_model is not null) { _model.PropertyChanged -= ModelChanged; _model.LocateRequested -= Locate; _model.SectionFinished -= DrawingCanvas.FitSection; _model.VisibleCentre = null; }
+        if (_model is not null) { _model.PropertyChanged -= ModelChanged; _model.LocateRequested -= Locate; _model.SectionFinished -= DrawingCanvas.FitSection; _model.HistoryMoved -= DrawingCanvas.HoverAgain; _model.VisibleCentre = null; }
         _model = DataContext as CadImportWorkspaceViewModel;
-        if (_model is not null) { _model.PropertyChanged += ModelChanged; _model.LocateRequested += Locate; _model.SectionFinished += DrawingCanvas.FitSection; _model.VisibleCentre = () => DrawingCanvas.VisibleCentre; }
+        if (_model is not null) _model.WorkspaceWidth = Bounds.Width;
+        if (_model is not null) { _model.PropertyChanged += ModelChanged; _model.LocateRequested += Locate; _model.SectionFinished += DrawingCanvas.FitSection; _model.HistoryMoved += DrawingCanvas.HoverAgain; _model.VisibleCentre = () => DrawingCanvas.VisibleCentre; }
         SyncCanvas();
     }
 
@@ -114,9 +116,6 @@ public sealed partial class CadImportWorkspaceView : UserControl
             // The menu gives the focus back to its button first.
             if (aligning.IsAligning) Dispatcher.UIThread.Post(() => DrawingCanvas.Focus(), DispatcherPriority.Input);
         }
-        // In a small window the outcome and its actions can lie below the visible part of the tool column.
-        if (e.PropertyName is nameof(CadImportWorkspaceViewModel.OutcomeTitle) && _model?.OutcomeTitle is not null)
-            Dispatcher.UIThread.Post(PreparationSection.BringIntoView, DispatcherPriority.Background);
     }
 
     private void SyncCanvas()
@@ -125,6 +124,7 @@ public sealed partial class CadImportWorkspaceView : UserControl
         var canvas = DrawingCanvas;
         canvas.Selected = model?.SelectedEntities ?? new HashSet<ImportEntityId>();
         canvas.OpenNodes = model?.OpenNodes ?? [];
+        canvas.EndsAreExpected = model?.EndsAreExpected == true;
         canvas.DecisionNodes = model?.DecisionNodes ?? [];
         canvas.Focused = model?.Focus;
         canvas.Places = model?.Problems ?? [];
@@ -223,10 +223,11 @@ public sealed partial class CadImportWorkspaceView : UserControl
             return;
         }
         if (Application.Current?.PlatformSettings?.HotkeyConfiguration is not { } keys) return;
-        if (keys.Undo.Any(key => key.Matches(e))) e.Handled = _model?.Undo() == true;
-        else if (keys.Redo.Any(key => key.Matches(e))) e.Handled = _model?.Redo() == true;
-        else return;
-        DrawingCanvas.HoverAgain();
+        // The same commands as in the menu.
+        var command = keys.Undo.Any(key => key.Matches(e)) ? _model?.UndoCommand : keys.Redo.Any(key => key.Matches(e)) ? _model?.RedoCommand : null;
+        if (command?.CanExecute(null) != true) return;
+        command.Execute(null);
+        e.Handled = true;
     }
 
     private void Locate(CadImportProblem place) => DrawingCanvas.Show(place, _model?.BoundsOf(place), _model?.SelectionBounds);

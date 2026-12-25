@@ -81,7 +81,7 @@ public sealed class CadDrawingSpaceTests
                 model.Click(lines[contour[0]], lines[contour[0]]);
             drawing.Complete(drawing.Window.PrepareAsync());
             // The decision made in the first round is still known when the user comes back.
-            if (round == 1) { Assert.False(model.CanApply); drawing.Press("ApproveRepairsButton"); drawing.Settle(); }
+            if (round == 1) { Assert.False(model.CanApply); drawing.Press("ApproveRepairsMenuItem"); drawing.Settle(); }
             Assert.True(model.CanApply);
             Assert.Equal(space == 0 ? 5600 : 4000, drawing.Area, space == 0 ? .01 : 2.5);
         }
@@ -108,7 +108,7 @@ public sealed class CadDrawingSpaceTests
             drawing.Click(-50, -50);
             drawing.Click(-20, -50);
         }
-        else drawing.Press("ApproveRepairsButton");
+        else drawing.Press("ApproveRepairsMenuItem");
         gate.WaitUntil(() => gate.Started.Contains(held));
         if (visible) model.Settle();
         model.SelectedSpaceIndex = 0;
