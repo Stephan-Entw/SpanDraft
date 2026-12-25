@@ -829,7 +829,8 @@ between. Elements that belong to no contour have to be left out first. The rules
 layers nor line types, because drawings use them in different ways:
 
 - A line that ends freely and crosses or touches others on its way only runs through, such as
-  an extension, dimension or centre line. If the contour would be open without it, it stays.
+  an extension, dimension or centre line. If the contour would be open without it, it stays. A
+  round contour does not end freely at a small gap, and an axis through that gap is not needed.
 - A straight line that ends in the middle of an element that goes on at both sides divides
   nothing, such as a hatch line or an axis. A contour would have a corner there.
 - A rectangle that is mostly empty and shares its edges with several fields is the sheet with
@@ -842,9 +843,15 @@ which a click can then fill.
 
 Two free ends that are each other's nearest, or the two ends of one chain, count as the sides
 of a gap as long as at most a third of the contour is missing. The profile is then found
-although it is open, and the preparation leads the user through the open places. Lines in the
-material that form a chain but no closed contour are selected as well, so that a void with a
-gap is never left out unnoticed. Such a profile is not selected by opening the drawing.
+although it is open, and the preparation leads the user through the open places. Such a profile
+is not selected by opening the drawing.
+
+Lines in the material that enclose nothing are selected as well if they bend, so that a void with a
+gap is never left out unnoticed. This includes lines that were left out before, such as the
+sides of a notch on an edge that goes on, and a bore that touches or crosses another contour.
+Only the course of the lines counts, never the number of elements: a single arc is treated like
+the same arc in several parts. What is straight has no width and is ignored. The arc of a
+thread around a bore is no contour, but the import asks about it.
 
 A click concerns a line instead of an area where the tool finds none: on lines that are connected
 but enclose nothing, and while a selection made by hand forms no area. It then follows the
