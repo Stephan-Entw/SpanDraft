@@ -810,7 +810,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportModeElement" xml:space="preserve"><value>Element</value></data>
   <data name="CadImportModeElementTip" xml:space="preserve"><value>Select or deselect single drawing elements</value></data>
   <data name="CadImportModeContour" xml:space="preserve"><value>Contour</value></data>
-  <data name="CadImportModeContourTip" xml:space="preserve"><value>Select a whole contour or an unbranched open chain; branched geometry selects the clicked element</value></data>
+  <data name="CadImportModeContourTip" xml:space="preserve"><value>Select a profile by clicking its area, voids included. After that, a click on a line takes a single contour out or adds it again.</value></data>
   <data name="CadImportModeOuter" xml:space="preserve"><value>Outer contour</value></data>
   <data name="CadImportModeOuterTip" xml:space="preserve"><value>Click an edge of the material's outer contour</value></data>
   <data name="CadImportModeLine" xml:space="preserve"><value>Line</value></data>
@@ -986,8 +986,9 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportCancelRequested" xml:space="preserve"><value>Cancellation requested. The current processing step is still being finished.</value></data>
   <data name="CadImportCancelRun" xml:space="preserve"><value>Cancel calculation</value></data>
   <data name="CadImportStatusNoFile" xml:space="preserve"><value>No CAD file open.</value></data>
-  <data name="CadImportStatusSelect" xml:space="preserve"><value>Select the material contours and check unit and scale.</value></data>
+  <data name="CadImportStatusSelect" xml:space="preserve"><value>Click a profile in the drawing, and check unit and scale.</value></data>
   <data name="CadImportStatusReady" xml:space="preserve"><value>Selection ready for preparation.</value></data>
+  <data name="CadImportStatusPart" xml:space="preserve"><value>Part of a profile selected. Click its neighboring parts to add them.</value></data>
   <data name="CadImportPhaseRead" xml:space="preserve"><value>Reading the CAD file …</value></data>
   <data name="CadImportPhasePlace" xml:space="preserve"><value>Placing geometry and preparing the preview …</value></data>
   <data name="CadImportPhasePrepare" xml:space="preserve"><value>Preparation running …</value></data>

@@ -11,9 +11,9 @@ internal sealed class CadConnectedSpace
     private readonly Dictionary<ImportEntityId, int> index = [];
     private readonly int[][] membersAt;
 
-    internal CadConnectedSpace(CadImportSession session, CadSourceTopologyResult topology)
+    internal CadConnectedSpace(CadImportSession session, CadSourceTopologyResult topology, CadProfileAreas? areas = null)
     {
-        Topology = topology;
+        (Topology, Areas) = (topology, areas);
         outlook = new(session, topology);
         members = [.. topology.Components.SelectMany(component => component.Members.Select(id => (id, CadContourSelection.EntityOf(id), component.Kind)))];
         for (int i = 0; i < members.Length; i++) index[members[i].Id] = i;
@@ -21,6 +21,8 @@ internal sealed class CadConnectedSpace
     }
 
     internal CadSourceTopologyResult Topology { get; }
+    /// <summary>What a click on an area selects, or null in a drawing without areas.</summary>
+    internal CadProfileAreas? Areas { get; }
 
     /// <summary>
     /// What the next preparation will do with the gaps between the given elements, or in the whole space without them.

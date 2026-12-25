@@ -262,6 +262,8 @@ public sealed partial class CadImportWorkspaceViewModel
         unplaced = null;
         additionCount = 0;
         joining.Clear();
+        picks = [];
+        ForgetAreas();
         CancelSketch();
         if (IsAligning) SetMode(modeBeforeAligning);
         if (IsDrawing) SetMode(modeBeforeDrawing);
