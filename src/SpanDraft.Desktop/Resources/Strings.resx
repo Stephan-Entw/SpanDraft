@@ -874,10 +874,9 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportPrepareAgain" xml:space="preserve"><value>Prepare again</value></data>
   <data name="CadImportPrepareTip" xml:space="preserve"><value>Prepare and verify the selected contours; clear rounding gaps are corrected</value></data>
   <data name="CadImportApproveRepairs" xml:space="preserve"><value>Merge all endpoints</value></data>
-  <data name="CadImportApproveRepairsTip" xml:space="preserve"><value>Bring the endpoints together at all reported gaps. The adjoining elements are adjusted for this.</value></data>
-  <data name="CadImportRepairMerge" xml:space="preserve"><value>Endpoints</value></data>
-  <data name="CadImportRepairQuarter" xml:space="preserve"><value>Quarter arc</value></data>
-  <data name="CadImportRepairApproximation" xml:space="preserve"><value>Arc endpoint</value></data>
+  <data name="CadImportApproveRepairsTip" xml:space="preserve"><value>Bring the endpoints together at all reported gaps. The adjoining elements are lengthened or shortened for this. If they do not meet that way, their ends move to the middle of the gap.</value></data>
+  <data name="CadImportRepairExtension" xml:space="preserve"><value>Exact</value></data>
+  <data name="CadImportRepairApproximation" xml:space="preserve"><value>Approximated</value></data>
   <data name="CadImportRepairItem" xml:space="preserve"><value>{0}. {1} · {2}</value></data>
   <data name="CadImportRepairsHint" xml:space="preserve"><value>Select a row to see the place in the drawing. A connection you uncheck stays open.</value></data>
   <data name="CadImportRepairsName" xml:space="preserve"><value>Corrected connections</value></data>
@@ -908,7 +907,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportPlaceRestMany" xml:space="preserve"><value>{0} places are still open.</value></data>
   <data name="CadImportPlaceRestNone" xml:space="preserve"><value>All places are solved.</value></data>
   <data name="CadImportCloseGap" xml:space="preserve"><value>Merge endpoints</value></data>
-  <data name="CadImportCloseGapTip" xml:space="preserve"><value>Bring the two endpoints together. The adjoining elements are adjusted for this.</value></data>
+  <data name="CadImportCloseGapTip" xml:space="preserve"><value>Bring the two endpoints together. The adjoining elements are lengthened or shortened for this. If they do not meet that way, their ends move to the middle of the gap.</value></data>
   <data name="CadImportReviewName" xml:space="preserve"><value>Problem place</value></data>
   <data name="CadImportReviewDone" xml:space="preserve"><value>Done</value></data>
   <data name="CadImportReviewDoneTip" xml:space="preserve"><value>Hide this note. The markings stay in the drawing.</value></data>
@@ -987,9 +986,8 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportDetailRun" xml:space="preserve"><value>Reader: {0} · placement: {1} · contour chains: {2} · open endpoints: {3} · import time: {4} ms</value></data>
   <data name="CadImportDetailAdded" xml:space="preserve"><value>New elements added · {0}</value></data>
   <data name="CadImportDetailAdjusted" xml:space="preserve"><value>Existing elements adjusted</value></data>
-  <data name="CadImportDetailMerges" xml:space="preserve"><value>Endpoints merged: {0}</value></data>
-  <data name="CadImportDetailArcEnds" xml:space="preserve"><value>Arc endpoints adjusted: {0}</value></data>
-  <data name="CadImportDetailQuarters" xml:space="preserve"><value>Quarter arc ends aligned: {0}</value></data>
+  <data name="CadImportDetailExtensions" xml:space="preserve"><value>Joined exactly by lengthening or shortening: {0}</value></data>
+  <data name="CadImportDetailApproximations" xml:space="preserve"><value>Approximated in the middle of the gap: {0}</value></data>
   <data name="CadImportDetailDeviation" xml:space="preserve"><value>Largest correction: {0}</value></data>
   <data name="CadImportDetailOpen" xml:space="preserve"><value>Open ends: {0} · without a unique partner: {1}</value></data>
   <data name="CadImportDetailArcs" xml:space="preserve"><value>Arcs kept: {0} · approximated by chords: {1}</value></data>

@@ -494,7 +494,7 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
 
         Assert.Contains(baseline.Candidate.Findings, f => f.Issue == CadCandidateIssue.OpenChain);
         Assert.Single(proposals.Items);
-        Assert.Equal(CadConnectionKind.EndpointMerge, proposals.Items[0].Kind);
+        Assert.Equal(CadConnectionKind.Extension, proposals.Items[0].Kind);
         var confirmed = decisions with { Connections = new(proposals, [0], false) };
         var result = CadSectionImport.Derive(session, confirmed, Token);
         if (crosses)
@@ -544,12 +544,13 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
     [InlineData(true)]
     public void ConfirmedCircularConnectionsUseSourceChordsAndReserveTheRepairBudget(bool overlaps)
     {
-        const double angle = .00001;
+        // Concentric arcs never meet, and the ends of the longer one do not fix another circle well enough.
+        const double most = Math.PI * 5 / 3;
         var doc = new CadPlacementDocument();
-        doc.Add(doc.Model, new RawArc(default, 1, new(angle), new(Math.PI - angle), Up, 0));
-        double start = overlaps ? 2 * angle : Math.PI + angle;
-        double end = overlaps ? Math.PI - 2 * angle : Math.Tau - angle;
-        doc.Add(doc.Model, new RawArc(default, 1, new(start), new(end), Up, 0));
+        doc.Add(doc.Model, new RawArc(default, 1, new(0), new(most), Up, 0));
+        // The second arc closes the circle, or it runs back beside the first one and crosses it twice, far from the joints.
+        doc.Add(doc.Model, overlaps ? new RawArc(new(.00004 * Math.Cos(most / 2), .00004 * Math.Sin(most / 2), 0), 1, new(0), new(most), Up, 0)
+            : new RawArc(default, 1.00004, new(most), new(Math.Tau), Up, 0));
         var session = Session(doc);
         var decisions = Decisions(doc) with { Revision = session.Revision, ConnectionToleranceMeters = .0001 };
         var proposals = CadContourCandidate.Derive(session, decisions, Token).ConnectionProposals!;
@@ -585,47 +586,38 @@ public sealed class CadSectionImportTests(ITestOutputHelper output)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ConfirmedQuarterPreservesARealTangentAndRejectsAnAdditionalCircleRoot(bool intrudes)
+    public void ConfirmedJointsKeepARealTangentAndRejectAnAdditionalCircleRoot(bool intrudes)
     {
+        // The arc misses both lines by a millionth of its radius. The last line touches its circle from outside, or it crosses
+        // the arc once more on its way to the end.
         var doc = new CadPlacementDocument();
         var arc = doc.Add(doc.Model, new RawArc(default, 1, new(0.000001), new(Math.PI / 2 + 0.000001), Up, 0));
-        var first = doc.Add(doc.Model, Line(0, 1, -1, 1));
+        doc.Add(doc.Model, Line(0, 1, -1, 1));
         doc.Add(doc.Model, Line(-1, 1, -1, -1));
         double x = intrudes ? 0.99999 : 1;
         double y = intrudes ? 0.5 : -1;
         doc.Add(doc.Model, Line(-1, -1, x, y));
-        var last = doc.Add(doc.Model, Line(x, y, 1.00001, 0));
+        doc.Add(doc.Model, Line(x, y, 1.00001, 0));
         var session = Session(doc);
-        var decisions = Decisions(doc) with
-        {
-            Revision = session.Revision,
-            RepairLimitMeters = .001,
-            QuarterArcRepairs = [new(new(arc), 0, new(new(last), ImportEndpoint.End),
-                new(new(first), ImportEndpoint.Start))],
-        };
-        var proposalDecisions = decisions with { QuarterArcRepairs = [], ConnectionToleranceMeters = .001 };
-        var proposals = CadContourCandidate.Derive(session, proposalDecisions, Token).ConnectionProposals!;
+        var decisions = Decisions(doc) with { Revision = session.Revision, ConnectionToleranceMeters = .001 };
+        var proposals = CadContourCandidate.Derive(session, decisions, Token).ConnectionProposals!;
         Assert.Equal(2, proposals.Items.Length);
-        Assert.Single(proposals.QuarterArcRepairs);
-        var automatic = CadSectionImport.Derive(session,
-            proposalDecisions with { Connections = new(proposals, [0, 1], true) }, Token);
-        Assert.Equal(intrudes ? CadSectionImportStatus.Blocked : CadSectionImportStatus.Verified, automatic.Status);
-
-        var result = CadSectionImport.Derive(session, decisions, Token);
+        var result = CadSectionImport.Derive(session, decisions with { Connections = new(proposals, [0, 1], true) }, Token);
         if (intrudes)
         {
             Assert.Equal(CadSectionImportStatus.Blocked, result.Status);
             Assert.Null(result.Snapshot);
-            Assert.Contains(result.Findings, f => f.Issue == CadSectionImportIssue.InvalidBoundary && f.Subject == new ImportEntityId(arc));
+            Assert.Contains(result.Findings, f => f.Issue == CadSectionImportIssue.InvalidBoundary &&
+                (f.Subject == new ImportEntityId(arc) || f.Other == new ImportEntityId(arc)));
+            return;
         }
-        else
-        {
-            var snapshot = Verified(result);
-            Assert.Equal(1, snapshot.Summary.QuarterArcRepairCount);
-            Assert.Equal(0, snapshot.Summary.ApproximationSegmentCount);
-            Assert.InRange(snapshot.Summary.RepairBoundMeters, 1e-5, .001);
-            Near(3 + Math.PI / 4, Handoff(snapshot).Area.SquareMeters);
-        }
+
+        var snapshot = Verified(result);
+        Assert.Equal(0, snapshot.Summary.ApproximationSegmentCount);
+        var kept = Assert.Single(snapshot.Outer.Segments, segment => segment.Arc.HasValue).Arc!.Value;
+        Near(1, kept.Radius);
+        Assert.InRange(snapshot.Summary.RepairBoundMeters, 5e-6, .001);
+        Assert.Equal(3 + Math.PI / 4, Handoff(snapshot).Area.SquareMeters, 1e-5);
     }
 
     [Fact]

@@ -11,23 +11,34 @@ public sealed record CadCropRectangle(RawBlockId Space, CadCropAnchor First, Cad
 
 public readonly record struct CadEndpointMerge(ImportEndpointId Moved, ImportEndpointId Target);
 public readonly record struct CadGapClose(ImportEndpointId First, ImportEndpointId Second);
-public readonly record struct CadQuarterArcRepair(ImportEntityId Arc, int StartQuadrant,
-    ImportEndpointId StartLine, ImportEndpointId EndLine);
 public readonly record struct CadReferenceMeasurement(ImportEndpointId First, ImportEndpointId Second, double Meters);
 public readonly record struct CadScaleConfirmation(RawBlockId Space, double MetersPerDrawingUnit);
 
-public enum CadConnectionKind { EndpointMerge, QuarterArc, Approximation }
+public enum CadConnectionKind
+{
+    /// <summary>Both elements are only lengthened or shortened: lines keep their direction, arcs their center and radius.</summary>
+    Extension,
+    /// <summary>The elements do not meet on their lines and circles within the limit, so their ends meet in the middle of the gap.</summary>
+    Approximation,
+}
+
+/// <param name="DistanceMeters">The width of the gap.</param>
+/// <param name="DisplacementBoundMeters">The upper bound of the way of either end to the joint.</param>
+/// <param name="Joint">The point at which both elements end afterwards.</param>
 public sealed record CadConnectionProposal(ImportEndpointId First, ImportEndpointId Second,
     PlacedPoint FirstOriginal, PlacedPoint SecondOriginal, double DistanceMeters,
-    double DisplacementBoundMeters, CadConnectionKind Kind, CadEndpointMerge Merge)
+    double DisplacementBoundMeters, CadConnectionKind Kind, PlacedPoint Joint)
 {
+    internal double GapBoundMeters { get; init; }
     /// <summary>
     /// The two elements stay so close beside each other that the gap is no small detail between them. It can then be the place
     /// of a missing element, such as the end face of a thin wall, and joining the ends would let the wall run out to a point.
     /// </summary>
     public bool MayReplaceElement { get; init; }
     /// <summary>Whether the automatic preparation may apply this repair without a decision of the user.</summary>
-    public bool Unattended => CadPreparationTolerances.IsUnattended(DisplacementBoundMeters, MayReplaceElement);
+    public bool Unattended => !ExceedsUnattendedLimit && !MayReplaceElement;
+    /// <summary>Whether the gap or the way of an end is too large for a repair without a decision.</summary>
+    public bool ExceedsUnattendedLimit => !CadPreparationTolerances.IsUnattended(Math.Max(GapBoundMeters, DisplacementBoundMeters), false);
 }
 
 public enum CadOpenEndReason
@@ -55,8 +66,7 @@ public sealed class CadConnectionProposals
     internal CadConnectionProposals(Guid revision, CadScaleConfirmation scale, double toleranceMeters,
         ImportEntityId? outerBoundary, ImmutableHashSet<ImportEntityId> selection,
         ImmutableHashSet<ImportEntityId>? explicitSelection,
-        ImmutableArray<CadConnectionProposal> items, ImmutableDictionary<ImportEndpointId, CadOpenEndReason> conflicts,
-        ImmutableArray<CadQuarterArcRepair> quarterArcRepairs)
+        ImmutableArray<CadConnectionProposal> items, ImmutableDictionary<ImportEndpointId, CadOpenEndReason> conflicts)
     {
         Revision = revision;
         Scale = scale;
@@ -66,7 +76,6 @@ public sealed class CadConnectionProposals
         ExplicitSelection = explicitSelection;
         Items = items;
         Conflicts = conflicts;
-        QuarterArcRepairs = quarterArcRepairs;
     }
 
     internal Guid Revision { get; }
@@ -79,7 +88,6 @@ public sealed class CadConnectionProposals
     /// <summary>Ends with a partner within the tolerance that cannot be joined, with the reason.</summary>
     public ImmutableDictionary<ImportEndpointId, CadOpenEndReason> Conflicts { get; }
     public int ConflictCount => Conflicts.Count;
-    public ImmutableArray<CadQuarterArcRepair> QuarterArcRepairs { get; }
 }
 
 public sealed record CadConnectionConfirmation(CadConnectionProposals Proposals,
@@ -100,7 +108,6 @@ public sealed partial record CadImportDecisions
     }
     public ImmutableArray<CadEndpointMerge> Merges { get; init; } = [];
     public ImmutableArray<CadGapClose> GapCloses { get; init; } = [];
-    public ImmutableArray<CadQuarterArcRepair> QuarterArcRepairs { get; init; } = [];
     public double? ConnectionToleranceMeters { get; init; }
     public CadConnectionConfirmation? Connections { get; init; }
     public double? RepairLimitMeters { get; init; }
@@ -135,9 +142,8 @@ public sealed record CadAppliedMerge(CadEndpointMerge Decision, PlacedPoint Orig
 {
     internal double DisplacementBound { get; init; }
 }
-public sealed record CadAppliedQuarterArcRepair(CadQuarterArcRepair Decision, PlacedPoint OriginalArcStart,
-    PlacedPoint OriginalArcEnd, PlacedPoint OriginalLineStart, PlacedPoint OriginalLineEnd,
-    PlacedPoint RepairedStart, PlacedPoint RepairedEnd, double DisplacementBoundDrawingUnits);
+/// <summary>An end or a division point of an element that the connection repairs moved.</summary>
+internal readonly record struct CadMovedEnd(ImportEndpointId End, PlacedPoint Original, PlacedPoint Target, double DisplacementBound);
 /// <summary>A repair edge identity, in canonical endpoint-ID order.</summary>
 public readonly record struct CadGapId(ImportEndpointId First, ImportEndpointId Second);
 public sealed record CadGapEdge(CadGapId Id, PlacedPoint Start, PlacedPoint End)
@@ -170,7 +176,6 @@ public sealed class CadContourCandidateResult
     public ImmutableArray<CadCandidateChain> Chains { get; internal init; } = [];
     public ImmutableArray<CadEndpointNormalization> Normalizations { get; internal init; } = [];
     public ImmutableArray<CadAppliedMerge> Merges { get; internal init; } = [];
-    public ImmutableArray<CadAppliedQuarterArcRepair> QuarterArcRepairs { get; internal init; } = [];
     public ImmutableArray<CadGapEdge> GapEdges { get; internal init; } = [];
     public ImmutableArray<CadScaleCandidate> ScaleCandidates { get; internal init; } = [];
     /// <summary>The connection repairs the automatic preparation found, applied or not.</summary>
@@ -184,7 +189,7 @@ public sealed class CadContourCandidateResult
 
     public CadConnectionProposals? ConnectionProposals { get; internal init; }
     public ImmutableArray<CadConnectionProposal> AppliedConnections { get; internal init; } = [];
-    internal ImmutableArray<CadAppliedMerge> ApproximateMerges { get; init; } = [];
+    internal ImmutableArray<CadMovedEnd> MovedEnds { get; init; } = [];
 
     internal Planarity.ProvedFrame? ProvedFrame { get; init; }
     internal long Charged { get; init; }

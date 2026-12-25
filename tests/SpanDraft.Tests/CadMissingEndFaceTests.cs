@@ -44,8 +44,8 @@ public sealed class CadMissingEndFaceTests
         var pointed = CadSectionMeasurement.ImportAutomatic(session, All(session), Scale(unit), Limits(connection),
             new(candidate.Preparation, [0, 1]), cancellationToken: Token);
         Assert.Equal(CadSectionImportStatus.Verified, pointed.Status);
-        // Each leg loses half of its area. Which side of it moves depends on the order of the elements and decides about its corner.
-        Assert.InRange(pointed.Section!.Area.SquareMillimeters, (full - wall * Height) * (1 - 1e-5), (full - wall * (Height - wall)) * (1 + 1e-5));
+        // Each leg loses half of its area, up to its corner. Both sides give way alike, whatever the order of the elements.
+        AssertRelative(full - wall * (Height - wall / 2), pointed.Section!.Area.SquareMillimeters);
 
         // A line across each end keeps the wall, and then nothing is left to repair.
         var (_, closed) = Import(Turn([.. Channel(wall), .. Faces(wall)], degrees, unit, order), connection, unit);
@@ -149,21 +149,29 @@ public sealed class CadMissingEndFaceTests
     }
 
     [Fact]
-    public void AligningQuarterArcsNeverTurnsARoundingGapIntoAQuestion()
+    public void ACornerArcOfAlmostAQuarterKeepsItsAngle()
     {
-        // One corner arc runs 0.1 degrees too far, and the next side starts where it ends. Moving both to the exact quarter
-        // would shift them by 0.017, although the gap is only 0.00001.
+        // One corner arc runs 0.1 degrees too far, and the next side starts where it ends. Nobody may take that for a quarter:
+        // it would shift both by 0.017, although the gap is only 0.00001.
         const double r = 10;
         double end = Math.PI / 2 + .1 * Math.PI / 180;
-        var doc = new CadPlacementDocument();
-        doc.Add(doc.Model, new RawArc(new(30, 20, 0), r, new(0), new(end), new(0, 0, 1), 0));
-        doc.Add(doc.Model, Line(30 + r * Math.Cos(end) - 1e-5, 20 + r * Math.Sin(end), 0, 30));
-        doc.Add(doc.Model, Line(0, 30, 0, 0));
-        doc.Add(doc.Model, Line(0, 0, 40, 0));
-        doc.Add(doc.Model, Line(40, 0, 40, 20));
-        var (_, section) = Import(doc, .05, 1);
+        var (_, section) = Import(Drawn(1e-5), .05, 1);
         Assert.Equal(CadSectionImportStatus.Verified, section.Status);
         Assert.InRange(section.Geometry.Snapshot!.Summary.RepairBoundMeters, 0, 2e-8);
+        var (_, exact) = Import(Drawn(0), .05, 1);
+        AssertRelative(exact.Section!.Area.SquareMillimeters, section.Section!.Area.SquareMillimeters);
+        AssertRelative(exact.Section.GeometryProperties.Iz.MetersToTheFourth, section.Section.GeometryProperties.Iz.MetersToTheFourth);
+
+        CadPlacementDocument Drawn(double gap)
+        {
+            var doc = new CadPlacementDocument();
+            doc.Add(doc.Model, new RawArc(new(30, 20, 0), r, new(0), new(end), new(0, 0, 1), 0));
+            doc.Add(doc.Model, Line(30 + r * Math.Cos(end) - gap, 20 + r * Math.Sin(end), 0, 30));
+            doc.Add(doc.Model, Line(0, 30, 0, 0));
+            doc.Add(doc.Model, Line(0, 0, 40, 0));
+            doc.Add(doc.Model, Line(40, 0, 40, 20));
+            return doc;
+        }
     }
 
     // The channel 40 x 30, open at the top, without the end faces of its legs.

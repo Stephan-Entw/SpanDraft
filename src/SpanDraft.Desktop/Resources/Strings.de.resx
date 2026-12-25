@@ -874,10 +874,9 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportPrepareAgain" xml:space="preserve"><value>Erneut aufbereiten</value></data>
   <data name="CadImportPrepareTip" xml:space="preserve"><value>Ausgewählte Konturen aufbereiten und prüfen; eindeutige kleine Lücken werden dabei korrigiert</value></data>
   <data name="CadImportApproveRepairs" xml:space="preserve"><value>Alle Endpunkte vereinen</value></data>
-  <data name="CadImportApproveRepairsTip" xml:space="preserve"><value>An allen gemeldeten Lücken die Endpunkte zusammenführen. Die anschließenden Elemente werden dafür angepasst.</value></data>
-  <data name="CadImportRepairMerge" xml:space="preserve"><value>Endpunkte</value></data>
-  <data name="CadImportRepairQuarter" xml:space="preserve"><value>Viertelkreis</value></data>
-  <data name="CadImportRepairApproximation" xml:space="preserve"><value>Bogenende</value></data>
+  <data name="CadImportApproveRepairsTip" xml:space="preserve"><value>An allen gemeldeten Lücken die Endpunkte zusammenführen. Die anschließenden Elemente werden dafür verlängert oder gekürzt. Treffen sie sich so nicht, rücken ihre Enden in die Mitte der Lücke.</value></data>
+  <data name="CadImportRepairExtension" xml:space="preserve"><value>Exakt</value></data>
+  <data name="CadImportRepairApproximation" xml:space="preserve"><value>Angenähert</value></data>
   <data name="CadImportRepairItem" xml:space="preserve"><value>{0}. {1} · {2}</value></data>
   <data name="CadImportRepairsHint" xml:space="preserve"><value>Eine Zeile auswählen, um die Stelle in der Zeichnung zu sehen. Eine abgewählte Verbindung bleibt offen.</value></data>
   <data name="CadImportRepairsName" xml:space="preserve"><value>Korrigierte Verbindungen</value></data>
@@ -908,7 +907,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportPlaceRestMany" xml:space="preserve"><value>Noch {0} Stellen sind offen.</value></data>
   <data name="CadImportPlaceRestNone" xml:space="preserve"><value>Alle Stellen sind gelöst.</value></data>
   <data name="CadImportCloseGap" xml:space="preserve"><value>Endpunkte vereinen</value></data>
-  <data name="CadImportCloseGapTip" xml:space="preserve"><value>Die beiden Endpunkte zusammenführen. Die anschließenden Elemente werden dafür angepasst.</value></data>
+  <data name="CadImportCloseGapTip" xml:space="preserve"><value>Die beiden Endpunkte zusammenführen. Die anschließenden Elemente werden dafür verlängert oder gekürzt. Treffen sie sich so nicht, rücken ihre Enden in die Mitte der Lücke.</value></data>
   <data name="CadImportReviewName" xml:space="preserve"><value>Problemstelle</value></data>
   <data name="CadImportReviewDone" xml:space="preserve"><value>Fertig</value></data>
   <data name="CadImportReviewDoneTip" xml:space="preserve"><value>Hinweis ausblenden. Die Markierungen bleiben in der Zeichnung.</value></data>
@@ -987,9 +986,8 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportDetailRun" xml:space="preserve"><value>Reader: {0} · Platzierung: {1} · Konturketten: {2} · Offene Endpunkte: {3} · Importlaufzeit: {4} ms</value></data>
   <data name="CadImportDetailAdded" xml:space="preserve"><value>Neue Elemente ergänzt · {0}</value></data>
   <data name="CadImportDetailAdjusted" xml:space="preserve"><value>Vorhandene Elemente angepasst</value></data>
-  <data name="CadImportDetailMerges" xml:space="preserve"><value>Endpunkte vereint: {0}</value></data>
-  <data name="CadImportDetailArcEnds" xml:space="preserve"><value>Bogenendpunkte angepasst: {0}</value></data>
-  <data name="CadImportDetailQuarters" xml:space="preserve"><value>Viertelkreisenden ausgerichtet: {0}</value></data>
+  <data name="CadImportDetailExtensions" xml:space="preserve"><value>Durch Verlängern oder Kürzen exakt verbunden: {0}</value></data>
+  <data name="CadImportDetailApproximations" xml:space="preserve"><value>In der Mitte der Lücke angenähert: {0}</value></data>
   <data name="CadImportDetailDeviation" xml:space="preserve"><value>Größte Korrektur: {0}</value></data>
   <data name="CadImportDetailOpen" xml:space="preserve"><value>Offene Enden: {0} · ohne eindeutigen Partner: {1}</value></data>
   <data name="CadImportDetailArcs" xml:space="preserve"><value>Bögen erhalten: {0} · durch Sehnen angenähert: {1}</value></data>

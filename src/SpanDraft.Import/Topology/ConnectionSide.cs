@@ -13,19 +13,24 @@ internal sealed class ConnectionSide
 
     /// <param name="next">The end that alone continues at the given one, or null at a corner of several elements or an open end.</param>
     /// <param name="allowance">How far a division point may lie beside the line or arc. Rounded coordinates put it there.</param>
+    /// <param name="origin">See <see cref="Rounding"/>.</param>
     internal ConnectionSide(ImportEndpointId end, Func<ImportEndpointId, ImportEndpointId?> next, Func<ImportEntityId, PlacedCurve?> curveOf,
-        double allowance, Action check, Action<long> charge)
+        double allowance, PlacedPoint? origin, Action check, Action<long> charge)
     {
+        allowance = Math.Max(allowance, Rounding(curveOf(end.Segment)!, origin));
+        Near = end;
         Add(curveOf(end.Segment)!, end.Endpoint);
         var start = At(0);
         // The longest part so far tells best where the line or arc runs. The start keeps a chain of short parts from drifting away.
         var longest = parts[0];
-        for (var last = Other(end); next(last) is { } first && curveOf(first.Segment) is { } curve && IsSupported(curve); last = Other(first))
+        // A full circle comes back to its first part.
+        for (var last = Other(end); next(last) is { } first && first.Segment != end.Segment && curveOf(first.Segment) is { } curve && IsSupported(curve); last = Other(first))
         {
             check();
             charge(96);
             var previous = parts[^1];
             var part = (Curve: curve, From: first.Endpoint, Length: LengthOf(curve));
+            allowance = Math.Max(allowance, Rounding(curve, origin));
             // Parts of one line or arc go on in the same direction or turn back. Everything between is a corner, however short.
             if (Distance(PointAt(previous, 1), PointAt(part, 0)) > allowance || !(Cosine(Direction(previous, 1), Direction(part, 0)) > .5) ||
                 !(part.Length > longest.Length ? Lies(start, part) && Contains(part, longest) : Contains(longest, part)))
@@ -55,6 +60,58 @@ internal sealed class ConnectionSide
 
     internal double Length { get; private set; }
 
+    internal ImportEndpointId Near { get; }
+
+    /// <summary>The other end of the whole side.</summary>
+    internal ImportEndpointId Far => Other(new(parts[^1].Curve.Id, parts[^1].From));
+
+    /// <summary>The element that tells where the line or circle runs near the gap: the last one, unless it is too short beside the gap.</summary>
+    internal PlacedCurve Support(double least) => parts[0].Length >= least ? parts[0].Curve : parts.MaxBy(part => part.Length).Curve;
+
+    /// <summary>
+    /// Where the division points go if the ends of the side move. They have no meaning of their own, so they stay as long as
+    /// they can. If the side leaves its line or circle, they follow, or it would get a bend at the first of them. The same
+    /// holds if a last part is too short to give way alone.
+    /// </summary>
+    /// <param name="divisionOf">The place of a division point, after its own repair if there is a gap as well.</param>
+    /// <param name="drawn">The place of an end in the drawing.</param>
+    internal IEnumerable<(ImportEndpointId Left, ImportEndpointId Right, SpaceVector Point)> Follow(SpaceVector near, SpaceVector far,
+        bool givesWay, Func<ImportEndpointId, SpaceVector> divisionOf, Func<ImportEndpointId, SpaceVector> drawn)
+    {
+        var (first, last) = (drawn(Near), drawn(Far));
+        var (atNear, atFar) = (near - first, far - last);
+        if (parts.Count < 2 || !givesWay && parts[0].Length >= 2 * atNear.Length && parts[^1].Length >= 2 * atFar.Length)
+            yield break;
+        double covered = 0;
+        for (int i = 1; i < parts.Count; i++)
+        {
+            covered += parts[i - 1].Length;
+            var (left, right) = (Other(new(parts[i - 1].Curve.Id, parts[i - 1].From)), new ImportEndpointId(parts[i].Curve.Id, parts[i].From));
+            yield return (left, right, Moved(divisionOf(left), covered / Length));
+        }
+
+        SpaceVector Moved(SpaceVector point, double share)
+        {
+            if (parts[0].Curve is not PlacedConic arc)
+                return point + atNear * (1 - share) + atFar * share;
+            var normal = SpaceVector.Of(arc.Shape.U).Cross(SpaceVector.Of(arc.Shape.V)).Normalized();
+            if (givesWay)
+            {
+                // The similar arc through the new ends, as for an undivided one.
+                var (chord, change, offset) = (first - last, atNear - atFar, point - last);
+                double size = chord.Dot(chord);
+                return point + atFar + offset * (change.Dot(chord) / size) + normal.Cross(offset) * (change.Dot(normal.Cross(chord)) / size);
+            }
+            var center = SpaceVector.Of(arc.Center);
+            var (sine, cosine) = Math.SinCos(Turn(first, near) * (1 - share) + Turn(last, far) * share);
+            var radial = point - center;
+            return center + radial * cosine + normal.Cross(radial) * sine;
+
+            double Turn(SpaceVector from, SpaceVector to) =>
+                Math.Atan2((from - center).Cross(to - center).Dot(normal), (from - center).Dot(to - center));
+        }
+    }
+
     /// <summary>Whether the end is a division point within this side.</summary>
     internal bool Divides(ImportEndpointId end) => joints.Contains(end);
 
@@ -76,6 +133,20 @@ internal sealed class ConnectionSide
         new(id.Segment, id.Endpoint == ImportEndpoint.Start ? ImportEndpoint.End : ImportEndpoint.Start);
 
     internal static bool IsSupported(PlacedCurve? curve) => curve is PlacedLine or PlacedConic { CircleRadius: not null };
+
+    /// <summary>
+    /// Points of a line or arc and those calculated from it agree within a few units in the last digit of its coordinates.
+    /// Below that nothing can be told apart, however narrow a gap is.
+    /// </summary>
+    /// <param name="origin">The place in the drawing that the points are measured from, or null for the origin of the drawing itself.</param>
+    internal static double Rounding(PlacedCurve curve, PlacedPoint? origin)
+    {
+        double extent = Math.Max(origin is { } at ? Largest(at) : 0, curve is PlacedConic arc ? Largest(arc.Center) + arc.CircleRadius!.Value
+            : Math.Max(Largest(((PlacedLine)curve).Start), Largest(((PlacedLine)curve).End)));
+        return 8 * (Math.BitIncrement(extent) - extent);
+
+        static double Largest(PlacedPoint point) => Math.Max(Math.Abs(point.X), Math.Max(Math.Abs(point.Y), Math.Abs(point.Z)));
+    }
 
     private static double LengthOf(PlacedCurve curve) => curve is PlacedConic arc ? arc.CircleRadius!.Value * Math.Abs(arc.Sweep)
         : Distance(((PlacedLine)curve).Start, ((PlacedLine)curve).End);
@@ -109,7 +180,4 @@ internal sealed class ConnectionSide
     }
 
     internal static double Distance(PlacedPoint a, PlacedPoint b) => Math.Sqrt(Dot(Between(a, b), Between(a, b)));
-
-    /// <summary>Whether an element keeps its direction, more or less, when its end moves to another point.</summary>
-    internal static bool KeepsDirection(PlacedPoint fix, PlacedPoint end, PlacedPoint target) => Dot(Between(fix, end), Between(fix, target)) > 0;
 }

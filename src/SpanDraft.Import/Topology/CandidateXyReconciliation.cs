@@ -12,8 +12,8 @@ internal sealed partial class CandidateRun
             return Refuse("Ein gültiger bestätigter Maßstab ist erforderlich.");
         double tolerance = decisions.ExperimentalPlaneToleranceMeters;
         if (!Positive(tolerance)) return Refuse("Eine positive endliche Ebenentoleranz ist erforderlich.");
-        if (merges.Count != 0 || gaps.Count != 0 || quarterArcRepairs.Count != 0 || appliedConnections.Count != 0 ||
-            !decisions.Merges.IsDefaultOrEmpty || !decisions.GapCloses.IsDefaultOrEmpty || !decisions.QuarterArcRepairs.IsDefaultOrEmpty)
+        if (merges.Count != 0 || gaps.Count != 0 || appliedConnections.Count != 0 ||
+            !decisions.Merges.IsDefaultOrEmpty || !decisions.GapCloses.IsDefaultOrEmpty)
             return Refuse("Ebenenaufbereitung zusammen mit Anschlussreparaturen wird nicht unterstützt.");
         if (chains.IsEmpty || chains.Any(c => c.Kind is not (CadSourceComponentKind.ClosedCycle or CadSourceComponentKind.IntrinsicallyClosed)))
             return Refuse("Alle Konturen müssen geschlossen und unverzweigt sein.");

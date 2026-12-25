@@ -193,40 +193,26 @@ public sealed class CadDividedArcTests
         var summary = section.Geometry.Snapshot!.Summary;
         Assert.Equal(0, summary.ApproximationSegmentCount);
         Assert.Equal([8, 20], Segments(section).Where(s => s.Arc.HasValue).Select(s => Math.Round(s.Arc!.Value.Radius * 1000, 4)).Order());
-        Assert.InRange(summary.RepairBoundMeters, gap * 1e-3 * (1 - 1e-9), gap * 1.1e-3);
+        Assert.InRange(summary.RepairBoundMeters, gap / 2 * 1e-3 * (1 - 1e-6), gap / 2 * 1.1e-3);
         // The displacement of the whole arc is certified, but it does not enter the rounding used for comparisons.
-        // Only one end moves, so no other point of the quarter arc moves farther.
-        Assert.InRange(summary.TotalBoundMeters, summary.RepairBoundMeters, gap * 1.1e-3);
+        // Both arcs share the gap. Only one end of each moves, so no other point of the quarter arc moves farther.
+        Assert.InRange(summary.TotalBoundMeters, summary.RepairBoundMeters, gap / 2 * 1.1e-3);
         Assert.InRange(summary.ConversionBoundMeters, double.Epsilon, 1e-14);
-        double area = Area([(20, 0, Math.Tan(Math.PI / 16)), (x, x, Math.Tan(Math.PI / 8)), (left.X, left.Y, 0), (0, 0, 0)]);
+        double area = Area([(20, 0, Math.Tan(Math.PI / 16)), (x + gap / 2, x, Math.Tan(Math.PI / 8)), (left.X, left.Y, 0), (0, 0, 0)]);
         Assert.Equal(area, section.Section!.Area.SquareMillimeters, summary.TotalBoundMeters * 1000 * 80);
     }
 
     [Theory]
-    [InlineData(200, .9, .9, false)] // Both ends within the limit, but the middle of the fitted arc would move by 1.40 of it.
-    [InlineData(200, .6, .6, true)]
-    [InlineData(100, .95, .95, false)]
-    [InlineData(100, .85, .85, true)]
-    [InlineData(230, 0, .95, false)] // Beyond half a turn, one end moves the far side by more than itself.
-    [InlineData(230, 0, .85, true)]
-    [InlineData(170, 0, .98, true)] // Up to half a turn it does not.
+    [InlineData(200, .9, .9, true)] // The middle of the fitted arc moves by 1.56 times as much as its ends, but they share the gap.
+    [InlineData(100, .95, .95, true)]
+    [InlineData(230, 0, .95, true)] // Beyond half a turn, one end moves the far side by more than itself.
+    [InlineData(170, 0, .98, true)]
+    [InlineData(260, .9, .9, false)] // Beyond two thirds of a turn, the ends do not fix the arc well.
+    [InlineData(260, 0, .95, false)]
     public void AFittedArcStaysWithinTheConnectionTolerance(double degrees, double startShare, double endShare, bool analytic)
     {
         const double limit = 1e-4, r = 20;
-        double sweep = degrees * Math.PI / 180, first = (Math.PI - sweep) / 2, last = first + sweep;
-        // The neighboring ends lie off the arc in the directions that add up to a radial displacement of its middle.
-        (double X, double Y) Off(double angle, double share, double turn) => (r * Math.Cos(angle) + share * limit * Math.Cos(turn),
-            r * Math.Sin(angle) + share * limit * Math.Sin(turn));
-        var start = Off(first, startShare, Math.PI / 2 - sweep / 4);
-        var end = Off(last, endShare, Math.PI / 2 + sweep / 4);
-        var doc = new CadPlacementDocument();
-        // Arcs keep their ends in source order, so the last one gets both repairs.
-        doc.Add(doc.Model, new RawArc(new(start.X, start.Y - 3, 0), 3, new(0), new(Math.PI / 2), new(0, 0, 1), 0));
-        doc.Add(doc.Model, new RawArc(new(end.X, end.Y - 3, 0), 3, new(Math.PI / 2), new(Math.PI), new(0, 0, 1), 0));
-        var arc = doc.Add(doc.Model, new RawArc(default, r, new(first), new(last), new(0, 0, 1), 0));
-        doc.Add(doc.Model, new RawPolyline(RawPolylineKind.Lightweight, RawFrame.Object, 0, RawField<double>.Stored(0),
-            RawField<RawVector>.Stored(new(0, 0, 1)), default, default, default, default, default,
-            [Vertex((end.X - 3, end.Y - 3, 0)), Vertex((end.X - 3, -30, 0)), Vertex((start.X + 3, -30, 0)), Vertex((start.X + 3, start.Y - 3, 0))], [], null));
+        var (doc, arc) = SmoothOutline(degrees, startShare * limit, endShare * limit);
         var section = ImportWithRepairs(doc, limit * 1e-3);
         var snapshot = section.Geometry.Snapshot!;
         var pieces = Segments(section).Where(s => s.Source == new ImportEntityId(arc)).ToArray();
@@ -248,6 +234,25 @@ public sealed class CadDividedArcTests
 
         (double X, double Y) Drawing(CadMeterPoint p) => (p.X * 1000 + origin.X, p.Y * 1000 + origin.Y);
         static double Miss((double X, double Y) p) => Math.Abs(double.Hypot(p.X, p.Y) - r);
+    }
+
+    /// <summary>
+    /// An arc of radius 20 that continues into an arc of radius 3 at either end, closed by a line below. The small arcs lie outside
+    /// their smooth connection by the given distances, so neither the circles nor their ends meet within them.
+    /// </summary>
+    internal static (CadPlacementDocument Document, RawEntityId Arc) SmoothOutline(double degrees, double startGap, double endGap)
+    {
+        const double r = 20, small = 3;
+        double sweep = degrees * Math.PI / 180, first = (Math.PI - sweep) / 2, last = first + sweep;
+        var (start, end) = (Center(first, startGap), Center(last, endGap));
+        var doc = new CadPlacementDocument();
+        doc.Add(doc.Model, new RawArc(new(start.X, start.Y, 0), small, new(-Math.PI / 2), new(first), new(0, 0, 1), 0));
+        doc.Add(doc.Model, new RawArc(new(end.X, end.Y, 0), small, new(last), new(Math.PI * 3 / 2), new(0, 0, 1), 0));
+        var arc = doc.Add(doc.Model, new RawArc(default, r, new(first), new(last), new(0, 0, 1), 0));
+        doc.Add(doc.Model, Line(end.X, end.Y - small, start.X, start.Y - small));
+        return (doc, arc);
+
+        static (double X, double Y) Center(double angle, double gap) => ((r - small + gap) * Math.Cos(angle), (r - small + gap) * Math.Sin(angle));
     }
 
     /// <summary>The signed area of lines and bulge arcs from the elementary formula, independent of the import and the Core.</summary>

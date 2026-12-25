@@ -6,7 +6,7 @@ namespace SpanDraft.Import.Topology;
 internal sealed partial class CandidateRun
 {
     private CadConnectionProposals? connectionProposals;
-    private readonly List<CadAppliedMerge> approximateMerges = [];
+    private readonly List<CadMovedEnd> movedEnds = [];
     private readonly List<CadConnectionProposal> appliedConnections = [];
 
     private void Connect(RawBlockId space)
@@ -15,8 +15,7 @@ internal sealed partial class CandidateRun
             return;
         if (decisions.ConnectionToleranceMeters is not { } tolerance || !Positive(tolerance) ||
             decisions.Scale is not { } scale || scale.Space != space || !Positive(scale.MetersPerDrawingUnit) ||
-            !decisions.Merges.IsDefaultOrEmpty || !decisions.GapCloses.IsDefaultOrEmpty ||
-            !decisions.QuarterArcRepairs.IsDefaultOrEmpty)
+            !decisions.Merges.IsDefaultOrEmpty || !decisions.GapCloses.IsDefaultOrEmpty)
         {
             Report(new(CadCandidateIssue.InvalidRepair));
             return;
@@ -36,36 +35,20 @@ internal sealed partial class CandidateRun
             return;
         }
 
-        var degrees = Degrees();
-        var search = ConnectionSearch.Find(endpoints, EndsAt(), id => endpoints[id], id => curves[id].Analytic, scale.MetersPerDrawingUnit, tolerance, Check, Charge);
+        var search = ConnectionSearch.Find(endpoints, EndsAt(), id => endpoints[id], id => curves[id].Analytic, session.Placement.LocalOrigin?.Position,
+            scale.MetersPerDrawingUnit, tolerance, Check, Charge);
         var proposals = ImmutableArray.CreateBuilder<CadConnectionProposal>();
-        foreach (var (first, second, distance, bound, mayReplaceElement) in search.Pairs)
+        foreach (var pair in search.Pairs)
         {
             Check();
-            var (a, b) = (endpoints[first], endpoints[second]);
-            var (firstCurve, secondCurve) = (curves[first.Segment].Analytic, curves[second.Segment].Analytic);
-            // Prefer a circular endpoint, then stable source order. Arc moves need the existing exact proof.
-            var merge = firstCurve is PlacedLine && secondCurve is PlacedConic
-                ? new CadEndpointMerge(first, second) : new CadEndpointMerge(second, first);
-            bool distinct = !(a - b).MayBeZero;
-            bool exact = distinct && CanMerge(merge);
-            if (!exact && distinct)
-            {
-                var reverse = new CadEndpointMerge(merge.Target, merge.Moved);
-                if (CanMerge(reverse))
-                {
-                    merge = reverse;
-                    exact = true;
-                }
-            }
             Charge(192);
-            proposals.Add(new(first, second, a.Point, b.Point, distance * scale.MetersPerDrawingUnit,
-                bound, exact ? CadConnectionKind.EndpointMerge : CadConnectionKind.Approximation, merge) { MayReplaceElement = mayReplaceElement });
+            proposals.Add(new(pair.First, pair.Second, endpoints[pair.First].Point, endpoints[pair.Second].Point, pair.Distance * scale.MetersPerDrawingUnit,
+                pair.MovementMeters, pair.Joint.KeepsShape ? CadConnectionKind.Extension : CadConnectionKind.Approximation, pair.Joint.Point.Point)
+                { GapBoundMeters = pair.BoundMeters, MayReplaceElement = pair.MayReplaceElement });
         }
 
-        var quarters = FindQuarters(proposals, degrees, scale.MetersPerDrawingUnit, tolerance);
         connectionProposals = new(session.Revision, scale, tolerance, decisions.OuterBoundarySource,
-            selection, decisions.SelectedElements, proposals.ToImmutable(), search.Conflicts.ToImmutableDictionary(), quarters);
+            selection, decisions.SelectedElements, proposals.ToImmutable(), search.Conflicts.ToImmutableDictionary());
         ImmutableHashSet<int> included;
         if (confirmation is null)
         {
@@ -75,7 +58,6 @@ internal sealed partial class CandidateRun
             included = [.. Enumerable.Range(0, proposals.Count).Where(i => proposals[i].Unattended)];
         }
         else if (!confirmation.Proposals.Items.SequenceEqual(connectionProposals.Items) ||
-            !confirmation.Proposals.QuarterArcRepairs.SequenceEqual(quarters) ||
             confirmation.Included.Any(index => index < 0 || index >= proposals.Count))
         {
             Report(new(CadCandidateIssue.StaleConnections));
@@ -84,81 +66,82 @@ internal sealed partial class CandidateRun
         else
             included = confirmation.Included;
 
-        // Quarter edits share the existing whole-ring proof and are confirmed as a group.
-        int selectedQuarters = included.Count(i => proposals[i].Kind == CadConnectionKind.QuarterArc);
-        if (selectedQuarters != 0 && selectedQuarters != proposals.Count(p => p.Kind == CadConnectionKind.QuarterArc))
+        if (confirmation is { AllowApproximation: false } && included.Any(i => proposals[i].Kind == CadConnectionKind.Approximation))
         {
-            Report(new(CadCandidateIssue.ConflictingRepair));
+            var refused = proposals[included.Order().First(i => proposals[i].Kind == CadConnectionKind.Approximation)];
+            Report(new(CadCandidateIssue.InvalidRepair, First: refused.First, Second: refused.Second));
             return;
         }
-        bool acceptQuarters = selectedQuarters != 0;
-        var exactMerges = ImmutableArray.CreateBuilder<CadEndpointMerge>();
-        var moves = new Dictionary<ImportEndpointId, BoundedVector>();
-        foreach (int i in included.Order())
-        {
-            Check();
-            var proposal = proposals[i];
-            if (acceptQuarters && proposal.Kind == CadConnectionKind.QuarterArc)
-                continue;
-            var merge = proposal.Merge;
-            if (proposal.Kind == CadConnectionKind.Approximation && confirmation is { AllowApproximation: false })
-            {
-                Report(new(CadCandidateIssue.InvalidRepair, First: proposal.First, Second: proposal.Second));
-                return;
-            }
-            Charge(384);
-            moves.Add(merge.Moved, endpoints[merge.Target]);
-            if (proposal.Kind != CadConnectionKind.Approximation)
-                exactMerges.Add(merge);
-        }
-        if (acceptQuarters)
-        {
-            foreach (var edit in quarters)
-            {
-                Check();
-                Charge(640);
-                if (!TryQuarter(edit, out var first, out var last, out _))
-                {
-                    Report(new(CadCandidateIssue.InvalidRepair, edit.Arc));
-                    return;
-                }
-                moves.Add(new(edit.Arc, ImportEndpoint.Start), first);
-                moves.Add(new(edit.Arc, ImportEndpoint.End), last);
-                moves.Add(edit.StartLine, first);
-                moves.Add(edit.EndLine, last);
-            }
-        }
+        var moves = Moves([.. included.Order().Select(i => search.Pairs[i])], scale.MetersPerDrawingUnit);
         foreach (var (id, point) in moves)
         {
             Check();
-            if ((point - moves.GetValueOrDefault(Other(id), endpoints[Other(id)])).MayBeZero)
+            // The search leaves every side enough length, so this only guards the result.
+            var (before, after) = (endpoints[id] - endpoints[Other(id)], point - moves.GetValueOrDefault(Other(id), endpoints[Other(id)]));
+            if (after.MayBeZero || curves[id.Segment].Analytic is PlacedLine && !(before.Dot(after).Value > 0))
             {
                 Report(new(CadCandidateIssue.InvalidRepair, First: id, Second: Other(id)));
                 return;
             }
         }
-        int before = findings.Count;
-        Repair(exactMerges.ToImmutable(), acceptQuarters ? quarters : []);
-        if (before != findings.Count)
-            return;
-        foreach (int i in included.Order())
+        appliedConnections.AddRange(included.Order().Select(i => proposals[i]));
+        foreach (var (id, point) in moves.OrderBy(move => move.Key, Comparer<ImportEndpointId>.Create(CompareEndpoints)))
         {
             Check();
-            var proposal = proposals[i];
-            appliedConnections.Add(proposal);
-            if (proposal.Kind != CadConnectionKind.Approximation)
+            Charge(384);
+            var original = endpoints[id];
+            endpoints[id] = point;
+            if (point.Point == original.Point)
                 continue;
-            var merge = proposal.Merge;
-            var original = endpoints[merge.Moved];
-            var target = moves[merge.Moved];
-            approximateMerges.Add(new(merge, original.Point, target.Point)
-                { DisplacementBound = DistanceUpper(Exact(target.Point) - original) });
-            endpoints[merge.Moved] = target;
-            movedCurves.Add(merge.Moved.Segment);
+            movedEnds.Add(new(id, original.Point, point.Point, DistanceUpper(Exact(point.Point) - original)));
+            movedCurves.Add(id.Segment);
         }
 
         static bool SameSelection(ImmutableHashSet<ImportEntityId>? first, ImmutableHashSet<ImportEntityId>? second) =>
             first is null ? second is null : second is not null && first.SetEquals(second);
+    }
+
+    /// <summary>
+    /// The new places of all ends that the repairs move together: the ends at the gaps, and the points that divide a side if it
+    /// has to follow them. All of them are derived from the drawing itself, so the order of the repairs does not matter.
+    /// </summary>
+    private Dictionary<ImportEndpointId, BoundedVector> Moves(IReadOnlyList<ConnectionSearch.Pair> pairs, double metersPerDrawingUnit)
+    {
+        var moves = new Dictionary<ImportEndpointId, BoundedVector>();
+        var sides = new Dictionary<ImportEndpointId, (ConnectionSide Side, bool GivesWay, double LimitMeters)>();
+        foreach (var pair in pairs)
+        {
+            moves[pair.First] = moves[pair.Second] = pair.Joint.Point;
+            sides.Add(pair.First, (pair.FirstSide, pair.Joint.FirstGivesWay, pair.LimitMeters));
+            sides.Add(pair.Second, (pair.SecondSide, pair.Joint.SecondGivesWay, pair.LimitMeters));
+        }
+
+        // A side with a repair at both ends moves once, with both of them. Beside the smaller gap fewer parts may count as one
+        // side, so the end that reaches the other one speaks for both.
+        var joints = moves.ToDictionary();
+        var done = new HashSet<ImportEndpointId>();
+        foreach (var (end, (side, givesWay, limitMeters)) in sides.OrderByDescending(entry => sides.ContainsKey(entry.Value.Side.Far))
+            .ThenBy(entry => entry.Key, Comparer<ImportEndpointId>.Create(CompareEndpoints)))
+        {
+            Check();
+            bool both = sides.TryGetValue(side.Far, out var other);
+            if (!done.Add(end) || both && !done.Add(side.Far))
+                continue;
+            double limit = both ? Math.Min(limitMeters, other.LimitMeters) : limitMeters;
+            var followed = side.Follow(SpaceVector.Of(joints[end]), SpaceVector.Of(joints.GetValueOrDefault(side.Far, endpoints[side.Far])),
+                givesWay || both && other.GivesWay, id => SpaceVector.Of(joints.GetValueOrDefault(id, endpoints[id])), id => SpaceVector.Of(endpoints[id])).ToArray();
+            var placed = followed.Select(point => (point.Left, point.Right,
+                Point: point.Point.InPlaceOf(endpoints[point.Left], UpperMagnitude(endpoints[point.Left]) * Bounded.UnitRoundoff * 8))).ToArray();
+            Charge(192L * placed.Length);
+            // The limit holds for every point. The middle of an arc of more than half a turn can move farther than its ends.
+            if (placed.Any(point => Farther(point.Left, point.Point) || Farther(point.Right, point.Point)))
+                continue;
+            foreach (var (left, right, point) in placed)
+                moves[left] = moves[right] = point;
+
+            bool Farther(ImportEndpointId id, BoundedVector point) => !(Physical(DistanceUpper(point - endpoints[id]), metersPerDrawingUnit) <= limit);
+        }
+        return moves;
     }
 
     private Func<ImportEndpointId, IReadOnlyList<ImportEndpointId>> EndsAt()
@@ -172,117 +155,6 @@ internal sealed partial class CandidateRun
             at.Add(id);
         }
         return id => ends[endpoints[id].Point];
-    }
-
-    private ImmutableArray<CadQuarterArcRepair> FindQuarters(ImmutableArray<CadConnectionProposal>.Builder proposals,
-        Dictionary<PlacedPoint, int> degrees, double scale, double tolerance)
-    {
-        if (proposals.Count == 0 || selected.Any(c => c.Source.IsClosed ||
-            c.Analytic is not (PlacedLine or PlacedConic { CircleRadius: not null })))
-            return [];
-
-        Charge(256L * endpoints.Count);
-        var partner = new Dictionary<ImportEndpointId, ImportEndpointId>();
-        foreach (var group in endpoints.GroupBy(e => e.Value.Point))
-        {
-            Check();
-            if (degrees[group.Key] > 2)
-                return [];
-            if (degrees[group.Key] == 2)
-            {
-                var ids = group.Select(e => e.Key).ToArray();
-                partner.Add(ids[0], ids[1]);
-                partner.Add(ids[1], ids[0]);
-            }
-        }
-        foreach (var proposal in proposals)
-        {
-            Check();
-            partner.Add(proposal.First, proposal.Second);
-            partner.Add(proposal.Second, proposal.First);
-        }
-        if (partner.Count != endpoints.Count)
-            return [];
-
-        // The analytic quarter contract permits one complete line-and-quarter ring.
-        var visited = new HashSet<ImportEntityId>();
-        var initial = partner.Keys.First();
-        var next = initial;
-        do
-        {
-            Check();
-            if (!visited.Add(next.Segment))
-                return [];
-            next = partner[Other(next)];
-        } while (next != initial);
-        if (visited.Count != selected.Count)
-            return [];
-
-        var edits = ImmutableArray.CreateBuilder<CadQuarterArcRepair>();
-        var bounds = new Dictionary<ImportEntityId, double>();
-        var destinations = new Dictionary<ImportEndpointId, BoundedVector>();
-        foreach (var curve in selected.OrderBy(c => c.Id, SourceOrder))
-        {
-            Check();
-            if (curve.Analytic is not PlacedConic)
-                continue;
-            var start = new ImportEndpointId(curve.Id, ImportEndpoint.Start);
-            var end = new ImportEndpointId(curve.Id, ImportEndpoint.End);
-            for (int quadrant = 0; quadrant < 4; quadrant++)
-            {
-                var edit = new CadQuarterArcRepair(curve.Id, quadrant, partner[start], partner[end]);
-                if (!TryQuarter(edit, out var first, out var last, out double displacement))
-                    continue;
-                double bound = Physical(displacement, scale);
-                if (!(bound <= tolerance))
-                    continue;
-                edits.Add(edit);
-                bounds.Add(curve.Id, bound);
-                destinations.Add(start, first);
-                destinations.Add(end, last);
-                destinations.Add(edit.StartLine, first);
-                destinations.Add(edit.EndLine, last);
-                break;
-            }
-            if (!bounds.ContainsKey(curve.Id))
-                return [];
-        }
-        if (edits.Count == 0 || !proposals.Any(p => bounds.ContainsKey(p.First.Segment) || bounds.ContainsKey(p.Second.Segment)))
-            return [];
-
-        foreach (var (id, point) in destinations)
-        {
-            Check();
-            if ((point - destinations.GetValueOrDefault(Other(id), endpoints[Other(id)])).MayBeZero)
-                return [];
-            if (point.Point == endpoints[id].Point)
-                continue;
-            foreach (var (other, original) in endpoints)
-            {
-                Check();
-                Charge(16);
-                if (other == id || other == partner[id])
-                    continue;
-                var distance = (point - original).Length();
-                double lower = Math.BitDecrement(distance.Value - distance.Error);
-                if (!distance.IsFinite || lower <= 0 || !((Dyadic)lower * scale).Exceeds(tolerance))
-                    return [];
-                if (destinations.TryGetValue(other, out var otherPoint) && (point - otherPoint).MayBeZero)
-                    return [];
-            }
-        }
-        double maximum = bounds.Values.Max();
-        var joints = Enumerable.Range(0, proposals.Count)
-            .Where(i => bounds.ContainsKey(proposals[i].First.Segment) || bounds.ContainsKey(proposals[i].Second.Segment)).ToArray();
-        // The alignment moves more than the gaps. It must not turn a gap that closes without a decision into a question.
-        if (decisions.AutomaticPreparation is not null && maximum > CadPreparationTolerances.UnattendedRepairMeters &&
-            joints.Any(i => proposals[i].Unattended))
-            return [];
-        // The repairs of a ring are applied together, so one question among them concerns all.
-        bool mayReplaceElement = joints.Any(i => proposals[i].MayReplaceElement);
-        foreach (int i in joints)
-            proposals[i] = proposals[i] with { Kind = CadConnectionKind.QuarterArc, DisplacementBoundMeters = maximum, MayReplaceElement = mayReplaceElement };
-        return edits.ToImmutable();
     }
 
     internal static double DistanceUpper(BoundedVector delta)

@@ -26,7 +26,7 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
     private readonly Dictionary<CadGapId, CadGapEdge> gaps = [];
     private readonly HashSet<ImportEndpointId> moved = [];
     private readonly HashSet<ImportEntityId> polygonalCircles = [];
-    // Arcs with an approved approximate repair: they may be fitted to their repaired end points.
+    // Arcs whose ends an approved repair moved: they may be fitted to them if these do not lie on their circle.
     private readonly HashSet<ImportEntityId> refittable = [];
     private readonly HashSet<CadMeterPointId> repairedJoints = [];
     private readonly Dictionary<CadMeterPointId, PlacedPoint> polygonalJoints = [];
@@ -60,7 +60,7 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
         if (session.Parameters is not { } parameters)
             return Terminal(CadSectionImportStatus.DecisionRequired, CadSectionImportIssue.MissingParameters);
         bool repairsRequested = !decisions.Merges.IsDefaultOrEmpty || !decisions.GapCloses.IsDefaultOrEmpty ||
-            !decisions.QuarterArcRepairs.IsDefaultOrEmpty || decisions.Connections is not null;
+            decisions.Connections is not null;
         if ((repairsRequested || decisions.Revision.HasValue) && decisions.Revision != session.Revision)
             return Terminal(CadSectionImportStatus.DecisionRequired, CadSectionImportIssue.StaleDecisionRevision);
 
@@ -165,18 +165,17 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             gaps.Add(gap.Id, gap);
             CheckRepairBound(gap.LengthBound);
         }
-        foreach (var merge in candidate.Merges.Concat(candidate.ApproximateMerges))
+        foreach (var end in MovedEnds())
         {
             Check();
             Charge(96);
-            moved.Add(merge.Decision.Moved);
-            CheckRepairBound(merge.DisplacementBound, merge.Decision.Moved.Segment);
+            moved.Add(end.End);
+            CheckRepairBound(end.DisplacementBound, end.End.Segment);
         }
-        PrepareQuarterOutput();
         foreach (var node in candidate.Nodes)
         {
             Check();
-            var (point, error) = QuarterOutputPoint(node);
+            var (point, error) = Project(Exact(node.Point));
             var joint = new Joint(AddPoint(point), node.Point, error);
             converted?.Invoke(node);
             foreach (var id in node.Endpoints)
@@ -225,21 +224,21 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
 
         // Conversion reserves are computed before approximation. No subsequent stage can consume them twice.
         double approximationReserve = 0;
-        if (polygonalCircles.Count != 0 || !candidate.ApproximateMerges.IsEmpty)
+        if (polygonalCircles.Count != 0 || !candidate.MovedEnds.IsEmpty)
         {
-            foreach (var merge in candidate.Merges.Concat(candidate.ApproximateMerges))
+            foreach (var end in MovedEnds())
             {
                 Check();
                 double bound;
-                if (polygonalCircles.Contains(merge.Decision.Moved.Segment))
+                if (polygonalCircles.Contains(end.End.Segment))
                 {
                     // Conic subdivision already accounts for evaluating its source endpoint.
                     // Only the displacement of the retained sample is additional.
-                    double movement = CandidateRun.DistanceUpper(Exact(merge.Target) - Exact(merge.Original));
+                    double movement = CandidateRun.DistanceUpper(Exact(end.Target) - Exact(end.Original));
                     bound = Up((Dyadic)movement * scale);
                 }
                 else
-                    bound = Up((Dyadic)merge.DisplacementBound * scale);
+                    bound = Up((Dyadic)end.DisplacementBound * scale);
                 approximationReserve = Math.Max(approximationReserve, bound);
             }
             repairBound = decisions.AutomaticPreparation is null ? approximationReserve : Math.Max(repairBound, approximationReserve);
@@ -360,10 +359,9 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
         int approximationCount = outerRing.Segments.Count(sourceHulls.ContainsKey) +
             holeRings.Sum(hole => hole.Segments.Count(sourceHulls.ContainsKey));
         var summary = new CadSectionImportSummary(tolerance, stage5Bound, conversionBound, total,
-            candidate.Normalizations.Length, normalizationBound, candidate.Merges.Length + candidate.ApproximateMerges.Length, candidate.GapEdges.Length, approximationCount)
+            candidate.Normalizations.Length, normalizationBound, candidate.Merges.Length + candidate.AppliedConnections.Length, candidate.GapEdges.Length, approximationCount)
         {
             RepairBoundMeters = repairBound,
-            QuarterArcRepairCount = candidate.QuarterArcRepairs.Length,
             PolygonalContourCount = (HasPolygonalCircle(outerRing) ? 1 : 0) + holeRings.Count(HasPolygonalCircle),
             TopologyRefinementBoundMeters = refinementBound,
         };
@@ -378,13 +376,15 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
         };
     }
 
+    private IEnumerable<CadMovedEnd> MovedEnds() => candidate.MovedEnds.Concat(candidate.Merges.Select(merge =>
+        new CadMovedEnd(merge.Decision.Moved, merge.Original, merge.Target, merge.DisplacementBound)));
+
     private void PrepareCircularOutput()
     {
         bool selectiveApproximation = decisions.ExperimentalSelectiveArcApproximation;
         if (!selectiveApproximation && !approximateConnections)
             return;
         var affected = new HashSet<ImportEntityId>();
-        var requiresPolygon = new HashSet<ImportEntityId>();
         var confirmedJoints = new HashSet<CadMeterPointId>();
         foreach (var proposal in approximateConnections ? candidate.AppliedConnections : [])
         {
@@ -395,8 +395,17 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             affected.Add(proposal.First.Segment);
             affected.Add(proposal.Second.Segment);
             confirmedJoints.Add(joint.Id);
-            if (proposal.Kind == CadConnectionKind.Approximation)
-                requiresPolygon.Add(proposal.Merge.Moved.Segment);
+        }
+        // Points that divide a side can follow its repair.
+        foreach (var end in approximateConnections ? candidate.MovedEnds : [])
+        {
+            Check();
+            if (!joints.TryGetValue(end.End, out var joint))
+                continue;
+            Charge(192);
+            affected.Add(end.End.Segment);
+            confirmedJoints.Add(joint.Id);
+            refittable.Add(end.End.Segment);
         }
         foreach (var normalization in approximateConnections ? candidate.Normalizations : [])
         {
@@ -421,50 +430,41 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             if (circles.Length == 0)
                 continue;
 
-            bool polygon = ids.Overlaps(requiresPolygon);
-            if (polygon && keepRoundedArcs)
+            bool polygon = false;
+            double before = conversionBound, refitBefore = refitBound;
+            try
             {
-                refittable.UnionWith(circles.Where(requiresPolygon.Contains));
-                keptRoundedArcs = true;
-                polygon = false;
-            }
-            if (!polygon)
-            {
-                double before = conversionBound, refitBefore = refitBound;
-                try
+                foreach (var id in circles)
                 {
-                    foreach (var id in circles)
-                    {
-                        Check();
-                        Charge(160);
-                        exactSegments.Add(id, ExactSegment(analytic[id]));
-                    }
-                    // Without rounded arcs, an exact arc-to-arc joint must survive conversion on both circle supports.
-                    for (int i = 0; !keepRoundedArcs && i < chain.Steps.Length; i++)
-                    {
-                        Check();
-                        var step = chain.Steps[i];
-                        var previous = chain.Steps[(i + chain.Steps.Length - 1) % chain.Steps.Length];
-                        if (step.Curve is not { } rightId || previous.Curve is not { } leftId ||
-                            !exactSegments.TryGetValue(rightId, out var current) ||
-                            !exactSegments.TryGetValue(leftId, out var prior) ||
-                            current.Arc is not { } right || prior.Arc is not { } left)
-                            continue;
-                        var point = points[(step.Reversed ? current.End : current.Start).Value];
-                        if (SharedArcPointRepresentable(point, left, right))
-                            continue;
-                        polygon = true;
-                        break;
-                    }
-                    if (polygon)
-                        conversionBound = before;
+                    Check();
+                    Charge(160);
+                    exactSegments.Add(id, ExactSegment(analytic[id]));
                 }
-                catch (Refusal refusal) when (refusal.RadialRepresentation)
+                // Without rounded arcs, an exact arc-to-arc joint must survive conversion on both circle supports.
+                for (int i = 0; !keepRoundedArcs && i < chain.Steps.Length; i++)
                 {
+                    Check();
+                    var step = chain.Steps[i];
+                    var previous = chain.Steps[(i + chain.Steps.Length - 1) % chain.Steps.Length];
+                    if (step.Curve is not { } rightId || previous.Curve is not { } leftId ||
+                        !exactSegments.TryGetValue(rightId, out var current) ||
+                        !exactSegments.TryGetValue(leftId, out var prior) ||
+                        current.Arc is not { } right || prior.Arc is not { } left)
+                        continue;
+                    var point = points[(step.Reversed ? current.End : current.Start).Value];
+                    if (SharedArcPointRepresentable(point, left, right))
+                        continue;
                     polygon = true;
-                    conversionBound = before;
-                    refitBound = refitBefore;
+                    break;
                 }
+                if (polygon)
+                    conversionBound = before;
+            }
+            catch (Refusal refusal) when (refusal.RadialRepresentation)
+            {
+                polygon = true;
+                conversionBound = before;
+                refitBound = refitBefore;
             }
             if (!polygon)
                 continue;

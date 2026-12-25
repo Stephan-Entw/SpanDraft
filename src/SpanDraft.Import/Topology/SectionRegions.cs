@@ -46,15 +46,14 @@ internal sealed partial class SectionImportRun
         }
         int checks = 0;
         var active = new List<(int Ring, int Index, Edge Edge)>();
-        double quarterGuard = quarterOutput.Count == 0 ? 0 : conversionBound;
-        foreach (var next in sorted.OrderBy(e => SweepBounds(e.Edge).Left))
+        foreach (var next in sorted.OrderBy(e => e.Edge.Bounds.Left))
         {
             Check();
             for (int i = active.Count - 1; i >= 0; i--)
             {
                 CheckPair();
                 var prior = active[i];
-                if (SweepBounds(prior.Edge).Right < SweepBounds(next.Edge).Left)
+                if (prior.Edge.Bounds.Right < next.Edge.Bounds.Left)
                 {
                     active[i] = active[^1];
                     active.RemoveAt(active.Count - 1);
@@ -66,11 +65,6 @@ internal sealed partial class SectionImportRun
                 bool sameRing = prior.Ring == next.Ring;
                 int distances = Math.Abs(prior.Index - next.Index);
                 bool adjacent = sameRing && (distances == 1 || distances == boundaries[next.Ring].Length - 1);
-                if (quarterOutput.Count != 0 && !adjacent &&
-                    !SweepBounds(prior.Edge).Separate(SweepBounds(next.Edge)) &&
-                    !QuarterSourceDisjoint(prior.Edge.Segment.Source!.Value, next.Edge.Segment.Source!.Value))
-                    throw new Refusal(CadSectionImportIssue.BoundaryRelationshipUnproved, next.Edge.Segment.Source,
-                        other: prior.Edge.Segment.Source);
                 if (!Disjoint(prior.Edge, next.Edge, adjacent))
                     throw new Refusal(sameRing ? CadSectionImportIssue.InvalidBoundary : CadSectionImportIssue.BoundaryRelationshipUnproved,
                         next.Edge.Segment.Source ?? rings[next.Ring].Sources[0], other: prior.Edge.Segment.Source);
@@ -161,8 +155,6 @@ internal sealed partial class SectionImportRun
             if (++checks > 2_000_000)
                 throw new Refusal(CadSectionImportIssue.ResourceLimit);
         }
-
-        Box SweepBounds(Edge edge) => quarterGuard == 0 ? edge.Bounds : edge.Bounds.Widen(quarterGuard);
     }
 
     private Edge[] MakeEdges(Ring ring)

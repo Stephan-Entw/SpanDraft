@@ -88,10 +88,11 @@ public sealed class CadUnattendedRepairTests
         var plan = candidate.Preparation!;
         Assert.Equal([0, 1], plan.DecisionRequired.Order());
 
-        // Only the explicit decision applies them, and this is what it changes: 40 mm wide, 30 mm high, legs of half the area.
+        // Only the explicit decision applies them, and this is what it changes: 40 mm wide, 30 mm high, legs that run out to a
+        // point in the middle of the missing face.
         var approved = CadSectionMeasurement.ImportAutomatic(session, All(session), Millimeters, limits, new(plan, [0, 1]), cancellationToken: Token);
         Verified(approved);
-        Assert.Equal(100 * wall - 2 * wall * wall - wall * (30 - wall), approved.Section!.Area.SquareMillimeters, 9);
+        Assert.Equal(100 * wall - 2 * wall * wall - wall * (30 - wall / 2), approved.Section!.Area.SquareMillimeters, 9);
     }
 
     [Theory]
@@ -106,28 +107,19 @@ public sealed class CadUnattendedRepairTests
     }
 
     [Theory]
-    [InlineData(.6, true)]
-    [InlineData(.9, false)]
-    public void ARefittedArcStaysWithinTheUnattendedLimitInEveryPoint(double share, bool analytic)
+    [InlineData(200, .9, true)]   // The middle moves by 1.56 times as much as the ends, which go half of the way each.
+    [InlineData(230, .9, true)]
+    [InlineData(260, .9, false)]  // Such ends do not fix the arc well enough. Chords through the moved ends take its place.
+    public void ARefittedArcStaysWithinTheUnattendedLimitInEveryPoint(double degrees, double share, bool analytic)
     {
-        // Both ends of an arc of 200 degrees move outwards, so its middle moves by 1.55 times as much.
-        const double r = 20, sweep = 200 * Math.PI / 180, first = (Math.PI - sweep) / 2, last = first + sweep;
         double limit = CadPreparationTolerances.UnattendedRepairMeters * 1000;
-        var (start, end) = (Off(first, Math.PI / 2 - sweep / 4), Off(last, Math.PI / 2 + sweep / 4));
-        var doc = new CadPlacementDocument();
-        doc.Add(doc.Model, new RawArc(new(start.X, start.Y - 3, 0), 3, new(0), new(Math.PI / 2), new(0, 0, 1), 0));
-        doc.Add(doc.Model, new RawArc(new(end.X, end.Y - 3, 0), 3, new(Math.PI / 2), new(Math.PI), new(0, 0, 1), 0));
-        var arc = doc.Add(doc.Model, new RawArc(default, r, new(first), new(last), new(0, 0, 1), 0));
-        Add(doc, (end.X - 3, end.Y - 3, end.X - 3, -30), (end.X - 3, -30, start.X + 3, -30), (start.X + 3, -30, start.X + 3, start.Y - 3));
-        // The connection tolerance alone would allow the refitted arc in both cases.
+        var (doc, arc) = CadDividedArcTests.SmoothOutline(degrees, share * limit, share * limit);
+        // The connection tolerance alone would allow more.
         var section = Import(doc, connection: .05, contour: .1);
         Verified(section);
         Assert.All(section.Geometry.Candidate!.AppliedConnections, connection => Assert.True(connection.Unattended));
         Assert.Equal(analytic, section.Geometry.Snapshot!.Outer.Segments.Any(s => s.Source == new ImportEntityId(arc) && s.Arc.HasValue));
-        Assert.InRange(section.Geometry.Snapshot.Summary.RepairBoundMeters, 0, limit / 1000);
-
-        (double X, double Y) Off(double angle, double turn) => (r * Math.Cos(angle) + share * limit * Math.Cos(turn),
-            r * Math.Sin(angle) + share * limit * Math.Sin(turn));
+        Assert.InRange(section.Geometry.Snapshot.Summary.RepairBoundMeters, share * limit / 2000 * (1 - 1e-6), limit / 1000);
     }
 
     [Fact]

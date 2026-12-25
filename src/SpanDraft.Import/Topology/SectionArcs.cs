@@ -28,9 +28,6 @@ internal sealed partial class SectionImportRun
         }
 
         var conic = (PlacedConic)curve;
-        if (quarterOutput.TryGetValue(conic.Id, out var quarter))
-            return new(joints[new(conic.Id, ImportEndpoint.Start)].Id,
-                joints[new(conic.Id, ImportEndpoint.End)].Id, quarter, conic.Id, null);
         var shape = conic.Shape;
         var (center, centerError) = Project(shape.Center);
         var u = frame.BasisComponents(shape.U) with { Z = 0 };
@@ -86,17 +83,18 @@ internal sealed partial class SectionImportRun
             var dot = MeterDot(a, b);
             if (orientation.Sign == 0 && dot.Sign >= 0)
                 throw new Refusal(CadSectionImportIssue.InsufficientPrecision, conic.Id);
-            int meterSide = orientation.Sign * (counterclockwise ? 1 : -1);
-            int expectedSide = Sign(HalfTurn - expected);
-            if (expectedSide != 0 && meterSide != 0 && expectedSide != meterSide)
-                throw new Refusal(CadSectionImportIssue.ArcSweepChanged, conic.Id);
-            if (expectedSide == 0 && dot.Sign >= 0)
-                throw new Refusal(CadSectionImportIssue.ArcSweepChanged, conic.Id);
             // Bound angular motion from the two endpoint vector errors. The distance between unit vectors
             // is at most twice the error divided by their proved radial length. Angle <= pi/2 * chord.
             double endpointError = Math.Max(Bounded.Add(aError, start.Error), Bounded.Add(bError, end.Error));
             double radialFloor = Math.BitDecrement(radius.Value - radius.Error);
             double angleError = Bounded.Multiply(4, Math.BitIncrement(Bounded.Add(endpointError, centerError) / radialFloor));
+            int meterSide = orientation.Sign * (counterclockwise ? 1 : -1);
+            // At half a turn the rounded ends may lie on either side of the center. Then they have to face each other.
+            int expectedSide = Sign((HalfTurn - expected).Widen(angleError));
+            if (expectedSide != 0 && meterSide != 0 && expectedSide != meterSide)
+                throw new Refusal(CadSectionImportIssue.ArcSweepChanged, conic.Id);
+            if (expectedSide == 0 && dot.Sign >= 0)
+                throw new Refusal(CadSectionImportIssue.ArcSweepChanged, conic.Id);
             if (Sign(expected - angleError) != 1 || Sign(Trigonometry.FullTurn - expected - angleError) != 1)
                 throw new Refusal(CadSectionImportIssue.InsufficientPrecision, conic.Id);
         }
@@ -196,9 +194,9 @@ internal sealed partial class SectionImportRun
         var startDelta = startMoved ? Shift(shape.Start!.Value, start) * direction : 0;
         var endDelta = endMoved ? Shift(shape.End!.Value, end) * direction : 0;
         var result = original + endDelta - startDelta;
-        int oldSide = Sign(HalfTurn - original), newSide = Sign(HalfTurn - result);
-        if (!result.IsFinite || Sign(original - startDelta) != 1 || Sign(original + endDelta) != 1 ||
-            Sign(result) != 1 || Sign(Trigonometry.FullTurn - result) != 1 || oldSide == 0 || oldSide != newSide)
+        // Each shift is less than half a turn and unique, so the sweep stays known even if it passes half a turn. Both ends
+        // together decide whether anything of the arc is left, because a short part of a divided arc can move as a whole.
+        if (!result.IsFinite || Sign(result) != 1 || Sign(Trigonometry.FullTurn - result) != 1)
             throw new Refusal(CadSectionImportIssue.ArcSweepChanged, conic.Id);
         var radius = Conics.CircleRadius(shape.U, shape.V)!.Value;
         CheckRepairBound(Bounded.Multiply(Up(radius), Math.Max(Up(startDelta), Up(endDelta))), conic.Id);

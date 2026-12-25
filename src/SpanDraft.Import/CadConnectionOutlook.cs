@@ -31,11 +31,13 @@ public sealed class CadConnectionOutlook
     private readonly ImportEntityId[] elements;
     private readonly Dictionary<ImportEntityId, PlacedCurve> curves;
     private readonly Dictionary<ImportEndpointId, int> nodeOf = [];
+    private readonly PlacedPoint? origin;
 
     public CadConnectionOutlook(CadImportSession session, CadSourceTopologyResult topology)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(topology);
+        origin = session.Placement.LocalOrigin?.Position;
         curves = session.Placement.Curves.Where(curve => curve.Entity.Space == topology.Space).ToDictionary(curve => curve.Id);
         nodes = [.. topology.Nodes.OrderBy(node => node.Point.X)];
         for (int i = 0; i < nodes.Length; i++)
@@ -89,7 +91,7 @@ public sealed class CadConnectionOutlook
             }
             var close = Enumerable.Range(0, nodes.Length).Where(i => near[i]).ToArray();
             return ConnectionSearch.Find(close.SelectMany(Ends).ToDictionary(end => end, PointOf), end => EndsAt(nodeOf[end]),
-                PointOf, curves.GetValueOrDefault, metersPerDrawingUnit, toleranceMeters, static () => { }, static _ => { });
+                PointOf, curves.GetValueOrDefault, origin, metersPerDrawingUnit, toleranceMeters, static () => { }, static _ => { });
         }
     }
 

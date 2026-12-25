@@ -14,7 +14,10 @@ internal static class ConnectionSearch
 
     /// <param name="Distance">The gap in drawing units.</param>
     /// <param name="BoundMeters">The upper bound of the gap.</param>
-    internal readonly record struct Pair(ImportEndpointId First, ImportEndpointId Second, double Distance, double BoundMeters, bool MayReplaceElement);
+    /// <param name="MovementMeters">The upper bound of the way of the two ends to their joint.</param>
+    /// <param name="LimitMeters">The way that no point may exceed.</param>
+    internal sealed record Pair(ImportEndpointId First, ImportEndpointId Second, double Distance, double BoundMeters, bool MayReplaceElement,
+        ConnectionJoint Joint, double MovementMeters, double LimitMeters, ConnectionSide FirstSide, ConnectionSide SecondSide);
 
     internal sealed record Result(List<Pair> Pairs, Dictionary<ImportEndpointId, CadOpenEndReason> Conflicts);
 
@@ -22,8 +25,9 @@ internal static class ConnectionSearch
     /// <param name="endsAt">All ends that take part at the point of an end, including itself, also of one that is not examined.</param>
     /// <param name="pointOf">The point of any end, also of one that is not examined.</param>
     /// <param name="curveOf">The analytic curve of an element, or null if it has none.</param>
+    /// <param name="origin">The place in the drawing that the points are measured from, which limits their resolution, or null for its own origin.</param>
     internal static Result Find(IReadOnlyDictionary<ImportEndpointId, BoundedVector> endpoints, Func<ImportEndpointId, IReadOnlyList<ImportEndpointId>> endsAt,
-        Func<ImportEndpointId, BoundedVector> pointOf, Func<ImportEntityId, PlacedCurve?> curveOf, double metersPerDrawingUnit, double tolerance, Action check, Action<long> charge)
+        Func<ImportEndpointId, BoundedVector> pointOf, Func<ImportEntityId, PlacedCurve?> curveOf, PlacedPoint? origin, double metersPerDrawingUnit, double tolerance, Action check, Action<long> charge)
     {
         var order = Comparer<ImportEndpointId>.Create(CandidateRun.CompareEndpoints);
         var ordered = endpoints.OrderBy(pair => pair.Value.X.Value).ThenBy(pair => pair.Key, order).ToArray();
@@ -92,8 +96,27 @@ internal static class ConnectionSearch
             if (refusal is { } reason)
                 Conflict(first, reason);
             else if (order.Compare(first, second) < 0)
-                result.Pairs.Add(new(first, second, distance.Value, bound, StayClose(Side(first, distance.Value), Side(second, distance.Value), distance.Value)));
+            {
+                var (one, two) = (Side(first, distance.Value), Side(second, distance.Value));
+                // A gap that closes without a question never moves anything farther than such a repair may.
+                double limit = CadPreparationTolerances.IsUnattended(bound, false) ? Math.Min(tolerance, CadPreparationTolerances.UnattendedRepairMeters) : tolerance;
+                var (firstSupport, secondSupport) = (one.Support(LeastSeparation * distance.Value), two.Support(LeastSeparation * distance.Value));
+                double rounding = new[] { firstCurve!, secondCurve!, firstSupport, secondSupport }.Max(curve => ConnectionSide.Rounding(curve, origin)) +
+                    new[] { a.X, a.Y, a.Z, b.X, b.Y, b.Z }.Max(coordinate => coordinate.Error);
+                var joint = ConnectionJoint.Find(a, b, firstSupport, secondSupport, rounding, (from, to) => Movement(from, to) <= limit);
+                result.Pairs.Add(new(first, second, distance.Value, bound, StayClose(one, two, distance.Value),
+                    joint, Math.Max(Movement(a, joint.Point), Movement(b, joint.Point)), limit, one, two));
+            }
         }
+
+        // The repairs at both ends of a side share its length.
+        var movements = result.Pairs.SelectMany(pair => new[] { (pair.First, pair.MovementMeters), (pair.Second, pair.MovementMeters) }).ToDictionary();
+        foreach (var pair in result.Pairs.Where(Vanishes))
+        {
+            Conflict(pair.First, CadOpenEndReason.ElementWouldCollapse);
+            Conflict(pair.Second, CadOpenEndReason.ElementWouldCollapse);
+        }
+        result.Pairs.RemoveAll(Vanishes);
         return result;
 
         void Conflict(ImportEndpointId end, CadOpenEndReason reason)
@@ -101,6 +124,11 @@ internal static class ConnectionSearch
             charge(96);
             result.Conflicts.Add(end, reason);
         }
+
+        bool Vanishes(Pair pair) => new[] { pair.FirstSide, pair.SecondSide }.Any(side =>
+            !(side.Length * metersPerDrawingUnit > movements[side.Near] + movements.GetValueOrDefault(side.Far)));
+
+        double Movement(BoundedVector from, BoundedVector to) => CandidateRun.Physical(CandidateRun.DistanceUpper(from - to), metersPerDrawingUnit);
 
         bool IsFree(ImportEndpointId end) => endsAt(end).Count == 1;
 
@@ -115,14 +143,12 @@ internal static class ConnectionSearch
             var (a, b) = (endpoints[end].Point, endpoints[partner].Point);
             double gap = ConnectionSide.Distance(a, b);
             var (own, other) = (Side(end, gap), Side(partner, gap));
-            return near.All(point => point == partner || own.Divides(point) || other.Divides(point)) &&
-                ConnectionSide.KeepsDirection(pointOf(ConnectionSide.Other(end)).Point, a, b) &&
-                ConnectionSide.KeepsDirection(pointOf(ConnectionSide.Other(partner)).Point, b, a) ? partner : null;
+            return near.All(point => point == partner || own.Divides(point) || other.Divides(point)) ? partner : null;
         }
 
         ConnectionSide Side(ImportEndpointId end, double gap)
         {
-            return new(end, Next, curveOf, gap / LeastSeparation, check, charge);
+            return new(end, Next, curveOf, gap / LeastSeparation, origin, check, charge);
 
             // The other end at the same point, or the only one beside it: a rounding gap divides no more than a common point.
             ImportEndpointId? Next(ImportEndpointId last) => endsAt(last) switch

@@ -8,10 +8,7 @@ public abstract record RawGeometry
 }
 
 public sealed record RawLine(RawPoint Start, RawPoint End, RawVector Normal, double Thickness) : RawGeometry;
-public sealed record RawArc(RawPoint Center, double Radius, RawAngle Start, RawAngle End, RawVector Normal, double Thickness) : RawGeometry
-{
-    internal (double Start, double End)? DxfDegrees { get; init; }
-}
+public sealed record RawArc(RawPoint Center, double Radius, RawAngle Start, RawAngle End, RawVector Normal, double Thickness) : RawGeometry;
 public sealed record RawCircle(RawPoint Center, double Radius, RawVector Normal, double Thickness) : RawGeometry;
 public sealed record RawEllipse(RawPoint Center, RawVector MajorAxis, double Ratio, double StartParameter,
     double EndParameter, RawVector Normal, RawField<double> Thickness) : RawGeometry;
