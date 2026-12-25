@@ -1112,7 +1112,9 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         var applied = candidate!.AppliedConnections;
         string? repaired = applied.IsEmpty ? null : applied.All(c => c.Unattended)
             ? Count(applied.Length, Strings.CadImportCorrectedOne, Strings.CadImportCorrectedMany)
-            : Count(applied.Length, Strings.CadImportCorrectedByDecisionOne, Strings.CadImportCorrectedByDecisionMany);
+            : Count(applied.Length, Strings.CadImportCorrectedByDecisionOne,
+                applied.Any(c => !c.Unattended && c.DisplacementBoundMeters <= CadPreparationTolerances.UnattendedRepairMeters)
+                    ? Strings.CadImportCorrectedUnclearMany : Strings.CadImportCorrectedByDecisionMany);
         SetOutcome(Strings.CadImportVerifiedTitle, repaired is null ? ResultTopology : ResultTopology + "\n" + repaired, CadImportTone.Success);
         NotifyResult();
     }

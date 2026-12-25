@@ -69,9 +69,11 @@ internal static class CadImportProblems
             {
                 Title = title, Ends = [.. place.Select(p => p.Endpoint)],
                 // Where the drawing already continues or the partner is unclear, the selection is what has to change. An end of a
-                // loose element between the two also counts: a line past it would cut off a part of the contour.
+                // loose element between the two also counts: a line past it would cut off a part of the contour. If a repair of
+                // the two ends is known, they belong together, and the line is the other way to close the gap.
                 CanBridge = place.Count == 2 && nearest.Contains((place[0].Endpoint, place[1].Endpoint)) && nearest.Contains((place[1].Endpoint, place[0].Endpoint))
-                    && place.All(p => p.Reason != CadOpenEndReason.SeveralPartners && !continued.Contains(p.Endpoint)),
+                    && place.All(p => p.Reason is CadOpenEndReason.DecisionRequired or CadOpenEndReason.Excluded
+                        || p.Reason != CadOpenEndReason.SeveralPartners && !continued.Contains(p.Endpoint)),
                 NeedsDecision = place.Any(p => NeedsDecision(p.Reason)),
             });
         }

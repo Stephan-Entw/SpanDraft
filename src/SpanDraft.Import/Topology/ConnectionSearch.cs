@@ -17,10 +17,12 @@ internal static class ConnectionSearch
 
     internal sealed record Result(List<Pair> Pairs, Dictionary<ImportEndpointId, CadOpenEndReason> Conflicts);
 
-    /// <param name="endpoints">All ends of the examined elements. Ends at the same point are connected.</param>
+    /// <param name="endpoints">The examined ends. Ends at the same point are connected.</param>
+    /// <param name="degrees">The number of ends at each of these points.</param>
+    /// <param name="pointOf">The point of any end, also of one that is not examined.</param>
     /// <param name="curveOf">The analytic curve of an element, or null if it has none.</param>
     internal static Result Find(IReadOnlyDictionary<ImportEndpointId, BoundedVector> endpoints, IReadOnlyDictionary<PlacedPoint, int> degrees,
-        Func<ImportEntityId, PlacedCurve?> curveOf, double metersPerDrawingUnit, double tolerance, Action check, Action<long> charge)
+        Func<ImportEndpointId, BoundedVector> pointOf, Func<ImportEntityId, PlacedCurve?> curveOf, double metersPerDrawingUnit, double tolerance, Action check, Action<long> charge)
     {
         var order = Comparer<ImportEndpointId>.Create(CandidateRun.CompareEndpoints);
         var ordered = endpoints.OrderBy(pair => pair.Value.X.Value).ThenBy(pair => pair.Key, order).ToArray();
@@ -76,7 +78,7 @@ internal static class ConnectionSearch
             var (firstCurve, secondCurve) = (curveOf(first.Segment), curveOf(second.Segment));
             CadOpenEndReason? refusal = !(bound <= tolerance) || !(distance.Value > 0) ? CadOpenEndReason.NoPartner :
                 !Supported(firstCurve) || !Supported(secondCurve) ? CadOpenEndReason.UnsupportedCurve :
-                (a - endpoints[Other(second)]).MayBeZero || (b - endpoints[Other(first)]).MayBeZero
+                (a - pointOf(Other(second))).MayBeZero || (b - pointOf(Other(first))).MayBeZero
                     ? CadOpenEndReason.ElementWouldCollapse : null;
             if (refusal is { } reason)
                 Conflict(first, reason);
