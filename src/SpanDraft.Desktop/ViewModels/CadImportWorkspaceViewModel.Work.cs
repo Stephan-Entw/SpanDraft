@@ -43,7 +43,8 @@ public sealed partial class CadImportWorkspaceViewModel
     /// dropped, and the first place that needs attention is shown.
     /// </summary>
     /// <param name="keepView">Whether the finished section leaves the visible area as it is.</param>
-    internal Task PrepareAsync(bool keepView = false)
+    /// <param name="quietly">Whether it stays silent while it is short, because a choice in the drawing started it.</param>
+    internal Task PrepareAsync(bool keepView = false, bool quietly = false)
     {
         if (session is null || closed)
             return Task.CompletedTask;
@@ -61,7 +62,7 @@ public sealed partial class CadImportWorkspaceViewModel
             return running;
         }
         queued = true;
-        return Run(automatic: false);
+        return Run(automatic: quietly);
     }
 
     /// <summary>What has been calculated belongs to an earlier state. A placement that is still right goes on.</summary>
@@ -186,6 +187,8 @@ public sealed partial class CadImportWorkspaceViewModel
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 if (closed || !current() || cancellation.IsCancellationRequested) return;
+                // The answer is here: a notice that it takes longer would withdraw it, and nothing would bring it back.
+                if (kind == CadImportWork.Prepare) silent = false;
                 publish(result);
                 published = true;
             });

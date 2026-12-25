@@ -293,6 +293,15 @@ public sealed class CadImportShellTests
     }
 
     [Fact]
+    public void TheQuestionKeepsTheCorrectionsUnlessTheUserDecidesOtherwise()
+    {
+        var (buttons, dismissed) = DialogConvention.Arrange(DialogChoices.DiscardCorrections());
+        Assert.Equal(new[] { Strings.Discard, Strings.Cancel }, buttons.Select(button => button.Label));
+        Assert.False(dismissed);
+        Assert.True(buttons[1] is { IsDefault: true, IsCancel: true, Result: false } && buttons[0] is { IsDefault: false, StyleClass: "destructive" });
+    }
+
+    [Fact]
     public void TheDiagnosisForTheClipboardContainsWhatTheWindowNoLongerShows()
     {
         using var drawing = new CadImportDrawing(Plate);

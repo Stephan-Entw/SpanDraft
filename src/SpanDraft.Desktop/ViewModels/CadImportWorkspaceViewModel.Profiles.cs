@@ -18,6 +18,8 @@ public sealed partial class CadImportWorkspaceViewModel
     // The area emptied last. It is offered again only after the pointer has left it, or the click would seem to have no effect.
     private int? emptied;
     private CadProfileArea? sectionArea;
+    // The areas change and are calculated in the same moment. What the status said until then stays, or it would flicker.
+    private bool choosing;
 
     private CadProfileAreas? Areas => CurrentSpace?.Areas;
 
@@ -110,6 +112,7 @@ public sealed partial class CadImportWorkspaceViewModel
     {
         var before = PickedAreas;
         following = false;
+        choosing = true;
         Correct(deselect: selected.Concat(joining).Except(elements).ToArray(), select: elements, choice: at);
         _ = PrepareChoice(before);
     }
@@ -126,8 +129,14 @@ public sealed partial class CadImportWorkspaceViewModel
 
     /// <summary>Chosen areas are complete, so they are prepared without a request.</summary>
     /// <param name="before">The areas chosen before. As long as one of them stays, so does the view.</param>
-    private Task PrepareChoice(IReadOnlyList<CadProfileArea> before) => PickedAreas.Count == 0 || Unfinished is not null ? Task.CompletedTask
-        : PrepareAsync(keepView: PickedAreas.Any(area => before.Any(other => other.Id == area.Id)));
+    private Task PrepareChoice(IReadOnlyList<CadProfileArea> before)
+    {
+        choosing = false;
+        if (PickedAreas.Count > 0 && Unfinished is null)
+            return PrepareAsync(keepView: PickedAreas.Any(area => before.Any(other => other.Id == area.Id)), quietly: true);
+        ShowStatus();
+        return Task.CompletedTask;
+    }
 
     /// <summary>What the chosen areas still lack to be a section. It is no error, because the next click can complete them.</summary>
     private string? Unfinished => PickedAreas is not { Count: > 0 } picked || Areas is not { } areas ? null

@@ -191,8 +191,9 @@ public sealed class CadImportPreviewTests
         var item = Assert.Single(model.Repairs);
         Assert.True(item.IsIncluded);
 
-        // The status bar mentions the correction. The section is verified with it.
-        Assert.Equal("Querschnitt bereit · 1 Verbindung automatisch korrigiert", model.StatusText);
+        // The section is verified with the correction. The status bar does not trouble the user with it, the diagnosis names it.
+        Assert.Equal("Querschnitt bereit", model.StatusText);
+        Assert.Contains("1 Verbindung automatisch korrigiert", model.DiagnosisText());
         Assert.True(model.CanApply);
 
         // Excluding it takes the result back at once and is prepared without another click. The contour then stays open and says why.

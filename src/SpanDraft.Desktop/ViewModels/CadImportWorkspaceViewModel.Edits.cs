@@ -129,10 +129,15 @@ public sealed partial class CadImportWorkspaceViewModel
             return true;
         }
         var before = PickedAreas;
-        if (step.Choice is not null) following = false;
+        if (step.Choice is not null) (following, choosing) = (false, true);
         Change(past, future, step.Additions, step.Decisions, step.Poses, step.Selected, step.Deselected, step.Choice?.Picks ?? picks);
         // A selection made by hand before was not prepared either.
         if (step.Choice is not null && !picks.IsEmpty) _ = PrepareChoice(before);
+        else if (choosing)
+        {
+            choosing = false;
+            ShowStatus();
+        }
         return true;
     }
 

@@ -69,6 +69,60 @@ public sealed class CadProfileSelectionTests
     }
 
     [Fact]
+    public void AShortCalculationAfterAClickLeavesTheWindowQuiet()
+    {
+        using var drawing = new CadImportDrawing(First + Second);
+        var model = drawing.Model;
+        drawing.Click(70, 10);
+        drawing.Settle();
+        var seen = new List<string>();
+        model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(model.StatusText) or nameof(model.IsBusy) or nameof(model.OutcomeTitle)) seen.Add($"{e.PropertyName} {model.StatusText} {model.IsBusy}");
+        };
+        foreach (var step in new Action[] { () => drawing.Click(30, 30), () => CadEditHistoryTests.Undo(drawing), () => CadEditHistoryTests.Redo(drawing), () => drawing.Click(220, 30) })
+        {
+            step();
+            // The earlier section stays as it is until the new one replaces it. It can no longer be applied.
+            Assert.True(model.IsSectionOutdated);
+            Assert.False(model.ShowsOutdated || model.CanApply || model.IsBusy);
+            drawing.Settle();
+            Assert.True(model.CanApply);
+        }
+        Assert.All(seen, change => Assert.Contains("Querschnitt bereit False", change));
+
+        // One that takes longer says what is going on.
+        using var gate = new CadWorkGate(model);
+        drawing.Click(70, 10);
+        model.Settle();
+        Assert.True(model.IsBusy && model.ShowsOutdated);
+        Assert.Equal("Querschnitt wird berechnet …", model.StatusText);
+        gate.Open();
+        drawing.Settle();
+        Assert.True(model.CanApply);
+    }
+
+    [Fact]
+    public void TheNoticeThatItTakesLongerNeverWithdrawsAResultThatIsThere()
+    {
+        using var drawing = new CadImportDrawing(First + Second);
+        var model = drawing.Model;
+        drawing.Click(70, 10);
+        drawing.Settle();
+        // The time for silence ends in the moment in which the result is shown, before the run is closed.
+        model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(model.SectionPreview)) model.Settle(); };
+        foreach (double area in new[] { 6000d, 5600 })
+        {
+            drawing.Click(30, 30);
+            drawing.Settle();
+            Assert.Equal(area, drawing.Area, 1e-6);
+            Assert.True(model.CanApply);
+            Assert.False(model.IsBusy);
+            Assert.Equal("Querschnitt bereit", model.StatusText);
+        }
+    }
+
+    [Fact]
     public void AVoidAloneIsMaterialUntilTheOneAroundItIsAdded()
     {
         using var drawing = new CadImportDrawing(First + Second);
