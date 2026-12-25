@@ -49,6 +49,10 @@ internal static class DialogChoices
     public static DialogChoice<bool>[] DiscardPendingRequests() =>
         [new(Strings.Discard, true, DialogRole.Destructive), new(Strings.Cancel, false, DialogRole.Cancel)];
 
+    /// <summary>Keeping the corrections is the recommended answer. So the destructive one stands left of it.</summary>
+    public static DialogChoice<bool>[] DiscardCorrections() =>
+        [new(Strings.Cancel, false, DialogRole.Primary), new(Strings.Discard, true, DialogRole.Destructive)];
+
     public static DialogChoice<bool>[] ReplaceMaterial() =>
         [new(Strings.ReplaceMaterial, true, DialogRole.Destructive), new(Strings.Cancel, false, DialogRole.Cancel)];
 

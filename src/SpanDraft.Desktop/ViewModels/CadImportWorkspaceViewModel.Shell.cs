@@ -71,17 +71,15 @@ public sealed partial class CadImportWorkspaceViewModel
 
     public bool HasDiagnosis => FileName is not null || IsError;
 
-    // A finished section only mentions what was corrected in it. A refusal explains itself, so its title is left out.
-    private string? OutcomeStatus => OutcomeTitle is null ? null
-        : IsSuccess ? string.Join(" · ", new[] { OutcomeTitle, OutcomeDetail?.Split('\n').Skip(1).FirstOrDefault() }.OfType<string>())
-        : OutcomeDetail ?? OutcomeTitle;
+    // A refusal explains itself, so its title is left out. What was corrected in a finished section is told by the diagnosis.
+    private string? OutcomeStatus => IsSuccess ? OutcomeTitle : OutcomeDetail ?? OutcomeTitle;
 
     private string IdleStatus => session is null ? Strings.CadImportStatusNoFile
         : selected.Count == 0 ? Strings.CadImportStatusSelect : Unfinished ?? Strings.CadImportStatusOpen;
 
     private void ShowStatus()
     {
-        if (!IsBusy) StatusText = OutcomeStatus ?? IdleStatus;
+        if (!IsBusy && !choosing) StatusText = OutcomeStatus ?? IdleStatus;
     }
 
     /// <summary>Everything that helps to find the cause of a problem with a drawing, for the clipboard.</summary>

@@ -60,7 +60,7 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
 
     /// <summary>Another file replaces the drawing of the CAD import together with the corrections made in it.</summary>
     public Task<bool> ConfirmReplaceDrawingAsync(string fileName) => ShowAsync(
-        string.Format(CultureInfo.CurrentUICulture, Strings.CadImportReplaceQuestion, fileName), DialogChoices.DiscardPendingRequests());
+        string.Format(CultureInfo.CurrentUICulture, Strings.CadImportReplaceQuestion, fileName), DialogChoices.DiscardCorrections());
 
     public Task<bool> ConfirmMaterialDeleteAsync(string displayName) => ShowAsync(
         string.Format(CultureInfo.CurrentUICulture, Strings.DeleteMaterialQuestion, displayName), DialogChoices.Delete());
