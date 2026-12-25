@@ -1006,6 +1006,12 @@ the same as for the last step, the point of the drawing found then remains the r
 point. The outer dimensions of a turned section have another middle, and a turn back
 about that one would displace the drawing.
 
+A section the user has asked for or was correcting is shown with a margin around it as
+soon as it is finished, and the rest of the drawing may lie outside. It is fitted again
+when it is turned or mirrored or when the size of the window changes. This ends as soon
+as the user chooses another view, and a selection that is examined again by itself does
+not move the drawing. In every other view an orientation keeps the zoom.
+
 `CadSectionOrientation` turns the verified section from the one the preparation has
 measured, never from an earlier orientation, and the original orientation is that
 section itself. The Core validates and measures the turned geometry like any other. The
