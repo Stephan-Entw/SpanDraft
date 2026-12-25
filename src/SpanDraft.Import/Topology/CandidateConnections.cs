@@ -37,7 +37,7 @@ internal sealed partial class CandidateRun
         }
 
         var degrees = Degrees();
-        var search = ConnectionSearch.Find(endpoints, degrees, id => endpoints[id], id => curves[id].Analytic, scale.MetersPerDrawingUnit, tolerance, Check, Charge);
+        var search = ConnectionSearch.Find(endpoints, EndsAt(), id => endpoints[id], id => curves[id].Analytic, scale.MetersPerDrawingUnit, tolerance, Check, Charge);
         var proposals = ImmutableArray.CreateBuilder<CadConnectionProposal>();
         foreach (var (first, second, distance, bound, mayReplaceElement) in search.Pairs)
         {
@@ -159,6 +159,19 @@ internal sealed partial class CandidateRun
 
         static bool SameSelection(ImmutableHashSet<ImportEntityId>? first, ImmutableHashSet<ImportEntityId>? second) =>
             first is null ? second is null : second is not null && first.SetEquals(second);
+    }
+
+    private Func<ImportEndpointId, IReadOnlyList<ImportEndpointId>> EndsAt()
+    {
+        Charge(96L * endpoints.Count);
+        var ends = new Dictionary<PlacedPoint, List<ImportEndpointId>>();
+        foreach (var (id, point) in endpoints)
+        {
+            Check();
+            if (!ends.TryGetValue(point.Point, out var at)) ends.Add(point.Point, at = []);
+            at.Add(id);
+        }
+        return id => ends[endpoints[id].Point];
     }
 
     private ImmutableArray<CadQuarterArcRepair> FindQuarters(ImmutableArray<CadConnectionProposal>.Builder proposals,
