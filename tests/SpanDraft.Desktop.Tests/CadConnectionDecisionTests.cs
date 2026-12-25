@@ -62,7 +62,7 @@ public sealed class CadConnectionDecisionTests
         drawing.Press("ApproveRepairsButton");
         drawing.Settle();
         Assert.InRange(drawing.Area, Full - Wall * 30 - 1e-9, Full - Wall * (30 - Wall) + 1e-9);
-        Assert.StartsWith("Vorhandene Elemente angepasst · Endpunkte vereint: 2\n", model.DetailsText);
+        Assert.StartsWith("Vorhandene Elemente angepasst · In der Mitte der Lücke angenähert: 2\n", model.DetailsText);
         Assert.EndsWith("2 Verbindungen korrigiert, unklare Lücken nach Ihrer Prüfung", model.OutcomeDetail);
         Assert.False(model.HasAdditions);
     }

@@ -746,12 +746,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         for (int i = 0; i < found.Connections.Items.Length; i++)
         {
             var proposal = found.Connections.Items[i];
-            string kind = proposal.Kind switch
-            {
-                CadConnectionKind.QuarterArc => Strings.CadImportRepairQuarter,
-                CadConnectionKind.Approximation => Strings.CadImportRepairApproximation,
-                _ => Strings.CadImportRepairMerge,
-            };
+            string kind = proposal.Kind == CadConnectionKind.Extension ? Strings.CadImportRepairExtension : Strings.CadImportRepairApproximation;
             Repairs.Add(new(i, proposal, approval?.Connections.Contains(i) ?? !found.DecisionRequired.Contains(i),
                 Format(Strings.CadImportRepairItem, i + 1, kind, Deviation(proposal.DisplacementBoundMeters)), RepairChanged));
         }
@@ -775,9 +770,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         var standard = Enumerable.Range(0, items.Length).Where(i => !found.DecisionRequired.Contains(i)).ToImmutableHashSet();
         var chosen = Enumerable.Range(0, items.Length)
             .Where(i => Decided(decided, items[i].First, items[i].Second) ?? standard.Contains(i)).ToHashSet();
-        // Quarter-arc repairs are proved for the whole ring and are therefore applied together.
-        var quarters = Enumerable.Range(0, items.Length).Where(i => items[i].Kind == CadConnectionKind.QuarterArc).ToArray();
-        if (!quarters.All(chosen.Contains)) chosen.ExceptWith(quarters);
         return standard.SetEquals(chosen) ? null : new(found, [.. chosen]);
     }
 
@@ -799,10 +791,9 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 
     private void Decide(int[] indices, bool include)
     {
-        bool quarter = indices.Any(i => plan!.Connections.Items[i].Kind == CadConnectionKind.QuarterArc);
         var decisions = gapDecisions.ToBuilder();
         repairGrouping = true;
-        foreach (var item in Repairs.Where(r => indices.Contains(r.Index) || quarter && r.Proposal.Kind == CadConnectionKind.QuarterArc))
+        foreach (var item in Repairs.Where(r => indices.Contains(r.Index)))
         {
             decisions.Remove((item.Proposal.Second, item.Proposal.First));
             decisions.Remove((item.Proposal.First, item.Proposal.Second));
@@ -967,8 +958,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         {
             details.Add(Strings.CadImportDetailAdjusted + " · " + string.Join(" · ", new[]
             {
-                (Strings.CadImportDetailMerges, CadConnectionKind.EndpointMerge), (Strings.CadImportDetailArcEnds, CadConnectionKind.Approximation),
-                (Strings.CadImportDetailQuarters, CadConnectionKind.QuarterArc),
+                (Strings.CadImportDetailExtensions, CadConnectionKind.Extension), (Strings.CadImportDetailApproximations, CadConnectionKind.Approximation),
             }.Select(kind => (Text: kind.Item1, Count: applied.Count(c => c.Kind == kind.Item2))).Where(kind => kind.Count > 0)
                 .Select(kind => Format(kind.Text, kind.Count))));
             details.Add(Format(Strings.CadImportDetailDeviation, Deviation(applied.Max(c => c.DisplacementBoundMeters))));
@@ -1012,7 +1002,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
                 [CadImportProblemKind.Loose] => Count(connections.Length, Strings.CadImportLooseOne, Strings.CadImportLooseMany),
                 [_, _, ..] => Format(Strings.CadImportPlacesOpen, connections.Length),
                 _ => undecided.Count > 0 && connections.All(place => place.Ends.All(undecided.Contains))
-                    ? Undecided().All(i => plan!.Connections.Items[i].DisplacementBoundMeters > CadPreparationTolerances.UnattendedRepairMeters)
+                    ? Undecided().All(i => plan!.Connections.Items[i].ExceedsUnattendedLimit)
                         ? Count(Undecided().Count(), Strings.CadImportLargeGapOne, Strings.CadImportLargeGapMany, Deviation(CadPreparationTolerances.UnattendedRepairMeters))
                         : Count(Undecided().Count(), Strings.CadImportUnclearGapOne, Strings.CadImportUnclearGapMany)
                     : Count(connections.Length, Strings.CadImportOpenOne, Strings.CadImportOpenMany),
@@ -1128,7 +1118,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         string? repaired = applied.IsEmpty ? null : applied.All(c => c.Unattended)
             ? Count(applied.Length, Strings.CadImportCorrectedOne, Strings.CadImportCorrectedMany)
             : Count(applied.Length, Strings.CadImportCorrectedByDecisionOne,
-                applied.Any(c => !c.Unattended && c.DisplacementBoundMeters <= CadPreparationTolerances.UnattendedRepairMeters)
+                applied.Any(c => !c.Unattended && !c.ExceedsUnattendedLimit)
                     ? Strings.CadImportCorrectedUnclearMany : Strings.CadImportCorrectedByDecisionMany);
         SetOutcome(Strings.CadImportVerifiedTitle, repaired is null ? ResultTopology : ResultTopology + "\n" + repaired, CadImportTone.Success);
         NotifyResult();

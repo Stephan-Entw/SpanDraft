@@ -51,10 +51,7 @@ internal sealed partial class CadExtraction
         RawAngle Degrees(int code) => new(source.SourceNumber(code) * (Math.PI / 180));
         return new(new(source.SourceNumber(10), source.SourceNumber(20), source.SourceNumber(30)), source.SourceNumber(40),
             Degrees(50), Degrees(51),
-            new(source.SourceNumber(210), source.SourceNumber(220), source.SourceNumber(230, 1)), source.SourceNumber(39))
-        {
-            DxfDegrees = (source.SourceNumber(50), source.SourceNumber(51)),
-        };
+            new(source.SourceNumber(210), source.SourceNumber(220), source.SourceNumber(230, 1)), source.SourceNumber(39));
     }
 
     private static int? RepeatedGeometryIssue(Entity entity, DxfRecord? source)

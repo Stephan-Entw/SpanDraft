@@ -16,7 +16,6 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
     private readonly List<CadCandidateFinding> findings = [];
     private readonly List<CadEndpointNormalization> normalizations = [];
     private readonly List<CadAppliedMerge> merges = [];
-    private readonly List<CadAppliedQuarterArcRepair> quarterArcRepairs = [];
     private readonly List<CadGapEdge> gaps = [];
     private readonly List<CadScaleCandidate> scaleCandidates = [];
     private readonly Dictionary<ImportEndpointId, BoundedVector> endpoints = [];
@@ -117,8 +116,7 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
             source.Findings.All(f => f.Issue is CadSourceIssue.OpenChain or CadSourceIssue.BranchedTopology) &&
             decisions.Scale is { } scale && scale.Space == space && Positive(scale.MetersPerDrawingUnit))
         {
-            bool explicitRepair = !decisions.Merges.IsDefaultOrEmpty || !decisions.GapCloses.IsDefaultOrEmpty ||
-                !decisions.QuarterArcRepairs.IsDefaultOrEmpty;
+            bool explicitRepair = !decisions.Merges.IsDefaultOrEmpty || !decisions.GapCloses.IsDefaultOrEmpty;
             if (explicitRepair || chains.Any(chain => chain.Kind == CadSourceComponentKind.OpenChain) &&
                 chains.All(chain => chain.Kind != CadSourceComponentKind.Branched))
             {
@@ -140,7 +138,7 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
                         preparation = approval?.Plan ?? new(session, planInputs, automatic.Tolerances, proposals);
                 }
                 if (findings.Count == beforeRepair &&
-                    (merges.Count != 0 || gaps.Count != 0 || quarterArcRepairs.Count != 0 || appliedConnections.Count != 0))
+                    (merges.Count != 0 || gaps.Count != 0 || appliedConnections.Count != 0))
                 {
                     findings.RemoveRange(beforeChains, beforeRepair - beforeChains);
                     (nodes, chains) = BuildChains();
@@ -167,9 +165,8 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
         {
             Status = status, Source = source, LocalOrigin = session.Placement.LocalOrigin, CropPlane = cropPlane, Plane = contourPlane, Elements = [.. elements],
             Nodes = nodes, Chains = chains, Normalizations = [.. normalizations], Merges = [.. merges],
-            QuarterArcRepairs = [.. quarterArcRepairs],
             ConnectionProposals = connectionProposals, AppliedConnections = [.. appliedConnections],
-            ApproximateMerges = [.. approximateMerges],
+            MovedEnds = [.. movedEnds],
             ExperimentalPlane = experimentalPlane, ExperimentalPlaneRefusal = experimentalPlaneRefusal,
             ProvedFrame = frame, Charged = source.Charged + charged, Preparation = preparation, DecisionPending = decisionPending, OpenEnds = openEnds, PhysicalExtentMeters = physicalExtent,
             GapEdges = [.. gaps], ScaleCandidates = [.. scaleCandidates],
@@ -281,13 +278,6 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
             return null;
         }
         var (status, frame, evidence) = Planarity.Prove(witnesses, Check);
-        if (frame is { } proved && quarterArcRepairs.Count > 0 &&
-            witnesses.All(w => w.Point.Z.Error == 0 && w.Point.Z.Value == proved.Origin.Z.Value))
-        {
-            // The analytic repair uses a common world-XY lattice, with an exact chosen origin.
-            frame = new Planarity.ProvedFrame(Exact(proved.Origin.Point),
-                new ObjectBasis(new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)));
-        }
         if (status == CadPlaneStatus.NotCoplanar &&
             (decisions.ExperimentalXyPlaneReconciliation || decisions.AutomaticPreparation is not null))
             frame = ReconcileXy(chains);

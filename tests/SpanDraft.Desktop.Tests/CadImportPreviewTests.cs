@@ -138,7 +138,7 @@ public sealed class CadImportPreviewTests
         Assert.False(model.IsSectionOutdated);
         Assert.False(model.HasProblems);
         Assert.False(Named<Button>(window, "ApproveRepairsButton").IsVisible);
-        Assert.Contains("Endpunkte vereint: 1", model.DetailsText);
+        Assert.Contains("Durch Verlängern oder Kürzen exakt verbunden: 1", model.DetailsText);
         Assert.Contains("Größte Korrektur: 5E-05 mm", model.DetailsText);
         Assert.Equal(1, model.ContourCount);
         var scale = Named<TextBox>(window, "ScaleInput");

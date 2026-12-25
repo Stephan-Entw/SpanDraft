@@ -891,8 +891,7 @@ public static class Strings
     public static string CadImportPrepareTip => Get(nameof(CadImportPrepareTip));
     public static string CadImportApproveRepairs => Get(nameof(CadImportApproveRepairs));
     public static string CadImportApproveRepairsTip => Get(nameof(CadImportApproveRepairsTip));
-    public static string CadImportRepairMerge => Get(nameof(CadImportRepairMerge));
-    public static string CadImportRepairQuarter => Get(nameof(CadImportRepairQuarter));
+    public static string CadImportRepairExtension => Get(nameof(CadImportRepairExtension));
     public static string CadImportRepairApproximation => Get(nameof(CadImportRepairApproximation));
     public static string CadImportRepairItem => Get(nameof(CadImportRepairItem));
     public static string CadImportRepairsHint => Get(nameof(CadImportRepairsHint));
@@ -1003,9 +1002,8 @@ public static class Strings
     public static string CadImportDetailRun => Get(nameof(CadImportDetailRun));
     public static string CadImportDetailAdded => Get(nameof(CadImportDetailAdded));
     public static string CadImportDetailAdjusted => Get(nameof(CadImportDetailAdjusted));
-    public static string CadImportDetailMerges => Get(nameof(CadImportDetailMerges));
-    public static string CadImportDetailArcEnds => Get(nameof(CadImportDetailArcEnds));
-    public static string CadImportDetailQuarters => Get(nameof(CadImportDetailQuarters));
+    public static string CadImportDetailExtensions => Get(nameof(CadImportDetailExtensions));
+    public static string CadImportDetailApproximations => Get(nameof(CadImportDetailApproximations));
     public static string CadImportDetailDeviation => Get(nameof(CadImportDetailDeviation));
     public static string CadImportDetailOpen => Get(nameof(CadImportDetailOpen));
     public static string CadImportDetailArcs => Get(nameof(CadImportDetailArcs));

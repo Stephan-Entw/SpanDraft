@@ -87,7 +87,7 @@ public sealed class CadPreparationPlan
         Decisions.Classification.Count == decisions.Classification.Count &&
         Decisions.Classification.All(entry => decisions.Classification.TryGetValue(entry.Key, out var value) && value == entry.Value) &&
         Decisions.Merges.SequenceEqual(decisions.Merges) && Decisions.GapCloses.SequenceEqual(decisions.GapCloses) &&
-        Decisions.QuarterArcRepairs.SequenceEqual(decisions.QuarterArcRepairs) && Decisions.RepairLimitMeters == decisions.RepairLimitMeters;
+        Decisions.RepairLimitMeters == decisions.RepairLimitMeters;
 }
 
 /// <summary>The decision of the user: exactly the given repairs of the plan are applied, no others.</summary>

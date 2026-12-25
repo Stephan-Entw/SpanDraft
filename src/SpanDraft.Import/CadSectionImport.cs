@@ -37,7 +37,6 @@ public sealed record CadSectionImportSummary(double ContourToleranceMeters, doub
     int MergeCount, int GapCloseCount, int ApproximationSegmentCount)
 {
     public double RepairBoundMeters { get; init; }
-    public int QuarterArcRepairCount { get; init; }
     public int PolygonalContourCount { get; init; }
     public double TopologyRefinementBoundMeters { get; init; }
 }
