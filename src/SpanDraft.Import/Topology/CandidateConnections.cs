@@ -37,7 +37,7 @@ internal sealed partial class CandidateRun
         }
 
         var degrees = Degrees();
-        var search = ConnectionSearch.Find(endpoints, degrees, id => curves[id].Analytic, scale.MetersPerDrawingUnit, tolerance, Check, Charge);
+        var search = ConnectionSearch.Find(endpoints, degrees, id => endpoints[id], id => curves[id].Analytic, scale.MetersPerDrawingUnit, tolerance, Check, Charge);
         var proposals = ImmutableArray.CreateBuilder<CadConnectionProposal>();
         foreach (var (first, second, distance, bound, mayReplaceElement) in search.Pairs)
         {

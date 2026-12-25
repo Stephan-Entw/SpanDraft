@@ -947,6 +947,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportCorrectedMany" xml:space="preserve"><value>{0} Verbindungen automatisch korrigiert</value></data>
   <data name="CadImportCorrectedByDecisionOne" xml:space="preserve"><value>1 Verbindung nach Ihrer Prüfung korrigiert</value></data>
   <data name="CadImportCorrectedByDecisionMany" xml:space="preserve"><value>{0} Verbindungen korrigiert, größere Lücken nach Ihrer Prüfung</value></data>
+  <data name="CadImportCorrectedUnclearMany" xml:space="preserve"><value>{0} Verbindungen korrigiert, unklare Lücken nach Ihrer Prüfung</value></data>
   <data name="CadImportVerifiedTitle" xml:space="preserve"><value>Querschnitt bereit</value></data>
   <data name="CadImportDecisionTitle" xml:space="preserve"><value>Entscheidung erforderlich</value></data>
   <data name="CadImportBlockedTitle" xml:space="preserve"><value>Import blockiert</value></data>

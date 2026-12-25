@@ -963,6 +963,7 @@ public static class Strings
     public static string CadImportCorrectedMany => Get(nameof(CadImportCorrectedMany));
     public static string CadImportCorrectedByDecisionOne => Get(nameof(CadImportCorrectedByDecisionOne));
     public static string CadImportCorrectedByDecisionMany => Get(nameof(CadImportCorrectedByDecisionMany));
+    public static string CadImportCorrectedUnclearMany => Get(nameof(CadImportCorrectedUnclearMany));
     public static string CadImportVerifiedTitle => Get(nameof(CadImportVerifiedTitle));
     public static string CadImportDecisionTitle => Get(nameof(CadImportDecisionTitle));
     public static string CadImportBlockedTitle => Get(nameof(CadImportBlockedTitle));

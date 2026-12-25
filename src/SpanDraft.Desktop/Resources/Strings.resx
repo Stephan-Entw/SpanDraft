@@ -947,6 +947,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportCorrectedMany" xml:space="preserve"><value>{0} connections corrected automatically</value></data>
   <data name="CadImportCorrectedByDecisionOne" xml:space="preserve"><value>1 connection corrected after your check</value></data>
   <data name="CadImportCorrectedByDecisionMany" xml:space="preserve"><value>{0} connections corrected, larger gaps after your check</value></data>
+  <data name="CadImportCorrectedUnclearMany" xml:space="preserve"><value>{0} connections corrected, unclear gaps after your check</value></data>
   <data name="CadImportVerifiedTitle" xml:space="preserve"><value>Section ready</value></data>
   <data name="CadImportDecisionTitle" xml:space="preserve"><value>Decision required</value></data>
   <data name="CadImportBlockedTitle" xml:space="preserve"><value>Import blocked</value></data>

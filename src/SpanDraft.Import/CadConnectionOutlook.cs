@@ -25,36 +25,75 @@ public sealed record CadExpectedConnections(ImmutableArray<CadExpectedConnection
 /// </summary>
 public sealed class CadConnectionOutlook
 {
-    private readonly KeyValuePair<ImportEndpointId, BoundedVector>[] ends;
+    // Prepared once, because every change of the selection asks again: the nodes in the order of their X coordinates.
+    private readonly CadSourceNode[] nodes;
+    private readonly int[][] elementsAt;
+    private readonly ImportEntityId[] elements;
     private readonly Dictionary<ImportEntityId, PlacedCurve> curves;
+    private readonly Dictionary<ImportEndpointId, PlacedPoint> points;
 
     public CadConnectionOutlook(CadImportSession session, CadSourceTopologyResult topology)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(topology);
         curves = session.Placement.Curves.Where(curve => curve.Entity.Space == topology.Space).ToDictionary(curve => curve.Id);
-        ends = [.. topology.Nodes.SelectMany(node => node.Endpoints.Select(end => KeyValuePair.Create(end, PointOf(end, node.Point))))];
-
-        BoundedVector PointOf(ImportEndpointId end, PlacedPoint point) => curves.GetValueOrDefault(end.Segment) switch
+        nodes = [.. topology.Nodes.OrderBy(node => node.Point.X)];
+        points = nodes.SelectMany(node => node.Endpoints.Select(end => KeyValuePair.Create(end, node.Point))).ToDictionary();
+        var index = new Dictionary<ImportEntityId, int>();
+        elementsAt = [.. nodes.Select(node => node.Endpoints.Select(end =>
         {
-            PlacedLine line => end.Endpoint == ImportEndpoint.Start ? line.StartBounds : line.EndBounds,
-            PlacedConic { Shape: { Start: { } start, End: { } last } } => end.Endpoint == ImportEndpoint.Start ? start : last,
-            _ => new(point.X, point.Y, point.Z),
-        };
+            var element = new ImportEntityId(end.Segment.Entity, end.Segment.Path);
+            if (!index.TryGetValue(element, out int i)) index.Add(element, i = index.Count);
+            return i;
+        }).ToArray())];
+        elements = [.. index.OrderBy(pair => pair.Value).Select(pair => pair.Key)];
     }
 
     /// <param name="selected">The elements to prepare, or null for the whole drawing space.</param>
     /// <param name="toleranceMeters">The lesser of the connection and the contour tolerance.</param>
     public CadExpectedConnections Examine(IReadOnlySet<ImportEntityId>? selected, double metersPerDrawingUnit, double toleranceMeters)
     {
-        var endpoints = ends.Where(end => selected is null || selected.Contains(new(end.Key.Segment.Entity, end.Key.Segment.Path))).ToDictionary();
-        var degrees = endpoints.Values.CountBy(end => end.Point).ToDictionary();
+        var examined = Array.ConvertAll(elements, element => selected is null || selected.Contains(element));
+        var degrees = Array.ConvertAll(elementsAt, at => at.Count(i => examined[i]));
         bool valid = metersPerDrawingUnit > 0 && double.IsFinite(metersPerDrawingUnit) && toleranceMeters > 0 && double.IsFinite(toleranceMeters);
-        var found = !valid ? new([], []) : ConnectionSearch.Find(endpoints, degrees, curves.GetValueOrDefault, metersPerDrawingUnit, toleranceMeters, static () => { }, static _ => { });
-        var joined = found.Pairs.SelectMany(pair => new[] { pair.First, pair.Second }).ToHashSet();
-        return new([.. found.Pairs.Select(pair => new CadExpectedConnection(pair.First, pair.Second,
-                CadPreparationTolerances.IsUnattended(pair.BoundMeters, pair.MayReplaceElement), pair.MayReplaceElement))],
-            endpoints.Where(end => degrees[end.Value.Point] == 1 && !joined.Contains(end.Key))
-                .ToImmutableDictionary(end => end.Key, end => found.Conflicts.GetValueOrDefault(end.Key, CadOpenEndReason.NoPartner)));
+        var (pairs, conflicts) = valid ? Search() : new([], []);
+        var joined = pairs.SelectMany(pair => new[] { pair.First, pair.Second }).ToHashSet();
+        var open = ImmutableDictionary.CreateBuilder<ImportEndpointId, CadOpenEndReason>();
+        for (int i = 0; i < nodes.Length; i++)
+            if (degrees[i] == 1 && Ends(i).Single() is var end && !joined.Contains(end))
+                open.Add(end, conflicts.GetValueOrDefault(end, CadOpenEndReason.NoPartner));
+        return new([.. pairs.Select(pair => new CadExpectedConnection(pair.First, pair.Second,
+            CadPreparationTolerances.IsUnattended(pair.BoundMeters, pair.MayReplaceElement), pair.MayReplaceElement))], open.ToImmutable());
+
+        IEnumerable<ImportEndpointId> Ends(int node) => nodes[node].Endpoints.Where((_, i) => examined[elementsAt[node][i]]);
+
+        // Most free ends have nothing near them. Only the others need the exact search, together with what lies there.
+        ConnectionSearch.Result Search()
+        {
+            double tolerance = toleranceMeters / metersPerDrawingUnit;
+            var near = new bool[nodes.Length];
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (degrees[i] != 1) continue;
+                var at = nodes[i].Point;
+                // Wide enough for every rounding of the exact search, which decides.
+                double largest = Math.Max(Math.Max(Math.Abs(at.X), Math.Abs(at.Y)), Math.Abs(at.Z));
+                double reach = tolerance * (1 + 1e-6) + 64 * (Math.BitIncrement(largest) - largest);
+                foreach (int step in (ReadOnlySpan<int>)[-1, 1])
+                    for (int j = i + step; j >= 0 && j < nodes.Length && Math.Abs(nodes[j].Point.X - at.X) <= reach; j += step)
+                        if (degrees[j] > 0 && Math.Abs(nodes[j].Point.Y - at.Y) <= reach && Math.Abs(nodes[j].Point.Z - at.Z) <= reach)
+                            near[i] = near[j] = true;
+            }
+            var close = Enumerable.Range(0, nodes.Length).Where(i => near[i]).ToArray();
+            return ConnectionSearch.Find(close.SelectMany(Ends).ToDictionary(end => end, PointOf), close.ToDictionary(i => nodes[i].Point, i => degrees[i]),
+                PointOf, curves.GetValueOrDefault, metersPerDrawingUnit, toleranceMeters, static () => { }, static _ => { });
+        }
     }
+
+    private BoundedVector PointOf(ImportEndpointId end) => curves.GetValueOrDefault(end.Segment) switch
+    {
+        PlacedLine line => end.Endpoint == ImportEndpoint.Start ? line.StartBounds : line.EndBounds,
+        PlacedConic { Shape: { Start: { } start, End: { } last } } => end.Endpoint == ImportEndpoint.Start ? start : last,
+        _ => new(points[end].X, points[end].Y, points[end].Z),
+    };
 }

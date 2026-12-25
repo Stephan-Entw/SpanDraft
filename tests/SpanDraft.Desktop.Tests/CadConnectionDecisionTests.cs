@@ -63,6 +63,7 @@ public sealed class CadConnectionDecisionTests
         drawing.Settle();
         Assert.InRange(drawing.Area, Full - Wall * 30 - 1e-9, Full - Wall * (30 - Wall) + 1e-9);
         Assert.StartsWith("Vorhandene Elemente angepasst · Endpunkte vereint: 2\n", model.DetailsText);
+        Assert.EndsWith("2 Verbindungen korrigiert, unklare Lücken nach Ihrer Prüfung", model.OutcomeDetail);
         Assert.False(model.HasAdditions);
     }
 
@@ -105,6 +106,20 @@ public sealed class CadConnectionDecisionTests
         // Nothing tells which two ends belong together, so neither action is offered.
         Assert.False(model.HasGapActions);
         Assert.False(place.CanBridge);
+    }
+
+    [Fact]
+    public void AnElementLeftOutBesideAKnownGapTakesNeitherActionAway()
+    {
+        using var drawing = new CadImportDrawing("0 0 100 0|100 0 100 60|100 60 0 60|0 60 0 0.05|-0.003 0 -50 -50");
+        var model = drawing.Model;
+        drawing.Tolerances("0,1", "0,1");
+        model.SetSelection(Enumerable.Range(0, 4).Select(drawing.Entity));
+        drawing.Complete(drawing.Window.PrepareAsync());
+        Assert.True(model.CanCloseGap && model.CanBridge);
+        drawing.Press("BridgeButton");
+        drawing.Settle();
+        Assert.Equal(6000, drawing.Area, 6);
     }
 
     [Theory]
