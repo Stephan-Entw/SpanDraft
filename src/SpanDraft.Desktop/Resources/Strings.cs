@@ -1004,6 +1004,7 @@ public static class Strings
     public static string CadImportStatusNoFile => Get(nameof(CadImportStatusNoFile));
     public static string CadImportStatusSelect => Get(nameof(CadImportStatusSelect));
     public static string CadImportStatusReady => Get(nameof(CadImportStatusReady));
+    public static string CadImportStatusPart => Get(nameof(CadImportStatusPart));
     public static string CadImportPhaseRead => Get(nameof(CadImportPhaseRead));
     public static string CadImportPhasePlace => Get(nameof(CadImportPhasePlace));
     public static string CadImportPhasePrepare => Get(nameof(CadImportPhasePrepare));

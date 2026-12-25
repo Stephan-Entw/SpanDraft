@@ -167,6 +167,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         else if (Draws(mode) && !Draws(Tool)) modeBeforeDrawing = Tool;
         if (mode != _mode) CancelSketch();
         _mode = mode;
+        ForgetAreas();
         Notify(nameof(IsElementMode)); Notify(nameof(IsContourMode)); Notify(nameof(IsOuterMode));
         Notify(nameof(IsLineMode)); Notify(nameof(IsArcMode)); Notify(nameof(IsDrawing)); Notify(nameof(IsAligning)); NotifySketch();
     }
@@ -271,6 +272,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     private void SelectionChanged()
     {
         selectionGaps = null;
+        ForgetAreas();
         Notify(nameof(SelectedEntities)); Notify(nameof(OuterBoundary));
         RefreshContext();
         ClearSelectionCommand.Refresh();
@@ -610,7 +612,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             var format = file.Name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) ? CadFormat.Dwg : CadFormat.Dxf;
             await using var stream = await file.OpenReadAsync();
             if (closed) return;
-            await LoadAsync(file.Name, token => CadReaders.CreateDefault().Read(stream, format, token));
+            await OpenAsync(file.Name, token => CadReaders.CreateDefault().Read(stream, format, token));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
@@ -619,6 +621,17 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         }
     }
 
+    /// <summary>Opens a file for the user: a drawing with only one profile needs no selection.</summary>
+    internal async Task OpenAsync(string name, Func<CancellationToken, CadReadResult> load)
+    {
+        var loading = LoadAsync(name, load);
+        int opened = DrawingRevision;
+        await loading;
+        // Another file can have been opened meanwhile.
+        if (opened == DrawingRevision) await SelectOnlyProfile();
+    }
+
+    /// <summary>Only loads a drawing, as a test or automation entry point.</summary>
     internal Task LoadDrawingAsync(CadReadResult drawing, string name = "") => LoadAsync(name, _ => drawing);
 
     private Task LoadAsync(string name, Func<CancellationToken, CadReadResult> load)
@@ -700,7 +713,8 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         foreach (var block in DrawingSpaces(document))
         {
             token.ThrowIfCancellationRequested();
-            graphs.Add(block.Id, new(placed, CadSourceTopology.Analyze(placed, new(block.Id), token)));
+            graphs.Add(block.Id, new(placed, CadSourceTopology.Analyze(placed, new(block.Id), token),
+                CadProfileAreas.Find(prepared.Strokes.Where(stroke => stroke.Space == block.Id), token)));
         }
         return (placed, prepared, graphs);
     }
@@ -921,7 +935,8 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             if (finished)
             {
                 CloseReview();
-                SectionFinished?.Invoke();
+                // Beside a part of a divided profile the others have to stay in reach.
+                if (!PickedAreas.Any(area => Areas!.IsPart(area))) SectionFinished?.Invoke();
             }
             return;
         }

@@ -228,6 +228,7 @@ public sealed partial class CadImportWorkspaceViewModel
         outer ??= before.Outer;
         KeepOuterSelected();
         ForgetGaps();
+        ForgetAreas();
         Notify(nameof(SelectedEntities)); Notify(nameof(OuterBoundary));
         RefreshContext();
         ClearSelectionCommand.Refresh();

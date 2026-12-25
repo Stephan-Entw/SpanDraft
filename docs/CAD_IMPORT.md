@@ -716,7 +716,7 @@ keeps the file, the other choices in the selection, unit, scale and tolerances. 
 removes the decisions from the whole history. After clearing the selection the history
 restores nothing in it. Every restored state is examined like any other change.
 
-The first preparation is started by the user and opens a round of corrections.
+The first preparation is started by the user, or by [selecting a profile](#selecting-a-profile), and opens a round of corrections.
 From then on, every change of the selection, the unit or a repair decision is
 prepared again without a request, and a typed number once its entry is
 finished. The previous result is withdrawn at once and never applies to the
@@ -775,6 +775,38 @@ the existing ones as they are. Each is offered only where it is possible: ends o
 are never moved, and an ambiguous place offers neither. The preparation details name
 adjusted and added elements separately.
 
+### Selecting a profile
+
+A click with the contour tool on the material selects the whole profile, voids included, and
+prepares it at once. A drawing with exactly one closed profile is opened with this
+selection. `CadProfileAreas` finds the areas together with the placement of the drawing. It
+only names elements: the preparation examines them like any other selection, and nothing
+of the areas becomes geometry of the section.
+
+`CadCurveGraph` cuts all curves of the drawing space where they meet and finds the faces in
+between. Elements that belong to no contour have to be left out first. The rules use neither
+layers nor line types, because drawings use them in different ways:
+
+- A line that ends freely and crosses or touches others on its way only runs through, such as
+  an extension, dimension or centre line. If the contour would be open without it, it stays.
+- A straight line that ends in the middle of an element that goes on at both sides divides
+  nothing, such as a hatch line or an axis. A contour would have a corner there.
+- A rectangle that is mostly empty and shares its edges with several fields is the sheet with
+  its title block. A contour whose void contains material is a frame.
+
+Lines that end at corners can still divide a profile. Each part is then an area of its own. A
+click on a neighboring part adds it, and the line between them is no longer part of the
+selection. Another click takes it out again. A click elsewhere replaces the selection.
+
+Two free ends that are each other's nearest, or the two ends of one chain, count as the sides
+of a gap as long as at most a third of the contour is missing. The profile is then found
+although it is open, and the preparation leads the user through the open places. Lines in the
+material that form a chain but no closed contour are selected as well, so that a void with a
+gap is never left out unnoticed. Such a profile is not selected by opening the drawing.
+
+On the contour of a selected profile a click stands for this contour alone, so that single
+voids can be taken out and added again. A selection made by hand is continued by hand on the
+lines. Without an area under the pointer the contour tool follows the connections as before.
 
 ### Where a repair joins two elements
 

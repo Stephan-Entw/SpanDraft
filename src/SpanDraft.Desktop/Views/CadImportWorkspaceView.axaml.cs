@@ -31,6 +31,8 @@ public sealed partial class CadImportWorkspaceView : UserControl
                 ToolTip.SetTip(tool, ContextHelp.Describe(AutomationProperties.GetName(tool), text));
         LayoutUpdated += (_, _) => ResultSummary.FitDrawing(ResultScroll, ResultBody);
         DrawingCanvas.ElementClicked += (entity, curve) => _model?.Click(entity, curve);
+        DrawingCanvas.AreaPicked = (at, line) => _model?.PickArea(at, line) == true;
+        DrawingCanvas.AreaHovered = (at, line) => _model?.HoverArea(at, line);
         DrawingCanvas.AreaSelected += entities => _model?.SelectArea(entities);
         DrawingCanvas.Hovered += (at, radius, straight) => { _model?.Hover(at, radius, straight); PlaceSketchLabel(); };
         DrawingCanvas.Picked += (at, radius, straight) => { _model?.Pick(at, radius, straight); PlaceSketchLabel(); };
@@ -80,6 +82,11 @@ public sealed partial class CadImportWorkspaceView : UserControl
             DrawingCanvas.Sketch = _model?.Sketch;
             DrawingCanvas.InvalidateVisual();
         }
+        if (e.PropertyName is nameof(CadImportWorkspaceViewModel.HoveredArea))
+        {
+            DrawingCanvas.HoveredArea = _model?.HoveredArea;
+            DrawingCanvas.InvalidateVisual();
+        }
         if (e.PropertyName is nameof(CadImportWorkspaceViewModel.IsDrawing) && _model is { } model && model.IsDrawing != DrawingCanvas.IsDrawing)
         {
             DrawingCanvas.IsDrawing = model.IsDrawing;
@@ -110,6 +117,8 @@ public sealed partial class CadImportWorkspaceView : UserControl
         canvas.DecisionNodes = model?.DecisionNodes ?? [];
         canvas.Focused = model?.Focus;
         canvas.Places = model?.Problems ?? [];
+        canvas.PickedAreas = model?.PickedAreas ?? [];
+        canvas.HoveredArea = model?.HoveredArea;
         canvas.Added = model?.AddedEntities ?? new HashSet<ImportEntityId>();
         canvas.Sketch = model?.Sketch;
         canvas.IsAligning = model?.IsAligning == true;

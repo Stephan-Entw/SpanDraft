@@ -101,6 +101,17 @@ public sealed class CadPreviewCanvas : Control
 
     /// <summary>A click hit the given placed entity through the given curve.</summary>
     internal event Action<ImportEntityId, ImportEntityId>? ElementClicked;
+    /// <summary>
+    /// Offers a click to the areas of the drawing first, with its position and the line within reach. Returns whether it meant an
+    /// area. Otherwise it hits the line.
+    /// </summary>
+    internal Func<Point, ImportEntityId?, bool>? AreaPicked { get; set; }
+    /// <summary>The pointer moves over the drawing, or has left it, while a click selects.</summary>
+    internal Action<Point?, ImportEntityId?>? AreaHovered { get; set; }
+    /// <summary>The areas that are selected.</summary>
+    internal IReadOnlyList<CadProfileArea> PickedAreas { get; set; } = [];
+    /// <summary>The area a click would select.</summary>
+    internal CadProfileArea? HoveredArea { get; set; }
     /// <summary>An area drag touched the given visible entities.</summary>
     internal event Action<IReadOnlyList<ImportEntityId>>? AreaSelected;
     internal event Action? ClearRequested;
@@ -370,6 +381,9 @@ public sealed class CadPreviewCanvas : Control
         base.Render(context);
         context.DrawRectangle(Brush("CanvasBackground", Brushes.White), null, new Rect(Bounds.Size));
         var accent = Brush("Accent", Brushes.RoyalBlue);
+        var material = Brush("AccentSubtle", Brushes.LightSteelBlue);
+        foreach (var area in PickedAreas) DrawArea(context, material, area);
+        if (HoveredArea is { } hovered) DrawArea(context, material, hovered);
         var normal = new Pen(Brush("TextPrimary", Brushes.Black), 1);
         // Once material is selected, everything else is drawn as secondary context.
         var context1 = Selected.Count == 0 ? normal : new Pen(Brush("TextMuted", Brushes.Gray), 1);
@@ -411,6 +425,22 @@ public sealed class CadPreviewCanvas : Control
 
         void DrawOpen(PlacedPoint node, bool decision) =>
             context.DrawEllipse(decision ? canvas : error, decision ? new Pen(error, 2) : null, Screen(ToPoint(node)), decision ? 5 : 4, decision ? 5 : 4);
+    }
+
+    private void DrawArea(DrawingContext context, IBrush brush, CadProfileArea area)
+    {
+        var shape = new StreamGeometry();
+        using (var path = shape.Open())
+        {
+            path.SetFillRule(FillRule.EvenOdd);
+            foreach (var line in area.Voids.Prepend(area.Outline))
+            {
+                path.BeginFigure(Screen(line[0]), true);
+                for (int i = 1; i < line.Length; i++) path.LineTo(Screen(line[i]));
+                path.EndFigure(true);
+            }
+        }
+        context.DrawGeometry(brush, null, shape);
     }
 
     // One path for the whole curve: the dashes run through instead of starting again at every point.
@@ -499,6 +529,8 @@ public sealed class CadPreviewCanvas : Control
 
     private const double HitDistance = 7;
 
+    private void HoverArea(Point? at) => AreaHovered?.Invoke(at is { } point ? Drawing(point) : null, at is { } near ? Nearest(near, Visible)?.Curve : null);
+
     private void Seek(Point at)
     {
         PointerAt = at;
@@ -529,14 +561,15 @@ public sealed class CadPreviewCanvas : Control
     {
         base.OnPointerExited(e);
         if (IsDrawing || IsAligning) LeavePointer();
+        else HoverArea(null);
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         if (IsDrawing && (dragStart is null || !panning)) { Input(Hovered, e); return; }
         if (IsAligning && (dragStart is null || !panning)) { Seek(e.GetPosition(this)); return; }
-        if (dragStart is null) return;
         var p = e.GetPosition(this);
+        if (dragStart is null) { HoverArea(p); return; }
         if (panning) { offset += p - dragCurrent; fitted = Fitted.Nothing; }
         dragCurrent = p;
         if (panning) ShowView(); else InvalidateVisual();
@@ -561,7 +594,9 @@ public sealed class CadPreviewCanvas : Control
         {
             if (Math.Sqrt(Math.Pow(end.X - start.X, 2) + Math.Pow(end.Y - start.Y, 2)) < 5)
             {
-                if (Nearest(end, Visible) is { } hit) ElementClicked?.Invoke(hit.Entity, hit.Curve);
+                var hit = Nearest(end, Visible);
+                if (AreaPicked?.Invoke(Drawing(end), hit?.Curve) != true && hit is not null) ElementClicked?.Invoke(hit.Entity, hit.Curve);
+                HoverArea(end);
             }
             else
             {

@@ -810,7 +810,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportModeElement" xml:space="preserve"><value>Element</value></data>
   <data name="CadImportModeElementTip" xml:space="preserve"><value>Einzelne Zeichnungselemente aus- oder abwählen</value></data>
   <data name="CadImportModeContour" xml:space="preserve"><value>Kontur</value></data>
-  <data name="CadImportModeContourTip" xml:space="preserve"><value>Ganze Kontur oder unverzweigte offene Kette auswählen; bei verzweigter Geometrie wird das angeklickte Element gewählt</value></data>
+  <data name="CadImportModeContourTip" xml:space="preserve"><value>Profil durch Klick auf seine Fläche auswählen, einschließlich der Aussparungen. Ein Klick auf eine Linie nimmt danach eine einzelne Kontur heraus oder wieder hinzu.</value></data>
   <data name="CadImportModeOuter" xml:space="preserve"><value>Außenkontur</value></data>
   <data name="CadImportModeOuterTip" xml:space="preserve"><value>Eine Kante der Außenkontur des Materials anklicken</value></data>
   <data name="CadImportModeLine" xml:space="preserve"><value>Linie</value></data>
@@ -986,8 +986,9 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportCancelRequested" xml:space="preserve"><value>Abbruch angefordert. Der aktuelle Verarbeitungsschritt wird noch beendet.</value></data>
   <data name="CadImportCancelRun" xml:space="preserve"><value>Berechnung abbrechen</value></data>
   <data name="CadImportStatusNoFile" xml:space="preserve"><value>Keine CAD-Datei geöffnet.</value></data>
-  <data name="CadImportStatusSelect" xml:space="preserve"><value>Materialkonturen auswählen sowie Einheit und Maßstab prüfen.</value></data>
+  <data name="CadImportStatusSelect" xml:space="preserve"><value>Profil in der Zeichnung anklicken sowie Einheit und Maßstab prüfen.</value></data>
   <data name="CadImportStatusReady" xml:space="preserve"><value>Auswahl bereit zur Aufbereitung.</value></data>
+  <data name="CadImportStatusPart" xml:space="preserve"><value>Teil eines Profils ausgewählt. Angrenzende Teile dazuklicken.</value></data>
   <data name="CadImportPhaseRead" xml:space="preserve"><value>CAD-Datei einlesen …</value></data>
   <data name="CadImportPhasePlace" xml:space="preserve"><value>Geometrie platzieren und Vorschau vorbereiten …</value></data>
   <data name="CadImportPhasePrepare" xml:space="preserve"><value>Aufbereitung läuft …</value></data>
