@@ -830,8 +830,8 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportAddedArcMany" xml:space="preserve"><value>{0} arcs</value></data>
   <data name="CadImportUndoAddition" xml:space="preserve"><value>Undo addition</value></data>
   <data name="CadImportUndoAdditionTip" xml:space="preserve"><value>Undo the last addition (Ctrl+Z)</value></data>
-  <data name="CadImportBridge" xml:space="preserve"><value>Close with line</value></data>
-  <data name="CadImportBridgeTip" xml:space="preserve"><value>Add a straight line between the two ends</value></data>
+  <data name="CadImportBridge" xml:space="preserve"><value>Connect with line</value></data>
+  <data name="CadImportBridgeTip" xml:space="preserve"><value>Add a new straight line between the two endpoints. The existing elements stay as they are.</value></data>
   <data name="CadImportClearSelection" xml:space="preserve"><value>Clear selection</value></data>
   <data name="CadImportClearSelectionTip" xml:space="preserve"><value>Clear the selection and the outer contour (Esc)</value></data>
   <data name="CadImportZoomIn" xml:space="preserve"><value>Zoom in</value></data>
@@ -844,6 +844,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportCanvasName" xml:space="preserve"><value>Original drawing</value></data>
   <data name="CadImportCanvasHint" xml:space="preserve"><value>Click selects, dragging selects an area, the right or middle mouse button pans.</value></data>
   <data name="CadImportCanvasLegend" xml:space="preserve"><value>Selection in blue · open places in red · shown place emphasized</value></data>
+  <data name="CadImportLegendDecision" xml:space="preserve"><value>to decide as rings</value></data>
   <data name="CadImportEmptyHint" xml:space="preserve"><value>No CAD file open. Use “Open file …” to load a DXF or DWG drawing.</value></data>
   <data name="CadImportSelectedOne" xml:space="preserve"><value>{0} element selected</value></data>
   <data name="CadImportSelectedMany" xml:space="preserve"><value>{0} elements selected</value></data>
@@ -867,8 +868,8 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportPrepare" xml:space="preserve"><value>Prepare</value></data>
   <data name="CadImportPrepareAgain" xml:space="preserve"><value>Prepare again</value></data>
   <data name="CadImportPrepareTip" xml:space="preserve"><value>Prepare and verify the selected contours; clear rounding gaps are corrected</value></data>
-  <data name="CadImportApproveRepairs" xml:space="preserve"><value>Close all gaps</value></data>
-  <data name="CadImportApproveRepairsTip" xml:space="preserve"><value>Close all reported gaps</value></data>
+  <data name="CadImportApproveRepairs" xml:space="preserve"><value>Merge all endpoints</value></data>
+  <data name="CadImportApproveRepairsTip" xml:space="preserve"><value>Bring the endpoints together at all reported gaps. The adjoining elements are adjusted for this.</value></data>
   <data name="CadImportRepairMerge" xml:space="preserve"><value>Endpoints</value></data>
   <data name="CadImportRepairQuarter" xml:space="preserve"><value>Quarter arc</value></data>
   <data name="CadImportRepairApproximation" xml:space="preserve"><value>Arc endpoint</value></data>
@@ -901,8 +902,8 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportPlaceRestOne" xml:space="preserve"><value>1 place is still open.</value></data>
   <data name="CadImportPlaceRestMany" xml:space="preserve"><value>{0} places are still open.</value></data>
   <data name="CadImportPlaceRestNone" xml:space="preserve"><value>All places are solved.</value></data>
-  <data name="CadImportCloseGap" xml:space="preserve"><value>Close gap</value></data>
-  <data name="CadImportCloseGapTip" xml:space="preserve"><value>Join the two ends at this place</value></data>
+  <data name="CadImportCloseGap" xml:space="preserve"><value>Merge endpoints</value></data>
+  <data name="CadImportCloseGapTip" xml:space="preserve"><value>Bring the two endpoints together. The adjoining elements are adjusted for this.</value></data>
   <data name="CadImportReviewName" xml:space="preserve"><value>Problem place</value></data>
   <data name="CadImportReviewDone" xml:space="preserve"><value>Done</value></data>
   <data name="CadImportReviewDoneTip" xml:space="preserve"><value>Hide this note. The markings stay in the drawing.</value></data>
@@ -912,12 +913,15 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportOpenGap" xml:space="preserve"><value>The next open end is {0} away. Up to {1} is joined automatically. Complete the selection or close the gap with a line or an arc.</value></data>
   <data name="CadImportOpenSeveral" xml:space="preserve"><value>There is no unique connection partner for this endpoint. Deselect elements that do not belong to the contour.</value></data>
   <data name="CadImportOpenContinued" xml:space="preserve"><value>An element that is not selected continues here. Add it to the selection.</value></data>
-  <data name="CadImportOpenUnsupported" xml:space="preserve"><value>This end belongs to a spline or an ellipse. Such ends are not corrected automatically. Please close the gap in the drawing.</value></data>
-  <data name="CadImportOpenCollapse" xml:space="preserve"><value>Joining these ends would remove an element or close it onto itself. Please check the drawing.</value></data>
-  <data name="CadImportOpenExcluded" xml:space="preserve"><value>You excluded this connection. The contour stays open until it is included again under “Preparation details”.</value></data>
+  <data name="CadImportOpenUnsupported" xml:space="preserve"><value>This end belongs to a spline or an ellipse. Such ends are not adjusted. Connect the gap with a line or close it in the drawing.</value></data>
+  <data name="CadImportOpenCollapse" xml:space="preserve"><value>These endpoints cannot be merged, because an element would vanish or close onto itself. Please check whether an element is missing here.</value></data>
+  <data name="CadImportOpenExcluded" xml:space="preserve"><value>You excluded this connection. The contour stays open until the endpoints are merged or connected with a line.</value></data>
   <data name="CadImportOpenLarge" xml:space="preserve"><value>The gap is {0} wide. Please check whether an element is missing here.</value></data>
+  <data name="CadImportOpenBeside" xml:space="preserve"><value>The gap is {0} wide, and the two elements run closely beside each other. If an end face is missing here, connect with a line. Merging the endpoints makes them run out to a point.</value></data>
   <data name="CadImportLargeGapOne" xml:space="preserve"><value>1 gap wider than {1}</value></data>
   <data name="CadImportLargeGapMany" xml:space="preserve"><value>{0} gaps wider than {1}</value></data>
+  <data name="CadImportUnclearGapOne" xml:space="preserve"><value>1 gap to decide</value></data>
+  <data name="CadImportUnclearGapMany" xml:space="preserve"><value>{0} gaps to decide</value></data>
   <data name="CadImportBranchOne" xml:space="preserve"><value>1 branch</value></data>
   <data name="CadImportBranchMany" xml:space="preserve"><value>{0} branches</value></data>
   <data name="CadImportBranchDetail" xml:space="preserve"><value>More than two selected elements meet here. Deselect elements that do not belong to the contour.</value></data>
@@ -975,7 +979,9 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportPlaneTolerance" xml:space="preserve"><value>Plane tolerance (mm)</value></data>
   <data name="CadImportDetailsHeading" xml:space="preserve"><value>Preparation details</value></data>
   <data name="CadImportDetailRun" xml:space="preserve"><value>Reader: {0} · placement: {1} · contour chains: {2} · open endpoints: {3} · import time: {4} ms</value></data>
-  <data name="CadImportDetailMerges" xml:space="preserve"><value>Endpoints joined: {0}</value></data>
+  <data name="CadImportDetailAdded" xml:space="preserve"><value>New elements added · {0}</value></data>
+  <data name="CadImportDetailAdjusted" xml:space="preserve"><value>Existing elements adjusted</value></data>
+  <data name="CadImportDetailMerges" xml:space="preserve"><value>Endpoints merged: {0}</value></data>
   <data name="CadImportDetailArcEnds" xml:space="preserve"><value>Arc endpoints adjusted: {0}</value></data>
   <data name="CadImportDetailQuarters" xml:space="preserve"><value>Quarter arc ends aligned: {0}</value></data>
   <data name="CadImportDetailDeviation" xml:space="preserve"><value>Largest correction: {0}</value></data>

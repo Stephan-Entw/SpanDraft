@@ -611,8 +611,23 @@ connection tolerance, because the geometric validation cannot detect a lost
 detail: if the end faces of a channel with 1 mm walls are missing, joining the
 ends at a tolerance of 1.5 mm gives a valid contour with 69 instead of 98 mm².
 
+The limit alone does not protect small details. A repair also needs a decision if
+the two elements stay within ten gap widths of each other all along the shorter
+one (`CadConnectionProposal.MayReplaceElement`). Such elements can be the two sides
+of a thin wall or slot whose end face is missing, and joining their ends would let
+it run out to a point. The sides of a corner, a smooth connection or an intended tip
+soon leave the gap far behind. The rule compares lengths of the drawing with each
+other only. It depends on neither scale, position, direction nor order of the
+elements, and there is no size below which it stops. An element shorter than a few
+gap widths is asked about as well, because the repair would change much of it.
+Joining a wall of 0.009 mm at a tolerance of 0.01 mm would remove half of its area.
+
+The alignment of quarter arcs moves the ends by more than the gap. If that exceeds
+the limit while a gap of the ring is within it, the preparation joins the ends
+without the alignment instead of asking.
+
 `CadPreparationPlan` lists the repairs that were found, and `DecisionRequired`
-those above the limit. If only these are missing for closed contours,
+those that are not applied without a decision. If only these are missing for closed contours,
 `DecisionPending` is set and the result asks for a `CadPreparationApproval`.
 The same type carries the exclusion of single repairs. It states exactly the
 repairs to apply and is bound to the session revision, geometry selection, scale,
@@ -656,7 +671,8 @@ stored as a bulged segment between their two end points, because centre, radius
 and angles would only come close to them. Existing identities, the selection
 and the decisions stay valid when an element is added or removed. A line
 between two open ends is offered only if each is the nearest open end of the
-other and no unselected element continues there. It is never added without the
+other, neither has several possible partners, and no unselected element continues
+there. It is never added without the
 user.
 
 The first preparation is started by the user and opens a round of corrections.
@@ -685,15 +701,33 @@ segments of a polyline and branches where the contour cannot be told apart
 keep the places of their ends. The classification only presents the findings
 of the import. An element leaves the selection only when the user deselects it.
 
-A decision about a gap belongs to the two ends it joins. It outlives other
-changes of the selection within the round and ends with a change of unit,
-scale or tolerance, a cleared selection, another drawing space or another
-file. Each run derives its `CadPreparationApproval` from a new plan.
+A decision about a gap belongs to the two ends it joins. It outlives every
+change of the selection, so a refused repair never comes back by itself. It ends
+with a change of unit, scale or tolerance or with another file. Each run derives its `CadPreparationApproval` from a new plan.
 
-Before a run, only ends without a
-partner within the tolerance are marked as open. The contour tool selects across the
-gaps that the preparation closes without a decision, by the same rule of unique free
-ends. Every other gap ends the selected chain. This changes no geometry.
+`CadConnectionOutlook` tells before a run what the preparation will do with each free
+end. It uses the search and the limits of the preparation itself, so the contour tool,
+the markings in the drawing and the run cannot disagree about the same elements. It
+examines single connections only, neither the common plane nor the contours, and never
+stands for a verified section.
+
+| Connection | Contour tool | Marking |
+| --- | --- | --- |
+| Closed, or closed by the preparation without a decision | Continues | None |
+| Needs a decision, or has several possible partners | Stops | Ring |
+| Too far apart, on a spline or ellipse, impossible, or refused by the user | Stops | Dot |
+
+The contour tool judges the whole drawing space, because it has to find out which
+elements belong together. The markings and the number of closed contours concern the
+selection alone, like the preparation. An end outside the selection can therefore stop
+the contour tool at a gap that is no question for the selected elements. The judgement
+follows the unit, the scale, the tolerances and the decisions already made.
+
+A gap can be closed in two ways. "Merge endpoints" applies the repair and adjusts the
+adjoining elements. "Connect with line" adds an element and leaves the existing ones
+as they are. Each is offered only where it is possible: ends of splines and ellipses
+are never moved, and an ambiguous place offers neither. The preparation details name
+adjusted and added elements separately.
 
 
 ## Final section import

@@ -55,16 +55,17 @@ public sealed partial class CadImportWorkspaceViewModel
     public bool ShowsAdditions => HasAdditions || additionHistory.Count > 0;
     /// <summary>The placement of the drawing with the latest additions.</summary>
     internal Task Rebuilding => rebuilding;
-    public string AdditionsText => additions.IsEmpty ? Strings.CadImportAdditionsNone : Format(Strings.CadImportAdditions, string.Join(" · ", new[]
+    public string AdditionsText => additions.IsEmpty ? Strings.CadImportAdditionsNone : Format(Strings.CadImportAdditions, AddedParts);
+    private string AddedParts => string.Join(" · ", new[]
     {
         (Number: additions.Count(entity => entity.Geometry is RawLine), One: Strings.CadImportAddedLineOne, Many: Strings.CadImportAddedLineMany),
         (Number: additions.Count(entity => entity.Geometry is RawPolyline), One: Strings.CadImportAddedArcOne, Many: Strings.CadImportAddedArcMany),
-    }.Where(kind => kind.Number > 0).Select(kind => Count(kind.Number, kind.One, kind.Many))));
+    }.Where(kind => kind.Number > 0).Select(kind => Count(kind.Number, kind.One, kind.Many)));
 
     /// <summary>The element being drawn with the current position of the pointer.</summary>
     internal CadSketch? Sketch { get => _sketch; private set => Set(ref _sketch, value); }
     /// <summary>Explains the marks of the drawing.</summary>
-    public string CanvasCaption => Strings.CadImportCanvasLegend + (HasAdditions ? " · " + Strings.CadImportLegendAdded : "");
+    public string CanvasCaption => Strings.CadImportCanvasLegend + (_decisionNodes.Length > 0 ? " · " + Strings.CadImportLegendDecision : "") + (HasAdditions ? " · " + Strings.CadImportLegendAdded : "");
     /// <summary>The point the next click sets, for the label at the pointer.</summary>
     public string? SketchStep => !IsDrawing ? null : (picked.Count switch
     {
@@ -204,7 +205,7 @@ public sealed partial class CadImportWorkspaceViewModel
 
     private CadSnapTargets? Targets()
     {
-        if (ActiveSpace is not { } space || session is not { } placed || !topologies.TryGetValue(space, out var topology)) return null;
+        if (ActiveSpace is not { } space || session is not { } placed || CurrentSpace?.Topology is not { } topology) return null;
         if (snapping is not { } known || !ReferenceEquals(known.Topology, topology))
             snapping = known = (topology, new(topology.Nodes, placed.Placement.Curves.Where(curve => curve.Entity.Space == space)));
         return known.Targets;
@@ -229,11 +230,11 @@ public sealed partial class CadImportWorkspaceViewModel
     }
 
     /// <summary>Whether a straight line between the two ends of the current place would close it.</summary>
-    public bool CanBridge => IsCurrentOpen && !CanCloseGap && CurrentProblem!.CanBridge;
+    public bool CanBridge => IsCurrentOpen && CurrentProblem!.CanBridge;
 
     private void Bridge()
     {
-        if (!CanBridge || ActiveSpace is not { } space || !topologies.TryGetValue(space, out var topology)) return;
+        if (!CanBridge || CurrentSpace?.Topology is not { } topology) return;
         // The place is marked with rounded coordinates far from the origin. The line needs the points of the drawing.
         var place = CurrentProblem!;
         var ends = place.Ends.Select((end, i) => topology.Nodes.FirstOrDefault(node => node.Endpoints.Contains(end))?.Point ?? place.Points[i]).ToArray();
@@ -316,7 +317,8 @@ public sealed partial class CadImportWorkspaceViewModel
             {
                 // A later change contains this one, and another file has nothing to do with it.
                 if (closed || version != drawingVersion) return;
-                (session, geometry, topologies) = placed;
+                (session, geometry, spaces) = placed;
+                ForgetGaps();
                 placedAdditions = added;
                 Publish(file, added);
             });
@@ -347,6 +349,7 @@ public sealed partial class CadImportWorkspaceViewModel
         KeepOuterSelected();
         foreach (var pair in gapDecisions.Keys.Where(pair => IsGone(pair.Item1.Segment) || IsGone(pair.Item2.Segment)).ToArray())
             gapDecisions.Remove(pair);
+        ForgetGaps();
         ForgetPlaces(IsGone);
         Notify(nameof(Geometry));
         SelectionChanged();

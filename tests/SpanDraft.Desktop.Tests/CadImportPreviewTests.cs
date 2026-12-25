@@ -1031,10 +1031,21 @@ public sealed class CadImportPreviewTests
         Assert.Equal((2, 0), Click(two));
         Assert.Equal((4, 1), Click(two.Replace("0.05", "0.005", StringComparison.Ordinal).Replace("4.05", "4.005", StringComparison.Ordinal)));
 
-        // A third end at the gap makes it ambiguous: the contour ends there and the foreign line stays out.
+        // A third end at a gap makes it ambiguous: the contour ends there and the foreign line stays out.
         Named<TextBox>(window, "ConnectionToleranceInput").Text = "0,0001";
-        var (count, closed) = Click(GapSquare + "0|LINE|5|104|100|AcDbEntity|8|0|100|AcDbLine|10|-0.00005|20|0|30|0|11|-3|21|-3|31|0|");
-        Assert.Equal((4, 0), (count, closed));
+        const string foreign = "0|LINE|5|104|100|AcDbEntity|8|0|100|AcDbLine|10|-0.00005|20|0|30|0|11|-3|21|-3|31|0|";
+        string twoSmall = GapSquare.Replace("10|4|20|4|", "10|4|20|4.00005|", StringComparison.Ordinal);
+        Assert.Equal((4, 1), Click(twoSmall));
+        // The other gap still belongs to one chain, so all four sides are found from there. Without it, two of them stay out.
+        Assert.Equal(4, Click(twoSmall + foreign).Item1);
+        Assert.DoesNotContain(model.Geometry!.Strokes[4].Entity, model.SelectedEntities);
+        Assert.Equal((2, 0), Click(twoSmall.Replace("4.00005", "4.5", StringComparison.Ordinal) + foreign));
+        // What the status bar counts and the drawing marks concerns the selection alone, as the preparation does: without the
+        // foreign line its four sides are closed.
+        Assert.Equal((4, 1), Click(GapSquare + foreign));
+        Assert.Empty(model.OpenNodes);
+        Complete(window.PrepareAsync());
+        Assert.NotNull(model.Section);
         window.Close();
 
         (int, int) Click(string entities)
@@ -1447,11 +1458,16 @@ public sealed class CadImportPreviewTests
         place = shown.ScreenOf(window.Model.CurrentProblem!, null)!.Value;
         Assert.True(place.Top > 0 && flyout.Bounds.Top >= place.Bottom, $"{flyout.Bounds} {place}");
         Assert.True(Within(flyout, drawing));
-        var row = new Control[] { Named<Button>(window, "PreviousProblemButton"), Named<Button>(window, "NextProblemButton"),
-            Named<Button>(window, "CloseGapButton"), Named<Button>(window, "ReviewDoneButton") };
-        Assert.All(row, control => Assert.True(control.IsEffectivelyVisible && Within(control, flyout), control.Name));
-        for (int i = 1; i < row.Length; i++)
-            Assert.True(row[i].Bounds.Left >= row[i - 1].Bounds.Right, row[i].Name);
+        // Both ways to close the gap stand side by side in a row of their own, above the row for going through the places.
+        Control[][] rows = [[Named<Button>(window, "CloseGapButton"), Named<Button>(window, "BridgeButton")],
+            [Named<Button>(window, "PreviousProblemButton"), Named<Button>(window, "NextProblemButton"), Named<Button>(window, "ReviewDoneButton")]];
+        foreach (var row in rows)
+        {
+            Assert.All(row, control => Assert.True(control.IsEffectivelyVisible && Within(control, flyout), control.Name));
+            for (int i = 1; i < row.Length; i++)
+                Assert.True(row[i].Bounds.Left >= row[i - 1].Bounds.Right, row[i].Name);
+        }
+        Assert.True(rows[0][0].TranslatePoint(new Point(0, rows[0][0].Bounds.Height), flyout)!.Value.Y <= rows[1][0].TranslatePoint(default, flyout)!.Value.Y);
         Assert.True(Within(Named<Button>(window, "ApproveRepairsButton"), flyout));
         var position = Named<TextBlock>(window, "ProblemPositionText");
         Assert.True(Within(position, flyout));

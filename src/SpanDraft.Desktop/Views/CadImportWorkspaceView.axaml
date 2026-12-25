@@ -183,7 +183,8 @@
               <StackPanel Spacing="{StaticResource Space8}">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Space8}">
                   <Panel VerticalAlignment="Center">
-                    <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ErrorCircle}" Foreground="{DynamicResource Error}" IsVisible="{Binding IsCurrentOpen}" />
+                    <PathIcon x:Name="ReviewErrorIcon" Classes="fluentIcon" Data="{StaticResource FluentIcon.ErrorCircle}" Foreground="{DynamicResource Error}" IsVisible="{Binding IsCurrentError}" />
+                    <PathIcon x:Name="ReviewDecisionIcon" Classes="fluentIcon" Data="{StaticResource FluentIcon.Info}" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding IsCurrentDecision}" />
                     <PathIcon x:Name="ReviewSolvedIcon" Classes="fluentIcon" Data="{StaticResource FluentIcon.CheckmarkCircle}" Foreground="{DynamicResource Accent}" IsVisible="{Binding IsCurrentSolved}" />
                   </Panel>
                   <TextBlock x:Name="ReviewTitle" Grid.Column="1" Classes="outcomeTitle" Classes.success="{Binding IsCurrentSolved}" Text="{Binding ProblemTitle}" VerticalAlignment="Center" />
@@ -194,6 +195,15 @@
                 <Button x:Name="ApproveRepairsButton" Classes="secondary" Command="{Binding ApproveRepairsCommand}" IsVisible="{Binding HasSeveralPendingRepairs}" HorizontalAlignment="Right"
                         Height="{DynamicResource StandardControl}" Content="{x:Static resources:Strings.CadImportApproveRepairs}"
                         AutomationProperties.Name="{x:Static resources:Strings.CadImportApproveRepairs}" ToolTip.Tip="{x:Static resources:Strings.CadImportApproveRepairsTip}" />
+                <!-- Both ways to close a gap stand side by side: one adjusts what is there, the other adds something new. -->
+                <StackPanel x:Name="GapActions" Orientation="Horizontal" Spacing="{StaticResource Space8}" HorizontalAlignment="Right" IsVisible="{Binding HasGapActions}">
+                  <Button x:Name="CloseGapButton" Classes="secondary" Command="{Binding CloseGapCommand}" IsVisible="{Binding CanCloseGap}"
+                          Height="{DynamicResource StandardControl}" Content="{x:Static resources:Strings.CadImportCloseGap}"
+                          AutomationProperties.Name="{x:Static resources:Strings.CadImportCloseGap}" ToolTip.Tip="{x:Static resources:Strings.CadImportCloseGapTip}" />
+                  <Button x:Name="BridgeButton" Classes="secondary" Command="{Binding BridgeCommand}" IsVisible="{Binding CanBridge}"
+                          Height="{DynamicResource StandardControl}" Content="{x:Static resources:Strings.CadImportBridge}"
+                          AutomationProperties.Name="{x:Static resources:Strings.CadImportBridge}" ToolTip.Tip="{x:Static resources:Strings.CadImportBridgeTip}" />
+                </StackPanel>
                 <Grid x:Name="ReviewActions" ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="{StaticResource Space4}">
                   <Button x:Name="PreviousProblemButton" Classes="iconToolbar" Width="32" Padding="0" Command="{Binding PreviousProblemCommand}" IsVisible="{Binding HasSeveralProblems}"
                           AutomationProperties.Name="{x:Static resources:Strings.CadImportPreviousProblem}" ToolTip.Tip="{x:Static resources:Strings.CadImportPreviousProblem}">
@@ -203,15 +213,9 @@
                           AutomationProperties.Name="{x:Static resources:Strings.CadImportNextProblem}" ToolTip.Tip="{x:Static resources:Strings.CadImportNextProblem}">
                     <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ChevronRight}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                   </Button>
-                  <Button x:Name="CloseGapButton" Grid.Column="3" Classes="secondary" Command="{Binding CloseGapCommand}" IsVisible="{Binding CanCloseGap}"
-                          Height="{DynamicResource StandardControl}" Content="{x:Static resources:Strings.CadImportCloseGap}"
-                          AutomationProperties.Name="{x:Static resources:Strings.CadImportCloseGap}" ToolTip.Tip="{x:Static resources:Strings.CadImportCloseGapTip}" />
                   <Button x:Name="DeselectButton" Grid.Column="3" Classes="secondary" Command="{Binding DeselectCommand}" IsVisible="{Binding CanDeselect}"
                           Height="{DynamicResource StandardControl}" Content="{x:Static resources:Strings.CadImportDeselect}"
                           AutomationProperties.Name="{x:Static resources:Strings.CadImportDeselect}" ToolTip.Tip="{x:Static resources:Strings.CadImportDeselectTip}" />
-                  <Button x:Name="BridgeButton" Grid.Column="3" Classes="secondary" Command="{Binding BridgeCommand}" IsVisible="{Binding CanBridge}"
-                          Height="{DynamicResource StandardControl}" Content="{x:Static resources:Strings.CadImportBridge}"
-                          AutomationProperties.Name="{x:Static resources:Strings.CadImportBridge}" ToolTip.Tip="{x:Static resources:Strings.CadImportBridgeTip}" />
                   <Button x:Name="ReviewDoneButton" Grid.Column="4" Classes="secondary" Command="{Binding CloseReviewCommand}" Height="{DynamicResource StandardControl}"
                           Content="{x:Static resources:Strings.CadImportReviewDone}" AutomationProperties.Name="{x:Static resources:Strings.CadImportReviewDone}"
                           ToolTip.Tip="{x:Static resources:Strings.CadImportReviewDoneTip}" />

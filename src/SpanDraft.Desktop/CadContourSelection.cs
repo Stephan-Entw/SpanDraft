@@ -27,55 +27,36 @@ internal static class CadContourSelection
     }
 
     /// <summary>
-    /// The components with their chains joined across gaps of up to <paramref name="tolerance"/> drawing units, by the rule of
-    /// the preparation: both ends are free, each is the only point near the other, and both elements can be repaired. Every
-    /// other gap still ends a chain, so an ambiguous place never pulls foreign elements into the selection.
+    /// The connected components of the examined elements once the <paramref name="joined"/> ends are closed. Every other gap
+    /// still ends a chain, so an ambiguous place never pulls foreign elements into the selection.
     /// </summary>
-    internal static IReadOnlyList<CadSourceComponent> Bridge(CadSourceTopologyResult topology, double tolerance,
-        Func<ImportEntityId, bool> repairable)
+    /// <param name="selected">The examined elements, or null for the whole drawing space.</param>
+    internal static IReadOnlyList<CadSourceComponent> Join(CadSourceTopologyResult topology,
+        IReadOnlyDictionary<ImportEndpointId, ImportEndpointId> joined, IReadOnlySet<ImportEntityId>? selected = null)
     {
-        if (!(tolerance > 0))
-            return topology.Components;
-        var nodes = topology.Nodes.OrderBy(node => node.Point.X).ToArray();
-        var partner = Enumerable.Repeat(-1, nodes.Length).ToArray();
-        for (int i = 0; i < nodes.Length; i++)
+        var known = topology.Components.SelectMany(component => component.Members.Select(member => (Id: member, component.Kind)))
+            .Where(member => selected is null || selected.Contains(EntityOf(member.Id))).ToArray();
+        var index = new Dictionary<ImportEntityId, int>();
+        for (int i = 0; i < known.Length; i++) index[known[i].Id] = i;
+        var group = Enumerable.Range(0, known.Length).ToArray();
+        var (open, branched) = (new bool[known.Length], new bool[known.Length]);
+        foreach (var node in topology.Nodes)
         {
-            if (nodes[i].Endpoints.Length != 1) continue;
-            int near = 0;
-            foreach (int step in (ReadOnlySpan<int>)[-1, 1])
-                for (int j = i + step; near < 2 && j >= 0 && j < nodes.Length && Math.Abs(nodes[j].Point.X - nodes[i].Point.X) <= tolerance; j += step)
-                    if (Distance(nodes[i].Point, nodes[j].Point) <= tolerance)
-                        (near, partner[i]) = (near + 1, j);
-            if (near != 1) partner[i] = -1;
+            var ends = node.Endpoints.Where(end => index.ContainsKey(end.Segment)).ToArray();
+            if (ends.Length == 0) continue;
+            int first = index[ends[0].Segment];
+            foreach (var end in ends) group[Root(index[end.Segment])] = Root(first);
+            if (ends.Length > 2) branched[first] = true;
+            else if (ends.Length == 1)
+            {
+                if (joined.TryGetValue(ends[0], out var partner) && index.TryGetValue(partner.Segment, out int other)) group[Root(other)] = Root(first);
+                else open[first] = true;
+            }
         }
-
-        var component = new Dictionary<ImportEntityId, int>();
-        for (int i = 0; i < topology.Components.Length; i++)
-            foreach (var member in topology.Components[i].Members)
-                component[member] = i;
-        var group = Enumerable.Range(0, topology.Components.Length).ToArray();
-        var joints = new int[group.Length];
-        for (int i = 0; i < nodes.Length; i++)
-        {
-            int j = partner[i];
-            if (j <= i || partner[j] != i) continue;
-            var (first, second) = (nodes[i].Endpoints[0].Segment, nodes[j].Endpoints[0].Segment);
-            if (first == second || !repairable(first) || !repairable(second) ||
-                !component.TryGetValue(first, out int a) || !component.TryGetValue(second, out int b) ||
-                topology.Components[a].Kind != CadSourceComponentKind.OpenChain || topology.Components[b].Kind != CadSourceComponentKind.OpenChain)
-                continue;
-            joints[a]++;
-            group[Root(b)] = Root(a);
-        }
-
-        // A group of n open chains has 2n ends, so it is closed exactly if n gaps join them.
-        return [.. Enumerable.Range(0, group.Length).GroupBy(Root).Select(chains =>
-        {
-            int gaps = chains.Sum(i => joints[i]);
-            return gaps == 0 ? topology.Components[chains.Key] : new CadSourceComponent(
-                gaps == chains.Count() ? CadSourceComponentKind.ClosedCycle : CadSourceComponentKind.OpenChain,
-                [.. chains.SelectMany(i => topology.Components[i].Members)]);
-        })];
+        return [.. Enumerable.Range(0, known.Length).GroupBy(Root).Select(members => new CadSourceComponent(
+            members.Any(i => branched[i]) ? CadSourceComponentKind.Branched : members.Any(i => open[i]) ? CadSourceComponentKind.OpenChain
+                : known[members.Key].Kind == CadSourceComponentKind.IntrinsicallyClosed ? CadSourceComponentKind.IntrinsicallyClosed
+                : CadSourceComponentKind.ClosedCycle, [.. members.Select(i => known[i].Id)]))];
 
         int Root(int i)
         {
@@ -83,24 +64,10 @@ internal static class CadContourSelection
                 i = group[i] = group[group[i]];
             return i;
         }
-
-        static double Distance(PlacedPoint a, PlacedPoint b) =>
-            Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z));
     }
 
     internal static ImportEntityId EntityOf(ImportEntityId curve) => new(curve.Entity, curve.Path);
 
-    /// <summary>Closed contours whose every source element is selected.</summary>
-    internal static int CompleteContours(IReadOnlyList<CadSourceComponent> components, IReadOnlySet<ImportEntityId> selected) =>
-        components.Count(component => component.Kind is CadSourceComponentKind.ClosedCycle or CadSourceComponentKind.IntrinsicallyClosed
-            && component.Members.All(member => selected.Contains(EntityOf(member))));
-
-    /// <summary>
-    /// Source nodes where exactly one endpoint of the selected elements ends: open ends of the selection
-    /// that follow from the existing connectivity analysis without an import run.
-    /// </summary>
-    internal static PlacedPoint[] OpenEnds(IReadOnlyList<CadSourceNode> nodes, IReadOnlySet<ImportEntityId> selected) =>
-        selected.Count == 0 ? [] : nodes
-            .Where(node => node.Endpoints.Count(endpoint => selected.Contains(EntityOf(endpoint.Segment))) == 1)
-            .Select(node => node.Point).ToArray();
+    internal static bool IsClosed(CadSourceComponent component) =>
+        component.Kind is CadSourceComponentKind.ClosedCycle or CadSourceComponentKind.IntrinsicallyClosed;
 }

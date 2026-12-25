@@ -21,6 +21,8 @@ public sealed record CadImportProblem(CadImportProblemKind Kind, string Descript
     public ImmutableArray<ImportEndpointId> Ends { get; init; } = [];
     /// <summary>Whether a straight line between the two open ends would close this place.</summary>
     public bool CanBridge { get; init; }
+    /// <summary>The place is no mistake in itself: the user has to say how it is meant.</summary>
+    public bool NeedsDecision { get; init; }
     /// <summary>A later preparation no longer found this problem. The place stays in the list so that it can be visited again.</summary>
     public bool IsSolved { get; init; }
     /// <summary>Branches, loose elements and open ends are found together, and solving one can turn it into the other at the same point.</summary>
@@ -30,12 +32,16 @@ public sealed record CadImportProblem(CadImportProblemKind Kind, string Descript
 /// <summary>Turns the findings of a preparation into places the user can be shown, without changing any geometry.</summary>
 internal static class CadImportProblems
 {
+    /// <summary>Whether an end stays open only because the user has to say how it is meant.</summary>
+    internal static bool NeedsDecision(CadOpenEndReason reason) => reason is CadOpenEndReason.DecisionRequired or CadOpenEndReason.SeveralPartners;
+
     /// <summary>
     /// The open connections. Two ends that are each other's nearest one form a single gap. Ends without a clear partner
     /// that lie within the tolerance of each other form a single place, too.
     /// </summary>
+    /// <param name="beside">The ends of elements that run closely beside each other, so that an end face can be missing there.</param>
     internal static ImmutableArray<CadImportProblem> OpenConnections(CadContourCandidateResult candidate, IReadOnlyList<CadOpenEnd> open,
-        double toleranceMeters, IReadOnlySet<ImportEndpointId> continued, Func<double, string> length)
+        double toleranceMeters, IReadOnlySet<ImportEndpointId> continued, IReadOnlySet<ImportEndpointId> beside, Func<double, string> length)
     {
         var ends = open.ToDictionary(end => end.Endpoint);
         var used = new HashSet<ImportEndpointId>();
@@ -64,8 +70,9 @@ internal static class CadImportProblems
                 Title = title, Ends = [.. place.Select(p => p.Endpoint)],
                 // Where the drawing already continues or the partner is unclear, the selection is what has to change. An end of a
                 // loose element between the two also counts: a line past it would cut off a part of the contour.
-                CanBridge = place.Count == 2 && nearest.Contains((place[0].Endpoint, place[1].Endpoint)) && nearest.Contains((place[1].Endpoint, place[0].Endpoint)) && place[0].NearestDistanceMeters > toleranceMeters
+                CanBridge = place.Count == 2 && nearest.Contains((place[0].Endpoint, place[1].Endpoint)) && nearest.Contains((place[1].Endpoint, place[0].Endpoint))
                     && place.All(p => p.Reason != CadOpenEndReason.SeveralPartners && !continued.Contains(p.Endpoint)),
+                NeedsDecision = place.Any(p => NeedsDecision(p.Reason)),
             });
         }
         return problems.ToImmutable();
@@ -84,7 +91,7 @@ internal static class CadImportProblems
             if (place.Count > 1 && place[0].NearestDistanceMeters <= toleranceMeters) return Gap();
             return Open(Format(Strings.CadImportOpenGap, distance, length(toleranceMeters)));
 
-            (string, string) Gap() => (Strings.CadImportPlaceGap, Format(Strings.CadImportOpenLarge, distance));
+            (string, string) Gap() => (Strings.CadImportPlaceGap, Format(place.Any(p => beside.Contains(p.Endpoint)) ? Strings.CadImportOpenBeside : Strings.CadImportOpenLarge, distance));
             static (string, string) Open(string text) => (Strings.CadImportPlaceOpen, text);
         }
     }
@@ -204,21 +211,6 @@ internal static class CadImportProblems
         if (cross == 0) return null;
         double t = (w.X * s.Y - w.Y * s.X) / cross, u = (w.X * r.Y - w.Y * r.X) / cross;
         return t is >= 0 and <= 1 && u is >= 0 and <= 1 ? a + r * t : null;
-    }
-
-    /// <summary>The ends whose nearest other end lies beyond the tolerance. The preparation joins or reports the others.</summary>
-    internal static PlacedPoint[] Beyond(PlacedPoint[] ends, double tolerance)
-    {
-        var sorted = ends.OrderBy(end => end.X).ToArray();
-        return [.. sorted.Where((end, i) => !Near(i, -1) && !Near(i, 1))];
-
-        bool Near(int i, int direction)
-        {
-            for (int j = i + direction; j >= 0 && j < sorted.Length && Math.Abs(sorted[j].X - sorted[i].X) <= tolerance; j += direction)
-                if (Distance(sorted[i], sorted[j]) <= tolerance)
-                    return true;
-            return false;
-        }
     }
 
     private static double Distance(PlacedPoint a, PlacedPoint b) =>

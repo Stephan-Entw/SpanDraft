@@ -304,7 +304,7 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
         }
     }
 
-    private static int CompareEndpoints(ImportEndpointId first, ImportEndpointId second)
+    internal static int CompareEndpoints(ImportEndpointId first, ImportEndpointId second)
     {
         int compare = SourceOrder.Compare(first.Segment, second.Segment);
         return compare == 0 ? first.Endpoint.CompareTo(second.Endpoint) : compare;

@@ -37,74 +37,13 @@ internal sealed partial class CandidateRun
         }
 
         var degrees = Degrees();
-        var ordered = endpoints.OrderBy(pair => pair.Value.X.Value)
-            .ThenBy(pair => pair.Key, Comparer<ImportEndpointId>.Create(CompareEndpoints)).ToArray();
-        var neighbors = new Dictionary<ImportEndpointId, (int Count, ImportEndpointId Partner)>();
-        double maxXError = ordered.Length == 0 ? 0 : ordered.Max(p => p.Value.X.Error);
-        for (int i = 0; i < ordered.Length; i++)
-        {
-            Check();
-            var (first, a) = ordered[i];
-            if (degrees[a.Point] != 1)
-                continue;
-            Search(-1);
-            Search(1);
-
-            void Search(int direction)
-            {
-                for (int j = i + direction; j >= 0 && j < ordered.Length; j += direction)
-                {
-                    Check();
-                    Charge(16); // Bound the work even when many endpoints share an X coordinate.
-                    var (second, b) = ordered[j];
-                    var dx = (Bounded)b.X.Value - a.X.Value;
-                    double lowerX = Math.BitDecrement(Math.Abs(dx.Value) -
-                        Bounded.Add(dx.Error, Bounded.Add(a.X.Error, maxXError)));
-                    if (double.IsFinite(lowerX) && lowerX > 0 &&
-                        ((Dyadic)lowerX * scale.MetersPerDrawingUnit).Exceeds(tolerance))
-                        break;
-                    var length = (a - b).Length();
-                    double lower = Math.BitDecrement(length.Value - length.Error);
-                    if (length.IsFinite && lower > 0 && ((Dyadic)lower * scale.MetersPerDrawingUnit).Exceeds(tolerance))
-                        continue;
-                    AddNeighbor(first, second);
-                }
-            }
-        }
-
+        var search = ConnectionSearch.Find(endpoints, degrees, id => curves[id].Analytic, scale.MetersPerDrawingUnit, tolerance, Check, Charge);
         var proposals = ImmutableArray.CreateBuilder<CadConnectionProposal>();
-        var conflicts = ImmutableDictionary.CreateBuilder<ImportEndpointId, CadOpenEndReason>();
-        foreach (var first in neighbors.Keys.Order(Comparer<ImportEndpointId>.Create(CompareEndpoints)))
+        foreach (var (first, second, distance, bound, mayReplaceElement) in search.Pairs)
         {
             Check();
-            var a = endpoints[first];
-            if (degrees[a.Point] != 1)
-                continue;
-            var (count, second) = neighbors[first];
-            var b = endpoints[second];
-            if (count != 1 || degrees[b.Point] != 1 || neighbors.GetValueOrDefault(second).Count != 1 || first.Segment == second.Segment)
-            {
-                Conflict(first, count == 1 && first.Segment == second.Segment
-                    ? CadOpenEndReason.ElementWouldCollapse : CadOpenEndReason.SeveralPartners);
-                continue;
-            }
-
-            var distance = (a - b).Length();
-            var bound = Physical(DistanceUpper(a - b), scale.MetersPerDrawingUnit);
-            var firstCurve = curves[first.Segment].Analytic;
-            var secondCurve = curves[second.Segment].Analytic;
-            CadOpenEndReason? refusal = !(bound <= tolerance) || !(distance.Value > 0) ? CadOpenEndReason.NoPartner :
-                !Supported(firstCurve) || !Supported(secondCurve) ? CadOpenEndReason.UnsupportedCurve :
-                (a - endpoints[Other(second)]).MayBeZero || (b - endpoints[Other(first)]).MayBeZero
-                    ? CadOpenEndReason.ElementWouldCollapse : null;
-            if (refusal is { } reason)
-            {
-                Conflict(first, reason);
-                continue;
-            }
-            if (CompareEndpoints(first, second) >= 0)
-                continue;
-
+            var (a, b) = (endpoints[first], endpoints[second]);
+            var (firstCurve, secondCurve) = (curves[first.Segment].Analytic, curves[second.Segment].Analytic);
             // Prefer a circular endpoint, then stable source order. Arc moves need the existing exact proof.
             var merge = firstCurve is PlacedLine && secondCurve is PlacedConic
                 ? new CadEndpointMerge(first, second) : new CadEndpointMerge(second, first);
@@ -120,13 +59,13 @@ internal sealed partial class CandidateRun
                 }
             }
             Charge(192);
-            proposals.Add(new(first, second, a.Point, b.Point, distance.Value * scale.MetersPerDrawingUnit,
-                bound, exact ? CadConnectionKind.EndpointMerge : CadConnectionKind.Approximation, merge));
+            proposals.Add(new(first, second, a.Point, b.Point, distance * scale.MetersPerDrawingUnit,
+                bound, exact ? CadConnectionKind.EndpointMerge : CadConnectionKind.Approximation, merge) { MayReplaceElement = mayReplaceElement });
         }
 
         var quarters = FindQuarters(proposals, degrees, scale.MetersPerDrawingUnit, tolerance);
         connectionProposals = new(session.Revision, scale, tolerance, decisions.OuterBoundarySource,
-            selection, decisions.SelectedElements, proposals.ToImmutable(), conflicts.ToImmutable(), quarters);
+            selection, decisions.SelectedElements, proposals.ToImmutable(), search.Conflicts.ToImmutableDictionary(), quarters);
         ImmutableHashSet<int> included;
         if (confirmation is null)
         {
@@ -218,22 +157,8 @@ internal sealed partial class CandidateRun
             movedCurves.Add(merge.Moved.Segment);
         }
 
-        void Conflict(ImportEndpointId end, CadOpenEndReason reason)
-        {
-            Charge(96);
-            conflicts.Add(end, reason);
-        }
-
-        void AddNeighbor(ImportEndpointId first, ImportEndpointId second)
-        {
-            var entry = neighbors.GetValueOrDefault(first);
-            neighbors[first] = (Math.Min(2, entry.Count + 1), second);
-        }
-
         static bool SameSelection(ImmutableHashSet<ImportEntityId>? first, ImmutableHashSet<ImportEntityId>? second) =>
             first is null ? second is null : second is not null && first.SetEquals(second);
-
-        static bool Supported(PlacedCurve? curve) => curve is PlacedLine or PlacedConic { CircleRadius: not null };
     }
 
     private ImmutableArray<CadQuarterArcRepair> FindQuarters(ImmutableArray<CadConnectionProposal>.Builder proposals,
@@ -334,12 +259,16 @@ internal sealed partial class CandidateRun
             }
         }
         double maximum = bounds.Values.Max();
-        for (int i = 0; i < proposals.Count; i++)
-        {
-            var proposal = proposals[i];
-            if (bounds.ContainsKey(proposal.First.Segment) || bounds.ContainsKey(proposal.Second.Segment))
-                proposals[i] = proposal with { Kind = CadConnectionKind.QuarterArc, DisplacementBoundMeters = maximum };
-        }
+        var joints = Enumerable.Range(0, proposals.Count)
+            .Where(i => bounds.ContainsKey(proposals[i].First.Segment) || bounds.ContainsKey(proposals[i].Second.Segment)).ToArray();
+        // The alignment moves more than the gaps. It must not turn a gap that closes without a decision into a question.
+        if (decisions.AutomaticPreparation is not null && maximum > CadPreparationTolerances.UnattendedRepairMeters &&
+            joints.Any(i => proposals[i].Unattended))
+            return [];
+        // The repairs of a ring are applied together, so one question among them concerns all.
+        bool mayReplaceElement = joints.Any(i => proposals[i].MayReplaceElement);
+        foreach (int i in joints)
+            proposals[i] = proposals[i] with { Kind = CadConnectionKind.QuarterArc, DisplacementBoundMeters = maximum, MayReplaceElement = mayReplaceElement };
         return edits.ToImmutable();
     }
 
@@ -349,7 +278,7 @@ internal sealed partial class CandidateRun
         return length.IsFinite ? Bounded.Add(length.Value, length.Error) : UpperMagnitude(delta);
     }
 
-    private static double Physical(double drawingUnits, double scale)
+    internal static double Physical(double drawingUnits, double scale)
     {
         if (!double.IsFinite(drawingUnits))
             return double.PositiveInfinity;
