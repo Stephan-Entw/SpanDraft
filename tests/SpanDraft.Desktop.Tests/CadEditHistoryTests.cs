@@ -13,7 +13,7 @@ public sealed class CadEditHistoryTests
 {
     // A plate: its lower right corner has a rounding gap, the upper right and the upper left one a gap of 0.05 mm each, the
     // left side is missing. A loose line leaves the lower left corner. The opening is complete.
-    private const string Damaged = "0 0 100 0|100 0.005 100 60|100 60.05 0.05 60.05|0 60 0 40" + "|0 0 -30 -20" + "|20 20 40 20|40 20 40 40|40 40 20 40|20 40 20 20";
+    internal const string Damaged = "0 0 100 0|100 0.005 100 60|100 60.05 0.05 60.05|0 60 0 40" + "|0 0 -30 -20" + "|20 20 40 20|40 20 40 40|40 40 20 40|20 40 20 20";
 
     [Fact]
     public void EveryKindOfCorrectionIsTakenBackInItsOrderAndTheEarlierStateIsExaminedAgain()
@@ -270,7 +270,7 @@ public sealed class CadEditHistoryTests
         Assert.True(Small(model).IsIncluded);
     }
 
-    private static CadImportDrawing Prepared(bool withoutLoose = false)
+    internal static CadImportDrawing Prepared(bool withoutLoose = false)
     {
         var drawing = new CadImportDrawing(withoutLoose ? Damaged.Replace("|0 0 -30 -20", "", StringComparison.Ordinal) : Damaged);
         drawing.Tolerances("0,1", "0,1");
@@ -278,23 +278,23 @@ public sealed class CadEditHistoryTests
         return drawing;
     }
 
-    private static CadRepairProposalItem Small(CadImportWorkspaceViewModel model) => Assert.Single(model.Repairs, repair => repair.Proposal.Unattended);
+    internal static CadRepairProposalItem Small(CadImportWorkspaceViewModel model) => Assert.Single(model.Repairs, repair => repair.Proposal.Unattended);
 
-    private static void Visit(CadImportWorkspaceViewModel model, Func<bool> found)
+    internal static void Visit(CadImportWorkspaceViewModel model, Func<bool> found)
     {
         if (!model.IsReviewOpen) model.ShowProblemCommand.Execute(null);
         for (int i = 0; i < model.Problems.Count && !found(); i++) model.NextProblemCommand.Execute(null);
         Assert.True(found(), string.Join(", ", model.Problems.Select(place => $"{place.Title} {place.IsSolved}")));
     }
 
-    private static void Undo(CadImportDrawing drawing)
+    internal static void Undo(CadImportDrawing drawing)
     {
         var gesture = Application.Current!.PlatformSettings!.HotkeyConfiguration.Undo[0];
         drawing.Key(gesture.Key, gesture.KeyModifiers);
     }
 
     // Everything the user can see of the current state, without the solved places of the round.
-    private static string State(CadImportDrawing drawing)
+    internal static string State(CadImportDrawing drawing)
     {
         var model = drawing.Model;
         return string.Join("\n",

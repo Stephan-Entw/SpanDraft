@@ -188,9 +188,10 @@ public sealed partial class CadImportWorkspaceViewModel
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 if (closed || !current()) return;
-                if (kind == CadImportWork.Place) RevertAdditions();
+                if (kind == CadImportWork.Place) RevertUnplaced();
                 queued = false;
                 ResetResult();
+                ShowState();
                 SetOutcome(Strings.CadImportBlockedTitle, Strings.CadImportBlockError, CadImportTone.Error);
                 ShowDiagnostics(ex.Message);
             });
@@ -207,7 +208,8 @@ public sealed partial class CadImportWorkspaceViewModel
                 {
                     // The user stopped everything that was going on, also what waited for it. Nothing unplaced remains.
                     (stopped, queued, reading) = (false, false, null);
-                    if (PlacementPending) RevertAdditions();
+                    RevertUnplaced();
+                    ShowState();
                     SetOutcome(final = Strings.CadImportCancelled, null, CadImportTone.Neutral);
                 }
                 else

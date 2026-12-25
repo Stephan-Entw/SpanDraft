@@ -177,6 +177,38 @@ public sealed class CadDrawingSpaceTests
         Assert.Equal(4, model.SelectedEntities.Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnInterruptedStepBackSelectsNothingInTheOtherSpace(bool fails)
+    {
+        using var drawing = Open(out var lines);
+        var model = drawing.Model;
+        model.SelectedSpaceIndex = 1;
+        model.SetSelection(Contours[2].Select(line => lines[line]));
+        drawing.Press("RailLineButton");
+        drawing.Click(-50, -50);
+        drawing.Click(-20, -50);
+        drawing.Settle();
+        using (var gate = new CadWorkGate(model, CadImportWork.Place) { Fails = fails })
+        {
+            Assert.True(model.Undo());
+            gate.WaitUntil(() => gate.Started.Contains(CadImportWork.Place));
+            if (!fails) model.Settle();
+            model.SelectedSpaceIndex = 0;
+            if (!fails) drawing.Press("CancelOperationButton");
+            gate.Open();
+            drawing.Settle();
+        }
+        Assert.Empty(model.SelectedEntities);
+        Assert.Single(model.AddedEntities);
+        Assert.Equal(14, model.Geometry!.Strokes.Count);
+        Assert.True(model.Undo());
+        drawing.Settle();
+        Assert.Empty(model.AddedEntities);
+        Assert.False(model.CanUndoEdit);
+    }
+
     // The elements are named by their place in the lists above, because additions move the later ones in the drawing.
     private static CadImportDrawing Open(out ImportEntityId[] lines)
     {

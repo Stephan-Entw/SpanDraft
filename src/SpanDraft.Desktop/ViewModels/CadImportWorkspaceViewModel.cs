@@ -190,12 +190,15 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         {
             // The outer boundary is one of the selected material contours. Its whole contour joins the selection, also when
             // parts of it have been selected before.
-            selected.UnionWith(CadContourSelection.Resolve(DrawingGaps.Components, curve, entity));
+            var contour = CadContourSelection.Resolve(DrawingGaps.Components, curve, entity);
+            SelectedByHand(contour);
+            selected.UnionWith(contour);
             outer = curve;
             SelectionChanged();
             return;
         }
         var ids = _mode == CadImportTool.Contour ? CadContourSelection.Resolve(DrawingGaps.Components, curve, entity) : [entity];
+        SelectedByHand(ids);
         if (ids.All(selected.Contains)) selected.ExceptWith(ids);
         else selected.UnionWith(ids);
         KeepOuterSelected();
@@ -218,7 +221,9 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     public void SelectArea(IEnumerable<ImportEntityId> entities)
     {
         int count = selected.Count;
-        selected.UnionWith(entities);
+        var touched = entities.ToArray();
+        SelectedByHand(touched);
+        selected.UnionWith(touched);
         if (selected.Count != count) SelectionChanged();
     }
 
@@ -446,9 +451,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         if (!IsBusy)
             StatusText = session is null ? Strings.CadImportStatusNoFile
                 : selected.Count == 0 ? Strings.CadImportStatusSelect : Strings.CadImportStatusReady;
-        // Gaps the preparation closes by itself are not marked as open ends of the selection. All others already are.
-        MarkOpenEnds(CurrentSpace is { } space ? space.Topology.Nodes.SelectMany(node => node.Endpoints.Where(SelectionGaps.Open.ContainsKey)
-            .Select(end => (node.Point, SelectionGaps.Open[end]))) : []);
+        MarkExpectedEnds();
         Notify(nameof(AccuracySummary));
         ShowDiagnostics();
         CanvasChanged();
@@ -484,6 +487,17 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         problems = [];
         problemIndex = 0;
         NotifyProblems();
+    }
+
+    // Gaps the preparation closes by itself are not marked as open ends of the selection. All others already are.
+    private void MarkExpectedEnds() => MarkOpenEnds(CurrentSpace is { } space ? space.Topology.Nodes.SelectMany(node =>
+        node.Endpoints.Where(SelectionGaps.Open.ContainsKey).Select(end => (node.Point, SelectionGaps.Open[end]))) : []);
+
+    // Without a result the markings still belong to the drawing, the selection and the decisions as they are now.
+    private void ShowState()
+    {
+        MarkExpectedEnds();
+        CanvasChanged();
     }
 
     private void MarkOpenEnds(IEnumerable<(PlacedPoint Point, CadOpenEndReason Reason)> ends)
