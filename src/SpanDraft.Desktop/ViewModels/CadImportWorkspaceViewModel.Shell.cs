@@ -38,6 +38,7 @@ public sealed partial class CadImportWorkspaceViewModel
     {
         Notify(nameof(HasSelection)); Notify(nameof(SelectedCount)); Notify(nameof(HoleCount)); Notify(nameof(OpenEndCount)); Notify(nameof(HasOpenEnds));
         Notify(nameof(IsExtentProvisional)); Notify(nameof(HasDiagnosis));
+        ShowHoles();
     }
 
     // Commands ----------------------------------------------------------------------------------------------------

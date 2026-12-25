@@ -62,6 +62,17 @@
     <Style Selector="TextBox.panelInput">
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
+    <!-- As high as a row that only tells something, so that it does not push the rows apart. -->
+    <Style Selector="ToggleButton.ghost.panelEye">
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    </Style>
+    <Style Selector="ToggleButton.ghost.panelEye:checked">
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    </Style>
     <Style Selector="Border.panelNote">
       <Setter Property="Background" Value="{DynamicResource AccentSubtle}" />
       <Setter Property="CornerRadius" Value="{DynamicResource RadiusXS}" />
@@ -265,6 +276,13 @@
           </Canvas>
           <!-- What the next click sets, and the length or radius it gives: beside the pointer, where the user is looking. -->
           <Canvas x:Name="SketchLayer" Grid.Column="1" ClipToBounds="True" IsHitTestVisible="False">
+            <Border x:Name="CorrectionLabel" IsVisible="False" Padding="8,4" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
+                    CornerRadius="{DynamicResource RadiusXS}">
+              <StackPanel>
+                <TextBlock x:Name="CorrectionKindText" Classes="canvasCaption" Foreground="{DynamicResource TextPrimary}" />
+                <TextBlock x:Name="CorrectionWayText" Classes="canvasCaption" />
+              </StackPanel>
+            </Border>
             <Border x:Name="SketchLabel" IsVisible="False" Padding="6,2" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
                     CornerRadius="{DynamicResource RadiusXS}">
               <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
@@ -335,13 +353,28 @@
                       <TextBlock Classes="panelLabel" Text="{x:Static resources:Strings.CadImportSelectionElements}" />
                       <TextBlock x:Name="SelectedElementsValue" Grid.Column="1" Classes="panelValue" Text="{Binding SelectedCount}" />
                     </Grid>
-                    <Grid Classes="panelRow fact" ColumnDefinitions="*,96" IsVisible="{Binding CanApply}">
+                    <Grid Classes="panelRow fact" ColumnDefinitions="*,96" IsVisible="{Binding ShowsHoles}">
                       <TextBlock Classes="panelLabel" Text="{x:Static resources:Strings.CadImportSelectionHoles}" />
                       <TextBlock x:Name="SelectedHolesValue" Grid.Column="1" Classes="panelValue" Text="{Binding HoleCount}" />
                     </Grid>
                     <Grid Classes="panelRow fact" ColumnDefinitions="*,96" IsVisible="{Binding HasOpenEnds}">
                       <TextBlock Classes="panelLabel" Text="{x:Static resources:Strings.CadImportSelectionOpen}" />
                       <TextBlock x:Name="OpenEndsValue" Grid.Column="1" Classes="panelValue" Text="{Binding OpenEndCount}" />
+                    </Grid>
+                    <!-- The number stays on the edge of the numbers above. The eye beside it shows what is counted. -->
+                    <Grid x:Name="CorrectionsRow" Classes="panelRow fact" ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding HasCorrections}">
+                      <TextBlock Classes="panelLabel" Text="{x:Static resources:Strings.CadImportSelectionCorrections}" ToolTip.Tip="{x:Static resources:Strings.CadImportSelectionCorrectionsTip}" />
+                      <ToggleButton x:Name="ShowCorrectionsButton" Grid.Column="1" Classes="ghost panelEye" IsChecked="{Binding ShowsCorrections, Mode=TwoWay}"
+                                    AutomationProperties.Name="{x:Static resources:Strings.CadImportShowCorrections}" ToolTip.Tip="{Binding CorrectionsTip}">
+                        <!-- Open while the places are shown, crossed out while they are hidden. -->
+                        <Panel>
+                          <PathIcon x:Name="CorrectionsShownIcon" Classes="fluentIcon" Data="{StaticResource FluentIcon.Eye}" IsVisible="{Binding ShowsCorrections}"
+                                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" />
+                          <PathIcon x:Name="CorrectionsHiddenIcon" Classes="fluentIcon" Data="{StaticResource FluentIcon.EyeOff}" IsVisible="{Binding !ShowsCorrections}"
+                                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" />
+                        </Panel>
+                      </ToggleButton>
+                      <TextBlock x:Name="CorrectionsValue" Grid.Column="2" Classes="panelValue" Text="{Binding CorrectionCount}" />
                     </Grid>
                   </StackPanel>
                 </controls:ModelGroup>
