@@ -8,7 +8,7 @@ namespace SpanDraft.Desktop.ViewModels;
 /// <summary>
 /// The corrections of the user: added elements, decisions about gaps, elements taken out of the selection at a place, and turning
 /// or mirroring the drawing. Each completed one can be taken back in the order in which they were made and made again, and all of
-/// them together lead back to the drawing as it was read. The choice of areas is a step in the same order, but no correction.
+/// them together lead back to the drawing as it was read. Choosing areas and selecting nothing are steps in the same order, but no corrections.
 /// Selecting single elements, viewing and walking through the places are no steps. The history ends with the file.
 /// </summary>
 public sealed partial class CadImportWorkspaceViewModel
@@ -24,10 +24,10 @@ public sealed partial class CadImportWorkspaceViewModel
     /// <param name="Selected">What it added to the selection.</param>
     /// <param name="IsReset">Whether it took back all corrections before it.</param>
     /// <param name="Turned">The drawing space that was turned or mirrored, if the correction was nothing else.</param>
-    /// <param name="Choice">If areas were chosen: the ones before, and whether none of them stayed.</param>
+    /// <param name="Choice">If areas were chosen: the ones before, whether none of them stayed, and whether the selection before had been calculated.</param>
     private sealed record Correction(ImmutableArray<RawEntity> Additions, ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> Decisions,
         ImmutableDictionary<RawBlockId, CadDrawingPose> Poses, ImmutableHashSet<ImportEntityId> Deselected, ImmutableHashSet<ImportEntityId> Selected,
-        bool IsReset, RawBlockId? Turned = null, (ImmutableArray<Point> Picks, bool StartsOver)? Choice = null);
+        bool IsReset, RawBlockId? Turned = null, (ImmutableArray<Point> Picks, bool StartsOver, bool WasPrepared)? Choice = null);
 
     /// <summary>
     /// The state before the first change that the drawing on display does not contain yet. It ends when the drawing has been
@@ -88,7 +88,7 @@ public sealed partial class CadImportWorkspaceViewModel
     /// changes nothing.
     /// </summary>
     private bool Correct(ImmutableArray<RawEntity>? elements = null, ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool>? decisions = null,
-        IEnumerable<ImportEntityId>? deselect = null, IEnumerable<ImportEntityId>? select = null, bool reset = false, ImmutableArray<Point>? choice = null)
+        IEnumerable<ImportEntityId>? deselect = null, IEnumerable<ImportEntityId>? select = null, bool reset = false, ImmutableArray<Point>? choice = null, bool wasPrepared = false)
     {
         var (next, decided) = (elements ?? additions, decisions ?? gapDecisions);
         var removed = additions.Where(entity => next.All(kept => kept.Id != entity.Id)).Select(entity => new ImportEntityId(entity.Id));
@@ -97,7 +97,7 @@ public sealed partial class CadImportWorkspaceViewModel
         var shown = reset ? NoPoses : poses;
         if (Same(next, additions) && Same(decided, gapDecisions) && Same(shown, poses) && off.IsEmpty && on.IsEmpty) return false;
         var step = new Correction(additions, gapDecisions, poses, off, on, reset);
-        if (choice is { } at) step = step with { Choice = (picks, !at.Any(picks.Contains)) };
+        if (choice is { } at) step = step with { Choice = (picks, !at.Any(Chosen().Contains), wasPrepared) };
         Change(history.Add(step), [], next, decided, shown, off, on, choice ?? picks);
         return true;
     }
@@ -121,7 +121,7 @@ public sealed partial class CadImportWorkspaceViewModel
         steps = steps.GetRange(0, index);
         // The way in the other direction starts from the state as it is now.
         var opposite = new Correction(additions, gapDecisions, poses, step.Selected, step.Deselected, step.IsReset, step.Turned,
-            step.Choice is { } made ? (picks, made.StartsOver) : null);
+            step.Choice is { } made ? (picks, made.StartsOver, IsPrepared) : null);
         var (past, future) = back ? (steps, undone.Add(opposite)) : (history.Add(opposite), steps);
         if (step.Turned is not null)
         {
@@ -131,13 +131,8 @@ public sealed partial class CadImportWorkspaceViewModel
         var before = PickedAreas;
         if (step.Choice is not null) (following, choosing) = (false, true);
         Change(past, future, step.Additions, step.Decisions, step.Poses, step.Selected, step.Deselected, step.Choice?.Picks ?? picks);
-        // A selection made by hand before was not prepared either.
-        if (step.Choice is not null && !picks.IsEmpty) _ = PrepareChoice(before);
-        else if (choosing)
-        {
-            choosing = false;
-            ShowStatus();
-        }
+        // The state of that time comes back with its section, or with its questions, however its elements were selected.
+        if (step.Choice is { } choice) _ = PrepareChoice(before, choice.WasPrepared);
         return true;
     }
 
@@ -213,7 +208,7 @@ public sealed partial class CadImportWorkspaceViewModel
         (history, undone) = (Without(history), Without(undone));
         if (unplaced is { } before) unplaced = before with { Picks = [], Selection = [], History = Without(before.History), Undone = Without(before.Undone) };
 
-        static ImmutableList<Correction> Without(ImmutableList<Correction> steps) => [.. steps.Select(step => step with { Deselected = [], Selected = [], Choice = step.Choice is null ? null : ([], true) })];
+        static ImmutableList<Correction> Without(ImmutableList<Correction> steps) => [.. steps.Select(step => step with { Deselected = [], Selected = [], Choice = step.Choice is null ? null : ([], true, false) })];
     }
 
     // What the user selects or deselects by hand counts, also if a change made before it is taken back.

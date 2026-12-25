@@ -211,6 +211,96 @@ public sealed class CadProfileSelectionTests
     }
 
     [Fact]
+    public void ASectionSelectedByADragComesBackCompletelyAfterAChoiceOfAreas()
+    {
+        using var drawing = new CadImportDrawing(First + Second);
+        var model = drawing.Model;
+        model.ElementModeCommand.Execute(null);
+        model.SelectArea(Enumerable.Range(0, 8).Select(drawing.Entity));
+        string dragged = State(drawing);
+        Assert.Equal((5600, true), (Math.Round(drawing.Area, 6), model.CanApply));
+        model.ContourModeCommand.Execute(null);
+        // Filling the void, taking another profile, emptying the area and clearing the selection.
+        foreach (var step in new Action[] { () => drawing.Click(30, 30), () => drawing.Click(220, 30), () => drawing.Click(5, 5), model.ClearSelection })
+        {
+            step();
+            string chosen = State(drawing);
+            Assert.NotEqual(dragged, chosen);
+            for (int i = 0; i < 2; i++)
+            {
+                CadEditHistoryTests.Undo(drawing);
+                Assert.Equal(dragged, State(drawing));
+                CadEditHistoryTests.Redo(drawing);
+                Assert.Equal(chosen, State(drawing));
+            }
+            CadEditHistoryTests.Undo(drawing);
+        }
+        // Also what the calculation had to ask about.
+        model.SelectArea([drawing.Entity(8)]);
+        string asked = State(drawing);
+        Assert.Contains("1 ", model.StatusText);
+        Assert.True(model.HasProblems);
+        model.CloseReview();
+        model.ContourModeCommand.Execute(null);
+        model.ClearSelection();
+        CadEditHistoryTests.Undo(drawing);
+        Assert.Equal(asked, State(drawing));
+        Assert.True(model.HasProblems);
+    }
+
+    [Fact]
+    public void EveryStepOfAnyOrderLeadsBackAndForthToTheSameState()
+    {
+        for (int seed = 0; seed < 12; seed++)
+        {
+            var random = new Random(seed);
+            using var drawing = new CadImportDrawing(First + "|60 20 80 20|80 20 80 40|80 40 60 40|60 40 60 20" + Second + "|-10 50 5 50");
+            var model = drawing.Model;
+            ImportEntityId[] all = [.. model.Geometry!.Strokes.Select(stroke => stroke.Entity)];
+            var done = new List<string>();
+            for (int i = 0; i < 10; i++)
+            {
+                model.CloseReview();
+                string before = State(drawing);
+                bool isStep = Go(random.Next(8));
+                string after = State(drawing);
+                if (!isStep || before == after) continue;
+                CadEditHistoryTests.Undo(drawing);
+                Assert.True(before == State(drawing), $"{seed}: {string.Join(", ", done)}\n{before}\n{State(drawing)}");
+                CadEditHistoryTests.Redo(drawing);
+                Assert.True(after == State(drawing), $"{seed}: {string.Join(", ", done)}\n{after}\n{State(drawing)}");
+            }
+
+            bool Go(int kind)
+            {
+                done.Add(kind.ToString(CultureInfo.InvariantCulture));
+                switch (kind)
+                {
+                    case < 4:
+                        model.ContourModeCommand.Execute(null);
+                        return model.PickArea(new Point[] { new(5, 5), new(30, 30), new(70, 30), new(220, 30) }[kind], null);
+                    case 4: model.ClearSelection(); return true;
+                    case 5: model.TurnLeftCommand.Execute(null); return true;
+                    case 6: model.SelectArea(all.Take(random.Next(2) == 0 ? 8 : 4)); return false;
+                    default:
+                        model.ElementModeCommand.Execute(null);
+                        model.Click(all[random.Next(all.Length)], default);
+                        return false;
+                }
+            }
+        }
+    }
+
+    // Everything the window says about the section, without the tool and the view.
+    private static string State(CadImportDrawing drawing)
+    {
+        drawing.Settle();
+        var model = drawing.Model;
+        return FormattableString.Invariant($"{string.Join(' ', model.SelectedEntities.Select(id => id.Entity.Value).Order())} | {drawing.Area:F6} {model.CanApply} {model.ExtentText} | {model.StatusText}")
+            + $" | {model.PickedAreas.Count} {model.OpenEndCount} {model.HoleCount} {model.Problems.Count(place => !place.IsSolved)} {model.OutcomeDetail}";
+    }
+
+    [Fact]
     public void ResettingTheCorrectionsKeepsTheChosenAreas()
     {
         // The loose lines in the material are part of the choice until they are taken out.

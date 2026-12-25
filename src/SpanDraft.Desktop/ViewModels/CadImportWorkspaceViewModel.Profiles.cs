@@ -111,11 +111,18 @@ public sealed partial class CadImportWorkspaceViewModel
     private void Choose(ImmutableHashSet<ImportEntityId> elements, ImmutableArray<Point> at)
     {
         var before = PickedAreas;
+        bool wasPrepared = IsPrepared;
         following = false;
         choosing = true;
-        Correct(deselect: selected.Concat(joining).Except(elements).ToArray(), select: elements, choice: at);
+        Correct(deselect: selected.Concat(joining).Except(elements).ToArray(), select: elements, choice: at, wasPrepared: wasPrepared);
         _ = PrepareChoice(before);
     }
+
+    // The selection as it is has been calculated, or waits for it.
+    private bool IsPrepared => following || queued;
+
+    // Positions in the areas that are material, also if their elements were selected by a drag.
+    private IEnumerable<Point> Chosen() => !picks.IsEmpty ? picks : Areas is { } areas ? PickedAreas.Select(areas.Inside) : [];
 
     /// <summary>Selects the profile of a drawing that shows only one. The history starts with it.</summary>
     private Task SelectOnlyProfile()
@@ -129,10 +136,11 @@ public sealed partial class CadImportWorkspaceViewModel
 
     /// <summary>Chosen areas are complete, so they are prepared without a request.</summary>
     /// <param name="before">The areas chosen before. As long as one of them stays, so does the view.</param>
-    private Task PrepareChoice(IReadOnlyList<CadProfileArea> before)
+    /// <param name="again">Whether this selection was calculated before, also if it encloses nothing.</param>
+    private Task PrepareChoice(IReadOnlyList<CadProfileArea> before, bool again = false)
     {
         choosing = false;
-        if (PickedAreas.Count > 0 && Unfinished is null)
+        if (selected.Count > 0 && again || PickedAreas.Count > 0 && Unfinished is null)
             return PrepareAsync(keepView: PickedAreas.Any(area => before.Any(other => other.Id == area.Id)), quietly: true);
         ShowStatus();
         return Task.CompletedTask;

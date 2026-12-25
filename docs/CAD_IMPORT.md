@@ -717,7 +717,9 @@ step contains the state before it: the list of added elements, which it shares w
 other steps, the decisions, the orientations, and what the correction itself changed in
 the selection. Going back leaves the same kind of step for the way forward again. A new
 step ends that way, while selecting single elements and viewing keep it. The
-[choice of areas](#choosing-the-material) is a step in the same order, but no correction.
+[choice of areas](#choosing-the-material) and clearing the selection are steps in the same order,
+but no corrections. Going back to a selection that had been calculated calculates it again,
+however its elements were selected.
 A step holds neither the drawing nor a result. Repairs confirmed together are one step.
 Selecting single elements, viewing, choosing tools and going through the places are none,
 and steps whose effect the user has already reversed by hand are skipped.
@@ -725,8 +727,7 @@ While an element is being drawn, undo first takes back its points. "Reset change
 removes all corrections in one step, which can be undone as well. It selects the loose
 elements again that corrections had taken out, shows the drawing as in the file, and
 keeps the file, the other choices in the selection, unit, scale and tolerances. A change of unit, scale or tolerance
-removes the decisions from the whole history. After clearing a selection made by hand the
-history restores nothing in it, while chosen areas come back. Every restored state is examined like any other change.
+removes the decisions from the whole history. Every restored state is examined like any other change.
 
 The first preparation starts by itself as soon as the selection encloses an area, whether it was
 [chosen by its area](#choosing-the-material), line by line or by a drag, and opens a round of
