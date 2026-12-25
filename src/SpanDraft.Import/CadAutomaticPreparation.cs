@@ -32,6 +32,9 @@ public sealed record CadPreparationTolerances
     /// </summary>
     public const double UnattendedRepairMeters = 1e-5;
 
+    internal static bool IsUnattended(double displacementMeters, bool mayReplaceElement) =>
+        displacementMeters <= UnattendedRepairMeters && !mayReplaceElement;
+
     public CadPreparationTolerances(double connectionMeters, double planeMeters)
     {
         if (!(connectionMeters > 0) || !double.IsFinite(connectionMeters))

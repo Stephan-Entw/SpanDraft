@@ -860,6 +860,7 @@ public static class Strings
     public static string CadImportCanvasName => Get(nameof(CadImportCanvasName));
     public static string CadImportCanvasHint => Get(nameof(CadImportCanvasHint));
     public static string CadImportCanvasLegend => Get(nameof(CadImportCanvasLegend));
+    public static string CadImportLegendDecision => Get(nameof(CadImportLegendDecision));
     public static string CadImportEmptyHint => Get(nameof(CadImportEmptyHint));
     public static string CadImportSelectedOne => Get(nameof(CadImportSelectedOne));
     public static string CadImportSelectedMany => Get(nameof(CadImportSelectedMany));
@@ -932,8 +933,11 @@ public static class Strings
     public static string CadImportOpenCollapse => Get(nameof(CadImportOpenCollapse));
     public static string CadImportOpenExcluded => Get(nameof(CadImportOpenExcluded));
     public static string CadImportOpenLarge => Get(nameof(CadImportOpenLarge));
+    public static string CadImportOpenBeside => Get(nameof(CadImportOpenBeside));
     public static string CadImportLargeGapOne => Get(nameof(CadImportLargeGapOne));
     public static string CadImportLargeGapMany => Get(nameof(CadImportLargeGapMany));
+    public static string CadImportUnclearGapOne => Get(nameof(CadImportUnclearGapOne));
+    public static string CadImportUnclearGapMany => Get(nameof(CadImportUnclearGapMany));
     public static string CadImportBranchOne => Get(nameof(CadImportBranchOne));
     public static string CadImportBranchMany => Get(nameof(CadImportBranchMany));
     public static string CadImportBranchDetail => Get(nameof(CadImportBranchDetail));
@@ -991,6 +995,8 @@ public static class Strings
     public static string CadImportPlaneTolerance => Get(nameof(CadImportPlaneTolerance));
     public static string CadImportDetailsHeading => Get(nameof(CadImportDetailsHeading));
     public static string CadImportDetailRun => Get(nameof(CadImportDetailRun));
+    public static string CadImportDetailAdded => Get(nameof(CadImportDetailAdded));
+    public static string CadImportDetailAdjusted => Get(nameof(CadImportDetailAdjusted));
     public static string CadImportDetailMerges => Get(nameof(CadImportDetailMerges));
     public static string CadImportDetailArcEnds => Get(nameof(CadImportDetailArcEnds));
     public static string CadImportDetailQuarters => Get(nameof(CadImportDetailQuarters));

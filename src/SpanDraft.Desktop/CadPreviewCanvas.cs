@@ -31,6 +31,8 @@ public sealed class CadPreviewCanvas : Control
     internal IReadOnlySet<ImportEntityId> Selected { get; set; } = new HashSet<ImportEntityId>();
     internal ImportEntityId? OuterBoundary { get; set; }
     internal IReadOnlyList<PlacedPoint> OpenNodes { get; set; } = [];
+    /// <summary>Those of the open ends that wait for a decision. They are drawn as rings, the others as dots.</summary>
+    internal IReadOnlyList<PlacedPoint> DecisionNodes { get; set; } = [];
     /// <summary>The place the user is being shown: its elements are emphasized and its points circled.</summary>
     internal CadImportProblem? Focused { get; set; }
     /// <summary>All places of the running round. Open ones are marked as problems, solved ones quietly.</summary>
@@ -280,10 +282,12 @@ public sealed class CadPreviewCanvas : Control
         // A deselected element shows by itself that it is solved. The other solved places keep a quiet ring, so that they can be found again. Every open one stays marked, also when another is shown.
         foreach (var solved in Places.Where(p => p is { IsSolved: true, Kind: not CadImportProblemKind.Loose } && !ReferenceEquals(p, Focused)))
             foreach (var node in solved.Points) context.DrawEllipse(null, new Pen(quiet, 1), Screen(ToPoint(node)), 6, 6);
-        foreach (var node in OpenNodes) context.DrawEllipse(error, null, Screen(ToPoint(node)), 4, 4);
+        var canvas = Brush("CanvasBackground", Brushes.White);
+        var undecided = DecisionNodes.ToHashSet();
+        foreach (var node in OpenNodes) DrawOpen(node, undecided.Contains(node));
         foreach (var open in Places.Where(p => !p.IsSolved))
         {
-            foreach (var node in open.Points) context.DrawEllipse(error, null, Screen(ToPoint(node)), 4, 4);
+            foreach (var node in open.Points) DrawOpen(node, open.NeedsDecision);
             if (open.Kind is CadImportProblemKind.Element or CadImportProblemKind.Loose) DrawElements(context, open, new Pen(error, 2));
         }
         if (Focused is { } place)
@@ -297,6 +301,9 @@ public sealed class CadPreviewCanvas : Control
         if (IsDrawing && Sketch is { } sketch) DrawSketch(context, sketch, accent);
         if (dragStart is { } start && !panning && !IsDrawing)
             context.DrawRectangle(null, new Pen(accent, 1, new DashStyle([4, 3], 0)), new Rect(start, dragCurrent));
+
+        void DrawOpen(PlacedPoint node, bool decision) =>
+            context.DrawEllipse(decision ? canvas : error, decision ? new Pen(error, 2) : null, Screen(ToPoint(node)), decision ? 5 : 4, decision ? 5 : 4);
     }
 
     // One path for the whole curve: the dashes run through instead of starting again at every point.

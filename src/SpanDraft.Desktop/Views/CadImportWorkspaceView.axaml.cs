@@ -93,6 +93,7 @@ public sealed partial class CadImportWorkspaceView : UserControl
         canvas.Selected = model?.SelectedEntities ?? new HashSet<ImportEntityId>();
         canvas.OuterBoundary = model?.OuterBoundary;
         canvas.OpenNodes = model?.OpenNodes ?? [];
+        canvas.DecisionNodes = model?.DecisionNodes ?? [];
         canvas.Focused = model?.Focus;
         canvas.Places = model?.Problems ?? [];
         canvas.Added = model?.AddedEntities ?? new HashSet<ImportEntityId>();

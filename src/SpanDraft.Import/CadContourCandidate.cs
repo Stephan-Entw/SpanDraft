@@ -21,8 +21,13 @@ public sealed record CadConnectionProposal(ImportEndpointId First, ImportEndpoin
     PlacedPoint FirstOriginal, PlacedPoint SecondOriginal, double DistanceMeters,
     double DisplacementBoundMeters, CadConnectionKind Kind, CadEndpointMerge Merge)
 {
+    /// <summary>
+    /// The two elements stay so close beside each other that the gap is no small detail between them. It can then be the place
+    /// of a missing element, such as the end face of a thin wall, and joining the ends would let the wall run out to a point.
+    /// </summary>
+    public bool MayReplaceElement { get; init; }
     /// <summary>Whether the automatic preparation may apply this repair without a decision of the user.</summary>
-    public bool Unattended => DisplacementBoundMeters <= CadPreparationTolerances.UnattendedRepairMeters;
+    public bool Unattended => CadPreparationTolerances.IsUnattended(DisplacementBoundMeters, MayReplaceElement);
 }
 
 public enum CadOpenEndReason
@@ -35,7 +40,7 @@ public enum CadOpenEndReason
     UnsupportedCurve,
     /// <summary>Both ends belong to one element, or joining them would leave an element without length.</summary>
     ElementWouldCollapse,
-    /// <summary>The repair is known, but too large to be applied without a decision.</summary>
+    /// <summary>The repair is known, but too large to be applied without a decision, or an element may be missing there.</summary>
     DecisionRequired,
     /// <summary>The user excluded the repair.</summary>
     Excluded,
