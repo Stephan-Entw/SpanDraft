@@ -233,7 +233,7 @@ public sealed partial class CadImportWorkspaceViewModel
         ForgetGaps();
         ForgetAreas();
         Notify(nameof(SelectedEntities));
-        RefreshContext();
+        NotifySelection();
         ClearSelectionCommand.Refresh();
         NotifyEdits();
         if (turned) PosesChanged();

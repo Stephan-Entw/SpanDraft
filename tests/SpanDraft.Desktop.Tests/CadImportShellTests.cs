@@ -66,9 +66,10 @@ public sealed class CadImportShellTests
         using var drawing = new CadImportDrawing(Plate);
         var model = drawing.Model;
         // The file names no unit, so millimetres are a guess until the user has chosen one.
-        Assert.StartsWith("Einheit in der Datei unbekannt.", model.UnitHint);
+        Assert.StartsWith("Einheit in der Datei unbekannt,", model.UnitHint);
         model.UnitIndex = 1;
         Assert.Null(model.UnitHint);
+        Assert.False(model.HasSizeHint);
         model.UnitIndex = 0;
         drawing.Click(70, 10);
         drawing.Settle();
@@ -106,9 +107,8 @@ public sealed class CadImportShellTests
     {
         using var drawing = new CadImportDrawing("0 0 100 0|100 0 100 60|100 60 0 60|0 59 0 0" + Second);
         var model = drawing.Model;
-        var (status, context, show) = (drawing.Named<TextBlock>("StatusLabel"), drawing.Named<TextBlock>("ContextLabel"), drawing.Named<Button>("StatusActionButton"));
+        var (status, show) = (drawing.Named<TextBlock>("StatusLabel"), drawing.Named<Button>("StatusActionButton"));
         Assert.Equal("Profil in der Zeichnung anklicken sowie Einheit und Maßstab prüfen.", status.Text);
-        Assert.True(string.IsNullOrEmpty(context.Text));
 
         // One line after the other is no mistake. The section follows without a request as soon as the last one is there.
         drawing.Press("RailElementButton");
@@ -120,7 +120,7 @@ public sealed class CadImportShellTests
         }
         drawing.Click(200, 30);
         drawing.Settle();
-        Assert.Equal(("Querschnitt bereit", "4 Elemente ausgewählt · 1 geschlossene Kontur"), (status.Text, context.Text));
+        Assert.Equal("Querschnitt bereit", status.Text);
         Assert.Equal(2400, drawing.Area, 1e-6);
 
         // Open places are explained in the drawing. Once their note is closed, the status bar leads back to them.

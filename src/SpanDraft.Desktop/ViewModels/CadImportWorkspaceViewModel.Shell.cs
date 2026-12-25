@@ -23,6 +23,23 @@ public sealed partial class CadImportWorkspaceViewModel
     /// <summary>As wide as the model panel of a project window of this size.</summary>
     public double DrawingPanelWidth => _isDrawingPanelOpen ? EditorViewModel.OpenModelPanelWidth(_workspaceWidth) : EditorViewModel.CollapsedPanelWidth;
 
+    /// <summary>What the size needs a check for. The scale comes first, because it can make the unit wrong as well.</summary>
+    public string? SizeHint => ScaleHint ?? UnitHint;
+    public bool HasSizeHint => SizeHint is not null;
+    /// <summary>The dimensions follow from the lines as they are drawn. Only a finished section proves them.</summary>
+    public bool IsExtentProvisional => verified is null;
+    public bool HasSelection => selected.Count > 0;
+    public int SelectedCount => selected.Count;
+    public int HoleCount => Math.Max(0, ContourCount - 1);
+    public int OpenEndCount => _openNodes.Length;
+    public bool HasOpenEnds => OpenEndCount > 0;
+
+    private void NotifySelection()
+    {
+        Notify(nameof(HasSelection)); Notify(nameof(SelectedCount)); Notify(nameof(HoleCount)); Notify(nameof(OpenEndCount)); Notify(nameof(HasOpenEnds));
+        Notify(nameof(IsExtentProvisional)); Notify(nameof(HasDiagnosis));
+    }
+
     // Commands ----------------------------------------------------------------------------------------------------
 
     public ActionCommand ToggleDrawingPanelCommand { get; private set; } = null!;
@@ -48,8 +65,6 @@ public sealed partial class CadImportWorkspaceViewModel
 
     /// <summary>The one sentence about the present state: what is finished, what is wrong, or what to do next.</summary>
     public string StatusText { get => _status; private set { if (Set(ref _status, value)) Notify(nameof(IsStatusError)); } }
-    /// <summary>What is selected in the drawing. The file is named in the header.</summary>
-    public string? ContextText => HasDrawing && selected.Count > 0 ? SelectionCaption : null;
     public bool IsStatusError => IsError && !IsBusy && StatusText == OutcomeStatus;
     /// <summary>Whether the status bar offers to show the open places. In the drawing their note does that itself.</summary>
     public bool OffersPlaces => HasProblems && !IsReviewOpen;

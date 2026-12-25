@@ -681,8 +681,8 @@ space. Changing the space clears them. The added elements stay in the space they
 drawn in, and the decisions stay with their two ends.
 
 The window has the same frame as a project window. A panel on the left holds what concerns the
-drawing itself: the drawing space, unit and scale, the outer dimensions and the limits. It hints
-only at what needs a check, such as a unit the file does not name or evidence against the present
+drawing itself, in the groups and rows of the model panel: its size with the unit and the scale
+that correct it, what is selected, and the limits. It hints only at what needs a check, such as a unit the file does not name or evidence against the present
 scale. Only the user closes it, and another file opens it again. The status bar says in one
 sentence what is finished, wrong or next, and leads back to open places. The menu is defined once
 in the window. macOS mirrors it in its menu bar while the window is active, and Windows shows it

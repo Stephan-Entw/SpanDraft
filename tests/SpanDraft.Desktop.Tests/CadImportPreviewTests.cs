@@ -41,7 +41,7 @@ public sealed class CadImportPreviewTests
             "10|-18.72184432919675|20|14.45326059012814|10|-19|20|14.9|10|-17|20|14.9|";
         var drawing = Read(outer + inner);
         Complete(window.LoadDrawingAsync(drawing));
-        Assert.Equal("Einheit in der Datei unbekannt. Millimeter wurden vorgeschlagen. Bitte die Abmessungen prüfen.", model.UnitHint);
+        Assert.Equal("Einheit in der Datei unbekannt, Millimeter angenommen. Bitte die Außenmaße prüfen.", model.UnitHint);
         model.SetSelection(drawing.Document!.Entities.Select(entity => new ImportEntityId(entity.Id)));
         var run = window.PrepareAsync();
         Assert.True(Named<ProgressBar>(window, "BusyIndicator").IsVisible);
@@ -1270,35 +1270,30 @@ public sealed class CadImportPreviewTests
         window.Close();
     }
 
-    [Theory]
-    [InlineData("de-DE", "1 Element ausgewählt · 0 geschlossene Konturen",
-        "4 Elemente ausgewählt · 1 geschlossene Kontur", "8 Elemente ausgewählt · 2 geschlossene Konturen")]
-    [InlineData("en-US", "1 element selected · 0 closed contours",
-        "4 elements selected · 1 closed contour", "8 elements selected · 2 closed contours")]
-    public void TheStatusBarCountsTheSelectionAndLeavesTheFileNameToTheHeader(string cultureName, string one, string contour, string two)
+    [Fact]
+    public void ThePanelCountsWhatIsSelected()
     {
         using var environment = new DesktopControlEnvironment();
-        using var culture = new UiCultureScope(cultureName);
+        using var culture = new UiCultureScope("de-DE");
         var window = new CadImportPreviewWindow();
         var model = window.Model;
-        var context = Named<TextBlock>(window, "ContextLabel");
-        Assert.True(string.IsNullOrEmpty(context.Text)); // no file, nothing to count
         string second = ClosedSquare.Replace("|10|0|", "|10|10|", StringComparison.Ordinal).Replace("|10|4|", "|10|14|", StringComparison.Ordinal)
             .Replace("|11|0|", "|11|10|", StringComparison.Ordinal).Replace("|11|4|", "|11|14|", StringComparison.Ordinal).Replace("|5|1", "|5|2", StringComparison.Ordinal);
         Complete(window.LoadDrawingAsync(Read(ClosedSquare + second), "Profil.dxf"));
-        Assert.True(string.IsNullOrEmpty(context.Text));
+        var group = Named<ModelGroup>(window, "SelectionGroup");
+        // As in the model panel, a group without content is hidden.
+        Assert.False(group.IsVisible);
         var entities = model.Geometry!.Strokes.Select(stroke => stroke.Entity).ToArray();
         model.SetSelection(entities.Take(1));
-        Assert.Equal(one, context.Text);
+        Assert.True(group.IsVisible);
+        Assert.Equal((1, 2, true), (model.SelectedCount, model.OpenEndCount, model.HasOpenEnds));
         model.SetSelection(entities.Take(4));
-        Assert.Equal(contour, context.Text);
+        Assert.Equal((4, 0, false), (model.SelectedCount, model.OpenEndCount, model.HasOpenEnds));
+        Assert.True(model.IsExtentProvisional);
         Complete(window.PrepareAsync());
-        Assert.NotNull(model.Section);
-        Assert.Equal(contour, context.Text);
-        model.SetSelection(entities);
-        Assert.Equal(two, context.Text);
+        Assert.Equal((0, false), (model.HoleCount, model.IsExtentProvisional));
         model.ClearSelection();
-        Assert.True(string.IsNullOrEmpty(context.Text));
+        Assert.False(group.IsVisible);
         window.Close();
     }
 
@@ -1395,7 +1390,7 @@ public sealed class CadImportPreviewTests
         Complete(window.PrepareAsync());
         Assert.True(window.Model.HasPendingRepairs);
         Assert.True(window.Model.HasSeveralProblems);
-        Assert.False(Named<Expander>(window, "AccuracyGroup").IsExpanded);
+        Assert.True(Named<ModelGroup>(window, "AccuracyGroup").IsCollapsed);
         window.Show();
         DesktopControlEnvironment.ArrangeSection(window, 1100, 650);
         var root = (Control)window.Content!;
@@ -1419,13 +1414,21 @@ public sealed class CadImportPreviewTests
         Assert.Equal(panel, drawing.TranslatePoint(default, root)!.Value.X, 3);
         Assert.Equal(1100, drawing.TranslatePoint(new Point(drawing.Bounds.Width, 0), root)!.Value.X, 3);
 
-        // Unit and scale share one row: both captions stay on one line, so both inputs start at the same height.
-        var unitCaption = Named<TextBlock>(window, "UnitCaption");
-        var scaleCaption = Named<TextBlock>(window, "ScaleCaption");
-        Assert.Equal(1, unitCaption.TextLayout.TextLines.Count);
-        Assert.True(scaleCaption.TextLayout.TextLines.Count == 1, $"scale caption {scaleCaption.Bounds.Width} needs {scaleCaption.TextLayout.WidthIncludingTrailingWhitespace} grid {Named<Grid>(window, "ScaleInputs").Bounds.Width}");
-        Assert.Equal(Named<ComboBox>(window, "UnitSelector").TranslatePoint(default, root)!.Value.Y,
-            Named<TextBox>(window, "ScaleInput").TranslatePoint(default, root)!.Value.Y, 3);
+        // Every row of the panel has the same two edges, whether it shows a value or takes an input.
+        Named<ModelGroup>(window, "AccuracyGroup").IsCollapsed = false;
+        Relayout(window, 1100, 650);
+        var rowsOfPanel = tools.GetVisualDescendants().OfType<Grid>().Where(grid => grid.Classes.Contains("panelRow") && grid.IsEffectivelyVisible).ToArray();
+        Assert.InRange(rowsOfPanel.Length, 7, 9);
+        Assert.Single(rowsOfPanel.Select(row => Math.Round(row.Children[0].TranslatePoint(default, tools)!.Value.X, 1)).Distinct());
+        Assert.Single(rowsOfPanel.Select(row => Math.Round(row.Children[1].TranslatePoint(new Point(row.Children[1].Bounds.Width, 0), tools)!.Value.X, 1)).Distinct());
+        foreach (var row in rowsOfPanel)
+        {
+            Assert.InRange(((TextBlock)row.Children[0]).TextLayout.TextLines.Count, 1, 2);
+            foreach (var input in row.GetVisualDescendants().OfType<TextBox>().Where(input => input.IsEffectivelyVisible))
+                Assert.True(input.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.TextPresenter>().Single() is { } text && text.TextLayout.WidthIncludingTrailingWhitespace <= text.Bounds.Width + .5, $"{input.Name} {input.Text}");
+        }
+        Named<ModelGroup>(window, "AccuracyGroup").IsCollapsed = true;
+        Relayout(window, 1100, 650);
 
         var status = Named<WorkspaceStatusBar>(window, "ImportStatusBar");
         Assert.Equal(650, status.TranslatePoint(new Point(0, status.Bounds.Height), root)!.Value.Y, 3);

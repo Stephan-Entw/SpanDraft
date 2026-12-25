@@ -8,6 +8,7 @@
              x:Class="SpanDraft.Desktop.Views.CadImportWorkspaceView"
              x:DataType="vm:CadImportWorkspaceViewModel">
   <UserControl.Styles>
+    <StyleInclude Source="/Styles/ModelGroup.axaml" />
     <!-- The button of a group looks like an active tool while its menu is open. -->
     <Style Selector="Border.toolRail Button.toolbar:flyout-open">
       <Setter Property="Background" Value="{DynamicResource AccentSubtle}" />
@@ -25,17 +26,47 @@
       <Setter Property="Width" Value="24" />
       <Setter Property="Height" Value="24" />
     </Style>
-    <Style Selector="StackPanel.inspectorSection">
-      <Setter Property="Spacing" Value="{StaticResource Space8}" />
-      <Setter Property="Margin" Value="15,16,15,16" />
+    <!-- The rows of the panel: all inputs and values share one column, so that both edges run through all groups. -->
+    <Style Selector="Grid.panelRow">
+      <Setter Property="ColumnSpacing" Value="{StaticResource Space8}" />
+      <Setter Property="MinHeight" Value="32" />
     </Style>
-    <Style Selector="Border.inspectorDivider">
-      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
-      <Setter Property="BorderThickness" Value="{DynamicResource BottomBorder}" />
+    <!-- A row that only tells something needs less height than one with an input. -->
+    <Style Selector="Grid.panelRow.fact">
+      <Setter Property="MinHeight" Value="24" />
     </Style>
-    <Style Selector=":is(TextBlock).extentValue">
-      <Setter Property="FontSize" Value="{DynamicResource PageTitleSize}" />
+    <Style Selector=":is(TextBlock).panelLabel">
+      <Setter Property="FontSize" Value="{DynamicResource SecondarySize}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector=":is(TextBlock).panelValue">
+      <Setter Property="FontSize" Value="{DynamicResource BodySize}" />
       <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+    </Style>
+    <Style Selector=":is(TextBlock).panelValue.provisional">
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    </Style>
+    <Style Selector=":is(TemplatedControl).panelInput">
+      <Setter Property="Height" Value="{DynamicResource CompactControl}" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="TextBox.panelInput">
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.panelNote">
+      <Setter Property="Background" Value="{DynamicResource AccentSubtle}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusXS}" />
+      <Setter Property="Padding" Value="8" />
+      <Setter Property="Margin" Value="0,8,0,0" />
     </Style>
     <Style Selector=":is(TextBlock).hint">
       <Setter Property="FontSize" Value="{DynamicResource SecondarySize}" />
@@ -51,40 +82,6 @@
     </Style>
     <Style Selector=":is(TextBlock).outcomeTitle.error">
       <Setter Property="Foreground" Value="{DynamicResource Error}" />
-    </Style>
-    <!-- Collapsible inspector groups: flat, full width, aligned with the section titles. -->
-    <Style Selector="Expander.inspectorGroup">
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Padding" Value="15,0,15,16" />
-      <Setter Property="IsExpanded" Value="False" />
-    </Style>
-    <Style Selector="Expander.inspectorGroup /template/ ToggleButton#ExpanderHeader">
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Left" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="MinHeight" Value="{DynamicResource StandardControl}" />
-      <Setter Property="Padding" Value="15,8" />
-    </Style>
-    <!-- The app's button template carries no expander glyph; the header shows its own chevron. -->
-    <Style Selector="Expander.inspectorGroup PathIcon.expanderChevron">
-      <Setter Property="RenderTransform" Value="rotate(0deg)" />
-    </Style>
-    <Style Selector="Expander.inspectorGroup:expanded PathIcon.expanderChevron">
-      <Setter Property="RenderTransform" Value="rotate(90deg)" />
-    </Style>
-    <Style Selector="Expander.inspectorGroup /template/ Border#ExpanderContent">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-    </Style>
-    <Style Selector=":is(TextBlock).definitionLabel, :is(TextBlock).definitionValue">
-      <Setter Property="FontSize" Value="{DynamicResource BodySize}" />
-      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
     </Style>
     <!-- An outdated section stays readable for comparison, but never looks like a current result. -->
     <Style Selector="views|SectionSummaryView.outdated">
@@ -298,56 +295,81 @@
                 </Button>
               </Grid>
             </Border>
+            <!-- The same grammar as in the model panel: groups, and in them one row for each fact, its name on the left and its value on
+                 the right edge. First the size to check, then what corrects it. -->
             <ScrollViewer x:Name="DrawingPanelScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-              <StackPanel>
-                <Border Classes="inspectorDivider">
-                  <StackPanel x:Name="DimensionsSection" Classes="inspectorSection">
-                    <StackPanel Spacing="{StaticResource Space4}" IsVisible="{Binding ShowSpaceSelector}">
-                      <TextBlock Classes="caption" Text="{x:Static resources:Strings.CadImportSpace}" />
-                      <ComboBox x:Name="SpaceSelector" ItemsSource="{Binding SpaceNames}" SelectedIndex="{Binding SelectedSpaceIndex}" HorizontalAlignment="Stretch"
+              <StackPanel Margin="15,0,15,15">
+                <controls:ModelGroup x:Name="SizeGroup" Title="{x:Static resources:Strings.CadImportSizeHeading}">
+                  <StackPanel>
+                    <Grid Classes="panelRow fact" ColumnDefinitions="*,96">
+                      <TextBlock Classes="panelLabel" Text="{x:Static resources:Strings.CadImportExtent}" />
+                      <TextBlock x:Name="ExtentValue" Grid.Column="1" Classes="panelValue" Classes.provisional="{Binding IsExtentProvisional}"
+                                 Text="{Binding ExtentText, TargetNullValue=—}" ToolTip.Tip="{Binding ExtentLabel}" />
+                    </Grid>
+                    <Grid Classes="panelRow" ColumnDefinitions="*,96" IsVisible="{Binding ShowSpaceSelector}">
+                      <TextBlock Classes="panelLabel" Text="{x:Static resources:Strings.CadImportSpace}" />
+                      <ComboBox x:Name="SpaceSelector" Grid.Column="1" Classes="panelInput" ItemsSource="{Binding SpaceNames}" SelectedIndex="{Binding SelectedSpaceIndex}"
                                 AutomationProperties.Name="{x:Static resources:Strings.CadImportSpace}" />
-                    </StackPanel>
-                    <!-- The unit symbols need little room; the scale caption keeps one line beside it. -->
-                    <Grid x:Name="ScaleInputs" ColumnDefinitions="78,*" ColumnSpacing="{StaticResource Space8}" RowDefinitions="Auto,Auto" RowSpacing="{StaticResource Space4}">
-                      <TextBlock x:Name="UnitCaption" Classes="caption" Text="{x:Static resources:Strings.CadImportUnitShort}" TextWrapping="Wrap" />
-                      <TextBlock x:Name="ScaleCaption" Grid.Column="1" Classes="caption" Text="{x:Static resources:Strings.CadImportScale}" TextWrapping="Wrap" />
-                      <ComboBox x:Name="UnitSelector" Grid.Row="1" Padding="8,0,0,0" ItemsSource="{Binding Units}" SelectedIndex="{Binding UnitIndex}" HorizontalAlignment="Stretch"
+                    </Grid>
+                    <Grid Classes="panelRow" ColumnDefinitions="*,96">
+                      <TextBlock Classes="panelLabel" Text="{x:Static resources:Strings.CadImportUnitShort}" />
+                      <ComboBox x:Name="UnitSelector" Grid.Column="1" Classes="panelInput" ItemsSource="{Binding Units}" SelectedIndex="{Binding UnitIndex}"
                                 AutomationProperties.Name="{x:Static resources:Strings.CadImportUnit}" ToolTip.Tip="{x:Static resources:Strings.CadImportUnit}" />
-                      <TextBox x:Name="ScaleInput" Grid.Row="1" Grid.Column="1" Text="{Binding ScaleText}" Height="{DynamicResource StandardControl}"
+                    </Grid>
+                    <Grid Classes="panelRow" ColumnDefinitions="*,96">
+                      <TextBlock Classes="panelLabel" Text="{x:Static resources:Strings.CadImportScale}" />
+                      <TextBox x:Name="ScaleInput" Grid.Column="1" Classes="panelInput" Text="{Binding ScaleText}"
                                AutomationProperties.Name="{x:Static resources:Strings.CadImportScale}" ToolTip.Tip="{x:Static resources:Strings.CadImportScaleTip}" />
                     </Grid>
-                    <TextBlock Classes="caption" Text="{Binding ExtentLabel}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                    <TextBlock x:Name="ExtentValue" Classes="extentValue" Text="{Binding ExtentText, TargetNullValue=—}" TextWrapping="Wrap" />
-                    <TextBlock x:Name="UnitHintText" Classes="hint" Text="{Binding UnitHint}" IsVisible="{Binding UnitHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                    <TextBlock x:Name="ScaleHintText" Classes="hint" Text="{Binding ScaleHint}" IsVisible="{Binding ScaleHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <Border x:Name="SizeNote" Classes="panelNote" IsVisible="{Binding HasSizeHint}">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Space8}">
+                        <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Info}" Foreground="{DynamicResource Accent}" VerticalAlignment="Top" Margin="0,1,0,0" />
+                        <TextBlock x:Name="SizeNoteText" Grid.Column="1" Classes="hint" Text="{Binding SizeHint}" />
+                      </Grid>
+                    </Border>
                   </StackPanel>
-                </Border>
-                <Border Classes="inspectorDivider">
-                  <Expander x:Name="AccuracyGroup" Classes="inspectorGroup" AutomationProperties.Name="{x:Static resources:Strings.CadImportAccuracyHeading}">
-                    <Expander.Header>
-                      <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
-                        <PathIcon Classes="fluentIcon expanderChevron" Data="{StaticResource FluentIcon.ChevronRight}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
-                        <TextBlock Classes="bodyStrong" Text="{x:Static resources:Strings.CadImportAccuracyHeading}" />
-                        <TextBlock Classes="caption" Text="{Binding AccuracySummary}" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </Expander.Header>
-                    <!-- What each limit means is told by its tooltip. -->
-                    <Grid x:Name="AccuracyInputs" Margin="0,4,0,0" ColumnDefinitions="*,60,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="{StaticResource Space8}" RowSpacing="{StaticResource Space8}">
-                      <TextBlock Classes="definitionLabel" Text="{x:Static resources:Strings.CadImportContourTolerance}" VerticalAlignment="Center" TextWrapping="Wrap" ToolTip.Tip="{x:Static resources:Strings.CadImportContourToleranceTip}" />
-                      <TextBox x:Name="ContourToleranceInput" Padding="8,0" VerticalContentAlignment="Center" Grid.Column="1" Text="{Binding ContourToleranceText}" Height="{DynamicResource StandardControl}"
-                               AutomationProperties.Name="{x:Static resources:Strings.CadImportContourTolerance}" ToolTip.Tip="{x:Static resources:Strings.CadImportContourToleranceTip}" />
-                      <TextBlock Grid.Column="2" Classes="caption" Text="mm" VerticalAlignment="Center" />
-                      <TextBlock Grid.Row="1" Classes="definitionLabel" Text="{x:Static resources:Strings.CadImportConnectionTolerance}" VerticalAlignment="Center" TextWrapping="Wrap" ToolTip.Tip="{x:Static resources:Strings.CadImportConnectionToleranceTip}" />
-                      <TextBox x:Name="ConnectionToleranceInput" Padding="8,0" VerticalContentAlignment="Center" Grid.Row="1" Grid.Column="1" Text="{Binding ConnectionToleranceText}" Height="{DynamicResource StandardControl}"
-                               AutomationProperties.Name="{x:Static resources:Strings.CadImportConnectionTolerance}" ToolTip.Tip="{x:Static resources:Strings.CadImportConnectionToleranceTip}" />
-                      <TextBlock Grid.Row="1" Grid.Column="2" Classes="caption" Text="mm" VerticalAlignment="Center" />
-                      <TextBlock Grid.Row="2" Classes="definitionLabel" Text="{x:Static resources:Strings.CadImportPlaneTolerance}" VerticalAlignment="Center" TextWrapping="Wrap" ToolTip.Tip="{x:Static resources:Strings.CadImportPlaneToleranceTip}" />
-                      <TextBox x:Name="PlaneToleranceInput" Padding="8,0" VerticalContentAlignment="Center" Grid.Row="2" Grid.Column="1" Text="{Binding PlaneToleranceText}" Height="{DynamicResource StandardControl}"
-                               AutomationProperties.Name="{x:Static resources:Strings.CadImportPlaneTolerance}" ToolTip.Tip="{x:Static resources:Strings.CadImportPlaneToleranceTip}" />
-                      <TextBlock Grid.Row="2" Grid.Column="2" Classes="caption" Text="mm" VerticalAlignment="Center" />
+                </controls:ModelGroup>
+                <controls:ModelGroup x:Name="SelectionGroup" Title="{x:Static resources:Strings.CadImportSelectionHeading}" IsVisible="{Binding HasSelection}">
+                  <StackPanel>
+                    <Grid Classes="panelRow fact" ColumnDefinitions="*,96">
+                      <TextBlock Classes="panelLabel" Text="{x:Static resources:Strings.CadImportSelectionElements}" />
+                      <TextBlock x:Name="SelectedElementsValue" Grid.Column="1" Classes="panelValue" Text="{Binding SelectedCount}" />
                     </Grid>
-                  </Expander>
-                </Border>
+                    <Grid Classes="panelRow fact" ColumnDefinitions="*,96" IsVisible="{Binding CanApply}">
+                      <TextBlock Classes="panelLabel" Text="{x:Static resources:Strings.CadImportSelectionHoles}" />
+                      <TextBlock x:Name="SelectedHolesValue" Grid.Column="1" Classes="panelValue" Text="{Binding HoleCount}" />
+                    </Grid>
+                    <Grid Classes="panelRow fact" ColumnDefinitions="*,96" IsVisible="{Binding HasOpenEnds}">
+                      <TextBlock Classes="panelLabel" Text="{x:Static resources:Strings.CadImportSelectionOpen}" />
+                      <TextBlock x:Name="OpenEndsValue" Grid.Column="1" Classes="panelValue" Text="{Binding OpenEndCount}" />
+                    </Grid>
+                  </StackPanel>
+                </controls:ModelGroup>
+                <controls:ModelGroup x:Name="AccuracyGroup" Title="{x:Static resources:Strings.CadImportAccuracyHeading}" IsCollapsed="True">
+                  <StackPanel>
+                    <Grid Classes="panelRow" ColumnDefinitions="*,96" ToolTip.Tip="{x:Static resources:Strings.CadImportContourToleranceTip}">
+                      <TextBlock Classes="panelLabel" Text="{x:Static resources:Strings.CadImportContourTolerance}" />
+                      <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space4}">
+                        <TextBox x:Name="ContourToleranceInput" Classes="panelInput" Text="{Binding ContourToleranceText}" AutomationProperties.Name="{x:Static resources:Strings.CadImportContourTolerance}" ToolTip.Tip="{x:Static resources:Strings.CadImportContourToleranceTip}" />
+                        <TextBlock Grid.Column="1" Classes="panelLabel" Text="mm" />
+                      </Grid>
+                    </Grid>
+                    <Grid Classes="panelRow" ColumnDefinitions="*,96" ToolTip.Tip="{x:Static resources:Strings.CadImportConnectionToleranceTip}">
+                      <TextBlock Classes="panelLabel" Text="{x:Static resources:Strings.CadImportConnectionTolerance}" />
+                      <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space4}">
+                        <TextBox x:Name="ConnectionToleranceInput" Classes="panelInput" Text="{Binding ConnectionToleranceText}" AutomationProperties.Name="{x:Static resources:Strings.CadImportConnectionTolerance}" ToolTip.Tip="{x:Static resources:Strings.CadImportConnectionToleranceTip}" />
+                        <TextBlock Grid.Column="1" Classes="panelLabel" Text="mm" />
+                      </Grid>
+                    </Grid>
+                    <Grid Classes="panelRow" ColumnDefinitions="*,96" ToolTip.Tip="{x:Static resources:Strings.CadImportPlaneToleranceTip}">
+                      <TextBlock Classes="panelLabel" Text="{x:Static resources:Strings.CadImportPlaneTolerance}" />
+                      <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space4}">
+                        <TextBox x:Name="PlaneToleranceInput" Classes="panelInput" Text="{Binding PlaneToleranceText}" AutomationProperties.Name="{x:Static resources:Strings.CadImportPlaneTolerance}" ToolTip.Tip="{x:Static resources:Strings.CadImportPlaneToleranceTip}" />
+                        <TextBlock Grid.Column="1" Classes="panelLabel" Text="mm" />
+                      </Grid>
+                    </Grid>
+                  </StackPanel>
+                </controls:ModelGroup>
               </StackPanel>
             </ScrollViewer>
           </Grid>
