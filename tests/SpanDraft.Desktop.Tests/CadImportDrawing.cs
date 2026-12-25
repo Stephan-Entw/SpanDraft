@@ -24,12 +24,13 @@ internal sealed class CadImportDrawing : IDisposable
 
     /// <param name="lines">Lines as "x1 y1 x2 y2|…" in mm.</param>
     /// <param name="raw">Further entities as DXF groups separated by "|".</param>
-    internal CadImportDrawing(string lines, double origin = 0, string? circle = null, string raw = "")
+    /// <param name="paper">Lines in the paper space.</param>
+    internal CadImportDrawing(string lines, double origin = 0, string? circle = null, string raw = "", string? paper = null)
     {
         this.origin = origin;
         Window = new CadImportPreviewWindow();
         Window.Show();
-        Load(lines, circle, raw);
+        Load(lines, circle, raw, paper);
     }
 
     internal CadImportPreviewWindow Window { get; }
@@ -39,25 +40,40 @@ internal sealed class CadImportDrawing : IDisposable
     internal double Area => Model.Section?.GeometryProperties.Area.SquareMillimeters ?? double.NaN;
     internal ImportEntityId Entity(int line) => Model.Geometry!.Strokes[line].Entity;
 
-    internal void Load(string lines, string? circle = null, string raw = "")
+    internal void Load(string lines, string? circle = null, string raw = "", string? paper = null)
     {
-        Complete(Open(lines, circle, raw));
+        Complete(Open(lines, circle, raw, paper));
         Relayout();
     }
 
     /// <summary>Starts to open another drawing.</summary>
-    internal Task Open(string lines, string? circle = null, string raw = "")
+    internal Task Open(string lines, string? circle = null, string raw = "", string? paper = null)
     {
         string At(string value) => (double.Parse(value, CultureInfo.InvariantCulture) + origin).ToString("R", CultureInfo.InvariantCulture);
-        var text = new StringBuilder("0|SECTION|2|HEADER|9|$ACADVER|1|AC1015|0|ENDSEC|0|SECTION|2|ENTITIES|");
+        var text = new StringBuilder("0|SECTION|2|HEADER|9|$ACADVER|1|AC1015|0|ENDSEC|");
         int id = 0x100;
-        foreach (string line in lines.Split('|'))
-            if (line.Split(' ') is [var x1, var y1, var x2, var y2])
-                text.Append(CultureInfo.InvariantCulture, $"0|LINE|5|{id++:X}|100|AcDbEntity|8|0|100|AcDbLine|10|{At(x1)}|20|{At(y1)}|30|0|11|{At(x2)}|21|{At(y2)}|31|0|");
+        if (paper is not null)
+        {
+            text.Append("0|SECTION|2|TABLES|0|TABLE|2|BLOCK_RECORD|5|1|100|AcDbSymbolTable|70|2");
+            foreach (var (name, handle) in new[] { ("*Model_Space", "1F"), ("*Paper_Space", "1B") })
+                text.Append(CultureInfo.InvariantCulture, $"|0|BLOCK_RECORD|5|{handle}|330|1|100|AcDbSymbolTableRecord|100|AcDbBlockTableRecord|2|{name}");
+            text.Append("|0|ENDTAB|0|ENDSEC|0|SECTION|2|BLOCKS|0|BLOCK|5|1C|330|1B|100|AcDbEntity|67|1|8|0|100|AcDbBlockBegin|2|*Paper_Space|70|0|10|0|20|0|30|0|3|*Paper_Space|1||");
+            Lines(paper);
+            text.Append("0|ENDBLK|5|1D|330|1B|100|AcDbEntity|67|1|8|0|100|AcDbBlockEnd|0|ENDSEC|");
+        }
+        text.Append("0|SECTION|2|ENTITIES|");
+        Lines(lines);
         if (circle?.Split(' ') is [var x, var y, var radius])
             text.Append(CultureInfo.InvariantCulture, $"0|CIRCLE|5|{id:X}|100|AcDbEntity|8|0|100|AcDbCircle|10|{At(x)}|20|{At(y)}|30|0|40|{radius}|");
         using var stream = new MemoryStream(Encoding.ASCII.GetBytes((text + raw + "0|ENDSEC|0|EOF|").Replace('|', '\n')));
         return Window.LoadDrawingAsync(CadReaders.CreateDefault().Read(stream, CadFormat.Dxf, TestContext.Current.CancellationToken));
+
+        void Lines(string all)
+        {
+            foreach (string line in all.Split('|'))
+                if (line.Split(' ') is [var x1, var y1, var x2, var y2])
+                    text.Append(CultureInfo.InvariantCulture, $"0|LINE|5|{id++:X}|100|AcDbEntity|8|0|100|AcDbLine|10|{At(x1)}|20|{At(y1)}|30|0|11|{At(x2)}|21|{At(y2)}|31|0|");
+        }
     }
 
     internal void Tolerances(string connection, string contour)

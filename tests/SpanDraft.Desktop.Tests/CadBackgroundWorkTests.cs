@@ -1,6 +1,4 @@
-using System.Collections.Concurrent;
 using Avalonia.Controls;
-using Avalonia.Threading;
 using SpanDraft.Desktop.ViewModels;
 using Xunit;
 
@@ -42,7 +40,7 @@ public sealed class CadBackgroundWorkTests
         var (apply, save) = (drawing.Named<Button>("ApplyButton"), drawing.Named<Button>("ResultSaveButton"));
         Assert.True(apply.IsEffectivelyEnabled && save.IsEnabled);
 
-        using var gate = new Gate(model);
+        using var gate = new CadWorkGate(model);
         switch (change)
         {
             case "line":
@@ -98,7 +96,7 @@ public sealed class CadBackgroundWorkTests
         using var drawing = new CadImportDrawing(OpenRight);
         var model = drawing.Model;
         drawing.Prepare();
-        using var gate = new Gate(model);
+        using var gate = new CadWorkGate(model);
         drawing.Press("RailLineButton");
         // Five attempts to close the right side, four of them in the wrong place and taken back at once.
         for (int i = 0; i < 4; i++)
@@ -129,7 +127,7 @@ public sealed class CadBackgroundWorkTests
             var model = drawing.Model;
             if (round) drawing.Prepare();
             else model.SetSelection(Enumerable.Range(0, 2).Select(drawing.Entity));
-            using var gate = new Gate(model);
+            using var gate = new CadWorkGate(model);
             drawing.Press("RailLineButton");
             drawing.Click(100, 0);
             drawing.Click(100, 60);
@@ -153,7 +151,7 @@ public sealed class CadBackgroundWorkTests
         using var drawing = new CadImportDrawing(OpenRight);
         var model = drawing.Model;
         model.SetSelection(Enumerable.Range(0, 3).Select(drawing.Entity));
-        using var gate = new Gate(model);
+        using var gate = new CadWorkGate(model);
         drawing.Press("RailLineButton");
         drawing.Click(100, 0);
         drawing.Click(100, 60);
@@ -202,7 +200,7 @@ public sealed class CadBackgroundWorkTests
         using var drawing = new CadImportDrawing(Square);
         var model = drawing.Model;
         drawing.Prepare();
-        using var gate = new Gate(model);
+        using var gate = new CadWorkGate(model);
         drawing.Press("RailLineButton");
         drawing.Click(20, 20);
         drawing.Click(60, 40);
@@ -234,7 +232,7 @@ public sealed class CadBackgroundWorkTests
             using var drawing = new CadImportDrawing(OpenRight);
             var model = drawing.Model;
             drawing.Prepare();
-            using var gate = new Gate(model, held);
+            using var gate = new CadWorkGate(model, held);
             drawing.Press("RailLineButton");
             drawing.Click(100, 0);
             drawing.Click(100, 60);
@@ -276,57 +274,12 @@ public sealed class CadBackgroundWorkTests
         using var drawing = new CadImportDrawing(OpenRight);
         var model = drawing.Model;
         drawing.Prepare();
-        using var gate = new Gate(model);
+        using var gate = new CadWorkGate(model);
         drawing.Press("BridgeButton");
         drawing.Press("BridgeButton");
         gate.Open();
         drawing.Settle();
         Assert.Single(model.AddedEntities);
         Assert.Equal(6000, drawing.Area, 6);
-    }
-
-    /// <summary>Holds the steps in the background until it is opened and records them.</summary>
-    private sealed class Gate : IDisposable
-    {
-        private readonly ManualResetEventSlim open = new();
-        private readonly ConcurrentQueue<CadImportWork> started = new();
-        private readonly CadImportWorkspaceViewModel model;
-        private int most;
-
-        internal Gate(CadImportWorkspaceViewModel model, CadImportWork? held = null)
-        {
-            this.model = model;
-            int inside = 0;
-            model.WorkStarting = (kind, _) =>
-            {
-                most = Math.Max(most, Interlocked.Increment(ref inside));
-                started.Enqueue(kind);
-                // Deliberately without the cancellation: a step in progress can only stop between two parts of its work.
-                bool released = held is { } only && only != kind || open.Wait(TimeSpan.FromSeconds(20));
-                Interlocked.Decrement(ref inside);
-                if (!released) throw new TimeoutException("The gate was never opened.");
-            };
-        }
-
-        internal CadImportWork[] Started => [.. started];
-        internal int MostAtOnce => most;
-        internal void Open() => open.Set();
-
-        internal void WaitUntil(Func<bool> done)
-        {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (!done() && clock.Elapsed < TimeSpan.FromSeconds(5))
-            {
-                Dispatcher.UIThread.RunJobs();
-                Thread.Yield();
-            }
-            Assert.True(done(), "The expected state did not occur.");
-        }
-
-        public void Dispose()
-        {
-            open.Set();
-            model.WorkStarting = null;
-        }
     }
 }
