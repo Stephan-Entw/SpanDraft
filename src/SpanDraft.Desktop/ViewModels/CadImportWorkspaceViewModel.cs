@@ -213,15 +213,16 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         PrepareIfClosed();
     }
 
+    /// <summary>Selects nothing. Whatever was selected comes back with undo, however it was selected.</summary>
     public void ClearSelection()
     {
         if (selected.Count == 0) return;
-        // Chosen areas come back with undo, like after any other choice.
-        if (!picks.IsEmpty)
+        if (!picks.IsEmpty || unplaced is null)
         {
             Choose([], []);
             return;
         }
+        // The change before is not complete yet. If it is stopped, this must not be taken back with it.
         selected.Clear();
         ForgetSelectionChanges();
         SelectionChanged();
