@@ -142,7 +142,7 @@ internal static class CadLooseElements
             if (!strokes.TryGetValue(first.Segment, out var a) || !strokes.TryGetValue(second.Segment, out var b)) return false;
             Avalonia.Point from = new(points[first].X, points[first].Y), to = new(points[second].X, points[second].Y);
             // A wide tolerance must not turn the gap itself into a contact.
-            double near = Math.Max(Math.Min(tolerance, distance / 100), 1e-9 * Math.Max(Math.Abs(from.X), Math.Abs(from.Y)));
+            double near = Math.Max(Math.Min(tolerance, distance / 100), CadImportProblems.Rounding(points[first]));
             var (ofFirst, ofSecond) = (Around(a.Points), Around(b.Points));
             return ofSecond.Any(s => ToSegment(from, s.A, s.B) <= near) || ofFirst.Any(s => ToSegment(to, s.A, s.B) <= near) ||
                 ofFirst.Any(s => ofSecond.Any(o => CadImportProblems.Crossing(s.A, s.B, o.A, o.B) is { } at && Avalonia.Point.Distance(at, from) <= distance + near));

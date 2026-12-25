@@ -188,9 +188,9 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         if (IsDrawing || IsElementMode && selected.Contains(entity) && RemoveAdditions([entity])) return;
         if (_mode == CadImportTool.OuterBoundary)
         {
-            // The outer boundary is one of the selected material contours: an unselected contour joins the selection.
-            if (!selected.Contains(entity))
-                selected.UnionWith(CadContourSelection.Resolve(DrawingGaps.Components, curve, entity));
+            // The outer boundary is one of the selected material contours. Its whole contour joins the selection, also when
+            // parts of it have been selected before.
+            selected.UnionWith(CadContourSelection.Resolve(DrawingGaps.Components, curve, entity));
             outer = curve;
             SelectionChanged();
             return;
