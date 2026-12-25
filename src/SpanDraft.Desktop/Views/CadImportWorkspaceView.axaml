@@ -288,13 +288,16 @@
                         HorizontalAlignment="Left" Margin="0,4,0,0" Content="{Binding ShowProblemText}"
                         AutomationProperties.Name="{Binding ShowProblemText}" ToolTip.Tip="{x:Static resources:Strings.CadImportShowProblemTip}" />
               </StackPanel>
-              <!-- What the user added to the drawing. The file does not contain it. -->
-              <Grid x:Name="AdditionsRow" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Space8}" IsVisible="{Binding ShowsAdditions}">
-                <TextBlock x:Name="AdditionsLabel" Classes="hint" Text="{Binding AdditionsText}" VerticalAlignment="Center" ToolTip.Tip="{x:Static resources:Strings.CadImportAdditionsTip}" />
-                <Button x:Name="UndoAdditionButton" Grid.Column="1" Classes="iconToolbar" Width="32" Padding="0" Command="{Binding UndoAdditionCommand}"
-                        AutomationProperties.Name="{x:Static resources:Strings.CadImportUndoAddition}" ToolTip.Tip="{x:Static resources:Strings.CadImportUndoAdditionTip}">
+              <!-- What the user has changed. The file does not contain it, and every step can be taken back. -->
+              <Grid x:Name="EditsRow" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource Space8}" IsVisible="{Binding ShowsEdits}">
+                <TextBlock x:Name="EditsLabel" Classes="hint" Text="{Binding EditsText}" VerticalAlignment="Center" ToolTip.Tip="{x:Static resources:Strings.CadImportEditsTip}" />
+                <Button x:Name="UndoEditButton" Grid.Column="1" Classes="iconToolbar" Width="32" Padding="0" VerticalAlignment="Top" Command="{Binding UndoEditCommand}"
+                        AutomationProperties.Name="{x:Static resources:Strings.CadImportUndoEdit}" ToolTip.Tip="{x:Static resources:Strings.CadImportUndoEditTip}">
                   <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ArrowCounterclockwise}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                 </Button>
+                <Button x:Name="ResetEditsButton" Grid.Row="1" Grid.ColumnSpan="2" Classes="ghost" HorizontalAlignment="Left" Margin="-8,4,0,0" Padding="8,0"
+                        Command="{Binding ResetEditsCommand}" IsVisible="{Binding CanResetEdits}" Content="{x:Static resources:Strings.CadImportResetEdits}"
+                        AutomationProperties.Name="{x:Static resources:Strings.CadImportResetEdits}" ToolTip.Tip="{x:Static resources:Strings.CadImportResetEditsTip}" />
               </Grid>
             </StackPanel>
           </Border>

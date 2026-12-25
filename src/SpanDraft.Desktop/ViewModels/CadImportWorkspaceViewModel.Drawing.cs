@@ -11,11 +11,9 @@ namespace SpanDraft.Desktop.ViewModels;
 /// </summary>
 public sealed partial class CadImportWorkspaceViewModel
 {
-    // In the order they were drawn. An identity is never used twice, so nothing kept for a removed element applies to another one.
-    private ImmutableArray<RawEntity> additions = [];
-    // The additions before each change, so that a removed element can be brought back, too.
-    private readonly Stack<ImmutableArray<RawEntity>> additionHistory = [];
     private ImmutableArray<RawEntity> placedAdditions = [];
+    // The entities of the file come first and are always there.
+    private int firstAddition;
     private int additionCount;
     // Elements that were added while the drawing is placed again. They are selected as soon as they are part of it.
     private readonly HashSet<ImportEntityId> joining = [];
@@ -28,15 +26,12 @@ public sealed partial class CadImportWorkspaceViewModel
     public ActionCommand ArcModeCommand { get; private set; } = null!;
     /// <summary>Adds the straight line between the two ends of the current place.</summary>
     public ActionCommand BridgeCommand { get; private set; } = null!;
-    /// <summary>Takes back the last change of the added elements.</summary>
-    public ActionCommand UndoAdditionCommand { get; private set; } = null!;
 
     private void CreateDrawingCommands()
     {
         LineModeCommand = new ActionCommand(() => SetMode(CadImportTool.Line), () => HasDrawing);
         ArcModeCommand = new ActionCommand(() => SetMode(CadImportTool.Arc), () => HasDrawing);
         BridgeCommand = new ActionCommand(Bridge, () => CanBridge);
-        UndoAdditionCommand = new ActionCommand(UndoAddition, () => additionHistory.Count > 0);
     }
 
     public bool IsLineMode => _mode == CadImportTool.Line;
@@ -48,9 +43,7 @@ public sealed partial class CadImportWorkspaceViewModel
     internal int DrawingRevision { get; private set; }
     internal IReadOnlySet<ImportEntityId> AddedEntities => additions.Select(entity => new ImportEntityId(entity.Id)).ToHashSet();
     public bool HasAdditions => !additions.IsEmpty;
-    /// <summary>Whether there is something to name or to take back.</summary>
-    public bool ShowsAdditions => HasAdditions || additionHistory.Count > 0;
-    public string AdditionsText => additions.IsEmpty ? Strings.CadImportAdditionsNone : Format(Strings.CadImportAdditions, AddedParts);
+    public string AdditionsText => additions.IsEmpty ? "" : Format(Strings.CadImportAdditions, AddedParts);
     private string AddedParts => string.Join(" · ", new[]
     {
         (Number: additions.Count(entity => entity.Geometry is RawLine), One: Strings.CadImportAddedLineOne, Many: Strings.CadImportAddedLineMany),
@@ -148,7 +141,7 @@ public sealed partial class CadImportWorkspaceViewModel
         return started;
     }
 
-    /// <summary>Takes back the point set last, or else the last change of the added elements. Returns whether there was one.</summary>
+    /// <summary>Takes back the point set last, or else the last completed correction. Returns whether there was one.</summary>
     internal bool Undo()
     {
         if (picked.Count > 0)
@@ -159,9 +152,7 @@ public sealed partial class CadImportWorkspaceViewModel
             NotifySketch();
             return true;
         }
-        if (additionHistory.Count == 0) return false;
-        UndoAddition();
-        return true;
+        return UndoEdit();
     }
 
     /// <summary>One step back from drawing: first the points set so far, then the tool.</summary>
@@ -241,70 +232,28 @@ public sealed partial class CadImportWorkspaceViewModel
     private void Add(RawGeometry geometry)
     {
         if (read?.Document is not { } file || ActiveSpace is not { } space) return;
-        var added = new RawEntity(new(FirstAddition(file) + additionCount++), space, null, RawEntityRole.Drawing, new("SPANDRAFT"), RawSupport.Extracted,
+        var added = new RawEntity(new(firstAddition + additionCount++), space, null, RawEntityRole.Drawing, new("SPANDRAFT"), RawSupport.Extracted,
             null, null, RawField<bool>.Stored(false), new(RawLineTypeMode.ByLayer, null, null, 1), geometry);
-        additionHistory.Push(additions);
-        Rebuild(additions.Add(added));
+        Correct(additions.Add(added), select: [new(added.Id)]);
     }
 
-    // The entities of the file come first and are always there.
-    private static int FirstAddition(RawCadDocument file) => file.Entities.IsEmpty ? 0 : file.Entities.Max(entity => entity.Id.Value) + 1;
-
-    // An added element exists for the selection only: deselected as a single element, it is removed.
-    private bool RemoveAdditions(IEnumerable<ImportEntityId> entities)
+    private ImmutableArray<RawEntity> WithoutAdditions(IEnumerable<ImportEntityId> entities)
     {
         var removed = entities.ToHashSet();
-        var next = additions.RemoveAll(entity => removed.Contains(new(entity.Id)));
-        if (next.Length == additions.Length) return false;
-        CancelSketch();
-        additionHistory.Push(additions);
-        Rebuild(next);
-        return true;
+        return additions.RemoveAll(entity => removed.Contains(new(entity.Id)));
     }
 
-    private void UndoAddition()
-    {
-        if (additionHistory.Count == 0) return;
-        CancelSketch();
-        Rebuild(additionHistory.Pop());
-    }
-
-    private void Rebuild(ImmutableArray<RawEntity> next)
-    {
-        joining.UnionWith(next.Except(additions).Where(entity => entity.Block == ActiveSpace).Select(entity => new ImportEntityId(entity.Id)));
-        joining.IntersectWith(next.Select(entity => new ImportEntityId(entity.Id)));
-        additions = next;
-        NotifyAdditions();
-        // The result does not contain the change yet, so it is withdrawn before the drawing is placed again.
-        if (following && !inputPending) Follow();
-        else Invalidate();
-    }
-
-    // The drawing on display stays complete without the changes that could not be placed.
-    private void RevertAdditions()
-    {
-        while (additionHistory.Count > 0 && !Same(additions, placedAdditions)) additions = additionHistory.Pop();
-        additions = placedAdditions;
-        joining.Clear();
-        NotifyAdditions();
-    }
-
-    private void NotifyAdditions()
-    {
-        Notify(nameof(HasAdditions)); Notify(nameof(ShowsAdditions)); Notify(nameof(AdditionsText)); Notify(nameof(CanvasCaption));
-        UndoAdditionCommand.Refresh();
-    }
-
-    private void DropAdditions()
+    private void DropEdits()
     {
         DrawingRevision++;
         additions = placedAdditions = [];
-        additionHistory.Clear();
+        gapDecisions = NoDecisions;
+        history.Clear();
         additionCount = 0;
         joining.Clear();
         CancelSketch();
         if (IsDrawing) SetMode(modeBeforeDrawing);
-        NotifyAdditions();
+        NotifyEdits();
     }
 
     // Until the drawing is placed again, the old one stays complete on display.
@@ -324,21 +273,20 @@ public sealed partial class CadImportWorkspaceViewModel
                 (session, geometry, spaces) = placed;
                 placedAdditions = added;
                 ForgetGaps();
-                Publish(file, added);
+                Publish(added);
             });
     }
 
     // What the user selected, decided and visited stays. Only what belongs to a removed element goes.
-    private void Publish(RawCadDocument file, ImmutableArray<RawEntity> added)
+    private void Publish(ImmutableArray<RawEntity> added)
     {
-        int first = FirstAddition(file);
         var present = added.Select(entity => new ImportEntityId(entity.Id)).ToHashSet();
         selected.RemoveWhere(IsGone);
         selected.UnionWith(joining);
         joining.Clear();
         KeepOuterSelected();
-        foreach (var pair in gapDecisions.Keys.Where(pair => IsGone(pair.Item1.Segment) || IsGone(pair.Item2.Segment)).ToArray())
-            gapDecisions.Remove(pair);
+        // An earlier state in the history keeps them, because the element can come back.
+        gapDecisions = gapDecisions.RemoveRange(gapDecisions.Keys.Where(pair => IsGone(pair.Item1.Segment) || IsGone(pair.Item2.Segment)));
         ForgetGaps();
         ForgetPlaces(IsGone);
         Notify(nameof(Geometry));
@@ -347,7 +295,7 @@ public sealed partial class CadImportWorkspaceViewModel
         SelectionChanged();
         queued |= requested;
 
-        bool IsGone(ImportEntityId id) => id.Entity.Value >= first && !present.Contains(CadContourSelection.EntityOf(id));
+        bool IsGone(ImportEntityId id) => IsAddition(id) && !present.Contains(CadContourSelection.EntityOf(id));
     }
 
     // A place at an element that no longer exists cannot be visited. What is still wrong there is found again.

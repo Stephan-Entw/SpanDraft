@@ -255,7 +255,7 @@ public sealed class CadBackgroundWorkTests
             model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(model.Geometry)) stopped.Add($"{model.Geometry?.Strokes.Count}"); };
             var next = drawing.Open("0 0 10 0|10 0 10 10|10 10 0 10|0 10 0 0|50 50 60 60");
             Assert.True(model.IsBusy);
-            Assert.False(model.HasDrawing || model.ShowsAdditions || model.CanApply);
+            Assert.False(model.HasDrawing || model.ShowsEdits || model.CanApply);
             gate.Open();
             drawing.Complete(next);
             Assert.Equal(5, model.Geometry!.Strokes.Count);
