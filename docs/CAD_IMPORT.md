@@ -572,9 +572,8 @@ reason. Repairs are ordered by stable endpoint IDs and leave the drawing intact.
 The [automatic preparation](#automatic-preparation-and-decisions) applies the
 small ones. A decision of the user addresses the current session revision,
 selection, scale, and connection tolerance. A changed input requires a new
-decision. Exact merges retain an existing endpoint, preferring
-the circular endpoint at a line-to-arc joint. A quarter-arc group is
-applied together when the existing whole-ring quarter proof is applicable.
+decision. Where two ends meet is described in
+[Where a repair joins two elements](#where-a-repair-joins-two-elements).
 
 The analysis charges one shared 256 MiB estimated data envelope for
 placement, Block 1 and this derivation. It includes the retained structures
@@ -598,9 +597,9 @@ and the contour tolerance. The tolerance is never raised, no element is added,
 and an end without a unique partner is never joined.
 
 In the same run, the preparation applies every repair of up to 0.01 mm
-(`CadPreparationTolerances.UnattendedRepairMeters`): endpoint merges, adjusted
-arc endpoints and qualified quarter repairs. This includes every point of an
-arc that is fitted to repaired ends. The complete conversion, topology and Core
+(`CadPreparationTolerances.UnattendedRepairMeters`). The limit holds for the gap,
+for the way of both ends, for division points that follow them and for every point
+of an arc that is fitted to repaired ends. The complete conversion, topology and Core
 validation follows. These repairs are derived geometry. The user accepts them
 with the finished section, so the preparation does not record a consent that
 nobody gave.
@@ -609,7 +608,7 @@ The limit equals the default contour tolerance, so an unattended repair changes
 the contour no more than the import may do by default. It does not follow a raised
 connection tolerance, because the geometric validation cannot detect a lost
 detail: if the end faces of a channel with 1 mm walls are missing, joining the
-ends at a tolerance of 1.5 mm gives a valid contour with 69 instead of 98 mm².
+ends at a tolerance of 1.5 mm gives a valid contour with 68.5 instead of 98 mm².
 
 The limit alone does not protect small details. A repair also needs a decision if
 the two sides that end at the gap stay within ten gap widths of each other all along
@@ -626,15 +625,13 @@ A side is a straight line or a circular arc of the drawing, not an element of it
 system may divide it anywhere (`ConnectionSide`). It continues from one element to the
 next where these two alone meet, go on in the same direction and lie on the same line
 or circle. Division points can be rounded, so they may lie beside it by a tenth of the
-gap, the same proportion the rule itself uses. A gap that small between two parts
-counts as a common point. A corner, a branch, a change from line to arc or of the
-radius, a spline and an open end finish the side, and only its real length is compared.
-Division points of the two sides themselves are no further partners of their ends. If a
-last part is so short that the repair would turn it around, the end stays open.
-
-The alignment of quarter arcs moves the ends by more than the gap. If that exceeds
-the limit while a gap of the ring is within it, the preparation joins the ends
-without the alignment instead of asking.
+gap, the same proportion the rule itself uses, and in any case by the rounding of their
+coordinates. A gap that small between two parts counts as a common point. A corner, a
+branch, a change from line to arc or of the radius, a spline and an open end finish the
+side, and only its real length is compared.
+Division points of the two sides themselves are no further partners of their ends. A
+side that is not longer than the ways of its two ends together would vanish or turn
+around, so these ends stay open.
 
 `CadPreparationPlan` lists the repairs that were found, and `DecisionRequired`
 those that are not applied without a decision. If only these are missing for closed contours,
@@ -768,12 +765,50 @@ selection alone, like the preparation. An end outside the selection can therefor
 the contour tool at a gap that is no question for the selected elements. The judgement
 follows the unit, the scale, the tolerances and the decisions already made.
 
-A gap can be closed in two ways. "Merge endpoints" applies the repair and adjusts the
-adjoining elements. "Connect with line" adds an element and leaves the existing ones
-as they are. Each is offered only where it is possible: ends of splines and ellipses
+A gap can be closed in two ways. "Merge endpoints" applies the repair, which
+[lengthens or shortens](#where-a-repair-joins-two-elements) the adjoining elements or
+brings their ends together in the middle. "Connect with line" adds an element and leaves
+the existing ones as they are. Each is offered only where it is possible: ends of splines and ellipses
 are never moved, and an ambiguous place offers neither. The preparation details name
 adjusted and added elements separately.
 
+
+### Where a repair joins two elements
+
+A repair keeps the shape that was drawn (`ConnectionJoint`). Only the geometry decides:
+the order, direction, names and division of the elements have no influence, and neither
+symmetry nor a right angle is ever assumed. A contour that is closed already is not
+changed.
+
+1. **Extension.** Both elements end where their lines or circles meet, so they are only
+   lengthened or shortened. A line keeps its direction, an arc its center and radius.
+   Of several such points the one with the shortest way is taken. The way of either end
+   has to stay within the limit of the repair, which can be far more than the gap at an
+   acute corner.
+2. **Approximation.** If there is no such point, the ends meet in the middle of the gap.
+   Between a line and an arc this point lies on the circle, and the line turns a little.
+   Two arcs that miss each other give way alike and stay arcs, as described for
+   [kept arcs](#final-section-import).
+
+A crossing with an arc counts only if the arc ends nearer to it than to the place where
+it runs parallel to the other element. The reason is a smooth transition with rounded
+coordinates: line and circle then cross at a shallow angle far beside the place where they
+touch, and meeting there would add a bend that nobody drew. With four decimals it
+would move the ends by almost 0.01 mm and leave a bend of 0.18°, against 0.00015 mm and
+0.001° without it. A fixed ratio between way and gap does not serve: it would treat tips of
+5° and 6° differently, although both can be restored exactly. Two lines need no such
+rule, because their directions do not change on the way.
+
+Every joint is derived from the drawing, never from another repair, so several repairs of
+one element or side do not depend on their order. Points that divide a side have no
+meaning of their own. They stay where they are, unless the side leaves its line or circle
+or its last part is too short to give way alone. Then the whole side moves in proportion,
+and no bend appears at a division point. If a division point of a long arc would have to
+go farther than the limit, only the ends move.
+
+The same rule applies to repairs the user confirms. What remains is the inaccuracy of
+the drawing: ends that lie beside their true lines, as with few decimals, are joined within
+the limit, but no rule can restore the place that was meant.
 
 ## Final section import
 
@@ -815,8 +850,8 @@ replaces it, up to a sweep of two thirds of a turn. This happens in two cases:
 
 - The ends differ from the source by rounding only. The displacement of the
   arc is part of the conversion bound.
-- An approximate connection repair maps a circular endpoint to a
-  common existing point. The connection tolerance limits the displacement of
+- A connection repair moves an end beside the circle of its arc, because two arcs miss
+  each other. The connection tolerance limits the displacement of
   every point of the arc, not only of its ends, and without a decision on a larger
   repair the unattended limit does. With both ends repaired, the
   middle moves by up to the larger end displacement divided by
