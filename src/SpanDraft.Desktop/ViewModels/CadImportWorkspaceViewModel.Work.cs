@@ -227,7 +227,7 @@ public sealed partial class CadImportWorkspaceViewModel
                 }
                 silent = false;
                 IsBusy = false;
-                StatusText = final ?? OutcomeTitle ?? IdleStatus;
+                StatusText = final ?? OutcomeStatus ?? IdleStatus;
                 CancelRunCommand.Refresh();
                 Notify(nameof(CanApply)); Notify(nameof(ShowsOutdated));
             });

@@ -27,7 +27,7 @@
     </Style>
     <Style Selector="StackPanel.inspectorSection">
       <Setter Property="Spacing" Value="{StaticResource Space8}" />
-      <Setter Property="Margin" Value="16,16,16,16" />
+      <Setter Property="Margin" Value="15,16,15,16" />
     </Style>
     <Style Selector="Border.inspectorDivider">
       <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
@@ -59,7 +59,7 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Padding" Value="16,0,16,16" />
+      <Setter Property="Padding" Value="15,0,15,16" />
       <Setter Property="IsExpanded" Value="False" />
     </Style>
     <Style Selector="Expander.inspectorGroup /template/ ToggleButton#ExpanderHeader">
@@ -69,7 +69,7 @@
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="CornerRadius" Value="0" />
       <Setter Property="MinHeight" Value="{DynamicResource StandardControl}" />
-      <Setter Property="Padding" Value="16,8" />
+      <Setter Property="Padding" Value="15,8" />
     </Style>
     <!-- The app's button template carries no expander glyph; the header shows its own chevron. -->
     <Style Selector="Expander.inspectorGroup PathIcon.expanderChevron">
@@ -85,14 +85,6 @@
     <Style Selector=":is(TextBlock).definitionLabel, :is(TextBlock).definitionValue">
       <Setter Property="FontSize" Value="{DynamicResource BodySize}" />
       <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-    </Style>
-    <Style Selector="ListBox#RepairList ListBoxItem">
-      <Setter Property="Padding" Value="4,0" />
-      <Setter Property="MinHeight" Value="32" />
-    </Style>
-    <Style Selector="ListBox#RepairList CheckBox">
-      <Setter Property="MinHeight" Value="0" />
-      <Setter Property="Padding" Value="0" />
     </Style>
     <!-- An outdated section stays readable for comparison, but never looks like a current result. -->
     <Style Selector="views|SectionSummaryView.outdated">
@@ -123,7 +115,7 @@
     </Border>
 
     <!-- Inputs on the left, the drawing in the middle and, from the first recognized section on, that section on the right. -->
-    <Grid x:Name="ImportMain" Grid.Row="1" ColumnDefinitions="320,*,Auto">
+    <Grid x:Name="ImportMain" Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
       <!-- Drawing area: the original drawing with its tools, always shown and always active. -->
       <Border x:Name="DrawingArea" Grid.Column="1" Background="{DynamicResource CanvasBackground}">
         <Grid ColumnDefinitions="Auto,*">
@@ -227,11 +219,6 @@
               </StackPanel>
             </Button>
           </StackPanel>
-          <Border x:Name="CanvasLegend" Grid.Column="1" IsVisible="{Binding CanNavigateDrawing}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12"
-                  Padding="8,4" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
-                  CornerRadius="{DynamicResource RadiusXS}" IsHitTestVisible="False">
-            <TextBlock Classes="canvasCaption" x:Name="CanvasCaptionText" Text="{Binding CanvasCaption}" />
-          </Border>
           <!-- The note beside the current place, in the style of the entity flyouts. It belongs to the drawing and stays open
                while elements are clicked, so it lies on the drawing instead of in a popup. -->
           <Canvas x:Name="ReviewLayer" Grid.Column="1" ClipToBounds="True">
@@ -293,149 +280,91 @@
         </Grid>
       </Border>
 
-      <!-- Tool column: drawing space, scale, preparation and diagnostics. Only the side columns scroll. -->
-      <Border x:Name="InspectorColumn" Grid.Column="0" Background="{DynamicResource AppBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0">
-      <ScrollViewer x:Name="InspectorScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel x:Name="Inspector" Grid.IsSharedSizeScope="True">
-          <Border Classes="inspectorDivider">
-            <StackPanel x:Name="DimensionsSection" Classes="inspectorSection">
-              <TextBlock Classes="sectionTitle" Text="{x:Static resources:Strings.CadImportDimensionsHeading}" />
-              <StackPanel Spacing="{StaticResource Space4}" IsVisible="{Binding ShowSpaceSelector}">
-                <TextBlock Classes="caption" Text="{x:Static resources:Strings.CadImportSpace}" />
-                <ComboBox x:Name="SpaceSelector" ItemsSource="{Binding SpaceNames}" SelectedIndex="{Binding SelectedSpaceIndex}" HorizontalAlignment="Stretch"
-                          AutomationProperties.Name="{x:Static resources:Strings.CadImportSpace}" />
-              </StackPanel>
-              <!-- The unit symbols need little room; the scale caption keeps one line beside it. -->
-              <Grid x:Name="ScaleInputs" ColumnDefinitions="96,*" ColumnSpacing="{StaticResource Space12}" RowDefinitions="Auto,Auto" RowSpacing="{StaticResource Space4}">
-                <TextBlock x:Name="UnitCaption" Classes="caption" Text="{x:Static resources:Strings.CadImportUnitShort}" TextWrapping="Wrap" />
-                <TextBlock x:Name="ScaleCaption" Grid.Column="1" Classes="caption" Text="{x:Static resources:Strings.CadImportScale}" TextWrapping="Wrap" />
-                <ComboBox x:Name="UnitSelector" Grid.Row="1" ItemsSource="{Binding Units}" SelectedIndex="{Binding UnitIndex}" HorizontalAlignment="Stretch"
-                          AutomationProperties.Name="{x:Static resources:Strings.CadImportUnit}" ToolTip.Tip="{x:Static resources:Strings.CadImportUnit}" />
-                <TextBox x:Name="ScaleInput" Grid.Row="1" Grid.Column="1" Text="{Binding ScaleText}" Height="{DynamicResource StandardControl}"
-                         AutomationProperties.Name="{x:Static resources:Strings.CadImportScale}" ToolTip.Tip="{x:Static resources:Strings.CadImportScaleTip}" />
-              </Grid>
-              <TextBlock Classes="caption" Text="{Binding ExtentLabel}" Margin="0,4,0,0" />
-              <TextBlock x:Name="ExtentValue" Classes="extentValue" Text="{Binding ExtentText, TargetNullValue=—}" TextWrapping="Wrap" />
-              <TextBlock x:Name="UnitHintText" Classes="hint" Text="{Binding UnitHint}" IsVisible="{Binding UnitHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-              <TextBlock x:Name="ScaleHintText" Classes="hint" Text="{Binding ScaleHint}" IsVisible="{Binding ScaleHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            </StackPanel>
-          </Border>
-
-          <Border Classes="inspectorDivider">
-            <StackPanel x:Name="PreparationSection" Classes="inspectorSection">
-              <TextBlock Classes="sectionTitle" Text="{x:Static resources:Strings.CadImportPreparationHeading}" />
-              <Button x:Name="PrepareButton" Classes="secondary" Command="{Binding PrepareCommand}" Content="{Binding PrepareText}"
-                      HorizontalAlignment="Left" Height="{DynamicResource StandardControl}"
-                      AutomationProperties.Name="{Binding PrepareText}" ToolTip.Tip="{x:Static resources:Strings.CadImportPrepareTip}" />
-              <StackPanel x:Name="OutcomePanel" Spacing="{StaticResource Space4}" IsVisible="{Binding OutcomeTitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Space8}">
-                  <Panel VerticalAlignment="Top" Margin="0,1,0,0">
-                    <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.CheckmarkCircle}" Foreground="{DynamicResource Accent}" IsVisible="{Binding IsSuccess}" />
-                    <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Info}" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding IsWarning}" />
-                    <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ErrorCircle}" Foreground="{DynamicResource Error}" IsVisible="{Binding IsError}" />
-                  </Panel>
-                  <TextBlock x:Name="OutcomeTitleText" Grid.Column="1" Classes="outcomeTitle" Classes.success="{Binding IsSuccess}" Classes.error="{Binding IsError}"
-                             Text="{Binding OutcomeTitle}" />
-                </Grid>
-                <TextBlock x:Name="OutcomeDetailText" Classes="hint" Text="{Binding OutcomeDetail}"
-                           IsVisible="{Binding OutcomeDetail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <!-- The places are explained and visited in the drawing. This button opens the note there again. -->
-                <Button x:Name="ShowProblemButton" Classes="secondary" Command="{Binding ShowProblemCommand}" IsVisible="{Binding HasPlaces}" Height="{DynamicResource StandardControl}"
-                        HorizontalAlignment="Left" Margin="0,4,0,0" Content="{Binding ShowProblemText}"
-                        AutomationProperties.Name="{Binding ShowProblemText}" ToolTip.Tip="{x:Static resources:Strings.CadImportShowProblemTip}" />
-                <!-- It concerns all places, not only the one the note belongs to. -->
-                <Button x:Name="ApproveRepairsButton" Classes="secondary" Command="{Binding ApproveRepairsCommand}" IsVisible="{Binding HasSeveralPendingRepairs}" Height="{DynamicResource StandardControl}"
-                        HorizontalAlignment="Left" Margin="0,4,0,0" Content="{x:Static resources:Strings.CadImportApproveRepairs}"
-                        AutomationProperties.Name="{x:Static resources:Strings.CadImportApproveRepairs}" ToolTip.Tip="{x:Static resources:Strings.CadImportApproveRepairsTip}" />
-              </StackPanel>
-              <!-- What the user has changed. The file does not contain it, and every step can be taken back. -->
-              <Grid x:Name="EditsRow" ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource Space4}" IsVisible="{Binding ShowsEdits}">
-                <TextBlock x:Name="EditsLabel" Classes="hint" Text="{Binding EditsText}" VerticalAlignment="Center" ToolTip.Tip="{x:Static resources:Strings.CadImportEditsTip}" />
-                <Button x:Name="UndoEditButton" Grid.Column="1" Classes="iconToolbar" Width="32" Padding="0" VerticalAlignment="Top" Command="{Binding UndoEditCommand}"
-                        AutomationProperties.Name="{x:Static resources:Strings.CadImportUndoEdit}" ToolTip.Tip="{x:Static resources:Strings.CadImportUndoEditTip}">
-                  <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ArrowCounterclockwise}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+      <!-- What the user has to know about the drawing itself, in the same kind of panel as the model of a project window. It never
+           closes by itself, because the dimensions are what the user checks. -->
+      <controls:PanelHost x:Name="DrawingPanelHost" Grid.Column="0" ClipToBounds="True" TargetWidth="{Binding DrawingPanelWidth}">
+        <Border x:Name="DrawingPanel" Background="{DynamicResource SurfaceSubtle}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0">
+          <Grid RowDefinitions="Auto,*">
+            <Border Height="52" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto" Margin="15,13,15,11">
+                <TextBlock x:Name="DrawingPanelTitle" Text="{x:Static resources:Strings.CadImportPanelTitle}" Classes="sectionTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button x:Name="DrawingPanelCollapseButton" Grid.Column="1" Classes="ghost" Width="27" Height="27" Padding="0" CornerRadius="4"
+                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Command="{Binding ToggleDrawingPanelCommand}"
+                        AutomationProperties.Name="{x:Static resources:Strings.CollapsePanel}" ToolTip.Tip="{x:Static resources:Strings.CollapsePanel}">
+                  <Grid Width="17" Height="17">
+                    <PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.PanelLeftArea}" Width="17" Height="17" Opacity="0.3" Foreground="{DynamicResource TextSecondary}" />
+                    <PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.PanelLeft}" Width="17" Height="17" Foreground="{DynamicResource TextSecondary}" />
+                  </Grid>
                 </Button>
-                <Button x:Name="RedoEditButton" Grid.Column="2" Classes="iconToolbar" Width="32" Padding="0" VerticalAlignment="Top" Command="{Binding RedoEditCommand}"
-                        AutomationProperties.Name="{x:Static resources:Strings.CadImportRedoEdit}" ToolTip.Tip="{x:Static resources:Strings.CadImportRedoEditTip}">
-                  <!-- The arrow for undo, mirrored. -->
-                  <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ArrowCounterclockwise}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                            RenderTransform="scaleX(-1)" />
-                </Button>
-                <Button x:Name="ResetEditsButton" Grid.Row="1" Grid.ColumnSpan="3" Classes="ghost" HorizontalAlignment="Left" Margin="-8,4,0,0" Padding="8,0"
-                        Command="{Binding ResetEditsCommand}" IsVisible="{Binding CanResetEdits}" Content="{x:Static resources:Strings.CadImportResetEdits}"
-                        AutomationProperties.Name="{x:Static resources:Strings.CadImportResetEdits}" ToolTip.Tip="{x:Static resources:Strings.CadImportResetEditsTip}" />
               </Grid>
-            </StackPanel>
-          </Border>
-
-          <Border Classes="inspectorDivider">
-            <Expander x:Name="AccuracyGroup" Classes="inspectorGroup" AutomationProperties.Name="{x:Static resources:Strings.CadImportAccuracyHeading}">
-              <Expander.Header>
-                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
-                  <PathIcon Classes="fluentIcon expanderChevron" Data="{StaticResource FluentIcon.ChevronRight}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
-                  <TextBlock Classes="bodyStrong" Text="{x:Static resources:Strings.CadImportAccuracyHeading}" />
-                  <TextBlock Classes="caption" Text="{Binding AccuracySummary}" VerticalAlignment="Center" />
-                </StackPanel>
-              </Expander.Header>
-              <StackPanel Spacing="{StaticResource Space8}">
-                <TextBlock Classes="hint" Text="{x:Static resources:Strings.CadImportAccuracyHint}" />
-                <Grid ColumnDefinitions="*,110" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="{StaticResource Space12}" RowSpacing="{StaticResource Space8}">
-                  <TextBlock Classes="definitionLabel" Text="{x:Static resources:Strings.CadImportContourTolerance}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                  <TextBox x:Name="ContourToleranceInput" Grid.Column="1" Text="{Binding ContourToleranceText}" Height="{DynamicResource StandardControl}"
-                           AutomationProperties.Name="{x:Static resources:Strings.CadImportContourTolerance}" />
-                  <TextBlock Grid.Row="1" Classes="definitionLabel" Text="{x:Static resources:Strings.CadImportConnectionTolerance}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                  <TextBox x:Name="ConnectionToleranceInput" Grid.Row="1" Grid.Column="1" Text="{Binding ConnectionToleranceText}" Height="{DynamicResource StandardControl}"
-                           AutomationProperties.Name="{x:Static resources:Strings.CadImportConnectionTolerance}" />
-                  <TextBlock Grid.Row="2" Classes="definitionLabel" Text="{x:Static resources:Strings.CadImportPlaneTolerance}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                  <TextBox x:Name="PlaneToleranceInput" Grid.Row="2" Grid.Column="1" Text="{Binding PlaneToleranceText}" Height="{DynamicResource StandardControl}"
-                           AutomationProperties.Name="{x:Static resources:Strings.CadImportPlaneTolerance}" />
-                </Grid>
+            </Border>
+            <ScrollViewer x:Name="DrawingPanelScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+              <StackPanel>
+                <Border Classes="inspectorDivider">
+                  <StackPanel x:Name="DimensionsSection" Classes="inspectorSection">
+                    <StackPanel Spacing="{StaticResource Space4}" IsVisible="{Binding ShowSpaceSelector}">
+                      <TextBlock Classes="caption" Text="{x:Static resources:Strings.CadImportSpace}" />
+                      <ComboBox x:Name="SpaceSelector" ItemsSource="{Binding SpaceNames}" SelectedIndex="{Binding SelectedSpaceIndex}" HorizontalAlignment="Stretch"
+                                AutomationProperties.Name="{x:Static resources:Strings.CadImportSpace}" />
+                    </StackPanel>
+                    <!-- The unit symbols need little room; the scale caption keeps one line beside it. -->
+                    <Grid x:Name="ScaleInputs" ColumnDefinitions="78,*" ColumnSpacing="{StaticResource Space8}" RowDefinitions="Auto,Auto" RowSpacing="{StaticResource Space4}">
+                      <TextBlock x:Name="UnitCaption" Classes="caption" Text="{x:Static resources:Strings.CadImportUnitShort}" TextWrapping="Wrap" />
+                      <TextBlock x:Name="ScaleCaption" Grid.Column="1" Classes="caption" Text="{x:Static resources:Strings.CadImportScale}" TextWrapping="Wrap" />
+                      <ComboBox x:Name="UnitSelector" Grid.Row="1" Padding="8,0,0,0" ItemsSource="{Binding Units}" SelectedIndex="{Binding UnitIndex}" HorizontalAlignment="Stretch"
+                                AutomationProperties.Name="{x:Static resources:Strings.CadImportUnit}" ToolTip.Tip="{x:Static resources:Strings.CadImportUnit}" />
+                      <TextBox x:Name="ScaleInput" Grid.Row="1" Grid.Column="1" Text="{Binding ScaleText}" Height="{DynamicResource StandardControl}"
+                               AutomationProperties.Name="{x:Static resources:Strings.CadImportScale}" ToolTip.Tip="{x:Static resources:Strings.CadImportScaleTip}" />
+                    </Grid>
+                    <TextBlock Classes="caption" Text="{Binding ExtentLabel}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock x:Name="ExtentValue" Classes="extentValue" Text="{Binding ExtentText, TargetNullValue=—}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="UnitHintText" Classes="hint" Text="{Binding UnitHint}" IsVisible="{Binding UnitHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock x:Name="ScaleHintText" Classes="hint" Text="{Binding ScaleHint}" IsVisible="{Binding ScaleHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  </StackPanel>
+                </Border>
+                <Border Classes="inspectorDivider">
+                  <Expander x:Name="AccuracyGroup" Classes="inspectorGroup" AutomationProperties.Name="{x:Static resources:Strings.CadImportAccuracyHeading}">
+                    <Expander.Header>
+                      <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+                        <PathIcon Classes="fluentIcon expanderChevron" Data="{StaticResource FluentIcon.ChevronRight}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                        <TextBlock Classes="bodyStrong" Text="{x:Static resources:Strings.CadImportAccuracyHeading}" />
+                        <TextBlock Classes="caption" Text="{Binding AccuracySummary}" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Expander.Header>
+                    <!-- What each limit means is told by its tooltip. -->
+                    <Grid x:Name="AccuracyInputs" Margin="0,4,0,0" ColumnDefinitions="*,60,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="{StaticResource Space8}" RowSpacing="{StaticResource Space8}">
+                      <TextBlock Classes="definitionLabel" Text="{x:Static resources:Strings.CadImportContourTolerance}" VerticalAlignment="Center" TextWrapping="Wrap" ToolTip.Tip="{x:Static resources:Strings.CadImportContourToleranceTip}" />
+                      <TextBox x:Name="ContourToleranceInput" Padding="8,0" VerticalContentAlignment="Center" Grid.Column="1" Text="{Binding ContourToleranceText}" Height="{DynamicResource StandardControl}"
+                               AutomationProperties.Name="{x:Static resources:Strings.CadImportContourTolerance}" ToolTip.Tip="{x:Static resources:Strings.CadImportContourToleranceTip}" />
+                      <TextBlock Grid.Column="2" Classes="caption" Text="mm" VerticalAlignment="Center" />
+                      <TextBlock Grid.Row="1" Classes="definitionLabel" Text="{x:Static resources:Strings.CadImportConnectionTolerance}" VerticalAlignment="Center" TextWrapping="Wrap" ToolTip.Tip="{x:Static resources:Strings.CadImportConnectionToleranceTip}" />
+                      <TextBox x:Name="ConnectionToleranceInput" Padding="8,0" VerticalContentAlignment="Center" Grid.Row="1" Grid.Column="1" Text="{Binding ConnectionToleranceText}" Height="{DynamicResource StandardControl}"
+                               AutomationProperties.Name="{x:Static resources:Strings.CadImportConnectionTolerance}" ToolTip.Tip="{x:Static resources:Strings.CadImportConnectionToleranceTip}" />
+                      <TextBlock Grid.Row="1" Grid.Column="2" Classes="caption" Text="mm" VerticalAlignment="Center" />
+                      <TextBlock Grid.Row="2" Classes="definitionLabel" Text="{x:Static resources:Strings.CadImportPlaneTolerance}" VerticalAlignment="Center" TextWrapping="Wrap" ToolTip.Tip="{x:Static resources:Strings.CadImportPlaneToleranceTip}" />
+                      <TextBox x:Name="PlaneToleranceInput" Padding="8,0" VerticalContentAlignment="Center" Grid.Row="2" Grid.Column="1" Text="{Binding PlaneToleranceText}" Height="{DynamicResource StandardControl}"
+                               AutomationProperties.Name="{x:Static resources:Strings.CadImportPlaneTolerance}" ToolTip.Tip="{x:Static resources:Strings.CadImportPlaneToleranceTip}" />
+                      <TextBlock Grid.Row="2" Grid.Column="2" Classes="caption" Text="mm" VerticalAlignment="Center" />
+                    </Grid>
+                  </Expander>
+                </Border>
               </StackPanel>
-            </Expander>
-          </Border>
-          <Border Classes="inspectorDivider">
-            <Expander x:Name="DetailsGroup" Classes="inspectorGroup" AutomationProperties.Name="{x:Static resources:Strings.CadImportDetailsHeading}">
-              <Expander.Header>
-                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
-                  <PathIcon Classes="fluentIcon expanderChevron" Data="{StaticResource FluentIcon.ChevronRight}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
-                  <TextBlock Classes="bodyStrong" Text="{x:Static resources:Strings.CadImportDetailsHeading}" />
-                </StackPanel>
-              </Expander.Header>
-              <StackPanel Spacing="{StaticResource Space8}">
-                <StackPanel x:Name="RepairPanel" Spacing="{StaticResource Space4}" IsVisible="{Binding HasRepairs}">
-                  <TextBlock Classes="hint" Text="{x:Static resources:Strings.CadImportRepairsHint}" />
-                  <ListBox x:Name="RepairList" Classes="materialFilters" ItemsSource="{Binding Repairs}" SelectedItem="{Binding SelectedRepair}" MaxHeight="200"
-                           AutomationProperties.Name="{x:Static resources:Strings.CadImportRepairsName}">
-                    <ListBox.ItemTemplate>
-                      <DataTemplate x:DataType="vm:CadRepairProposalItem">
-                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Space8}">
-                          <CheckBox IsChecked="{Binding IsIncluded}" MinWidth="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding Label}" />
-                          <TextBlock Grid.Column="1" Classes="definitionLabel" Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        </Grid>
-                      </DataTemplate>
-                    </ListBox.ItemTemplate>
-                  </ListBox>
-                </StackPanel>
-                <SelectableTextBlock x:Name="DetailsText" Classes="hint" Text="{Binding DetailsText}" TextWrapping="Wrap" />
-              </StackPanel>
-            </Expander>
-          </Border>
-          <Border Classes="inspectorDivider">
-            <Expander x:Name="DiagnosticsGroup" Classes="inspectorGroup" AutomationProperties.Name="{x:Static resources:Strings.CadImportDiagnosticsHeading}">
-              <Expander.Header>
-                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
-                  <PathIcon Classes="fluentIcon expanderChevron" Data="{StaticResource FluentIcon.ChevronRight}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
-                  <TextBlock Classes="bodyStrong" Text="{x:Static resources:Strings.CadImportDiagnosticsHeading}" />
-                </StackPanel>
-              </Expander.Header>
-              <TextBox x:Name="DiagnosticsText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="120" MaxHeight="320"
-                       FontFamily="{DynamicResource MonospaceFont}" FontSize="{DynamicResource SecondarySize}" Text="{Binding DiagnosticsText, Mode=OneWay}"
-                       AutomationProperties.Name="{x:Static resources:Strings.CadImportDiagnosticsHeading}" />
-            </Expander>
-          </Border>
-        </StackPanel>
-      </ScrollViewer>
-      </Border>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+        <Border Background="{DynamicResource SurfaceSubtle}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0" />
+        <Button x:Name="DrawingPanelStrip" Classes="ghost" Width="30" Height="NaN" Padding="0,13,0,0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Top" Command="{Binding ToggleDrawingPanelCommand}"
+                AutomationProperties.Name="{x:Static resources:Strings.ShowPanel}" ToolTip.Tip="{x:Static resources:Strings.CadImportPanelTitle}">
+          <StackPanel Spacing="10">
+            <PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.PanelLeft}" Width="17" Height="17" HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}" />
+            <LayoutTransformControl HorizontalAlignment="Center">
+              <LayoutTransformControl.LayoutTransform><RotateTransform Angle="-90" /></LayoutTransformControl.LayoutTransform>
+              <TextBlock Text="{x:Static resources:Strings.CadImportPanelTitle}" TextWrapping="NoWrap" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}" />
+            </LayoutTransformControl>
+          </StackPanel>
+        </Button>
+      </controls:PanelHost>
 
       <!-- Result column: the last recognized section as in the section library. An input change marks it as outdated. -->
       <Border x:Name="ResultColumn" Grid.Column="2" Width="360" IsVisible="{Binding HasSection}" Background="{DynamicResource SurfaceSubtle}"

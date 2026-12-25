@@ -50,19 +50,12 @@ public sealed partial class CadImportWorkspaceViewModel
     private ImmutableList<Correction> undone = [];
     private Unplaced? unplaced;
 
-    /// <summary>Takes back the last correction.</summary>
-    public ActionCommand UndoEditCommand { get; private set; } = null!;
-    /// <summary>Makes the correction taken back last again.</summary>
-    public ActionCommand RedoEditCommand { get; private set; } = null!;
     /// <summary>Takes back all corrections in one step.</summary>
     public ActionCommand ResetEditsCommand { get; private set; } = null!;
 
     public bool CanUndoEdit => history.Any(Changes);
     public bool CanRedoEdit => undone.Any(Changes);
     public bool CanResetEdits => !additions.IsEmpty || !gapDecisions.IsEmpty || poses.Values.Any(pose => !pose.IsOriginal) || Dropped().Any();
-    /// <summary>Whether there is a correction to name, to take back or to make again.</summary>
-    public bool ShowsEdits => CanUndoEdit || CanRedoEdit || CanResetEdits;
-
     /// <summary>What the user has changed, one kind in each line.</summary>
     public string EditsText
     {
@@ -80,16 +73,14 @@ public sealed partial class CadImportWorkspaceViewModel
 
     private void CreateEditCommands()
     {
-        UndoEditCommand = new ActionCommand(() => UndoEdit(), () => CanUndoEdit);
-        RedoEditCommand = new ActionCommand(() => RedoEdit(), () => CanRedoEdit);
         ResetEditsCommand = new ActionCommand(() => Correct([], NoDecisions, select: Dropped(), reset: true), () => CanResetEdits);
     }
 
     private void NotifyEdits()
     {
-        Notify(nameof(HasAdditions)); Notify(nameof(AdditionsText)); Notify(nameof(CanvasCaption));
-        Notify(nameof(ShowsEdits)); Notify(nameof(EditsText)); Notify(nameof(CanUndoEdit)); Notify(nameof(CanRedoEdit)); Notify(nameof(CanResetEdits));
-        UndoEditCommand.Refresh(); RedoEditCommand.Refresh(); ResetEditsCommand.Refresh();
+        Notify(nameof(HasAdditions)); Notify(nameof(AdditionsText));
+        Notify(nameof(EditsText)); Notify(nameof(CanUndoEdit)); Notify(nameof(CanRedoEdit)); Notify(nameof(CanResetEdits));
+        UndoCommand.Refresh(); RedoCommand.Refresh(); ResetEditsCommand.Refresh();
     }
 
     /// <summary>

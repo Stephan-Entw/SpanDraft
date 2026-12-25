@@ -96,7 +96,7 @@ public sealed class CadGapClosingTests
         Assert.Equal((0, "Bogen, Wölbung danach anklicken"), (drawing.Canvas.GapPreview.Count, model.ProblemDetail));
 
         // Escape and undo do without it, and the tool from before is active again.
-        foreach (var leave in new Action[] { () => drawing.Key(Key.Escape, KeyModifiers.None), () => CadEditHistoryTests.Undo(drawing), () => drawing.Press("ShowProblemButton") })
+        foreach (var leave in new Action[] { () => drawing.Key(Key.Escape, KeyModifiers.None), () => CadEditHistoryTests.Undo(drawing), () => drawing.Press("ShowProblemMenuItem") })
         {
             drawing.Press("CurveButton");
             Assert.True(model.IsArcMode && model.IsReviewOpen);

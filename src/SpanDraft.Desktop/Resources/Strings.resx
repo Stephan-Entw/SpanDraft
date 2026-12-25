@@ -800,6 +800,16 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportPreviewMenuItem" xml:space="preserve"><value>CAD Import (experimental)</value></data>
   <data name="CadImportWindowTitle" xml:space="preserve"><value>Import CAD section (experimental)</value></data>
   <data name="CadImportTitle" xml:space="preserve"><value>Import CAD section</value></data>
+  <data name="CadImportPanelTitle" xml:space="preserve"><value>Drawing</value></data>
+  <data name="CadImportCloseWindow" xml:space="preserve"><value>Close window</value></data>
+  <data name="CadImportShowPlaces" xml:space="preserve"><value>Show</value></data>
+  <data name="CadImportStatusOpen" xml:space="preserve"><value>The selection encloses no area yet. Click the missing lines.</value></data>
+  <data name="CadImportCopyDiagnosis" xml:space="preserve"><value>Copy import diagnosis</value></data>
+  <data name="CadImportDiagnosisCopied" xml:space="preserve"><value>Import diagnosis copied to the clipboard.</value></data>
+  <data name="CadImportReplaceQuestion" xml:space="preserve"><value>The changes to “{0}” are lost when another file is opened.</value></data>
+  <data name="CadImportContourToleranceTip" xml:space="preserve"><value>The calculated section deviates from the drawing by at most this distance. All deviations together stay within this limit.</value></data>
+  <data name="CadImportConnectionToleranceTip" xml:space="preserve"><value>Up to this size the program can close gaps between two ends. Larger ones stay open and are shown.</value></data>
+  <data name="CadImportPlaneToleranceTip" xml:space="preserve"><value>Points of the drawing may lie outside a common plane by at most this distance.</value></data>
   <data name="CadImportCancelTip" xml:space="preserve"><value>Discard this import and close the window</value></data>
   <data name="CadImportApplyTip" xml:space="preserve"><value>Available when a verified section is present</value></data>
   <data name="CadImportApplyNotConnected" xml:space="preserve"><value>Adoption is not connected in this experimental version. Nothing was saved.</value></data>
@@ -818,17 +828,11 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportSketchStart" xml:space="preserve"><value>Start point</value></data>
   <data name="CadImportSketchEnd" xml:space="preserve"><value>End point</value></data>
   <data name="CadImportSketchCurvature" xml:space="preserve"><value>Curvature</value></data>
-  <data name="CadImportLegendAdded" xml:space="preserve"><value>additions dashed</value></data>
   <data name="CadImportAdditions" xml:space="preserve"><value>Added: {0}</value></data>
   <data name="CadImportEditsMerged" xml:space="preserve"><value>Endpoints merged: {0}</value></data>
   <data name="CadImportEditsRefused" xml:space="preserve"><value>Left open: {0}</value></data>
   <data name="CadImportEditsDeselected" xml:space="preserve"><value>Loose elements deselected: {0}</value></data>
   <data name="CadImportEditsNone" xml:space="preserve"><value>No changes</value></data>
-  <data name="CadImportEditsTip" xml:space="preserve"><value>Your changes to this drawing. The CAD file stays as it is. An added element is also removed when it is deselected with the Element tool.</value></data>
-  <data name="CadImportUndoEdit" xml:space="preserve"><value>Undo last change</value></data>
-  <data name="CadImportUndoEditTip" xml:space="preserve"><value>Undo the last change (Ctrl+Z)</value></data>
-  <data name="CadImportRedoEdit" xml:space="preserve"><value>Redo last change</value></data>
-  <data name="CadImportRedoEditTip" xml:space="preserve"><value>Redo the change taken back last (Ctrl+Shift+Z)</value></data>
   <data name="CadImportEditsTurned" xml:space="preserve"><value>Rotated: {0}°</value></data>
   <data name="CadImportEditsMirrored" xml:space="preserve"><value>Mirrored: {0}</value></data>
   <data name="CadImportRotate" xml:space="preserve"><value>Rotate</value></data>
@@ -848,7 +852,6 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportAngleError" xml:space="preserve"><value>Enter an angle from −360° to 360°</value></data>
   <data name="CadImportOrientationRefused" xml:space="preserve"><value>The section cannot be represented in this orientation.</value></data>
   <data name="CadImportResetEdits" xml:space="preserve"><value>Reset changes</value></data>
-  <data name="CadImportResetEditsTip" xml:space="preserve"><value>Remove added elements and decisions about gaps, select loose elements again that were deselected, and show the drawing as in the file. Selection, unit, scale and accuracy stay.</value></data>
   <data name="CadImportAddedLineOne" xml:space="preserve"><value>{0} line</value></data>
   <data name="CadImportAddedLineMany" xml:space="preserve"><value>{0} lines</value></data>
   <data name="CadImportAddedArcOne" xml:space="preserve"><value>{0} arc</value></data>
@@ -864,14 +867,11 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportViewSection" xml:space="preserve"><value>Section</value></data>
   <data name="CadImportCanvasName" xml:space="preserve"><value>Original drawing</value></data>
   <data name="CadImportCanvasHint" xml:space="preserve"><value>Click selects, dragging selects an area, the right or middle mouse button pans.</value></data>
-  <data name="CadImportCanvasLegend" xml:space="preserve"><value>Selection in blue · open places in red · shown place emphasized</value></data>
-  <data name="CadImportLegendDecision" xml:space="preserve"><value>to decide as rings</value></data>
   <data name="CadImportEmptyHint" xml:space="preserve"><value>No CAD file open. Use “Open file …” to load a DXF or DWG drawing.</value></data>
   <data name="CadImportSelectedOne" xml:space="preserve"><value>{0} element selected</value></data>
   <data name="CadImportSelectedMany" xml:space="preserve"><value>{0} elements selected</value></data>
   <data name="CadImportClosedContoursOne" xml:space="preserve"><value>{0} closed contour</value></data>
   <data name="CadImportClosedContoursMany" xml:space="preserve"><value>{0} closed contours</value></data>
-  <data name="CadImportDimensionsHeading" xml:space="preserve"><value>Dimensions</value></data>
   <data name="CadImportSpace" xml:space="preserve"><value>Drawing space</value></data>
   <data name="CadImportModelSpace" xml:space="preserve"><value>Model space</value></data>
   <data name="CadImportPaperSpace" xml:space="preserve"><value>Layout {0}</value></data>
@@ -880,24 +880,16 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportScale" xml:space="preserve"><value>Scale (drawing : actual)</value></data>
   <data name="CadImportScaleTip" xml:space="preserve"><value>Ratio of drawing to actual size, for example 1:1 or 2:1</value></data>
   <data name="CadImportExtentProved" xml:space="preserve"><value>Actual outer dimensions</value></data>
-  <data name="CadImportExtentIndicative" xml:space="preserve"><value>Outer dimensions from the preview (indicative)</value></data>
-  <data name="CadImportUnitFromFile" xml:space="preserve"><value>Unit taken from the file header.</value></data>
+  <data name="CadImportExtentIndicative" xml:space="preserve"><value>Outer dimensions (provisional)</value></data>
   <data name="CadImportUnitUnknown" xml:space="preserve"><value>Unit unknown in the file. Millimetres were proposed. Please check the dimensions.</value></data>
-  <data name="CadImportScaleEvidence" xml:space="preserve"><value>Scale evidence from the file or a dimension: {0} mm per drawing unit.</value></data>
+  <data name="CadImportScaleEvidence" xml:space="preserve"><value>According to the file or a dimension, one drawing unit is {0} mm. Please check unit and scale.</value></data>
   <data name="CadImportScaleConflict" xml:space="preserve"><value>Conflicting scale evidence: {0} mm per drawing unit. Please check the scale.</value></data>
-  <data name="CadImportPreparationHeading" xml:space="preserve"><value>Preparation</value></data>
-  <data name="CadImportPrepare" xml:space="preserve"><value>Prepare</value></data>
-  <data name="CadImportPrepareAgain" xml:space="preserve"><value>Prepare again</value></data>
-  <data name="CadImportPrepareTip" xml:space="preserve"><value>Prepare and verify the selected contours; clear rounding gaps are corrected</value></data>
+  <data name="CadImportPrepare" xml:space="preserve"><value>Calculate section</value></data>
   <data name="CadImportApproveRepairs" xml:space="preserve"><value>Merge all endpoints</value></data>
-  <data name="CadImportApproveRepairsTip" xml:space="preserve"><value>Bring the endpoints together at all reported gaps. The adjoining elements are lengthened or shortened for this. If they do not meet that way, their ends move to the middle of the gap.</value></data>
   <data name="CadImportRepairExtension" xml:space="preserve"><value>Exact</value></data>
   <data name="CadImportRepairApproximation" xml:space="preserve"><value>Approximated</value></data>
   <data name="CadImportRepairItem" xml:space="preserve"><value>{0}. {1} · {2}</value></data>
-  <data name="CadImportRepairsHint" xml:space="preserve"><value>Select a row to see the place in the drawing. A connection you uncheck stays open.</value></data>
-  <data name="CadImportRepairsName" xml:space="preserve"><value>Corrected connections</value></data>
   <data name="CadImportShowProblem" xml:space="preserve"><value>Show in drawing</value></data>
-  <data name="CadImportShowProblemTip" xml:space="preserve"><value>Mark this place in the drawing and zoom in</value></data>
   <data name="CadImportPreviousProblem" xml:space="preserve"><value>Previous place</value></data>
   <data name="CadImportNextProblem" xml:space="preserve"><value>Next place</value></data>
   <data name="CadImportProblemPosition" xml:space="preserve"><value>{0} of {1}</value></data>
@@ -915,7 +907,6 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportLooseMany" xml:space="preserve"><value>{0} loose lines</value></data>
   <data name="CadImportDeselect" xml:space="preserve"><value>Deselect</value></data>
   <data name="CadImportDeselectTip" xml:space="preserve"><value>Take the marked line out of the selection</value></data>
-  <data name="CadImportShowSolved" xml:space="preserve"><value>View solved places</value></data>
   <data name="CadImportPlaceRegion" xml:space="preserve"><value>Separate section</value></data>
   <data name="CadImportPlaceUnusable" xml:space="preserve"><value>Unusable element</value></data>
   <data name="CadImportPlaceSolved" xml:space="preserve"><value>Solved</value></data>
@@ -967,7 +958,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportUnusableOne" xml:space="preserve"><value>1 unusable element</value></data>
   <data name="CadImportUnusableMany" xml:space="preserve"><value>{0} unusable elements</value></data>
   <data name="CadImportUnusableDetail" xml:space="preserve"><value>Deselect it and replace it by lines or arcs.</value></data>
-  <data name="CadImportNotPossibleTitle" xml:space="preserve"><value>Preparation not possible</value></data>
+  <data name="CadImportNotPossibleTitle" xml:space="preserve"><value>No section possible</value></data>
   <data name="CadImportResultSolid" xml:space="preserve"><value>1 outer contour</value></data>
   <data name="CadImportResultHole" xml:space="preserve"><value>1 outer contour · 1 hole</value></data>
   <data name="CadImportResultHoles" xml:space="preserve"><value>1 outer contour · {0} holes</value></data>
@@ -987,21 +978,20 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportBlockRegions" xml:space="preserve"><value>Only one is possible. Deselect the others with “Area”.</value></data>
   <data name="CadImportBlockPlane" xml:space="preserve"><value>The contours cannot be proved to lie in one common plane.</value></data>
   <data name="CadImportBlockResource" xml:space="preserve"><value>A processing limit was reached.</value></data>
-  <data name="CadImportBlockGeneric" xml:space="preserve"><value>The section could not be verified. “Technical diagnostics” states the reason.</value></data>
+  <data name="CadImportBlockGeneric" xml:space="preserve"><value>The section could not be verified. “Help → Copy import diagnosis” states the reason.</value></data>
   <data name="CadImportBlockError" xml:space="preserve"><value>A processing error occurred.</value></data>
   <data name="CadImportOpenFailed" xml:space="preserve"><value>The file could not be opened: {0}</value></data>
-  <data name="CadImportReadFailed" xml:space="preserve"><value>The file contains no readable drawing ({0}). See “Technical diagnostics” for details.</value></data>
-  <data name="CadImportCancelled" xml:space="preserve"><value>Preparation cancelled.</value></data>
+  <data name="CadImportReadFailed" xml:space="preserve"><value>The file contains no readable drawing.</value></data>
+  <data name="CadImportCancelled" xml:space="preserve"><value>Calculation cancelled.</value></data>
   <data name="CadImportCancelRequested" xml:space="preserve"><value>Cancellation requested. The current processing step is still being finished.</value></data>
   <data name="CadImportCancelRun" xml:space="preserve"><value>Cancel calculation</value></data>
   <data name="CadImportStatusNoFile" xml:space="preserve"><value>No CAD file open.</value></data>
   <data name="CadImportStatusSelect" xml:space="preserve"><value>Click a profile in the drawing, and check unit and scale.</value></data>
-  <data name="CadImportStatusReady" xml:space="preserve"><value>Selection ready for preparation.</value></data>
   <data name="CadImportStatusPart" xml:space="preserve"><value>Part of a profile selected. Click its neighboring parts to add them.</value></data>
   <data name="CadImportStatusApart" xml:space="preserve"><value>The selected areas are not connected. Add the area between them or empty one of them.</value></data>
   <data name="CadImportPhaseRead" xml:space="preserve"><value>Reading the CAD file …</value></data>
   <data name="CadImportPhasePlace" xml:space="preserve"><value>Placing geometry and preparing the preview …</value></data>
-  <data name="CadImportPhasePrepare" xml:space="preserve"><value>Preparation running …</value></data>
+  <data name="CadImportPhasePrepare" xml:space="preserve"><value>Calculating the section …</value></data>
   <data name="CadImportPhaseAnalyze" xml:space="preserve"><value>Analysing selection, sources and contours …</value></data>
   <data name="CadImportPhasePlane" xml:space="preserve"><value>Proving the common contour plane …</value></data>
   <data name="CadImportPhaseConnections" xml:space="preserve"><value>Checking open connections …</value></data>
@@ -1009,11 +999,9 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportPhaseTopology" xml:space="preserve"><value>Validating topology and material regions …</value></data>
   <data name="CadImportPhaseCore" xml:space="preserve"><value>Calculating section properties …</value></data>
   <data name="CadImportAccuracyHeading" xml:space="preserve"><value>Accuracy</value></data>
-  <data name="CadImportAccuracyHint" xml:space="preserve"><value>The bounds apply to the actual section size. Connection and plane tolerances are local limits within the total contour budget.</value></data>
-  <data name="CadImportContourTolerance" xml:space="preserve"><value>Contour tolerance (mm)</value></data>
-  <data name="CadImportConnectionTolerance" xml:space="preserve"><value>Connection tolerance (mm)</value></data>
-  <data name="CadImportPlaneTolerance" xml:space="preserve"><value>Plane tolerance (mm)</value></data>
-  <data name="CadImportDetailsHeading" xml:space="preserve"><value>Preparation details</value></data>
+  <data name="CadImportContourTolerance" xml:space="preserve"><value>Max. contour deviation</value></data>
+  <data name="CadImportConnectionTolerance" xml:space="preserve"><value>Close gaps up to</value></data>
+  <data name="CadImportPlaneTolerance" xml:space="preserve"><value>Max. height deviation</value></data>
   <data name="CadImportDetailRun" xml:space="preserve"><value>Reader: {0} · placement: {1} · contour chains: {2} · open endpoints: {3} · import time: {4} ms</value></data>
   <data name="CadImportDetailAdded" xml:space="preserve"><value>New elements added · {0}</value></data>
   <data name="CadImportDetailAdjusted" xml:space="preserve"><value>Existing elements adjusted</value></data>
@@ -1031,7 +1019,6 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportDetailTotal" xml:space="preserve"><value>Total error bound: {0} of {1}</value></data>
   <data name="CadImportDetailCentroid" xml:space="preserve"><value>A = {0} mm² · centroid y/z = {1} / {2} mm</value></data>
   <data name="CadImportDetailInertia" xml:space="preserve"><value>Iy = {0} · Iz = {1} · Iyz = {2} mm⁴</value></data>
-  <data name="CadImportDiagnosticsHeading" xml:space="preserve"><value>Technical diagnostics</value></data>
   <data name="CadImportDiagnosticsCurrent" xml:space="preserve"><value>Current import finding</value></data>
   <data name="CadImportDiagnosticsNone" xml:space="preserve"><value>No import attempt yet.</value></data>
   <data name="CadImportDiagnosticsClear" xml:space="preserve"><value>No remaining import blockers.</value></data>

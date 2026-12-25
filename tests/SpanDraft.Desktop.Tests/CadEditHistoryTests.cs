@@ -80,11 +80,11 @@ public sealed class CadEditHistoryTests
         drawing.Settle();
         string before = State(drawing);
         Assert.Equal(2, model.Repairs.Count(repair => !repair.IsIncluded));
-        drawing.Press("ApproveRepairsButton");
+        drawing.Press("ApproveRepairsMenuItem");
         drawing.Settle();
         Assert.NotNull(model.Section);
         Assert.Contains("Endpunkte vereint: 2", model.EditsText);
-        drawing.Press("UndoEditButton");
+        drawing.Press("UndoMenuItem");
         drawing.Settle();
         Assert.Equal(before, State(drawing));
         Assert.True(model.CanUndoEdit); // the line
@@ -107,7 +107,7 @@ public sealed class CadEditHistoryTests
         drawing.Key(Key.Escape, KeyModifiers.None);
         drawing.Settle();
         string state = State(drawing);
-        Assert.False(model.CanUndoEdit || model.CanResetEdits || drawing.Named<Grid>("EditsRow").IsVisible);
+        Assert.False(model.CanUndoEdit || model.CanResetEdits || model.CanRedoEdit);
         Undo(drawing);
         Assert.Equal(state, State(drawing));
     }
@@ -188,7 +188,7 @@ public sealed class CadEditHistoryTests
         var model = drawing.Model;
         string original = State(drawing);
         var file = model.Geometry!.Strokes.Select(stroke => stroke.Points).ToArray();
-        Assert.False(drawing.Named<Button>("ResetEditsButton").IsVisible);
+        Assert.False(model.ResetEditsCommand.CanExecute(null));
 
         drawing.Press("RailLineButton");
         drawing.Click(0, 0);
@@ -198,7 +198,7 @@ public sealed class CadEditHistoryTests
         Visit(model, () => model.CanDeselect);
         drawing.Press("DeselectButton");
         drawing.Settle();
-        drawing.Press("ApproveRepairsButton");
+        drawing.Press("ApproveRepairsMenuItem");
         drawing.Settle();
         Assert.NotNull(model.Section);
         Small(model).IsIncluded = false;
@@ -208,7 +208,7 @@ public sealed class CadEditHistoryTests
 
         var steps = new List<CadImportWork>();
         model.WorkStarting = (kind, _) => { lock (steps) steps.Add(kind); };
-        drawing.Press("ResetEditsButton");
+        drawing.Press("ResetEditsMenuItem");
         Assert.False(model.CanApply);
         drawing.Settle();
         Assert.Equal(original, State(drawing));
@@ -243,7 +243,7 @@ public sealed class CadEditHistoryTests
         // An ordinary choice of the user stays: the opening is not part of the section any more.
         foreach (int line in new[] { 5, 6, 7, 8 }) model.Click(drawing.Entity(line), drawing.Entity(line));
         drawing.Settle();
-        drawing.Press("ResetEditsButton");
+        drawing.Press("ResetEditsMenuItem");
         drawing.Settle();
         Assert.Equal(Enumerable.Range(0, 5).Select(drawing.Entity).ToHashSet(), model.SelectedEntities);
 
@@ -253,7 +253,7 @@ public sealed class CadEditHistoryTests
         model.ClearSelection();
         Assert.Single(model.AddedEntities);
         Assert.True(model.CanResetEdits);
-        drawing.Press("ResetEditsButton");
+        drawing.Press("ResetEditsMenuItem");
         drawing.Settle();
         Assert.Empty(model.SelectedEntities);
         Assert.Empty(model.AddedEntities);
@@ -270,7 +270,7 @@ public sealed class CadEditHistoryTests
         drawing.Click(0, 40);
         Small(model).IsIncluded = false;
         drawing.Load(Damaged);
-        Assert.False(model.CanUndoEdit || model.CanResetEdits || model.ShowsEdits);
+        Assert.False(model.CanUndoEdit || model.CanResetEdits);
         Undo(drawing);
         drawing.Settle();
         Assert.Equal(9, model.Geometry!.Strokes.Count);

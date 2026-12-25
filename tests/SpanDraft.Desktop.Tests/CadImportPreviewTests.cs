@@ -51,7 +51,7 @@ public sealed class CadImportPreviewTests
         Complete(run);
         Assert.False(Named<ProgressBar>(window, "BusyIndicator").IsVisible);
         Assert.False(model.HasRepairs);
-        Assert.False(Named<Button>(window, "ApproveRepairsButton").IsEffectivelyEnabled);
+        Assert.False(model.ApproveRepairsCommand.CanExecute(null));
         Assert.Equal("Querschnitt bereit", model.OutcomeTitle);
         Assert.Equal("1 Außenkontur · 1 Aussparung", model.ResultTopology);
         Assert.Equal(model.ResultTopology, model.OutcomeDetail); // no repair, no mention of one
@@ -124,8 +124,8 @@ public sealed class CadImportPreviewTests
         // Cancelling the calculation in the status bar stops the run and keeps the window.
         Press(Named<Button>(window, "CancelOperationButton"));
         Complete(stopped);
-        Assert.Equal("Aufbereitung abgebrochen.", model.OutcomeTitle);
-        Assert.Equal("Aufbereitung abgebrochen.", model.StatusText);
+        Assert.Equal("Berechnung abgebrochen.", model.OutcomeTitle);
+        Assert.Equal("Berechnung abgebrochen.", model.StatusText);
         Assert.False(model.CanApply);
         Assert.False(model.HasRepairs);
 
@@ -137,7 +137,7 @@ public sealed class CadImportPreviewTests
         Assert.True(model.HasSection);
         Assert.False(model.IsSectionOutdated);
         Assert.False(model.HasProblems);
-        Assert.False(Named<Button>(window, "ApproveRepairsButton").IsVisible);
+        Assert.False(model.HasSeveralPendingRepairs);
         Assert.Contains("Durch Verlängern oder Kürzen exakt verbunden: 1", model.DetailsText);
         Assert.Contains("Größte Korrektur: 5E-05 mm", model.DetailsText);
         Assert.Equal(1, model.ContourCount);
@@ -148,7 +148,7 @@ public sealed class CadImportPreviewTests
         Assert.False(model.CanApply);
         Assert.DoesNotContain("Iyz =", model.DetailsText);
         Assert.Equal("8 × 8 mm", model.ExtentText);
-        Assert.Equal("Außenabmessungen aus der Vorschau (indikativ)", model.ExtentLabel);
+        Assert.Equal("Außenabmessungen (vorläufig)", model.ExtentLabel);
         var units = Named<ComboBox>(window, "UnitSelector");
         units.SelectedIndex = 1;
         Assert.Equal("80 × 80 mm", model.ExtentText);
@@ -191,16 +191,8 @@ public sealed class CadImportPreviewTests
         var item = Assert.Single(model.Repairs);
         Assert.True(item.IsIncluded);
 
-        // Selecting a row shows the place in the original drawing and keeps the verified section.
-        var canvas = Named<CadPreviewCanvas>(window, "DrawingCanvas");
-        double zoom = canvas.Zoom;
-        model.SelectedRepair = item;
-        Assert.False(model.IsSectionOutdated);
-        Assert.Equal(item.Proposal.FirstOriginal, model.Focus!.Points[0]);
-        Assert.Same(model.Focus, canvas.Focused);
-        Assert.True(canvas.Zoom > zoom);
-        Assert.Equal(0, Shown(canvas).X, 6);
-        Assert.Equal(0, Shown(canvas).Y, 3);
+        // The status bar mentions the correction. The section is verified with it.
+        Assert.Equal("Querschnitt bereit · 1 Verbindung automatisch korrigiert", model.StatusText);
         Assert.True(model.CanApply);
 
         // Excluding it takes the result back at once and is prepared without another click. The contour then stays open and says why.
@@ -258,7 +250,7 @@ public sealed class CadImportPreviewTests
         Assert.Equal(2, model.Focus!.Points.Length);
 
         // One gap needs no "close all".
-        Assert.False(Named<Button>(window, "ApproveRepairsButton").IsVisible);
+        Assert.False(model.HasSeveralPendingRepairs);
         var close = Named<Button>(window, "CloseGapButton");
         Assert.True(close.IsVisible);
         Press(close);
@@ -392,14 +384,17 @@ public sealed class CadImportPreviewTests
         DesktopControlEnvironment.ArrangeSection(window, 1300, 800);
         Complete(window.LoadDrawingAsync(Read(ClosedSquare + LooseA + LooseB)));
         DesktopControlEnvironment.ArrangeSection(window, 1300, 800);
-        // Before the first preparation nothing starts by itself: a selection in progress is no problem.
-        foreach (var stroke in model.Geometry!.Strokes)
+        // While the selection encloses nothing, nothing starts by itself: a selection in progress is no problem.
+        foreach (var stroke in model.Geometry!.Strokes.Skip(1))
         {
             model.ElementModeCommand.Execute(null);
             model.Click(stroke.Entity, stroke.Curve);
         }
         Assert.True(model.Running.IsCompleted);
         Assert.Null(model.OutcomeTitle);
+        Assert.Equal("Die Auswahl umschließt noch keine Fläche. Fehlende Linien dazuklicken.", model.StatusText);
+        Assert.True(model.EndsAreExpected);
+        model.SetSelection(model.Geometry.Strokes.Select(stroke => stroke.Entity));
         model.ContourModeCommand.Execute(null);
 
         Complete(window.PrepareAsync());
@@ -470,8 +465,7 @@ public sealed class CadImportPreviewTests
         // The solved places can still be visited. That changes nothing, so the view stays there.
         Assert.False(model.HasProblems);
         Assert.Equal(new[] { true, true }, model.Problems.Select(place => place.IsSolved));
-        var show = Named<Button>(window, "ShowProblemButton");
-        Assert.Equal("Gelöste Stellen ansehen", show.Content);
+        var show = Named<MenuItem>(window, "ShowProblemMenuItem");
         Press(show);
         Assert.Equal("Alle Stellen sind gelöst.", model.ProblemDetail);
         Press(Named<Button>(window, "NextProblemButton"));
@@ -485,7 +479,7 @@ public sealed class CadImportPreviewTests
         Assert.True(model.IsContourMode);
         Complete(window.PrepareAsync());
         Assert.Empty(model.Problems);
-        Assert.False(show.IsVisible);
+        Assert.False(show.Command!.CanExecute(null));
         window.Close();
     }
 
@@ -535,7 +529,7 @@ public sealed class CadImportPreviewTests
         // Taking out what is loose leaves exactly the questions about the contour.
         while (model.Problems.Any(place => place is { Kind: CadImportProblemKind.Loose, IsSolved: false }))
         {
-            Press(Named<Button>(window, "ShowProblemButton"));
+            Press(Named<MenuItem>(window, "ShowProblemMenuItem"));
             while (!model.CanDeselect) Press(Named<Button>(window, "NextProblemButton"));
             Press(Named<Button>(window, "DeselectButton"));
             Complete(model.Running);
@@ -565,7 +559,7 @@ public sealed class CadImportPreviewTests
         window.Show();
         Relayout(window, 1300, 800);
         Complete(window.PrepareAsync());
-        Press(Named<Button>(window, "ShowProblemButton"));
+        Press(Named<MenuItem>(window, "ShowProblemMenuItem"));
         var canvas = Named<CadPreviewCanvas>(window, "DrawingCanvas");
         var points = Assert.Single(model.Problems).Points;
         Assert.Equal(2, points.Length);
@@ -651,7 +645,7 @@ public sealed class CadImportPreviewTests
         var canvas = Named<CadPreviewCanvas>(window, "DrawingCanvas");
         var note = Named<Border>(window, "ReviewFlyout");
         // The first place was shown before this size was arranged.
-        Press(Named<Button>(window, "ShowProblemButton"));
+        Press(Named<MenuItem>(window, "ShowProblemMenuItem"));
         Relayout(window, 1100, 650);
         AssertFree();
         // Also in the overview, where the line can lie anywhere.
@@ -741,7 +735,7 @@ public sealed class CadImportPreviewTests
         model.ContourToleranceText = "0,2";
         Complete(window.PrepareAsync());
         Assert.Equal("2 Lücken über 0,01 mm", model.OutcomeTitle);
-        Assert.True(Named<Button>(window, "ApproveRepairsButton").IsVisible);
+        Assert.True(model.HasSeveralPendingRepairs && Named<MenuItem>(window, "ApproveRepairsMenuItem").Command!.CanExecute(null));
 
         // Closing one gap leaves the other as an open question, not as something the user has refused.
         Press(Named<Button>(window, "CloseGapButton"));
@@ -749,7 +743,7 @@ public sealed class CadImportPreviewTests
         Assert.Equal(new[] { true, false }, model.Problems.Select(place => place.IsSolved));
         Assert.Equal("1 Lücke über 0,01 mm", model.OutcomeTitle);
         Assert.Equal("Lücke 0,05 mm", model.Problems[1].Title);
-        Assert.False(Named<Button>(window, "ApproveRepairsButton").IsVisible);
+        Assert.False(model.HasSeveralPendingRepairs);
         Assert.Null(model.Section);
 
         // A foreign line comes and goes: the closed gap is not asked for again.
@@ -855,7 +849,7 @@ public sealed class CadImportPreviewTests
         Assert.False(note.IsVisible);
         Assert.Equal(5, model.SelectedEntities.Count);
         Assert.True(model.HasProblems);
-        Press(Named<Button>(window, "ShowProblemButton"));
+        Press(Named<MenuItem>(window, "ShowProblemMenuItem"));
         Assert.True(note.IsVisible);
         Escape();
         Escape();
@@ -1005,7 +999,7 @@ public sealed class CadImportPreviewTests
         var model = window.Model;
         // A quarter disc whose divided arc has a rounding gap: one click takes the whole contour.
         Assert.Equal((4, 1), Click(GapQuarterDisc));
-        Complete(window.PrepareAsync());
+        Complete(model.Running);
         Assert.NotNull(model.Section);
         // A single chain whose own ends lie next to each other counts as closed, too.
         Assert.Equal((4, 1), Click(GapSquare));
@@ -1036,7 +1030,7 @@ public sealed class CadImportPreviewTests
         // foreign line its four sides are closed.
         Assert.Equal((4, 1), Click(GapSquare + foreign));
         Assert.Empty(model.OpenNodes);
-        Complete(window.PrepareAsync());
+        Complete(model.Running);
         Assert.NotNull(model.Section);
         window.Close();
 
@@ -1277,11 +1271,11 @@ public sealed class CadImportPreviewTests
     }
 
     [Theory]
-    [InlineData("de-DE", "0 Elemente ausgewählt · 0 geschlossene Konturen", "1 Element ausgewählt · 0 geschlossene Konturen",
+    [InlineData("de-DE", "1 Element ausgewählt · 0 geschlossene Konturen",
         "4 Elemente ausgewählt · 1 geschlossene Kontur", "8 Elemente ausgewählt · 2 geschlossene Konturen")]
-    [InlineData("en-US", "0 elements selected · 0 closed contours", "1 element selected · 0 closed contours",
+    [InlineData("en-US", "1 element selected · 0 closed contours",
         "4 elements selected · 1 closed contour", "8 elements selected · 2 closed contours")]
-    public void TheStatusBarCountsTheSelectionBeforeTheFileName(string cultureName, string none, string one, string contour, string two)
+    public void TheStatusBarCountsTheSelectionAndLeavesTheFileNameToTheHeader(string cultureName, string one, string contour, string two)
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope(cultureName);
@@ -1292,19 +1286,19 @@ public sealed class CadImportPreviewTests
         string second = ClosedSquare.Replace("|10|0|", "|10|10|", StringComparison.Ordinal).Replace("|10|4|", "|10|14|", StringComparison.Ordinal)
             .Replace("|11|0|", "|11|10|", StringComparison.Ordinal).Replace("|11|4|", "|11|14|", StringComparison.Ordinal).Replace("|5|1", "|5|2", StringComparison.Ordinal);
         Complete(window.LoadDrawingAsync(Read(ClosedSquare + second), "Profil.dxf"));
-        Assert.Equal(none + " · Profil.dxf", context.Text);
+        Assert.True(string.IsNullOrEmpty(context.Text));
         var entities = model.Geometry!.Strokes.Select(stroke => stroke.Entity).ToArray();
         model.SetSelection(entities.Take(1));
-        Assert.Equal(one + " · Profil.dxf", context.Text);
+        Assert.Equal(one, context.Text);
         model.SetSelection(entities.Take(4));
-        Assert.Equal(contour + " · Profil.dxf", context.Text);
+        Assert.Equal(contour, context.Text);
         Complete(window.PrepareAsync());
         Assert.NotNull(model.Section);
-        Assert.Equal(contour + " · Profil.dxf", context.Text);
+        Assert.Equal(contour, context.Text);
         model.SetSelection(entities);
-        Assert.Equal(two + " · Profil.dxf", context.Text);
+        Assert.Equal(two, context.Text);
         model.ClearSelection();
-        Assert.Equal(none + " · Profil.dxf", context.Text);
+        Assert.True(string.IsNullOrEmpty(context.Text));
         window.Close();
     }
 
@@ -1401,8 +1395,7 @@ public sealed class CadImportPreviewTests
         Complete(window.PrepareAsync());
         Assert.True(window.Model.HasPendingRepairs);
         Assert.True(window.Model.HasSeveralProblems);
-        foreach (string name in new[] { "AccuracyGroup", "DetailsGroup", "DiagnosticsGroup" })
-            Assert.False(Named<Expander>(window, name).IsExpanded);
+        Assert.False(Named<Expander>(window, "AccuracyGroup").IsExpanded);
         window.Show();
         DesktopControlEnvironment.ArrangeSection(window, 1100, 650);
         var root = (Control)window.Content!;
@@ -1415,14 +1408,15 @@ public sealed class CadImportPreviewTests
 
         Assert.All(new[] { "ImportFileName", "ImportToolRail" }, name => Assert.True(Within(Named<Control>(window, name), root), name));
 
-        // Without a verified section: tool column on the left, the drawing takes all remaining width.
-        var tools = Named<Border>(window, "InspectorColumn");
+        // Without a verified section: the panel on the left, as wide as in a project window, and the drawing in all remaining width.
+        var tools = Named<PanelHost>(window, "DrawingPanelHost");
         var drawing = Named<Border>(window, "DrawingArea");
         var results = Named<Border>(window, "ResultColumn");
         Assert.False(results.IsVisible);
-        Assert.Equal(320, tools.Bounds.Width);
+        double panel = EditorViewModel.OpenModelPanelWidth(1100);
+        Assert.Equal(panel, tools.Bounds.Width);
         Assert.Equal(0, tools.TranslatePoint(default, root)!.Value.X, 3);
-        Assert.Equal(320, drawing.TranslatePoint(default, root)!.Value.X, 3);
+        Assert.Equal(panel, drawing.TranslatePoint(default, root)!.Value.X, 3);
         Assert.Equal(1100, drawing.TranslatePoint(new Point(drawing.Bounds.Width, 0), root)!.Value.X, 3);
 
         // Unit and scale share one row: both captions stay on one line, so both inputs start at the same height.
@@ -1446,7 +1440,7 @@ public sealed class CadImportPreviewTests
         var place = shown.ScreenOf(window.Model.CurrentProblem!, null)!.Value;
         // The whole drawing is shown and this place is at its lower edge: the note moves above it instead of covering it.
         Assert.True(flyout.Bounds.Bottom <= place.Top, $"{flyout.Bounds} {place}");
-        Press(Named<Button>(window, "ShowProblemButton"));
+        Press(Named<MenuItem>(window, "ShowProblemMenuItem"));
         Relayout(window, 1100, 650);
         place = shown.ScreenOf(window.Model.CurrentProblem!, null)!.Value;
         Assert.True(place.Top > 0 && flyout.Bounds.Top >= place.Bottom, $"{flyout.Bounds} {place}");
@@ -1464,15 +1458,10 @@ public sealed class CadImportPreviewTests
             }
         }
         Assert.True(rows[0][0].TranslatePoint(new Point(0, rows[0][0].Bounds.Height), flyout)!.Value.Y <= rows[1][0].TranslatePoint(default, flyout)!.Value.Y);
-        Assert.True(Within(Named<Button>(window, "ApproveRepairsButton"), Named<StackPanel>(window, "PreparationSection")));
         var position = Named<TextBlock>(window, "ProblemPositionText");
         Assert.True(Within(position, flyout));
         Assert.Equal(1, position.TextLayout.TextLines.Count);
         Assert.True(position.Bounds.Left >= Named<TextBlock>(window, "ReviewTitle").Bounds.Right);
-        Assert.True(Within(Named<Button>(window, "ShowProblemButton"), Named<StackPanel>(window, "PreparationSection")));
-        // Only the side columns scroll: the outcome stays reachable within the tool column.
-        var inspector = Named<ScrollViewer>(window, "InspectorScroll");
-        Assert.True(inspector.Extent.Height >= inspector.Viewport.Height);
 
         // With a verified section: the result column appears on the right and stays when an input changes.
         Complete(window.LoadDrawingAsync(Read(ClosedSquare)));
@@ -1548,12 +1537,9 @@ public sealed class CadImportPreviewTests
         Assert.Empty(model.OpenNodes);
         Complete(window.PrepareAsync());
         Assert.Equal("4 × 4 mm", model.ExtentText);
-        model.SelectedRepair = Assert.Single(model.Repairs);
-        Assert.Equal(2, model.Focus!.Points.Length);
-        Assert.All(model.Focus.Points, node => Assert.Equal(1000000, node.X));
 
         // Excluded, the gap is an open end of the drawing and a problem at the same place.
-        model.SelectedRepair.IsIncluded = false;
+        Assert.Single(model.Repairs).IsIncluded = false;
         Complete(model.Running);
         Assert.Equal(2, model.OpenNodes.Count);
         Assert.All(model.OpenNodes.Concat(Assert.Single(model.Problems).Points), node => Assert.Equal(1000000, node.X));
@@ -1679,6 +1665,12 @@ public sealed class CadImportPreviewTests
         new((canvas.Bounds.Width / 2 - canvas.Offset.X) / canvas.Zoom, (canvas.Offset.Y - canvas.PlaceHeight / 2) / canvas.Zoom);
 
     // A command button acts through its command, as a pointer click or an automation invoke would.
+    private static void Press(MenuItem item)
+    {
+        Assert.True(item.IsEnabled && item.Command!.CanExecute(item.CommandParameter), item.Name);
+        item.Command.Execute(item.CommandParameter);
+    }
+
     private static void Press(Button button)
     {
         Assert.True(button.IsEffectivelyEnabled, button.Name);

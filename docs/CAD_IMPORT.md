@@ -680,6 +680,17 @@ Selection, markings, places and expected connections belong to the active drawin
 space. Changing the space clears them. The added elements stay in the space they were
 drawn in, and the decisions stay with their two ends.
 
+The window has the same frame as a project window. A panel on the left holds what concerns the
+drawing itself: the drawing space, unit and scale, the outer dimensions and the limits. It hints
+only at what needs a check, such as a unit the file does not name or evidence against the present
+scale. Only the user closes it, and another file opens it again. The status bar says in one
+sentence what is finished, wrong or next, and leads back to open places. The menu is defined once
+in the window. macOS mirrors it in its menu bar while the window is active, and Windows shows it
+in the title bar. Undo takes back the last point of an element being drawn before any step, and an
+input with the focus takes back its own entries. Another file asks first if corrections would be
+lost. Details of the preparation and technical diagnostics are not shown. "Copy import diagnosis"
+puts them on the clipboard.
+
 The preview distinguishes three outcomes. A verified section is shown at once with
 its values and the number of corrected connections, if any. Open connections,
 branches, several material regions and larger gaps ask the user to look at the
@@ -717,7 +728,10 @@ keeps the file, the other choices in the selection, unit, scale and tolerances. 
 removes the decisions from the whole history. After clearing a selection made by hand the
 history restores nothing in it, while chosen areas come back. Every restored state is examined like any other change.
 
-The first preparation is started by the user, or by [choosing an area](#choosing-the-material), and opens a round of corrections.
+The first preparation starts by itself as soon as the selection encloses an area, whether it was
+[chosen by its area](#choosing-the-material), line by line or by a drag, and opens a round of
+corrections. Until then the open ends of a selection are marked quietly, because a selection in
+progress is no mistake. "Calculate section" in the menu examines any selection.
 From then on, every change of the selection, the unit or a repair decision is
 prepared again without a request, and a typed number once its entry is
 finished. The previous result is withdrawn at once and never applies to the
@@ -786,8 +800,8 @@ Only a merge changes existing elements. The others add elements as one step of t
 They are offered only if each end is the nearest open end of the other, neither has several
 possible partners, and no unselected element continues there. Nothing is added without the
 user, because only the user knows what is missing. Ends of splines and ellipses are never
-moved. The preparation details name adjusted and added elements separately. Merging all gaps
-that wait for a decision concerns no single place, so it is offered beside the outcome.
+moved. The import diagnosis names adjusted and added elements separately. Merging all gaps
+that wait for a decision concerns no single place, so it is an entry of the menu.
 
 ### Choosing the material
 
