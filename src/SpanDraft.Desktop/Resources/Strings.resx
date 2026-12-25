@@ -812,7 +812,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportModeContour" xml:space="preserve"><value>Area</value></data>
   <data name="CadImportModeContourTip" xml:space="preserve"><value>Click an area to fill it as material, and again to empty it. Adjoining areas are added, a separate area replaces the selection.</value></data>
   <data name="CadImportModeLine" xml:space="preserve"><value>Line</value></data>
-  <data name="CadImportModeLineTip" xml:space="preserve"><value>Add a missing line with two clicks. End points and intersections are snapped to, Shift keeps the line horizontal or vertical. The file does not change.</value></data>
+  <data name="CadImportModeLineTip" xml:space="preserve"><value>Add a missing line with two clicks. It snaps to end points, intersections and the corner in which two open lines would meet. Shift keeps the line horizontal or vertical. The file does not change.</value></data>
   <data name="CadImportModeArc" xml:space="preserve"><value>Arc</value></data>
   <data name="CadImportModeArcTip" xml:space="preserve"><value>Add a missing arc with three clicks: start, end and curvature. The curvature snaps to a smooth transition. The file does not change.</value></data>
   <data name="CadImportSketchStart" xml:space="preserve"><value>Start point</value></data>
@@ -853,8 +853,6 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportAddedLineMany" xml:space="preserve"><value>{0} lines</value></data>
   <data name="CadImportAddedArcOne" xml:space="preserve"><value>{0} arc</value></data>
   <data name="CadImportAddedArcMany" xml:space="preserve"><value>{0} arcs</value></data>
-  <data name="CadImportBridge" xml:space="preserve"><value>Connect with line</value></data>
-  <data name="CadImportBridgeTip" xml:space="preserve"><value>Add a new straight line between the two endpoints. The existing elements stay as they are.</value></data>
   <data name="CadImportClearSelection" xml:space="preserve"><value>Clear selection</value></data>
   <data name="CadImportClearSelectionTip" xml:space="preserve"><value>Clear the selection (Esc)</value></data>
   <data name="CadImportZoomIn" xml:space="preserve"><value>Zoom in</value></data>
@@ -904,15 +902,15 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportNextProblem" xml:space="preserve"><value>Next place</value></data>
   <data name="CadImportProblemPosition" xml:space="preserve"><value>{0} of {1}</value></data>
   <data name="CadImportPlacesOpen" xml:space="preserve"><value>{0} open places</value></data>
-  <data name="CadImportPlaceOpen" xml:space="preserve"><value>Open connection</value></data>
-  <data name="CadImportPlaceGap" xml:space="preserve"><value>Gap</value></data>
+  <data name="CadImportPlaceOpen" xml:space="preserve"><value>Open end</value></data>
+  <data name="CadImportPlaceGap" xml:space="preserve"><value>Gap {0}</value></data>
   <data name="CadImportPlaceBranch" xml:space="preserve"><value>Branch</value></data>
   <data name="CadImportPlaceLoose" xml:space="preserve"><value>Loose line</value></data>
   <data name="CadImportPlaceOverhang" xml:space="preserve"><value>Overhanging line</value></data>
   <data name="CadImportPlaceOverhangs" xml:space="preserve"><value>Overhanging lines</value></data>
-  <data name="CadImportLooseDetail" xml:space="preserve"><value>This line connects to nothing at either end. Deselect it if it does not belong to the contour, or else connect it with a line or an arc.</value></data>
-  <data name="CadImportOverhangDetail" xml:space="preserve"><value>This line leaves the contour and ends freely. Deselect it if it does not belong to the contour, or else connect it with a line or an arc.</value></data>
-  <data name="CadImportOverhangsDetail" xml:space="preserve"><value>These {0} elements leave the contour and end freely. Deselect them if they do not belong to the contour, or else connect them with a line or an arc.</value></data>
+  <data name="CadImportLooseDetail" xml:space="preserve"><value>Not part of the contour?</value></data>
+  <data name="CadImportOverhangDetail" xml:space="preserve"><value>Not part of the contour?</value></data>
+  <data name="CadImportOverhangsDetail" xml:space="preserve"><value>Not part of the contour?</value></data>
   <data name="CadImportLooseOne" xml:space="preserve"><value>1 loose line</value></data>
   <data name="CadImportLooseMany" xml:space="preserve"><value>{0} loose lines</value></data>
   <data name="CadImportDeselect" xml:space="preserve"><value>Deselect</value></data>
@@ -924,38 +922,51 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportPlaceRestOne" xml:space="preserve"><value>1 place is still open.</value></data>
   <data name="CadImportPlaceRestMany" xml:space="preserve"><value>{0} places are still open.</value></data>
   <data name="CadImportPlaceRestNone" xml:space="preserve"><value>All places are solved.</value></data>
-  <data name="CadImportCloseGap" xml:space="preserve"><value>Merge endpoints</value></data>
+  <data name="CadImportCloseGap" xml:space="preserve"><value>Merge</value></data>
   <data name="CadImportCloseGapTip" xml:space="preserve"><value>Bring the two endpoints together. The adjoining elements are lengthened or shortened for this. If they do not meet that way, their ends move to the middle of the gap.</value></data>
   <data name="CadImportReviewName" xml:space="preserve"><value>Problem place</value></data>
-  <data name="CadImportReviewDone" xml:space="preserve"><value>Done</value></data>
-  <data name="CadImportReviewDoneTip" xml:space="preserve"><value>Hide this note. The markings stay in the drawing.</value></data>
+  <data name="CadImportPlaceIncomplete" xml:space="preserve"><value>Selection incomplete</value></data>
+  <data name="CadImportPlaceCrossing" xml:space="preserve"><value>Contours overlap</value></data>
+  <data name="CadImportPlaceCrossingOne" xml:space="preserve"><value>Contour overlaps itself</value></data>
+  <data name="CadImportReviewClose" xml:space="preserve"><value>Close</value></data>
+  <data name="CadImportReviewCloseTip" xml:space="preserve"><value>Hide this note. The markings stay in the drawing.</value></data>
+  <data name="CadImportGapConnect" xml:space="preserve"><value>Connect automatically with:</value></data>
+  <data name="CadImportGapMissing" xml:space="preserve"><value>Add the missing piece.</value></data>
+  <data name="CadImportGapLine" xml:space="preserve"><value>Line</value></data>
+  <data name="CadImportGapLineTip" xml:space="preserve"><value>Connect both ends with a straight line. The existing elements stay as they are.</value></data>
+  <data name="CadImportGapLinePreview" xml:space="preserve"><value>Straight line, {0}</value></data>
+  <data name="CadImportGapCorner" xml:space="preserve"><value>Corner</value></data>
+  <data name="CadImportGapCornerTip" xml:space="preserve"><value>Continue both sides straight until they meet. The existing elements stay as they are.</value></data>
+  <data name="CadImportGapCornerPreview" xml:space="preserve"><value>Corner, {0} and {1}</value></data>
+  <data name="CadImportGapArc" xml:space="preserve"><value>Arc</value></data>
+  <data name="CadImportGapArcTip" xml:space="preserve"><value>Connect both ends with an arc that continues them without a kink. The existing elements stay as they are.</value></data>
+  <data name="CadImportGapArcPreview" xml:space="preserve"><value>Smooth arc, R {0}</value></data>
+  <data name="CadImportGapArcOpen" xml:space="preserve"><value>Arc …</value></data>
+  <data name="CadImportGapArcOpenTip" xml:space="preserve"><value>Connect both ends with an arc. One click in the drawing sets the curvature.</value></data>
+  <data name="CadImportGapArcOpenPreview" xml:space="preserve"><value>Arc, then click its curvature</value></data>
+  <data name="CadImportGapCurvature" xml:space="preserve"><value>Click the curvature in the drawing.</value></data>
+  <data name="CadImportGapMergePreview" xml:space="preserve"><value>Existing lines meet</value></data>
   <data name="CadImportChecking" xml:space="preserve"><value>Checking …</value></data>
   <data name="CadImportOpenOne" xml:space="preserve"><value>1 open connection</value></data>
   <data name="CadImportOpenMany" xml:space="preserve"><value>{0} open connections</value></data>
-  <data name="CadImportOpenGap" xml:space="preserve"><value>The next open end is {0} away. Up to {1} is joined automatically. Complete the selection or close the gap with a line or an arc.</value></data>
-  <data name="CadImportOpenSeveral" xml:space="preserve"><value>There is no unique connection partner for this endpoint. Deselect elements that do not belong to the contour.</value></data>
-  <data name="CadImportOpenContinued" xml:space="preserve"><value>An element that is not selected continues here. Add it to the selection.</value></data>
-  <data name="CadImportOpenUnsupported" xml:space="preserve"><value>This end belongs to a spline or an ellipse. Such ends are not adjusted. Connect the gap with a line or close it in the drawing.</value></data>
-  <data name="CadImportOpenCollapse" xml:space="preserve"><value>These endpoints cannot be merged, because an element would vanish or close onto itself. Please check whether an element is missing here.</value></data>
-  <data name="CadImportOpenExcluded" xml:space="preserve"><value>You excluded this connection. The contour stays open until the endpoints are merged or connected with a line.</value></data>
-  <data name="CadImportOpenLarge" xml:space="preserve"><value>The gap is {0} wide. Please check whether an element is missing here.</value></data>
-  <data name="CadImportOpenBeside" xml:space="preserve"><value>The gap is {0} wide, and the two elements run closely beside each other. If an end face is missing here, connect with a line. Merging the endpoints makes them run out to a point.</value></data>
+  <data name="CadImportOpenContinued" xml:space="preserve"><value>Click the adjoining line.</value></data>
+  <data name="CadImportOpenBeside" xml:space="preserve"><value>If an end face is missing, choose line.</value></data>
   <data name="CadImportLargeGapOne" xml:space="preserve"><value>1 gap wider than {1}</value></data>
   <data name="CadImportLargeGapMany" xml:space="preserve"><value>{0} gaps wider than {1}</value></data>
   <data name="CadImportUnclearGapOne" xml:space="preserve"><value>1 gap to decide</value></data>
   <data name="CadImportUnclearGapMany" xml:space="preserve"><value>{0} gaps to decide</value></data>
   <data name="CadImportBranchOne" xml:space="preserve"><value>1 branch</value></data>
   <data name="CadImportBranchMany" xml:space="preserve"><value>{0} branches</value></data>
-  <data name="CadImportBranchDetail" xml:space="preserve"><value>More than two selected elements meet here. Deselect elements that do not belong to the contour.</value></data>
+  <data name="CadImportBranchDetail" xml:space="preserve"><value>Click the surplus line.</value></data>
   <data name="CadImportRegionsTitle" xml:space="preserve"><value>{0} separate sections selected</value></data>
   <data name="CadImportPlaneTitle" xml:space="preserve"><value>Contours not in one plane</value></data>
   <data name="CadImportCrossingTitle" xml:space="preserve"><value>Contours overlap or touch</value></data>
-  <data name="CadImportCrossingDetail" xml:space="preserve"><value>Two selected contours cross or touch here. The section cannot be prepared. Please check the selection or the drawing.</value></data>
+  <data name="CadImportCrossingDetail" xml:space="preserve"><value>Check the selection or the drawing.</value></data>
   <data name="CadImportCrossingOneTitle" xml:space="preserve"><value>Contour overlaps or touches itself</value></data>
-  <data name="CadImportCrossingOneDetail" xml:space="preserve"><value>A contour crosses or touches itself here. The section cannot be prepared. Please check the drawing.</value></data>
+  <data name="CadImportCrossingOneDetail" xml:space="preserve"><value>Check the drawing.</value></data>
   <data name="CadImportUnusableOne" xml:space="preserve"><value>1 unusable element</value></data>
   <data name="CadImportUnusableMany" xml:space="preserve"><value>{0} unusable elements</value></data>
-  <data name="CadImportUnusableDetail" xml:space="preserve"><value>This element cannot be used as a contour. Deselect it, or replace it by lines and arcs in the drawing.</value></data>
+  <data name="CadImportUnusableDetail" xml:space="preserve"><value>Deselect it and replace it by lines or arcs.</value></data>
   <data name="CadImportNotPossibleTitle" xml:space="preserve"><value>Preparation not possible</value></data>
   <data name="CadImportResultSolid" xml:space="preserve"><value>1 outer contour</value></data>
   <data name="CadImportResultHole" xml:space="preserve"><value>1 outer contour · 1 hole</value></data>
@@ -973,7 +984,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportInputTolerance" xml:space="preserve"><value>All three tolerances must be positive and finite.</value></data>
   <data name="CadImportInputSelection" xml:space="preserve"><value>Select the material contours in the drawing.</value></data>
   <data name="CadImportBlockSpace" xml:space="preserve"><value>The selection does not belong to one drawing space. Choose the drawing space and select again.</value></data>
-  <data name="CadImportBlockRegions" xml:space="preserve"><value>Only one connected section can be imported. Click the others with “Area” to deselect them.</value></data>
+  <data name="CadImportBlockRegions" xml:space="preserve"><value>Only one is possible. Deselect the others with “Area”.</value></data>
   <data name="CadImportBlockPlane" xml:space="preserve"><value>The contours cannot be proved to lie in one common plane.</value></data>
   <data name="CadImportBlockResource" xml:space="preserve"><value>A processing limit was reached.</value></data>
   <data name="CadImportBlockGeneric" xml:space="preserve"><value>The section could not be verified. “Technical diagnostics” states the reason.</value></data>

@@ -48,6 +48,13 @@ public sealed partial class CadImportWorkspaceView : UserControl
             if (_model is { IsReviewOpen: true }) _model.CloseReview();
             else _model?.ClearSelection();
         };
+        foreach (var (button, way) in new[] { (CloseGapButton, CadGapClosing.Merge), (BridgeButton, CadGapClosing.Line), (CornerButton, CadGapClosing.Corner), (CurveButton, CadGapClosing.Arc) })
+        {
+            button.PointerEntered += (_, _) => _model?.PreviewGap(way);
+            button.PointerExited += (_, _) => _model?.PreviewGap(null);
+            button.GotFocus += (_, _) => _model?.PreviewGap(way);
+            button.LostFocus += (_, _) => _model?.PreviewGap(null);
+        }
         DrawingCanvas.Section = () => _model?.SectionBounds;
         DrawingCanvas.ViewChanged += PlaceReview;
         DrawingCanvas.ViewChanged += PlaceSketchLabel;
@@ -80,6 +87,11 @@ public sealed partial class CadImportWorkspaceView : UserControl
         if (e.PropertyName is nameof(CadImportWorkspaceViewModel.Sketch))
         {
             DrawingCanvas.Sketch = _model?.Sketch;
+            DrawingCanvas.InvalidateVisual();
+        }
+        if (e.PropertyName is nameof(CadImportWorkspaceViewModel.GapPreview))
+        {
+            DrawingCanvas.GapPreview = _model?.GapPreview ?? [];
             DrawingCanvas.InvalidateVisual();
         }
         if (e.PropertyName is nameof(CadImportWorkspaceViewModel.HoveredArea))

@@ -19,7 +19,7 @@ public sealed record CadImportProblem(CadImportProblemKind Kind, string Descript
     public string Title { get; init; } = "";
     /// <summary>The ends that meet at this place. They identify it as long as its elements are there.</summary>
     public ImmutableArray<ImportEndpointId> Ends { get; init; } = [];
-    /// <summary>Whether a straight line between the two open ends would close this place.</summary>
+    /// <summary>Whether new elements between the two open ends would close this place.</summary>
     public bool CanBridge { get; init; }
     /// <summary>The place is no mistake in itself: the user has to say how it is meant.</summary>
     public bool NeedsDecision { get; init; }
@@ -79,22 +79,16 @@ internal static class CadImportProblems
         }
         return problems.ToImmutable();
 
+        // The title says what is wrong, the description what to do. Without one, the ways to close the gap are the answer.
         (string Title, string Description) Describe(List<CadOpenEnd> place)
         {
-            string distance = place[0].NearestDistanceMeters is { } meters ? length(meters) : "—";
             var reasons = place.Select(p => p.Reason).ToHashSet();
-            if (reasons.Contains(CadOpenEndReason.SeveralPartners)) return Open(Strings.CadImportOpenSeveral);
-            if (reasons.Contains(CadOpenEndReason.DecisionRequired)) return Gap();
-            if (reasons.Contains(CadOpenEndReason.Excluded)) return (Strings.CadImportPlaceGap, Strings.CadImportOpenExcluded);
-            if (reasons.Contains(CadOpenEndReason.UnsupportedCurve)) return Open(Strings.CadImportOpenUnsupported);
-            if (reasons.Contains(CadOpenEndReason.ElementWouldCollapse)) return Open(Strings.CadImportOpenCollapse);
-            if (place.Any(p => continued.Contains(p.Endpoint))) return Open(Strings.CadImportOpenContinued);
-            // Within the tolerance the ends are not "too far apart": they wait for the rest of the contour or for a decision.
-            if (place.Count > 1 && place[0].NearestDistanceMeters <= toleranceMeters) return Gap();
-            return Open(Format(Strings.CadImportOpenGap, distance, length(toleranceMeters)));
-
-            (string, string) Gap() => (Strings.CadImportPlaceGap, Format(place.Any(p => beside.Contains(p.Endpoint)) ? Strings.CadImportOpenBeside : Strings.CadImportOpenLarge, distance));
-            static (string, string) Open(string text) => (Strings.CadImportPlaceOpen, text);
+            if (reasons.Contains(CadOpenEndReason.SeveralPartners)) return (Strings.CadImportPlaceBranch, Strings.CadImportBranchDetail);
+            // A repair of the two ends is known, or the user has refused it: they belong together.
+            bool known = reasons.Overlaps([CadOpenEndReason.DecisionRequired, CadOpenEndReason.Excluded]);
+            if (!known && place.Any(p => continued.Contains(p.Endpoint))) return (Strings.CadImportPlaceIncomplete, Strings.CadImportOpenContinued);
+            if (place.Count < 2 || place[0].NearestDistanceMeters is not { } meters) return (Strings.CadImportPlaceOpen, "");
+            return (Format(Strings.CadImportPlaceGap, length(meters)), place.Any(p => beside.Contains(p.Endpoint)) ? Strings.CadImportOpenBeside : "");
         }
     }
 
