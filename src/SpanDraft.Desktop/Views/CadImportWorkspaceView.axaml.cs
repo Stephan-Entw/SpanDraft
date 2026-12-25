@@ -46,6 +46,7 @@ public sealed partial class CadImportWorkspaceView : UserControl
             if (_model is { IsReviewOpen: true }) _model.CloseReview();
             else _model?.ClearSelection();
         };
+        DrawingCanvas.Section = () => _model?.SectionBounds;
         DrawingCanvas.ViewChanged += PlaceReview;
         DrawingCanvas.ViewChanged += PlaceSketchLabel;
         ReviewFlyout.SizeChanged += (_, _) => PlaceReview();
@@ -62,9 +63,9 @@ public sealed partial class CadImportWorkspaceView : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (_model is not null) { _model.PropertyChanged -= ModelChanged; _model.LocateRequested -= Locate; _model.OverviewRequested -= DrawingCanvas.Fit; _model.VisibleCentre = null; }
+        if (_model is not null) { _model.PropertyChanged -= ModelChanged; _model.LocateRequested -= Locate; _model.SectionFinished -= DrawingCanvas.FitSection; _model.VisibleCentre = null; }
         _model = DataContext as CadImportWorkspaceViewModel;
-        if (_model is not null) { _model.PropertyChanged += ModelChanged; _model.LocateRequested += Locate; _model.OverviewRequested += DrawingCanvas.Fit; _model.VisibleCentre = () => DrawingCanvas.VisibleCentre; }
+        if (_model is not null) { _model.PropertyChanged += ModelChanged; _model.LocateRequested += Locate; _model.SectionFinished += DrawingCanvas.FitSection; _model.VisibleCentre = () => DrawingCanvas.VisibleCentre; }
         SyncCanvas();
     }
 
@@ -124,6 +125,7 @@ public sealed partial class CadImportWorkspaceView : UserControl
         }
         else if (spaceChanged)
             canvas.Fit();
+        canvas.FollowSection();
         canvas.InvalidateVisual();
         PlaceReview();
     }

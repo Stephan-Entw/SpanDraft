@@ -25,8 +25,11 @@ public sealed class CadPreviewCanvas : Control
     private Point dragCurrent;
     private bool panning;
     private bool fitPending = true;
-    // The whole drawing is shown and the user has not chosen a view of their own yet.
-    private bool fitted;
+    // What the visible area was fitted to. It ends when the user chooses a view of their own or a place is shown.
+    private enum Fitted { Nothing, Drawing, Section }
+    private Fitted fitted;
+    // The finished section was turned or the size has changed since it was fitted.
+    private bool sectionMoved;
 
     public CadPreviewCanvas() { ClipToBounds = true; Focusable = true; }
 
@@ -74,7 +77,10 @@ public sealed class CadPreviewCanvas : Control
     /// <summary>The straight line a click would pick.</summary>
     internal Stroke? Edge { get; private set; }
     private CadDrawingPose pose = CadDrawingPose.Original;
-    /// <summary>How the drawing is turned and mirrored. Zoom and the visible area stay the same when it changes.</summary>
+    /// <summary>
+    /// How the drawing is turned and mirrored. Zoom and the visible area stay the same when it changes, unless they show the
+    /// finished section: <see cref="FollowSection"/>.
+    /// </summary>
     internal CadDrawingPose Pose
     {
         get => pose;
@@ -82,9 +88,12 @@ public sealed class CadPreviewCanvas : Control
         {
             if (ReferenceEquals(pose, value)) return;
             pose = value;
+            sectionMoved = true;
             if (!fitPending) ShowView();
         }
     }
+    /// <summary>The extent of the finished section as it is shown, or null while there is none. Supplied by the hosting view.</summary>
+    internal Func<PreviewBounds?>? Section { get; set; }
     /// <summary>The middle of the visible area, in the coordinates in which the drawing is shown.</summary>
     internal Point VisibleCentre => new((Bounds.Width / 2 - offset.X) / zoom, (offset.Y - Bounds.Height / 2) / zoom);
     internal double Zoom => zoom;
@@ -242,17 +251,45 @@ public sealed class CadPreviewCanvas : Control
 
     private Point[] ShownPoints() => [.. Visible.SelectMany(s => s.Points).Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y)).Select(pose.ToShown)];
 
+    /// <summary>Shows the whole drawing.</summary>
     public void Fit()
     {
         var pts = ShownPoints();
         if (pts.Length == 0 || Bounds.Width <= 0 || Bounds.Height <= 0) { InvalidateVisual(); return; }
         fitPending = false;
-        fitted = true;
-        var minX = pts.Min(p => p.X); var maxX = pts.Max(p => p.X); var minY = pts.Min(p => p.Y); var maxY = pts.Max(p => p.Y);
-        // Keep the drawing clear of the legend at the bottom and centred: the top leaves the same room.
-        const double side = 32, top = 56, bottom = 56;
-        zoom = Math.Min(Math.Max(1, Bounds.Width - 2 * side) / Math.Max(maxX - minX, 1e-9), Math.Max(1, Bounds.Height - top - bottom) / Math.Max(maxY - minY, 1e-9));
-        offset = new(Bounds.Width / 2 - (minX + maxX) / 2 * zoom, top + (Bounds.Height - top - bottom) / 2 + (minY + maxY) / 2 * zoom); ShowView();
+        fitted = Fitted.Drawing;
+        FitTo(new(pts.Min(p => p.X), pts.Min(p => p.Y), pts.Max(p => p.X), pts.Max(p => p.Y)), FitSide, FitEdge);
+    }
+
+    /// <summary>Shows the finished section with a margin around it. The rest of the drawing may lie outside.</summary>
+    internal void FitSection()
+    {
+        fitted = Fitted.Section;
+        sectionMoved = true;
+        FollowSection();
+    }
+
+    /// <summary>
+    /// Keeps the finished section completely visible after it was turned, as long as the user has not chosen another view. Other
+    /// changes leave the view alone, and without a finished section it waits for the next one.
+    /// </summary>
+    internal void FollowSection()
+    {
+        if (fitted != Fitted.Section || !sectionMoved || Bounds.Width <= 0 || Bounds.Height <= 0 || Section?.Invoke() is not { } section) return;
+        fitPending = sectionMoved = false;
+        FitTo(section, Math.Max(FitSide, Bounds.Width * SectionMargin), Math.Max(FitEdge, Bounds.Height * SectionMargin));
+    }
+
+    // The room at the bottom keeps the drawing clear of the legend. The top leaves the same, so that the drawing is centred.
+    private const double FitSide = 32, FitEdge = 56;
+    /// <summary>The part of the visible area that stays free on each side of the finished section.</summary>
+    internal const double SectionMargin = .12;
+
+    private void FitTo(PreviewBounds extent, double side, double edge)
+    {
+        zoom = Math.Min(Math.Max(1, Bounds.Width - 2 * side) / Math.Max(extent.MaxX - extent.MinX, 1e-9), Math.Max(1, Bounds.Height - 2 * edge) / Math.Max(extent.MaxY - extent.MinY, 1e-9));
+        offset = new(Bounds.Width / 2 - (extent.MinX + extent.MaxX) / 2 * zoom, Bounds.Height / 2 + (extent.MinY + extent.MaxY) / 2 * zoom);
+        ShowView();
     }
 
     /// <summary>
@@ -290,7 +327,8 @@ public sealed class CadPreviewCanvas : Control
         double smallest = Math.Max(drawing, 1e-9) * 1e-6;
         zoom = Math.Min(Bounds.Width / Math.Max(width, smallest), PlaceHeight / Math.Max(height, smallest));
         offset = new(Bounds.Width / 2 - centre.X * zoom, PlaceHeight / 2 + centre.Y * zoom);
-        fitPending = fitted = false;
+        fitPending = false;
+        fitted = Fitted.Nothing;
         ShowView();
     }
 
@@ -299,18 +337,24 @@ public sealed class CadPreviewCanvas : Control
 
     private void ZoomAt(Point p, double factor)
     {
-        fitted = false;
+        fitted = Fitted.Nothing;
         zoom *= factor;
         offset = new(p.X - (p.X - offset.X) * factor, p.Y - (p.Y - offset.Y) * factor);
         ShowView();
     }
 
-    // A drawing shown as a whole stays whole when the size changes, such as when the result column appears. A view the user
-    // has chosen keeps its zoom and the drawing point at the centre of the visible area.
+    // A drawing or a finished section shown as a whole stays whole when the size changes, such as when the result column appears.
+    // A view the user has chosen keeps its zoom and the drawing point at the centre of the visible area.
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
-        if (fitPending || fitted) { Fit(); return; }
+        if (fitted == Fitted.Section)
+        {
+            sectionMoved = true;
+            FollowSection();
+            if (!sectionMoved) return;
+        }
+        if (fitPending || fitted == Fitted.Drawing) { Fit(); return; }
         if (e.PreviousSize.Width > 0 && e.PreviousSize.Height > 0)
         {
             offset += new Vector(e.NewSize.Width - e.PreviousSize.Width, e.NewSize.Height - e.PreviousSize.Height) / 2;
@@ -493,7 +537,7 @@ public sealed class CadPreviewCanvas : Control
         if (IsAligning && (dragStart is null || !panning)) { Seek(e.GetPosition(this)); return; }
         if (dragStart is null) return;
         var p = e.GetPosition(this);
-        if (panning) { offset += p - dragCurrent; fitted = false; }
+        if (panning) { offset += p - dragCurrent; fitted = Fitted.Nothing; }
         dragCurrent = p;
         if (panning) ShowView(); else InvalidateVisual();
     }

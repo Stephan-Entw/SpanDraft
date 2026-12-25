@@ -43,6 +43,8 @@ public sealed class CadOrientationToolTests
         {
             using var drawing = Opened(prepared);
             var (model, canvas) = (drawing.Model, drawing.Canvas);
+            // A finished section follows its orientation (CadSectionViewTests), but never in a view the user has chosen.
+            if (prepared) canvas.ZoomBy(false);
             var view = (canvas.Zoom, canvas.Offset);
             var middle = canvas.Screen(new(35, 47.5));
             var selected = model.SelectedEntities.ToArray();

@@ -131,8 +131,8 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     public CadImportProblem? Focus { get; private set; }
     /// <summary>Asks the drawing canvas to bring the focus into view.</summary>
     internal event Action<CadImportProblem>? LocateRequested;
-    /// <summary>Asks the drawing canvas to show the whole drawing.</summary>
-    internal event Action? OverviewRequested;
+    /// <summary>The section the user has asked for or was correcting is finished: the drawing canvas shows it as a whole.</summary>
+    internal event Action? SectionFinished;
     // An import far from the drawing origin reports positions relative to a local zero point.
     private PlacedPoint InDrawing(PlacedPoint point) => candidate?.LocalOrigin?.ToDrawing(point) ?? point;
     /// <summary>Changes whenever anything the drawing canvas displays has changed.</summary>
@@ -827,6 +827,9 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 
     internal CadPreviewCanvas.PreviewBounds? SelectionBounds => geometry?.BoundsOf(selected, Pose);
 
+    /// <summary>The extent of the selection while it is a finished section.</summary>
+    internal CadPreviewCanvas.PreviewBounds? SectionBounds => verified is null ? null : SelectionBounds;
+
     /// <summary>Takes over the places a preparation found. The note stays at its place, also when that place is solved now.</summary>
     private void SetProblems(ImmutableArray<CadImportProblem> found, Func<CadImportProblem, bool> solved)
     {
@@ -907,17 +910,18 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         if (measured.Section is { } section && result.Snapshot is { } snapshot && measured.Status == CadSectionImportStatus.Verified)
         {
             verified = measured;
+            // A selection that is examined again by itself leaves the view alone, or the drawing would jump at every click.
+            bool finished = showFirstProblem || HasProblems;
             showFirstProblem = false;
-            bool repaired = HasProblems;
             SetProblems([], _ => true);
             ShowSection(section, snapshot, result, contour, elapsed);
             ShowDiagnostics(Strings.CadImportDiagnosticsClear, candidate);
             CanvasChanged();
-            // The last correction completes the section: the whole drawing is of interest now, no longer a single place.
-            if (repaired)
+            // Only the section is of interest now, no longer a single place or the rest of the drawing.
+            if (finished)
             {
                 CloseReview();
-                OverviewRequested?.Invoke();
+                SectionFinished?.Invoke();
             }
             return;
         }

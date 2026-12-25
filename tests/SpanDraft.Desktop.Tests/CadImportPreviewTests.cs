@@ -454,7 +454,7 @@ public sealed class CadImportPreviewTests
         Assert.Equal(new[] { false, false }, model.Problems.Select(place => place.IsSolved));
         Assert.Equal("Überstehende Linie", model.ProblemTitle);
 
-        // The last correction completes the section: the note closes and the whole drawing is shown.
+        // The last correction completes the section: the note closes and the section is shown as a whole.
         model.Click(line.Entity, line.Curve);
         model.Click(other.Entity, other.Curve);
         Complete(model.Running);
@@ -463,9 +463,7 @@ public sealed class CadImportPreviewTests
         Assert.False(Named<Border>(window, "ReviewFlyout").IsVisible);
         Assert.True(model.IsContourMode); // the tool the user had chosen
         Assert.Null(canvas.Focused);
-        var overview = (canvas.Zoom, canvas.Offset);
-        canvas.Fit();
-        Assert.Equal(overview, (canvas.Zoom, canvas.Offset));
+        CadSectionViewTests.AssertSectionFitted(canvas, model);
         Assert.True(canvas.Zoom < zoom);
 
         // The solved places can still be visited. That changes nothing, so the view stays there.
