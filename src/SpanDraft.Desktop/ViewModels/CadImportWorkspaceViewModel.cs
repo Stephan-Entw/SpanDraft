@@ -143,17 +143,18 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         set
         {
             if (value == _spaceIndex || value < 0 || value >= spaceItems.Count) return;
-            _spaceIndex = value;
-            Notify();
-            Notify(nameof(ActiveSpace));
-            RefreshContext();
             CancelSketch();
-            // A selection never spans drawing spaces and never stays selected out of sight.
+            _spaceIndex = value;
+            // Everything that was derived from the other space goes before anybody can ask for it: its connections, and the
+            // selection, which never spans drawing spaces and never stays selected out of sight.
+            ForgetGaps();
             selected.Clear();
             ForgetSelectionChanges();
             outer = null;
             following = false;
             SelectionChanged();
+            Notify();
+            Notify(nameof(ActiveSpace));
         }
     }
 
