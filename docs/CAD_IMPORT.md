@@ -657,9 +657,20 @@ synchronous reader and Core calls can finish their current operation before
 cancellation takes effect. Cancelled, failed or superseded steps release nothing: a
 section can be applied only while it is the verified result of the current state.
 The previous section stays on display meanwhile and is marked as outdated only if
-the calculation takes longer than a moment. An addition that cannot be placed, or
-whose placement the user stops, is taken back. The normal workflow retains reader diagnostics and
-uses the existing evidence-based relevance rules.
+the calculation takes longer than a moment. The normal workflow retains reader
+diagnostics and uses the existing evidence-based relevance rules.
+
+A correction, a step back or a reset is complete once the drawing on display contains
+it. Decisions and the selection need no other drawing, so they are complete at once. If
+placing the drawing fails or the user stops it, the elements, the decisions, what the
+corrections changed in the selection, and the history all return to the state before
+the first change that had not been placed. A step taken back in that way can therefore
+be taken back again. Stopping or failing later, during the preparation, only leaves the
+present state unexamined.
+
+Selection, markings, places and expected connections belong to the active drawing
+space. Changing the space clears them. The added elements stay in the space they were
+drawn in, and the decisions stay with their two ends.
 
 The preview distinguishes three outcomes. A verified section is shown at once with
 its values and the number of corrected connections, if any. Open connections,

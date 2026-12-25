@@ -248,7 +248,8 @@ public sealed partial class CadImportWorkspaceViewModel
         DrawingRevision++;
         additions = placedAdditions = [];
         gapDecisions = NoDecisions;
-        history.Clear();
+        history = [];
+        unplaced = null;
         additionCount = 0;
         joining.Clear();
         CancelSketch();
@@ -272,6 +273,7 @@ public sealed partial class CadImportWorkspaceViewModel
             {
                 (session, geometry, spaces) = placed;
                 placedAdditions = added;
+                unplaced = null;
                 ForgetGaps();
                 Publish(added);
             });

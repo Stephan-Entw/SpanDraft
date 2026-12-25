@@ -20,6 +20,14 @@ public sealed partial class CadImportWorkspaceViewModel
     private sealed record Correction(ImmutableArray<RawEntity> Additions, ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> Decisions,
         ImmutableHashSet<ImportEntityId> Deselected, ImmutableHashSet<ImportEntityId> Selected, ImportEntityId? Outer, bool IsReset);
 
+    /// <summary>
+    /// The state before the first change that the drawing on display does not contain yet. It ends when the drawing has been
+    /// placed, or comes back if that is stopped or fails. A step back is such a change as well.
+    /// </summary>
+    /// <param name="Selection">Whether an element that corrections have selected or deselected since then was selected before.</param>
+    private sealed record Unplaced(ImmutableArray<RawEntity> Additions, ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> Decisions,
+        ImmutableList<Correction> History, ImportEntityId? Outer, Dictionary<ImportEntityId, bool> Selection);
+
     private static readonly ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> NoDecisions = ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool>.Empty;
 
     // In the order they were drawn. An identity is never used twice, so nothing kept for a removed element applies to another one.
@@ -27,7 +35,8 @@ public sealed partial class CadImportWorkspaceViewModel
     // What the user decided about single gaps, by the two ends they join. It holds while units and tolerances stay the same,
     // also when other elements are selected: a refused repair never comes back by itself.
     private ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> gapDecisions = NoDecisions;
-    private readonly List<Correction> history = [];
+    private ImmutableList<Correction> history = [];
+    private Unplaced? unplaced;
 
     /// <summary>Takes back the last correction.</summary>
     public ActionCommand UndoEditCommand { get; private set; } = null!;
@@ -78,35 +87,33 @@ public sealed partial class CadImportWorkspaceViewModel
         var off = (deselect ?? []).Concat(removed).Where(IsSelected).ToImmutableHashSet();
         var on = (select ?? []).Where(id => !IsSelected(id)).ToImmutableHashSet();
         if (Same(next, additions) && Same(decided, gapDecisions) && off.IsEmpty && on.IsEmpty) return false;
-        history.Add(new(additions, gapDecisions, off, on, outer, reset));
-        Change(next, decided, off, on, outer);
+        Change(history.Add(new(additions, gapDecisions, off, on, outer, reset)), next, decided, off, on, outer);
         return true;
     }
 
     /// <summary>Takes back the last correction that still makes a difference. Returns whether there was one.</summary>
     private bool UndoEdit()
     {
-        while (history.Count > 0)
-        {
-            var last = history[^1];
-            history.RemoveAt(history.Count - 1);
-            // The user may have restored the same state by hand, for example by selecting an element again.
-            if (!Changes(last)) continue;
-            Change(last.Additions, last.Decisions, last.Selected, last.Deselected, last.Outer);
-            return true;
-        }
-        return false;
+        // The user may have restored the same state by hand, for example by selecting an element again.
+        int index = history.FindLastIndex(Changes);
+        if (index < 0) return false;
+        var last = history[index];
+        Change(history.GetRange(0, index), last.Additions, last.Decisions, last.Selected, last.Deselected, last.Outer);
+        return true;
     }
 
     private bool Changes(Correction correction) => !Same(correction.Additions, additions) || !Same(correction.Decisions, gapDecisions)
         || correction.Deselected.Any(id => !IsSelected(id)) || correction.Selected.Any(IsSelected);
 
-    private void Change(ImmutableArray<RawEntity> next, ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> decided,
+    private void Change(ImmutableList<Correction> steps, ImmutableArray<RawEntity> next, ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> decided,
         IReadOnlySet<ImportEntityId> deselect, IReadOnlySet<ImportEntityId> select, ImportEntityId? boundary)
     {
         if (!Same(next, additions)) CancelSketch();
-        additions = next;
-        gapDecisions = decided;
+        unplaced ??= new(additions, gapDecisions, history, outer, []);
+        foreach (var id in deselect.Concat(select)) unplaced.Selection.TryAdd(id, selected.Contains(id));
+        (history, additions, gapDecisions) = (steps, next, decided);
+        // Decisions and the selection need no other drawing: such a change is complete at once.
+        if (!PlacementPending) unplaced = null;
         // An element that is not in the drawing yet is selected as soon as it is. A removed one stays as it is on display until then.
         joining.ExceptWith(deselect);
         selected.ExceptWith(deselect.Where(Exists));
@@ -139,32 +146,47 @@ public sealed partial class CadImportWorkspaceViewModel
     private void ForgetDecisions()
     {
         gapDecisions = NoDecisions;
-        for (int i = 0; i < history.Count; i++) history[i] = history[i] with { Decisions = NoDecisions };
+        history = Without(history);
+        if (unplaced is { } before) unplaced = before with { Decisions = NoDecisions, History = Without(before.History) };
         ForgetGaps();
         NotifyEdits();
+
+        static ImmutableList<Correction> Without(ImmutableList<Correction> steps) => [.. steps.Select(step => step with { Decisions = NoDecisions })];
     }
 
     // Without the selection they belonged to there is nothing to restore in it.
     private void ForgetSelectionChanges()
     {
         joining.Clear();
-        for (int i = 0; i < history.Count; i++) history[i] = history[i] with { Deselected = [], Selected = [] };
+        history = Without(history);
+        if (unplaced is { } before) unplaced = before with { Outer = null, Selection = [], History = Without(before.History) };
+
+        static ImmutableList<Correction> Without(ImmutableList<Correction> steps) => [.. steps.Select(step => step with { Deselected = [], Selected = [] })];
     }
 
-    // The changes that could not be placed are taken back, so that the list agrees with the drawing on display.
-    private void RevertAdditions()
+    // What the user selects or deselects by hand counts, also if a change made before it is taken back.
+    private void SelectedByHand(IEnumerable<ImportEntityId> elements)
     {
-        if (history.Any(correction => Same(correction.Additions, placedAdditions)))
-            while (!Same(additions, placedAdditions))
-            {
-                var last = history[^1];
-                history.RemoveAt(history.Count - 1);
-                (additions, gapDecisions) = (last.Additions, last.Decisions);
-                selected.UnionWith(last.Deselected.Where(IsPlaced));
-            }
-        additions = placedAdditions;
+        if (unplaced is null) return;
+        foreach (var id in elements) unplaced.Selection.Remove(id);
+    }
+
+    // Placing the drawing was stopped or has failed: everything since the last drawing that could be placed is taken back.
+    private void RevertUnplaced()
+    {
+        if (unplaced is not { } before) return;
+        unplaced = null;
+        (additions, gapDecisions, history) = (before.Additions, before.Decisions, before.History);
         joining.Clear();
+        foreach (var (id, wasSelected) in before.Selection)
+            if (wasSelected) selected.Add(id);
+            else selected.Remove(id);
+        outer ??= before.Outer;
+        KeepOuterSelected();
         ForgetGaps();
+        Notify(nameof(SelectedEntities)); Notify(nameof(OuterBoundary));
+        RefreshContext();
+        ClearSelectionCommand.Refresh();
         NotifyEdits();
     }
 }

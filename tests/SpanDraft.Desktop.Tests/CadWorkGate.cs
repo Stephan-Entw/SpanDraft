@@ -14,16 +14,20 @@ internal sealed class CadWorkGate : IDisposable
     private readonly CadImportWorkspaceViewModel model;
     private int most;
 
-    internal CadWorkGate(CadImportWorkspaceViewModel model, CadImportWork? held = null)
+    /// <param name="held">The only kind of step to hold, or null for all.</param>
+    /// <param name="passesOvertaken">Lets a step go on as soon as it is cancelled, so that only the current one is held.</param>
+    internal CadWorkGate(CadImportWorkspaceViewModel model, CadImportWork? held = null, bool passesOvertaken = false)
     {
         this.model = model;
         int inside = 0;
-        model.WorkStarting = (kind, _) =>
+        model.WorkStarting = (kind, token) =>
         {
             most = Math.Max(most, Interlocked.Increment(ref inside));
             started.Enqueue(kind);
-            // Deliberately without the cancellation: a step in progress can only stop between two parts of its work.
-            bool released = held is { } only && only != kind || open.Wait(TimeSpan.FromSeconds(20));
+            // Usually without the cancellation: a step in progress can only stop between two parts of its work.
+            bool released = held is { } only && only != kind || (passesOvertaken
+                ? WaitHandle.WaitAny([open.WaitHandle, token.WaitHandle], TimeSpan.FromSeconds(20)) != WaitHandle.WaitTimeout
+                : open.Wait(TimeSpan.FromSeconds(20)));
             Interlocked.Decrement(ref inside);
             if (!released) throw new TimeoutException("The gate was never opened.");
             if (Fails && (held is null || held == kind)) throw new InvalidOperationException("held back");
