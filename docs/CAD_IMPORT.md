@@ -706,17 +706,19 @@ corrections of the user. They form one history in the order in which they were m
 step contains the state before it: the list of added elements, which it shares with the
 other steps, the decisions, the orientations, and what the correction itself changed in
 the selection. Going back leaves the same kind of step for the way forward again. A new
-correction ends that way, while selecting and viewing keep it. It holds neither the drawing nor a result. Repairs confirmed
-together are one step. Selecting, viewing, choosing tools and going through the places
-are none, and steps whose effect the user has already reversed by hand are skipped.
+step ends that way, while selecting single elements and viewing keep it. The
+[choice of areas](#choosing-the-material) is a step in the same order, but no correction.
+A step holds neither the drawing nor a result. Repairs confirmed together are one step.
+Selecting single elements, viewing, choosing tools and going through the places are none,
+and steps whose effect the user has already reversed by hand are skipped.
 While an element is being drawn, undo first takes back its points. "Reset changes"
 removes all corrections in one step, which can be undone as well. It selects the loose
 elements again that corrections had taken out, shows the drawing as in the file, and
 keeps the file, the other choices in the selection, unit, scale and tolerances. A change of unit, scale or tolerance
-removes the decisions from the whole history. After clearing the selection the history
-restores nothing in it. Every restored state is examined like any other change.
+removes the decisions from the whole history. After clearing a selection made by hand the
+history restores nothing in it, while chosen areas come back. Every restored state is examined like any other change.
 
-The first preparation is started by the user, or by [selecting a profile](#selecting-a-profile), and opens a round of corrections.
+The first preparation is started by the user, or by [choosing an area](#choosing-the-material), and opens a round of corrections.
 From then on, every change of the selection, the unit or a repair decision is
 prepared again without a request, and a typed number once its entry is
 finished. The previous result is withdrawn at once and never applies to the
@@ -751,21 +753,21 @@ change of the selection, so a refused repair never comes back by itself. It ends
 with a change of unit, scale or tolerance or with another file. Each run derives its `CadPreparationApproval` from a new plan.
 
 `CadConnectionOutlook` tells before a run what the preparation will do with each free
-end. It uses the search and the limits of the preparation itself, so the contour tool,
+end. It uses the search and the limits of the preparation itself, so following a contour,
 the markings in the drawing and the run cannot disagree about the same elements. It
 examines single connections only, neither the common plane nor the contours, and never
 stands for a verified section.
 
-| Connection | Contour tool | Marking |
+| Connection | Following a contour | Marking |
 | --- | --- | --- |
 | Closed, or closed by the preparation without a decision | Continues | None |
 | Needs a decision, or has several possible partners | Stops | Ring |
 | Too far apart, on a spline or ellipse, impossible, or refused by the user | Stops | Dot |
 
-The contour tool judges the whole drawing space, because it has to find out which
+Following a contour judges the whole drawing space, because it has to find out which
 elements belong together. The markings and the number of closed contours concern the
 selection alone, like the preparation. An end outside the selection can therefore stop
-the contour tool at a gap that is no question for the selected elements. The judgement
+it at a gap that is no question for the selected elements. The judgement
 follows the unit, the scale, the tolerances and the decisions already made.
 
 A gap can be closed in two ways. "Merge endpoints" applies the repair, which
@@ -775,13 +777,26 @@ the existing ones as they are. Each is offered only where it is possible: ends o
 are never moved, and an ambiguous place offers neither. The preparation details name
 adjusted and added elements separately.
 
-### Selecting a profile
+### Choosing the material
 
-A click with the contour tool on the material selects the whole profile, voids included, and
-prepares it at once. A drawing with exactly one closed profile is opened with this
-selection. `CadProfileAreas` finds the areas together with the placement of the drawing. It
-only names elements: the preparation examines them like any other selection, and nothing
-of the areas becomes geometry of the section.
+The area tool fills areas that contours enclose, profiles and voids alike, and what is filled is
+material. A click fills the area below the pointer, and another one empties it. An area that
+adjoins the filled ones is added, so a click into a void removes that void from the section. Any
+other area replaces them, because a section is one piece. Exactly on a line the smaller area
+counts. Every choice is a step of the history and is prepared at once. The view stays as long
+as one of the areas stays.
+
+A drawing with exactly one closed profile is opened with that profile filled. Areas that are not
+connected, and parts whose edges go on beyond them, are no error: the status bar says what is
+missing, and nothing is prepared until the next click completes them.
+
+`CadProfileAreas` finds the areas together with the placement of the drawing. It only names
+elements: the preparation examines them like any other selection, and nothing of the areas
+becomes geometry of the section. The selection of elements stays the authority. Which areas are
+filled is derived from it, also after single elements were selected, and a selection with an
+open contour fills nothing on its own. A finished section is filled from the contours the
+preparation has found, so the drawing shows what was calculated. Elements selected or
+deselected by hand stay so when another area changes.
 
 `CadCurveGraph` cuts all curves of the drawing space where they meet and finds the faces in
 between. Elements that belong to no contour have to be left out first. The rules use neither
@@ -794,9 +809,10 @@ layers nor line types, because drawings use them in different ways:
 - A rectangle that is mostly empty and shares its edges with several fields is the sheet with
   its title block. A contour whose void contains material is a frame.
 
-Lines that end at corners can still divide a profile. Each part is then an area of its own. A
-click on a neighboring part adds it, and the line between them is no longer part of the
-selection. Another click takes it out again. A click elsewhere replaces the selection.
+Lines that end at corners can still divide a profile. Each part is then an area of its own, and
+the line between two filled parts is not part of the selection. A line that the user draws
+beside a complete choice is not selected either. It only closes another area, such as a slot,
+which a click can then fill.
 
 Two free ends that are each other's nearest, or the two ends of one chain, count as the sides
 of a gap as long as at most a third of the contour is missing. The profile is then found
@@ -804,9 +820,11 @@ although it is open, and the preparation leads the user through the open places.
 material that form a chain but no closed contour are selected as well, so that a void with a
 gap is never left out unnoticed. Such a profile is not selected by opening the drawing.
 
-On the contour of a selected profile a click stands for this contour alone, so that single
-voids can be taken out and added again. A selection made by hand is continued by hand on the
-lines. Without an area under the pointer the contour tool follows the connections as before.
+A click concerns a line instead of an area where the tool finds none: on lines that are connected
+but enclose nothing, and while a selection made by hand forms no area. It then follows the
+contour as far as its connections are clear. If several separate sections are selected together,
+the tool takes the others out. The import itself could also be told one outer contour, but the
+window no longer offers that.
 
 ### Where a repair joins two elements
 

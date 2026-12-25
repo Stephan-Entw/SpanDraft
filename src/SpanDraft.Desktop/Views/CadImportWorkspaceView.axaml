@@ -139,10 +139,6 @@
                             AutomationProperties.Name="{x:Static resources:Strings.CadImportModeContour}" AutomationProperties.HelpText="{x:Static resources:Strings.CadImportModeContourTip}">
                 <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadContour}" Stretch="Uniform" />
               </ToggleButton>
-              <ToggleButton x:Name="RailOuterButton" Classes="toolbar" IsChecked="{Binding IsOuterMode, Mode=OneWay}" Command="{Binding OuterModeCommand}"
-                            AutomationProperties.Name="{x:Static resources:Strings.CadImportModeOuter}" AutomationProperties.HelpText="{x:Static resources:Strings.CadImportModeOuterTip}">
-                <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadOuterContour}" Stretch="Uniform" />
-              </ToggleButton>
               <Button x:Name="RailClearButton" Classes="toolbar" Command="{Binding ClearSelectionCommand}"
                       AutomationProperties.Name="{x:Static resources:Strings.CadImportClearSelection}" AutomationProperties.HelpText="{x:Static resources:Strings.CadImportClearSelectionTip}">
                 <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadClearSelection}" Stretch="Uniform" />

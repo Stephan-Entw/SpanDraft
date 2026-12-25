@@ -827,8 +827,6 @@ public static class Strings
     public static string CadImportModeElementTip => Get(nameof(CadImportModeElementTip));
     public static string CadImportModeContour => Get(nameof(CadImportModeContour));
     public static string CadImportModeContourTip => Get(nameof(CadImportModeContourTip));
-    public static string CadImportModeOuter => Get(nameof(CadImportModeOuter));
-    public static string CadImportModeOuterTip => Get(nameof(CadImportModeOuterTip));
     public static string CadImportModeLine => Get(nameof(CadImportModeLine));
     public static string CadImportModeLineTip => Get(nameof(CadImportModeLineTip));
     public static string CadImportModeArc => Get(nameof(CadImportModeArc));
@@ -991,7 +989,7 @@ public static class Strings
     public static string CadImportInputTolerance => Get(nameof(CadImportInputTolerance));
     public static string CadImportInputSelection => Get(nameof(CadImportInputSelection));
     public static string CadImportBlockSpace => Get(nameof(CadImportBlockSpace));
-    public static string CadImportBlockOuter => Get(nameof(CadImportBlockOuter));
+    public static string CadImportBlockRegions => Get(nameof(CadImportBlockRegions));
     public static string CadImportBlockPlane => Get(nameof(CadImportBlockPlane));
     public static string CadImportBlockResource => Get(nameof(CadImportBlockResource));
     public static string CadImportBlockGeneric => Get(nameof(CadImportBlockGeneric));
@@ -1005,6 +1003,7 @@ public static class Strings
     public static string CadImportStatusSelect => Get(nameof(CadImportStatusSelect));
     public static string CadImportStatusReady => Get(nameof(CadImportStatusReady));
     public static string CadImportStatusPart => Get(nameof(CadImportStatusPart));
+    public static string CadImportStatusApart => Get(nameof(CadImportStatusApart));
     public static string CadImportPhaseRead => Get(nameof(CadImportPhaseRead));
     public static string CadImportPhasePlace => Get(nameof(CadImportPhasePlace));
     public static string CadImportPhasePrepare => Get(nameof(CadImportPhasePrepare));

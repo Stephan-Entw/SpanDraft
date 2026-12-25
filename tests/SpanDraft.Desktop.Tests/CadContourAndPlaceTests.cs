@@ -21,30 +21,40 @@ public sealed class CadContourAndPlaceTests
     [InlineData("0 1 2 3")]
     [InlineData("4 5 6 7")]       // the opening
     [InlineData("1 4 5 6 7")]
-    public void TheOuterContourToolTakesTheWholeContourWhateverWasSelected(string before)
+    public void AClickOnTheMaterialTakesTheWholeSectionWhateverWasSelected(string before)
     {
         using var drawing = new CadImportDrawing(Plates);
         var model = drawing.Model;
         var known = before.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();
         model.SetSelection(known.Select(drawing.Entity));
-        drawing.Press("RailOuterButton");
-        drawing.Click(100, 30, -2);
-        var opening = known.Where(line => line >= 4);
-        Assert.Equal(new[] { 0, 1, 2, 3 }.Concat(opening).Select(drawing.Entity).ToHashSet(), model.SelectedEntities);
-        Assert.Equal(drawing.Entity(1), model.OuterBoundary);
-        drawing.Complete(drawing.Window.PrepareAsync());
-        Assert.Equal(opening.Any() ? 5600 : 6000, drawing.Area, 1e-3);
+        drawing.Press("RailContourButton");
+        drawing.Click(90, 30);
+        drawing.Settle();
+        // A selection that fills areas already only changes at the clicked one: the opening alone gets the material around it,
+        // and the outer contour alone keeps the opening.
+        (int[] Lines, double Area) expected = before switch
+        {
+            "4 5 6 7" => ([0, 1, 2, 3], 6000),
+            "0 1 2 3" => ([4, 5, 6, 7], 400),
+            _ => ([0, 1, 2, 3, 4, 5, 6, 7], 5600),
+        };
+        Assert.Equal(expected.Lines.Select(drawing.Entity).ToHashSet(), model.SelectedEntities);
+        Assert.Equal(expected.Area, drawing.Area, 1e-3);
     }
 
     [Fact]
-    public void AnOuterContourThatIsNotClearEndsAtTheUnclearPlace()
+    public void AContourThatIsNotClearEndsAtTheUnclearPlace()
     {
         using var drawing = new CadImportDrawing(Plates);
         var model = drawing.Model;
         // The neighbor has a branch, so nothing tells which way its contour goes.
-        drawing.Press("RailOuterButton");
-        drawing.Click(125, 0);
+        drawing.Press("RailContourButton");
+        model.Click(drawing.Entity(8), drawing.Entity(8));
         Assert.Equal([drawing.Entity(8)], model.SelectedEntities);
+        // The area it encloses is clear nevertheless.
+        model.ClearSelection();
+        drawing.Click(125, 5);
+        Assert.Equal(Enumerable.Range(8, 4).Select(drawing.Entity).ToHashSet(), model.SelectedEntities);
     }
 
     [Theory]

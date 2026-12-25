@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Avalonia;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Import;
 
@@ -7,8 +8,8 @@ namespace SpanDraft.Desktop.ViewModels;
 /// <summary>
 /// The corrections of the user: added elements, decisions about gaps, elements taken out of the selection at a place, and turning
 /// or mirroring the drawing. Each completed one can be taken back in the order in which they were made and made again, and all of
-/// them together lead back to the drawing as it was read. Selecting, viewing and walking through the places is no correction. The
-/// history ends with the file.
+/// them together lead back to the drawing as it was read. The choice of areas is a step in the same order, but no correction.
+/// Selecting single elements, viewing and walking through the places are no steps. The history ends with the file.
 /// </summary>
 public sealed partial class CadImportWorkspaceViewModel
 {
@@ -21,12 +22,12 @@ public sealed partial class CadImportWorkspaceViewModel
     /// <param name="Poses">How the drawing spaces were shown before the correction.</param>
     /// <param name="Deselected">What the correction took out of the selection.</param>
     /// <param name="Selected">What it added to the selection.</param>
-    /// <param name="Outer">The outer contour before the correction.</param>
     /// <param name="IsReset">Whether it took back all corrections before it.</param>
     /// <param name="Turned">The drawing space that was turned or mirrored, if the correction was nothing else.</param>
+    /// <param name="Choice">If areas were chosen: the ones before, and whether none of them stayed.</param>
     private sealed record Correction(ImmutableArray<RawEntity> Additions, ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> Decisions,
         ImmutableDictionary<RawBlockId, CadDrawingPose> Poses, ImmutableHashSet<ImportEntityId> Deselected, ImmutableHashSet<ImportEntityId> Selected,
-        ImportEntityId? Outer, bool IsReset, RawBlockId? Turned = null);
+        bool IsReset, RawBlockId? Turned = null, (ImmutableArray<Point> Picks, bool StartsOver)? Choice = null);
 
     /// <summary>
     /// The state before the first change that the drawing on display does not contain yet. It ends when the drawing has been
@@ -34,7 +35,7 @@ public sealed partial class CadImportWorkspaceViewModel
     /// </summary>
     /// <param name="Selection">Whether an element that corrections have selected or deselected since then was selected before.</param>
     private sealed record Unplaced(ImmutableArray<RawEntity> Additions, ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> Decisions,
-        ImmutableDictionary<RawBlockId, CadDrawingPose> Poses, ImmutableList<Correction> History, ImmutableList<Correction> Undone, ImportEntityId? Outer,
+        ImmutableDictionary<RawBlockId, CadDrawingPose> Poses, ImmutableList<Correction> History, ImmutableList<Correction> Undone, ImmutableArray<Point> Picks,
         Dictionary<ImportEntityId, bool> Selection);
 
     private static readonly ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> NoDecisions = ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool>.Empty;
@@ -96,7 +97,7 @@ public sealed partial class CadImportWorkspaceViewModel
     /// changes nothing.
     /// </summary>
     private bool Correct(ImmutableArray<RawEntity>? elements = null, ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool>? decisions = null,
-        IEnumerable<ImportEntityId>? deselect = null, IEnumerable<ImportEntityId>? select = null, bool reset = false)
+        IEnumerable<ImportEntityId>? deselect = null, IEnumerable<ImportEntityId>? select = null, bool reset = false, ImmutableArray<Point>? choice = null)
     {
         var (next, decided) = (elements ?? additions, decisions ?? gapDecisions);
         var removed = additions.Where(entity => next.All(kept => kept.Id != entity.Id)).Select(entity => new ImportEntityId(entity.Id));
@@ -104,7 +105,9 @@ public sealed partial class CadImportWorkspaceViewModel
         var on = (select ?? []).Where(id => !IsSelected(id)).ToImmutableHashSet();
         var shown = reset ? NoPoses : poses;
         if (Same(next, additions) && Same(decided, gapDecisions) && Same(shown, poses) && off.IsEmpty && on.IsEmpty) return false;
-        Change(history.Add(new(additions, gapDecisions, poses, off, on, outer, reset)), [], next, decided, shown, off, on, outer);
+        var step = new Correction(additions, gapDecisions, poses, off, on, reset);
+        if (choice is { } at) step = step with { Choice = (picks, !at.Any(picks.Contains)) };
+        Change(history.Add(step), [], next, decided, shown, off, on, choice ?? picks);
         return true;
     }
 
@@ -126,10 +129,19 @@ public sealed partial class CadImportWorkspaceViewModel
         var step = steps[index];
         steps = steps.GetRange(0, index);
         // The way in the other direction starts from the state as it is now.
-        var opposite = new Correction(additions, gapDecisions, poses, step.Selected, step.Deselected, outer, step.IsReset, step.Turned);
+        var opposite = new Correction(additions, gapDecisions, poses, step.Selected, step.Deselected, step.IsReset, step.Turned,
+            step.Choice is { } made ? (picks, made.StartsOver) : null);
         var (past, future) = back ? (steps, undone.Add(opposite)) : (history.Add(opposite), steps);
-        if (step.Turned is null) Change(past, future, step.Additions, step.Decisions, step.Poses, step.Selected, step.Deselected, step.Outer);
-        else Change(past, future, additions, gapDecisions, step.Poses, [], [], outer);
+        if (step.Turned is not null)
+        {
+            Change(past, future, additions, gapDecisions, step.Poses, [], [], picks);
+            return true;
+        }
+        var before = PickedAreas;
+        if (step.Choice is not null) following = false;
+        Change(past, future, step.Additions, step.Decisions, step.Poses, step.Selected, step.Deselected, step.Choice?.Picks ?? picks);
+        // A selection made by hand before was not prepared either.
+        if (step.Choice is not null && !picks.IsEmpty) _ = PrepareChoice(before);
         return true;
     }
 
@@ -139,7 +151,7 @@ public sealed partial class CadImportWorkspaceViewModel
 
     private void Change(ImmutableList<Correction> past, ImmutableList<Correction> future, ImmutableArray<RawEntity> next,
         ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> decided, ImmutableDictionary<RawBlockId, CadDrawingPose> shown,
-        ImmutableHashSet<ImportEntityId> deselect, ImmutableHashSet<ImportEntityId> select, ImportEntityId? boundary)
+        ImmutableHashSet<ImportEntityId> deselect, ImmutableHashSet<ImportEntityId> select, ImmutableArray<Point> chosen)
     {
         bool turned = !Same(shown, poses);
         if (Same(next, additions) && Same(decided, gapDecisions) && !deselect.Any(IsSelected) && select.All(IsSelected))
@@ -151,7 +163,8 @@ public sealed partial class CadImportWorkspaceViewModel
             return;
         }
         if (!Same(next, additions)) CancelSketch();
-        unplaced ??= new(additions, gapDecisions, poses, history, undone, outer, []);
+        unplaced ??= new(additions, gapDecisions, poses, history, undone, picks, []);
+        picks = chosen;
         foreach (var id in deselect.Concat(select)) unplaced.Selection.TryAdd(id, selected.Contains(id));
         (history, undone, additions, gapDecisions, poses) = (past, future, next, decided, shown);
         // Decisions and the selection need no other drawing: such a change is complete at once.
@@ -162,8 +175,6 @@ public sealed partial class CadImportWorkspaceViewModel
         selected.UnionWith(select.Where(id => Exists(id) && IsPlaced(id)));
         joining.UnionWith(select.Where(id => Exists(id) && !IsPlaced(id)));
         joining.RemoveWhere(id => !Exists(id));
-        outer ??= boundary;
-        KeepOuterSelected();
         ForgetGaps();
         // The result does not contain the change yet: it is withdrawn at once, and the new state is examined completely.
         SelectionChanged();
@@ -181,9 +192,10 @@ public sealed partial class CadImportWorkspaceViewModel
     private static bool Same(ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> first, ImmutableDictionary<(ImportEndpointId, ImportEndpointId), bool> second) =>
         ReferenceEquals(first, second) || first.Count == second.Count && first.All(gap => second.TryGetValue(gap.Key, out bool close) && close == gap.Value);
 
-    // The elements of the file that corrections took out of the selection since the last reset and nobody selected again.
-    private IEnumerable<ImportEntityId> Dropped() => history.AsEnumerable().Reverse().TakeWhile(correction => !correction.IsReset)
-        .SelectMany(correction => correction.Deselected).Where(id => !IsAddition(id) && !selected.Contains(id)).Distinct();
+    // The elements of the file that corrections took out of the selection since the last reset and nobody selected again. They
+    // belong to the areas chosen at that time.
+    private IEnumerable<ImportEntityId> Dropped() => history.AsEnumerable().Reverse().TakeWhile(correction => correction is { IsReset: false, Choice: not { StartsOver: true } })
+        .Where(correction => correction.Choice is null).SelectMany(correction => correction.Deselected).Where(id => !IsAddition(id) && !selected.Contains(id)).Distinct();
 
     // Decisions were made for gaps of a certain size. With another unit, scale or tolerance none of them is valid, not even as an earlier state.
     private void ForgetDecisions()
@@ -201,10 +213,11 @@ public sealed partial class CadImportWorkspaceViewModel
     private void ForgetSelectionChanges()
     {
         joining.Clear();
+        picks = [];
         (history, undone) = (Without(history), Without(undone));
-        if (unplaced is { } before) unplaced = before with { Outer = null, Selection = [], History = Without(before.History), Undone = Without(before.Undone) };
+        if (unplaced is { } before) unplaced = before with { Picks = [], Selection = [], History = Without(before.History), Undone = Without(before.Undone) };
 
-        static ImmutableList<Correction> Without(ImmutableList<Correction> steps) => [.. steps.Select(step => step with { Deselected = [], Selected = [] })];
+        static ImmutableList<Correction> Without(ImmutableList<Correction> steps) => [.. steps.Select(step => step with { Deselected = [], Selected = [], Choice = step.Choice is null ? null : ([], true) })];
     }
 
     // What the user selects or deselects by hand counts, also if a change made before it is taken back.
@@ -225,11 +238,10 @@ public sealed partial class CadImportWorkspaceViewModel
         foreach (var (id, wasSelected) in before.Selection)
             if (wasSelected) selected.Add(id);
             else selected.Remove(id);
-        outer ??= before.Outer;
-        KeepOuterSelected();
+        picks = before.Picks;
         ForgetGaps();
         ForgetAreas();
-        Notify(nameof(SelectedEntities)); Notify(nameof(OuterBoundary));
+        Notify(nameof(SelectedEntities));
         RefreshContext();
         ClearSelectionCommand.Refresh();
         NotifyEdits();

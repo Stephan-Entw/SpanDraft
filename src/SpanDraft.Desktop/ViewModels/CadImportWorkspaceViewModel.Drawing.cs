@@ -243,7 +243,7 @@ public sealed partial class CadImportWorkspaceViewModel
         if (read?.Document is not { } file || ActiveSpace is not { } space) return;
         var added = new RawEntity(new(firstAddition + additionCount++), space, null, RawEntityRole.Drawing, new("SPANDRAFT"), RawSupport.Extracted,
             null, null, RawField<bool>.Stored(false), new(RawLineTypeMode.ByLayer, null, null, 1), geometry);
-        Correct(additions.Add(added), select: [new(added.Id)]);
+        Correct(additions.Add(added), select: CompletesChoice ? [new(added.Id)] : []);
     }
 
     private ImmutableArray<RawEntity> WithoutAdditions(IEnumerable<ImportEntityId> entities)
@@ -300,7 +300,6 @@ public sealed partial class CadImportWorkspaceViewModel
         selected.RemoveWhere(IsGone);
         selected.UnionWith(joining);
         joining.Clear();
-        KeepOuterSelected();
         // An earlier state in the history keeps them, because the element can come back.
         gapDecisions = gapDecisions.RemoveRange(gapDecisions.Keys.Where(pair => IsGone(pair.Item1.Segment) || IsGone(pair.Item2.Segment)));
         ForgetGaps();

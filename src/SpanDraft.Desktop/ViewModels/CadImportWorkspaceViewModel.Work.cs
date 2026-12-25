@@ -42,7 +42,8 @@ public sealed partial class CadImportWorkspaceViewModel
     /// Prepares the selection because the user asked for it. This starts a new round: the solved places of the last one are
     /// dropped, and the first place that needs attention is shown.
     /// </summary>
-    internal Task PrepareAsync()
+    /// <param name="keepView">Whether the finished section leaves the visible area as it is.</param>
+    internal Task PrepareAsync(bool keepView = false)
     {
         if (session is null || closed)
             return Task.CompletedTask;
@@ -51,6 +52,7 @@ public sealed partial class CadImportWorkspaceViewModel
         problems = [];
         NotifyProblems();
         showFirstProblem = true;
+        this.keepView = keepView;
         // The same inputs are being prepared already.
         if (active is { IsCancellationRequested: false } && work == CadImportWork.Prepare && activeRevision == revision)
         {
@@ -119,7 +121,7 @@ public sealed partial class CadImportWorkspaceViewModel
         var placed = session = session!.WithParameters(new CadImportParameters(contour));
         var decisions = new CadImportDecisions
         {
-            SelectedElements = selection, OuterBoundarySource = outer, Revision = placed.Revision,
+            SelectedElements = selection, Revision = placed.Revision,
         };
         var tolerances = new CadPreparationTolerances(connection, plane);
         var decided = gapDecisions;
@@ -225,8 +227,7 @@ public sealed partial class CadImportWorkspaceViewModel
                 }
                 silent = false;
                 IsBusy = false;
-                StatusText = final ?? OutcomeTitle ?? (session is null ? Strings.CadImportStatusNoFile
-                    : selected.Count == 0 ? Strings.CadImportStatusSelect : Strings.CadImportStatusReady);
+                StatusText = final ?? OutcomeTitle ?? IdleStatus;
                 CancelRunCommand.Refresh();
                 Notify(nameof(CanApply)); Notify(nameof(ShowsOutdated));
             });

@@ -20,8 +20,6 @@ public sealed class CadEditHistoryTests
     {
         using var drawing = Prepared();
         var model = drawing.Model;
-        model.OuterModeCommand.Execute(null);
-        model.Click(drawing.Entity(0), drawing.Entity(0));
         model.ElementModeCommand.Execute(null);
         drawing.Settle();
         Assert.False(model.CanUndoEdit);
@@ -319,7 +317,6 @@ public sealed class CadEditHistoryTests
             "Elemente " + string.Join(' ', model.Geometry!.Strokes.Select(stroke => stroke.Entity.Entity.Value)),
             "Ergänzt " + string.Join(' ', model.AddedEntities.Select(id => id.Entity.Value).Order()),
             "Auswahl " + string.Join(' ', model.SelectedEntities.Select(id => id.Entity.Value).Order()),
-            "Außen " + model.OuterBoundary?.Entity.Value,
             "Reparaturen " + string.Join(' ', model.Repairs.Select(repair => $"{repair.Proposal.First}-{repair.Proposal.Second}:{repair.IsIncluded}")),
             "Stellen " + string.Join(' ', model.Problems.Where(place => !place.IsSolved).Select(place => $"{place.Kind}:{string.Join(',', place.Ends)}").Order()),
             "Offen " + model.OpenNodes.Count + "/" + model.DecisionNodes.Count,

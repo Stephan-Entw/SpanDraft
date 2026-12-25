@@ -184,7 +184,7 @@ internal static class CadImportProblems
 
     /// <summary>The selected material regions to choose from, each with its whole outer contour.</summary>
     internal static ImmutableArray<CadImportProblem> Regions(CadSectionImportResult result) =>
-        [.. result.Regions.Select(region => new CadImportProblem(CadImportProblemKind.Regions, Strings.CadImportBlockOuter, [],
+        [.. result.Regions.Select(region => new CadImportProblem(CadImportProblemKind.Regions, Strings.CadImportBlockRegions, [],
             [.. result.Candidate!.Chains.First(chain => chain.Steps.Any(step => step.Curve == region.OuterSource))
                 .Steps.Where(step => step.Curve is not null).Select(step => step.Curve!.Value)]) { Title = Strings.CadImportPlaceRegion })];
 

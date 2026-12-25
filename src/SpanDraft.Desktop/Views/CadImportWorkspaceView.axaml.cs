@@ -75,7 +75,7 @@ public sealed partial class CadImportWorkspaceView : UserControl
     {
         if (e.PropertyName is nameof(CadImportWorkspaceViewModel.CanvasRevision) or nameof(CadImportWorkspaceViewModel.Geometry)
             or nameof(CadImportWorkspaceViewModel.ActiveSpace) or nameof(CadImportWorkspaceViewModel.SelectedEntities)
-            or nameof(CadImportWorkspaceViewModel.OuterBoundary) or nameof(CadImportWorkspaceViewModel.Pose))
+            or nameof(CadImportWorkspaceViewModel.Pose))
             SyncCanvas();
         if (e.PropertyName is nameof(CadImportWorkspaceViewModel.Sketch))
         {
@@ -112,12 +112,11 @@ public sealed partial class CadImportWorkspaceView : UserControl
         var model = _model;
         var canvas = DrawingCanvas;
         canvas.Selected = model?.SelectedEntities ?? new HashSet<ImportEntityId>();
-        canvas.OuterBoundary = model?.OuterBoundary;
         canvas.OpenNodes = model?.OpenNodes ?? [];
         canvas.DecisionNodes = model?.DecisionNodes ?? [];
         canvas.Focused = model?.Focus;
         canvas.Places = model?.Problems ?? [];
-        canvas.PickedAreas = model?.PickedAreas ?? [];
+        canvas.Material = model?.Material ?? [];
         canvas.HoveredArea = model?.HoveredArea;
         canvas.Added = model?.AddedEntities ?? new HashSet<ImportEntityId>();
         canvas.Sketch = model?.Sketch;
