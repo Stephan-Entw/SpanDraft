@@ -17,7 +17,7 @@ public sealed record CadImportProblem(CadImportProblemKind Kind, string Descript
 {
     /// <summary>What is wrong here, in a few words.</summary>
     public string Title { get; init; } = "";
-    /// <summary>The open ends that meet at this place.</summary>
+    /// <summary>The ends that meet at this place. They identify it as long as its elements are there.</summary>
     public ImmutableArray<ImportEndpointId> Ends { get; init; } = [];
     /// <summary>Whether a straight line between the two open ends would close this place.</summary>
     public bool CanBridge { get; init; }
@@ -101,35 +101,54 @@ internal static class CadImportProblems
     /// new description, a solved one stays as solved, and new ones follow at the end. A place the preparation did not get to
     /// examine again keeps its state: <paramref name="solved"/> decides that for the places that were not found.
     /// </summary>
+    /// <remarks>
+    /// The same elements or ends make the same place, whatever is wrong there now. Only a place whose elements have all been
+    /// replaced is recognized by its position, and only once every place that is still known by its ends has been found.
+    /// </remarks>
     internal static ImmutableArray<CadImportProblem> Continue(ImmutableArray<CadImportProblem> known, ImmutableArray<CadImportProblem> found,
         double tolerance, Func<CadImportProblem, bool> solved)
     {
         var places = known.ToArray();
         var matched = new bool[places.Length];
-        var remaining = found.ToList();
-        foreach (bool sameKind in new[] { true, false })
-            for (int i = 0; i < places.Length; i++)
-            {
-                if (matched[i]) continue;
-                int at = remaining.FindIndex(place => (!sameKind || place.Kind == places[i].Kind) && SamePlace(places[i], place, tolerance));
-                if (at < 0) continue;
-                (places[i], matched[i]) = (remaining[at], true);
-                remaining.RemoveAt(at);
-            }
+        var remaining = Enumerable.Range(0, found.Length).ToHashSet();
+        var atEnd = remaining.Where(at => found[at].IsConnection).SelectMany(at => found[at].Ends.Select(end => (end, at))).ToLookup(pair => pair.end, pair => pair.at);
+        var others = remaining.Where(at => !found[at].IsConnection).ToArray();
+        Match(place => SameElements(place).Where(at => found[at].Kind == place.Kind).Select(at => (at, 0d)));
+        Match(place => SameElements(place).Select(at => (at, 0d)));
+        Match(place => place.IsConnection ? remaining.Where(at => found[at].IsConnection).Select(at => (at, Distance: Closest(place, found[at])))
+            .Where(next => next.Distance <= Math.Max(tolerance, place.Points.Select(Rounding).DefaultIfEmpty().Max())) : []);
         for (int i = 0; i < places.Length; i++)
             if (!matched[i] && !places[i].IsSolved && solved(places[i]))
                 places[i] = places[i] with { IsSolved = true };
-        return [.. places, .. remaining];
+        return [.. places, .. remaining.Order().Select(at => found[at])];
+
+        IEnumerable<int> SameElements(CadImportProblem place) => place.IsConnection ? place.Ends.SelectMany(end => atEnd[end])
+            : others.Where(at => found[at].Kind == place.Kind && (place.Kind == CadImportProblemKind.Regions
+                ? place.Elements.Overlaps(found[at].Elements) : place.Elements.SetEquals(found[at].Elements)));
+
+        // The smallest distance wins, so that of two neighbors the closer one is taken.
+        void Match(Func<CadImportProblem, IEnumerable<(int At, double Distance)>> candidates)
+        {
+            foreach (var (i, at, _) in Enumerable.Range(0, places.Length).Where(i => !matched[i])
+                .SelectMany(i => candidates(places[i]).Select(next => (Place: i, next.At, next.Distance))).OrderBy(pair => pair.Distance).ToArray())
+            {
+                if (matched[i] || !remaining.Remove(at)) continue;
+                (places[i], matched[i]) = (found[at], true);
+            }
+        }
     }
 
-    private static bool SamePlace(CadImportProblem known, CadImportProblem found, double tolerance)
+    private static double Closest(CadImportProblem first, CadImportProblem second) =>
+        first.Points.SelectMany(a => second.Points.Select(b => Distance(a, b))).DefaultIfEmpty(double.PositiveInfinity).Min();
+
+    /// <summary>
+    /// How far two coordinates of the same point can differ by rounding alone, a few units in the last place. The coordinates of
+    /// a section far from the origin are converted back, but nothing makes them less certain than that.
+    /// </summary>
+    internal static double Rounding(PlacedPoint point)
     {
-        // The coordinates of a section far from the origin are converted back, so equal points can differ by rounding.
-        if (known.IsConnection && found.IsConnection)
-            return known.Points.Any(a => found.Points.Any(b =>
-                Distance(a, b) <= Math.Max(tolerance, 1e-9 * Math.Max(Math.Abs(a.X), Math.Abs(a.Y)))));
-        return known.Kind == found.Kind && (known.Kind == CadImportProblemKind.Regions
-            ? known.Elements.Overlaps(found.Elements) : known.Elements.SetEquals(found.Elements));
+        double largest = Math.Max(Math.Abs(point.X), Math.Abs(point.Y));
+        return 8 * (Math.BitIncrement(largest) - largest);
     }
 
     /// <summary>The open ends that an element outside the selection continues within the tolerance.</summary>
@@ -159,7 +178,7 @@ internal static class CadImportProblems
     internal static ImmutableArray<CadImportProblem> Branches(CadContourCandidateResult candidate, ImmutableArray<CadSourceNode> branches) =>
         [.. branches.Select(node => new CadImportProblem(CadImportProblemKind.Branch,
             Strings.CadImportBranchDetail, [candidate.LocalOrigin?.ToDrawing(node.Point) ?? node.Point],
-            [.. node.Endpoints.Select(endpoint => endpoint.Segment)]) { Title = Strings.CadImportPlaceBranch })];
+            [.. node.Endpoints.Select(endpoint => endpoint.Segment)]) { Title = Strings.CadImportPlaceBranch, Ends = node.Endpoints })];
 
     /// <summary>The selected material regions to choose from, each with its whole outer contour.</summary>
     internal static ImmutableArray<CadImportProblem> Regions(CadSectionImportResult result) =>

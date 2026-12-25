@@ -685,7 +685,11 @@ The first preparation is started by the user and opens a round of corrections.
 From then on, every change of the selection, the unit or a repair decision is
 prepared again without a request, and a typed number once its entry is
 finished. The previous result is withdrawn at once and never applies to the
-changed inputs. The places of a round keep their order. A place counts as
+changed inputs. The places of a round keep their order.
+A place is recognized by the ends of the elements that meet there, also when the kind
+of its problem changes. Its position decides only where all of these elements have
+been replaced, within the tolerance or the rounding of the coordinates. The distance
+from the drawing origin has no other influence. A place counts as
 solved only when a later run has examined it and no longer finds the problem,
 or when its elements are deselected. A run that stops earlier, for example at
 a branch, leaves the state of contour crossings unchanged. Branches and open
