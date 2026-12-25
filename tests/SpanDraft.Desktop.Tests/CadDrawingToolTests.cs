@@ -51,16 +51,16 @@ public sealed class CadDrawingToolTests
         Assert.Equal(file + 1, model.Geometry.Strokes.Count);
         Assert.Equal(6000, drawing.Area, 6);
         Assert.Equal("Ergänzt: 1 Linie", model.AdditionsText);
-        Assert.True(drawing.Named<Grid>("AdditionsRow").IsVisible);
+        Assert.True(drawing.Named<Grid>("EditsRow").IsVisible);
 
         // Taken back, the drawing is the one of the file again, and the place is open again.
-        drawing.Press("UndoAdditionButton");
+        drawing.Press("UndoEditButton");
         drawing.Settle();
         Assert.Equal(file, model.Geometry!.Strokes.Count);
         Assert.Equal(file, model.SelectedEntities.Count);
         Assert.Null(model.Section);
         Assert.True(model.HasProblems);
-        Assert.False(drawing.Named<Grid>("AdditionsRow").IsVisible);
+        Assert.False(drawing.Named<Grid>("EditsRow").IsVisible);
     }
 
     [Theory]
@@ -323,9 +323,9 @@ public sealed class CadDrawingToolTests
         model.Click(added, added);
         drawing.Settle();
         Assert.Empty(model.AddedEntities);
-        Assert.Equal("Nichts ergänzt", model.AdditionsText);
+        Assert.Equal("Keine Änderung", model.EditsText);
         Assert.Null(model.Section);
-        drawing.Press("UndoAdditionButton");
+        drawing.Press("UndoEditButton");
         drawing.Settle();
         Assert.Equal(added, Assert.Single(model.AddedEntities));
         Assert.Equal(6000, drawing.Area, 6);
@@ -333,8 +333,8 @@ public sealed class CadDrawingToolTests
         // Another file has nothing of it.
         drawing.Load(OpenRight);
         Assert.Empty(model.AddedEntities);
-        Assert.False(model.ShowsAdditions);
-        Assert.False(model.UndoAdditionCommand.CanExecute(null));
+        Assert.False(model.ShowsEdits);
+        Assert.False(model.UndoEditCommand.CanExecute(null));
         Assert.Equal(3, model.Geometry!.Strokes.Count);
     }
 

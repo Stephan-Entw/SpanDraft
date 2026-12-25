@@ -822,14 +822,19 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportSketchCurvature" xml:space="preserve"><value>Curvature</value></data>
   <data name="CadImportLegendAdded" xml:space="preserve"><value>additions dashed</value></data>
   <data name="CadImportAdditions" xml:space="preserve"><value>Added: {0}</value></data>
-  <data name="CadImportAdditionsNone" xml:space="preserve"><value>Nothing added</value></data>
-  <data name="CadImportAdditionsTip" xml:space="preserve"><value>Not part of the CAD file. An added element is also removed when it is deselected with the Element tool.</value></data>
+  <data name="CadImportEditsMerged" xml:space="preserve"><value>Endpoints merged: {0}</value></data>
+  <data name="CadImportEditsRefused" xml:space="preserve"><value>Left open: {0}</value></data>
+  <data name="CadImportEditsDeselected" xml:space="preserve"><value>Loose elements deselected: {0}</value></data>
+  <data name="CadImportEditsNone" xml:space="preserve"><value>No changes</value></data>
+  <data name="CadImportEditsTip" xml:space="preserve"><value>Your changes to this drawing. The CAD file stays as it is. An added element is also removed when it is deselected with the Element tool.</value></data>
+  <data name="CadImportUndoEdit" xml:space="preserve"><value>Undo last change</value></data>
+  <data name="CadImportUndoEditTip" xml:space="preserve"><value>Undo the last change (Ctrl+Z)</value></data>
+  <data name="CadImportResetEdits" xml:space="preserve"><value>Reset changes</value></data>
+  <data name="CadImportResetEditsTip" xml:space="preserve"><value>Remove added elements and decisions about gaps, and select loose elements again that were deselected. Selection, unit, scale and accuracy stay.</value></data>
   <data name="CadImportAddedLineOne" xml:space="preserve"><value>{0} line</value></data>
   <data name="CadImportAddedLineMany" xml:space="preserve"><value>{0} lines</value></data>
   <data name="CadImportAddedArcOne" xml:space="preserve"><value>{0} arc</value></data>
   <data name="CadImportAddedArcMany" xml:space="preserve"><value>{0} arcs</value></data>
-  <data name="CadImportUndoAddition" xml:space="preserve"><value>Undo addition</value></data>
-  <data name="CadImportUndoAdditionTip" xml:space="preserve"><value>Undo the last addition (Ctrl+Z)</value></data>
   <data name="CadImportBridge" xml:space="preserve"><value>Connect with line</value></data>
   <data name="CadImportBridgeTip" xml:space="preserve"><value>Add a new straight line between the two endpoints. The existing elements stay as they are.</value></data>
   <data name="CadImportClearSelection" xml:space="preserve"><value>Clear selection</value></data>

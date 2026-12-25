@@ -46,9 +46,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     private int problemIndex;
     private bool showFirstProblem;
     private CadImportTool? modeBeforeReview;
-    // What the user decided about single gaps, by the two ends they join. It holds while units and tolerances stay the same,
-    // also when other elements are selected: a refused repair never comes back by itself.
-    private readonly Dictionary<(ImportEndpointId, ImportEndpointId), bool> gapDecisions = [];
     private bool inputPending;
 
     private CadImportTool _mode = CadImportTool.Contour;
@@ -87,6 +84,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         ContourModeCommand = new ActionCommand(() => SetMode(CadImportTool.Contour));
         OuterModeCommand = new ActionCommand(() => SetMode(CadImportTool.OuterBoundary));
         CreateDrawingCommands();
+        CreateEditCommands();
         Invalidate();
     }
 
@@ -152,7 +150,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             CancelSketch();
             // A selection never spans drawing spaces and never stays selected out of sight.
             selected.Clear();
-            joining.Clear();
+            ForgetSelectionChanges();
             outer = null;
             following = false;
             SelectionChanged();
@@ -185,7 +183,8 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     /// <summary>A click with the active tool on the given placed entity, hit through the given curve.</summary>
     public void Click(ImportEntityId entity, ImportEntityId curve)
     {
-        if (IsDrawing || IsElementMode && selected.Contains(entity) && RemoveAdditions([entity])) return;
+        // An added element exists for the selection only: deselected as a single element, it is removed.
+        if (IsDrawing || IsElementMode && selected.Contains(entity) && Correct(WithoutAdditions([entity]))) return;
         if (_mode == CadImportTool.OuterBoundary)
         {
             // The outer boundary is one of the selected material contours. Its whole contour joins the selection, also when
@@ -204,17 +203,14 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 
     private void KeepOuterSelected()
     {
-        if (outer is { } boundary && !selected.Contains(CadContourSelection.EntityOf(boundary))) outer = null;
+        if (outer is { } boundary && !IsSelected(CadContourSelection.EntityOf(boundary))) outer = null;
     }
 
     private void DeselectLoose()
     {
         if (!CanDeselect) return;
         var loose = CurrentProblem!.Elements.Select(CadContourSelection.EntityOf).ToArray();
-        selected.ExceptWith(loose);
-        KeepOuterSelected();
-        SelectionChanged();
-        RemoveAdditions(loose);
+        Correct(WithoutAdditions(loose), deselect: loose);
     }
 
     /// <summary>Adds every entity touched by an area drag.</summary>
@@ -229,7 +225,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     {
         if (selected.Count == 0 && outer is null) return;
         selected.Clear();
-        joining.Clear();
+        ForgetSelectionChanges();
         outer = null;
         SelectionChanged();
     }
@@ -238,7 +234,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     internal void SetSelection(IEnumerable<ImportEntityId> entities)
     {
         selected.Clear();
-        joining.Clear();
+        ForgetSelectionChanges();
         selected.UnionWith(entities);
         outer = null;
         following = false;
@@ -269,8 +265,9 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         Notify(nameof(SelectedEntities)); Notify(nameof(OuterBoundary));
         RefreshContext();
         ClearSelectionCommand.Refresh();
+        NotifyEdits();
         // Without a selection there is nothing left to correct.
-        if (selected.Count == 0) following = false;
+        if (selected.Count == 0 && joining.Count == 0) following = false;
         if (following && !inputPending) Follow();
         else
         {
@@ -292,8 +289,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     private void InputChanged()
     {
         if (updating) return;
-        gapDecisions.Clear();
-        ForgetGaps();
+        ForgetDecisions();
         inputPending = true;
         Invalidate();
     }
@@ -611,9 +607,8 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         read = null;
         geometry = null;
         spaces = [];
-        gapDecisions.Clear();
         ForgetGaps();
-        DropAdditions();
+        DropEdits();
         selected.Clear();
         outer = null;
         following = false;
@@ -645,6 +640,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         {
             updating = true;
             (read, session, geometry, spaces) = result;
+            firstAddition = read.Document is not { Entities.IsEmpty: false } file ? 0 : file.Entities.Max(entity => entity.Id.Value) + 1;
             ForgetGaps();
             if (session?.Document is { } raw && geometry is { } drawn)
             {
@@ -750,16 +746,14 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     {
         if (repairGrouping || plan is null) return;
         Decide([item.Index], item.IsIncluded);
-        // The result belongs to the previous choice. The new one is prepared and verified completely.
-        Follow();
     }
 
     // Which end is the first one can depend on the rest of the selection.
-    private static bool? Decided(Dictionary<(ImportEndpointId, ImportEndpointId), bool> decisions, ImportEndpointId first, ImportEndpointId second) =>
+    private static bool? Decided(IReadOnlyDictionary<(ImportEndpointId, ImportEndpointId), bool> decisions, ImportEndpointId first, ImportEndpointId second) =>
         decisions.TryGetValue((first, second), out bool close) || decisions.TryGetValue((second, first), out close) ? close : null;
 
     // The preparation applies the small repairs by itself. Only decisions that differ from that are passed on.
-    private static CadPreparationApproval? Approval(CadPreparationPlan found, Dictionary<(ImportEndpointId, ImportEndpointId), bool> decided)
+    private static CadPreparationApproval? Approval(CadPreparationPlan found, IReadOnlyDictionary<(ImportEndpointId, ImportEndpointId), bool> decided)
     {
         var items = found.Connections.Items;
         if (items.All(item => Decided(decided, item.First, item.Second) is null)) return null;
@@ -786,21 +780,23 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         var indices = gaps.ToArray();
         if (indices.Length == 0) return;
         Decide(indices, true);
-        Follow();
     }
 
     private void Decide(int[] indices, bool include)
     {
         bool quarter = indices.Any(i => plan!.Connections.Items[i].Kind == CadConnectionKind.QuarterArc);
+        var decisions = gapDecisions.ToBuilder();
         repairGrouping = true;
         foreach (var item in Repairs.Where(r => indices.Contains(r.Index) || quarter && r.Proposal.Kind == CadConnectionKind.QuarterArc))
         {
-            gapDecisions.Remove((item.Proposal.Second, item.Proposal.First));
-            gapDecisions[(item.Proposal.First, item.Proposal.Second)] = include;
+            decisions.Remove((item.Proposal.Second, item.Proposal.First));
+            decisions.Remove((item.Proposal.First, item.Proposal.Second));
+            // To join what is joined anyway is no decision.
+            if (!include || !item.Proposal.Unattended) decisions.Add((item.Proposal.First, item.Proposal.Second), include);
             item.SetIncludedSilently(include);
         }
         repairGrouping = false;
-        ForgetGaps();
+        Correct(decisions: decisions.ToImmutable());
         NotifyProblems();
     }
 

@@ -38,9 +38,6 @@ public sealed partial class CadImportWorkspaceViewModel
     // The drawing on display lacks the latest additions, or still shows removed ones.
     private bool PlacementPending => session is not null && !Same(additions, placedAdditions);
 
-    private static bool Same(ImmutableArray<RawEntity> first, ImmutableArray<RawEntity> second) =>
-        first.Select(entity => entity.Id).SequenceEqual(second.Select(entity => entity.Id));
-
     /// <summary>
     /// Prepares the selection because the user asked for it. This starts a new round: the solved places of the last one are
     /// dropped, and the first place that needs attention is shown.
@@ -125,7 +122,7 @@ public sealed partial class CadImportWorkspaceViewModel
             SelectedElements = selection, OuterBoundarySource = outer, Revision = placed.Revision,
         };
         var tolerances = new CadPreparationTolerances(connection, plane);
-        var decided = gapDecisions.ToDictionary();
+        var decided = gapDecisions;
         if (!silent) ResetResult();
         long input = activeRevision = revision;
         return RunInBackground(CadImportWork.Prepare, Strings.CadImportPhasePrepare, () => input == revision, (token, report) =>

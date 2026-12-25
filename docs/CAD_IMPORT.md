@@ -681,6 +681,20 @@ other, neither has several possible partners, and no unselected element continue
 there. It is never added without the
 user.
 
+The added elements, the decisions about gaps and the loose elements taken out at a
+place are the corrections of the user. They form one history in the order in which
+they were made. A step contains the state before it: the list of added elements,
+which it shares with the other steps, the decisions, and what the correction itself
+changed in the selection. It holds neither the drawing nor a result. Repairs confirmed
+together are one step. Selecting, viewing, choosing tools and going through the places
+are none, and steps whose effect the user has already reversed by hand are skipped.
+While an element is being drawn, undo first takes back its points. "Reset changes"
+removes all corrections in one step, which can be undone as well. It selects the loose
+elements again that corrections had taken out and keeps the file, the other choices
+in the selection, unit, scale and tolerances. A change of unit, scale or tolerance
+removes the decisions from the whole history. After clearing the selection the history
+restores nothing in it. Every restored state is examined like any other change.
+
 The first preparation is started by the user and opens a round of corrections.
 From then on, every change of the selection, the unit or a repair decision is
 prepared again without a request, and a typed number once its entry is

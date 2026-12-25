@@ -822,14 +822,19 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportSketchCurvature" xml:space="preserve"><value>Wölbung</value></data>
   <data name="CadImportLegendAdded" xml:space="preserve"><value>Ergänztes gestrichelt</value></data>
   <data name="CadImportAdditions" xml:space="preserve"><value>Ergänzt: {0}</value></data>
-  <data name="CadImportAdditionsNone" xml:space="preserve"><value>Nichts ergänzt</value></data>
-  <data name="CadImportAdditionsTip" xml:space="preserve"><value>Nicht Teil der CAD-Datei. Ein ergänztes Element wird auch entfernt, wenn es mit dem Werkzeug „Element“ abgewählt wird.</value></data>
+  <data name="CadImportEditsMerged" xml:space="preserve"><value>Endpunkte vereint: {0}</value></data>
+  <data name="CadImportEditsRefused" xml:space="preserve"><value>Offen gelassen: {0}</value></data>
+  <data name="CadImportEditsDeselected" xml:space="preserve"><value>Lose Elemente abgewählt: {0}</value></data>
+  <data name="CadImportEditsNone" xml:space="preserve"><value>Keine Änderung</value></data>
+  <data name="CadImportEditsTip" xml:space="preserve"><value>Ihre Änderungen an dieser Zeichnung. Die CAD-Datei bleibt unverändert. Ein ergänztes Element wird auch entfernt, wenn es mit dem Werkzeug „Element“ abgewählt wird.</value></data>
+  <data name="CadImportUndoEdit" xml:space="preserve"><value>Letzte Änderung rückgängig machen</value></data>
+  <data name="CadImportUndoEditTip" xml:space="preserve"><value>Letzte Änderung rückgängig machen (Strg+Z)</value></data>
+  <data name="CadImportResetEdits" xml:space="preserve"><value>Bearbeitung zurücksetzen</value></data>
+  <data name="CadImportResetEditsTip" xml:space="preserve"><value>Ergänzte Elemente und Entscheidungen zu Lücken entfernen und abgewählte lose Elemente wieder auswählen. Auswahl, Einheit, Maßstab und Genauigkeit bleiben.</value></data>
   <data name="CadImportAddedLineOne" xml:space="preserve"><value>{0} Linie</value></data>
   <data name="CadImportAddedLineMany" xml:space="preserve"><value>{0} Linien</value></data>
   <data name="CadImportAddedArcOne" xml:space="preserve"><value>{0} Bogen</value></data>
   <data name="CadImportAddedArcMany" xml:space="preserve"><value>{0} Bögen</value></data>
-  <data name="CadImportUndoAddition" xml:space="preserve"><value>Ergänzung rückgängig machen</value></data>
-  <data name="CadImportUndoAdditionTip" xml:space="preserve"><value>Letzte Ergänzung rückgängig machen (Strg+Z)</value></data>
   <data name="CadImportBridge" xml:space="preserve"><value>Mit Linie verbinden</value></data>
   <data name="CadImportBridgeTip" xml:space="preserve"><value>Eine neue gerade Linie zwischen den beiden Endpunkten ergänzen. Die vorhandenen Elemente bleiben unverändert.</value></data>
   <data name="CadImportClearSelection" xml:space="preserve"><value>Auswahl löschen</value></data>
