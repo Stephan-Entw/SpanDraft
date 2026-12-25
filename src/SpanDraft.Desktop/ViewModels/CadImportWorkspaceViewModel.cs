@@ -113,7 +113,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 
     // Drawing and selection -------------------------------------------------------------------------------------
 
-    public string? FileName { get => _fileName; private set { if (Set(ref _fileName, value)) { RefreshContext(); Notify(nameof(SectionTitle)); } } }
+    public string? FileName { get => _fileName; private set { if (Set(ref _fileName, value)) { NotifySelection(); Notify(nameof(SectionTitle)); } } }
     public bool HasDrawing => session is not null;
     internal CadPreviewCanvas.Geometry? Geometry => geometry;
     public IReadOnlySet<ImportEntityId> SelectedEntities => selected;
@@ -260,7 +260,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         selectionGaps = null;
         ForgetAreas();
         Notify(nameof(SelectedEntities));
-        RefreshContext();
+        NotifySelection();
         ClearSelectionCommand.Refresh();
         PrepareCommand.Refresh();
         NotifyEdits();
@@ -303,8 +303,8 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     }
 
     public string AccuracySummary => TryPositive(_contourTolerance, out double mm) ? Number(mm) + " mm" : "—";
-    public string? UnitHint { get => _unitHint; private set => Set(ref _unitHint, value); }
-    public string? ScaleHint { get => _scaleHint; private set => Set(ref _scaleHint, value); }
+    public string? UnitHint { get => _unitHint; private set { if (Set(ref _unitHint, value)) { Notify(nameof(SizeHint)); Notify(nameof(HasSizeHint)); } } }
+    public string? ScaleHint { get => _scaleHint; private set { if (Set(ref _scaleHint, value)) { Notify(nameof(SizeHint)); Notify(nameof(HasSizeHint)); } } }
     public string? ExtentText { get => _extentText; private set => Set(ref _extentText, value); }
     public string? ExtentLabel { get => _extentLabel; private set => Set(ref _extentLabel, value); }
 
@@ -401,11 +401,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 
     public bool IsIdle => !_busy;
 
-    private void RefreshContext()
-    {
-        Notify(nameof(ContextText)); Notify(nameof(HasDiagnosis));
-    }
-
     private static string SpaceName(RawBlock block) => block.Kind == RawBlockKind.ModelSpace ? Strings.CadImportModelSpace
         : string.Format(CultureInfo.CurrentUICulture, Strings.CadImportPaperSpace, block.Name);
 
@@ -456,7 +451,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         ShowIndicativeExtent();
         Notify(nameof(CanApply)); Notify(nameof(IsSectionOutdated)); Notify(nameof(ShowsOutdated));
         ApplyCommand.Refresh();
-        RefreshContext();
+        NotifySelection();
         CanvasChanged();
         queued = true;
         _ = Run(automatic: true);
@@ -522,7 +517,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     {
         Notify(nameof(HasRepairs)); Notify(nameof(HasPendingRepairs)); Notify(nameof(HasSection)); Notify(nameof(IsSectionOutdated)); Notify(nameof(ShowsOutdated));
         Notify(nameof(CanApply));
-        RefreshContext();
+        NotifySelection();
         ApplyCommand.Refresh();
         NotifyProblems();
     }
@@ -530,7 +525,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     private void CanvasChanged()
     {
         _canvasRevision++;
-        Notify(nameof(OpenNodes)); Notify(nameof(DecisionNodes)); Notify(nameof(Focus)); Notify(nameof(CanvasRevision));
+        Notify(nameof(OpenNodes)); Notify(nameof(DecisionNodes)); Notify(nameof(OpenEndCount)); Notify(nameof(HasOpenEnds)); Notify(nameof(Focus)); Notify(nameof(CanvasRevision));
     }
 
     private void SetOutcome(string? title, string? detail, CadImportTone tone)
@@ -708,7 +703,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     {
         Notify(nameof(HasDrawing)); Notify(nameof(HasNoDrawing)); Notify(nameof(CanNavigateDrawing)); Notify(nameof(Geometry)); Notify(nameof(SpaceNames)); Notify(nameof(SelectedSpaceIndex));
         Notify(nameof(ShowSpaceSelector)); Notify(nameof(ActiveSpace));
-        RefreshContext();
+        NotifySelection();
         PrepareCommand.Refresh(); LineModeCommand.Refresh(); ArcModeCommand.Refresh();
         RefreshOrientationCommands();
     }

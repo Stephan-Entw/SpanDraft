@@ -801,6 +801,12 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportWindowTitle" xml:space="preserve"><value>CAD-Querschnitt importieren (experimentell)</value></data>
   <data name="CadImportTitle" xml:space="preserve"><value>CAD-Querschnitt importieren</value></data>
   <data name="CadImportPanelTitle" xml:space="preserve"><value>Zeichnung</value></data>
+  <data name="CadImportSizeHeading" xml:space="preserve"><value>Größe</value></data>
+  <data name="CadImportExtent" xml:space="preserve"><value>Außenmaße</value></data>
+  <data name="CadImportSelectionHeading" xml:space="preserve"><value>Auswahl</value></data>
+  <data name="CadImportSelectionElements" xml:space="preserve"><value>Elemente</value></data>
+  <data name="CadImportSelectionHoles" xml:space="preserve"><value>Aussparungen</value></data>
+  <data name="CadImportSelectionOpen" xml:space="preserve"><value>Offene Enden</value></data>
   <data name="CadImportCloseWindow" xml:space="preserve"><value>Fenster schließen</value></data>
   <data name="CadImportShowPlaces" xml:space="preserve"><value>Anzeigen</value></data>
   <data name="CadImportStatusOpen" xml:space="preserve"><value>Die Auswahl umschließt noch keine Fläche. Fehlende Linien dazuklicken.</value></data>
@@ -877,11 +883,11 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportPaperSpace" xml:space="preserve"><value>Layout {0}</value></data>
   <data name="CadImportUnit" xml:space="preserve"><value>Zeichnungseinheit</value></data>
   <data name="CadImportUnitShort" xml:space="preserve"><value>Einheit</value></data>
-  <data name="CadImportScale" xml:space="preserve"><value>Maßstab (Zeichnung : Ist)</value></data>
+  <data name="CadImportScale" xml:space="preserve"><value>Maßstab</value></data>
   <data name="CadImportScaleTip" xml:space="preserve"><value>Verhältnis Zeichnung zu tatsächlicher Größe, zum Beispiel 1:1 oder 2:1</value></data>
   <data name="CadImportExtentProved" xml:space="preserve"><value>Tatsächliche Außenabmessungen</value></data>
   <data name="CadImportExtentIndicative" xml:space="preserve"><value>Außenabmessungen (vorläufig)</value></data>
-  <data name="CadImportUnitUnknown" xml:space="preserve"><value>Einheit in der Datei unbekannt. Millimeter wurden vorgeschlagen. Bitte die Abmessungen prüfen.</value></data>
+  <data name="CadImportUnitUnknown" xml:space="preserve"><value>Einheit in der Datei unbekannt, Millimeter angenommen. Bitte die Außenmaße prüfen.</value></data>
   <data name="CadImportScaleEvidence" xml:space="preserve"><value>Laut Datei oder Bemaßung entspricht eine Zeichnungseinheit {0} mm. Bitte Einheit und Maßstab prüfen.</value></data>
   <data name="CadImportScaleConflict" xml:space="preserve"><value>Abweichende Maßstabshinweise: {0} mm je Zeichnungseinheit. Bitte den Maßstab prüfen.</value></data>
   <data name="CadImportPrepare" xml:space="preserve"><value>Querschnitt berechnen</value></data>

@@ -817,6 +817,12 @@ public static class Strings
     public static string CadImportWindowTitle => Get(nameof(CadImportWindowTitle));
     public static string CadImportTitle => Get(nameof(CadImportTitle));
     public static string CadImportPanelTitle => Get(nameof(CadImportPanelTitle));
+    public static string CadImportSizeHeading => Get(nameof(CadImportSizeHeading));
+    public static string CadImportExtent => Get(nameof(CadImportExtent));
+    public static string CadImportSelectionHeading => Get(nameof(CadImportSelectionHeading));
+    public static string CadImportSelectionElements => Get(nameof(CadImportSelectionElements));
+    public static string CadImportSelectionHoles => Get(nameof(CadImportSelectionHoles));
+    public static string CadImportSelectionOpen => Get(nameof(CadImportSelectionOpen));
     public static string CadImportCloseWindow => Get(nameof(CadImportCloseWindow));
     public static string CadImportShowPlaces => Get(nameof(CadImportShowPlaces));
     public static string CadImportStatusOpen => Get(nameof(CadImportStatusOpen));

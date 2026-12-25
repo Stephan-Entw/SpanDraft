@@ -42,7 +42,7 @@
     </Menu>
     <views:CadImportWorkspaceView x:Name="Workspace" Grid.Row="1" />
     <controls:WorkspaceStatusBar x:Name="ImportStatusBar" Grid.Row="2"
-                                 StatusText="{Binding StatusText}" IsError="{Binding IsStatusError}" ContextText="{Binding ContextText}" IsBusy="{Binding IsBusy}"
+                                 StatusText="{Binding StatusText}" IsError="{Binding IsStatusError}" IsBusy="{Binding IsBusy}"
                                  IsActionOffered="{Binding OffersPlaces}" ActionCommand="{Binding ShowProblemCommand}" ActionText="{x:Static resources:Strings.CadImportShowPlaces}"
                                  CancelCommand="{Binding CancelRunCommand}" CancelText="{x:Static resources:Strings.CadImportCancelRun}" />
   </Grid>
