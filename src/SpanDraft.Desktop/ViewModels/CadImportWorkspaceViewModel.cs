@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.Globalization;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -38,8 +37,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     private CadMeasuredSection? verified;
     private CadContourCandidateResult? candidate;
     private double[] scaleFactors = [];
-    private CancellationTokenSource? active;
-    private long revision;
     private bool updating;
     private bool closed;
     private bool repairGrouping;
@@ -52,11 +49,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     // What the user decided about single gaps, by the two ends they join. It holds while units and tolerances stay the same,
     // also when other elements are selected: a refused repair never comes back by itself.
     private readonly Dictionary<(ImportEndpointId, ImportEndpointId), bool> gapDecisions = [];
-    // Runs: a change during a run cancels it and queues the next one. A run the user did not ask for stays silent while it is short.
-    private static readonly TimeSpan SilentRun = TimeSpan.FromMilliseconds(250);
-    private Task running = Task.CompletedTask;
-    private bool queued, silent, inputPending;
-    private long activeRevision;
+    private bool inputPending;
 
     private CadImportTool _mode = CadImportTool.Contour;
     private bool _inputsChanged;
@@ -159,6 +152,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             CancelSketch();
             // A selection never spans drawing spaces and never stays selected out of sight.
             selected.Clear();
+            joining.Clear();
             outer = null;
             following = false;
             SelectionChanged();
@@ -235,6 +229,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     {
         if (selected.Count == 0 && outer is null) return;
         selected.Clear();
+        joining.Clear();
         outer = null;
         SelectionChanged();
     }
@@ -243,6 +238,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     internal void SetSelection(IEnumerable<ImportEntityId> entities)
     {
         selected.Clear();
+        joining.Clear();
         selected.UnionWith(entities);
         outer = null;
         following = false;
@@ -433,16 +429,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     public void Discard()
     {
         closed = true;
-        revision++;
         active?.Cancel();
-    }
-
-    private void CancelRun()
-    {
-        queued = false;
-        active?.Cancel();
-        CancelRunCommand.Refresh();
-        StatusText = Strings.CadImportCancelRequested;
     }
 
     // Invalidation ------------------------------------------------------------------------------------------------
@@ -452,9 +439,8 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     {
         if (updating)
             return;
-        revision++;
+        Supersede();
         queued = false;
-        active?.Cancel();
         MarkSectionOutdated();
         if (!following) EndRound();
         ResetResult();
@@ -469,6 +455,8 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         Notify(nameof(AccuracySummary));
         ShowDiagnostics();
         CanvasChanged();
+        // Before a round only the drawing itself is kept up to date.
+        if (PlacementPending) _ = Run(automatic: true);
     }
 
     /// <summary>
@@ -479,8 +467,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     {
         if (updating)
             return;
-        revision++;
-        active?.Cancel();
+        Supersede();
         verified = null;
         MarkSectionOutdated();
         if (Focus is not null && !problems.Contains(Focus)) Focus = null;
@@ -489,6 +476,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         ApplyCommand.Refresh();
         RefreshContext();
         CanvasChanged();
+        queued = true;
         _ = Run(automatic: true);
     }
 
@@ -595,7 +583,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 
     private async Task OpenAsync()
     {
-        if (active is not null || FilePicker is null)
+        if (FilePicker is null)
             return;
         try
         {
@@ -618,8 +606,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 
     private Task LoadAsync(string name, Func<CancellationToken, CadReadResult> load)
     {
-        if (active is not null)
-            return Task.CompletedTask;
         updating = true;
         session = null;
         read = null;
@@ -641,7 +627,11 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         FileName = string.IsNullOrEmpty(name) ? null : name;
         NotifyDrawing();
         SelectionChanged();
-        return RunInBackground(Strings.CadImportPhaseRead, (token, report) =>
+        // Nothing that is still calculated belongs to the new file. The reader starts as soon as the running step has ended.
+        int opened = DrawingRevision;
+        stopped = false;
+        active?.Cancel();
+        reading = () => RunInBackground(CadImportWork.Read, Strings.CadImportPhaseRead, () => opened == DrawingRevision, (token, report) =>
         {
             var drawing = load(token);
             token.ThrowIfCancellationRequested();
@@ -674,6 +664,11 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
                 SetOutcome(Strings.CadImportBlockedTitle, string.Format(CultureInfo.CurrentUICulture, Strings.CadImportReadFailed, read?.Status),
                     CadImportTone.Error);
         });
+        if (active is null) return Run(automatic: false);
+        silent = false;
+        IsBusy = true;
+        StatusText = Strings.CadImportPhaseRead;
+        return running;
     }
 
     /// <summary>Everything that follows from the drawing alone: its placed elements, their display and their connections.</summary>
@@ -702,203 +697,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 
     private static IEnumerable<RawBlock> DrawingSpaces(RawCadDocument document) =>
         document.Blocks.Where(b => b.Kind is RawBlockKind.ModelSpace or RawBlockKind.PaperSpace);
-
-    // Preparation ------------------------------------------------------------------------------------------------
-
-    /// <summary>
-    /// Prepares the selection because the user asked for it. This starts a new round: the solved places of the last one are
-    /// dropped, and the first place that needs attention is shown.
-    /// </summary>
-    internal Task PrepareAsync()
-    {
-        if (session is null || closed)
-            return Task.CompletedTask;
-        inputPending = false;
-        CloseReview();
-        problems = [];
-        NotifyProblems();
-        showFirstProblem = true;
-        // The same inputs are being prepared already.
-        if (active is { IsCancellationRequested: false } && activeRevision == revision)
-        {
-            if (!silent) return Task.CompletedTask;
-            Settle();
-            return running;
-        }
-        return Run(automatic: false);
-    }
-
-    /// <summary>The preparation in progress, including the queued one.</summary>
-    internal Task Running => running;
-
-    private Task Run(bool automatic)
-    {
-        if (active is not null)
-        {
-            queued = true;
-            if (!automatic) Settle();
-            return running;
-        }
-        silent = automatic;
-        if (silent) Notify(nameof(ShowsOutdated));
-        return running = StartAsync();
-    }
-
-    private Task StartAsync()
-    {
-        if (!TryScale(out var drawingScale))
-            return InputRequired(Strings.CadImportInputScale);
-        if (!TryTolerance(_contourTolerance, out double contour) ||
-            !TryTolerance(_connectionTolerance, out double connection) ||
-            !TryTolerance(_planeTolerance, out double plane))
-            return InputRequired(Strings.CadImportInputTolerance);
-        var selection = selected.ToImmutableHashSet();
-        if (selection.Count == 0)
-            return InputRequired(Strings.CadImportInputSelection);
-        following = true;
-        var placed = session = session!.WithParameters(new CadImportParameters(contour));
-        var decisions = new CadImportDecisions
-        {
-            SelectedElements = selection, OuterBoundarySource = outer, Revision = placed.Revision,
-        };
-        var tolerances = new CadPreparationTolerances(connection, plane);
-        var decided = gapDecisions.ToDictionary();
-        if (!silent) ResetResult();
-        return RunInBackground(Strings.CadImportPhasePrepare, (token, report) =>
-        {
-            var watch = Stopwatch.StartNew();
-            var phases = new PhaseReporter(report);
-            CadPreparationApproval? approval = null;
-            var measured = CadSectionMeasurement.ImportAutomatic(placed, decisions, drawingScale, tolerances, null, phases, token);
-            // Decisions belong to the two ends they were made for. The plan names them again for the current selection.
-            if (measured.Geometry.Candidate?.Preparation is { } found && Approval(found, decided) is { } decision)
-            {
-                approval = decision;
-                measured = CadSectionMeasurement.ImportAutomatic(placed, decisions, drawingScale, tolerances, approval, phases, token);
-            }
-            return (measured, approval, watch.Elapsed);
-        }, result => ShowResult(result.measured, result.Elapsed, contour, connection, result.approval));
-    }
-
-    private Task InputRequired(string message)
-    {
-        silent = showFirstProblem = false;
-        ResetResult();
-        SetOutcome(Strings.CadImportInputTitle, message, CadImportTone.Warning);
-        ShowDiagnostics();
-        return Task.CompletedTask;
-    }
-
-    private async Task RunInBackground<T>(string text, Func<CancellationToken, IProgress<string>, T> work, Action<T> publish)
-    {
-        using var cancellation = new CancellationTokenSource();
-        active = cancellation;
-        var inputRevision = activeRevision = revision;
-        if (silent)
-            DispatcherTimer.RunOnce(() => { if (active == cancellation) Settle(); }, SilentRun);
-        else
-        {
-            IsBusy = true;
-            StatusText = text;
-        }
-        var report = new UiProgress(message =>
-        {
-            if (active == cancellation && revision == inputRevision && !cancellation.IsCancellationRequested && !silent)
-                StatusText = message;
-        });
-        string? final = null;
-        try
-        {
-            var result = await Task.Run(() => work(cancellation.Token, report), cancellation.Token);
-            await Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                if (inputRevision != revision)
-                    return;
-                if (cancellation.IsCancellationRequested)
-                    final = Cancelled();
-                else
-                    publish(result);
-            });
-        }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-        {
-            await Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                if (inputRevision == revision)
-                    final = Cancelled();
-            });
-        }
-        catch (Exception ex)
-        {
-            await Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                if (inputRevision != revision)
-                    return;
-                ResetResult();
-                SetOutcome(Strings.CadImportBlockedTitle, Strings.CadImportBlockError, CadImportTone.Error);
-                ShowDiagnostics(ex.Message);
-            });
-        }
-        finally
-        {
-            Task next = Task.CompletedTask;
-            await Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                active = null;
-                if (queued && !closed)
-                {
-                    queued = false;
-                    next = StartAsync();
-                    if (active is not null) return;
-                }
-                silent = false;
-                IsBusy = false;
-                StatusText = final ?? OutcomeTitle ?? (session is null ? Strings.CadImportStatusNoFile
-                    : selected.Count == 0 ? Strings.CadImportStatusSelect : Strings.CadImportStatusReady);
-                CancelRunCommand.Refresh();
-                Notify(nameof(CanApply)); Notify(nameof(ShowsOutdated));
-            });
-            await next;
-        }
-    }
-
-    /// <summary>A silent run takes longer than a moment, or the user asked for it meanwhile: say what is going on.</summary>
-    private void Settle()
-    {
-        if (!silent) return;
-        silent = false;
-        ResetResult();
-        SetOutcome(Strings.CadImportChecking, null, CadImportTone.Neutral);
-        IsBusy = true;
-        StatusText = Strings.CadImportPhasePrepare;
-        Notify(nameof(ShowsOutdated));
-        CanvasChanged();
-    }
-
-    private string Cancelled()
-    {
-        SetOutcome(Strings.CadImportCancelled, null, CadImportTone.Neutral);
-        return Strings.CadImportCancelled;
-    }
-
-    private sealed class UiProgress(Action<string> update) : IProgress<string>
-    {
-        public void Report(string value) => Dispatcher.UIThread.Post(() => update(value));
-    }
-
-    private sealed class PhaseReporter(IProgress<string> progress) : IProgress<CadImportPhase>
-    {
-        public void Report(CadImportPhase value) => progress.Report(value switch
-        {
-            CadImportPhase.Analyze => Strings.CadImportPhaseAnalyze,
-            CadImportPhase.Plane => Strings.CadImportPhasePlane,
-            CadImportPhase.Connections => Strings.CadImportPhaseConnections,
-            CadImportPhase.Conversion => Strings.CadImportPhaseConversion,
-            CadImportPhase.Topology => Strings.CadImportPhaseTopology,
-            CadImportPhase.Core => Strings.CadImportPhaseCore,
-            _ => Strings.CadImportPhasePrepare,
-        });
-    }
 
     private bool TryScale(out CadDrawingScale drawingScale)
     {

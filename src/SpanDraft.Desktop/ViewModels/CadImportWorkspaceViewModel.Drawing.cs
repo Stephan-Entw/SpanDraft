@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using Avalonia;
-using Avalonia.Threading;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Import;
 
@@ -18,8 +17,6 @@ public sealed partial class CadImportWorkspaceViewModel
     private readonly Stack<ImmutableArray<RawEntity>> additionHistory = [];
     private ImmutableArray<RawEntity> placedAdditions = [];
     private int additionCount;
-    private long drawingVersion;
-    private Task rebuilding = Task.CompletedTask;
     // Elements that were added while the drawing is placed again. They are selected as soon as they are part of it.
     private readonly HashSet<ImportEntityId> joining = [];
     private CadImportTool modeBeforeDrawing = CadImportTool.Contour;
@@ -53,8 +50,6 @@ public sealed partial class CadImportWorkspaceViewModel
     public bool HasAdditions => !additions.IsEmpty;
     /// <summary>Whether there is something to name or to take back.</summary>
     public bool ShowsAdditions => HasAdditions || additionHistory.Count > 0;
-    /// <summary>The placement of the drawing with the latest additions.</summary>
-    internal Task Rebuilding => rebuilding;
     public string AdditionsText => additions.IsEmpty ? Strings.CadImportAdditionsNone : Format(Strings.CadImportAdditions, AddedParts);
     private string AddedParts => string.Join(" · ", new[]
     {
@@ -234,7 +229,8 @@ public sealed partial class CadImportWorkspaceViewModel
 
     private void Bridge()
     {
-        if (!CanBridge || CurrentSpace?.Topology is not { } topology) return;
+        // A second click, while the line is on its way into the drawing, adds no second one.
+        if (!CanBridge || PlacementPending || CurrentSpace?.Topology is not { } topology) return;
         // The place is marked with rounded coordinates far from the origin. The line needs the points of the drawing.
         var place = CurrentProblem!;
         var ends = place.Ends.Select((end, i) => topology.Nodes.FirstOrDefault(node => node.Endpoints.Contains(end))?.Point ?? place.Points[i]).ToArray();
@@ -279,7 +275,18 @@ public sealed partial class CadImportWorkspaceViewModel
         joining.IntersectWith(next.Select(entity => new ImportEntityId(entity.Id)));
         additions = next;
         NotifyAdditions();
-        rebuilding = RebuildAsync(read!.Document!, next, ++drawingVersion);
+        // The result does not contain the change yet, so it is withdrawn before the drawing is placed again.
+        if (following && !inputPending) Follow();
+        else Invalidate();
+    }
+
+    // The drawing on display stays complete without the changes that could not be placed.
+    private void RevertAdditions()
+    {
+        while (additionHistory.Count > 0 && !Same(additions, placedAdditions)) additions = additionHistory.Pop();
+        additions = placedAdditions;
+        joining.Clear();
+        NotifyAdditions();
     }
 
     private void NotifyAdditions()
@@ -290,7 +297,6 @@ public sealed partial class CadImportWorkspaceViewModel
 
     private void DropAdditions()
     {
-        drawingVersion++;
         DrawingRevision++;
         additions = placedAdditions = [];
         additionHistory.Clear();
@@ -301,41 +307,25 @@ public sealed partial class CadImportWorkspaceViewModel
         NotifyAdditions();
     }
 
-    // The drawing is placed again in the background. Until then, the old one stays complete: display, selection and result.
-    private async Task RebuildAsync(RawCadDocument file, ImmutableArray<RawEntity> added, long version)
+    // Until the drawing is placed again, the old one stays complete on display.
+    private Task PlaceAsync()
     {
+        var (file, added, drawing) = (read!.Document!, additions, DrawingRevision);
+        placing = added;
         var document = added.IsEmpty ? file : file with
         {
             Entities = file.Entities.AddRange(added),
             Blocks = [.. file.Blocks.Select(block => added.Any(entity => entity.Block == block.Id)
                 ? block with { Entities = block.Entities.AddRange(added.Where(entity => entity.Block == block.Id).Select(entity => entity.Id)) } : block)],
         };
-        try
-        {
-            var placed = await Task.Run(() => Place(document, CancellationToken.None));
-            await Dispatcher.UIThread.InvokeAsync(() =>
+        return RunInBackground(CadImportWork.Place, Strings.CadImportPhasePlace, () => drawing == DrawingRevision && Same(added, additions),
+            (token, _) => Place(document, token), placed =>
             {
-                // A later change contains this one, and another file has nothing to do with it.
-                if (closed || version != drawingVersion) return;
                 (session, geometry, spaces) = placed;
-                ForgetGaps();
                 placedAdditions = added;
+                ForgetGaps();
                 Publish(file, added);
             });
-        }
-        catch (Exception)
-        {
-            await Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                if (closed || version != drawingVersion) return;
-                // The drawing stays as it is on display.
-                additions = placedAdditions;
-                additionHistory.Clear();
-                joining.Clear();
-                NotifyAdditions();
-                SetOutcome(Strings.CadImportBlockedTitle, Strings.CadImportBlockError, CadImportTone.Error);
-            });
-        }
     }
 
     // What the user selected, decided and visited stays. Only what belongs to a removed element goes.
@@ -352,7 +342,10 @@ public sealed partial class CadImportWorkspaceViewModel
         ForgetGaps();
         ForgetPlaces(IsGone);
         Notify(nameof(Geometry));
+        // The user may have asked for a preparation meanwhile, also before the first round.
+        bool requested = queued;
         SelectionChanged();
+        queued |= requested;
 
         bool IsGone(ImportEntityId id) => id.Entity.Value >= first && !present.Contains(CadContourSelection.EntityOf(id));
     }
