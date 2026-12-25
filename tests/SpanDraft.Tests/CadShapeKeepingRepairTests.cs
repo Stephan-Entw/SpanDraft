@@ -14,7 +14,7 @@ namespace SpanDraft.Tests;
 /// Closing a gap keeps the shape that was drawn: the elements are lengthened or shortened, and only what cannot meet that way
 /// is brought together in the middle. Neither the order, the direction nor the division of the elements matters. Lengths are in mm.
 /// </summary>
-public sealed class CadShapeKeepingRepairTests
+public sealed partial class CadShapeKeepingRepairTests
 {
     private const double Limit = .01;
     private static CancellationToken Token => TestContext.Current.CancellationToken;

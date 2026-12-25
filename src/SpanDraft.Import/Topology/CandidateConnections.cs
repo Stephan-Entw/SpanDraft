@@ -35,7 +35,8 @@ internal sealed partial class CandidateRun
             return;
         }
 
-        var search = ConnectionSearch.Find(endpoints, EndsAt(), id => endpoints[id], id => curves[id].Analytic, session.Placement.LocalOrigin?.Position,
+        var endsAt = EndsAt();
+        var search = ConnectionSearch.Find(endpoints, endsAt, id => endpoints[id], id => curves[id].Analytic, session.Placement.LocalOrigin?.Position,
             scale.MetersPerDrawingUnit, tolerance, Check, Charge);
         var proposals = ImmutableArray.CreateBuilder<CadConnectionProposal>();
         foreach (var pair in search.Pairs)
@@ -72,7 +73,9 @@ internal sealed partial class CandidateRun
             Report(new(CadCandidateIssue.InvalidRepair, First: refused.First, Second: refused.Second));
             return;
         }
-        var moves = Moves([.. included.Order().Select(i => search.Pairs[i])], scale.MetersPerDrawingUnit);
+        var sides = new RepairedSides(endpoints, endsAt, id => curves[id].Analytic, session.Placement.LocalOrigin?.Position, scale.MetersPerDrawingUnit, tolerance, Check, Charge);
+        sides.Move([.. included.Order().Select(i => search.Pairs[i])]);
+        var moves = sides.Places;
         foreach (var (id, point) in moves)
         {
             Check();
@@ -84,7 +87,12 @@ internal sealed partial class CandidateRun
                 return;
             }
         }
-        appliedConnections.AddRange(included.Order().Select(i => proposals[i]));
+        // A gap within a side goes with it, which the proposal for this gap alone could not know.
+        appliedConnections.AddRange(included.Order().Select(i => moves[proposals[i].First] is var place && place.Point == proposals[i].Joint ? proposals[i] : proposals[i] with
+        {
+            Joint = place.Point, DisplacementBoundMeters = Math.Max(Way(proposals[i].First, place), Way(proposals[i].Second, place)),
+            Kind = sides.Turned.Contains(proposals[i].First) ? CadConnectionKind.Approximation : proposals[i].Kind,
+        }));
         foreach (var (id, point) in moves.OrderBy(move => move.Key, Comparer<ImportEndpointId>.Create(CompareEndpoints)))
         {
             Check();
@@ -93,55 +101,15 @@ internal sealed partial class CandidateRun
             endpoints[id] = point;
             if (point.Point == original.Point)
                 continue;
-            movedEnds.Add(new(id, original.Point, point.Point, DistanceUpper(Exact(point.Point) - original)));
+            movedEnds.Add(new(id, original.Point, point.Point, DistanceUpper(Exact(point.Point) - original))
+                { OnCircle = sides.OnCircle.TryGetValue(id, out var onCircle) ? onCircle : null });
             movedCurves.Add(id.Segment);
         }
 
+        double Way(ImportEndpointId end, BoundedVector place) => Physical(DistanceUpper(place - endpoints[end]), scale.MetersPerDrawingUnit);
+
         static bool SameSelection(ImmutableHashSet<ImportEntityId>? first, ImmutableHashSet<ImportEntityId>? second) =>
             first is null ? second is null : second is not null && first.SetEquals(second);
-    }
-
-    /// <summary>
-    /// The new places of all ends that the repairs move together: the ends at the gaps, and the points that divide a side if it
-    /// has to follow them. All of them are derived from the drawing itself, so the order of the repairs does not matter.
-    /// </summary>
-    private Dictionary<ImportEndpointId, BoundedVector> Moves(IReadOnlyList<ConnectionSearch.Pair> pairs, double metersPerDrawingUnit)
-    {
-        var moves = new Dictionary<ImportEndpointId, BoundedVector>();
-        var sides = new Dictionary<ImportEndpointId, (ConnectionSide Side, bool GivesWay, double LimitMeters)>();
-        foreach (var pair in pairs)
-        {
-            moves[pair.First] = moves[pair.Second] = pair.Joint.Point;
-            sides.Add(pair.First, (pair.FirstSide, pair.Joint.FirstGivesWay, pair.LimitMeters));
-            sides.Add(pair.Second, (pair.SecondSide, pair.Joint.SecondGivesWay, pair.LimitMeters));
-        }
-
-        // A side with a repair at both ends moves once, with both of them. Beside the smaller gap fewer parts may count as one
-        // side, so the end that reaches the other one speaks for both.
-        var joints = moves.ToDictionary();
-        var done = new HashSet<ImportEndpointId>();
-        foreach (var (end, (side, givesWay, limitMeters)) in sides.OrderByDescending(entry => sides.ContainsKey(entry.Value.Side.Far))
-            .ThenBy(entry => entry.Key, Comparer<ImportEndpointId>.Create(CompareEndpoints)))
-        {
-            Check();
-            bool both = sides.TryGetValue(side.Far, out var other);
-            if (!done.Add(end) || both && !done.Add(side.Far))
-                continue;
-            double limit = both ? Math.Min(limitMeters, other.LimitMeters) : limitMeters;
-            var followed = side.Follow(SpaceVector.Of(joints[end]), SpaceVector.Of(joints.GetValueOrDefault(side.Far, endpoints[side.Far])),
-                givesWay || both && other.GivesWay, id => SpaceVector.Of(joints.GetValueOrDefault(id, endpoints[id])), id => SpaceVector.Of(endpoints[id])).ToArray();
-            var placed = followed.Select(point => (point.Left, point.Right,
-                Point: point.Point.InPlaceOf(endpoints[point.Left], UpperMagnitude(endpoints[point.Left]) * Bounded.UnitRoundoff * 8))).ToArray();
-            Charge(192L * placed.Length);
-            // The limit holds for every point. The middle of an arc of more than half a turn can move farther than its ends.
-            if (placed.Any(point => Farther(point.Left, point.Point) || Farther(point.Right, point.Point)))
-                continue;
-            foreach (var (left, right, point) in placed)
-                moves[left] = moves[right] = point;
-
-            bool Farther(ImportEndpointId id, BoundedVector point) => !(Physical(DistanceUpper(point - endpoints[id]), metersPerDrawingUnit) <= limit);
-        }
-        return moves;
     }
 
     private Func<ImportEndpointId, IReadOnlyList<ImportEndpointId>> EndsAt()

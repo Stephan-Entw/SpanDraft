@@ -143,7 +143,11 @@ public sealed record CadAppliedMerge(CadEndpointMerge Decision, PlacedPoint Orig
     internal double DisplacementBound { get; init; }
 }
 /// <summary>An end or a division point of an element that the connection repairs moved.</summary>
-internal readonly record struct CadMovedEnd(ImportEndpointId End, PlacedPoint Original, PlacedPoint Target, double DisplacementBound);
+internal readonly record struct CadMovedEnd(ImportEndpointId End, PlacedPoint Original, PlacedPoint Target, double DisplacementBound)
+{
+    /// <summary>Where an arc ends that was lengthened or shortened on its own circle, before it changed together with its side.</summary>
+    internal PlacedPoint? OnCircle { get; init; }
+}
 /// <summary>A repair edge identity, in canonical endpoint-ID order.</summary>
 public readonly record struct CadGapId(ImportEndpointId First, ImportEndpointId Second);
 public sealed record CadGapEdge(CadGapId Id, PlacedPoint Start, PlacedPoint End)

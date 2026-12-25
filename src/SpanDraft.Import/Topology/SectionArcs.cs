@@ -76,7 +76,7 @@ internal sealed partial class SectionImportRun
         {
             if (aPoint == bPoint)
                 throw new Refusal(CadSectionImportIssue.InsufficientPrecision, conic.Id);
-            var expected = EffectiveSweep(conic, start.Placed, end.Placed);
+            var expected = EffectiveSweep(conic, Moved(ImportEndpoint.Start, start), Moved(ImportEndpoint.End, end));
             var a = Vector(aPoint, center);
             var b = Vector(bPoint, center);
             var orientation = MeterCross(a, b);
@@ -111,6 +111,8 @@ internal sealed partial class SectionImportRun
         conversionBound = Math.Max(conversionBound, bound);
         return new(start.Id, end.Id, new(center, radius.Value, counterclockwise, shape.IsClosed), conic.Id, null);
 
+        PlacedPoint? Moved(ImportEndpoint endpoint, Joint joint) => moved.Contains(new(conic.Id, endpoint)) ? joint.Placed : null;
+
         double RadialError(CadMeterPoint point)
         {
             var (length, discrepancy) = Radial(point);
@@ -143,14 +145,16 @@ internal sealed partial class SectionImportRun
         }
 
         // The similar arc through the stored end points, which differ from the source ends by rounding or by an approved
-        // repair; returns a bound for the displacement of all its points. The similarity takes one pair of ends to the
+        // repair. An arc that was lengthened or shortened as well is taken with its new length on the source circle; returns a bound for the displacement of all its points. The similarity takes one pair of ends to the
         // other, so a point p of the source moves by at most (|p - b| da + |p - a| db) / |b - a| for the end displacements
         // da and db. The sum |p - a| + |p - b| is largest at the middle of the arc, which gives max(da, db) / cos(sweep / 4).
         // Either distance alone is at most the chord up to half a turn and the diameter beyond, which is sharper if only one
         // end moves. Beyond a factor of two, two thirds of a turn, the ends do not fix the arc well.
         double Refit()
         {
-            var sweep = shape.SweepBounds * Math.Sign(shape.SweepBounds.Value);
+            PlacedPoint? first = lengthened.TryGetValue(new(conic.Id, ImportEndpoint.Start), out var at) ? at : null;
+            PlacedPoint? last = lengthened.TryGetValue(new(conic.Id, ImportEndpoint.End), out at) ? at : null;
+            var sweep = EffectiveSweep(conic, first, last);
             var (sine, cosine) = Enclosed(sweep.ScaleB(-1));
             var (_, quarter) = Enclosed(sweep.ScaleB(-2));
             if (Sign(sweep) != 1 || Sign(sine) != 1 || Sign(quarter - .5) != 1)
@@ -164,7 +168,7 @@ internal sealed partial class SectionImportRun
                 throw new Refusal(CadSectionImportIssue.InsufficientPrecision, conic.Id, radialRepresentation: true);
             center = new(middle.X.Value, middle.Y.Value);
             centerError = Bounded.Add(middle.X.Error, middle.Y.Error);
-            double atStart = Displacement(shape.Start!.Value, start), atEnd = Displacement(shape.End!.Value, end);
+            double atStart = Displacement(first is { } a ? Exact(a) : shape.Start!.Value, start), atEnd = Displacement(last is { } b ? Exact(b) : shape.End!.Value, end);
             Bounded reach = Sign(HalfTurn - sweep) == 1 ? 1 : (Bounded)1 / sine;
             keptRoundedArcs = true;
             return Math.Min(Up((Bounded)Math.Max(atStart, atEnd) / quarter), Up(((Bounded)atStart + atEnd) * reach));
@@ -180,19 +184,17 @@ internal sealed partial class SectionImportRun
         }
     }
 
-    private Bounded EffectiveSweep(PlacedConic conic, PlacedPoint start, PlacedPoint end)
+    private Bounded EffectiveSweep(PlacedConic conic, PlacedPoint? start, PlacedPoint? end)
     {
         var shape = conic.Shape;
         int direction = Sign(shape.SweepBounds);
         if (direction == 0)
             throw new Refusal(CadSectionImportIssue.ArcSweepChanged, conic.Id);
         var original = shape.SweepBounds * direction;
-        bool startMoved = moved.Contains(new(conic.Id, ImportEndpoint.Start));
-        bool endMoved = moved.Contains(new(conic.Id, ImportEndpoint.End));
-        if (!startMoved && !endMoved)
+        if (start is null && end is null)
             return original;
-        var startDelta = startMoved ? Shift(shape.Start!.Value, start) * direction : 0;
-        var endDelta = endMoved ? Shift(shape.End!.Value, end) * direction : 0;
+        var startDelta = start is { } first ? Shift(shape.Start!.Value, first) * direction : 0;
+        var endDelta = end is { } last ? Shift(shape.End!.Value, last) * direction : 0;
         var result = original + endDelta - startDelta;
         // Each shift is less than half a turn and unique, so the sweep stays known even if it passes half a turn. Both ends
         // together decide whether anything of the arc is left, because a short part of a divided arc can move as a whole.

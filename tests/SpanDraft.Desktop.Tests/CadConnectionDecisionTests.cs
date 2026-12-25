@@ -212,4 +212,32 @@ public sealed class CadConnectionDecisionTests
         model.ConnectionToleranceText = "x";
         Assert.Equal((4, 0), (model.OpenNodes.Count, model.ContourCount));
     }
+
+    [Theory]
+    [InlineData("0 0 50 0|50.000001 0 100 0|", 1)]
+    [InlineData("50.000001 0 100 0|0 0 50 0|", 0)]
+    public void TheListShowsHowFarAGapWithinASideReallyMoved(string side, int middle)
+    {
+        using var drawing = new CadImportDrawing(side + "100 0.009 50 10|50 10 0 0.009");
+        var model = drawing.Model;
+        drawing.Tolerances("0,01", "0,01");
+        drawing.Prepare();
+        Assert.Equal(499.775, drawing.Area, 9);
+        Assert.Equal(["1. Angenähert · 0,0045 mm", "2. Angenähert · 0,0045 mm", "3. Angenähert · 0,0045 mm"], model.Repairs.Select(repair => repair.Label));
+        Assert.StartsWith("Vorhandene Elemente angepasst · In der Mitte der Lücke angenähert: 3\n", model.DetailsText);
+        Assert.Equal("3 Verbindungen automatisch korrigiert", model.OutcomeDetail!.Split('\n')[^1]);
+
+        // Left out, the gap in the middle has only its own small way, and nothing closes it on the quiet.
+        model.Repairs[middle].IsIncluded = false;
+        drawing.Settle();
+        Assert.Null(model.Section);
+        Assert.Equal(2, model.OpenNodes.Count);
+        Assert.Equal(middle + 1 + ". Exakt · < 0,000001 mm", model.Repairs[middle].Label);
+        Assert.False(model.Repairs[middle].IsIncluded);
+        drawing.Press("UndoEditButton");
+        drawing.Settle();
+        Assert.Equal(499.775, drawing.Area, 9);
+        Assert.Equal(3, model.Repairs.Count(repair => repair.IsIncluded));
+        Assert.Empty(model.OpenNodes);
+    }
 }

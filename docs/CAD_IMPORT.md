@@ -626,9 +626,10 @@ system may divide it anywhere (`ConnectionSide`). It continues from one element 
 next where these two alone meet, go on in the same direction and lie on the same line
 or circle. Division points can be rounded, so they may lie beside it by a tenth of the
 gap, the same proportion the rule itself uses, and in any case by the rounding of their
-coordinates. A gap that small between two parts counts as a common point. A corner, a
-branch, a change from line to arc or of the radius, a spline and an open end finish the
-side, and only its real length is compared.
+coordinates. Further gaps between such parts do not end the side, and a gap in the course
+of one line or circle needs no decision on this account. A corner, a branch, a change
+from line to arc or of the radius, a spline and an open end finish the side, and only its
+real length is compared.
 Division points of the two sides themselves are no further partners of their ends. A
 side that is not longer than the ways of its two ends together would vanish or turn
 around, so these ends stay open.
@@ -799,12 +800,30 @@ would move the ends by almost 0.01 mm and leave a bend of 0.18°, against 0.0001
 5° and 6° differently, although both can be restored exactly. Two lines need no such
 rule, because their directions do not change on the way.
 
-Every joint is derived from the drawing, never from another repair, so several repairs of
-one element or side do not depend on their order. Points that divide a side have no
-meaning of their own. They stay where they are, unless the side leaves its line or circle
-or its last part is too short to give way alone. Then the whole side moves in proportion,
-and no bend appears at a division point. If a division point of a long arc would have to
-go farther than the limit, only the ends move.
+Every joint is derived from the drawing, never from another repair. A side, however, can
+contain several of them: its elements may be divided by common points and by further gaps.
+`RepairedSides` therefore finds each side once, from the drawing alone, and moves it as a
+whole. No repair takes precedence, so the order of the elements has no influence:
+
+- Lines belong to one side as long as no point between them lies farther than 0.01 mm, or
+  a stricter connection tolerance, beside the straight connection of its ends. Arcs belong
+  to one side if they lie on the same circle within the same distance.
+- If the side leaves its line or circle at one of its ends, all points in between follow in
+  proportion, those at gaps as well as common ones. A line stays straight and an arc round.
+  What was drawn beside the side, such as a flat bend, keeps its distance.
+- Parts that end beside each other at a gap form a step. All steps of a side are spread
+  over its length, so that none of them leaves a bend.
+- Along a side, division points stay where they are, unless the part next to a gap is too
+  short to be lengthened or shortened alone. An arc is lengthened on its circle first, and
+  only what remains changes the circle.
+- No point may go farther from its drawn place than the largest repair of the side allows.
+  If the whole side cannot keep that, its gaps divide it into parts that are treated the
+  same way. If a part cannot keep it either, only the ends at the gaps move.
+- A gap that the user leaves open ends the side and stays open.
+
+`CadContourCandidateResult.AppliedConnections` reports what was done. A gap within a side
+that moved counts as an approximation with the full way of its ends, although the proposal
+for this gap alone would only have lengthened the two elements.
 
 The same rule applies to repairs the user confirms. What remains is the inaccuracy of
 the drawing: ends that lie beside their true lines, as with few decimals, are joined within
