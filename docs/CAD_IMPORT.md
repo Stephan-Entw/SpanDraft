@@ -859,8 +859,30 @@ Lines in the material that enclose nothing are selected as well if they bend, so
 gap is never left out unnoticed. This includes lines that were left out before, such as the
 sides of a notch on an edge that goes on, and a bore that touches or crosses another contour.
 Only the course of the lines counts, never the number of elements: a single arc is treated like
-the same arc in several parts. What is straight has no width and is ignored. The arc of a
+the same arc in several parts. What is straight has no width and is ignored. Lines that lead back
+beside themselves have one, however narrow it is. The arc of a
 thread around a bore is no contour, but the import asks about it.
+
+What a click finds depends only on the contours there. Neither the extent of the drawing, a distant
+element or the length of an axis, nor the position of the drawing has an influence:
+
+- Two points are the same only within the accuracy of the calculation, which follows from the size
+  of the coordinates at that place. A tolerance that grows with the drawing would make a slot
+  disappear as soon as something is drawn far enough away.
+- Coordinates rounded in the file leave ends that meet nothing. Only such a free end is joined with
+  the nearest end, or with the line it ends on up to one millionth of what is connected there. The
+  smaller contour always limits the distance to 1/10000 of its size, because a line of any length
+  can pass beside it. What is connected already never moves, so no closed contour can collapse,
+  however narrow it is, and separate contours stay separate.
+- Joining only finds the area. The area counts as open if the largest distance between two elements
+  that follow each other exceeds one millionth of the profile. The preparation works with the
+  elements as they were drawn and is not affected.
+- Parts of a line that go on in the same direction, and round elements that follow each other, are
+  one element here as long as nothing else meets them where they are joined.
+- Whether something lies inside of a contour is decided by the exact arcs, not by the points they
+  are drawn with. Otherwise a thin tube could lose its void.
+- Neighbouring segments are found with a tree over the segments (`CadSegmentTree`), so a distant
+  element does not slow down the search either.
 
 A click concerns a line instead of an area where the tool finds none: on lines that are connected
 but enclose nothing, and while a selection made by hand forms no area. It then follows the

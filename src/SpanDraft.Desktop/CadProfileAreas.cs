@@ -33,6 +33,7 @@ internal sealed class CadProfileAreas
     {
         internal required int Id { get; init; }
         internal required int[] Steps { get; init; }
+        internal required CadCurveGraph Graph { get; init; }
         internal required Point[] Outline { get; init; }
         internal required double Size { get; init; }
         internal required int Group { get; init; }
@@ -45,7 +46,7 @@ internal sealed class CadProfileAreas
         internal CadProfileArea? Described { get; set; }
         internal double MinX, MinY, MaxX, MaxY;
         internal double Extent => Math.Max(MaxX - MinX, MaxY - MinY);
-        internal bool Contains(Point point) => point.X >= MinX && point.X <= MaxX && point.Y >= MinY && point.Y <= MaxY && CadCurveGraph.Contains(Outline, point);
+        internal bool Contains(Point point) => point.X >= MinX && point.X <= MaxX && point.Y >= MinY && point.Y <= MaxY && Graph.Contains(Steps, Outline, point);
     }
 
     /// <summary>What is connected: the walk around it, its faces, and the face it lies in.</summary>
@@ -63,6 +64,11 @@ internal sealed class CadProfileAreas
     private readonly List<Group> groups = [];
     private readonly Dictionary<int, Face> left = [];
     private readonly Dictionary<ImportEntityId, int> curveOf = [];
+    // For each curve the first one of its course, and what is known about a course at that index.
+    private readonly int[] course;
+    private readonly (int Start, int End)[] courseEnds;
+    private readonly double[] courseLength;
+    private readonly HashSet<int> joints = [];
     // The pieces around the areas, and the curves of open chains.
     private readonly HashSet<int> borders;
     private readonly HashSet<int> chained = [];
@@ -77,6 +83,7 @@ internal sealed class CadProfileAreas
     {
         (this.graph, this.strokes) = (graph, strokes);
         for (int i = 0; i < strokes.Count; i++) curveOf.TryAdd(strokes[i].Curve, i);
+        (course, courseEnds, courseLength) = FindCourses();
         // What is left out on the way is remembered, so that nothing that can be a void disappears unnoticed.
         var original = graph.Pieces.Select(piece => piece.Curves.ToArray()).ToArray();
         var through = LinesThrough();
@@ -90,7 +97,7 @@ internal sealed class CadProfileAreas
         var divided = new List<Point>();
         while (DividingLines(alive, sheets) is { Count: > 0 } lines)
         {
-            divided.AddRange(alive.Where(i => graph.Pieces[i].Curves.All(lines.Contains) && !graph.Pieces[i].IsGap).Select(i => Middle(graph.Pieces[i])));
+            divided.AddRange(alive.Where(i => graph.Pieces[i].Curves.All(lines.Contains) && !graph.Pieces[i].IsGap).Select(i => graph.Middle(graph.Pieces[i])));
             foreach (int i in drawn.ToArray())
             {
                 graph.Pieces[i].Curves.RemoveAll(lines.Contains);
@@ -140,6 +147,55 @@ internal sealed class CadProfileAreas
     }
 
     /// <summary>
+    /// An element that was drawn in several parts is one course: straight parts that go on in the same direction, or round ones,
+    /// joined where nothing else meets them. So the division does not decide what runs through a contour or where it goes on.
+    /// </summary>
+    private (int[] Course, (int, int)[] Ends, double[] Length) FindCourses()
+    {
+        int[] meeting = Degrees(Enumerable.Range(0, graph.Pieces.Count));
+        var ending = Enumerable.Range(0, strokes.Count).SelectMany(curve => new[] { (Node: graph.Ends[curve].Start, Curve: curve), (Node: graph.Ends[curve].End, Curve: curve) }).ToLookup(x => x.Node, x => x.Curve);
+        var root = Enumerable.Range(0, strokes.Count).ToArray();
+        foreach (var node in ending)
+            if (meeting[node.Key] == 2 && node.ToArray() is [var first, var second] && first != second && GoesOn(node.Key, first, second))
+            {
+                joints.Add(node.Key);
+                var (a, b) = (Root(first), Root(second));
+                root[Math.Max(a, b)] = Math.Min(a, b);
+            }
+        for (int curve = 0; curve < root.Length; curve++) root[curve] = Root(curve);
+        var (ends, length) = (graph.Ends.ToArray(), new double[root.Length]);
+        foreach (var parts in Enumerable.Range(0, root.Length).GroupBy(curve => root[curve]))
+        {
+            length[parts.Key] = parts.Sum(LengthOf);
+            if (parts.Skip(1).Any())
+                ends[parts.Key] = parts.SelectMany(curve => new[] { graph.Ends[curve].Start, graph.Ends[curve].End }).Where(node => !joints.Contains(node)).ToArray() is [var start, var end]
+                    ? (start, end) : (graph.Ends[parts.Key].Start, graph.Ends[parts.Key].Start);
+        }
+        return (root, ends, length);
+
+        bool GoesOn(int node, int first, int second)
+        {
+            if (strokes[first].IsStraight != strokes[second].IsStraight) return false;
+            if (!strokes[first].IsStraight) return true;
+            Point at = graph.Nodes[node], from = graph.Nodes[Other(first)], to = graph.Nodes[Other(second)];
+            double whole = Point.Distance(from, to);
+            return CadPreviewCanvas.Distance(at, from, to) <= 4 * (CadCurveGraph.Rounding * whole + graph.RoundingOf(first)) && whole > Math.Max(Point.Distance(from, at), Point.Distance(at, to));
+
+            int Other(int curve) => graph.Ends[curve].Start == node ? graph.Ends[curve].End : graph.Ends[curve].Start;
+        }
+
+        int Root(int curve)
+        {
+            while (root[curve] != curve) curve = root[curve] = root[root[curve]];
+            return curve;
+        }
+    }
+
+    private IEnumerable<int> CoursesOf(CadCurveGraph.Piece piece) => piece.Curves.Select(curve => course[curve]).Distinct();
+
+    private HashSet<int> CurvesOf(HashSet<int> courses) => [.. Enumerable.Range(0, strokes.Count).Where(curve => courses.Contains(course[curve]))];
+
+    /// <summary>
     /// The straight lines that end in the middle of another element, which continues on both sides. They cannot belong to a
     /// contour, because that element would have to end there. Examples are hatch lines, axes and the edges of a side view. Where
     /// two elements end together they form a corner, and the line through it is the foreign one.
@@ -148,24 +204,24 @@ internal sealed class CadProfileAreas
     {
         var at = alive.SelectMany(i => new[] { (Node: graph.Pieces[i].From, Piece: i), (Node: graph.Pieces[i].To, Piece: i) }).ToLookup(x => x.Node, x => x.Piece);
         var lines = new HashSet<int>();
-        var ending = Enumerable.Range(0, strokes.Count).SelectMany(curve => new[] { (Node: graph.Ends[curve].Start, Curve: curve), (Node: graph.Ends[curve].End, Curve: curve) }).ToLookup(x => x.Node, x => x.Curve);
+        var ending = course.Distinct().SelectMany(curve => new[] { (Node: courseEnds[curve].Start, Curve: curve), (Node: courseEnds[curve].End, Curve: curve) }).ToLookup(x => x.Node, x => x.Curve);
         foreach (int i in alive)
         {
             if (sheets.Contains(i)) continue;
             var piece = graph.Pieces[i];
-            foreach (int curve in piece.Curves)
+            foreach (int curve in CoursesOf(piece))
             {
                 if (!strokes[curve].IsStraight || lines.Contains(curve)) continue;
-                var (start, end) = graph.Ends[curve];
+                var (start, end) = courseEnds[curve];
                 foreach (int node in new[] { piece.From, piece.To })
-                    if ((node == start || node == end) && !Corner(node, piece) && at[node].Where(other => other != i).SelectMany(other => graph.Pieces[other].Curves)
-                        .Where(other => !piece.Curves.Contains(other)).GroupBy(other => other).Any(other => other.Count() > 1)) lines.Add(curve);
+                    if ((node == start || node == end) && !Corner(node, piece) && at[node].Where(other => other != i).SelectMany(other => CoursesOf(graph.Pieces[other]))
+                        .Where(other => !CoursesOf(piece).Contains(other)).GroupBy(other => other).Any(other => other.Count() > 1)) lines.Add(curve);
             }
         }
-        return lines;
+        return CurvesOf(lines);
 
         bool Corner(int node, CadCurveGraph.Piece piece) => at[node].Any(other => graph.Pieces[other] != piece
-            && (graph.Pieces[other].IsGap || graph.Pieces[other].Curves.Any(curve => !piece.Curves.Contains(curve) && ending[node].Contains(curve))));
+            && (graph.Pieces[other].IsGap || CoursesOf(graph.Pieces[other]).Any(curve => !CoursesOf(piece).Contains(curve) && ending[node].Contains(curve))));
     }
 
     /// <summary>
@@ -182,23 +238,23 @@ internal sealed class CadProfileAreas
         {
             at[piece.From].Add(piece);
             at[piece.To].Add(piece);
-            foreach (int curve in piece.Curves) nodesOf[curve].UnionWith([piece.From, piece.To]);
+            foreach (int curve in CoursesOf(piece)) nodesOf[curve].UnionWith(new[] { piece.From, piece.To }.Where(node => !joints.Contains(node)));
         }
         var through = new HashSet<int>();
-        for (int curve = 0; curve < strokes.Count; curve++)
+        foreach (int curve in course.Distinct())
         {
-            var (start, end) = graph.Ends[curve];
+            var (start, end) = courseEnds[curve];
             if (start != end && nodesOf[curve].Count > 2 && (IsFree(start, curve) || IsFree(end, curve))) through.Add(curve);
         }
         // Lines that only meet each other are no reason to leave any of them out.
-        through = [.. through.Where(curve => nodesOf[curve].Any(node => at[node].Any(piece => piece.Curves.Any(other => !through.Contains(other)))))];
+        through = [.. through.Where(curve => nodesOf[curve].Any(node => at[node].Any(piece => CoursesOf(piece).Any(other => !through.Contains(other)))))];
         // What ends at the open end continues the contour rather than what only passes it.
-        while ((through.FirstOrDefault(curve => IsNeeded(curve, [graph.Ends[curve].Start, graph.Ends[curve].End]), -1) is >= 0 and var needed ? needed
+        while ((through.FirstOrDefault(curve => IsNeeded(curve, [courseEnds[curve].Start, courseEnds[curve].End]), -1) is >= 0 and var needed ? needed
             : through.FirstOrDefault(curve => IsNeeded(curve, nodesOf[curve]), -1)) is >= 0 and var next) through.Remove(next);
-        return through;
+        return CurvesOf(through);
 
         // A round contour with a gap ends freely as well, but not far from where it goes on.
-        bool IsFree(int node, int curve) => meeting[node] == 1 && (strokes[curve].IsStraight || !GoesOn(node, GapShare * LengthOf(curve)));
+        bool IsFree(int node, int curve) => meeting[node] == 1 && (strokes[curve].IsStraight || !GoesOn(node, GapShare * courseLength[curve]));
 
         bool GoesOn(int node, double near) => graph.Ends.Any(other => IsBeside(node, other.Start, near) || IsBeside(node, other.End, near));
 
@@ -209,11 +265,11 @@ internal sealed class CadProfileAreas
         // Where the contour goes on just beside its end, it only has a gap there, and an axis can run through it.
         bool IsAtGap(int node, CadCurveGraph.Piece alone)
         {
-            double near = GapShare * alone.Curves.Where(curve => !through.Contains(curve)).Max(LengthOf);
+            double near = GapShare * CoursesOf(alone).Where(curve => !through.Contains(curve)).Max(curve => courseLength[curve]);
             return Enumerable.Range(0, at.Length).Any(other => IsBeside(node, other, near) && Others(other).Length == 1);
         }
 
-        CadCurveGraph.Piece[] Others(int node) => [.. at[node].Where(piece => !piece.Curves.All(through.Contains))];
+        CadCurveGraph.Piece[] Others(int node) => [.. at[node].Where(piece => !CoursesOf(piece).All(through.Contains))];
     }
 
     private int[] Degrees(IEnumerable<int> alive)
@@ -330,12 +386,11 @@ internal sealed class CadProfileAreas
 
     private bool Crosses(CadCurveGraph.Piece piece, int node, int other, Point a, Point b)
     {
-        double room = graph.Tolerance;
         for (int i = 1; i < piece.Points.Length; i++)
         {
             Point p = piece.Points[i - 1], q = piece.Points[i];
-            if (Math.Max(p.X, q.X) < Math.Min(a.X, b.X) - room || Math.Min(p.X, q.X) > Math.Max(a.X, b.X) + room
-                || Math.Max(p.Y, q.Y) < Math.Min(a.Y, b.Y) - room || Math.Min(p.Y, q.Y) > Math.Max(a.Y, b.Y) + room) continue;
+            if (Math.Max(p.X, q.X) < Math.Min(a.X, b.X) || Math.Min(p.X, q.X) > Math.Max(a.X, b.X)
+                || Math.Max(p.Y, q.Y) < Math.Min(a.Y, b.Y) || Math.Min(p.Y, q.Y) > Math.Max(a.Y, b.Y)) continue;
             // The elements that end at the gap touch it there.
             bool first = i == 1 && (piece.From == node || piece.From == other), last = i == piece.Points.Length - 1 && (piece.To == node || piece.To == other);
             if (first || last) continue;
@@ -363,10 +418,11 @@ internal sealed class CadProfileAreas
             }
             if (area <= 0) { groups[index].Around = steps; continue; }
             var outline = graph.Outline(steps);
+            double beside = steps.Max(step => graph.Deviation(step >> 1));
             var face = new Face
             {
-                Id = faces.Count, Steps = steps, Outline = outline, Size = area, Group = index,
-                MinX = outline.Min(p => p.X), MinY = outline.Min(p => p.Y), MaxX = outline.Max(p => p.X), MaxY = outline.Max(p => p.Y),
+                Id = faces.Count, Graph = graph, Steps = steps, Outline = outline, Size = area, Group = index,
+                MinX = outline.Min(p => p.X) - beside, MinY = outline.Min(p => p.Y) - beside, MaxX = outline.Max(p => p.X) + beside, MaxY = outline.Max(p => p.Y) + beside,
             };
             faces.Add(face);
             groups[index].Faces.Add(face);
@@ -395,8 +451,7 @@ internal sealed class CadProfileAreas
         var on = alive.SelectMany(i => new[] { graph.Pieces[i].From, graph.Pieces[i].To }).ToHashSet();
         foreach (var chain in Connected(Enumerable.Range(0, original.Length).Where(i => !alive.Contains(i) && !original[i].All(known.Contains))))
         {
-            if (!Bends(chain)) continue;
-            foreach (var within in chain.GroupBy(i => Innermost(Middle(graph.Pieces[i]))))
+            foreach (var within in chain.GroupBy(i => Innermost(graph.Middle(graph.Pieces[i]))))
                 foreach (var part in Connected(within).Where(Bends))
                 {
                     if (within.Key is null && !part.All(drawn.Contains)) continue;
@@ -430,18 +485,17 @@ internal sealed class CadProfileAreas
         bool Ends(int piece, int node) => original[piece].Any(curve => graph.Ends[curve].Start == node || graph.Ends[curve].End == node);
     }
 
+    /// <summary>
+    /// Whether the lines have a width, measured by their own length. Lines that lead back beside themselves have one as well,
+    /// however narrow it is.
+    /// </summary>
     private bool Bends(List<int> chain)
     {
-        var points = chain.SelectMany(i => graph.Pieces[i].Points).ToArray();
+        var points = chain.SelectMany(i => graph.Pieces[i].Points.Append(graph.Middle(graph.Pieces[i]))).ToArray();
         var first = points.MaxBy(point => Point.Distance(point, points[0]));
         var last = points.MaxBy(point => Point.Distance(point, first));
-        return points.Any(point => CadPreviewCanvas.Distance(point, first, last) > 4 * graph.Tolerance);
-    }
-
-    private static Point Middle(CadCurveGraph.Piece piece)
-    {
-        int i = piece.Points.Length / 2;
-        return piece.Points[i - 1] + (piece.Points[i] - piece.Points[i - 1]) / 2;
+        double length = Point.Distance(first, last);
+        return points.Any(point => CadPreviewCanvas.Distance(point, first, last) > 4 * CadCurveGraph.Rounding * length) || chain.Sum(i => graph.Pieces[i].Length) > 1.01 * length;
     }
 
     // Material and voids alternate from the outside to the inside.
@@ -475,15 +529,17 @@ internal sealed class CadProfileAreas
     private IEnumerable<Face> Neighbours(Face face) => face.Steps.Select(step => left.GetValueOrDefault(step ^ 1)).OfType<Face>().Where(other => other != face).Distinct();
 
     // A void with material in it would make two sections. So the contours in it are profiles, and this one is the frame around them.
-    private bool IsFrame(Face face) => face.Inside.Any(inner => groups[inner].Faces.Any(within => within.Inside.Any(i => !groups[i].Around.Any(IsGap))));
+    private bool IsFrame(Face face) => face.Inside.Any(inner => groups[inner].Faces.Any(within => within.Inside.Any(i => !IsOpen(groups[i].Around, within))));
 
-    private bool IsGap(int step) => graph.Pieces[step >> 1].IsGap;
+    // Compared with the profile, what is not more than a rounding is no gap, in its voids as well as around it.
+    private bool IsOpen(int[] around, Face face) =>
+        graph.LargestGap(around) > CadCurveGraph.Rounding * Math.Max(face.Extent, groups[face.Group].Parent?.Extent ?? 0);
 
     // Asking ------------------------------------------------------------------------------------------------------
 
     /// <summary>The area at a position of the drawing, and whether it is a void as the drawing shows it.</summary>
     internal (CadProfileArea Area, bool InVoid)? At(Point drawing) =>
-        Innermost(drawing - graph.Origin) is { } face && !groups[face.Group].IsSheet ? (Describe(face), !face.IsMaterial) : null;
+        Innermost(drawing) is { } face && !groups[face.Group].IsSheet ? (Describe(face), !face.IsMaterial) : null;
 
     /// <summary>
     /// The area a pointer means: the one below it, or just outside of all areas the one beside the line within reach. Exactly on a
@@ -493,16 +549,15 @@ internal sealed class CadProfileAreas
         : IsOn(curve, drawing) ? Beside(curve, drawing) ?? At(drawing)?.Area : At(drawing)?.Area ?? Beside(curve, drawing);
 
     private bool IsOn(ImportEntityId curve, Point drawing) => curveOf.TryGetValue(curve, out int index)
-        && Enumerable.Range(1, strokes[index].Points.Length - 1).Any(i => CadPreviewCanvas.Distance(drawing, strokes[index].Points[i - 1], strokes[index].Points[i]) <= graph.Tolerance);
+        && Enumerable.Range(1, strokes[index].Points.Length - 1).Any(i => CadPreviewCanvas.Distance(drawing, strokes[index].Points[i - 1], strokes[index].Points[i]) <= graph.RoundingOf(index));
 
     /// <summary>The area beside a line that was hit near the given position.</summary>
     internal CadProfileArea? Beside(ImportEntityId curve, Point drawing)
     {
         if (!curveOf.TryGetValue(curve, out int index)) return null;
-        var at = drawing - graph.Origin;
         var sides = left.Keys.Where(step => graph.Pieces[step >> 1].Curves.Contains(index)).Select(step => step >> 1).Distinct().ToArray();
         if (sides.Length == 0) return null;
-        int nearest = sides.MinBy(i => Distance(graph.Pieces[i], at));
+        int nearest = sides.MinBy(i => Distance(graph.Pieces[i], drawing));
         return new[] { 2 * nearest, 2 * nearest + 1 }.Select(step => left.GetValueOrDefault(step)).OfType<Face>().Where(face => !groups[face.Group].IsSheet).MinBy(face => face.Size) is { } found
             ? Describe(found) : null;
 
@@ -629,7 +684,7 @@ internal sealed class CadProfileAreas
         foreach (var piece in boundary)
             if (!piece.Curves.Any(curves.Contains)) curves.Add(piece.Curves.MinBy(LengthOf));
         // An element that reaches beyond the contour, or a line that ends inside, needs a decision.
-        exact = curves.All(curve => boundary.Where(piece => piece.Curves.Contains(curve)).Sum(piece => piece.Length) >= LengthOf(curve) * (1 - 1e-3) - 4 * graph.Tolerance);
+        exact = curves.All(curve => boundary.Where(piece => piece.Curves.Contains(curve)).Sum(piece => piece.Length) >= LengthOf(curve) * (1 - 1e-3));
         return curves;
     }
 
@@ -647,24 +702,22 @@ internal sealed class CadProfileAreas
             Vector along = (step & 1) == 0 ? points[i] - points[i - 1] : points[i - 1] - points[i];
             var middle = points[i - 1] + (points[i] - points[i - 1]) / 2;
             var beside = new Vector(-along.Y, along.X) / Math.Max(along.Length, double.Epsilon);
-            for (double way = graph.Extent / 100; way > graph.Tolerance; way /= 4)
-                if (middle + beside * way is var at && Innermost(at) == face) return at + graph.Origin;
+            for (double way = face.Extent / 100; way > face.Extent * 1e-12; way /= 4)
+                if (middle + beside * way is var at && Innermost(at) == face) return at;
         }
-        return graph.Outline(face.Steps)[0] + graph.Origin;
+        return graph.Outline(face.Steps)[0];
     }
 
     /// <summary>The elements around the area, without those around its voids.</summary>
     internal ImmutableHashSet<ImportEntityId> Around(CadProfileArea area) =>
         [.. faces[area.Id].Steps.SelectMany(step => graph.Pieces[step >> 1].Curves).Select(curve => strokes[curve].Entity)];
 
-    private CadProfileArea Describe(Face face) => face.Described ??= new(face.Id, Placed(face.Outline), [.. face.Inside.Select(inner => Placed(graph.Outline(groups[inner].Around)))],
-        face.Steps.Any(IsGap) || face.Inside.Any(inner => groups[inner].Around.Any(IsGap)) || groups[face.Group].Faces.Count == 1 && !IsExact(face));
+    private CadProfileArea Describe(Face face) => face.Described ??= new(face.Id, face.Outline, [.. face.Inside.Select(inner => graph.Outline(groups[inner].Around))],
+        IsOpen(face.Steps, face) || face.Inside.Any(inner => IsOpen(groups[inner].Around, face)) || groups[face.Group].Faces.Count == 1 && !IsExact(face));
 
     private bool IsExact(Face face)
     {
         Curves([face], out bool exact);
         return exact;
     }
-
-    private Point[] Placed(Point[] outline) => Array.ConvertAll(outline, point => point + graph.Origin);
 }
