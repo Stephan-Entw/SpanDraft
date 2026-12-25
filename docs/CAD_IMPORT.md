@@ -612,15 +612,25 @@ detail: if the end faces of a channel with 1 mm walls are missing, joining the
 ends at a tolerance of 1.5 mm gives a valid contour with 69 instead of 98 mm².
 
 The limit alone does not protect small details. A repair also needs a decision if
-the two elements stay within ten gap widths of each other all along the shorter
-one (`CadConnectionProposal.MayReplaceElement`). Such elements can be the two sides
-of a thin wall or slot whose end face is missing, and joining their ends would let
-it run out to a point. The sides of a corner, a smooth connection or an intended tip
-soon leave the gap far behind. The rule compares lengths of the drawing with each
-other only. It depends on neither scale, position, direction nor order of the
-elements, and there is no size below which it stops. An element shorter than a few
-gap widths is asked about as well, because the repair would change much of it.
-Joining a wall of 0.009 mm at a tolerance of 0.01 mm would remove half of its area.
+the two sides that end at the gap stay within ten gap widths of each other all along
+the shorter one (`CadConnectionProposal.MayReplaceElement`). Such sides can belong to a
+thin wall or slot whose end face is missing, and joining their ends would let it run
+out to a point. The sides of a corner, a smooth connection or an intended tip soon
+leave the gap far behind. The rule compares lengths of the drawing with each other
+only. It depends on neither scale, position, direction nor order of the elements, and
+there is no size below which it stops. A side shorter than a few gap widths is asked
+about as well, because the repair would change much of it. Joining a wall of 0.009 mm
+at a tolerance of 0.01 mm would remove half of its area.
+
+A side is a straight line or a circular arc of the drawing, not an element of it: a CAD
+system may divide it anywhere (`ConnectionSide`). It continues from one element to the
+next where these two alone meet, go on in the same direction and lie on the same line
+or circle. Division points can be rounded, so they may lie beside it by a tenth of the
+gap, the same proportion the rule itself uses. A gap that small between two parts
+counts as a common point. A corner, a branch, a change from line to arc or of the
+radius, a spline and an open end finish the side, and only its real length is compared.
+Division points of the two sides themselves are no further partners of their ends. If a
+last part is so short that the repair would turn it around, the end stays open.
 
 The alignment of quarter arcs moves the ends by more than the gap. If that exceeds
 the limit while a gap of the ring is within it, the preparation joins the ends

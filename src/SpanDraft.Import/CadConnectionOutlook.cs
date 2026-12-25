@@ -30,7 +30,7 @@ public sealed class CadConnectionOutlook
     private readonly int[][] elementsAt;
     private readonly ImportEntityId[] elements;
     private readonly Dictionary<ImportEntityId, PlacedCurve> curves;
-    private readonly Dictionary<ImportEndpointId, PlacedPoint> points;
+    private readonly Dictionary<ImportEndpointId, int> nodeOf = [];
 
     public CadConnectionOutlook(CadImportSession session, CadSourceTopologyResult topology)
     {
@@ -38,7 +38,8 @@ public sealed class CadConnectionOutlook
         ArgumentNullException.ThrowIfNull(topology);
         curves = session.Placement.Curves.Where(curve => curve.Entity.Space == topology.Space).ToDictionary(curve => curve.Id);
         nodes = [.. topology.Nodes.OrderBy(node => node.Point.X)];
-        points = nodes.SelectMany(node => node.Endpoints.Select(end => KeyValuePair.Create(end, node.Point))).ToDictionary();
+        for (int i = 0; i < nodes.Length; i++)
+            foreach (var end in nodes[i].Endpoints) nodeOf.Add(end, i);
         var index = new Dictionary<ImportEntityId, int>();
         elementsAt = [.. nodes.Select(node => node.Endpoints.Select(end =>
         {
@@ -65,6 +66,8 @@ public sealed class CadConnectionOutlook
         return new([.. pairs.Select(pair => new CadExpectedConnection(pair.First, pair.Second,
             CadPreparationTolerances.IsUnattended(pair.BoundMeters, pair.MayReplaceElement), pair.MayReplaceElement))], open.ToImmutable());
 
+        IReadOnlyList<ImportEndpointId> EndsAt(int node) => degrees[node] == nodes[node].Endpoints.Length ? nodes[node].Endpoints : [.. Ends(node)];
+
         IEnumerable<ImportEndpointId> Ends(int node) => nodes[node].Endpoints.Where((_, i) => examined[elementsAt[node][i]]);
 
         // Most free ends have nothing near them. Only the others need the exact search, together with what lies there.
@@ -85,7 +88,7 @@ public sealed class CadConnectionOutlook
                             near[i] = near[j] = true;
             }
             var close = Enumerable.Range(0, nodes.Length).Where(i => near[i]).ToArray();
-            return ConnectionSearch.Find(close.SelectMany(Ends).ToDictionary(end => end, PointOf), close.ToDictionary(i => nodes[i].Point, i => degrees[i]),
+            return ConnectionSearch.Find(close.SelectMany(Ends).ToDictionary(end => end, PointOf), end => EndsAt(nodeOf[end]),
                 PointOf, curves.GetValueOrDefault, metersPerDrawingUnit, toleranceMeters, static () => { }, static _ => { });
         }
     }
@@ -94,6 +97,6 @@ public sealed class CadConnectionOutlook
     {
         PlacedLine line => end.Endpoint == ImportEndpoint.Start ? line.StartBounds : line.EndBounds,
         PlacedConic { Shape: { Start: { } start, End: { } last } } => end.Endpoint == ImportEndpoint.Start ? start : last,
-        _ => new(points[end].X, points[end].Y, points[end].Z),
+        _ when nodes[nodeOf[end]].Point is var point => new(point.X, point.Y, point.Z),
     };
 }

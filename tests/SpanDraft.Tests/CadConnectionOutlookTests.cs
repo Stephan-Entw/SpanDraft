@@ -23,7 +23,7 @@ public sealed class CadConnectionOutlookTests
         {
             // Polygons whose corners are sometimes open, by gaps on both sides of the limits, with foreign ends near some of
             // them, corners of arcs and splines, and very thin shapes.
-            var random = new Random(seed);
+            var (random, cuts) = (new Random(seed), new Random(seed + 1000));
             var doc = new CadPlacementDocument();
             for (int ring = 0; ring < 3; ring++)
             {
@@ -41,7 +41,14 @@ public sealed class CadConnectionOutlookTests
                             [P(a.X + dx, a.Y + dy), P(a.X + 2, a.Y + 2), P(b.X - 2, b.Y - 2), P(b.X, b.Y)], [], [0, 0, 0, 0, 1, 1, 1, 1],
                             default, default, default, default, default, default));
                     else
-                        doc.Add(doc.Model, Line((a.X + dx + origin) / unit, (a.Y + dy + origin) / unit, (b.X + origin) / unit, (b.Y + origin) / unit));
+                    {
+                        // Some sides are divided, in the middle or close to one end.
+                        var (x1, y1, x2, y2) = ((a.X + dx + origin) / unit, (a.Y + dy + origin) / unit, (b.X + origin) / unit, (b.Y + origin) / unit);
+                        double share = cuts.Next(6) switch { 0 => .5, 1 => .9995, 2 => .001, _ => 0 };
+                        var (x3, y3) = (x1 + (x2 - x1) * share, y1 + (y2 - y1) * share);
+                        if (share > 0) doc.Add(doc.Model, Line(x1, y1, x3, y3));
+                        doc.Add(doc.Model, share > 0 ? Line(x3, y3, x2, y2) : Line(x1, y1, x2, y2));
+                    }
                     if (random.Next(12) == 0)
                         doc.Add(doc.Model, Line((a.X - .003 + origin) / unit, (a.Y - .003 + origin) / unit, (a.X - 20 + origin) / unit, (a.Y - 20 + origin) / unit));
                 }
