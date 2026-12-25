@@ -109,7 +109,22 @@ internal readonly record struct ConnectionJoint(BoundedVector Point, bool FirstG
         {
             var crossing = one.Center + across * along + across.Cross(one.Normal) * aside;
             if (IsCorner(one, crossing, across) && IsCorner(two, crossing, across))
-                yield return crossing;
+                yield return Refined(crossing);
+        }
+
+        // The roots above lose a few digits. A crossing that exists must not be missed for that, so it is put onto both again.
+        SpaceVector Refined(SpaceVector point)
+        {
+            var (a, b) = (Beside(one), Beside(two));
+            double cosine = a.Out.Dot(b.Out), square = 1 - cosine * cosine;
+            return square > 0 ? point + a.Out * ((cosine * b.By - a.By) / square) + b.Out * ((cosine * a.By - b.By) / square) : point;
+
+            (SpaceVector Out, double By) Beside(Support side)
+            {
+                var way = point - side.Center;
+                var outward = side.IsLine ? one.Normal.Cross(side.Direction) : way.Normalized();
+                return (outward, way.Dot(outward) - side.Radius);
+            }
         }
     }
 

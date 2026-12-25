@@ -97,14 +97,18 @@ internal static class ConnectionSearch
                 Conflict(first, reason);
             else if (order.Compare(first, second) < 0)
             {
-                var (one, two) = (Side(first, distance.Value), Side(second, distance.Value));
                 // A gap that closes without a question never moves anything farther than such a repair may.
                 double limit = CadPreparationTolerances.IsUnattended(bound, false) ? Math.Min(tolerance, CadPreparationTolerances.UnattendedRepairMeters) : tolerance;
+                // Within one line or arc, only the parts next to the gap matter. The sides of a corner are examined as a whole,
+                // however many gaps divide them, so each of them is passed from its two ends only.
+                bool within = IsWithinSide(first, second, distance.Value);
+                double enough = within ? LeastSeparation * Math.Max(distance.Value, limit / metersPerDrawingUnit) : double.PositiveInfinity;
+                var (one, two) = (Side(first, distance.Value, !within, enough), Side(second, distance.Value, !within, enough));
                 var (firstSupport, secondSupport) = (one.Support(LeastSeparation * distance.Value), two.Support(LeastSeparation * distance.Value));
                 double rounding = new[] { firstCurve!, secondCurve!, firstSupport, secondSupport }.Max(curve => ConnectionSide.Rounding(curve, origin)) +
                     new[] { a.X, a.Y, a.Z, b.X, b.Y, b.Z }.Max(coordinate => coordinate.Error);
                 var joint = ConnectionJoint.Find(a, b, firstSupport, secondSupport, rounding, (from, to) => Movement(from, to) <= limit);
-                result.Pairs.Add(new(first, second, distance.Value, bound, StayClose(one, two, distance.Value),
+                result.Pairs.Add(new(first, second, distance.Value, bound, !within && StayClose(one, two, distance.Value),
                     joint, Math.Max(Movement(a, joint.Point), Movement(b, joint.Point)), limit, one, two));
             }
         }
@@ -142,13 +146,19 @@ internal static class ConnectionSearch
             if (!ConnectionSide.IsSupported(curveOf(end.Segment)) || !ConnectionSide.IsSupported(curveOf(partner.Segment))) return null;
             var (a, b) = (endpoints[end].Point, endpoints[partner].Point);
             double gap = ConnectionSide.Distance(a, b);
-            var (own, other) = (Side(end, gap), Side(partner, gap));
+            double enough = LeastSeparation * tolerance / metersPerDrawingUnit;
+            var (own, other) = (Side(end, gap, false, enough), Side(partner, gap, false, enough));
             return near.All(point => point == partner || own.Divides(point) || other.Divides(point)) ? partner : null;
         }
 
-        ConnectionSide Side(ImportEndpointId end, double gap)
+        // Whether both elements lie on one line or circle and run on in the same direction, so that nothing is missing beside the gap.
+        bool IsWithinSide(ImportEndpointId first, ImportEndpointId second, double gap) =>
+            new ConnectionSide(ConnectionSide.Other(first), last => last == first ? second : null, curveOf, gap / LeastSeparation, true, double.PositiveInfinity,
+                origin, check, charge).Divides(first);
+
+        ConnectionSide Side(ImportEndpointId end, double gap, bool acrossGaps, double enough)
         {
-            return new(end, Next, curveOf, gap / LeastSeparation, origin, check, charge);
+            return new(end, Next, curveOf, gap / LeastSeparation, acrossGaps, enough, origin, check, charge);
 
             // The other end at the same point, or the only one beside it: a rounding gap divides no more than a common point.
             ImportEndpointId? Next(ImportEndpointId last) => endsAt(last) switch

@@ -743,12 +743,15 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     private void ShowRepairs(CadPreparationPlan found, CadPreparationApproval? approval)
     {
         plan = found;
+        var applied = candidate?.AppliedConnections.ToDictionary(repair => (repair.First, repair.Second)) ?? [];
         for (int i = 0; i < found.Connections.Items.Length; i++)
         {
             var proposal = found.Connections.Items[i];
-            string kind = proposal.Kind == CadConnectionKind.Extension ? Strings.CadImportRepairExtension : Strings.CadImportRepairApproximation;
+            // A gap within a side goes with it, so what was done can differ from the proposal for this gap alone.
+            var shown = applied.GetValueOrDefault((proposal.First, proposal.Second), proposal);
+            string kind = shown.Kind == CadConnectionKind.Extension ? Strings.CadImportRepairExtension : Strings.CadImportRepairApproximation;
             Repairs.Add(new(i, proposal, approval?.Connections.Contains(i) ?? !found.DecisionRequired.Contains(i),
-                Format(Strings.CadImportRepairItem, i + 1, kind, Deviation(proposal.DisplacementBoundMeters)), RepairChanged));
+                Format(Strings.CadImportRepairItem, i + 1, kind, Deviation(shown.DisplacementBoundMeters)), RepairChanged));
         }
     }
 

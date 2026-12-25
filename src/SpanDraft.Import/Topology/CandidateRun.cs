@@ -304,7 +304,7 @@ internal sealed partial class CandidateRun(CadImportSession session, CadImportDe
     private static bool IsExact(BoundedVector point) => point.IsFinite &&
         point.X.Error == 0 && point.Y.Error == 0 && point.Z.Error == 0;
 
-    private static double UpperMagnitude(BoundedVector point) =>
+    internal static double UpperMagnitude(BoundedVector point) =>
         Bounded.Add(Bounded.Add(Bounded.Add(Math.Abs(point.X.Value), point.X.Error),
             Bounded.Add(Math.Abs(point.Y.Value), point.Y.Error)), Bounded.Add(Math.Abs(point.Z.Value), point.Z.Error));
 }

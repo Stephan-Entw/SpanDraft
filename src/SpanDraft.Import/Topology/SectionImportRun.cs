@@ -26,6 +26,9 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
     private readonly Dictionary<CadGapId, CadGapEdge> gaps = [];
     private readonly HashSet<ImportEndpointId> moved = [];
     private readonly HashSet<ImportEntityId> polygonalCircles = [];
+    // Arc ends on their own circle, before the side they belong to was moved.
+    private readonly Dictionary<ImportEndpointId, PlacedPoint> lengthened = [];
+
     // Arcs whose ends an approved repair moved: they may be fitted to them if these do not lie on their circle.
     private readonly HashSet<ImportEntityId> refittable = [];
     private readonly HashSet<CadMeterPointId> repairedJoints = [];
@@ -170,6 +173,8 @@ internal sealed partial class SectionImportRun(CadContourCandidateResult candida
             Check();
             Charge(96);
             moved.Add(end.End);
+            if (end.OnCircle is { } onCircle)
+                lengthened.Add(end.End, onCircle);
             CheckRepairBound(end.DisplacementBound, end.End.Segment);
         }
         foreach (var node in candidate.Nodes)
