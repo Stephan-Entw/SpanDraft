@@ -35,7 +35,6 @@ public sealed class CadPreviewCanvas : Control
 
     internal RawBlockId? Space { get; set; }
     internal IReadOnlySet<ImportEntityId> Selected { get; set; } = new HashSet<ImportEntityId>();
-    internal ImportEntityId? OuterBoundary { get; set; }
     internal IReadOnlyList<PlacedPoint> OpenNodes { get; set; } = [];
     /// <summary>Those of the open ends that wait for a decision. They are drawn as rings, the others as dots.</summary>
     internal IReadOnlyList<PlacedPoint> DecisionNodes { get; set; } = [];
@@ -108,9 +107,9 @@ public sealed class CadPreviewCanvas : Control
     internal Func<Point, ImportEntityId?, bool>? AreaPicked { get; set; }
     /// <summary>The pointer moves over the drawing, or has left it, while a click selects.</summary>
     internal Action<Point?, ImportEntityId?>? AreaHovered { get; set; }
-    /// <summary>The areas that are selected.</summary>
-    internal IReadOnlyList<CadProfileArea> PickedAreas { get; set; } = [];
-    /// <summary>The area a click would select.</summary>
+    /// <summary>What is filled as material.</summary>
+    internal IReadOnlyList<CadProfileArea> Material { get; set; } = [];
+    /// <summary>The area a click would fill. It is drawn fainter than the material.</summary>
     internal CadProfileArea? HoveredArea { get; set; }
     /// <summary>An area drag touched the given visible entities.</summary>
     internal event Action<IReadOnlyList<ImportEntityId>>? AreaSelected;
@@ -382,18 +381,18 @@ public sealed class CadPreviewCanvas : Control
         context.DrawRectangle(Brush("CanvasBackground", Brushes.White), null, new Rect(Bounds.Size));
         var accent = Brush("Accent", Brushes.RoyalBlue);
         var material = Brush("AccentSubtle", Brushes.LightSteelBlue);
-        foreach (var area in PickedAreas) DrawArea(context, material, area);
-        if (HoveredArea is { } hovered) DrawArea(context, material, hovered);
+        foreach (var area in Material) DrawArea(context, material, area);
+        if (HoveredArea is { } hovered)
+            using (context.PushOpacity(.5)) DrawArea(context, material, hovered);
         var normal = new Pen(Brush("TextPrimary", Brushes.Black), 1);
         // Once material is selected, everything else is drawn as secondary context.
         var context1 = Selected.Count == 0 ? normal : new Pen(Brush("TextMuted", Brushes.Gray), 1);
         var selected = new Pen(accent, 2);
-        var outer = new Pen(Brush("AccentPressed", Brushes.Navy), 3.5);
         var visible = Visible.ToArray();
         foreach (var pass in new[] { false, true })
             foreach (var s in visible.Where(s => Selected.Contains(s.Entity) == pass))
             {
-                var pen = OuterBoundary == s.Curve ? outer : pass ? selected : context1;
+                var pen = pass ? selected : context1;
                 if (Added.Contains(s.Entity)) DrawPath(context, new Pen(pen.Brush, pen.Thickness, new DashStyle([5, 2], 0)), s.Points);
                 else for (int i = 1; i < s.Points.Length; i++) context.DrawLine(pen, Screen(s.Points[i - 1]), Screen(s.Points[i]));
             }

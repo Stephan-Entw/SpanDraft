@@ -32,7 +32,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     private CadReadResult? read;
     private CadImportSession? session;
     private CadPreviewCanvas.Geometry? geometry;
-    private ImportEntityId? outer;
     private CadPreparationPlan? plan;
     private CadMeasuredSection? verified;
     private CadContourCandidateResult? candidate;
@@ -44,7 +43,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     private bool following;
     private ImmutableArray<CadImportProblem> problems = [];
     private int problemIndex;
-    private bool showFirstProblem;
+    private bool showFirstProblem, keepView;
     private CadImportTool? modeBeforeReview;
     private bool inputPending;
 
@@ -79,10 +78,9 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         CancelRunCommand = new ActionCommand(CancelRun, () => IsBusy && active is { IsCancellationRequested: false });
         ApplyCommand = new ActionCommand(Apply, () => CanApply);
         CancelCommand = new ActionCommand(() => CloseRequested?.Invoke());
-        ClearSelectionCommand = new ActionCommand(ClearSelection, () => selected.Count > 0 || outer is not null);
+        ClearSelectionCommand = new ActionCommand(ClearSelection, () => selected.Count > 0);
         ElementModeCommand = new ActionCommand(() => SetMode(CadImportTool.Element));
         ContourModeCommand = new ActionCommand(() => SetMode(CadImportTool.Contour));
-        OuterModeCommand = new ActionCommand(() => SetMode(CadImportTool.OuterBoundary));
         CreateDrawingCommands();
         CreateOrientationCommands();
         CreateEditCommands();
@@ -112,7 +110,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     public ActionCommand ClearSelectionCommand { get; }
     public ActionCommand ElementModeCommand { get; }
     public ActionCommand ContourModeCommand { get; }
-    public ActionCommand OuterModeCommand { get; }
 
     // Drawing and selection -------------------------------------------------------------------------------------
 
@@ -120,7 +117,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     public bool HasDrawing => session is not null;
     internal CadPreviewCanvas.Geometry? Geometry => geometry;
     public IReadOnlySet<ImportEntityId> SelectedEntities => selected;
-    public ImportEntityId? OuterBoundary => outer;
     public RawBlockId? ActiveSpace => _spaceIndex >= 0 && _spaceIndex < spaceItems.Count ? spaceItems[_spaceIndex].Id : null;
     public IReadOnlyList<string> SpaceNames => spaceItems.Select(SpaceName).ToArray();
     public bool ShowSpaceSelector => spaceItems.Count > 1;
@@ -151,7 +147,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             ForgetGaps();
             selected.Clear();
             ForgetSelectionChanges();
-            outer = null;
             following = false;
             SelectionChanged();
             Notify();
@@ -168,13 +163,12 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         if (mode != _mode) CancelSketch();
         _mode = mode;
         ForgetAreas();
-        Notify(nameof(IsElementMode)); Notify(nameof(IsContourMode)); Notify(nameof(IsOuterMode));
+        Notify(nameof(IsElementMode)); Notify(nameof(IsContourMode));
         Notify(nameof(IsLineMode)); Notify(nameof(IsArcMode)); Notify(nameof(IsDrawing)); Notify(nameof(IsAligning)); NotifySketch();
     }
 
     public bool IsElementMode => _mode == CadImportTool.Element;
     public bool IsContourMode => _mode == CadImportTool.Contour;
-    public bool IsOuterMode => _mode == CadImportTool.OuterBoundary;
 
     public bool CanNavigateDrawing => HasDrawing;
     public bool HasNoDrawing => !HasDrawing;
@@ -190,28 +184,11 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     {
         // An added element exists for the selection only: deselected as a single element, it is removed.
         if (IsDrawing || IsAligning || IsElementMode && selected.Contains(entity) && Correct(WithoutAdditions([entity]))) return;
-        if (_mode == CadImportTool.OuterBoundary)
-        {
-            // The outer boundary is one of the selected material contours. Its whole contour joins the selection, also when
-            // parts of it have been selected before.
-            var contour = CadContourSelection.Resolve(DrawingGaps.Components, curve, entity);
-            SelectedByHand(contour);
-            selected.UnionWith(contour);
-            outer = curve;
-            SelectionChanged();
-            return;
-        }
         var ids = _mode == CadImportTool.Contour ? CadContourSelection.Resolve(DrawingGaps.Components, curve, entity) : [entity];
         SelectedByHand(ids);
         if (ids.All(selected.Contains)) selected.ExceptWith(ids);
         else selected.UnionWith(ids);
-        KeepOuterSelected();
         SelectionChanged();
-    }
-
-    private void KeepOuterSelected()
-    {
-        if (outer is { } boundary && !IsSelected(CadContourSelection.EntityOf(boundary))) outer = null;
     }
 
     private void DeselectLoose()
@@ -233,10 +210,15 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 
     public void ClearSelection()
     {
-        if (selected.Count == 0 && outer is null) return;
+        if (selected.Count == 0) return;
+        // Chosen areas come back with undo, like after any other choice.
+        if (!picks.IsEmpty)
+        {
+            Choose([], []);
+            return;
+        }
         selected.Clear();
         ForgetSelectionChanges();
-        outer = null;
         SelectionChanged();
     }
 
@@ -246,7 +228,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         selected.Clear();
         ForgetSelectionChanges();
         selected.UnionWith(entities);
-        outer = null;
         following = false;
         SelectionChanged();
     }
@@ -273,7 +254,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     {
         selectionGaps = null;
         ForgetAreas();
-        Notify(nameof(SelectedEntities)); Notify(nameof(OuterBoundary));
+        Notify(nameof(SelectedEntities));
         RefreshContext();
         ClearSelectionCommand.Refresh();
         NotifyEdits();
@@ -455,8 +436,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         ShowScaleEvidence();
         SetOutcome(null, null, CadImportTone.Neutral);
         if (!IsBusy)
-            StatusText = session is null ? Strings.CadImportStatusNoFile
-                : selected.Count == 0 ? Strings.CadImportStatusSelect : Strings.CadImportStatusReady;
+            StatusText = IdleStatus;
         MarkExpectedEnds();
         Notify(nameof(AccuracySummary));
         ShowDiagnostics();
@@ -644,7 +624,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         ForgetGaps();
         DropEdits();
         selected.Clear();
-        outer = null;
         following = false;
         scaleFactors = [];
         // A section of another drawing is no earlier state of this one.
@@ -876,10 +855,10 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             modeBeforeReview = Draws(Tool) ? modeBeforeDrawing : Tool;
             IsReviewOpen = true;
         }
-        // Corrections concern single elements. Only the choice between separate sections is made with the outer contour.
-        // A contour tool chosen during the corrections stays when the next place appears by itself, and a drawing tool in any case.
-        if (problems[problemIndex].Kind == CadImportProblemKind.Regions) ChangeTool(CadImportTool.OuterBoundary);
-        else if (!keepTool && !Draws(Tool) || Tool == CadImportTool.OuterBoundary) ChangeTool(CadImportTool.Element);
+        // Corrections concern single elements. Only the choice between separate sections is made with their areas.
+        // An area tool chosen during the corrections stays when the next place appears by itself, and a drawing tool in any case.
+        if (problems[problemIndex].Kind == CadImportProblemKind.Regions) ChangeTool(CadImportTool.Contour);
+        else if (!keepTool && !Draws(Tool)) ChangeTool(CadImportTool.Element);
         NotifyProblems();
         Locate(problems[problemIndex]);
     }
@@ -924,8 +903,10 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         if (measured.Section is { } section && result.Snapshot is { } snapshot && measured.Status == CadSectionImportStatus.Verified)
         {
             verified = measured;
+            sectionArea = DrawnSection(candidate!);
             // A selection that is examined again by itself leaves the view alone, or the drawing would jump at every click.
-            bool finished = showFirstProblem || HasProblems;
+            // The view stays as well when an area was only added to the section or taken out of it.
+            bool corrected = HasProblems, finished = showFirstProblem || corrected;
             showFirstProblem = false;
             SetProblems([], _ => true);
             ShowSection(section, snapshot, result, contour, elapsed);
@@ -936,7 +917,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             {
                 CloseReview();
                 // Beside a part of a divided profile the others have to stay in reach.
-                if (!PickedAreas.Any(area => Areas!.IsPart(area))) SectionFinished?.Invoke();
+                if ((corrected || !keepView) && !PickedAreas.Any(area => Areas!.IsPart(area))) SectionFinished?.Invoke();
             }
             return;
         }
@@ -1044,7 +1025,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         else if (issues.Contains(CadSectionImportIssue.MaterialSelectionRequired))
         {
             var regions = CadImportProblems.Regions(result);
-            Problems(Format(Strings.CadImportRegionsTitle, regions.Length), CadImportTone.Warning, regions, Step.Regions, Strings.CadImportBlockOuter);
+            Problems(Format(Strings.CadImportRegionsTitle, regions.Length), CadImportTone.Warning, regions, Step.Regions, Strings.CadImportBlockRegions);
         }
         else if (candidate?.Findings.FirstOrDefault(f => f.Issue == CadCandidateIssue.PlaneRefused) is { } plane)
             Problems(Strings.CadImportPlaneTitle, CadImportTone.Error, Element(CadImportProblemKind.Plane, plane.Subject, Strings.CadImportPlaneTitle, Strings.CadImportBlockPlane),

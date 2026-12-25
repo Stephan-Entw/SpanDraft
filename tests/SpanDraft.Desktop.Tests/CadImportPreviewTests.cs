@@ -358,7 +358,8 @@ public sealed class CadImportPreviewTests
         Assert.Equal(4, model.Focus!.Elements.Count);
         Assert.Equal(12, Shown(Named<CadPreviewCanvas>(window, "DrawingCanvas")).X, 6);
         // The question is which section is meant, so the matching tool is active: one click answers it.
-        Assert.True(model.IsOuterMode);
+        Assert.True(model.IsContourMode);
+        Assert.Contains("mit „Fläche“ anklicken".ToUpperInvariant(), model.ProblemDetail!.ToUpperInvariant());
         var side = Stroke(model, 10, 0, 14, 0);
         model.Click(side.Entity, side.Curve);
         Complete(model.Running);
@@ -985,19 +986,12 @@ public sealed class CadImportPreviewTests
         Named<ToggleButton>(window, "RailElementButton").Command!.Execute(null);
         Assert.True(model.IsElementMode);
         Assert.False(model.IsContourMode);
-        Assert.False(model.IsOuterMode);
         Assert.True(Named<ToggleButton>(window, "RailElementButton").IsChecked);
         Assert.False(Named<ToggleButton>(window, "RailContourButton").IsChecked);
         model.Click(square.Entity, square.Curve);
         Assert.Equal(square.Entity, Assert.Single(model.SelectedEntities));
 
-        // The outer tool marks one curve as outer boundary; clearing the selection also discards it.
-        model.OuterModeCommand.Execute(null);
-        model.Click(square.Entity, square.Curve);
-        Assert.Equal(square.Curve, model.OuterBoundary);
-        Assert.Equal(model.OuterBoundary, window.Model.OuterBoundary);
         model.ClearSelectionCommand.Execute(null);
-        Assert.Null(model.OuterBoundary);
         Assert.Empty(model.SelectedEntities);
         window.Close();
     }
@@ -1101,7 +1095,7 @@ public sealed class CadImportPreviewTests
         // A drawing shown as a whole stays whole beside the result column.
         AssertShownCompletely();
         Assert.Equal((2, 2), (Math.Round(Centre(canvas).X, 6), Math.Round(Centre(canvas).Y, 0)));
-        foreach (string name in new[] { "RailElementButton", "RailContourButton", "RailOuterButton", "RailClearButton", "RailLineButton", "RailArcButton", "RailZoomInButton", "RailZoomOutButton", "RailFitButton" })
+        foreach (string name in new[] { "RailElementButton", "RailContourButton", "RailClearButton", "RailLineButton", "RailArcButton", "RailZoomInButton", "RailZoomOutButton", "RailFitButton" })
             Assert.True(Named<Button>(window, name).IsEffectivelyEnabled, name);
         Assert.Equal(4, canvas.Selected.Count);
         Assert.NotNull(model.Section);
@@ -1325,8 +1319,8 @@ public sealed class CadImportPreviewTests
         var rail = Named<Border>(window, "ImportToolRail");
         (string Name, string Icon, string Label)[] expected =
         [
-            ("RailElementButton", "CadElement", "Element"), ("RailContourButton", "CadContour", "Kontur"),
-            ("RailOuterButton", "CadOuterContour", "Außenkontur"), ("RailClearButton", "CadClearSelection", "Auswahl aufheben"),
+            ("RailElementButton", "CadElement", "Element"), ("RailContourButton", "CadContour", "Fläche"),
+            ("RailClearButton", "CadClearSelection", "Auswahl aufheben"),
             ("RailLineButton", "CadLine", "Linie"), ("RailArcButton", "CadArc", "Kreisbogen"),
             ("RailRotateButton", "CadRotate", "Drehen"), ("RailMirrorButton", "CadMirror", "Spiegeln"),
             ("RailZoomInButton", "ZoomIn", "Vergrößern"), ("RailZoomOutButton", "ZoomOut", "Verkleinern"), ("RailFitButton", "ZoomFit", "Ansicht einpassen"),
@@ -1360,10 +1354,10 @@ public sealed class CadImportPreviewTests
         DesktopControlEnvironment.ArrangeSection(window, 1100, 650);
 
         // The rail shows the single active mode; a second click on the active tool keeps it.
-        foreach (string name in new[] { "Element", "Outer", "Line", "Arc", "Contour", "Contour" })
+        foreach (string name in new[] { "Element", "Line", "Arc", "Contour", "Contour" })
         {
             Press(Named<ToggleButton>(window, $"Rail{name}Button"));
-            foreach (string mode in new[] { "Element", "Contour", "Outer", "Line", "Arc" })
+            foreach (string mode in new[] { "Element", "Contour", "Line", "Arc" })
                 Assert.Equal(mode == name, Named<ToggleButton>(window, $"Rail{mode}Button").IsChecked);
         }
         double fitted = canvas.Zoom;

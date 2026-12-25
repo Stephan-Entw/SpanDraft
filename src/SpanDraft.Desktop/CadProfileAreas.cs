@@ -4,7 +4,7 @@ using SpanDraft.Import;
 
 namespace SpanDraft.Desktop;
 
-/// <summary>One area of the drawing: material, or a part of it where lines divide a profile.</summary>
+/// <summary>One area of the drawing that contours enclose: a profile, a part of it where lines divide it, or a void.</summary>
 /// <param name="Id">Its number in <see cref="CadProfileAreas"/>.</param>
 /// <param name="Outline">The closed line around it, in drawing coordinates.</param>
 /// <param name="Voids">The closed lines around its voids.</param>
@@ -13,8 +13,8 @@ namespace SpanDraft.Desktop;
 internal sealed record CadProfileArea(int Id, Point[] Outline, ImmutableArray<Point[]> Voids, bool IsOpen);
 
 /// <summary>
-/// The areas a click can select, found once for a drawing space. A profile is what one closed contour encloses, without its
-/// voids. Lines that only run through it, such as extension, dimension and centre lines, do not divide it, and the sheet of
+/// The areas a click can fill, found once for a drawing space. A profile is what one closed contour encloses, without its
+/// voids, and each void is an area as well. Lines that only run through it, such as extension, dimension and centre lines, do not divide it, and the sheet of
 /// the drawing is no profile. The result only names elements of the drawing. Whether they form a section is decided by the
 /// preparation alone.
 /// </summary>
@@ -61,6 +61,9 @@ internal sealed class CadProfileAreas
     private readonly List<Group> groups = [];
     private readonly Dictionary<int, Face> left = [];
     private readonly Dictionary<ImportEntityId, int> curveOf = [];
+    // The pieces around the areas, and the curves of open chains.
+    private readonly HashSet<int> borders;
+    private readonly HashSet<int> chained = [];
 
     internal static CadProfileAreas? Find(IEnumerable<CadPreviewCanvas.Stroke> drawn, CancellationToken token)
     {
@@ -93,6 +96,7 @@ internal sealed class CadProfileAreas
         }
         foreach (var at in divided)
             if (Innermost(at) is { } face) face.WasDivided = true;
+        borders = alive;
         AssignLines(drawn, alive);
         Interpret();
     }
@@ -364,6 +368,7 @@ internal sealed class CadProfileAreas
                         if (seen.Add(other)) chain.Add(other);
             var lines = chain.SelectMany(i => graph.Pieces[i].Curves).ToHashSet();
             if (lines.Count < 2) continue;
+            chained.UnionWith(lines);
             var inside = chain.Select(i => Innermost(Middle(graph.Pieces[i]))).Distinct().ToArray();
             if (inside is [{ } face]) face.Lines.UnionWith(lines);
         }
@@ -412,12 +417,19 @@ internal sealed class CadProfileAreas
 
     // Asking ------------------------------------------------------------------------------------------------------
 
-    /// <summary>The area at a position of the drawing, and whether the position lies in one of its voids.</summary>
-    internal (CadProfileArea Area, bool InVoid)? At(Point drawing)
-    {
-        if (Innermost(drawing - graph.Origin) is not { } face || groups[face.Group].IsSheet) return null;
-        return Resolve(face) is { } material ? (Describe(material), material != face) : null;
-    }
+    /// <summary>The area at a position of the drawing, and whether it is a void as the drawing shows it.</summary>
+    internal (CadProfileArea Area, bool InVoid)? At(Point drawing) =>
+        Innermost(drawing - graph.Origin) is { } face && !groups[face.Group].IsSheet ? (Describe(face), !face.IsMaterial) : null;
+
+    /// <summary>
+    /// The area a pointer means: the one below it, or just outside of all areas the one beside the line within reach. Exactly on a
+    /// line it is the smaller one of both sides, so that the direction and position of the drawing have no influence.
+    /// </summary>
+    internal CadProfileArea? Meant(Point drawing, ImportEntityId? line) => line is not { } curve ? At(drawing)?.Area
+        : IsOn(curve, drawing) ? Beside(curve, drawing) ?? At(drawing)?.Area : At(drawing)?.Area ?? Beside(curve, drawing);
+
+    private bool IsOn(ImportEntityId curve, Point drawing) => curveOf.TryGetValue(curve, out int index)
+        && Enumerable.Range(1, strokes[index].Points.Length - 1).Any(i => CadPreviewCanvas.Distance(drawing, strokes[index].Points[i - 1], strokes[index].Points[i]) <= graph.Tolerance);
 
     /// <summary>The area beside a line that was hit near the given position.</summary>
     internal CadProfileArea? Beside(ImportEntityId curve, Point drawing)
@@ -427,15 +439,15 @@ internal sealed class CadProfileAreas
         var sides = left.Keys.Where(step => graph.Pieces[step >> 1].Curves.Contains(index)).Select(step => step >> 1).Distinct().ToArray();
         if (sides.Length == 0) return null;
         int nearest = sides.MinBy(i => Distance(graph.Pieces[i], at));
-        return new[] { 2 * nearest, 2 * nearest + 1 }.Select(step => left.GetValueOrDefault(step)).OfType<Face>().Select(Resolve).OfType<Face>().MinBy(face => face.Size) is { } found
+        return new[] { 2 * nearest, 2 * nearest + 1 }.Select(step => left.GetValueOrDefault(step)).OfType<Face>().Where(face => !groups[face.Group].IsSheet).MinBy(face => face.Size) is { } found
             ? Describe(found) : null;
 
         static double Distance(CadCurveGraph.Piece piece, Point at) =>
             Enumerable.Range(1, piece.Points.Length - 1).Min(i => CadPreviewCanvas.Distance(at, piece.Points[i - 1], piece.Points[i]));
     }
 
-    // A void belongs to the material around it.
-    private Face? Resolve(Face face) => face.IsMaterial ? face : groups[face.Group].IsSheet ? null : groups[face.Group].Parent is { IsMaterial: true } parent ? parent : null;
+    /// <summary>Whether the line is part of several connected ones that enclose nothing, such as a contour that lacks a large part.</summary>
+    internal bool IsOpenChain(ImportEntityId curve) => curveOf.TryGetValue(curve, out int index) && chained.Contains(index);
 
     /// <summary>The profile of a drawing with exactly one, if its contours are closed. Symbols and other views do not count.</summary>
     internal CadProfileArea? Only()
@@ -459,20 +471,94 @@ internal sealed class CadProfileAreas
         return exact;
     }
 
-    /// <summary>Whether the area shares a line with one of the given areas.</summary>
+    /// <summary>Whether the area shares a line with one of the given areas. A void does so with the material around it.</summary>
     internal bool Adjoins(CadProfileArea area, IEnumerable<CadProfileArea> others)
     {
-        var near = Neighbours(faces[area.Id]).Select(face => face.Id).ToHashSet();
+        var near = Adjoining(faces[area.Id]).Select(face => face.Id).ToHashSet();
         return others.Any(other => near.Contains(other.Id));
+    }
+
+    /// <summary>Whether the given areas are one piece.</summary>
+    internal bool AreConnected(IReadOnlyList<CadProfileArea> areas)
+    {
+        if (areas.Count < 2) return true;
+        var apart = areas.Select(area => area.Id).ToHashSet();
+        var next = new Stack<int>([areas[0].Id]);
+        apart.Remove(areas[0].Id);
+        while (next.TryPop(out int id))
+            foreach (var face in Adjoining(faces[id]))
+                if (apart.Remove(face.Id)) next.Push(face.Id);
+        return apart.Count == 0;
+    }
+
+    private IEnumerable<Face> Adjoining(Face face)
+    {
+        var around = face.Steps.Select(step => left.GetValueOrDefault(step ^ 1) ?? groups[face.Group].Parent);
+        var within = face.Inside.SelectMany(inner => groups[inner].Around).Select(step => left.GetValueOrDefault(step ^ 1));
+        return around.Concat(within).OfType<Face>().Where(other => other != face && !groups[other.Group].IsSheet).Distinct();
+    }
+
+    /// <summary>
+    /// The areas that exactly the contours in the given selection enclose, however it was made. Null if a contour is not closed:
+    /// without it, a void in it would look like material.
+    /// </summary>
+    internal IReadOnlyList<CadProfileArea>? Enclosed(IReadOnlySet<ImportEntityId> selected)
+    {
+        if (chained.Any(curve => selected.Contains(strokes[curve].Entity))) return null;
+        var chosen = borders.Where(i => graph.Pieces[i].Curves.Any(curve => selected.Contains(strokes[curve].Entity))).ToHashSet();
+        int[] ends = Degrees(chosen);
+        // A gap belongs to the contour whose two ends it joins.
+        foreach (int i in borders)
+        {
+            var piece = graph.Pieces[i];
+            if (!piece.IsGap || ends[piece.From] % 2 == 0 || ends[piece.To] % 2 == 0) continue;
+            chosen.Add(i);
+            ends[piece.From]++;
+            ends[piece.To]++;
+        }
+        // From the outside to the inside, each chosen line changes between material and nothing.
+        var filled = new Dictionary<Face, bool>();
+        var waiting = new Queue<(Group Group, bool Around)>(groups.Where(group => group.Parent is null).Select(group => (group, false)));
+        while (waiting.TryDequeue(out var next))
+        {
+            var (group, around) = next;
+            var open = new Queue<Face>();
+            foreach (int step in group.Around)
+                if (left.TryGetValue(step ^ 1, out var face) && !Reach(face, around ^ chosen.Contains(step >> 1), open)) return null;
+            while (open.TryDequeue(out var face))
+            {
+                foreach (int step in face.Steps)
+                    if (left.TryGetValue(step ^ 1, out var beyond) && !Reach(beyond, filled[face] ^ chosen.Contains(step >> 1), open)) return null;
+                foreach (int inner in face.Inside) waiting.Enqueue((groups[inner], filled[face]));
+            }
+        }
+        var areas = filled.Where(face => face.Value).Select(face => face.Key).OrderBy(face => face.Id).ToArray();
+        return areas.Any(face => groups[face.Group].IsSheet) ? null : [.. areas.Select(Describe)];
+
+        bool Reach(Face face, bool material, Queue<Face> open)
+        {
+            if (filled.TryGetValue(face, out bool known)) return known == material;
+            filled.Add(face, material);
+            open.Enqueue(face);
+            return true;
+        }
     }
 
     /// <summary>The elements on the contours of the given areas together. A line between two of them is none.</summary>
     internal ImmutableHashSet<ImportEntityId> Elements(IEnumerable<CadProfileArea> areas) => [.. Curves([.. areas.Select(area => faces[area.Id])], out _).Select(curve => strokes[curve].Entity)];
 
+    /// <summary>All elements that lie on these contours, also where several lie on each other.</summary>
+    internal ImmutableHashSet<ImportEntityId> Bordering(IEnumerable<CadProfileArea> areas) =>
+        [.. Boundary([.. areas.Select(area => faces[area.Id])]).SelectMany(piece => piece.Curves).Select(curve => strokes[curve].Entity)];
+
+    private CadCurveGraph.Piece[] Boundary(HashSet<Face> chosen) =>
+        [.. chosen.SelectMany(face => face.Steps.Where(step => (left.GetValueOrDefault(step ^ 1) ?? groups[face.Group].Parent) is not { } beyond || !chosen.Contains(beyond)))
+            .Concat(chosen.SelectMany(face => face.Inside).SelectMany(inner => groups[inner].Around).Where(step => left.GetValueOrDefault(step ^ 1) is not { } within || !chosen.Contains(within)))
+            .Select(step => graph.Pieces[step >> 1]).Where(piece => !piece.IsGap)];
+
     private HashSet<int> Curves(HashSet<Face> chosen, out bool exact)
     {
-        var boundary = chosen.SelectMany(face => face.Steps.Where(step => left.GetValueOrDefault(step ^ 1) is not { } beyond || !chosen.Contains(beyond)))
-            .Concat(chosen.SelectMany(face => face.Inside).SelectMany(inner => groups[inner].Around)).Select(step => graph.Pieces[step >> 1]).Where(piece => !piece.IsGap).ToArray();
+        var boundary = Boundary(chosen);
         var curves = chosen.SelectMany(face => face.Lines).Concat(boundary.Where(piece => piece.Curves.Count == 1).Select(piece => piece.Curves[0])).ToHashSet();
         // Of several elements on each other one is enough: one that is needed anyway, otherwise the one that reaches least beyond.
         foreach (var piece in boundary)
@@ -484,7 +570,7 @@ internal sealed class CadProfileAreas
         double LengthOf(int curve) => Enumerable.Range(1, strokes[curve].Points.Length - 1).Sum(i => Point.Distance(strokes[curve].Points[i - 1], strokes[curve].Points[i]));
     }
 
-    /// <summary>A position in the material of the area.</summary>
+    /// <summary>A position in the area itself, clear of its voids.</summary>
     internal Point Inside(CadProfileArea area)
     {
         var face = faces[area.Id];

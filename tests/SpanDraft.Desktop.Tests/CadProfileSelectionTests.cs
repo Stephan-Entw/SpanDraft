@@ -8,7 +8,7 @@ using Xunit;
 
 namespace SpanDraft.Tests;
 
-/// <summary>Selecting a profile in the import window with one click on its material.</summary>
+/// <summary>Choosing the material in the import window by clicking areas: profiles, their parts and their voids.</summary>
 [Collection("Avalonia")]
 public sealed class CadProfileSelectionTests
 {
@@ -27,50 +27,232 @@ public sealed class CadProfileSelectionTests
         drawing.Settle();
         Assert.Equal(5600, drawing.Area, 1e-6);
         Assert.Equal(8, model.SelectedEntities.Count);
-        Assert.False(model.IsReviewOpen || model.CanUndoEdit);
-        Assert.Equal(drawing.Canvas.PickedAreas, model.PickedAreas);
-        Assert.Single(drawing.Canvas.PickedAreas);
+        Assert.False(model.IsReviewOpen);
+        Assert.Single(model.PickedAreas);
         var room = new Rect(drawing.Canvas.Bounds.Size);
         Assert.True(room.Contains(drawing.Canvas.Screen(new(0, 0))) && room.Contains(drawing.Canvas.Screen(new(100, 60))));
 
-        // A click into its void changes nothing, one on another profile replaces it.
-        var version = model.CanvasRevision;
-        drawing.Click(30, 30);
-        Assert.Equal((version, 8), (model.CanvasRevision, model.SelectedEntities.Count));
+        // One on another profile replaces it.
         drawing.Click(220, 30);
         drawing.Settle();
         Assert.Equal(2400, drawing.Area, 1e-6);
-        // On its material again it is deselected.
+        // On its material again it is empty.
         drawing.Click(220, 30);
         drawing.Settle();
         Assert.Empty(model.SelectedEntities);
-        Assert.Empty(drawing.Canvas.PickedAreas);
+        Assert.Empty(drawing.Canvas.Material);
         Assert.Null(model.Section);
+        Assert.Equal("Profil in der Zeichnung anklicken sowie Einheit und Maßstab prüfen.", model.StatusText);
     }
 
     [Fact]
-    public void TheLineOfAVoidTakesItOutAndAddsItAgainWithoutLosingTheProfile()
+    public void AClickFillsAVoidAndEmptiesItAgainInTheSameView()
     {
         using var drawing = new CadImportDrawing(First + "|60 20 80 20|80 20 80 40|80 40 60 40|60 40 60 20" + Second);
-        // Also a click beside the line means the whole profile first.
+        var (model, canvas) = (drawing.Model, drawing.Canvas);
+        // Also a click just outside the line means the profile.
         drawing.Click(0, 30, dx: -4);
         drawing.Settle();
         Assert.Equal(5200, drawing.Area, 1e-6);
-        foreach (var (x, area) in new[] { (30, 5600d), (70, 6000d), (30, 5600d), (70, 5200d) })
+        canvas.ZoomBy(true);
+        var view = (canvas.Zoom, canvas.Offset);
+        foreach (var (x, area) in new[] { (30, 5600d), (70, 6000d), (30, 5600d), (70, 5200d), (70, 5600d) })
         {
-            drawing.Click(x, 20);
+            drawing.Click(x, 30);
             drawing.Settle();
             Assert.Equal(area, drawing.Area, 1e-6);
+            Assert.Equal(area, Filled(canvas), 1e-6);
+            Assert.Equal(view, (canvas.Zoom, canvas.Offset));
         }
-        Assert.Single(drawing.Canvas.PickedAreas);
-        // A click on the material restores all of it at once.
-        drawing.Click(30, 20);
-        drawing.Settle();
-        Assert.Empty(drawing.Canvas.PickedAreas);
-        drawing.Click(50, 50);
-        drawing.Settle();
-        Assert.Equal(5200, drawing.Area, 1e-6);
+        Assert.Equal(8, model.SelectedEntities.Count);
+        Assert.False(model.IsReviewOpen);
     }
+
+    [Fact]
+    public void AVoidAloneIsMaterialUntilTheOneAroundItIsAdded()
+    {
+        using var drawing = new CadImportDrawing(First + Second);
+        drawing.Click(30, 30);
+        drawing.Settle();
+        Assert.Equal(400, drawing.Area, 1e-6);
+        drawing.Click(70, 10);
+        drawing.Settle();
+        Assert.Equal(6000, drawing.Area, 1e-6);
+        drawing.Click(30, 30);
+        drawing.Settle();
+        Assert.Equal(5600, drawing.Area, 1e-6);
+    }
+
+    [Fact]
+    public void AreasThatAreNotConnectedAreNoErrorAndGiveNoSection()
+    {
+        using var drawing = new CadImportDrawing(First + "|60 20 80 20|80 20 80 40|80 40 60 40|60 40 60 20" + Second);
+        var model = drawing.Model;
+        foreach (int x in new[] { 50, 30, 70 }) { drawing.Click(x, 30); drawing.Settle(); }
+        Assert.Equal(6000, drawing.Area, 1e-6);
+        // Without the material around them, the two filled voids are apart.
+        drawing.Click(50, 30);
+        drawing.Settle();
+        Assert.Null(model.Section);
+        Assert.False(model.CanApply || model.IsReviewOpen || model.HasProblems);
+        Assert.Null(model.OutcomeTitle);
+        Assert.Empty(model.OpenNodes);
+        Assert.Equal("Die gewählten Flächen hängen nicht zusammen. Verbindende Fläche dazuklicken oder einzelne leeren.", model.StatusText);
+        Assert.Equal(800, Filled(drawing.Canvas), 1e-6);
+        // A further click on one of them completes the choice as well as the area between them.
+        drawing.Click(30, 30);
+        drawing.Settle();
+        Assert.Equal(400, drawing.Area, 1e-6);
+        CadEditHistoryTests.Undo(drawing);
+        drawing.Settle();
+        Assert.Null(model.Section);
+        Assert.StartsWith("Die gewählten Flächen hängen nicht zusammen.", model.StatusText);
+        drawing.Click(50, 30);
+        drawing.Settle();
+        Assert.Equal(6000, drawing.Area, 1e-6);
+    }
+
+    [Fact]
+    public void EveryChoiceIsAStepThatLeadsBackAndForthAlsoBetweenCorrections()
+    {
+        using var drawing = new CadImportDrawing(First + Second);
+        var model = drawing.Model;
+        var states = new List<string> { State() };
+        var steps = new Action[]
+        {
+            () => drawing.Click(70, 10),
+            () => drawing.Click(30, 30),
+            () => model.TurnLeftCommand.Execute(null),
+            () => { drawing.Canvas.Fit(); drawing.Click(220, 30); },
+            () => { drawing.Press("RailLineButton"); drawing.Click(200, 0); drawing.Click(240, 60); drawing.Press("RailContourButton"); },
+            () => drawing.Press("RailClearButton"),
+            () => { drawing.Canvas.Fit(); drawing.Click(70, 10); },
+        };
+        foreach (var step in steps)
+        {
+            step();
+            drawing.Settle();
+            Assert.NotEqual(states[^1], State());
+            states.Add(State());
+        }
+        for (int round = 0; round < 2; round++)
+        {
+            for (int i = steps.Length - 1; i >= 0; i--)
+            {
+                CadEditHistoryTests.Undo(drawing);
+                drawing.Settle();
+                Assert.Equal(states[i], State());
+            }
+            Assert.False(model.CanUndoEdit || model.CanResetEdits);
+            for (int i = 1; i <= steps.Length; i++)
+            {
+                CadEditHistoryTests.Redo(drawing);
+                drawing.Settle();
+                Assert.Equal(states[i], State());
+            }
+            Assert.False(model.CanRedoEdit);
+        }
+
+        string State() => $"{CadEditHistoryTests.State(drawing)}\n{model.Pose.Orientation}\n{Filled(drawing.Canvas):F6}";
+    }
+
+    [Fact]
+    public void ResettingTheCorrectionsKeepsTheChosenAreas()
+    {
+        // The loose lines in the material are part of the choice until they are taken out.
+        using var drawing = new CadImportDrawing(First + "|60 20 80 20|80 20 80 40" + Second);
+        var model = drawing.Model;
+        drawing.Click(70, 10);
+        drawing.Settle();
+        Assert.True(model.IsReviewOpen);
+        drawing.Click(70, 20);
+        drawing.Settle();
+        // The profile stays filled meanwhile.
+        Assert.Equal(5600, Filled(drawing.Canvas), 1e-6);
+        drawing.Click(80, 30);
+        drawing.Settle();
+        Assert.Equal(5600, drawing.Area, 1e-6);
+        Assert.Equal(5600, Filled(drawing.Canvas), 1e-6);
+        // They stay out when another area changes.
+        model.CloseReview();
+        drawing.Click(30, 30);
+        drawing.Settle();
+        Assert.Equal(6000, drawing.Area, 1e-6);
+        Assert.False(model.CanResetEdits);
+        model.TurnLeftCommand.Execute(null);
+        Assert.True(model.CanResetEdits);
+        model.ResetEditsCommand.Execute(null);
+        drawing.Settle();
+        Assert.Equal(6000, drawing.Area, 1e-6);
+        Assert.True(model.Pose.IsOriginal);
+    }
+
+    [Fact]
+    public void AnOpenSlotIsFilledAfterALineHasClosedIt()
+    {
+        // A channel that is open at the top.
+        using var drawing = new CadImportDrawing("0 0 100 0|100 0 100 60|100 60 80 60|80 60 80 20|80 20 20 20|20 20 20 60|20 60 0 60|0 60 0 0");
+        var model = drawing.Model;
+        drawing.Click(50, 10);
+        drawing.Settle();
+        Assert.Equal(3600, drawing.Area, 1e-6);
+        drawing.Press("RailLineButton");
+        drawing.Click(20, 60);
+        drawing.Click(80, 60);
+        drawing.Press("RailContourButton");
+        drawing.Settle();
+        // The line only offers another area. The finished section is not in question.
+        Assert.Equal(3600, drawing.Area, 1e-6);
+        Assert.False(model.HasProblems);
+        drawing.Click(50, 40);
+        drawing.Settle();
+        Assert.Equal(6000, drawing.Area, 1e-6);
+        Assert.Equal(6000, Filled(drawing.Canvas), 1e-6);
+        CadEditHistoryTests.Undo(drawing);
+        CadEditHistoryTests.Undo(drawing);
+        drawing.Settle();
+        Assert.Equal(3600, drawing.Area, 1e-6);
+        Assert.False(model.HasAdditions);
+    }
+
+    [Fact]
+    public void TheMaterialShownIsTheCalculatedSectionHoweverItWasSelected()
+    {
+        using var drawing = new CadImportDrawing(First + Second);
+        var model = drawing.Model;
+        drawing.Click(70, 10);
+        drawing.Settle();
+        // The void is taken out line by line.
+        drawing.Press("RailElementButton");
+        foreach (var (x, y) in new[] { (30, 20), (40, 30), (30, 40), (20, 30) }) drawing.Click(x, y);
+        drawing.Settle();
+        Assert.Equal(6000, drawing.Area, 1e-6);
+        Assert.Equal(6000, Filled(drawing.Canvas), 1e-6);
+        Assert.Equal(2, model.PickedAreas.Count);
+        // The area tool goes on from there.
+        drawing.Press("RailContourButton");
+        drawing.Click(30, 30);
+        drawing.Settle();
+        Assert.Equal(5600, drawing.Area, 1e-6);
+        Assert.Equal(5600, Filled(drawing.Canvas), 1e-6);
+    }
+
+    [Fact]
+    public void OfTwoSectionsSelectedTogetherOneClickTakesTheOtherOut()
+    {
+        using var drawing = new CadImportDrawing("0 0 100 0|100 0 100 60|100 60 0 60|0 60 0 0" + Second);
+        var model = drawing.Model;
+        drawing.Prepare();
+        Assert.True(model.IsReviewOpen && model.IsContourMode);
+        Assert.Equal(2, model.PickedAreas.Count);
+        Assert.Contains("„Fläche“", model.ProblemDetail);
+        drawing.Canvas.Fit();
+        drawing.Click(220, 30);
+        drawing.Settle();
+        Assert.Equal(6000, drawing.Area, 1e-6);
+        Assert.False(model.IsReviewOpen || model.HasProblems);
+    }
+
 
     [Fact]
     public void ThePartsOfADividedProfileAreAddedByFurtherClicksAndTakenOutAgain()
@@ -85,7 +267,10 @@ public sealed class CadProfileSelectionTests
             Assert.True(new Rect(drawing.Canvas.Bounds.Size).Contains(drawing.Canvas.Screen(new(95, 5))) && new Rect(drawing.Canvas.Bounds.Size).Contains(drawing.Canvas.Screen(new(5, 5))));
         }
         Assert.Equal(12, drawing.Model.SelectedEntities.Count); // the dividing lines are not part of it
-        Assert.Equal(3, drawing.Canvas.PickedAreas.Count);
+        Assert.Equal(3, drawing.Model.PickedAreas.Count);
+        // Shown is the calculated section as one piece, not its three parts.
+        Assert.Equal(5600, Filled(drawing.Canvas), 1e-6);
+        Assert.Single(drawing.Canvas.Material);
         // Something apart from it cannot be a part of it.
         drawing.Click(220, 30);
         drawing.Settle();
@@ -108,8 +293,16 @@ public sealed class CadProfileSelectionTests
         Assert.False(model.IsReviewOpen);
         Assert.Null(model.OutcomeTitle);
         Assert.Equal("Teil eines Profils ausgewählt. Angrenzende Teile dazuklicken.", model.StatusText);
-        Assert.Single(drawing.Canvas.PickedAreas);
+        Assert.Single(drawing.Model.PickedAreas);
         drawing.Click(80, 30);
+        drawing.Settle();
+        Assert.Equal(6000, drawing.Area, 1e-6);
+        // Back at the first part, its elements alone would not tell which side is meant.
+        CadEditHistoryTests.Undo(drawing);
+        drawing.Settle();
+        Assert.Equal(3000, Filled(drawing.Canvas), 1e-6);
+        Assert.Equal("Teil eines Profils ausgewählt. Angrenzende Teile dazuklicken.", model.StatusText);
+        CadEditHistoryTests.Redo(drawing);
         drawing.Settle();
         Assert.Equal(6000, drawing.Area, 1e-6);
     }
@@ -135,7 +328,7 @@ public sealed class CadProfileSelectionTests
         Assert.True(model.IsContourMode);
         // The added lines are part of the profile now.
         Assert.Equal(9, model.SelectedEntities.Count);
-        Assert.False(Assert.Single(drawing.Canvas.PickedAreas).IsOpen);
+        Assert.False(Assert.Single(drawing.Model.PickedAreas).IsOpen);
         CadEditHistoryTests.Undo(drawing);
         drawing.Settle();
         Assert.Null(model.Section);
@@ -174,7 +367,7 @@ public sealed class CadProfileSelectionTests
         Assert.Equal(new Point(0, 0), canvas.HoveredArea!.Outline.MinBy(point => point.X + point.Y));
         Assert.Single(canvas.HoveredArea.Voids);
         drawing.Move(30, 30);
-        Assert.NotNull(canvas.HoveredArea);
+        Assert.Equal(20, canvas.HoveredArea!.Outline.Min(point => point.X), 1e-9);
         drawing.Move(150, 30);
         Assert.Null(canvas.HoveredArea);
         drawing.Move(220, 30);
@@ -188,7 +381,18 @@ public sealed class CadProfileSelectionTests
         drawing.Move(70, 10);
         Assert.Null(canvas.HoveredArea);
         drawing.Move(30, 30);
+        Assert.NotNull(canvas.HoveredArea);
+        drawing.Click(30, 30);
         Assert.Null(canvas.HoveredArea);
+        // Just emptied, it looks empty until the pointer comes back.
+        drawing.Click(30, 30);
+        Assert.Null(canvas.HoveredArea);
+        drawing.Move(31, 30);
+        Assert.Null(canvas.HoveredArea);
+        drawing.Move(70, 10);
+        drawing.Move(30, 30);
+        Assert.NotNull(canvas.HoveredArea);
+        drawing.Settle();
         drawing.Move(220, 30);
         Assert.NotNull(canvas.HoveredArea);
         drawing.Press("RailElementButton");
@@ -239,7 +443,7 @@ public sealed class CadProfileSelectionTests
         var model = drawing.Model;
         Open(First);
         Assert.Equal(5600, drawing.Area, 1e-6);
-        Assert.Single(drawing.Canvas.PickedAreas);
+        Assert.Single(drawing.Model.PickedAreas);
         Assert.False(model.CanUndoEdit);
 
         Open(First + Second);
@@ -262,6 +466,11 @@ public sealed class CadProfileSelectionTests
             drawing.Settle();
         }
     }
+
+    // The material as the canvas fills it.
+    private static double Filled(CadPreviewCanvas canvas) => canvas.Material.Sum(area => Math.Abs(Size(area.Outline)) - area.Voids.Sum(inner => Math.Abs(Size(inner))));
+
+    private static double Size(Point[] line) => line.Select((point, i) => (point, next: line[(i + 1) % line.Length])).Sum(side => side.point.X * side.next.Y - side.next.X * side.point.Y) / 2;
 
     private static byte[] Dxf(string lines)
     {

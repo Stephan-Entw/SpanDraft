@@ -29,11 +29,47 @@ public sealed class CadProfileAreaTests
             Assert.Equal(2, area.Voids.Length);
             Assert.Equal(Lines(0..9), Selected(areas, at));
         }
-        // A void belongs to the profile around it.
-        Assert.True(areas.At(new(30, 30))!.Value.InVoid);
-        Assert.True(areas.At(new(70, 30))!.Value.InVoid);
-        Assert.Equal(areas.At(new(5, 5))!.Value.Area.Id, areas.At(new(70, 30))!.Value.Area.Id);
+        // Each void is an area of its own that adjoins the material, but not the other void.
+        var (first, second) = (areas.At(new(30, 30))!.Value, areas.At(new(70, 30))!.Value);
+        Assert.True(first.InVoid && second.InVoid);
+        Assert.Equal(Lines(4..8), Selected(areas, new(30, 30)));
+        Assert.Equal(Lines(8..9), Selected(areas, new(70, 30)));
+        var material = areas.At(new(5, 5))!.Value.Area;
+        Assert.True(areas.Adjoins(first.Area, [material]) && areas.Adjoins(material, [second.Area]) && !areas.Adjoins(first.Area, [second.Area]));
+        Assert.True(areas.AreConnected([first.Area, material, second.Area]) && areas.AreConnected([material]) && !areas.AreConnected([first.Area, second.Area]));
+        // A filled void is no longer cut out.
+        Assert.Equal([0, 1, 2, 3, 8], areas.Elements([material, first.Area]).Select(Index).Order());
+        Assert.Equal(Lines(0..4), areas.Elements([first.Area, material, second.Area]).Select(id => id.Entity.Value).Order());
         Assert.Null(areas.At(new(101, 30)));
+    }
+
+    [Fact]
+    public void TheSelectedElementsTellWhichAreasAreFilled()
+    {
+        const string island = "|24 24 36 24|36 24 36 36|36 36 24 36|24 36 24 24"; // 8 to 11, in the void
+        var areas = Find(Outline + Void + island + "|60 0 60 60|200 0 240 0|240 0 220 40|220 40 200 0"); // 12 divides nothing, 13 to 15 lie apart
+        var ids = areas.Elements([areas.At(new(5, 5))!.Value.Area, areas.At(new(28, 28))!.Value.Area, areas.At(new(220, 10))!.Value.Area]).ToDictionary(Index);
+        int[] at = [areas.At(new(5, 5))!.Value.Area.Id, areas.At(new(22, 22))!.Value.Area.Id, areas.At(new(28, 28))!.Value.Area.Id, areas.At(new(220, 10))!.Value.Area.Id];
+        Assert.Equal(4, at.Distinct().Count());
+        foreach (var (selected, filled) in new (int[], int[])[]
+        {
+            ([], []), ([0, 1, 2, 3], [0, 1, 2]), ([0, 1, 2, 3, 4, 5, 6, 7], [0]), ([4, 5, 6, 7], [1, 2]), ([4, 5, 6, 7, 8, 9, 10, 11], [1]),
+            ([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [0, 2]), ([0, 1, 2, 3, 8, 9, 10, 11], [0, 1]), ([8, 9, 10, 11, 13, 14, 15], [2, 3]),
+        })
+            Assert.Equal(filled.Select(i => at[i]).Order(), areas.Enclosed(selected.Select(i => ids[i]).ToHashSet())!.Select(area => area.Id));
+        // What is not closed encloses nothing.
+        foreach (int[] open in new[] { new[] { 0 }, [0, 1, 2], [0, 1, 2, 3, 4], [13, 14] })
+            Assert.Null(areas.Enclosed(open.Select(i => ids[i]).ToHashSet()));
+        // A gap does not matter where the profile is found in spite of it.
+        var gap = Strokes("0 0 100 0|100 0 100 60|100 60 0 60|0 58 0 0" + Void);
+        var damaged = CadProfileAreas.Find(gap, TestContext.Current.CancellationToken)!;
+        Assert.Equal(damaged.At(new(5, 5))!.Value.Area, Assert.Single(damaged.Enclosed(gap.Select(stroke => stroke.Entity).ToHashSet())!));
+        // Neither does a contour that is too far open to be an area. The void in it is not taken for material.
+        const string part = "0 0 100 0|100 0 100 60|100 60 0 60";
+        var strokes = Strokes(part.Replace("100 60 0 60", "100 60 90 60", StringComparison.Ordinal) + Void);
+        var remains = CadProfileAreas.Find(strokes, TestContext.Current.CancellationToken)!;
+        Assert.Null(remains.Enclosed(strokes.Select(stroke => stroke.Entity).ToHashSet()));
+        Assert.Single(remains.Enclosed(strokes.Skip(3).Select(stroke => stroke.Entity).ToHashSet())!);
     }
 
     [Theory]
@@ -212,6 +248,15 @@ public sealed class CadProfileAreaTests
         // Below the first part, not below the longer whole edge.
         Assert.Equal(areas.At(new(5, 5))!.Value.Area, areas.Beside(strokes[0].Curve, new(5, -1)));
         Assert.Null(areas.Beside(new(new(99999)), new(5, -1)));
+        // Exactly on a line the smaller side counts, a little beside it the one below the pointer.
+        var (material, inner) = (areas.At(new(5, 5))!.Value.Area, areas.At(new(30, 30))!.Value.Area);
+        foreach (var (at, line) in new (Point, int)[] { (new(30, 20), 7), (new(40, 30), 8), (new(30, 40), 9), (new(20, 30), 10) })
+            foreach (var beside in new Vector[] { default, new(1e-9, 1e-9), new(-1e-9, -1e-9) })
+                Assert.Equal(inner, areas.Meant(at + beside, strokes[line].Curve));
+        Assert.Equal(material, areas.Meant(new(30, 19.9), strokes[7].Curve));
+        Assert.Equal(inner, areas.Meant(new(30, 20.1), strokes[7].Curve));
+        Assert.Equal(material, areas.Meant(new(5, -1), strokes[0].Curve));
+        Assert.Null(areas.Meant(new(5, -1), null));
     }
 
     [Fact]

@@ -18,10 +18,9 @@ public sealed class CadDrawingSpaceTests
     [Theory]
     [InlineData("nothing")]
     [InlineData("contour")]
-    [InlineData("outer")]
     [InlineData("prepared")]
     [InlineData("drawn")]
-    public void TheContourToolsWorkRightAfterEveryChangeOfTheSpace(string before)
+    public void TheContourToolWorksRightAfterEveryChangeOfTheSpace(string before)
     {
         using var drawing = Open(out var lines);
         var model = drawing.Model;
@@ -31,20 +30,15 @@ public sealed class CadDrawingSpaceTests
             var (first, second) = (Contours[2 * space], Contours[2 * space + 1]);
             drawing.Named<ComboBox>("SpaceSelector").SelectedIndex = space;
             Assert.Empty(model.SelectedEntities);
-            Assert.Null(model.OuterBoundary);
+            Assert.Empty(model.PickedAreas);
             Assert.Empty(model.OpenNodes);
             Assert.Empty(model.Problems);
-            // Each tool is tried first in turn, so that nothing one of them has prepared helps the other.
-            foreach (bool outer in round < 2 ? new[] { true, false } : [false, true])
+            model.ContourModeCommand.Execute(null);
+            foreach (var contour in new[] { first, second })
             {
-                (outer ? model.OuterModeCommand : model.ContourModeCommand).Execute(null);
-                foreach (var contour in new[] { first, second })
-                {
-                    model.ClearSelection();
-                    model.Click(lines[contour[1]], lines[contour[1]]);
-                    Assert.Equal(contour.Select(line => lines[line]).ToHashSet(), model.SelectedEntities);
-                    Assert.Equal(outer ? lines[contour[1]] : null, model.OuterBoundary);
-                }
+                model.ClearSelection();
+                model.Click(lines[contour[1]], lines[contour[1]]);
+                Assert.Equal(contour.Select(line => lines[line]).ToHashSet(), model.SelectedEntities);
             }
             Assert.Equal(space == 0 ? 0 : 2, model.OpenNodes.Count); // the opening is closed, the chain is not
             Assert.Equal(space == 0 ? 1 : 0, model.ContourCount);
@@ -54,10 +48,6 @@ public sealed class CadDrawingSpaceTests
                 case "contour":
                     model.ContourModeCommand.Execute(null);
                     model.Click(lines[first[0]], lines[first[0]]);
-                    break;
-                case "outer":
-                    model.OuterModeCommand.Execute(null);
-                    model.Click(lines[second[0]], lines[second[0]]);
                     break;
                 case "prepared":
                     model.SetSelection(first.Select(line => lines[line]));

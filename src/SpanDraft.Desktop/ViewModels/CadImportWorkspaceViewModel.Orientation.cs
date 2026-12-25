@@ -75,8 +75,8 @@ public sealed partial class CadImportWorkspaceViewModel
         var orientation = change(pose.Orientation);
         if (orientation == pose.Orientation) return false;
         var (reference, anchor, position) = ReferencePoint(pose);
-        Change(history.Add(new(additions, gapDecisions, poses, [], [], outer, false, space)), [], additions, gapDecisions,
-            poses.SetItem(space, new(orientation, anchor, position, reference)), [], [], outer);
+        Change(history.Add(new(additions, gapDecisions, poses, [], [], false, space)), [], additions, gapDecisions,
+            poses.SetItem(space, new(orientation, anchor, position, reference)), [], [], picks);
         return true;
     }
 

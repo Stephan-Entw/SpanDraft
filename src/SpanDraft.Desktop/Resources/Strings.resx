@@ -809,10 +809,8 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportFileType" xml:space="preserve"><value>CAD drawings</value></data>
   <data name="CadImportModeElement" xml:space="preserve"><value>Element</value></data>
   <data name="CadImportModeElementTip" xml:space="preserve"><value>Select or deselect single drawing elements</value></data>
-  <data name="CadImportModeContour" xml:space="preserve"><value>Contour</value></data>
-  <data name="CadImportModeContourTip" xml:space="preserve"><value>Select a profile by clicking its area, voids included. After that, a click on a line takes a single contour out or adds it again.</value></data>
-  <data name="CadImportModeOuter" xml:space="preserve"><value>Outer contour</value></data>
-  <data name="CadImportModeOuterTip" xml:space="preserve"><value>Click an edge of the material's outer contour</value></data>
+  <data name="CadImportModeContour" xml:space="preserve"><value>Area</value></data>
+  <data name="CadImportModeContourTip" xml:space="preserve"><value>Click an area to fill it as material, and again to empty it. Adjoining areas are added, a separate area replaces the selection.</value></data>
   <data name="CadImportModeLine" xml:space="preserve"><value>Line</value></data>
   <data name="CadImportModeLineTip" xml:space="preserve"><value>Add a missing line with two clicks. End points and intersections are snapped to, Shift keeps the line horizontal or vertical. The file does not change.</value></data>
   <data name="CadImportModeArc" xml:space="preserve"><value>Arc</value></data>
@@ -858,7 +856,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportBridge" xml:space="preserve"><value>Connect with line</value></data>
   <data name="CadImportBridgeTip" xml:space="preserve"><value>Add a new straight line between the two endpoints. The existing elements stay as they are.</value></data>
   <data name="CadImportClearSelection" xml:space="preserve"><value>Clear selection</value></data>
-  <data name="CadImportClearSelectionTip" xml:space="preserve"><value>Clear the selection and the outer contour (Esc)</value></data>
+  <data name="CadImportClearSelectionTip" xml:space="preserve"><value>Clear the selection (Esc)</value></data>
   <data name="CadImportZoomIn" xml:space="preserve"><value>Zoom in</value></data>
   <data name="CadImportZoomInTip" xml:space="preserve"><value>Zoom in (+)</value></data>
   <data name="CadImportZoomOut" xml:space="preserve"><value>Zoom out</value></data>
@@ -975,7 +973,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportInputTolerance" xml:space="preserve"><value>All three tolerances must be positive and finite.</value></data>
   <data name="CadImportInputSelection" xml:space="preserve"><value>Select the material contours in the drawing.</value></data>
   <data name="CadImportBlockSpace" xml:space="preserve"><value>The selection does not belong to one drawing space. Choose the drawing space and select again.</value></data>
-  <data name="CadImportBlockOuter" xml:space="preserve"><value>Several material regions were found. Use “Outer contour” to click an edge of the intended outer contour.</value></data>
+  <data name="CadImportBlockRegions" xml:space="preserve"><value>Only one connected section can be imported. Click the others with “Area” to deselect them.</value></data>
   <data name="CadImportBlockPlane" xml:space="preserve"><value>The contours cannot be proved to lie in one common plane.</value></data>
   <data name="CadImportBlockResource" xml:space="preserve"><value>A processing limit was reached.</value></data>
   <data name="CadImportBlockGeneric" xml:space="preserve"><value>The section could not be verified. “Technical diagnostics” states the reason.</value></data>
@@ -989,6 +987,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportStatusSelect" xml:space="preserve"><value>Click a profile in the drawing, and check unit and scale.</value></data>
   <data name="CadImportStatusReady" xml:space="preserve"><value>Selection ready for preparation.</value></data>
   <data name="CadImportStatusPart" xml:space="preserve"><value>Part of a profile selected. Click its neighboring parts to add them.</value></data>
+  <data name="CadImportStatusApart" xml:space="preserve"><value>The selected areas are not connected. Add the area between them or empty one of them.</value></data>
   <data name="CadImportPhaseRead" xml:space="preserve"><value>Reading the CAD file …</value></data>
   <data name="CadImportPhasePlace" xml:space="preserve"><value>Placing geometry and preparing the preview …</value></data>
   <data name="CadImportPhasePrepare" xml:space="preserve"><value>Preparation running …</value></data>
