@@ -226,8 +226,8 @@ public sealed class CadProfileAreaTests
         double angle = Math.PI / 96;
         var strokes = Strokes(string.Create(CultureInfo.InvariantCulture, $"0 0 {80 * Math.Cos(angle):R} {80 * Math.Sin(angle):R}"), "0 0 50");
         var graph = CadCurveGraph.Create(strokes, TestContext.Current.CancellationToken)!;
-        var crossing = Assert.Single(graph.Nodes, node => Point.Distance(node + graph.Origin, new(50 * Math.Cos(angle), 50 * Math.Sin(angle))) < 1);
-        Assert.InRange(Point.Distance(crossing + graph.Origin, new(0, 0)), 50 - graph.Tolerance, 50 + graph.Tolerance);
+        var crossing = Assert.Single(graph.Nodes, node => Point.Distance(node, new(50 * Math.Cos(angle), 50 * Math.Sin(angle))) < 1);
+        Assert.InRange(Point.Distance(crossing, new(0, 0)), 50 - 1e-12, 50 + 1e-12);
     }
 
     [Fact]
