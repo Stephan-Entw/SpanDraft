@@ -1,0 +1,519 @@
+using System.Collections.Immutable;
+using Avalonia;
+using SpanDraft.Import;
+
+namespace SpanDraft.Desktop;
+
+/// <summary>One area of the drawing: material, or a part of it where lines divide a profile.</summary>
+/// <param name="Id">Its number in <see cref="CadProfileAreas"/>.</param>
+/// <param name="Outline">The closed line around it, in drawing coordinates.</param>
+/// <param name="Voids">The closed lines around its voids.</param>
+/// <param name="IsOpen">Whether a contour is not exactly closed: a part of it is missing, an element reaches beyond it, or lines
+/// inside belong to no closed contour.</param>
+internal sealed record CadProfileArea(int Id, Point[] Outline, ImmutableArray<Point[]> Voids, bool IsOpen);
+
+/// <summary>
+/// The areas a click can select, found once for a drawing space. A profile is what one closed contour encloses, without its
+/// voids. Lines that only run through it, such as extension, dimension and centre lines, do not divide it, and the sheet of
+/// the drawing is no profile. The result only names elements of the drawing. Whether they form a section is decided by the
+/// preparation alone.
+/// </summary>
+internal sealed class CadProfileAreas
+{
+    /// <summary>At most this part of a contour can be missing.</summary>
+    private const double MissingShare = 1d / 3;
+    /// <summary>Compared with the largest profile, anything smaller is a symbol and no choice of its own.</summary>
+    private const double SymbolShare = 1d / 20;
+    /// <summary>Compared with the largest profile, an open area smaller than this is no choice of its own either.</summary>
+    private const double StripShare = 1d / 10;
+
+    private sealed class Face
+    {
+        internal required int Id { get; init; }
+        internal required int[] Steps { get; init; }
+        internal required Point[] Outline { get; init; }
+        internal required double Size { get; init; }
+        internal required int Group { get; init; }
+        /// <summary>The connected contours that lie directly in it.</summary>
+        internal List<int> Inside { get; } = [];
+        internal HashSet<int> Lines { get; } = [];
+        internal bool IsMaterial { get; set; }
+        /// <summary>Lines ran from edge to edge in it, as in a side view or a hatched area.</summary>
+        internal bool WasDivided { get; set; }
+        internal CadProfileArea? Described { get; set; }
+        internal double MinX, MinY, MaxX, MaxY;
+        internal double Extent => Math.Max(MaxX - MinX, MaxY - MinY);
+        internal bool Contains(Point point) => point.X >= MinX && point.X <= MaxX && point.Y >= MinY && point.Y <= MaxY && CadCurveGraph.Contains(Outline, point);
+    }
+
+    /// <summary>What is connected: the walk around it, its faces, and the face it lies in.</summary>
+    private sealed class Group
+    {
+        internal int[] Around { get; set; } = [];
+        internal List<Face> Faces { get; } = [];
+        internal Face? Parent { get; set; }
+        internal bool IsSheet { get; set; }
+    }
+
+    private readonly CadCurveGraph graph;
+    private readonly IReadOnlyList<CadPreviewCanvas.Stroke> strokes;
+    private readonly List<Face> faces = [];
+    private readonly List<Group> groups = [];
+    private readonly Dictionary<int, Face> left = [];
+    private readonly Dictionary<ImportEntityId, int> curveOf = [];
+
+    internal static CadProfileAreas? Find(IEnumerable<CadPreviewCanvas.Stroke> drawn, CancellationToken token)
+    {
+        var strokes = drawn.Where(stroke => stroke.Points.Length > 1).ToArray();
+        return CadCurveGraph.Create(strokes, token) is { } graph ? new(graph, strokes, token) : null;
+    }
+
+    private CadProfileAreas(CadCurveGraph graph, IReadOnlyList<CadPreviewCanvas.Stroke> strokes, CancellationToken token)
+    {
+        (this.graph, this.strokes) = (graph, strokes);
+        for (int i = 0; i < strokes.Count; i++) curveOf.TryAdd(strokes[i].Curve, i);
+        var through = LinesThrough();
+        foreach (var piece in graph.Pieces) piece.Curves.RemoveAll(through.Contains);
+        var drawn = Enumerable.Range(0, graph.Pieces.Count).Where(i => graph.Pieces[i].Curves.Count > 0).ToHashSet();
+        var closed = CloseGaps(drawn, token);
+        var alive = Enclose(drawn, closed, token);
+        if (CloseChains(drawn, closed, alive, token)) alive = Enclose(drawn, closed, token);
+        // The fields of a title block are left as they are: they tell the sheet from a profile.
+        var sheets = groups.Where(group => group.Parent is null && IsSheet(group)).SelectMany(group => group.Faces).SelectMany(face => face.Steps).Select(step => step >> 1).ToHashSet();
+        var divided = new List<Point>();
+        while (DividingLines(alive, sheets) is { Count: > 0 } lines)
+        {
+            divided.AddRange(alive.Where(i => graph.Pieces[i].Curves.All(lines.Contains) && !graph.Pieces[i].IsGap).Select(i => Middle(graph.Pieces[i])));
+            foreach (int i in drawn.ToArray())
+            {
+                graph.Pieces[i].Curves.RemoveAll(lines.Contains);
+                if (graph.Pieces[i].Curves.Count == 0) drawn.Remove(i);
+            }
+            alive = Enclose(drawn, closed, token);
+        }
+        foreach (var at in divided)
+            if (Innermost(at) is { } face) face.WasDivided = true;
+        AssignLines(drawn, alive);
+        Interpret();
+    }
+
+    // Finding -----------------------------------------------------------------------------------------------------
+
+    /// <summary>Finds the faces between the given pieces. Pieces that enclose nothing are left out, and doubtful gaps are open again.</summary>
+    private HashSet<int> Enclose(HashSet<int> drawn, HashSet<int> closed, CancellationToken token)
+    {
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            HashSet<int> alive = [.. drawn, .. closed];
+            RemoveEnds(alive);
+            var walks = graph.Walks(alive);
+            // A line with the same area on both sides, such as one from the outer contour to a hole, divides nothing.
+            var within = walks.SelectMany((walk, i) => walk.Steps.Select(step => (Piece: step >> 1, Walk: i))).GroupBy(x => x.Piece)
+                .Where(sides => sides.Select(side => side.Walk).Distinct().Count() == 1).Select(sides => sides.Key).ToArray();
+            if (within.Length > 0)
+            {
+                drawn.ExceptWith(within);
+                closed.ExceptWith(within);
+                continue;
+            }
+            var doubtful = walks.Where(walk => walk.Area > 0 && Missing(walk.Steps)).SelectMany(walk => walk.Steps).Select(step => step >> 1).Where(closed.Contains).ToArray();
+            closed.ExceptWith(doubtful);
+            if (doubtful.Length > 0) continue;
+            Arrange(alive, walks);
+            return alive;
+        }
+
+        bool Missing(int[] steps)
+        {
+            double gaps = steps.Where(step => graph.Pieces[step >> 1].IsGap).Sum(step => graph.Pieces[step >> 1].Length);
+            return gaps > 0 && gaps > MissingShare * steps.Sum(step => graph.Pieces[step >> 1].Length);
+        }
+    }
+
+    /// <summary>
+    /// The straight lines that end in the middle of another element, which continues on both sides. They cannot belong to a
+    /// contour, because that element would have to end there. Examples are hatch lines, axes and the edges of a side view. Where
+    /// two elements end together they form a corner, and the line through it is the foreign one.
+    /// </summary>
+    private HashSet<int> DividingLines(HashSet<int> alive, HashSet<int> sheets)
+    {
+        var at = alive.SelectMany(i => new[] { (Node: graph.Pieces[i].From, Piece: i), (Node: graph.Pieces[i].To, Piece: i) }).ToLookup(x => x.Node, x => x.Piece);
+        var lines = new HashSet<int>();
+        var ending = Enumerable.Range(0, strokes.Count).SelectMany(curve => new[] { (Node: graph.Ends[curve].Start, Curve: curve), (Node: graph.Ends[curve].End, Curve: curve) }).ToLookup(x => x.Node, x => x.Curve);
+        foreach (int i in alive)
+        {
+            if (sheets.Contains(i)) continue;
+            var piece = graph.Pieces[i];
+            foreach (int curve in piece.Curves)
+            {
+                if (!strokes[curve].IsStraight || lines.Contains(curve)) continue;
+                var (start, end) = graph.Ends[curve];
+                foreach (int node in new[] { piece.From, piece.To })
+                    if ((node == start || node == end) && !Corner(node, piece) && at[node].Where(other => other != i).SelectMany(other => graph.Pieces[other].Curves)
+                        .Where(other => !piece.Curves.Contains(other)).GroupBy(other => other).Any(other => other.Count() > 1)) lines.Add(curve);
+            }
+        }
+        return lines;
+
+        bool Corner(int node, CadCurveGraph.Piece piece) => at[node].Any(other => graph.Pieces[other] != piece
+            && (graph.Pieces[other].IsGap || graph.Pieces[other].Curves.Any(curve => !piece.Curves.Contains(curve) && ending[node].Contains(curve))));
+    }
+
+    /// <summary>
+    /// The lines that belong to no contour: they end freely and cross or touch contours on their way, and no contour needs them to
+    /// be closed. An element of a contour can end freely at a gap or stick out at a corner, but then its neighbor depends on it.
+    /// </summary>
+    private HashSet<int> LinesThrough()
+    {
+        int[] meeting = Degrees(Enumerable.Range(0, graph.Pieces.Count));
+        var nodesOf = Enumerable.Range(0, strokes.Count).Select(_ => new HashSet<int>()).ToArray();
+        var at = new List<CadCurveGraph.Piece>[graph.Nodes.Count];
+        for (int node = 0; node < at.Length; node++) at[node] = [];
+        foreach (var piece in graph.Pieces)
+        {
+            at[piece.From].Add(piece);
+            at[piece.To].Add(piece);
+            foreach (int curve in piece.Curves) nodesOf[curve].UnionWith([piece.From, piece.To]);
+        }
+        var through = new HashSet<int>();
+        for (int curve = 0; curve < strokes.Count; curve++)
+        {
+            var (start, end) = graph.Ends[curve];
+            if (start != end && (meeting[start] == 1 || meeting[end] == 1) && nodesOf[curve].Count > 2) through.Add(curve);
+        }
+        // Lines that only meet each other are no reason to leave any of them out.
+        through = [.. through.Where(curve => nodesOf[curve].Any(node => at[node].Any(piece => piece.Curves.Any(other => !through.Contains(other)))))];
+        while (through.FirstOrDefault(IsNeeded, -1) is >= 0 and var needed) through.Remove(needed);
+        return through;
+
+        bool IsNeeded(int curve) => nodesOf[curve].Any(node => Others(node) is [var alone] && Others(alone.From == node ? alone.To : alone.From).Length > 1);
+
+        CadCurveGraph.Piece[] Others(int node) => [.. at[node].Where(piece => !piece.Curves.All(through.Contains))];
+    }
+
+    private int[] Degrees(IEnumerable<int> alive)
+    {
+        var degrees = new int[graph.Nodes.Count];
+        foreach (int i in alive)
+        {
+            degrees[graph.Pieces[i].From]++;
+            degrees[graph.Pieces[i].To]++;
+        }
+        return degrees;
+    }
+
+    // What ends freely encloses nothing.
+    private void RemoveEnds(HashSet<int> alive)
+    {
+        int[] degrees = Degrees(alive);
+        var at = alive.SelectMany(i => new[] { (Node: graph.Pieces[i].From, Piece: i), (Node: graph.Pieces[i].To, Piece: i) }).ToLookup(x => x.Node, x => x.Piece);
+        var free = new Stack<int>(Enumerable.Range(0, degrees.Length).Where(node => degrees[node] == 1));
+        while (free.TryPop(out int node))
+            foreach (int i in at[node])
+            {
+                if (!alive.Remove(i)) continue;
+                foreach (int end in new[] { graph.Pieces[i].From, graph.Pieces[i].To })
+                    if (--degrees[end] == 1) free.Push(end);
+            }
+    }
+
+    /// <summary>
+    /// Two free ends that are each other's nearest one are taken as the two sides of a gap, so that a click also finds a profile
+    /// whose contour is not closed. The gap stays open: the preparation shows it to the user.
+    /// </summary>
+    private HashSet<int> CloseGaps(HashSet<int> drawn, CancellationToken token)
+    {
+        int[] degrees = Degrees(drawn);
+        var free = Enumerable.Range(0, degrees.Length).Where(node => degrees[node] == 1).ToArray();
+        if (free.Length is < 2 or > 5000) return [];
+        var pieces = drawn.Select(i => graph.Pieces[i]).ToArray();
+        // A single line has nothing to close.
+        var alone = pieces.Where(piece => degrees[piece.From] == 1 && degrees[piece.To] == 1).Select(piece => (Math.Min(piece.From, piece.To), Math.Max(piece.From, piece.To))).ToHashSet();
+        var nearest = new Dictionary<int, int>();
+        foreach (int node in free)
+        {
+            token.ThrowIfCancellationRequested();
+            double least = double.PositiveInfinity;
+            foreach (int other in free)
+                if (other != node && !alone.Contains((Math.Min(node, other), Math.Max(node, other))) && Point.Distance(graph.Nodes[node], graph.Nodes[other]) is var distance && distance < least)
+                    (least, nearest[node]) = (distance, other);
+        }
+        var closed = new HashSet<int>();
+        foreach (var (node, other) in nearest.Where(pair => pair.Key < pair.Value && nearest.GetValueOrDefault(pair.Value, -1) == pair.Key))
+            if (Close(node, other, pieces, token) is { } gap) closed.Add(gap);
+        return closed;
+    }
+
+    /// <summary>
+    /// Closes the chains that enclose nothing yet from one end to the other. Marks beside a gap can be closer to its ends than
+    /// they are to each other.
+    /// </summary>
+    private bool CloseChains(HashSet<int> drawn, HashSet<int> closed, HashSet<int> alive, CancellationToken token)
+    {
+        int[] degrees = Degrees(drawn), root = Connect(drawn);
+        var used = alive.Select(i => root[graph.Pieces[i].From]).ToHashSet();
+        var pieces = drawn.Select(i => graph.Pieces[i]).ToArray();
+        bool found = false;
+        foreach (var chain in pieces.GroupBy(piece => root[piece.From]).Where(chain => chain.Count() > 1 && !used.Contains(chain.Key)))
+        {
+            if (chain.SelectMany(piece => new[] { piece.From, piece.To }).Distinct().Where(node => degrees[node] == 1).ToArray() is not [var first, var last]) continue;
+            if (Close(first, last, pieces, token) is not { } gap) continue;
+            // What was assumed there before led nowhere.
+            closed.RemoveWhere(i => !alive.Contains(i) && (graph.Pieces[i].From == first || graph.Pieces[i].To == first || graph.Pieces[i].From == last || graph.Pieces[i].To == last));
+            closed.Add(gap);
+            found = true;
+        }
+        return found;
+    }
+
+    private int? Close(int node, int other, CadCurveGraph.Piece[] pieces, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        Point a = graph.Nodes[node], b = graph.Nodes[other];
+        // Nothing lies between the two sides of a gap.
+        if (pieces.Any(piece => Crosses(piece, node, other, a, b))) return null;
+        graph.Close(node, other);
+        return graph.Pieces.Count - 1;
+    }
+
+    /// <summary>For each node the same number as for all nodes it is connected with.</summary>
+    private int[] Connect(IEnumerable<int> pieces)
+    {
+        var root = Enumerable.Range(0, graph.Nodes.Count).ToArray();
+        foreach (int i in pieces) root[Root(graph.Pieces[i].From)] = Root(graph.Pieces[i].To);
+        for (int node = 0; node < root.Length; node++) root[node] = Root(node);
+        return root;
+
+        int Root(int node)
+        {
+            while (root[node] != node) node = root[node] = root[root[node]];
+            return node;
+        }
+    }
+
+    private bool Crosses(CadCurveGraph.Piece piece, int node, int other, Point a, Point b)
+    {
+        double room = graph.Tolerance;
+        for (int i = 1; i < piece.Points.Length; i++)
+        {
+            Point p = piece.Points[i - 1], q = piece.Points[i];
+            if (Math.Max(p.X, q.X) < Math.Min(a.X, b.X) - room || Math.Min(p.X, q.X) > Math.Max(a.X, b.X) + room
+                || Math.Max(p.Y, q.Y) < Math.Min(a.Y, b.Y) - room || Math.Min(p.Y, q.Y) > Math.Max(a.Y, b.Y) + room) continue;
+            // The elements that end at the gap touch it there.
+            bool first = i == 1 && (piece.From == node || piece.From == other), last = i == piece.Points.Length - 1 && (piece.To == node || piece.To == other);
+            if (first || last) continue;
+            if (Side(a, b, p) * Side(a, b, q) <= 0 && Side(p, q, a) * Side(p, q, b) <= 0) return true;
+        }
+        return false;
+
+        static double Side(Point from, Point to, Point at) => (to.X - from.X) * (at.Y - from.Y) - (to.Y - from.Y) * (at.X - from.X);
+    }
+
+    private void Arrange(HashSet<int> alive, List<(int[] Steps, double Area)> walks)
+    {
+        faces.Clear();
+        groups.Clear();
+        left.Clear();
+        int[] root = Connect(alive);
+        var number = new Dictionary<int, int>();
+        foreach (var (steps, area) in walks)
+        {
+            int at = root[graph.Pieces[steps[0] >> 1].From];
+            if (!number.TryGetValue(at, out int index))
+            {
+                number[at] = index = groups.Count;
+                groups.Add(new());
+            }
+            if (area <= 0) { groups[index].Around = steps; continue; }
+            var outline = graph.Outline(steps);
+            var face = new Face
+            {
+                Id = faces.Count, Steps = steps, Outline = outline, Size = area, Group = index,
+                MinX = outline.Min(p => p.X), MinY = outline.Min(p => p.Y), MaxX = outline.Max(p => p.X), MaxY = outline.Max(p => p.Y),
+            };
+            faces.Add(face);
+            groups[index].Faces.Add(face);
+            foreach (int step in steps) left[step] = face;
+        }
+        for (int i = 0; i < groups.Count; i++)
+        {
+            if (groups[i].Around.Length == 0) continue;
+            groups[i].Parent = Innermost(graph.Pieces[groups[i].Around[0] >> 1].Points[0], i);
+            groups[i].Parent?.Inside.Add(i);
+        }
+    }
+
+    private Face? Innermost(Point point, int without = -1) => faces.Where(face => face.Group != without && face.Contains(point)).MinBy(face => face.Size);
+
+    // Several connected lines in the material that enclose nothing can be a hole that is not closed. They are selected as well,
+    // so that the preparation asks about them instead of leaving out a hole unnoticed.
+    private void AssignLines(HashSet<int> drawn, HashSet<int> alive)
+    {
+        var loose = drawn.Where(i => !alive.Contains(i)).ToArray();
+        var on = alive.SelectMany(i => new[] { graph.Pieces[i].From, graph.Pieces[i].To }).ToHashSet();
+        var at = loose.SelectMany(i => new[] { (Node: graph.Pieces[i].From, Piece: i), (Node: graph.Pieces[i].To, Piece: i) }).ToLookup(x => x.Node, x => x.Piece);
+        var seen = new HashSet<int>();
+        foreach (int start in loose)
+        {
+            if (!seen.Add(start)) continue;
+            var chain = new List<int> { start };
+            for (int i = 0; i < chain.Count; i++)
+                foreach (int node in new[] { graph.Pieces[chain[i]].From, graph.Pieces[chain[i]].To })
+                    foreach (int other in at[node])
+                        if (seen.Add(other)) chain.Add(other);
+            var lines = chain.SelectMany(i => graph.Pieces[i].Curves).ToHashSet();
+            if (lines.Count < 2) continue;
+            var inside = chain.Select(i => Innermost(Middle(graph.Pieces[i]))).Distinct().ToArray();
+            if (inside is [{ } face]) face.Lines.UnionWith(lines);
+        }
+    }
+
+    private static Point Middle(CadCurveGraph.Piece piece)
+    {
+        int i = piece.Points.Length / 2;
+        return piece.Points[i - 1] + (piece.Points[i] - piece.Points[i - 1]) / 2;
+    }
+
+    // Material and voids alternate from the outside to the inside.
+    private void Interpret()
+    {
+        var waiting = new Queue<(Group Group, bool Material)>(groups.Where(group => group.Parent is null).Select(group => (group, true)));
+        while (waiting.TryDequeue(out var next))
+        {
+            var (group, material) = next;
+            group.IsSheet = material && IsSheet(group);
+            foreach (var face in group.Faces)
+            {
+                face.IsMaterial = material && !group.IsSheet;
+                // What a sheet or a frame encloses is drawn on it and not cut out of it.
+                bool holds = group.IsSheet || material && IsFrame(face);
+                foreach (int inner in face.Inside) waiting.Enqueue((groups[inner], holds || !material));
+            }
+        }
+    }
+
+    /// <summary>A sheet is a rectangle that is mostly empty and shares lines with several fields, those of its title block.</summary>
+    private bool IsSheet(Group group)
+    {
+        if (group.Faces.Count < 4 || group.Faces.MaxBy(face => face.Size) is not { Inside.Count: > 0 } paper) return false;
+        // Marks for folding or centring can stand outside.
+        double room = (paper.MaxX - paper.MinX) * (paper.MaxY - paper.MinY);
+        double whole = group.Faces.Where(face => face.MinX >= paper.MinX && face.MaxX <= paper.MaxX && face.MinY >= paper.MinY && face.MaxY <= paper.MaxY).Sum(face => face.Size);
+        return whole >= .98 * room && paper.Size >= .5 * room && Neighbours(paper).Count() >= 3;
+    }
+
+    private IEnumerable<Face> Neighbours(Face face) => face.Steps.Select(step => left.GetValueOrDefault(step ^ 1)).OfType<Face>().Where(other => other != face).Distinct();
+
+    // A void with material in it would make two sections. So the contours in it are profiles, and this one is the frame around them.
+    private bool IsFrame(Face face) => face.Inside.Any(inner => groups[inner].Faces.Any(within => within.Inside.Any(i => !groups[i].Around.Any(IsGap))));
+
+    private bool IsGap(int step) => graph.Pieces[step >> 1].IsGap;
+
+    // Asking ------------------------------------------------------------------------------------------------------
+
+    /// <summary>The area at a position of the drawing, and whether the position lies in one of its voids.</summary>
+    internal (CadProfileArea Area, bool InVoid)? At(Point drawing)
+    {
+        if (Innermost(drawing - graph.Origin) is not { } face || groups[face.Group].IsSheet) return null;
+        return Resolve(face) is { } material ? (Describe(material), material != face) : null;
+    }
+
+    /// <summary>The area beside a line that was hit near the given position.</summary>
+    internal CadProfileArea? Beside(ImportEntityId curve, Point drawing)
+    {
+        if (!curveOf.TryGetValue(curve, out int index)) return null;
+        var at = drawing - graph.Origin;
+        var sides = left.Keys.Where(step => graph.Pieces[step >> 1].Curves.Contains(index)).Select(step => step >> 1).Distinct().ToArray();
+        if (sides.Length == 0) return null;
+        int nearest = sides.MinBy(i => Distance(graph.Pieces[i], at));
+        return new[] { 2 * nearest, 2 * nearest + 1 }.Select(step => left.GetValueOrDefault(step)).OfType<Face>().Select(Resolve).OfType<Face>().MinBy(face => face.Size) is { } found
+            ? Describe(found) : null;
+
+        static double Distance(CadCurveGraph.Piece piece, Point at) =>
+            Enumerable.Range(1, piece.Points.Length - 1).Min(i => CadPreviewCanvas.Distance(at, piece.Points[i - 1], piece.Points[i]));
+    }
+
+    // A void belongs to the material around it.
+    private Face? Resolve(Face face) => face.IsMaterial ? face : groups[face.Group].IsSheet ? null : groups[face.Group].Parent is { IsMaterial: true } parent ? parent : null;
+
+    /// <summary>The profile of a drawing with exactly one, if its contours are closed. Symbols and other views do not count.</summary>
+    internal CadProfileArea? Only()
+    {
+        // A divided area can as well be a side view.
+        var profiles = faces.Where(face => face.IsMaterial && groups[face.Group].Faces.Count == 1 && !face.WasDivided && !IsFrame(face)).ToArray();
+        if (profiles.Length == 0) return null;
+        double longest = profiles.Max(face => face.Extent), largest = profiles.Max(face => face.Size);
+        // The remains of a view that was cut off enclose narrow open strips. A profile that is not closed is larger.
+        return profiles.Where(face => face.Extent >= SymbolShare * longest && (face.Size >= StripShare * largest || !Describe(face).IsOpen)).ToArray() is [var only]
+            && Describe(only) is { IsOpen: false } area ? area : null;
+    }
+
+    /// <summary>Whether the area is one part of something that lines divide.</summary>
+    internal bool IsPart(CadProfileArea area) => groups[faces[area.Id].Group].Faces.Count > 1;
+
+    /// <summary>Whether the elements on the contours of the given areas together end with these contours.</summary>
+    internal bool AreComplete(IEnumerable<CadProfileArea> areas)
+    {
+        Curves([.. areas.Select(area => faces[area.Id])], out bool exact);
+        return exact;
+    }
+
+    /// <summary>Whether the area shares a line with one of the given areas.</summary>
+    internal bool Adjoins(CadProfileArea area, IEnumerable<CadProfileArea> others)
+    {
+        var near = Neighbours(faces[area.Id]).Select(face => face.Id).ToHashSet();
+        return others.Any(other => near.Contains(other.Id));
+    }
+
+    /// <summary>The elements on the contours of the given areas together. A line between two of them is none.</summary>
+    internal ImmutableHashSet<ImportEntityId> Elements(IEnumerable<CadProfileArea> areas) => [.. Curves([.. areas.Select(area => faces[area.Id])], out _).Select(curve => strokes[curve].Entity)];
+
+    private HashSet<int> Curves(HashSet<Face> chosen, out bool exact)
+    {
+        var boundary = chosen.SelectMany(face => face.Steps.Where(step => left.GetValueOrDefault(step ^ 1) is not { } beyond || !chosen.Contains(beyond)))
+            .Concat(chosen.SelectMany(face => face.Inside).SelectMany(inner => groups[inner].Around)).Select(step => graph.Pieces[step >> 1]).Where(piece => !piece.IsGap).ToArray();
+        var curves = chosen.SelectMany(face => face.Lines).Concat(boundary.Where(piece => piece.Curves.Count == 1).Select(piece => piece.Curves[0])).ToHashSet();
+        // Of several elements on each other one is enough: one that is needed anyway, otherwise the one that reaches least beyond.
+        foreach (var piece in boundary)
+            if (!piece.Curves.Any(curves.Contains)) curves.Add(piece.Curves.MinBy(LengthOf));
+        // An element that reaches beyond the contour, or a line that ends inside, needs a decision.
+        exact = curves.All(curve => boundary.Where(piece => piece.Curves.Contains(curve)).Sum(piece => piece.Length) >= LengthOf(curve) * (1 - 1e-3) - 4 * graph.Tolerance);
+        return curves;
+
+        double LengthOf(int curve) => Enumerable.Range(1, strokes[curve].Points.Length - 1).Sum(i => Point.Distance(strokes[curve].Points[i - 1], strokes[curve].Points[i]));
+    }
+
+    /// <summary>A position in the material of the area.</summary>
+    internal Point Inside(CadProfileArea area)
+    {
+        var face = faces[area.Id];
+        // Just beside its longest piece. A void or another contour can lie close, so the way is shortened until it is clear.
+        foreach (int step in face.Steps.OrderByDescending(step => graph.Pieces[step >> 1].Length))
+        {
+            var points = graph.Pieces[step >> 1].Points;
+            int i = points.Length / 2;
+            Vector along = (step & 1) == 0 ? points[i] - points[i - 1] : points[i - 1] - points[i];
+            var middle = points[i - 1] + (points[i] - points[i - 1]) / 2;
+            var beside = new Vector(-along.Y, along.X) / Math.Max(along.Length, double.Epsilon);
+            for (double way = graph.Extent / 100; way > graph.Tolerance; way /= 4)
+                if (middle + beside * way is var at && Innermost(at) == face) return at + graph.Origin;
+        }
+        return graph.Outline(face.Steps)[0] + graph.Origin;
+    }
+
+    /// <summary>The elements around the area, without those around its voids.</summary>
+    internal ImmutableHashSet<ImportEntityId> Around(CadProfileArea area) =>
+        [.. faces[area.Id].Steps.SelectMany(step => graph.Pieces[step >> 1].Curves).Select(curve => strokes[curve].Entity)];
+
+    private CadProfileArea Describe(Face face) => face.Described ??= new(face.Id, Placed(face.Outline), [.. face.Inside.Select(inner => Placed(graph.Outline(groups[inner].Around)))],
+        face.Steps.Any(IsGap) || face.Inside.Any(inner => groups[inner].Around.Any(IsGap)) || groups[face.Group].Faces.Count == 1 && !IsExact(face));
+
+    private bool IsExact(Face face)
+    {
+        Curves([face], out bool exact);
+        return exact;
+    }
+
+    private Point[] Placed(Point[] outline) => Array.ConvertAll(outline, point => point + graph.Origin);
+}
