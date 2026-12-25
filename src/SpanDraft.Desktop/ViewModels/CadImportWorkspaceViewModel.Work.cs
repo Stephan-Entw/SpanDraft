@@ -230,6 +230,7 @@ public sealed partial class CadImportWorkspaceViewModel
                 }
                 silent = false;
                 IsBusy = false;
+                ShowHoles();
                 StatusText = final ?? OutcomeStatus ?? IdleStatus;
                 CancelRunCommand.Refresh();
                 Notify(nameof(CanApply)); Notify(nameof(ShowsOutdated));

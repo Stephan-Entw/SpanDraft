@@ -142,6 +142,8 @@ public sealed partial class CadImportWorkspaceViewModel
         choosing = false;
         if (selected.Count > 0 && again || PickedAreas.Count > 0 && Unfinished is null)
             return PrepareAsync(keepView: PickedAreas.Any(area => before.Any(other => other.Id == area.Id)), quietly: true);
+        SetCorrections([]);
+        ShowHoles();
         ShowStatus();
         return Task.CompletedTask;
     }

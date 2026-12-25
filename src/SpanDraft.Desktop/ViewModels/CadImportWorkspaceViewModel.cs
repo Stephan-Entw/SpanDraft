@@ -500,6 +500,8 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         plan = null;
         candidate = null;
         Repairs.Clear();
+        // The next result follows at once and replaces them.
+        if (!choosing) SetCorrections([]);
         if (CurrentProblem is null) Focus = null;
         ResultTopology = "";
         DetailsText = "";
@@ -633,6 +635,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         SectionProperties = null;
         displayed = null;
         IsDrawingPanelOpen = true;
+        ShowsCorrections = false;
         spaceItems.Clear();
         _spaceIndex = -1;
         updating = false;
@@ -900,6 +903,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         ShowScaleEvidence(candidate);
         if (candidate?.Preparation is { } found)
             ShowRepairs(found, approval);
+        ShowCorrections();
         var openEnds = OpenEnds();
         MarkOpenEnds(openEnds.Select(end => (InDrawing(end.Point), end.Reason)));
         if (measured.Section is { } section && result.Snapshot is { } snapshot && measured.Status == CadSectionImportStatus.Verified)

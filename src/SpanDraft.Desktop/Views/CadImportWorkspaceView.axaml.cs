@@ -37,6 +37,7 @@ public sealed partial class CadImportWorkspaceView : UserControl
         DrawingCanvas.AreaSelected += entities => _model?.SelectArea(entities);
         DrawingCanvas.Hovered += (at, radius, straight) => { _model?.Hover(at, radius, straight); PlaceSketchLabel(); };
         DrawingCanvas.Picked += (at, radius, straight) => { _model?.Pick(at, radius, straight); PlaceSketchLabel(); };
+        DrawingCanvas.CorrectionHovered += PlaceCorrectionLabel;
         DrawingCanvas.HoverEnded += () => { _model?.EndHover(); PlaceSketchLabel(); };
         DrawingCanvas.EdgePicked += edge => { _model?.Align(edge); DrawingCanvas.HoverAgain(); PlaceSketchLabel(); };
         DrawingCanvas.EdgeSought += PlaceSketchLabel;
@@ -96,6 +97,7 @@ public sealed partial class CadImportWorkspaceView : UserControl
             DrawingCanvas.GapPreview = _model?.GapPreview ?? [];
             DrawingCanvas.InvalidateVisual();
         }
+        if (e.PropertyName is nameof(CadImportWorkspaceViewModel.CorrectionMarks)) DrawingCanvas.Corrections = _model?.CorrectionMarks ?? [];
         if (e.PropertyName is nameof(CadImportWorkspaceViewModel.HoveredArea))
         {
             DrawingCanvas.HoveredArea = _model?.HoveredArea;
@@ -129,6 +131,7 @@ public sealed partial class CadImportWorkspaceView : UserControl
         canvas.Focused = model?.Focus;
         canvas.Places = model?.Problems ?? [];
         canvas.Material = model?.Material ?? [];
+        canvas.Corrections = model?.CorrectionMarks ?? [];
         canvas.HoveredArea = model?.HoveredArea;
         canvas.Added = model?.AddedEntities ?? new HashSet<ImportEntityId>();
         canvas.Sketch = model?.Sketch;
@@ -184,10 +187,24 @@ public sealed partial class CadImportWorkspaceView : UserControl
         SketchLabel.IsVisible = DrawingCanvas is { IsDrawing: true, PointerAt: not null } or { IsAligning: true, PointerAt: not null };
         if (DrawingCanvas.PointerAt is not { } at || !SketchLabel.IsVisible) return;
         const double right = 16, below = 18, margin = 4;
-        SketchLabel.Measure(Size.Infinity);
-        var (size, room) = (SketchLabel.DesiredSize, DrawingCanvas.Bounds.Size);
-        Avalonia.Controls.Canvas.SetLeft(SketchLabel, at.X + right + size.Width + margin <= room.Width ? at.X + right : at.X - right - size.Width);
-        Avalonia.Controls.Canvas.SetTop(SketchLabel, at.Y + below + size.Height + margin <= room.Height ? at.Y + below : at.Y - below - size.Height);
+        PlaceBeside(SketchLabel, at, right, below, margin);
+    }
+
+    // What was corrected at the mark below the pointer. The label belongs to the mark, so it does not move with the pointer.
+    private void PlaceCorrectionLabel()
+    {
+        CorrectionLabel.IsVisible = DrawingCanvas.HoveredCorrection is not null;
+        if (DrawingCanvas.HoveredCorrection is not { } marked) return;
+        (CorrectionKindText.Text, CorrectionWayText.Text) = CadImportWorkspaceViewModel.Describe(marked);
+        PlaceBeside(CorrectionLabel, DrawingCanvas.Screen(new(marked[0].At.X, marked[0].At.Y)), right: 14, below: 14, margin: 4);
+    }
+
+    private void PlaceBeside(Control label, Point at, double right, double below, double margin)
+    {
+        label.Measure(Size.Infinity);
+        var (size, room) = (label.DesiredSize, DrawingCanvas.Bounds.Size);
+        Avalonia.Controls.Canvas.SetLeft(label, at.X + right + size.Width + margin <= room.Width ? at.X + right : at.X - right - size.Width);
+        Avalonia.Controls.Canvas.SetTop(label, at.Y + below + size.Height + margin <= room.Height ? at.Y + below : at.Y - below - size.Height);
     }
 
     private void ReviewKeyDown(object? sender, KeyEventArgs e)

@@ -807,6 +807,16 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportSelectionElements" xml:space="preserve"><value>Elemente</value></data>
   <data name="CadImportSelectionHoles" xml:space="preserve"><value>Aussparungen</value></data>
   <data name="CadImportSelectionOpen" xml:space="preserve"><value>Offene Enden</value></data>
+  <data name="CadImportSelectionCorrections" xml:space="preserve"><value>Automatische Korrekturen</value></data>
+  <data name="CadImportSelectionCorrectionsTip" xml:space="preserve"><value>Verbindungen, deren Enden nicht genau aufeinandertrafen und beim Einlesen ohne Rückfrage verbunden wurden.</value></data>
+  <data name="CadImportShowCorrections" xml:space="preserve"><value>Korrekturstellen anzeigen</value></data>
+  <data name="CadImportHideCorrections" xml:space="preserve"><value>Korrekturstellen ausblenden</value></data>
+  <data name="CadImportCorrectionExtension" xml:space="preserve"><value>Elemente verlängert oder gekürzt</value></data>
+  <data name="CadImportCorrectionApproximation" xml:space="preserve"><value>Enden zusammengeführt</value></data>
+  <data name="CadImportCorrectionMixed" xml:space="preserve"><value>verlängert, gekürzt oder zusammengeführt</value></data>
+  <data name="CadImportCorrectionWay" xml:space="preserve"><value>Verschiebung: {0}</value></data>
+  <data name="CadImportCorrectionSeveral" xml:space="preserve"><value>{0} Stellen: {1}</value></data>
+  <data name="CadImportCorrectionLargest" xml:space="preserve"><value>Größte Verschiebung: {0}</value></data>
   <data name="CadImportCloseWindow" xml:space="preserve"><value>Fenster schließen</value></data>
   <data name="CadImportShowPlaces" xml:space="preserve"><value>Anzeigen</value></data>
   <data name="CadImportStatusOpen" xml:space="preserve"><value>Die Auswahl umschließt noch keine Fläche. Fehlende Linien dazuklicken.</value></data>

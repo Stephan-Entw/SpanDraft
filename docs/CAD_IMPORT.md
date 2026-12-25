@@ -682,14 +682,22 @@ drawn in, and the decisions stay with their two ends.
 
 The window has the same frame as a project window. A panel on the left holds what concerns the
 drawing itself, in the groups and rows of the model panel: its size with the unit and the scale
-that correct it, what is selected, and the limits. It hints only at what needs a check, such as a unit the file does not name or evidence against the present
-scale. Only the user closes it, and another file opens it again. The status bar says in one
+that correct it, what is selected, and the limits. It hints only at what needs a check, such as
+a unit the file does not name or evidence against the present scale. Only the user closes it, and another file opens it again. The status bar says in one
 sentence what is finished, wrong or next, and leads back to open places. The menu is defined once
 in the window. macOS mirrors it in its menu bar while the window is active, and Windows shows it
 in the title bar. Undo takes back the last point of an element being drawn before any step, and an
 input with the focus takes back its own entries. Another file asks first if corrections would be
 lost. Details of the preparation and technical diagnostics are not shown. "Copy import diagnosis"
 puts them on the clipboard.
+
+The panel counts the connections that were corrected without a question, as long as there are
+any. An eye beside the number shows and hides their places in the drawing, and they are hidden at
+first. Small diamonds mark them, unlike the dots and rings of open places. Places that
+would cover each other share one mark until the drawing is enlarged. The pointer tells how the
+elements were joined and how far the end that moved most was moved. All of this only shows what the
+result contains. It changes neither the drawing, the selection, the calculation nor the history.
+Gaps the user has closed are decisions and not counted.
 
 The preview distinguishes three outcomes. A verified section is shown at once with
 its values and the number of corrected connections, if any. Open connections,

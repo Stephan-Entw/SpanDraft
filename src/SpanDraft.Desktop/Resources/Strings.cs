@@ -823,6 +823,16 @@ public static class Strings
     public static string CadImportSelectionElements => Get(nameof(CadImportSelectionElements));
     public static string CadImportSelectionHoles => Get(nameof(CadImportSelectionHoles));
     public static string CadImportSelectionOpen => Get(nameof(CadImportSelectionOpen));
+    public static string CadImportSelectionCorrections => Get(nameof(CadImportSelectionCorrections));
+    public static string CadImportSelectionCorrectionsTip => Get(nameof(CadImportSelectionCorrectionsTip));
+    public static string CadImportShowCorrections => Get(nameof(CadImportShowCorrections));
+    public static string CadImportHideCorrections => Get(nameof(CadImportHideCorrections));
+    public static string CadImportCorrectionExtension => Get(nameof(CadImportCorrectionExtension));
+    public static string CadImportCorrectionApproximation => Get(nameof(CadImportCorrectionApproximation));
+    public static string CadImportCorrectionMixed => Get(nameof(CadImportCorrectionMixed));
+    public static string CadImportCorrectionWay => Get(nameof(CadImportCorrectionWay));
+    public static string CadImportCorrectionSeveral => Get(nameof(CadImportCorrectionSeveral));
+    public static string CadImportCorrectionLargest => Get(nameof(CadImportCorrectionLargest));
     public static string CadImportCloseWindow => Get(nameof(CadImportCloseWindow));
     public static string CadImportShowPlaces => Get(nameof(CadImportShowPlaces));
     public static string CadImportStatusOpen => Get(nameof(CadImportStatusOpen));

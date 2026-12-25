@@ -46,6 +46,19 @@ public sealed class CadPreviewCanvas : Control
     internal IReadOnlyList<CadImportProblem> Places { get; set; } = [];
     /// <summary>Elements that are not part of the file. They are drawn with dashes.</summary>
     internal IReadOnlySet<ImportEntityId> Added { get; set; } = new HashSet<ImportEntityId>();
+    private IReadOnlyList<CadCorrection> corrections = [];
+    /// <summary>What the preparation has corrected by itself. It is marked with small diamonds, unlike everything that needs attention.</summary>
+    internal IReadOnlyList<CadCorrection> Corrections
+    {
+        get => corrections;
+        set
+        {
+            if (ReferenceEquals(corrections, value)) return;
+            (corrections, marks) = (value, null);
+            InvalidateVisual();
+            SeekCorrection(correctionPointer);
+        }
+    }
     /// <summary>What a way to close a gap would add. It is drawn with dashes.</summary>
     internal IReadOnlyList<Point> GapPreview { get; set; } = [];
     /// <summary>What is being drawn at the moment.</summary>
@@ -60,6 +73,7 @@ public sealed class CadPreviewCanvas : Control
             if (drawingTool == value) return;
             drawingTool = value;
             PointerAt = null;
+            SeekCorrection(null);
             Cursor = value ? new Cursor(StandardCursorType.Cross) : null;
         }
     }
@@ -73,6 +87,7 @@ public sealed class CadPreviewCanvas : Control
             if (aligning == value) return;
             aligning = value;
             (PointerAt, Edge) = (null, null);
+            SeekCorrection(null);
             // The tool that was active before keeps its own pointer.
             Cursor = drawingTool ? new Cursor(StandardCursorType.Cross) : null;
         }
@@ -231,6 +246,7 @@ public sealed class CadPreviewCanvas : Control
     {
         InvalidateVisual();
         HoverAgain();
+        SeekCorrection(correctionPointer);
         ViewChanged?.Invoke();
     }
 
@@ -406,6 +422,13 @@ public sealed class CadPreviewCanvas : Control
             foreach (var node in solved.Points) context.DrawEllipse(null, new Pen(quiet, 1), Screen(ToPoint(node)), 6, 6);
         var canvas = Brush("CanvasBackground", Brushes.White);
         var undecided = DecisionNodes.ToHashSet();
+        var corrected = new Pen(Brush("AccentPressed", Brushes.Navy), 1.25);
+        foreach (var mark in Marks)
+        {
+            var at = Screen(ToPoint(mark[0].At));
+            double half = ReferenceEquals(mark, HoveredCorrection) ? MarkSize + 1.5 : MarkSize;
+            context.DrawGeometry(canvas, corrected, new PolylineGeometry([at + new Vector(0, -half), at + new Vector(half, 0), at + new Vector(0, half), at + new Vector(-half, 0)], true));
+        }
         foreach (var node in OpenNodes) DrawOpen(node, undecided.Contains(node), EndsAreExpected ? quiet : error);
         foreach (var open in Places.Where(p => !p.IsSolved))
         {
@@ -555,6 +578,52 @@ public sealed class CadPreviewCanvas : Control
         return hit.Stroke is not null && hit.Distance <= HitDistance ? hit.Stroke : null;
     }
 
+    private const double MarkSize = 4;
+    // The marks at the present zoom, and the zoom they belong to. Turning and moving the drawing does not change them.
+    private (double Zoom, CadCorrection[][] Marks)? marks;
+    private Point? correctionPointer;
+
+    /// <summary>The corrected places as they are marked. Those that would cover each other on the screen share the mark of the first one.</summary>
+    internal IReadOnlyList<CadCorrection[]> Marks
+    {
+        get
+        {
+            if (corrections.Count == 0) return [];
+            if (marks is { } known && known.Zoom == zoom) return known.Marks;
+            double apart = 2 * MarkSize + 2;
+            var found = new List<(Point At, List<CadCorrection> All)>();
+            var near = new Dictionary<(long, long), List<int>>();
+            foreach (var correction in corrections)
+            {
+                var at = ToPoint(correction.At);
+                var (x, y) = ((long)Math.Floor(at.X * zoom / apart), (long)Math.Floor(at.Y * zoom / apart));
+                var beside = Enumerable.Range(-1, 3).SelectMany(i => Enumerable.Range(-1, 3).SelectMany(j => near.GetValueOrDefault((x + i, y + j)) ?? []))
+                    .Where(i => Point.Distance(found[i].At, at) * zoom < apart).ToArray();
+                if (beside.Length > 0) { found[beside.MinBy(i => Point.Distance(found[i].At, at))].All.Add(correction); continue; }
+                if (!near.TryGetValue((x, y), out var cell)) near[(x, y)] = cell = [];
+                cell.Add(found.Count);
+                found.Add((at, [correction]));
+            }
+            marks = (zoom, [.. found.Select(mark => mark.All.ToArray())]);
+            return marks.Value.Marks;
+        }
+    }
+
+    /// <summary>The mark below the pointer. It only informs: a click there means the same as without it.</summary>
+    internal CadCorrection[]? HoveredCorrection { get; private set; }
+    internal event Action? CorrectionHovered;
+
+    private void SeekCorrection(Point? at)
+    {
+        correctionPointer = at;
+        var found = at is { } point && !IsDrawing && !IsAligning ? Marks.Select(mark => (Mark: mark, Distance: Point.Distance(point, Screen(ToPoint(mark[0].At)))))
+            .Where(mark => mark.Distance <= HitDistance).OrderBy(mark => mark.Distance).FirstOrDefault().Mark : null;
+        if (found is null && HoveredCorrection is null) return;
+        if (!ReferenceEquals(found, HoveredCorrection)) InvalidateVisual();
+        HoveredCorrection = found;
+        CorrectionHovered?.Invoke();
+    }
+
     private void LeavePointer()
     {
         PointerAt = null;
@@ -565,6 +634,7 @@ public sealed class CadPreviewCanvas : Control
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
+        SeekCorrection(null);
         if (IsDrawing || IsAligning) LeavePointer();
         else HoverArea(null);
     }
@@ -574,7 +644,8 @@ public sealed class CadPreviewCanvas : Control
         if (IsDrawing && (dragStart is null || !panning)) { Input(Hovered, e); return; }
         if (IsAligning && (dragStart is null || !panning)) { Seek(e.GetPosition(this)); return; }
         var p = e.GetPosition(this);
-        if (dragStart is null) { HoverArea(p); return; }
+        if (dragStart is null) { HoverArea(p); SeekCorrection(p); return; }
+        SeekCorrection(null);
         if (panning) { offset += p - dragCurrent; fitted = Fitted.Nothing; }
         dragCurrent = p;
         if (panning) ShowView(); else InvalidateVisual();
