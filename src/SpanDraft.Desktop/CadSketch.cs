@@ -3,10 +3,14 @@ using SpanDraft.Import;
 
 namespace SpanDraft.Desktop;
 
-internal enum CadSnapKind { None, Endpoint, Intersection, Tangent }
+internal enum CadSnapKind { None, Endpoint, Intersection, Corner, Tangent }
 
 /// <summary>What the drawing shows while a line or an arc is being drawn, in drawing coordinates.</summary>
-internal sealed record CadSketch(Point[] Points, PlacedPoint? Marker, CadSnapKind Snap);
+internal sealed record CadSketch(Point[] Points, PlacedPoint? Marker, CadSnapKind Snap)
+{
+    /// <summary>The ends whose extensions meet at the marker.</summary>
+    internal Point[] Guides { get; init; } = [];
+}
 
 /// <summary>
 /// The points and directions of a drawing space that a drawn element can take over. End points are those of the source
@@ -17,13 +21,14 @@ internal sealed class CadSnapTargets
     private readonly IReadOnlyList<CadSourceNode> ends;
     private readonly PlacedCurve[] curves;
     private readonly ILookup<PlacedPoint, Vector> directions;
+    private readonly Dictionary<ImportEntityId, PlacedCurve> known;
 
     internal CadSnapTargets(IReadOnlyList<CadSourceNode> nodes, IEnumerable<PlacedCurve> spaceCurves)
     {
         ends = nodes;
         // Only straight lines and circular arcs have intersections and tangents that need no approximation.
         curves = [.. spaceCurves.Where(curve => !curve.IsDegenerate && curve is PlacedLine or PlacedConic { CircleRadius: not null })];
-        var known = curves.ToDictionary(curve => curve.Id);
+        known = curves.ToDictionary(curve => curve.Id);
         directions = nodes.SelectMany(node => node.Endpoints.Select(end => (node.Point, Direction: known.TryGetValue(end.Segment, out var curve) ? Outward(curve, end.Endpoint) : null)))
             .Where(end => end.Direction is not null).ToLookup(end => end.Point, end => end.Direction!.Value);
     }
@@ -60,6 +65,71 @@ internal sealed class CadSnapTargets
         }
     }
 
+    /// <summary>
+    /// The point within <paramref name="radius"/> of a position where two straight lines would meet if they went on beyond their
+    /// open ends. An end is open if it is the only one there that counts.
+    /// </summary>
+    internal (PlacedPoint Point, PlacedPoint First, PlacedPoint Second)? Corner(Point at, double radius, Func<ImportEndpointId, bool> counts)
+    {
+        var rays = new List<(PlacedPoint End, Vector Direction)>();
+        foreach (var node in ends)
+        {
+            if (node.Endpoints.Where(counts).Take(2).ToArray() is not [var end] || StraightOutward(end) is not { } direction) continue;
+            var way = at - new Point(node.Point.X, node.Point.Y);
+            // Only extensions that pass the position are of interest.
+            if (Vector.Dot(way, direction) > 0 && Math.Abs(Cross(direction, way)) <= radius) rays.Add((node.Point, direction));
+            if (rays.Count > 8) return null;
+        }
+        (PlacedPoint, PlacedPoint, PlacedPoint)? found = null;
+        double best = radius;
+        for (int i = 0; i < rays.Count; i++)
+            for (int j = i + 1; j < rays.Count; j++)
+                if (Meet(rays[i].End, rays[i].Direction, rays[j].End, rays[j].Direction) is { } point
+                    && Point.Distance(at, new(point.X, point.Y)) is var distance && distance <= best)
+                    (best, found) = (distance, (point, rays[i].End, rays[j].End));
+        return found;
+    }
+
+    /// <summary>The corner that closes the gap between two ends of straight lines, if it lies close enough to belong to it.</summary>
+    internal PlacedPoint? CornerBetween(ImportEndpointId first, PlacedPoint from, ImportEndpointId second, PlacedPoint to)
+    {
+        if (StraightOutward(first) is not { } u || StraightOutward(second) is not { } v || Meet(from, u, to, v) is not { } point) return null;
+        double gap = Length(from, to), shorter = Math.Min(Length(from, point), Length(point, to)), longer = Math.Max(Length(from, point), Length(point, to));
+        // Where one side needs no extension, the straight line does the same. Lines that are nearly parallel meet anywhere.
+        return shorter > gap * 1e-3 && longer <= gap * 5 ? point : null;
+
+        static double Length(PlacedPoint a, PlacedPoint b) => Point.Distance(new(a.X, a.Y), new(b.X, b.Y));
+    }
+
+    /// <summary>The bulge of the one arc that continues the elements at both ends without a kink, up to half a circle.</summary>
+    internal double? SmoothBulge(ImportEndpointId first, PlacedPoint from, ImportEndpointId second, PlacedPoint to)
+    {
+        if (OutwardOf(first) is not { } u || OutwardOf(second) is not { } v) return null;
+        var chord = new Vector(to.X - from.X, to.Y - from.Y);
+        double start = Angle(u, chord), end = Angle(chord, -v), angle = (start + end) / 2;
+        // The coordinates of a drawing are rounded, so both sides may differ by an angle nobody can see.
+        return Math.Abs(start - end) <= 1e-3 && Math.Abs(angle) is > 1e-3 and <= Math.PI / 2 + 1e-3 ? Math.Tan(angle / 2) : null;
+    }
+
+    private Vector? OutwardOf(ImportEndpointId end) => known.TryGetValue(end.Segment, out var curve) ? Outward(curve, end.Endpoint) : null;
+
+    private Vector? StraightOutward(ImportEndpointId end) =>
+        known.GetValueOrDefault(end.Segment) is PlacedLine line && Outward(line, end.Endpoint) is { } direction ? direction / direction.Length : null;
+
+    // Where two rays with directions of length 1 meet.
+    private static PlacedPoint? Meet(PlacedPoint first, Vector u, PlacedPoint second, Vector v)
+    {
+        double cross = Cross(u, v);
+        if (Math.Abs(cross) <= 1e-9) return null;
+        var between = new Vector(second.X - first.X, second.Y - first.Y);
+        double along = Cross(between, v) / cross;
+        return along > 0 && Cross(between, u) / cross > 0 ? new(first.X + u.X * along, first.Y + u.Y * along, first.Z) : null;
+    }
+
+    private static double Cross(Vector u, Vector v) => u.X * v.Y - u.Y * v.X;
+
+    private static double Angle(Vector from, Vector to) => Math.Atan2(Cross(from, to), Vector.Dot(from, to));
+
     /// <summary>The height of the drawing plane for a point that takes over no other one.</summary>
     internal double Height => ends.Count > 0 ? ends[0].Point.Z : curves.Length > 0 ? HeightOf(curves[0]) : 0;
 
@@ -71,8 +141,6 @@ internal sealed class CadSnapTargets
             .Concat(directions[end].Select(direction => Angle(chord, -direction)))
             // The chord and the tangent enclose half the sweep of the arc.
             .Where(angle => Math.Abs(angle) is > 1e-6 and < Math.PI - 1e-3).Select(angle => Math.Tan(angle / 2));
-
-        static double Angle(Vector from, Vector to) => Math.Atan2(from.X * to.Y - from.Y * to.X, from.X * to.X + from.Y * to.Y);
     }
 
     private static double HeightOf(PlacedCurve curve) => curve is PlacedLine line ? line.Start.Z : ((PlacedConic)curve).Center.Z;

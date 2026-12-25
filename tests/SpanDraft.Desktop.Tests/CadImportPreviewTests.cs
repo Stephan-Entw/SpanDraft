@@ -211,7 +211,7 @@ public sealed class CadImportPreviewTests
         Complete(model.Running);
         Assert.Null(model.Section);
         Assert.Equal("1 offene Verbindung", model.OutcomeTitle);
-        Assert.Contains("von Ihnen abgewählt", Assert.Single(model.Problems).Description);
+        Assert.StartsWith("Lücke ", Assert.Single(model.Problems, place => !place.IsSolved).Title);
         Assert.False(model.HasPendingRepairs);
         item = Assert.Single(model.Repairs);
         Assert.False(item.IsIncluded);
@@ -252,7 +252,7 @@ public sealed class CadImportPreviewTests
         Assert.False(model.CanApply);
         Assert.Equal(CadImportTone.Warning, model.OutcomeTone);
         Assert.Equal("1 Lücke über 0,01 mm", model.OutcomeTitle);
-        Assert.Equal("Die Lücke ist 0,05 mm breit. Bitte prüfen, ob hier ein Element fehlt.", model.ProblemDetail);
+        Assert.Equal(("Lücke 0,05 mm", "Automatisch verbinden mit:"), (model.ProblemTitle, model.ProblemDetail));
         Assert.False(Assert.Single(model.Repairs).IsIncluded);
         Assert.Equal(2, model.OpenNodes.Count);
         Assert.Equal(2, model.Focus!.Points.Length);
@@ -305,11 +305,11 @@ public sealed class CadImportPreviewTests
         // The first place is shown at once, its explanation stands beside it and not in the tool column.
         Assert.Null(model.OutcomeDetail);
         Assert.Equal("1 von 3", model.ProblemPosition);
-        Assert.Contains("keinen eindeutigen Verbindungspartner", Named<TextBlock>(window, "ReviewDetail").Text);
+        Assert.Equal(("Verzweigung", "Überzählige Linie anklicken."), (model.ProblemTitle, Named<TextBlock>(window, "ReviewDetail").Text));
         Assert.Equal(0, Shown(canvas).X, 3);
         Press(Named<Button>(window, "NextProblemButton"));
         Assert.Equal("2 von 3", model.ProblemPosition);
-        Assert.StartsWith("Das nächste offene Ende ist 0,5 mm entfernt. Automatisch verbunden wird bis 0,0001 mm.", Named<TextBlock>(window, "ReviewDetail").Text);
+        Assert.Equal("Lücke 0,5 mm", Named<TextBlock>(window, "ReviewTitle").Text);
         Assert.Equal((4, .25), (Math.Round(Shown(canvas).X, 6), Math.Round(Shown(canvas).Y, 6)));
         // The gap itself is visible at this zoom.
         Assert.InRange(.5 * canvas.Zoom, 10, canvas.Bounds.Height);
@@ -321,7 +321,7 @@ public sealed class CadImportPreviewTests
         // Leaving out the element that belongs to the contour is recognised as an incomplete selection.
         model.SetSelection(model.Geometry!.Strokes.Where(stroke => stroke.Points[0].Y != .5).Select(stroke => stroke.Entity).Take(3));
         Complete(window.PrepareAsync());
-        Assert.Contains(model.Problems, problem => problem.Description.StartsWith("Hier schließt ein nicht ausgewähltes Element an.", StringComparison.Ordinal));
+        Assert.Contains(model.Problems, problem => problem is { Title: "Auswahl unvollständig", Description: "Anschließende Linie anklicken." });
         window.Close();
     }
 
@@ -359,7 +359,7 @@ public sealed class CadImportPreviewTests
         Assert.Equal(12, Shown(Named<CadPreviewCanvas>(window, "DrawingCanvas")).X, 6);
         // The question is which section is meant, so the matching tool is active: one click answers it.
         Assert.True(model.IsContourMode);
-        Assert.Contains("mit „Fläche“ anklicken".ToUpperInvariant(), model.ProblemDetail!.ToUpperInvariant());
+        Assert.Contains("mit „Fläche“ abwählen", model.ProblemDetail);
         var side = Stroke(model, 10, 0, 14, 0);
         model.Click(side.Entity, side.Curve);
         Complete(model.Running);
@@ -480,7 +480,7 @@ public sealed class CadImportPreviewTests
         Assert.True(model.IsReviewOpen);
 
         // Hiding the note brings back the chosen tool again. A new preparation starts a new list.
-        Press(Named<Button>(window, "ReviewDoneButton"));
+        Press(Named<Button>(window, "ReviewCloseButton"));
         Assert.False(Named<Border>(window, "ReviewFlyout").IsVisible);
         Assert.True(model.IsContourMode);
         Complete(window.PrepareAsync());
@@ -607,7 +607,7 @@ public sealed class CadImportPreviewTests
         // A hidden note stays hidden.
         model.Click(strokes[6].Entity, strokes[6].Curve);
         Complete(model.Running);
-        Press(Named<Button>(window, "ReviewDoneButton"));
+        Press(Named<Button>(window, "ReviewCloseButton"));
         model.Click(strokes[4].Entity, strokes[4].Curve);
         Complete(model.Running);
         Assert.True(model.HasProblems);
@@ -748,7 +748,7 @@ public sealed class CadImportPreviewTests
         Complete(model.Running);
         Assert.Equal(new[] { true, false }, model.Problems.Select(place => place.IsSolved));
         Assert.Equal("1 Lücke über 0,01 mm", model.OutcomeTitle);
-        Assert.StartsWith("Die Lücke ist 0,05 mm breit.", model.Problems[1].Description);
+        Assert.Equal("Lücke 0,05 mm", model.Problems[1].Title);
         Assert.False(Named<Button>(window, "ApproveRepairsButton").IsVisible);
         Assert.Null(model.Section);
 
@@ -1451,17 +1451,20 @@ public sealed class CadImportPreviewTests
         place = shown.ScreenOf(window.Model.CurrentProblem!, null)!.Value;
         Assert.True(place.Top > 0 && flyout.Bounds.Top >= place.Bottom, $"{flyout.Bounds} {place}");
         Assert.True(Within(flyout, drawing));
-        // Both ways to close the gap stand side by side in a row of their own, above the row for going through the places.
-        Control[][] rows = [[Named<Button>(window, "CloseGapButton"), Named<Button>(window, "BridgeButton")],
-            [Named<Button>(window, "PreviousProblemButton"), Named<Button>(window, "NextProblemButton"), Named<Button>(window, "ReviewDoneButton")]];
+        // Going through the places belongs to the title. Closing the note and all ways to close the gap share one row.
+        Control[][] rows = [[Named<TextBlock>(window, "ReviewTitle"), Named<Button>(window, "PreviousProblemButton"), Named<TextBlock>(window, "ProblemPositionText"), Named<Button>(window, "NextProblemButton")],
+            [Named<Button>(window, "ReviewCloseButton"), Named<Button>(window, "CloseGapButton"), Named<Button>(window, "BridgeButton"), Named<Button>(window, "CurveButton")]];
         foreach (var row in rows)
         {
             Assert.All(row, control => Assert.True(control.IsEffectivelyVisible && Within(control, flyout), control.Name));
             for (int i = 1; i < row.Length; i++)
-                Assert.True(row[i].Bounds.Left >= row[i - 1].Bounds.Right, row[i].Name);
+            {
+                var (left, right) = (row[i - 1].TranslatePoint(new Point(row[i - 1].Bounds.Width, row[i - 1].Bounds.Height / 2), flyout)!.Value, row[i].TranslatePoint(new Point(0, row[i].Bounds.Height / 2), flyout)!.Value);
+                Assert.True(right.X >= left.X && Math.Abs(right.Y - left.Y) <= 1, $"{row[i].Name} {left} {right}");
+            }
         }
         Assert.True(rows[0][0].TranslatePoint(new Point(0, rows[0][0].Bounds.Height), flyout)!.Value.Y <= rows[1][0].TranslatePoint(default, flyout)!.Value.Y);
-        Assert.True(Within(Named<Button>(window, "ApproveRepairsButton"), flyout));
+        Assert.True(Within(Named<Button>(window, "ApproveRepairsButton"), Named<StackPanel>(window, "PreparationSection")));
         var position = Named<TextBlock>(window, "ProblemPositionText");
         Assert.True(Within(position, flyout));
         Assert.Equal(1, position.TextLayout.TextLines.Count);

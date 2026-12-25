@@ -44,6 +44,8 @@ public sealed class CadPreviewCanvas : Control
     internal IReadOnlyList<CadImportProblem> Places { get; set; } = [];
     /// <summary>Elements that are not part of the file. They are drawn with dashes.</summary>
     internal IReadOnlySet<ImportEntityId> Added { get; set; } = new HashSet<ImportEntityId>();
+    /// <summary>What a way to close a gap would add. It is drawn with dashes.</summary>
+    internal IReadOnlyList<Point> GapPreview { get; set; } = [];
     /// <summary>What is being drawn at the moment.</summary>
     internal CadSketch? Sketch { get; set; }
     private bool drawingTool;
@@ -417,6 +419,7 @@ public sealed class CadPreviewCanvas : Control
             if (!place.IsSolved || loose) DrawElements(context, place, new Pen(mark, place.IsSolved ? 2 : 3.5));
             foreach (var node in loose ? [] : place.Points) context.DrawEllipse(null, new Pen(mark, 2), Screen(ToPoint(node)), 12, 12);
         }
+        DrawPath(context, new Pen(accent, 2.5, new DashStyle([4, 2.5], 0)), GapPreview);
         if (IsDrawing && Sketch is { } sketch) DrawSketch(context, sketch, accent);
         if (Edge is { } edge) context.DrawLine(new Pen(accent, 4, lineCap: PenLineCap.Round), Screen(edge.Points[0]), Screen(edge.Points[1]));
         if (dragStart is { } start && !panning && !IsDrawing && !IsAligning)
@@ -461,7 +464,9 @@ public sealed class CadPreviewCanvas : Control
         DrawPath(context, new Pen(accent, 2), sketch.Points);
         if (sketch.Points.Length > 0) context.DrawEllipse(accent, null, Screen(sketch.Points[0]), 3.5, 3.5);
         if (sketch.Marker is not { } marker) return;
-        // The usual marks of CAD programs: a square for an end point, a cross for an intersection, a circle for a tangent.
+        var extension = new Pen(Brush("TextSecondary", Brushes.Gray), 1, new DashStyle([4, 4], 0));
+        foreach (var end in sketch.Guides) context.DrawLine(extension, Screen(end), Screen(ToPoint(marker)));
+        // The usual marks of CAD programs: a square for an end point, a cross for an intersection or a corner, a circle for a tangent.
         var at = Screen(ToPoint(marker));
         var pen = new Pen(Brush("AccentPressed", Brushes.Navy), 2);
         const double half = 6;

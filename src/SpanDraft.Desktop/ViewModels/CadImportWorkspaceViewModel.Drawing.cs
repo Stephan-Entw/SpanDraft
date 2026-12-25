@@ -31,7 +31,7 @@ public sealed partial class CadImportWorkspaceViewModel
     {
         LineModeCommand = new ActionCommand(() => SetMode(CadImportTool.Line), () => HasDrawing);
         ArcModeCommand = new ActionCommand(() => SetMode(CadImportTool.Arc), () => HasDrawing);
-        BridgeCommand = new ActionCommand(Bridge, () => CanBridge);
+        CreateGapCommands();
     }
 
     public bool IsLineMode => _mode == CadImportTool.Line;
@@ -84,13 +84,13 @@ public sealed partial class CadImportWorkspaceViewModel
                 arc is { } shown ? "R " + Measured(CadSketchArc.Radius(picked[0], picked[1], shown.Bulge)) : null);
             return;
         }
-        var (kind, point) = Target(at, radius, straight);
+        var (kind, point, guides) = Target(at, radius, straight);
         Show(picked.Count == 0 ? [] : [ToPoint(picked[0]), ToPoint(point)], kind == CadSnapKind.None ? null : point, kind,
-            picked.Count == 0 ? null : Measured(Point.Distance(ToPoint(picked[0]), ToPoint(point))));
+            picked.Count == 0 ? null : Measured(Point.Distance(ToPoint(picked[0]), ToPoint(point))), guides);
 
-        void Show(Point[] points, PlacedPoint? marker, CadSnapKind snap, string? measure)
+        void Show(Point[] points, PlacedPoint? marker, CadSnapKind snap, string? measure, PlacedPoint[]? guides = null)
         {
-            Sketch = new(points, marker, snap);
+            Sketch = new(points, marker, snap) { Guides = [.. (guides ?? []).Select(ToPoint)] };
             if (SketchMeasure == measure) return;
             SketchMeasure = measure;
             NotifySketch();
@@ -112,7 +112,7 @@ public sealed partial class CadImportWorkspaceViewModel
             // Without a clear curvature the click is no answer yet.
             if (ArcTo(at, radius) is not { } arc) return;
             var (start, end) = (picked[0], picked[1]);
-            CancelSketch();
+            if (!EndCurvature()) CancelSketch();
             Add(Arc(start, end, arc.Bulge));
             return;
         }
@@ -134,6 +134,7 @@ public sealed partial class CadImportWorkspaceViewModel
     internal bool CancelSketch()
     {
         bool started = picked.Count > 0;
+        toolBeforeCurvature = null;
         picked.Clear();
         SketchMeasure = null;
         Sketch = null;
@@ -144,6 +145,7 @@ public sealed partial class CadImportWorkspaceViewModel
     /// <summary>Takes back the point set last, or else the last completed correction. Returns whether there was one.</summary>
     internal bool Undo()
     {
+        if (EndCurvature()) return true;
         if (picked.Count > 0)
         {
             picked.RemoveAt(picked.Count - 1);
@@ -162,6 +164,7 @@ public sealed partial class CadImportWorkspaceViewModel
     internal bool LeaveDrawing()
     {
         if (IsAligning) { SetMode(modeBeforeAligning); return true; }
+        if (EndCurvature()) return true;
         if (CancelSketch()) return true;
         if (!IsDrawing) return false;
         SetMode(IsReviewOpen ? CadImportTool.Element : modeBeforeDrawing);
@@ -170,21 +173,26 @@ public sealed partial class CadImportWorkspaceViewModel
 
     private static Point ToPoint(PlacedPoint point) => new(point.X, point.Y);
 
-    private (CadSnapKind Kind, PlacedPoint Point) Target(Point at, double radius, bool straight)
+    // Points of the drawing come first. Only where there is none, the corner counts in which open lines would meet.
+    private (CadSnapKind Kind, PlacedPoint Point, PlacedPoint[] Guides) Target(Point at, double radius, bool straight)
     {
-        var found = Targets()?.Find(at, radius,
-            node => node.Endpoints.Count(end => selected.Contains(CadContourSelection.EntityOf(end.Segment))) == 1);
+        var found = Targets()?.Find(at, radius, node => node.Endpoints.Count(IsChosen) == 1);
+        PlacedPoint[] guides = [];
+        if (found is null && Targets()?.Corner(at, radius, end => selected.Count == 0 || IsChosen(end)) is { } corner)
+            (found, guides) = ((CadSnapKind.Corner, corner.Point), [corner.First, corner.Second]);
         var point = found?.Point ?? new(at.X, at.Y, picked.Count > 0 ? picked[0].Z : Targets()?.Height ?? 0);
-        if (!straight || picked.Count != 1) return (found?.Kind ?? CadSnapKind.None, point);
+        if (!straight || picked.Count != 1) return (found?.Kind ?? CadSnapKind.None, point, guides);
         // The position decides the direction, and the point taken over still decides how far it goes.
         var start = picked[0];
         // Level and upright are the directions of the screen, however the drawing is turned.
         Point origin = Pose.ToShown(ToPoint(start)), pointer = Pose.ToShown(at), target = Pose.ToShown(ToPoint(point));
         var shown = Math.Abs(pointer.X - origin.X) >= Math.Abs(pointer.Y - origin.Y) ? target.WithY(origin.Y) : target.WithX(origin.X);
         // A point taken over that lies in this direction already keeps its exact coordinates.
-        if (Point.Distance(shown, target) <= radius * 1e-9) return (found?.Kind ?? CadSnapKind.None, point with { Z = start.Z });
+        if (Point.Distance(shown, target) <= radius * 1e-9) return (found?.Kind ?? CadSnapKind.None, point with { Z = start.Z }, guides);
         var level = Pose.ToDrawing(shown);
-        return (CadSnapKind.None, new(level.X, level.Y, start.Z));
+        return (CadSnapKind.None, new(level.X, level.Y, start.Z), []);
+
+        bool IsChosen(ImportEndpointId end) => selected.Contains(CadContourSelection.EntityOf(end.Segment));
     }
 
     // The arc through a position, or the one without a kink if the position lies close to it.
@@ -224,26 +232,13 @@ public sealed partial class CadImportWorkspaceViewModel
             new(new(point.X, point.Y, 0), null, 0, default, RawField<double>.Stored(bulge), default, default, default);
     }
 
-    /// <summary>Whether a straight line between the two ends of the current place would close it.</summary>
-    public bool CanBridge => IsCurrentOpen && CurrentProblem!.CanBridge;
-
-    private void Bridge()
+    // Elements that close one gap together are one step.
+    private void Add(params RawGeometry[] elements)
     {
-        // A second click, while the line is on its way into the drawing, adds no second one.
-        if (!CanBridge || PlacementPending || CurrentSpace?.Topology is not { } topology) return;
-        // The place is marked with rounded coordinates far from the origin. The line needs the points of the drawing.
-        var place = CurrentProblem!;
-        var ends = place.Ends.Select((end, i) => topology.Nodes.FirstOrDefault(node => node.Endpoints.Contains(end))?.Point ?? place.Points[i]).ToArray();
-        CancelSketch();
-        Add(Line(ends[0], ends[1]));
-    }
-
-    private void Add(RawGeometry geometry)
-    {
-        if (read?.Document is not { } file || ActiveSpace is not { } space) return;
-        var added = new RawEntity(new(firstAddition + additionCount++), space, null, RawEntityRole.Drawing, new("SPANDRAFT"), RawSupport.Extracted,
-            null, null, RawField<bool>.Stored(false), new(RawLineTypeMode.ByLayer, null, null, 1), geometry);
-        Correct(additions.Add(added), select: CompletesChoice ? [new(added.Id)] : []);
+        if (read?.Document is null || ActiveSpace is not { } space) return;
+        var added = elements.Select(geometry => new RawEntity(new(firstAddition + additionCount++), space, null, RawEntityRole.Drawing, new("SPANDRAFT"), RawSupport.Extracted,
+            null, null, RawField<bool>.Stored(false), new(RawLineTypeMode.ByLayer, null, null, 1), geometry)).ToArray();
+        Correct(additions.AddRange(added), select: CompletesChoice ? [.. added.Select(entity => new ImportEntityId(entity.Id))] : []);
     }
 
     private ImmutableArray<RawEntity> WithoutAdditions(IEnumerable<ImportEntityId> entities)

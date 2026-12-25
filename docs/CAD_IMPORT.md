@@ -694,11 +694,10 @@ was read never change, and opening a drawing discards the additions. An added
 element takes over end points with their exact source coordinates. Arcs are
 stored as a bulged segment between their two end points, because centre, radius
 and angles would only come close to them. Existing identities, the selection
-and the decisions stay valid when an element is added or removed. A line
-between two open ends is offered only if each is the nearest open end of the
-other, neither has several possible partners, and no unselected element continues
-there. It is never added without the
-user.
+and the decisions stay valid when an element is added or removed. While drawing,
+end points come first, then intersections, and then the corner in which two
+straight lines would meet beyond their open ends. With a selection only its open
+ends count, so that dimension lines give no corners.
 
 The added elements, the decisions about gaps, the loose elements taken out at a
 place and the [orientation of the drawing](#orientation-of-the-drawing) are the
@@ -770,12 +769,25 @@ selection alone, like the preparation. An end outside the selection can therefor
 it at a gap that is no question for the selected elements. The judgement
 follows the unit, the scale, the tolerances and the decisions already made.
 
-A gap can be closed in two ways. "Merge endpoints" applies the repair, which
-[lengthens or shortens](#where-a-repair-joins-two-elements) the adjoining elements or
-brings their ends together in the middle. "Connect with line" adds an element and leaves
-the existing ones as they are. Each is offered only where it is possible: ends of splines and ellipses
-are never moved, and an ambiguous place offers neither. The preparation details name
-adjusted and added elements separately.
+The note at a place says in a few words what is wrong and what to do. Where the two ends of
+a gap are clear, it offers the ways to close it, and the drawing shows with dashes what each
+of them would give:
+
+- **Merge** applies the repair, which [lengthens or shortens](#where-a-repair-joins-two-elements)
+  the adjoining elements or brings their ends together in the middle.
+- **Line** adds the straight line between the two ends.
+- **Corner** adds the straight extensions of both sides up to the point where they meet. It is
+  offered for straight lines that do meet, close to the gap, and not beside a merge, which
+  gives the same corner.
+- **Arc** adds the one arc up to half a circle that continues both sides without a kink. If
+  there is none, one click in the drawing sets the curvature.
+
+Only a merge changes existing elements. The others add elements as one step of the history.
+They are offered only if each end is the nearest open end of the other, neither has several
+possible partners, and no unselected element continues there. Nothing is added without the
+user, because only the user knows what is missing. Ends of splines and ellipses are never
+moved. The preparation details name adjusted and added elements separately. Merging all gaps
+that wait for a decision concerns no single place, so it is offered beside the outcome.
 
 ### Choosing the material
 

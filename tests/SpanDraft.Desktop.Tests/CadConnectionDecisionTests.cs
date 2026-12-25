@@ -34,11 +34,11 @@ public sealed class CadConnectionDecisionTests
         Assert.Null(model.Section);
         Assert.Equal("2 Lücken zu entscheiden", model.OutcomeTitle);
         Assert.Equal((4, 4), (model.OpenNodes.Count, model.DecisionNodes.Count));
-        Assert.StartsWith("Die Lücke ist 0,009 mm breit, und die beiden Elemente verlaufen dicht nebeneinander.", model.ProblemDetail);
+        Assert.Equal(("Lücke 0,009 mm", "Fehlt eine Stirnfläche, Linie wählen."), (model.ProblemTitle, model.ProblemDetail));
         Assert.True(drawing.Named<Control>("ReviewDecisionIcon").IsVisible);
         Assert.False(drawing.Named<Control>("ReviewErrorIcon").IsVisible);
         var (merge, line) = (drawing.Named<Button>("CloseGapButton"), drawing.Named<Button>("BridgeButton"));
-        Assert.Equal(("Endpunkte vereinen", "Mit Linie verbinden"), (merge.Content, line.Content));
+        Assert.Equal(("Vereinen", "Linie"), (merge.Content, line.Content));
         Assert.True(merge.IsEffectivelyVisible && line.IsEffectivelyVisible);
 
         // A line leaves every end where it was, and the wall keeps its thickness.
@@ -144,7 +144,7 @@ public sealed class CadConnectionDecisionTests
             Assert.NotNull(model.Section);
             return;
         }
-        Assert.Contains("Spline oder einer Ellipse", model.ProblemDetail);
+        Assert.Equal(("Lücke 0,005 mm", "Automatisch verbinden mit:"), (model.ProblemTitle, model.ProblemDetail));
         Assert.True(drawing.Named<Control>("ReviewErrorIcon").IsVisible);
         Assert.False(model.CanCloseGap);
         Assert.True(model.CanBridge);
@@ -164,7 +164,8 @@ public sealed class CadConnectionDecisionTests
         Assert.NotNull(model.Section);
         model.Repairs[0].IsIncluded = false;
         drawing.Settle();
-        Assert.Contains("von Ihnen abgewählt", model.Problems[0].Description);
+        Assert.StartsWith("Lücke ", model.Problems[0].Title);
+        Assert.False(model.Problems[0].NeedsDecision);
         Assert.Equal((2, 0), (model.OpenNodes.Count, model.DecisionNodes.Count));
 
         // A line comes and goes, the selection is cleared and made again: the refusal is never taken back on the way.

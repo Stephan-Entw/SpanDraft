@@ -156,7 +156,7 @@ internal static class CadLooseElements
             CadOpenEnd[] ends = piece.End is { } end ? [piece.Start, end] : [piece.Start];
             var (title, detail) = piece.Branch is null && ends.All(e => e.Reason != CadOpenEndReason.SeveralPartners) ? (Strings.CadImportPlaceLoose, Strings.CadImportLooseDetail)
                 : piece.Curves.Length == 1 ? (Strings.CadImportPlaceOverhang, Strings.CadImportOverhangDetail)
-                : (Strings.CadImportPlaceOverhangs, string.Format(CultureInfo.CurrentUICulture, Strings.CadImportOverhangsDetail, piece.Curves.Length));
+                : (Strings.CadImportPlaceOverhangs, Strings.CadImportOverhangsDetail);
             return new(CadImportProblemKind.Loose, detail, [.. ends.Select(e => Drawing(e.Point))], [.. piece.Curves])
             {
                 Title = title, Ends = [.. ends.Select(e => e.Endpoint)],

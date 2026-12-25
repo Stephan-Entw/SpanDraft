@@ -346,7 +346,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     public string? ProblemDetail => CurrentProblem switch
     {
         null => null,
-        { IsSolved: false } place => place.Description,
+        { IsSolved: false } place => GapDetail(place),
         _ => problems.Count(place => !place.IsSolved) is var open && open == 0 ? Strings.CadImportPlaceRestNone
             : Count(open, Strings.CadImportPlaceRestOne, Strings.CadImportPlaceRestMany),
     };
@@ -834,19 +834,22 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 
     private void NotifyProblems()
     {
+        previewed = null;
+        Notify(nameof(GapPreview)); Notify(nameof(CanAddCorner)); Notify(nameof(CurveText)); Notify(nameof(CurveTip));
         Notify(nameof(Problems)); Notify(nameof(HasProblems)); Notify(nameof(HasSeveralProblems)); Notify(nameof(ProblemPosition));
         Notify(nameof(IsReviewOpen)); Notify(nameof(CurrentProblem)); Notify(nameof(IsCurrentSolved)); Notify(nameof(IsCurrentOpen)); Notify(nameof(IsCurrentDecision)); Notify(nameof(IsCurrentError)); Notify(nameof(HasGapActions));
         Notify(nameof(ProblemTitle)); Notify(nameof(ProblemDetail)); Notify(nameof(CanCloseGap)); Notify(nameof(CanBridge));
         Notify(nameof(CanDeselect)); Notify(nameof(HasPlaces)); Notify(nameof(ShowProblemText));
         Notify(nameof(HasPendingRepairs)); Notify(nameof(HasSeveralPendingRepairs));
         ShowProblemCommand.Refresh(); PreviousProblemCommand.Refresh(); NextProblemCommand.Refresh();
-        CloseGapCommand.Refresh(); DeselectCommand.Refresh(); BridgeCommand.Refresh(); ApproveRepairsCommand.Refresh();
+        CloseGapCommand.Refresh(); DeselectCommand.Refresh(); BridgeCommand.Refresh(); CornerCommand.Refresh(); CurveCommand.Refresh(); ApproveRepairsCommand.Refresh();
     }
 
     // Without a step the note opens at the place it was last at, or at the next one that is still open.
     private void ShowProblem(int step, bool keepTool = false)
     {
         if (problems.IsEmpty) return;
+        EndCurvature();
         problemIndex = (problemIndex + step + problems.Length) % problems.Length;
         for (int i = 0; step == 0 && problems[problemIndex].IsSolved && i < problems.Length; i++)
             problemIndex = (problemIndex + 1) % problems.Length;
@@ -1037,7 +1040,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             bool one = crossing.Issue == CadSectionImportIssue.InvalidBoundary;
             string title = one ? Strings.CadImportCrossingOneTitle : Strings.CadImportCrossingTitle;
             Problems(title, CadImportTone.Error,
-                [CadImportProblems.Contours(geometry, first, second, title, one ? Strings.CadImportCrossingOneDetail : Strings.CadImportCrossingDetail)], Step.Contours);
+                [CadImportProblems.Contours(geometry, first, second, one ? Strings.CadImportPlaceCrossingOne : Strings.CadImportPlaceCrossing, one ? Strings.CadImportCrossingOneDetail : Strings.CadImportCrossingDetail)], Step.Contours);
         }
         else
             Problems(Strings.CadImportNotPossibleTitle, CadImportTone.Error,

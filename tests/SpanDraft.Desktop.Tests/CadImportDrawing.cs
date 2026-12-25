@@ -158,7 +158,7 @@ internal sealed class CadImportDrawing : IDisposable
         Assert.True(task.IsCompletedSuccessfully, task.Exception?.ToString() ?? "The background CAD operation did not complete.");
     }
 
-    private void Relayout()
+    internal void Relayout()
     {
         DesktopControlEnvironment.ArrangeSection(Window, 1301, 801);
         DesktopControlEnvironment.ArrangeSection(Window, 1300, 800);
