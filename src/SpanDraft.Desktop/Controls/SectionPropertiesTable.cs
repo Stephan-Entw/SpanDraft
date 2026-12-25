@@ -13,7 +13,7 @@ namespace SpanDraft.Desktop.Controls;
 /// </summary>
 public sealed class SectionPropertiesTable : ContentControl
 {
-    public const double ValueColumnWidth = 78, UnitColumnWidth = 48, RowHeight = 22;
+    public const double ValueColumnWidth = 78, UnitColumnWidth = 48, RowHeight = 22, HeaderHeight = 26;
     public static readonly StyledProperty<SectionPropertiesView?> ViewProperty =
         AvaloniaProperty.Register<SectionPropertiesTable, SectionPropertiesView?>(nameof(View));
     public SectionPropertiesView? View { get => GetValue(ViewProperty); set => SetValue(ViewProperty, value); }
@@ -28,7 +28,7 @@ public sealed class SectionPropertiesTable : ContentControl
     private Control Build(SectionPropertiesView view)
     {
         var root = new StackPanel { Spacing = 4 };
-        var area = new Grid { ColumnDefinitions = new("*,156,48"), Height = 34 };
+        var area = new Grid { ColumnDefinitions = new("*,Auto,48"), Height = 34 };
         area.Children.Add(Label(view.AreaLabel, primary: true));
         area.Children.Add(Cell(view.Area, 1));
         area.Children.Add(Unit(view.AreaUnit, 2));
@@ -37,47 +37,25 @@ public sealed class SectionPropertiesTable : ContentControl
         for (int index = 0; index < view.Blocks.Count; index++)
         {
             if (index > 0) root.Children.Add(Line(4));
-            root.Children.Add(BlockGrid(view.Blocks[index]));
+            root.Children.Add(BlockTable(view.Blocks[index]));
         }
         return root;
     }
 
-    private Control BlockGrid(PropertyBlockView block)
+    private Control BlockTable(PropertyBlockView block)
     {
-        int columns = block.Headers.Count;
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new(1, GridUnitType.Star));
-        for (int i = 0; i < columns; i++) grid.ColumnDefinitions.Add(new(ValueColumnWidth, GridUnitType.Pixel));
-        grid.ColumnDefinitions.Add(new(UnitColumnWidth, GridUnitType.Pixel));
-        int unitColumn = columns + 1, row = 0;
-        void Add(Control control, int r, int c, int span = 1)
+        var table = new SectionPropertyBlockPanel(block.Headers.Count);
+        var headers = block.Headers.Select(text =>
         {
-            Grid.SetRow(control, r); Grid.SetColumn(control, c); Grid.SetColumnSpan(control, span);
-            grid.Children.Add(control);
-        }
-        grid.RowDefinitions.Add(new(26, GridUnitType.Pixel));
-        if (block.Caption is { } caption)
-            Add(Text(caption, 12, FontWeight.Medium, "TextSecondary"), row, 0);
-        for (int c = 0; c < columns; c++)
-        {
-            var header = Technical(block.Headers[c], 14, "TextPrimary");
+            var header = Technical(text, 14, "TextPrimary");
             header.HorizontalAlignment = HorizontalAlignment.Right; header.FontStyle = FontStyle.Italic;
-            Add(header, row, c + 1);
-        }
-        row++;
+            return header;
+        });
+        table.Add(block.Caption is { } caption ? Text(caption, 12, FontWeight.Medium, "TextSecondary") : null, headers, null, HeaderHeight);
         foreach (var data in block.Rows)
-        {
-            grid.RowDefinitions.Add(new(RowHeight, GridUnitType.Pixel));
-            var label = Technical(data.Label, double.NaN, "TextSecondary");
-            Add(label, row, 0);
-            if (data.Spans)
-                Add(Value(data.Cells[0]), row, 1, columns);
-            else
-                for (int c = 0; c < data.Cells.Count; c++) Add(Value(data.Cells[c]), row, c + 1);
-            Add(Technical(data.Unit, 13, "TextSecondary", new(5, 0, 0, 0)), row, unitColumn);
-            row++;
-        }
-        return grid;
+            table.Add(Technical(data.Label, double.NaN, "TextSecondary"), data.Cells.Select(Value),
+                Technical(data.Unit, 13, "TextSecondary", new(5, 0, 0, 0)), RowHeight);
+        return table;
     }
 
     private TextBlock Value(string text)
@@ -117,6 +95,62 @@ public sealed class SectionPropertiesTable : ContentControl
     }
 
     private Border Line(double bottomMargin) => new Border { Height = 1, Margin = new(0, 2, 0, bottomMargin) }.WithBackground(this, "Border");
+}
+
+/// <summary>
+/// The rows of one axis block. A number is never cut and no label runs into it: the value columns are equally wide and grow
+/// with the widest number. If a label needs the space beside them, they move closer together, and only a label that still
+/// does not fit stands on a line of its own above its numbers.
+/// </summary>
+internal sealed class SectionPropertyBlockPanel(int columns) : Panel
+{
+    private const double Gap = 10;
+    private readonly List<(TextBlock? Label, TextBlock[] Cells, TextBlock? Unit, double Height)> rows = [];
+
+    /// <param name="cells">One for each value column, or a single one that uses all of them.</param>
+    internal void Add(TextBlock? label, IEnumerable<TextBlock> cells, TextBlock? unit, double height)
+    {
+        TextBlock[] numbers = [.. cells];
+        rows.Add((label, numbers, unit, height));
+        foreach (var child in new[] { label, unit }.OfType<TextBlock>().Concat(numbers)) Children.Add(child);
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        foreach (var child in Children) child.Measure(Size.Infinity);
+        double width = double.IsFinite(availableSize.Width) ? availableSize.Width
+            : rows.Max(row => row.Label?.DesiredSize.Width ?? 0) + columns * Math.Max(SectionPropertiesTable.ValueColumnWidth, Closest) + SectionPropertiesTable.UnitColumnWidth;
+        double column = ColumnWidth(width);
+        return new(width, rows.Sum(row => row.Height * (Collides(row.Label, row.Cells, width, column) ? 2 : 1)));
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        double unitAt = finalSize.Width - SectionPropertiesTable.UnitColumnWidth, column = ColumnWidth(finalSize.Width), y = 0;
+        foreach (var (label, cells, unit, height) in rows)
+        {
+            label?.Arrange(new(0, y, label.DesiredSize.Width, height));
+            if (Collides(label, cells, finalSize.Width, column)) y += height;
+            double cellWidth = columns * column / cells.Length;
+            for (int i = 0; i < cells.Length; i++)
+                cells[i].Arrange(new(unitAt - (cells.Length - i) * cellWidth, y, cellWidth, height));
+            unit?.Arrange(new(unitAt, y, SectionPropertiesTable.UnitColumnWidth, height));
+            y += height;
+        }
+        return finalSize;
+    }
+
+    private double Closest => rows.Max(row => row.Cells.Max(cell => cell.DesiredSize.Width + Gap) * row.Cells.Length / columns);
+
+    private double ColumnWidth(double width)
+    {
+        double usual = Math.Max(SectionPropertiesTable.ValueColumnWidth, Closest);
+        return rows.Any(row => Collides(row.Label, row.Cells, width, usual)) ? Closest : usual;
+    }
+
+    // Labels may use the empty part of the first value column.
+    private bool Collides(TextBlock? label, TextBlock[] cells, double width, double column) => label is not null &&
+        label.DesiredSize.Width + Gap > width - SectionPropertiesTable.UnitColumnWidth - (cells.Length - 1) * column - cells[0].DesiredSize.Width;
 }
 
 internal static class SectionPropertiesTableExtensions
