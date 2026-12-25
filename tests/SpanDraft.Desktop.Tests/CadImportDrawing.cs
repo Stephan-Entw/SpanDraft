@@ -18,15 +18,17 @@ namespace SpanDraft.Tests;
 internal sealed class CadImportDrawing : IDisposable
 {
     private readonly DesktopControlEnvironment environment = new();
-    private readonly UiCultureScope culture = new("de-DE");
+    private readonly UiCultureScope culture;
     private readonly double origin;
     private readonly Pointer mouse = new(1, PointerType.Mouse, true);
 
     /// <param name="lines">Lines as "x1 y1 x2 y2|…" in mm.</param>
     /// <param name="raw">Further entities as DXF groups separated by "|".</param>
     /// <param name="paper">Lines in the paper space.</param>
-    internal CadImportDrawing(string lines, double origin = 0, string? circle = null, string raw = "", string? paper = null)
+    /// <param name="language">The language of the window and its numbers.</param>
+    internal CadImportDrawing(string lines, double origin = 0, string? circle = null, string raw = "", string? paper = null, string language = "de-DE")
     {
+        culture = new(language);
         this.origin = origin;
         Window = new CadImportPreviewWindow();
         Window.Show();
