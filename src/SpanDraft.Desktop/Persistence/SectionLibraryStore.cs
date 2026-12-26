@@ -41,7 +41,8 @@ public sealed class SectionLibraryStore : ILibraryStore<UserSectionLibrary>
     public byte[] Serialize(UserSectionLibrary library, byte[]? previous)
     {
         ArgumentNullException.ThrowIfNull(library);
-        if (previous is not null) SectionLibraryCodec.Read(previous);
+        // Reading again only gives the reason of a refusal; the check knows the content the library read or wrote last.
+        if (previous is not null && !File.Check(previous).IsReadable) SectionLibraryCodec.Read(previous);
         return SectionLibraryCodec.Serialize(library);
     }
 }
