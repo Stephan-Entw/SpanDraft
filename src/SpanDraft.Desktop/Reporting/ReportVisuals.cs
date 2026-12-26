@@ -15,7 +15,6 @@ using SpanDraft.Desktop.ViewModels;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
-using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Reporting.Notation;
 
 namespace SpanDraft.Desktop.Reporting;
@@ -54,12 +53,11 @@ internal sealed class ReportVisuals
 
         SectionPreviewControl? CreateSketch(EditorSegment segment, bool orientation)
         {
-            if (SectionDefinitionCompatibility.Normalize(segment.Section) is not IParametricSectionDefinition parametric) return null;
-            var type = SectionForms.Of(parametric);
+            if (SectionPreviewGeometryResolver.Of(segment.Section) is not { } geometry) return null;
             var installed = segment.Bending as SegmentBending.InstalledGeometry;
             var control = new SectionPreviewControl
             {
-                Geometry = SectionPreviewGeometryResolver.FromSection(type, SectionDefinitionViewModel.PresetValues(parametric), parametric),
+                Geometry = geometry,
                 SelectedAxis = installed is null ? segment.BendingAxis : null,
                 HideAxes = installed is not null && !orientation,
                 Installation = orientation ? installed?.Installation : null, OrientationPreview = orientation,
