@@ -147,12 +147,14 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
         slider.RaiseEvent(new PointerPressedEventArgs(slider, pointer, window, point, 0,
             new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, 1));
         pointer.Capture(slider);
-        slider.SetCurrentValue(RangeBase.ValueProperty, 89d);
+        // With the pointer, one pixel around a multiple of 15 degrees belongs to it, which is more than half a degree here.
+        Assert.InRange(slider.Bounds.Width, 360, 590);
+        slider.SetCurrentValue(RangeBase.ValueProperty, 89.4);
         Assert.Equal(90, slider.Value);
 
         pointer.Capture(null);
         slider.SetCurrentValue(RangeBase.ValueProperty, 75d);
-        slider.SetCurrentValue(RangeBase.ValueProperty, 89d);
+        slider.SetCurrentValue(RangeBase.ValueProperty, 89.4);
 
         Assert.Equal(89, slider.Value);
         Assert.Equal(89 * Math.PI / 180, Installation(setup).Radians, 12);

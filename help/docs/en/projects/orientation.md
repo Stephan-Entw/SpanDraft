@@ -8,7 +8,7 @@ Under the same vertical load, a rectangular section deflects less on edge than w
 
 The **Orientation** row appears once you select a section. In an open project, use **File → Beam sections …**.
 
-**Other angle…** opens the preview. The slider snaps at 15° intervals. Enter any intermediate angle from −180° to 180° directly in the field. [Custom sections](#manual) restrict the available angles.
+**Other angle…** opens the preview. The slider offers whole degrees, plus the principal axis positions **U** and **V** if the section has them. Enter any other angle from −180° to 180° directly in the field, including decimals. [Custom sections](#manual) restrict the available angles.
 
 **Create** or **Apply** confirms the draft. Duplicating a segment preserves its orientation.
 

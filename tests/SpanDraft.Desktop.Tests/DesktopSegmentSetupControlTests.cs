@@ -231,7 +231,8 @@ public sealed class DesktopSegmentSetupControlTests
         var input = Find<TextBox>(view, "AngleInput");
         slider.Focus();
         slider.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Right });
-        Assert.Equal(33.5, slider.Value, 8);
+        // The slider offers whole degrees, whatever was entered before.
+        Assert.Equal(33, slider.Value, 8);
         Assert.Equal(slider.Value, card.Degrees);
         Assert.Equal(card.AngleText, input.Text);
         var pointer = new Pointer(74, PointerType.Mouse, true);

@@ -52,11 +52,12 @@ public partial class SegmentEditor : UserControl
 
     private static void StepAngle(SetupSegmentCard card, KeyEventArgs e)
     {
-        if (!card.DiscreteInstallation || card.Choices.Count == 0) return;
-        int direction = e.Key is Key.Right or Key.Up or Key.PageUp ? 1 :
-            e.Key is Key.Left or Key.Down or Key.PageDown ? -1 : 0;
+        // Without a restriction the page keys keep the larger steps of the slider.
+        bool pages = card.DiscreteInstallation;
+        int direction = e.Key is Key.Right or Key.Up || pages && e.Key == Key.PageUp ? 1 :
+            e.Key is Key.Left or Key.Down || pages && e.Key == Key.PageDown ? -1 : 0;
         if (direction == 0) return;
-        card.ApplyAngle(card.Step(card.Installation, direction));
+        card.StepAngle(direction);
         e.Handled = true;
     }
 

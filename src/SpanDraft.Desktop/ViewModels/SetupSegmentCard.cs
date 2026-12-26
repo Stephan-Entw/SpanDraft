@@ -129,9 +129,19 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
             if (Choices.Count != 0) ApplyAngle(Nearest(degrees), negative: degrees < 0);
             return;
         }
-        var tick = Math.Round(degrees / 15) * 15;
-        if (width > 0 && Math.Abs(degrees - tick) * width / 360 <= 6) degrees = tick;
-        SetAngle(degrees * Math.PI / 180, null);
+        ApplyAngle(InstallationSelection.SliderAngle(_specialAngles, degrees, width > 0 ? 360 / width : 0), negative: degrees < 0);
+    }
+
+    /// <summary>Moves the slider by one of the angles it offers.</summary>
+    internal void StepAngle(int direction)
+    {
+        if (DiscreteInstallation)
+        {
+            if (Choices.Count != 0) ApplyAngle(Step(Installation, direction));
+            return;
+        }
+        var (angle, degrees) = InstallationSelection.NextSliderAngle(_specialAngles, Degrees, direction);
+        ApplyAngle(angle, negative: degrees < 0);
     }
 
     internal void Select() => _setup.Activate(Id);
@@ -209,13 +219,16 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
     }
 
     internal int Period => _period;
+    // The angles between whole degrees that the slider offers all the same.
+    private IReadOnlyList<SectionInstallation> _specialAngles = [];
     private IEnumerable<SegmentOrientationOption> Presets(ISectionDefinition section)
     {
-        // The shape determines the presets. The slider retains every exact installation.
+        // The shape determines the presets. The input field accepts every other angle.
         if (SectionDefinitionCompatibility.Normalize(section) is not IGeometricSectionDefinition geometry) return [];
         _period = InstallationSelection.Period(geometry);
-        return InstallationSelection.Presets(geometry, angle => !DiscreteInstallation || IsChoice(angle))
-            .Select(preset => new SegmentOrientationOption(this, new SegmentBending.InstalledGeometry(preset.Installation), preset.Label,
+        var presets = InstallationSelection.Presets(geometry, angle => !DiscreteInstallation || IsChoice(angle));
+        _specialAngles = InstallationSelection.SpecialAngles(presets);
+        return presets.Select(preset => new SegmentOrientationOption(this, new SegmentBending.InstalledGeometry(preset.Installation), preset.Label,
                 -preset.Installation.Radians * 180 / Math.PI, preset.IsAllowed));
     }
     public IReadOnlyList<SegmentOrientationOption> Orientations { get; private set; } = [];
@@ -249,19 +262,20 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
         Choices = DiscreteInstallation && draft.Section is IGeometricSectionDefinition geometry
             ? InstallationSelection.Choices(geometry, Installation, _setup.ResultPresentation)
             : [];
-        AngleTicks = DiscreteInstallation
-            ? new(Choices.Select(c => c.Installation.Radians * 180 / Math.PI))
-            : new(Enumerable.Range(-12, 25).Select(i => i * 15d));
         if (wasDiscrete != DiscreteInstallation) ResetAngleInput();
-        Notify(nameof(AngleTicks));
         Notify(nameof(DiscreteInstallation));
         Notify(nameof(AngleHint));
+        _specialAngles = [];
         Orientations = ShowAngles
             ? Presets(draft.Section!).ToArray()
             : ShowOrientation && draft.Section is { Axes.Count: > 1 } section && draft.Bending is SegmentBending.PlanarAxis
                 ? section.Axes.Select(axis => new SegmentOrientationOption(this, new SegmentBending.PlanarAxis(axis.AxisDesignation),
                     new AxisChoice(axis.AxisDesignation).Label, 0, true)).ToArray()
                 : [];
+        AngleTicks = DiscreteInstallation
+            ? new(Choices.Select(c => c.Installation.Radians * 180 / Math.PI))
+            : new(Enumerable.Range(-12, 25).Select(i => i * 15d).Concat(_specialAngles.Select(angle => angle.Radians * 180 / Math.PI)).Order());
+        Notify(nameof(AngleTicks));
         Notify(nameof(Orientations));
         Notify(nameof(ShowAngles));
     }

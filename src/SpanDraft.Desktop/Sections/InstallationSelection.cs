@@ -1,5 +1,6 @@
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
+using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.ViewModels;
@@ -108,6 +109,45 @@ internal static class InstallationSelection
     internal static InstallationChoice Step(IReadOnlyList<InstallationChoice> choices, double current, int direction) =>
         direction > 0 ? choices.FirstOrDefault(c => c.Installation.Radians > current) ?? choices[0]
             : choices.LastOrDefault(c => c.Installation.Radians < current) ?? choices[^1];
+
+    /// <summary>
+    /// The angles a slider offers beside the whole degrees: the presets between them, which are the principal axes, and their quarter turns.
+    /// </summary>
+    internal static IReadOnlyList<SectionInstallation> SpecialAngles(IEnumerable<InstallationPreset> presets) =>
+        [.. presets.Select(preset => preset.Installation).Where(angle => Math.Abs(Degrees(angle) - Math.Round(Degrees(angle))) > SameAngle)
+            .SelectMany(angle => Enumerable.Range(0, 4).Select(angle.AddQuarterTurns))
+            .DistinctBy(angle => angle.Radians).OrderBy(angle => angle.Radians)];
+
+    /// <summary>
+    /// The angle a slider stands for at this position: a whole degree or a special angle. The multiples of 15 degrees and the
+    /// special angles attract the thumb within one pixel, because a short slider has less than one pixel for a degree.
+    /// </summary>
+    /// <param name="pixel">The degrees one pixel stands for; 0 without a pointer.</param>
+    internal static SectionInstallation SliderAngle(IReadOnlyList<SectionInstallation> special, double degrees, double pixel)
+    {
+        var marked = Nearest(15);
+        return Distance(marked) <= pixel ? marked : Nearest(1);
+
+        double Distance(SectionInstallation angle) => Math.Abs(Math.IEEERemainder(Degrees(angle) - degrees, 360));
+        SectionInstallation Nearest(int step) => special.Append(FromDegrees(Math.Round(degrees / step) * step)).MinBy(Distance);
+    }
+
+    /// <summary>The next whole degree or special angle in this direction, and the degrees it is shown with, at most 180.</summary>
+    internal static (SectionInstallation Angle, double Degrees) NextSliderAngle(IReadOnlyList<SectionInstallation> special, double degrees, int direction)
+    {
+        double next = Math.Clamp(direction > 0 ? Math.Floor(degrees + SameAngle) + 1 : Math.Ceiling(degrees - SameAngle) - 1, -180, 180);
+        foreach (var angle in direction > 0 ? special : special.Reverse())
+            if ((Degrees(angle) - degrees) * direction > SameAngle && (next - Degrees(angle)) * direction > SameAngle)
+                return (angle, Degrees(angle));
+        return (FromDegrees(next), next);
+    }
+
+    // Far below every angle that can be told apart, and far above the rounding of a conversion.
+    private const double SameAngle = 1e-9;
+    private static double Degrees(SectionInstallation angle) => angle.Radians * 180 / Math.PI;
+    // Converted like an entered number. A product of doubles would show some whole degrees with a remainder.
+    private static SectionInstallation FromDegrees(double degrees) =>
+        SectionInstallation.FromRadians((PresentationNumber.FromDouble(degrees) * UnitCatalog.Degree.Scale).ToDouble());
 
     // The other sections already form a valid chain with a manual section. Only
     // this tensor can introduce coupling. The full chain is checked on commit.

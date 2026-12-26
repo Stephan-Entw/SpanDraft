@@ -104,7 +104,9 @@ segment editor in each card that the model panel uses for the selected segment.
 Shapes that a quarter turn keeps offer a diagonal preset. Sections with principal
 axes U and V expose them, except where a quarter turn keeps the shape and other
 orientations are allowed: there only rounded coordinates give these axes a direction.
-A custom angle remains exact until explicitly changed. Manual profiles expose only their tabulated axes.
+A custom angle remains exact until explicitly changed. The angle slider offers whole
+degrees and the exact principal axis presets; the input field accepts any angle.
+Manual profiles expose only their tabulated axes.
 All orientation changes belong to the segment draft and apply with it.
 
 Compatibility is evaluated against the other confirmed segments, including

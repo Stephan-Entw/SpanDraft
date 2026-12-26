@@ -8,7 +8,7 @@ Ein hochkant eingebautes Rechteck biegt sich unter derselben vertikalen Last wen
 
 Die Zeile **Einbaulage** erscheint nach der Profilwahl im Abschnitt. Im geöffneten Projekt erreichen Sie sie über **Datei → Balkenabschnitte …**.
 
-Für einen freien Winkel öffnet **Anderer Winkel …** die Vorschau. Der Regler rastet in 15°-Schritten ein. Exakte Zwischenwerte von −180° bis 180° lassen sich direkt eingeben. Bei [manuellen Querschnitten](#manuell) ist die Auswahl eingeschränkt.
+Für einen freien Winkel öffnet **Anderer Winkel …** die Vorschau. Der Regler bietet ganze Grad an und dazu die Hauptachsenlagen **U** und **V**, falls das Profil sie hat. Jeder andere Winkel von −180° bis 180° lässt sich direkt eingeben, auch mit Nachkommastellen. Bei [manuellen Querschnitten](#manuell) ist die Auswahl eingeschränkt.
 
 **Erstellen** oder **Übernehmen** bestätigt den Entwurf. Beim Duplizieren eines Abschnitts bleibt seine Einbaulage erhalten.
 

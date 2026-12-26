@@ -1,3 +1,4 @@
+using System.Globalization;
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
@@ -705,6 +706,96 @@ public sealed class DesktopSegmentSetupTests
         Assert.Equal(new SegmentBending.InstalledGeometry(SectionInstallation.Zero.AddQuarterTurns(3)), setup.Bending);
         Assert.Null(card.AngleError);
         Assert.True(setup.CanApply);
+    }
+
+    [Theory]
+    [InlineData(200)]
+    [InlineData(1000)]
+    public void TheFreeSliderOffersWholeDegreesOnly(double width)
+    {
+        var card = FreeCard(Rectangle(.07, .1));
+        Assert.Equal(Enumerable.Range(-12, 25).Select(i => i * 15d), card.AngleTicks);
+        for (double degrees = -180; degrees <= 180; degrees += .37)
+        {
+            card.Slide(degrees, width);
+            Assert.Equal(Math.Round(card.Degrees), card.Degrees, 9);
+            Assert.InRange(Math.Abs(card.Degrees - degrees), 0, Math.Max(.5, 360 / width) + 1e-9);
+            Assert.Equal(Math.Round(card.Degrees).ToString(CultureInfo.InvariantCulture), card.AngleText.Replace('−', '-'));
+        }
+        // Every whole degree is the angle that an entered number gives.
+        for (int degrees = -179; degrees <= 180; degrees++)
+        {
+            card.Slide(degrees, 0);
+            var slid = card.Installation;
+            card.AngleText = "0";
+            card.AngleText = degrees.ToString(CultureInfo.InvariantCulture);
+            Assert.Equal(card.Installation, slid);
+        }
+        // A quarter turn is exact. Where a degree is wider than a pixel, its neighbours can be reached.
+        card.Slide(89.6, width);
+        Assert.Equal(SectionInstallation.QuarterTurn, card.Installation);
+        card.Slide(89, width);
+        Assert.Equal(width > 360 ? 89 : 90, card.Degrees, 9);
+        // The page keys and other tools set a value without a pointer.
+        card.Slide(47.5, 0);
+        Assert.Equal(48, card.Degrees, 9);
+    }
+
+    [Fact]
+    public void TheFreeSliderKeepsAnEnteredAngleUntilItMoves()
+    {
+        var card = FreeCard(Rectangle(.07, .1));
+        foreach (var (entered, direction, next) in new[] { ("32.4567", 1, 33d), ("32.4567", -1, 32), ("-0.25", 1, 0), ("-0.25", -1, -1), ("33", 1, 34), ("33", -1, 32), ("180", 1, 180), ("-180", -1, -180), ("-180", 1, -179) })
+        {
+            card.AngleText = entered.Replace(".", CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator);
+            Assert.Equal(double.Parse(entered, CultureInfo.InvariantCulture), card.Degrees, 9);
+            card.StepAngle(direction);
+            Assert.Equal(next, card.Degrees, 9);
+        }
+    }
+
+    [Fact]
+    public void TheFreeSliderOffersThePrincipalAxesOfAnAngleSectionExactly()
+    {
+        var angle = new AngleSectionGeometry(M(.1), M(.06), M(.008), M(.01));
+        var card = FreeCard(angle);
+        var upright = SectionInstallation.FromPlanarAxis(angle, SectionAxisDesignation.U);
+        var positions = Enumerable.Range(0, 4).Select(upright.AddQuarterTurns).OrderBy(position => position.Radians).ToArray();
+        Assert.Equal(25 + 4, card.AngleTicks.Count);
+        Assert.Equal(card.AngleTicks.Order(), card.AngleTicks);
+        foreach (var position in positions)
+        {
+            double degrees = position.Radians * 180 / Math.PI;
+            Assert.True(Math.Abs(degrees - Math.Round(degrees)) > .01);
+            Assert.Contains(degrees, card.AngleTicks);
+            card.Slide(degrees + .1, 1000);
+            Assert.Equal(position, card.Installation);
+            Assert.True(InstalledSectionTensor.For(angle, card.Installation).IsDecoupled);
+            // The arrow keys stop there between the whole degrees on either side.
+            foreach (int direction in new[] { 1, -1 })
+            {
+                double before = direction > 0 ? Math.Floor(degrees) : Math.Ceiling(degrees);
+                card.Slide(before + direction * -2, 0);
+                foreach (double expected in new[] { before - direction, before, degrees, before + direction, before + 2 * direction })
+                {
+                    card.StepAngle(direction);
+                    Assert.Equal(expected, card.Degrees, 9);
+                }
+            }
+        }
+        // The principal axes of an equal angle stand at whole degrees.
+        Assert.Equal(25, FreeCard(new AngleSectionGeometry(M(.1), M(.1), M(.008), M(.01))).AngleTicks.Count);
+    }
+
+    private static SetupSegmentCard FreeCard(ISectionDefinition section)
+    {
+        var main = new MainWindowViewModel();
+        main.NewCommand.Execute(null);
+        main.Setup.SelectedSection = section;
+        var card = main.Setup.SelectedCard;
+        card.Expanded = true;
+        Assert.False(card.DiscreteInstallation);
+        return card;
     }
 
     [Fact]
