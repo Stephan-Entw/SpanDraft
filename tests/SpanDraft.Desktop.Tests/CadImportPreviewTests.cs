@@ -1081,9 +1081,11 @@ public sealed class CadImportPreviewTests
         Relayout(window, 1300, 800);
         var canvas = Named<CadPreviewCanvas>(window, "DrawingCanvas");
         var square = Stroke(model, 0, 0, 4, 0);
-        model.Click(square.Entity, square.Curve);
+        // The click prepares the section by itself, so the view without a result is the one before it.
         var (fitted, width) = (canvas.Zoom, canvas.Bounds.Width);
+        model.Click(square.Entity, square.Curve);
         Complete(window.PrepareAsync());
+        WaitUntil(() => model is { IsBusy: false, HasSection: true });
         Relayout(window, 1300, 800);
         Assert.Equal(width - 360, canvas.Bounds.Width, 3);
         Assert.True(canvas.IsEffectivelyVisible);
