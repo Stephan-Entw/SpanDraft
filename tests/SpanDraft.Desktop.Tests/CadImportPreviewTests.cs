@@ -1350,6 +1350,7 @@ public sealed class CadImportPreviewTests
             ("RailClearButton", "CadClearSelection", "Auswahl aufheben"),
             ("RailLineButton", "CadLine", "Linie"), ("RailArcButton", "CadArc", "Kreisbogen"),
             ("RailRotateButton", "CadRotate", "Drehen"), ("RailMirrorButton", "CadMirror", "Spiegeln"),
+            ("RailMeasureButton", "CadMeasure", "Messen"),
             ("RailZoomInButton", "ZoomIn", "Vergrößern"), ("RailZoomOutButton", "ZoomOut", "Verkleinern"), ("RailFitButton", "ZoomFit", "Ansicht einpassen"),
         ];
         var tools = Named<StackPanel>(window, "ImportRailTools").Children.OfType<Button>().ToArray();
@@ -1375,7 +1376,7 @@ public sealed class CadImportPreviewTests
         Assert.Equal(area.Bounds.Width, canvas.TranslatePoint(new Point(canvas.Bounds.Width, 0), area)!.Value.X, 3);
 
         // Without a drawing there is nothing to zoom or clear.
-        string[] needDrawing = ["RailClearButton", "RailLineButton", "RailArcButton", "RailRotateButton", "RailMirrorButton", "RailZoomInButton", "RailZoomOutButton", "RailFitButton"];
+        string[] needDrawing = ["RailClearButton", "RailLineButton", "RailArcButton", "RailRotateButton", "RailMirrorButton", "RailMeasureButton", "RailZoomInButton", "RailZoomOutButton", "RailFitButton"];
         Assert.All(needDrawing, name => Assert.False(Named<Button>(window, name).IsEffectivelyEnabled, name));
         Complete(window.LoadDrawingAsync(Read(ClosedSquare)));
         DesktopControlEnvironment.ArrangeSection(window, 1100, 650);

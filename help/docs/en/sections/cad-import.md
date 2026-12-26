@@ -10,7 +10,7 @@ For extrusions and special profiles that none of the [basic shapes](dimensions.m
     <li class="top" data-anchor="cad-import#zeichnung"><a href="#selection"><b>Drawing</b><span>Click the material</span></a></li>
     <li class="top end" data-anchor="cad-import#uebernehmen"><a href="#import"><b>Apply</b><span>Hand over the section</span></a></li>
     <li class="bottom" data-anchor="cad-import#groesse"><a href="#size"><b>Size</b><span>Check unit and scale</span></a></li>
-    <li class="bottom high" data-anchor="cad-import#werkzeuge"><a href="#selection"><b>Tools</b><span>Select, add, rotate</span></a></li>
+    <li class="bottom high" data-anchor="cad-import#werkzeuge"><a href="#selection"><b>Tools</b><span>Select, add, measure</span></a></li>
     <li class="bottom" data-anchor="cad-import#werte"><a href="properties.md"><b>Section properties</b><span>Check the result</span></a></li>
   </ol>
 </figure>
@@ -32,6 +32,18 @@ The position in the drawing becomes the 0° orientation. **Rotate** and **Mirror
     A drawing in inches that is read as millimeters gives a valid but far too small profile. Compare the **Outer size** with the drawing before you apply.
 
 If the file names no unit, SpanDraft assumes millimeters and says so. For a drawing at a scale of 2:1, enter this ratio under **Scale**.
+
+## Measure distances and radii { #measure }
+
+Use **Measure** in the toolbar to check a wall thickness, a slot width or a radius, for example to confirm the unit and the scale.
+
+<figure class="spandraft-detail" style="--screenshot-width: 34rem"><img src="../assets/screenshots/cad-messen.png" alt="Measured width of the left chamber: the dimension line is perpendicular to the web, with 25.5 mm beside it."></figure>
+
+- **Point to point** – click any two places on the outline. The pointer snaps to ends and intersections.
+- **Point to line** – click a place on the outline, then the straight line the dimension line should be perpendicular to. If the line does not reach that far, a dashed extension shows where the distance is measured.
+- **Radius** – click an arc or a circle.
+
+The result stays until the next click on the outline or until Esc, and it is not saved. If a rounded corner consists of many short lines, the drawing contains no radius. SpanDraft tells you so.
 
 ## Select material and holes { #selection }
 

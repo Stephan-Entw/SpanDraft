@@ -39,9 +39,11 @@ public sealed partial class CadImportWorkspaceView : UserControl
         DrawingCanvas.Hovered += (at, radius, straight) => { _model?.Hover(at, radius, straight); PlaceSketchLabel(); };
         DrawingCanvas.Picked += (at, radius, straight) => { _model?.Pick(at, radius, straight); PlaceSketchLabel(); };
         DrawingCanvas.CorrectionHovered += PlaceCorrectionLabel;
-        DrawingCanvas.HoverEnded += () => { _model?.EndHover(); PlaceSketchLabel(); };
+        DrawingCanvas.HoverEnded += () => { _model?.EndHover(); _model?.EndSeekMeasure(); PlaceSketchLabel(); };
         DrawingCanvas.EdgePicked += edge => { _model?.Align(edge); DrawingCanvas.HoverAgain(); PlaceSketchLabel(); };
         DrawingCanvas.EdgeSought += PlaceSketchLabel;
+        DrawingCanvas.MeasureSought += (at, reach) => { _model?.SeekMeasure(at, reach); PlaceSketchLabel(); };
+        DrawingCanvas.MeasurePicked += (at, reach) => { _model?.Measure(at, reach); PlaceSketchLabel(); };
         AnglePopup.PropertyChanged += (_, e) => { if (e.Property == Popup.IsOpenProperty) MarkRotate(); };
         AngleEditor.Finished += () => { AnglePopup.IsOpen = false; DrawingCanvas.Focus(); };
         // Escape first leaves what is being drawn, then the drawing tool, then the note. Only without them does it clear the selection.
@@ -111,6 +113,19 @@ public sealed partial class CadImportWorkspaceView : UserControl
             if (model.IsDrawing) DrawingCanvas.Focus();
             PlaceSketchLabel();
         }
+        if (e.PropertyName is nameof(CadImportWorkspaceViewModel.Measures))
+        {
+            DrawingCanvas.Measures = _model?.Measures ?? [];
+            DrawingCanvas.InvalidateVisual();
+            PlaceSketchLabel();
+        }
+        if (e.PropertyName is nameof(CadImportWorkspaceViewModel.IsMeasuring) && _model is { } measuring && measuring.IsMeasuring != DrawingCanvas.IsMeasuring)
+        {
+            DrawingCanvas.IsMeasuring = measuring.IsMeasuring;
+            RailMeasureButton.Classes.Set("selected", measuring.IsMeasuring);
+            PlaceSketchLabel();
+            if (measuring.IsMeasuring) Dispatcher.UIThread.Post(() => DrawingCanvas.Focus(), DispatcherPriority.Input);
+        }
         if (e.PropertyName is nameof(CadImportWorkspaceViewModel.IsAligning) && _model is { } aligning && aligning.IsAligning != DrawingCanvas.IsAligning)
         {
             DrawingCanvas.IsAligning = aligning.IsAligning;
@@ -138,6 +153,9 @@ public sealed partial class CadImportWorkspaceView : UserControl
         canvas.Sketch = model?.Sketch;
         canvas.IsAligning = model?.IsAligning == true;
         canvas.IsDrawing = model?.IsDrawing == true;
+        canvas.IsMeasuring = model?.IsMeasuring == true;
+        RailMeasureButton.Classes.Set("selected", canvas.IsMeasuring);
+        canvas.Measures = model?.Measures ?? [];
         bool spaceChanged = canvas.Space != model?.ActiveSpace;
         canvas.Space = model?.ActiveSpace;
         canvas.Pose = model?.Pose ?? CadDrawingPose.Original;
@@ -185,9 +203,17 @@ public sealed partial class CadImportWorkspaceView : UserControl
     // changes to the other side, so it never covers the point it belongs to.
     private void PlaceSketchLabel()
     {
-        SketchLabel.IsVisible = DrawingCanvas is { IsDrawing: true, PointerAt: not null } or { IsAligning: true, PointerAt: not null };
-        if (DrawingCanvas.PointerAt is not { } at || !SketchLabel.IsVisible) return;
         const double right = 16, below = 18, margin = 4;
+        // A finished measurement keeps its label, also while the pointer is elsewhere.
+        if (_model?.LabelledMeasure is { } measure)
+        {
+            var place = DrawingCanvas.Screen(measure.At);
+            SketchLabel.IsVisible = new Rect(DrawingCanvas.Bounds.Size).Contains(place);
+            PlaceBeside(SketchLabel, place, right, below, margin);
+            return;
+        }
+        SketchLabel.IsVisible = DrawingCanvas is { IsMeasuring: true, PointerAt: not null } or { IsDrawing: true, PointerAt: not null } or { IsAligning: true, PointerAt: not null };
+        if (DrawingCanvas.PointerAt is not { } at || !SketchLabel.IsVisible) return;
         PlaceBeside(SketchLabel, at, right, below, margin);
     }
 
@@ -233,8 +259,8 @@ public sealed partial class CadImportWorkspaceView : UserControl
     {
         base.OnKeyDown(e);
         if (e.Handled || e.Source is TextBox) return;
-        // Wherever the focus is, Escape ends picking an edge.
-        if (e.Key == Key.Escape && _model is { IsAligning: true })
+        // Wherever the focus is, Escape ends picking an edge and measuring.
+        if (e.Key == Key.Escape && _model is { IsAligning: true } or { IsMeasuring: true })
         {
             e.Handled = _model.LeaveDrawing();
             DrawingCanvas.HoverAgain();

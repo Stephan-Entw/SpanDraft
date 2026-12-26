@@ -92,6 +92,25 @@ public sealed class CadPreviewCanvas : Control
             Cursor = drawingTool ? new Cursor(StandardCursorType.Cross) : null;
         }
     }
+    private bool measuring;
+    /// <summary>With a measuring tool a click measures at the elements of the drawing.</summary>
+    internal bool IsMeasuring
+    {
+        get => measuring;
+        set
+        {
+            if (measuring == value) return;
+            measuring = value;
+            PointerAt = null;
+            SeekCorrection(null);
+            Cursor = value || drawingTool ? new Cursor(StandardCursorType.Cross) : null;
+        }
+    }
+    /// <summary>What is measured at the moment.</summary>
+    internal IReadOnlyList<CadMeasure> Measures { get; set; } = [];
+    /// <summary>The pointer has moved to a position, or clicks there, while measuring. Both come in drawing coordinates, with the reach.</summary>
+    internal event Action<Point, double>? MeasureSought;
+    internal event Action<Point, double>? MeasurePicked;
     /// <summary>The straight line a click would pick.</summary>
     internal Stroke? Edge { get; private set; }
     private CadDrawingPose pose = CadDrawingPose.Original;
@@ -256,6 +275,7 @@ public sealed class CadPreviewCanvas : Control
         if (PointerAt is not { } at) return;
         if (IsDrawing) Hovered?.Invoke(Drawing(at), SnapDistance / zoom, straight);
         else if (IsAligning) Seek(at);
+        else if (IsMeasuring) SeekMeasure(at);
     }
 
     /// <summary>What a note must not cover: the whole loose element, or the marked points with their rings.</summary>
@@ -445,8 +465,9 @@ public sealed class CadPreviewCanvas : Control
         }
         DrawPath(context, new Pen(accent, 2.5, new DashStyle([4, 2.5], 0)), GapPreview);
         if (IsDrawing && Sketch is { } sketch) DrawSketch(context, sketch, accent);
+        foreach (var measure in IsMeasuring ? Measures : []) DrawMeasure(context, measure, accent);
         if (Edge is { } edge) context.DrawLine(new Pen(accent, 4, lineCap: PenLineCap.Round), Screen(edge.Points[0]), Screen(edge.Points[1]));
-        if (dragStart is { } start && !panning && !IsDrawing && !IsAligning)
+        if (dragStart is { } start && !panning && !IsDrawing && !IsAligning && !IsMeasuring)
             context.DrawRectangle(null, new Pen(accent, 1, new DashStyle([4, 3], 0)), new Rect(start, dragCurrent));
 
         void DrawOpen(PlacedPoint node, bool decision, IBrush color) =>
@@ -490,17 +511,49 @@ public sealed class CadPreviewCanvas : Control
         if (sketch.Marker is not { } marker) return;
         var extension = new Pen(Brush("TextSecondary", Brushes.Gray), 1, new DashStyle([4, 4], 0));
         foreach (var end in sketch.Guides) context.DrawLine(extension, Screen(end), Screen(ToPoint(marker)));
-        // The usual marks of CAD programs: a square for an end point, a cross for an intersection or a corner, a circle for a tangent.
-        var at = Screen(ToPoint(marker));
+        DrawSnap(context, Screen(ToPoint(marker)), sketch.Snap);
+    }
+
+    // The usual marks of CAD programs: a square for an end point, a cross for an intersection or a corner, a circle for a tangent.
+    private void DrawSnap(DrawingContext context, Point at, CadSnapKind snap)
+    {
         var pen = new Pen(Brush("AccentPressed", Brushes.Navy), 2);
         const double half = 6;
-        if (sketch.Snap == CadSnapKind.Endpoint) context.DrawRectangle(null, pen, new Rect(at.X - half, at.Y - half, 2 * half, 2 * half));
-        else if (sketch.Snap == CadSnapKind.Tangent) context.DrawEllipse(null, pen, at, half, half);
+        if (snap == CadSnapKind.Endpoint) context.DrawRectangle(null, pen, new Rect(at.X - half, at.Y - half, 2 * half, 2 * half));
+        else if (snap == CadSnapKind.Tangent) context.DrawEllipse(null, pen, at, half, half);
         else
         {
             context.DrawLine(pen, at + new Vector(-half, -half), at + new Vector(half, half));
             context.DrawLine(pen, at + new Vector(-half, half), at + new Vector(half, -half));
         }
+    }
+
+    private void DrawMeasure(DrawingContext context, CadMeasure measure, IBrush accent)
+    {
+        if (measure.Element is { } element)
+            for (int i = 1; i < element.Points.Length; i++)
+                context.DrawLine(new Pen(accent, 4, lineCap: PenLineCap.Round), Screen(element.Points[i - 1]), Screen(element.Points[i]));
+        if (measure.Extension is { } extension)
+            context.DrawLine(new Pen(Brush("TextSecondary", Brushes.Gray), 1, new DashStyle([4, 4], 0)), Screen(extension.From), Screen(extension.To));
+        var points = measure.Points.Select(Screen).ToArray();
+        if (points is [var from, var to])
+        {
+            context.DrawLine(new Pen(accent, 2), from, to);
+            const double corner = 8;
+            Vector back = from - to;
+            if (measure is { IsPerpendicular: true, Element: { } line } && back.Length > 2 * corner)
+            {
+                Vector up = back / back.Length * corner, along = Screen(line.Points[^1]) - Screen(line.Points[0]);
+                // On the side where more of the line is.
+                if (Vector.Dot(Screen(line.Points[0]) + along / 2 - to, along) < 0) along = -along;
+                along = along / along.Length * corner;
+                var pen = new Pen(accent, 1);
+                context.DrawLine(pen, to + up, to + up + along);
+                context.DrawLine(pen, to + up + along, to + along);
+            }
+        }
+        foreach (var point in points) context.DrawEllipse(accent, null, point, 3.5, 3.5);
+        if (measure.Snap != CadSnapKind.None) DrawSnap(context, points[^1], measure.Snap);
     }
 
     private void DrawElements(DrawingContext context, CadImportProblem place, Pen pen)
@@ -535,9 +588,9 @@ public sealed class CadPreviewCanvas : Control
         if (!properties.IsLeftButtonPressed && !properties.IsMiddleButtonPressed && !properties.IsRightButtonPressed) return;
         Focus();
         panning = !properties.IsLeftButtonPressed; dragStart = dragCurrent = e.GetPosition(this); e.Pointer.Capture(this); e.Handled = true;
-        if (!IsDrawing && !IsAligning) return;
+        if (!IsDrawing && !IsAligning && !IsMeasuring) return;
         if (panning) { LeavePointer(); return; }
-        if (IsAligning) return;
+        if (!IsDrawing) return;
         // The first point is set at once, so that the element can also be drawn by dragging to its second point.
         bool begins = Sketch is not { Points.Length: > 0 };
         Input(Picked, e);
@@ -570,6 +623,12 @@ public sealed class CadPreviewCanvas : Control
             InvalidateVisual();
         }
         EdgeSought?.Invoke();
+    }
+
+    private void SeekMeasure(Point at)
+    {
+        PointerAt = new Rect(Bounds.Size).Contains(at) ? at : null;
+        MeasureSought?.Invoke(Drawing(at), SnapDistance / zoom);
     }
 
     private Stroke? Nearest(Point at, IEnumerable<Stroke> among)
@@ -616,7 +675,7 @@ public sealed class CadPreviewCanvas : Control
     private void SeekCorrection(Point? at)
     {
         correctionPointer = at;
-        var found = at is { } point && !IsDrawing && !IsAligning ? Marks.Select(mark => (Mark: mark, Distance: Point.Distance(point, Screen(ToPoint(mark[0].At)))))
+        var found = at is { } point && !IsDrawing && !IsAligning && !IsMeasuring ? Marks.Select(mark => (Mark: mark, Distance: Point.Distance(point, Screen(ToPoint(mark[0].At)))))
             .Where(mark => mark.Distance <= HitDistance).OrderBy(mark => mark.Distance).FirstOrDefault().Mark : null;
         if (found is null && HoveredCorrection is null) return;
         if (!ReferenceEquals(found, HoveredCorrection)) InvalidateVisual();
@@ -635,7 +694,7 @@ public sealed class CadPreviewCanvas : Control
     {
         base.OnPointerExited(e);
         SeekCorrection(null);
-        if (IsDrawing || IsAligning) LeavePointer();
+        if (IsDrawing || IsAligning || IsMeasuring) LeavePointer();
         else HoverArea(null);
     }
 
@@ -643,6 +702,7 @@ public sealed class CadPreviewCanvas : Control
     {
         if (IsDrawing && (dragStart is null || !panning)) { Input(Hovered, e); return; }
         if (IsAligning && (dragStart is null || !panning)) { Seek(e.GetPosition(this)); return; }
+        if (IsMeasuring && (dragStart is null || !panning)) { SeekMeasure(e.GetPosition(this)); return; }
         var p = e.GetPosition(this);
         if (dragStart is null) { HoverArea(p); SeekCorrection(p); return; }
         SeekCorrection(null);
@@ -665,6 +725,12 @@ public sealed class CadPreviewCanvas : Control
         {
             Seek(end);
             if (!panning && Point.Distance(start, end) < 5 && Edge is { } edge) EdgePicked?.Invoke(edge);
+        }
+        else if (IsMeasuring)
+        {
+            // A click that is pulled away means nothing, as elsewhere.
+            if (!panning && Point.Distance(start, end) < 5) MeasurePicked?.Invoke(Drawing(start), SnapDistance / zoom);
+            SeekMeasure(end);
         }
         else if (!panning)
         {

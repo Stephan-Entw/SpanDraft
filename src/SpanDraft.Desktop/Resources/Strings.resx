@@ -867,6 +867,17 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportMirrorSideways" xml:space="preserve"><value>Left ↔ right</value></data>
   <data name="CadImportMirrorUpright" xml:space="preserve"><value>Top ↕ bottom</value></data>
   <data name="CadImportPickEdge" xml:space="preserve"><value>Pick a straight edge</value></data>
+  <data name="CadImportMeasure" xml:space="preserve"><value>Measure</value></data>
+  <data name="CadImportMeasureTip" xml:space="preserve"><value>Measure distances and radii at the contour. The result stays until the next click or Esc.</value></data>
+  <data name="CadImportMeasurePoints" xml:space="preserve"><value>Point to point</value></data>
+  <data name="CadImportMeasureLine" xml:space="preserve"><value>Point to line</value></data>
+  <data name="CadImportMeasureRadius" xml:space="preserve"><value>Radius</value></data>
+  <data name="CadImportMeasureFirst" xml:space="preserve"><value>Pick a point on the contour</value></data>
+  <data name="CadImportMeasureSecond" xml:space="preserve"><value>Pick a second point on the contour</value></data>
+  <data name="CadImportMeasureTo" xml:space="preserve"><value>Pick a straight line</value></data>
+  <data name="CadImportMeasureArc" xml:space="preserve"><value>Pick an arc or a circle</value></data>
+  <data name="CadImportMeasureDivided" xml:space="preserve"><value>Curve made of short lines, no radius available</value></data>
+  <data name="CadImportMeasureNoRadius" xml:space="preserve"><value>No uniform radius</value></data>
   <data name="CadImportAngle" xml:space="preserve"><value>Angle</value></data>
   <data name="CadImportAngleHint" xml:space="preserve"><value>Positive: counter-clockwise</value></data>
   <data name="CadImportAngleError" xml:space="preserve"><value>Enter an angle from −360° to 360°</value></data>

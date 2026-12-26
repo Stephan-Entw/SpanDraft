@@ -53,14 +53,15 @@ public sealed partial class CadImportWorkspaceViewModel
     /// <summary>The element being drawn with the current position of the pointer.</summary>
     internal CadSketch? Sketch { get => _sketch; private set => Set(ref _sketch, value); }
     /// <summary>The point the next click sets, for the label at the pointer.</summary>
-    public string? SketchStep => IsAligning ? Strings.CadImportPickEdge : !IsDrawing ? null : (picked.Count switch
+    public string? SketchStep => IsAligning ? Strings.CadImportPickEdge : IsMeasuring ? MeasureStep : !IsDrawing ? null : (picked.Count switch
     {
         0 => Strings.CadImportSketchStart,
         1 => Strings.CadImportSketchEnd,
         _ => Strings.CadImportSketchCurvature,
     }) + (SketchMeasure is null ? "" : " ·");
     /// <summary>The length or the radius a click would give the element, measured at the point taken over.</summary>
-    public string? SketchMeasure { get; private set; }
+    public string? SketchMeasure { get => IsMeasuring ? MeasuredText : drawnMeasure; private set => drawnMeasure = value; }
+    private string? drawnMeasure;
 
     private void NotifySketch()
     {
@@ -159,10 +160,11 @@ public sealed partial class CadImportWorkspaceViewModel
     /// <summary>Makes the correction taken back last again. The points of an element being drawn stay as they are.</summary>
     internal bool Redo() => picked.Count == 0 && RedoEdit();
 
-    /// <summary>One step back from drawing: first the points set so far, then the tool. Levelling an edge ends with the tool.</summary>
+    /// <summary>One step back from drawing: first the points set so far, then the tool. Measuring ends in the same steps, and levelling an edge with the tool.</summary>
     internal bool LeaveDrawing()
     {
-        if (IsAligning) { SetMode(modeBeforeAligning); return true; }
+        if (IsMeasuring && DropMeasure()) return true;
+        if (Interrupts(_mode)) { SetMode(interrupted); return true; }
         if (EndCurvature()) return true;
         if (CancelSketch()) return true;
         if (!IsDrawing) return false;
@@ -259,7 +261,7 @@ public sealed partial class CadImportWorkspaceViewModel
         picks = [];
         ForgetAreas();
         CancelSketch();
-        if (IsAligning) SetMode(modeBeforeAligning);
+        if (Interrupts(_mode)) SetMode(interrupted);
         if (IsDrawing) SetMode(modeBeforeDrawing);
         NotifyEdits();
         Notify(nameof(Pose));
@@ -298,6 +300,8 @@ public sealed partial class CadImportWorkspaceViewModel
         gapDecisions = gapDecisions.RemoveRange(gapDecisions.Keys.Where(pair => IsGone(pair.Item1.Segment) || IsGone(pair.Item2.Segment)));
         ForgetGaps();
         ForgetPlaces(IsGone);
+        // What was measured may be gone.
+        DropMeasure();
         Notify(nameof(Geometry));
         // The user may have asked for a preparation meanwhile, also before the first round.
         bool requested = queued;

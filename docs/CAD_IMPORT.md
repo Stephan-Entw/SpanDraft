@@ -1194,6 +1194,30 @@ result is the basic position of the section, to which an installation angle of z
 refers. Contours that are separated by no more than the rounding of their coordinates,
 about 10⁻¹² mm, can touch in another orientation. The section is then refused there.
 
+### Measuring
+
+The user can measure the distance between two points of the contour, the distance from a
+point to a straight line, and the radius of an arc or a circle. A measurement informs
+only: it is no part of the drawing, the selection or the history and never causes a
+preparation.
+
+`CadMeasuring` works on the elements as they were placed, in the coordinates of the
+drawing, so no orientation affects a result. A point always lies on an element: on the
+exact line or conic, and for splines on the lines they are imported with. End points and
+intersections within reach come first, as when drawing. The distance to a line is
+perpendicular to the line or its extension. A line through the first point is not
+offered.
+
+A radius exists only where the drawing holds a circular arc. For a straight line that goes
+on with another one of similar length and a slight bend, the tool says that the curve
+consists of short lines. The limits are those for
+[simplifying divided contours](#simplifying-divided-contours), and bends below 10⁻³ rad
+count as rounding. A wrong decision only affects this message, never a value.
+
+Results follow the unit and the scale of the import. They are shown to at most a
+thousandth of a millimetre instead of being rounded like calculated results, because they
+are compared with the dimensions of a drawing.
+
 ## Dependency and verification
 
 The adapter pins [ACadSharp 3.8.60](https://www.nuget.org/packages/ACadSharp/3.8.60),

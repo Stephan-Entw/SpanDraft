@@ -10,7 +10,7 @@ Für Strangpress- und Sonderprofile, die keine der [Grundformen](querschnitt-def
     <li class="top" data-anchor="cad-import#zeichnung"><a href="#auswahl"><b>Zeichnung</b><span>Material anklicken</span></a></li>
     <li class="top end" data-anchor="cad-import#uebernehmen"><a href="#importieren"><b>Übernehmen</b><span>Querschnitt weitergeben</span></a></li>
     <li class="bottom" data-anchor="cad-import#groesse"><a href="#groesse"><b>Größe</b><span>Einheit und Maßstab prüfen</span></a></li>
-    <li class="bottom high" data-anchor="cad-import#werkzeuge"><a href="#auswahl"><b>Werkzeuge</b><span>Auswählen, ergänzen, drehen</span></a></li>
+    <li class="bottom high" data-anchor="cad-import#werkzeuge"><a href="#auswahl"><b>Werkzeuge</b><span>Auswählen, ergänzen, messen</span></a></li>
     <li class="bottom" data-anchor="cad-import#werte"><a href="querschnittswerte.md"><b>Querschnittswerte</b><span>Ergebnis kontrollieren</span></a></li>
   </ol>
 </figure>
@@ -32,6 +32,18 @@ Die Lage in der Zeichnung wird zur Einbaulage 0°. **Drehen** und **Spiegeln** r
     Eine Zeichnung in Zoll ergibt als Millimeter gelesen ein gültiges, aber viel zu kleines Profil. Vergleichen Sie die **Außenmaße** mit der Zeichnung, bevor Sie übernehmen.
 
 Nennt die Datei keine Einheit, nimmt SpanDraft Millimeter an und weist darauf hin. Bei einer Zeichnung im Maßstab 2:1 tragen Sie dieses Verhältnis unter **Maßstab** ein.
+
+## Abstände und Radien nachmessen { #messen }
+
+Mit **Messen** in der Werkzeugleiste prüfen Sie eine Wanddicke, eine Nutbreite oder einen Radius, zum Beispiel um Einheit und Maßstab zu bestätigen.
+
+<figure class="spandraft-detail" style="--screenshot-width: 34rem"><img src="../assets/screenshots/cad-messen.png" alt="Gemessene Breite der linken Kammer: Die Maßlinie steht senkrecht auf dem Steg, daneben 25,5 mm."></figure>
+
+- **Punkt zu Punkt** – zwei beliebige Stellen auf der Kontur anklicken. An Enden und Schnittpunkten rastet der Zeiger ein.
+- **Punkt zu Linie** – eine Stelle auf der Kontur anklicken, dann die gerade Linie, auf der die Maßlinie senkrecht stehen soll. Reicht die Linie nicht so weit, zeigt eine gestrichelte Verlängerung, wo gemessen wird.
+- **Radius** – einen Bogen oder Kreis anklicken.
+
+Das Maß bleibt bis zum nächsten Klick auf die Kontur oder bis Esc stehen und wird nicht gespeichert. Besteht eine Rundung aus vielen kurzen Linien, enthält die Zeichnung keinen Radius. SpanDraft weist darauf hin.
 
 ## Material und Aussparungen auswählen { #auswahl }
 

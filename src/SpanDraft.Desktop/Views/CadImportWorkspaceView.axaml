@@ -192,6 +192,24 @@
                 </Button.Flyout>
               </Button>
               <Rectangle Classes="railSeparator" />
+              <Button x:Name="RailMeasureButton" Classes="toolbar" IsEnabled="{Binding HasDrawing}"
+                      AutomationProperties.Name="{x:Static resources:Strings.CadImportMeasure}" AutomationProperties.HelpText="{x:Static resources:Strings.CadImportMeasureTip}">
+                <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadMeasure}" Stretch="Uniform" />
+                <Button.Flyout>
+                  <MenuFlyout Placement="RightEdgeAlignedTop" HorizontalOffset="14" FlyoutPresenterClasses="toolGroup">
+                    <MenuItem x:Name="MeasurePointsItem" Header="{x:Static resources:Strings.CadImportMeasurePoints}" Command="{Binding MeasurePointsCommand}">
+                      <MenuItem.Icon><Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadMeasurePoints}" Stretch="Uniform" /></MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem x:Name="MeasureLineItem" Header="{x:Static resources:Strings.CadImportMeasureLine}" Command="{Binding MeasureLineCommand}">
+                      <MenuItem.Icon><Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadMeasureLine}" Stretch="Uniform" /></MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem x:Name="MeasureRadiusItem" Header="{x:Static resources:Strings.CadImportMeasureRadius}" Command="{Binding MeasureRadiusCommand}">
+                      <MenuItem.Icon><Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadMeasureRadius}" Stretch="Uniform" /></MenuItem.Icon>
+                    </MenuItem>
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
+              <Rectangle Classes="railSeparator" />
               <Button x:Name="RailZoomInButton" Classes="toolbar" Click="ZoomIn" IsEnabled="{Binding CanNavigateDrawing}"
                       AutomationProperties.Name="{x:Static resources:Strings.CadImportZoomIn}" ToolTip.Tip="{x:Static resources:Strings.CadImportZoomInTip}">
                 <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.ZoomIn}" Stretch="Uniform" />
@@ -285,7 +303,8 @@
             <Border x:Name="SketchLabel" IsVisible="False" Padding="6,2" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
                     CornerRadius="{DynamicResource RadiusXS}">
               <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
-                <TextBlock x:Name="SketchStepText" Classes="canvasCaption" Text="{Binding SketchStep}" />
+                <TextBlock x:Name="SketchStepText" Classes="canvasCaption" Text="{Binding SketchStep}"
+                           IsVisible="{Binding SketchStep, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 <TextBlock x:Name="SketchMeasureText" Classes="canvasCaption" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Text="{Binding SketchMeasure}"
                            IsVisible="{Binding SketchMeasure, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
               </StackPanel>

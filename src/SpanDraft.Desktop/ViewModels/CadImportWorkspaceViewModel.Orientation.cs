@@ -21,7 +21,8 @@ public sealed partial class CadImportWorkspaceViewModel
     private static readonly ImmutableDictionary<RawBlockId, CadDrawingPose> NoPoses = ImmutableDictionary<RawBlockId, CadDrawingPose>.Empty;
     // Only the spaces that have been turned or mirrored.
     private ImmutableDictionary<RawBlockId, CadDrawingPose> poses = NoPoses;
-    private CadImportTool modeBeforeAligning = CadImportTool.Contour;
+    // The tool that levelling an edge or measuring has interrupted.
+    private CadImportTool interrupted = CadImportTool.Contour;
     // The last result while it still belongs to the inputs, with the section in the orientation of the drawing.
     private (CadMeasuredSection Measured, TimeSpan Elapsed, double Contour, double Connection, CadPreparationApproval? Approval)? current;
     // The source of the section on display, also when it is outdated, the space it was found in and the orientation it is shown in.
@@ -204,15 +205,17 @@ public sealed partial class CadImportWorkspaceViewModel
     /// <summary>Whether a click in the drawing picks the edge that shall be level or upright.</summary>
     public bool IsAligning => _mode is CadImportTool.Level or CadImportTool.Upright;
 
-    // The tool the user works with. Levelling an edge only interrupts it.
-    private CadImportTool Tool => IsAligning ? modeBeforeAligning : _mode;
+    // The tool the user works with. Levelling an edge and measuring only interrupt it.
+    private CadImportTool Tool => Interrupts(_mode) ? interrupted : _mode;
+
+    private static bool Interrupts(CadImportTool tool) => tool >= CadImportTool.Level;
 
     private static bool Draws(CadImportTool tool) => tool is CadImportTool.Line or CadImportTool.Arc;
 
     // Changes the tool the user works with, also while an edge is being picked.
     private void ChangeTool(CadImportTool tool)
     {
-        if (IsAligning) modeBeforeAligning = tool;
+        if (Interrupts(_mode)) interrupted = tool;
         else SetMode(tool);
     }
 
@@ -222,7 +225,7 @@ public sealed partial class CadImportWorkspaceViewModel
         if (!IsAligning || !edge.IsStraight) return;
         var direction = Pose.Direction(edge.Points[^1] - edge.Points[0]);
         decimal turn = CadOrientation.TurnTo(_mode == CadImportTool.Upright, direction.X, direction.Y);
-        SetMode(modeBeforeAligning);
+        SetMode(interrupted);
         Reorient(orientation => orientation.Turn(turn));
     }
 }

@@ -867,6 +867,17 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportMirrorSideways" xml:space="preserve"><value>Links ↔ rechts</value></data>
   <data name="CadImportMirrorUpright" xml:space="preserve"><value>Oben ↕ unten</value></data>
   <data name="CadImportPickEdge" xml:space="preserve"><value>Gerade Kante wählen</value></data>
+  <data name="CadImportMeasure" xml:space="preserve"><value>Messen</value></data>
+  <data name="CadImportMeasureTip" xml:space="preserve"><value>Abstände und Radien an der Kontur messen. Das Maß bleibt bis zum nächsten Klick oder Esc stehen.</value></data>
+  <data name="CadImportMeasurePoints" xml:space="preserve"><value>Punkt zu Punkt</value></data>
+  <data name="CadImportMeasureLine" xml:space="preserve"><value>Punkt zu Linie</value></data>
+  <data name="CadImportMeasureRadius" xml:space="preserve"><value>Radius</value></data>
+  <data name="CadImportMeasureFirst" xml:space="preserve"><value>Punkt auf der Kontur wählen</value></data>
+  <data name="CadImportMeasureSecond" xml:space="preserve"><value>Zweiten Punkt auf der Kontur wählen</value></data>
+  <data name="CadImportMeasureTo" xml:space="preserve"><value>Gerade Linie wählen</value></data>
+  <data name="CadImportMeasureArc" xml:space="preserve"><value>Bogen oder Kreis wählen</value></data>
+  <data name="CadImportMeasureDivided" xml:space="preserve"><value>Rundung aus kurzen Linien, kein Radius vorhanden</value></data>
+  <data name="CadImportMeasureNoRadius" xml:space="preserve"><value>Kein einheitlicher Radius</value></data>
   <data name="CadImportAngle" xml:space="preserve"><value>Drehwinkel</value></data>
   <data name="CadImportAngleHint" xml:space="preserve"><value>Positiv: gegen den Uhrzeigersinn</value></data>
   <data name="CadImportAngleError" xml:space="preserve"><value>Winkel von −360° bis 360° eingeben</value></data>

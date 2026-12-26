@@ -503,6 +503,7 @@ public sealed class CadOrientationToolTests
             ("RailRotateButton", language == "de-DE" ? new[] { "90° nach links", "90° nach rechts", "Freier Winkel", "-", "Kante horizontal", "Kante vertikal" }
                 : ["90° left", "90° right", "Custom angle", "-", "Edge horizontal", "Edge vertical"]),
             ("RailMirrorButton", language == "de-DE" ? ["Links ↔ rechts", "Oben ↕ unten"] : ["Left ↔ right", "Top ↕ bottom"]),
+            ("RailMeasureButton", language == "de-DE" ? ["Punkt zu Punkt", "Punkt zu Linie", "Radius"] : ["Point to point", "Point to line", "Radius"]),
         })
         {
             var button = drawing.Named<Button>(name);

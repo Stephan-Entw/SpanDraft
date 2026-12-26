@@ -168,6 +168,22 @@ internal static class HelpScenes
             var area = note.Inflate(new Thickness(110, 70, 110, 70));
             return area.Intersect(stage.BoundsOf(stage.Find<Control>("DrawingCanvas")));
         })),
+        new("cad-messen", WindowWidth, 760, async stage =>
+        {
+            await OpenDrawing(stage, gap: 0);
+            var page = stage.Main.CadImport!;
+            // The width of the left opening, from a point on its left side to the web.
+            page.MeasureLineCommand.Execute(null);
+            page.Measure(new(-27, 4), 0.1);
+            page.Measure(new(-1.5, -6), 0.1);
+            stage.Pump();
+        }, new AreaCrop(stage =>
+        {
+            var canvas = stage.Find<SpanDraft.Desktop.CadPreviewCanvas>("DrawingCanvas");
+            var drawing = stage.BoundsOf(canvas);
+            var (from, to) = (canvas.Screen(new(-30, 20)) + drawing.Position, canvas.Screen(new(30, -20)) + drawing.Position);
+            return new Rect(from, to).Inflate(24).Intersect(drawing);
+        })),
         new("einbaulage-auswahl", WindowWidth, WindowHeight, async stage =>
         {
             await stage.Open(Example("kragarm"), Local("Kragarm.spandraft", "Cantilever.spandraft"));

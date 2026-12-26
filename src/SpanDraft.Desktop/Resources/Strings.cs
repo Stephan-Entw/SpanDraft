@@ -883,6 +883,17 @@ public static class Strings
     public static string CadImportMirrorSideways => Get(nameof(CadImportMirrorSideways));
     public static string CadImportMirrorUpright => Get(nameof(CadImportMirrorUpright));
     public static string CadImportPickEdge => Get(nameof(CadImportPickEdge));
+    public static string CadImportMeasure => Get(nameof(CadImportMeasure));
+    public static string CadImportMeasureTip => Get(nameof(CadImportMeasureTip));
+    public static string CadImportMeasurePoints => Get(nameof(CadImportMeasurePoints));
+    public static string CadImportMeasureLine => Get(nameof(CadImportMeasureLine));
+    public static string CadImportMeasureRadius => Get(nameof(CadImportMeasureRadius));
+    public static string CadImportMeasureFirst => Get(nameof(CadImportMeasureFirst));
+    public static string CadImportMeasureSecond => Get(nameof(CadImportMeasureSecond));
+    public static string CadImportMeasureTo => Get(nameof(CadImportMeasureTo));
+    public static string CadImportMeasureArc => Get(nameof(CadImportMeasureArc));
+    public static string CadImportMeasureDivided => Get(nameof(CadImportMeasureDivided));
+    public static string CadImportMeasureNoRadius => Get(nameof(CadImportMeasureNoRadius));
     public static string CadImportAngle => Get(nameof(CadImportAngle));
     public static string CadImportAngleHint => Get(nameof(CadImportAngleHint));
     public static string CadImportAngleError => Get(nameof(CadImportAngleError));

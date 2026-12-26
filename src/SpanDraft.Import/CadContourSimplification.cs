@@ -14,9 +14,9 @@ public sealed record CadContourSimplification(CadSectionSnapshot Snapshot, int E
 
     // A line does not keep the area of what it replaces, so it only stands for what is straight already.
     private const double LineShare = 1.0 / 20;
-    private const double CornerRadians = 8 * Math.PI / 180;
+    public const double CornerRadians = 8 * Math.PI / 180;
     // The side beside a divided fillet is longer than the parts of the fillet and must not become part of its arc.
-    private const double LengthJump = 3;
+    public const double LengthJump = 3;
     // The contact distance of the Core grows with the radius. A flatter arc would coarsen it for the whole section.
     private const double LargestRadiusPerExtent = 1000;
 

@@ -81,6 +81,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         ContourModeCommand = new ActionCommand(() => SetMode(CadImportTool.Contour));
         CreateDrawingCommands();
         CreateOrientationCommands();
+        CreateMeasuringCommands();
         CreateEditCommands();
         CreateShellCommands();
         Invalidate();
@@ -141,6 +142,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         {
             if (value == _spaceIndex || value < 0 || value >= spaceItems.Count) return;
             CancelSketch();
+            DropMeasure();
             _spaceIndex = value;
             // Everything that was derived from the other space goes before anybody can ask for it: its connections, and the
             // selection, which never spans drawing spaces and never stays selected out of sight.
@@ -157,14 +159,14 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     // A toggle button that is clicked while already checked unchecks itself; restate the authoritative state.
     private void SetMode(CadImportTool mode)
     {
-        // Levelling an edge interrupts another tool, which is active again afterwards.
-        if (mode is CadImportTool.Level or CadImportTool.Upright) modeBeforeAligning = Tool;
+        // Levelling an edge and measuring interrupt another tool, which is active again afterwards.
+        if (Interrupts(mode)) interrupted = Tool;
         else if (Draws(mode) && !Draws(Tool)) modeBeforeDrawing = Tool;
-        if (mode != _mode) CancelSketch();
+        if (mode != _mode) { CancelSketch(); DropMeasure(); }
         _mode = mode;
         ForgetAreas();
         Notify(nameof(IsElementMode)); Notify(nameof(IsContourMode));
-        Notify(nameof(IsLineMode)); Notify(nameof(IsArcMode)); Notify(nameof(IsDrawing)); Notify(nameof(IsAligning)); NotifySketch();
+        Notify(nameof(IsLineMode)); Notify(nameof(IsArcMode)); Notify(nameof(IsDrawing)); Notify(nameof(IsAligning)); Notify(nameof(IsMeasuring)); NotifySketch();
     }
 
     public bool IsElementMode => _mode == CadImportTool.Element;
@@ -183,7 +185,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     public void Click(ImportEntityId entity, ImportEntityId curve)
     {
         // An added element exists for the selection only: deselected as a single element, it is removed.
-        if (IsDrawing || IsAligning || IsElementMode && selected.Contains(entity) && Correct(WithoutAdditions([entity]))) return;
+        if (IsDrawing || Interrupts(_mode) || IsElementMode && selected.Contains(entity) && Correct(WithoutAdditions([entity]))) return;
         var ids = _mode == CadImportTool.Contour ? CadContourSelection.Resolve(DrawingGaps.Components, curve, entity) : [entity];
         SelectedByHand(ids);
         if (ids.All(selected.Contains)) selected.ExceptWith(ids);
@@ -290,6 +292,8 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         ForgetDecisions();
         inputPending = true;
         Invalidate();
+        // A measurement on display follows the unit and the scale.
+        Notify(nameof(SketchMeasure));
     }
 
     /// <summary>The user has finished an entry: during a round of corrections it is prepared like any other change.</summary>
@@ -718,6 +722,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         NotifySelection();
         LineModeCommand.Refresh(); ArcModeCommand.Refresh();
         RefreshOrientationCommands();
+        RefreshMeasuringCommands();
     }
 
     private static IEnumerable<RawBlock> DrawingSpaces(RawCadDocument document) =>
