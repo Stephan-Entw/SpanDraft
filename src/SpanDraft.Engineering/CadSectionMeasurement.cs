@@ -89,8 +89,9 @@ public static class CadSectionMeasurement
     /// <summary>
     /// Whether two contours of one section have the same axes, the same properties within
     /// <see cref="SimplificationPropertyLimit"/> and the same kind of bending in every position a user is likely to choose:
-    /// all multiples of 15 degrees and the one that brings the principal axes upright. Area and distance alone do not show
-    /// that a contour has lost its symmetry, which couples the bending directions.
+    /// all multiples of 15 degrees, the one that brings the principal axes upright and, for a shape with an axis of symmetry,
+    /// the exact one. Area and distance alone do not show that a contour has lost its symmetry, which couples the bending
+    /// directions.
     /// </summary>
     internal static bool IsEquivalent(ContourSectionDefinition section, ContourSectionDefinition other)
     {
@@ -111,14 +112,70 @@ public static class CadSectionMeasurement
                 return false;
         }
         double upright = Math.Round(-a.PrincipalAxisAngleRadians * 180 / Math.PI, 4);
-        return Enumerable.Range(0, 12).Select(step => 15.0 * step).Append(upright).All(degrees =>
+        if (!Enumerable.Range(0, 12).Select(step => 15.0 * step).Append(upright).All(degrees => BendsAlike(degrees * Math.PI / 180)))
+            return false;
+        // A shape drawn at any angle can be turned back exactly, and its axis of symmetry is then upright. The calculated axes of
+        // a shape without one are no position to turn to: they may move with the contour. Nor are those of a drawing in one
+        // of the positions above, whose rounded coordinates couple it there already.
+        return upright % 15 == 0 || BendsAlike(-a.PrincipalAxisAngleRadians) && BendsAlike(-b.PrincipalAxisAngleRadians) || !IsMirrored(section);
+
+        bool BendsAlike(double radians)
         {
-            var installation = SectionInstallation.FromRadians(degrees * Math.PI / 180);
+            var installation = SectionInstallation.FromRadians(radians);
             InstalledSectionTensor one = InstalledSectionTensor.For(section, installation), two = InstalledSectionTensor.For(other, installation);
             return one.IsDecoupled == two.IsDecoupled && one.I1 == one.I2 == (two.I1 == two.I2);
-        });
+        }
 
         static bool Near(double value, double simple, double reference) => Math.Abs(simple - value) <= SimplificationPropertyLimit * reference;
+    }
+
+    /// <summary>
+    /// Whether a principal axis is an axis of symmetry, as far as a simplified contour can tell: it may leave the drawn one by
+    /// <see cref="CadContourSimplification.MaximumDeviationMeters"/> on either side of the axis.
+    /// </summary>
+    private static bool IsMirrored(ContourSectionDefinition section)
+    {
+        const double tolerance = 2 * CadContourSimplification.MaximumDeviationMeters;
+        SectionSegment[] elements = [.. section.Geometry.Holes.Prepend(section.Geometry.OuterContour).SelectMany(contour => contour.Segments)];
+        var properties = section.GeometryProperties;
+        double y0 = properties.Centroid.Y.Meters, z0 = properties.Centroid.Z.Meters;
+        var (sine, cosine) = Math.SinCos(2 * properties.PrincipalAxisAngleRadians);
+        (double Y, double Z)[] points = [.. elements.Select(element => (element.Start.Y.Meters - y0, element.Start.Z.Meters - z0)),
+            .. elements.OfType<SectionArc>().Select(arc => Middle(arc)).Select(point => (point.Y - y0, point.Z - z0))];
+        return IsKept(1) || IsKept(-1);
+
+        // Mirrors at the first principal axis, or at the second one.
+        bool IsKept(int side) => Array.TrueForAll(points, point =>
+        {
+            double y = y0 + side * (cosine * point.Y + sine * point.Z), z = z0 + side * (sine * point.Y - cosine * point.Z);
+            return Array.Exists(elements, element => Distance(element, y, z) <= tolerance);
+        });
+
+        static double Distance(SectionSegment element, double y, double z)
+        {
+            double startY = y - element.Start.Y.Meters, startZ = z - element.Start.Z.Meters;
+            if (element is SectionArc arc)
+            {
+                double armY = y - arc.Center.Y.Meters, armZ = z - arc.Center.Z.Meters;
+                var middle = Middle(arc);
+                double turn = Math.Atan2(armZ, armY) - Math.Atan2(middle.Z - arc.Center.Z.Meters, middle.Y - arc.Center.Y.Meters);
+                return Math.Abs(Math.IEEERemainder(turn, Math.Tau)) <= Math.Abs(arc.SweepRadians) / 2
+                    ? Math.Abs(Math.Sqrt(armY * armY + armZ * armZ) - arc.Radius.Meters)
+                    : Math.Min(Length(startY, startZ), Length(y - arc.End.Y.Meters, z - arc.End.Z.Meters));
+            }
+            double alongY = element.End.Y.Meters - element.Start.Y.Meters, alongZ = element.End.Z.Meters - element.Start.Z.Meters;
+            double part = Math.Clamp((startY * alongY + startZ * alongZ) / (alongY * alongY + alongZ * alongZ), 0, 1);
+            return Length(startY - part * alongY, startZ - part * alongZ);
+        }
+
+        static (double Y, double Z) Middle(SectionArc arc)
+        {
+            double y = arc.Center.Y.Meters, z = arc.Center.Z.Meters;
+            var (sine, cosine) = Math.SinCos(Math.Atan2(arc.Start.Z.Meters - z, arc.Start.Y.Meters - y) + arc.SweepRadians / 2);
+            return (y + arc.Radius.Meters * cosine, z + arc.Radius.Meters * sine);
+        }
+
+        static double Length(double y, double z) => Math.Sqrt(y * y + z * z);
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Loads;
 using SpanDraft.Core.Materials;
@@ -148,12 +149,12 @@ public sealed class CadContourSimplificationTests
         Assert.Equal(ellipses.Area.SquareMeters, coupled.Area.SquareMeters, ellipses.Area.SquareMeters * 1e-5);
         Assert.False(CadSectionMeasurement.IsEquivalent(ellipses, coupled));
         // The same in a turned position, where both sections are coupled as drawn.
-        (double, double)[] Turned((double X, double Y)[] ring) => [.. ring.Select(p => (p.X * Math.Cos(.3) - p.Y * Math.Sin(.3), p.X * Math.Sin(.3) + p.Y * Math.Cos(.3)))];
+        (double, double)[] Slanted((double X, double Y)[] ring) => [.. ring.Select(p => (p.X * Math.Cos(.3) - p.Y * Math.Sin(.3), p.X * Math.Sin(.3) + p.Y * Math.Cos(.3)))];
         double thirty = Math.PI / 6;
         (double, double)[] Thirty((double X, double Y)[] ring) => [.. ring.Select(p => (p.X * Math.Cos(thirty) - p.Y * Math.Sin(thirty), p.X * Math.Sin(thirty) + p.Y * Math.Cos(thirty)))];
         Assert.True(CadSectionMeasurement.IsEquivalent(Section(Thirty(Ellipse(40, 20, 512))), Section(Thirty(Ellipse(40, 20, 512)))));
         Assert.False(CadSectionMeasurement.IsEquivalent(Section(Thirty(Ellipse(40, 20, 512))), Section(Thirty(bent))));
-        Assert.True(CadSectionMeasurement.IsEquivalent(Section(Turned(Ellipse(40, 20, 512))), Section(Turned(Ellipse(40, 20, 512)))));
+        Assert.True(CadSectionMeasurement.IsEquivalent(Section(Slanted(Ellipse(40, 20, 512))), Section(Slanted(Ellipse(40, 20, 512)))));
         // A tube that is no longer the same in every direction, and one whose wall is 0.1 % thicker.
         var tube = Section(Shape("round tube"));
         Assert.False(CadSectionMeasurement.IsEquivalent(tube, Section(Ellipse(40, 40.00001, 512), Ellipse(37, 37, 512))));
@@ -235,6 +236,50 @@ public sealed class CadContourSimplificationTests
         Assert.Equal([SectionAxisDesignation.Y, SectionAxisDesignation.Z], measured.Section!.Axes.Select(axis => axis.AxisDesignation));
     }
 
+    [Theory]
+    [InlineData("7.12344")]
+    [InlineData("17.432175")]
+    [InlineData("33.33333333")]
+    public void AShapeDrawnAtAnAngleCanBeTurnedBackWithoutCouplingItsBending(string angle)
+    {
+        decimal degrees = decimal.Parse(angle, CultureInfo.InvariantCulture);
+        // The ellipse of the test above loses its symmetry only in the arcs, the other one keeps it.
+        foreach (var (phase, simplified) in new[] { (.3, false), (0, true) })
+        {
+            var doc = new CadPlacementDocument();
+            var ring = Turned(Ellipse(40, 20, 512, phase), (double)degrees);
+            for (int i = 0; i < ring.Length; i++)
+                doc.Add(doc.Model, CadPlacementDocument.Line(ring[i].X, ring[i].Y, ring[(i + 1) % ring.Length].X, ring[(i + 1) % ring.Length].Y));
+            var measured = Automatic(doc);
+            Assert.Equal(CadSectionImportStatus.Verified, measured.Status);
+            Assert.Equal(simplified, measured.Simplification is not null);
+            var upright = CadSectionOrientation.Orient(measured.Section!, CadOrientation.Original.Turn(-degrees));
+            Assert.Equal([SectionAxisDesignation.Y, SectionAxisDesignation.Z], upright.Axes.Select(axis => axis.AxisDesignation));
+        }
+    }
+
+    /// <summary>
+    /// The calculated principal axes of these sections move by more than a decoupled position allows. That harms nobody, because
+    /// no drawing shows these axes: without an axis of symmetry, or with coordinates too coarse for a decoupled position.
+    /// </summary>
+    [Fact]
+    public void AxesThatNoDrawingShowsDoNotPreventTheSimplification()
+    {
+        var angle = Shape("angle");
+        (double, double)[] channel = [(0, 0), (50, 0), (50, 5), .. Fillet(11, 11, 6, 1.5 * Math.PI, Math.PI, 60),
+            .. Fillet(11, 89, 6, Math.PI, Math.PI / 2, 60), (50, 95), (50, 100), (0, 100)];
+        foreach (var rings in new[] { angle, [Turned(angle[0], 17.432175)], [[.. channel.Select(p => (Math.Round(p.Item1 + 12.34567, 4), Math.Round(p.Item2 + 76.54321, 4)))]] })
+        {
+            var source = Snapshot(rings);
+            var original = CadSectionMeasurement.ValidateAndMeasure(source);
+            var section = CadSectionMeasurement.ValidateAndMeasure(CadContourSimplification.Create(source, Token)!.Snapshot);
+            var upright = SectionInstallation.FromRadians(-original.GeometryProperties.PrincipalAxisAngleRadians);
+            Assert.True(InstalledSectionTensor.For(original, upright).IsDecoupled);
+            Assert.False(InstalledSectionTensor.For(section, upright).IsDecoupled);
+            Assert.True(CadSectionMeasurement.IsEquivalent(original, section));
+        }
+    }
+
     [Fact]
     public void AnUndividedDrawingIsImportedAsItIs()
     {
@@ -279,6 +324,12 @@ public sealed class CadContourSimplificationTests
 
     private static (double X, double Y)[] Ellipse(double a, double b, int count, double phase = 0) =>
         [.. Enumerable.Range(0, count).Select(i => (a * Math.Cos(Math.Tau * (i + phase) / count), b * Math.Sin(Math.Tau * (i + phase) / count)))];
+
+    private static (double X, double Y)[] Turned((double X, double Y)[] ring, double degrees)
+    {
+        var (sine, cosine) = Math.SinCos(degrees * Math.PI / 180);
+        return [.. ring.Select(p => (p.X * cosine - p.Y * sine, p.X * sine + p.Y * cosine))];
+    }
 
     private static IEnumerable<(double X, double Y)> Fillet(double x, double y, double radius, double from, double to, int count, Func<int, double>? length = null) =>
         Enumerable.Range(0, count + 1).Select(i => length is null ? (double)i / count

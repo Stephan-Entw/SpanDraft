@@ -1123,9 +1123,17 @@ accepts the simplified one and
 
 - area, second moments (relative to I₂) and the section moduli of the axes in use change
   by no more than 10⁻⁴,
-- the axes keep their designation, and
+- the axes keep their designation,
 - the section is coupled, decoupled or isotropic as before at every multiple of 15
-  degrees and in the position with upright principal axes, rounded to 10⁻⁴ degrees.
+  degrees and in the position with upright principal axes, rounded to 10⁻⁴ degrees, and
+- a contour with an axis of symmetry is so in the exact position too, for the principal
+  axes of both contours. A shape drawn at any angle can therefore be turned back.
+
+The exact position is not compared where no drawing shows the axes. The principal axes of
+an unequal angle or a Z section are only calculated and move with the contour; the user
+turns the section by its own. Coordinates rounded to a few digits already couple a section
+in the position it is drawn in, if that is a multiple of 15 degrees within 10⁻⁴ degrees. A
+symmetric contour drawn at another angle with such coordinates mostly stays as imported.
 
 There is no second attempt with a smaller limit. The copied import diagnosis names the
 number of elements before and after and the proved deviation. Stored sections are never
