@@ -2,7 +2,7 @@
 
 The **Section library** is your collection of reusable cross-sections. Open it from the start page or via **Edit → Section library …**. The same collection is available in every project.
 
-**Empty library?** Only saved entries appear in the list. [New section](manage.md#new) offers eight [basic shapes](dimensions.md#shape) — rectangle, rectangular tube, circle, circular tube, I/H, U, T and angle. You can also [enter tabulated properties](custom.md).
+**Empty library?** Only saved entries appear in the list. [New section](manage.md#new) offers eight [basic shapes](dimensions.md#shape) — rectangle, rectangular tube, circle, circular tube, I/H, U, T and angle. You can also [import a profile from CAD](cad-import.md) or [enter tabulated properties](custom.md).
 
 <figure class="spandraft-window single-row">
   <a href="../assets/screenshots/profilbestand.png"><img src="../assets/screenshots/profilbestand.png" alt="Nine library entries. Frame rail is selected in Favorites and Frame construction. The preview shows its dimensions and properties."></a>
