@@ -1,6 +1,6 @@
 {
   "format": "SpanDraft.Project",
-  "formatVersion": 10,
+  "formatVersion": 11,
   "info": {
     "calculationTitle": "Beam with centered point load",
     "projectTitle": "SpanDraft examples",

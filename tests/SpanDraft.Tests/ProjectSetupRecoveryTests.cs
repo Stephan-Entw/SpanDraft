@@ -589,8 +589,8 @@ public sealed class ProjectSetupRecoveryTests
             Author: (fields & 2) != 0 ? "Original author" : null,
             ProjectTitle: (fields & 4) != 0 ? "Project" : null, Reference: (fields & 8) != 0 ? "Drawing" : null);
         var f = new Fixture(); var slot = f.Seed(draft); f.Start(UserSettings.Default with { LastAuthor = "Current default" });
-        // The seed is written as version 5; this contract is about the version-2 shape, which names no contract.
-        var two = JsonNode.Parse(f.Storage.Data[slot])!; Assert.Equal(5, two["recoveryVersion"]!.GetValue<int>());
+        // The seed is written as the current version; this contract is about the version-2 shape, which names no contract.
+        var two = JsonNode.Parse(f.Storage.Data[slot])!; Assert.Equal(6, two["recoveryVersion"]!.GetValue<int>());
         two["recoveryVersion"] = 2; two["draft"]!.AsObject().Remove("mechanics"); two["draft"]!["bendingAxis"] = "y";
         f.Storage.Put(slot, Encoding.UTF8.GetBytes(two.ToJsonString()));
         var bytes = f.Storage.Data[slot];
@@ -654,7 +654,7 @@ public sealed class ProjectSetupRecoveryTests
         Assert.Equal("Author", f.Snapshot()!.Draft.Author);
         setup.AuthorInput.Text = " \t "; Assert.True(setup.AuthorInput.Confirm()); await f.Publish();
         Assert.Null(f.Snapshot()!.Draft.Author);
-        Assert.Equal(5, JsonNode.Parse(f.SetupBytes)!["recoveryVersion"]!.GetValue<int>());
+        Assert.Equal(6, JsonNode.Parse(f.SetupBytes)!["recoveryVersion"]!.GetValue<int>());
         Assert.Null(JsonNode.Parse(f.SetupBytes)!["draft"]!["mechanics"]);
         var bytes = f.SetupBytes; f.Start(UserSettings.Default with { LastAuthor = "Other author" }, () => "windows.user");
         f.RestoreDraft();

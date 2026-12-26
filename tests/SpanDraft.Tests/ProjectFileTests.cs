@@ -339,15 +339,17 @@ public sealed class ProjectFileTests
         Assert.Equal(new ProjectInfo(null, null, null, author), new ProjectInfo(title, null, null, author));
 
     [Fact]
-    public void V10RoundTripsEverySubsetOfMetadataAndV9StillRequiresATitle()
+    public void V10AndLaterRoundTripEverySubsetOfMetadataAndV9StillRequiresATitle()
     {
         for (int mask = 0; mask < 16; mask++)
         {
             var state = State() with { Info = new((mask & 1) != 0 ? "Calculation" : null,
                 (mask & 2) != 0 ? "Project" : null, (mask & 4) != 0 ? "Ref" : null, (mask & 8) != 0 ? "Author" : null) };
             var root = JsonNode.Parse(ProjectFileCodec.Serialize(state))!;
-            Assert.Equal(10, root["formatVersion"]!.GetValue<int>());
+            Assert.Equal(11, root["formatVersion"]!.GetValue<int>());
             Assert.Equal(mask == 0, root["info"] is null);
+            Assert.Equal(state.Info, Read(root).Info);
+            root["formatVersion"] = 10;
             Assert.Equal(state.Info, Read(root).Info);
             root["formatVersion"] = 9;
             if (mask != 0 && (mask & 1) == 0)

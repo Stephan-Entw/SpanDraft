@@ -1,6 +1,6 @@
 {
   "format": "SpanDraft.Project",
-  "formatVersion": 10,
+  "formatVersion": 11,
   "info": {
     "calculationTitle": "Kragarm mit Streckenlast und Eigengewicht",
     "projectTitle": "SpanDraft-Beispiele",

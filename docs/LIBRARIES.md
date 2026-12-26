@@ -71,7 +71,7 @@ User files are relative to the [local data area](DESKTOP.md#local-data-area).
 | Built-in materials | Embedded catalog | `SpanDraft.MaterialCatalog` |
 
 The material files use `formatVersion: 1`. The section library is written
-as `formatVersion: 2` and still reads version 1 (see
+as `formatVersion: 3` and still reads versions 1 and 2 (see
 [Section library format](#section-library-format)). Each file has a required
 `entries` array, which may be empty. The libraries have separate codecs and
 versions from project files. They use indented UTF-8 JSON, stable string enum values and canonical
@@ -90,17 +90,20 @@ Editing an unresolved entry requires choosing the type.
 
 Parametric presets store the shape and original dimensions, including
 independent radii. Manual presets store the supplied table values.
-The geometry kernel recomputes derived properties. Writes normalize
+Contour presets store the finished geometry. The geometry kernel recomputes
+derived properties. Writes normalize
 legacy section objects to canonical parametric or manual definitions.
 
 ## Section library format
 
-Version 2 adds own groups, favorites and the kind of the name to the version 1 entries:
+Version 2 adds own groups, favorites and the kind of the name to the version 1 entries. Version 3 has the same structure and adds the section type
+`contour`, whose geometry is described with the
+[project format](PROJECT_FORMAT.md#contour-sections):
 
 ```json
 {
   "format": "SpanDraft.SectionLibrary",
-  "formatVersion": 2,
+  "formatVersion": 3,
   "groups": [{ "name": "Wellen" }],
   "entries": [
     {
@@ -114,7 +117,7 @@ Version 2 adds own groups, favorites and the kind of the name to the version 1 e
 }
 ```
 
-The section objects are the version 1 objects, with the original parameters
+The other section objects are the version 1 objects, with the original parameters
 and manual values only; derived properties are never stored. `groups` is
 required and ordered. `group` is optional, `favorite` and `isAutomaticName` are
 optional booleans, written for every entry. `isAutomaticName` tells whether the
@@ -130,21 +133,22 @@ the name stays the unique key either way (see [Naming kind](#naming-kind)).
 | Well-formed `group` that names no group | Read in the shape group and reported for review; changes are blocked until the user confirmed the repair (see [Review of missing groups](#review-of-missing-groups)) |
 | `group` in another letter case | Normalized to the stored group name |
 | `group` that is not a valid name (blank, untrimmed, not text) | File rejected |
-| `groups` missing or not an array in version 2 | File rejected |
+| `groups` missing or not an array from version 2 | File rejected |
+| Section type `contour` in version 1 or 2 | File rejected |
 | Invalid or duplicate group name | File rejected |
 | Reserved group name | Accepted: the reservation is an input rule only |
 | Unknown `formatVersion` | File rejected |
 | Unknown extra JSON fields | Accepted |
 
-**Migration.** Loading a version 1 file never changes it. The first
-successful change that alters the library writes version 2 through the usual
+**Migration.** Loading a version 1 or 2 file never changes it. The first
+successful change that alters the library writes version 3 through the usual
 atomic write; an operation that leaves the library as it is writes nothing.
-A failed write leaves the version 1 file, the published snapshot and the
+A failed write leaves the earlier file, the published snapshot and the
 revision untouched. A damaged, foreign, newer or inaccessible file is never
 overwritten by a change; only an explicit restore or (for a damaged file) an
 empty start replaces it, after keeping it as a version (see
-[Library files](#library-files)). **Version 2 files cannot be read by earlier versions of
-SpanDraft**: there is no backward-compatible writing mode (see the release
+[Library files](#library-files)). **Version 3 files cannot be read by earlier versions of
+SpanDraft**, up to 2.0: there is no backward-compatible writing mode (see the release
 notes).
 
 ### Groups and favorites

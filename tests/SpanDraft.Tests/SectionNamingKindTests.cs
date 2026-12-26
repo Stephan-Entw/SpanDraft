@@ -46,11 +46,11 @@ public sealed class SectionNamingKindTests
     }
 
     [Fact]
-    public void TheKindIsWrittenAsABooleanAndReadBackWithoutChangingTheFormatVersion()
+    public void TheKindIsWrittenAsABooleanAndReadBackInTheCurrentVersion()
     {
         var bytes = SectionLibraryCodec.Serialize(new([new("Generated", Rect(), isAutomaticName: true), new("Chosen", Rect(.3, .4))]));
         var root = System.Text.Json.Nodes.JsonNode.Parse(bytes)!;
-        Assert.Equal(2, root["formatVersion"]!.GetValue<int>());
+        Assert.Equal(3, root["formatVersion"]!.GetValue<int>());
         Assert.True(root["entries"]![0]!["isAutomaticName"]!.GetValue<bool>());
         Assert.False(root["entries"]![1]!["isAutomaticName"]!.GetValue<bool>());
         var loaded = SectionLibraryCodec.Deserialize(bytes);

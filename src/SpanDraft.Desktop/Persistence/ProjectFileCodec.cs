@@ -20,7 +20,7 @@ public sealed class ProjectFormatException(string message, Exception? inner = nu
 public static class ProjectFileCodec
 {
     public const string Format = "SpanDraft.Project";
-    public const int Version = 10;
+    public const int Version = 11;
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -45,6 +45,7 @@ public static class ProjectFileCodec
                 8 => FromDto(root.Deserialize<ProjectFileV8>(JsonOptions)!),
                 9 => FromDto(root.Deserialize<ProjectFileV9>(JsonOptions)!),
                 10 => FromDto(root.Deserialize<ProjectFileV10>(JsonOptions)!),
+                11 => FromDto(root.Deserialize<ProjectFileV11>(JsonOptions)!),
                 _ => throw new ProjectFormatException("Unsupported project format version.", isNewerVersion: number > Version)
             };
         }
@@ -97,7 +98,7 @@ public static class ProjectFileCodec
 
     public static ProjectState FromDto(ProjectFileV1 file) => FromDto(ProjectFileV1Reader.Migrate(file));
 
-    public static ProjectFileV10 ToDto(ProjectState state)
+    public static ProjectFileV11 ToDto(ProjectState state)
     {
         if (state.Document.Supports.Any(s => s.Spring is { Translational: not null, Rotational: not null }))
             throw new ProjectFormatException("Translational and rotational springs must be separate support entities.");
@@ -111,7 +112,7 @@ public static class ProjectFileCodec
     internal static JsonElement RecoveryElement(ProjectState state) =>
         JsonSerializer.SerializeToElement(ToDto(state, allowLegacy: true), JsonOptions);
 
-    private static ProjectFileV10 ToDto(ProjectState state, bool allowLegacy)
+    private static ProjectFileV11 ToDto(ProjectState state, bool allowLegacy)
     {
         if (state.Document.Mechanics != BeamMechanics.GlobalBending)
             state = MigrateToCurrent(state);
@@ -257,6 +258,7 @@ public static class ProjectFileCodec
             { Height = s.Height.Meters, Width = s.Width.Meters, WebThickness = s.WebThickness.Meters, FlangeThickness = s.FlangeThickness.Meters, Radius = s.Radius.Meters },
             AngleSectionGeometry s => new AngleSectionV2
             { Width = s.Width.Meters, Height = s.Height.Meters, Thickness = s.Thickness.Meters, InnerRadius = s.InnerRadius.Meters },
+            ContourSectionDefinition s => new ContourSectionV11 { Geometry = ContourGeometryWire.Write(s) },
             ManualSectionDefinition s => new ManualSectionV2
             {
                 Area = s.Area.SquareMeters,
@@ -267,7 +269,8 @@ public static class ProjectFileCodec
             _ => throw new ProjectFormatException("Unknown section type.")
         };
 
-    internal static ISectionDefinition SectionFromDto(SectionV2 section) => section switch
+    /// <param name="contours">Whether the version read can contain contours. No file of an earlier version was ever written with one.</param>
+    internal static ISectionDefinition SectionFromDto(SectionV2 section, bool contours = false) => section switch
     {
         RectangleSectionV2 s => new RectangleSectionGeometry(L(s.Width, "width"), L(s.Height, "height")),
         RectangularHollowSectionV2 s => new RectangularHollowSectionGeometry(L(s.Width, "width"), L(s.Height, "height"), L(s.WallThickness, "wallThickness"), L(s.OuterRadius, "outerRadius")),
@@ -277,6 +280,7 @@ public static class ProjectFileCodec
         USectionV2 s => new USectionGeometry(L(s.Height, "height"), L(s.Width, "width"), L(s.WebThickness, "webThickness"), L(s.FlangeThickness, "flangeThickness"), L(s.Radius, "radius")),
         TSectionV2 s => new TSectionGeometry(L(s.Height, "height"), L(s.Width, "width"), L(s.WebThickness, "webThickness"), L(s.FlangeThickness, "flangeThickness"), L(s.Radius, "radius")),
         AngleSectionV2 s => new AngleSectionGeometry(L(s.Width, "width"), L(s.Height, "height"), L(s.Thickness, "thickness"), L(s.InnerRadius, "innerRadius")),
+        ContourSectionV11 s when contours => Required(s.Geometry, "geometry").Read(),
         ManualSectionV2 s => ManualFromDto(s),
         _ => throw new ProjectFormatException("Unknown section type.")
     };
@@ -433,17 +437,27 @@ public static class ProjectFileCodec
         Required(file, "project");
         if (file.Format != Format || file.FormatVersion != 10)
             throw new ProjectFormatException("Invalid V10 project format or version.");
-        var info = file.Info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
-        return ReadDocument(file.Document, file.Presentation, info);
+        return ReadDocument(file.Document, file.Presentation, InfoFromWire(file.Info));
     }
 
-    private static ProjectState ReadDocument(DocumentV9 document, PresentationV2 presentation, ProjectInfo? info)
+    public static ProjectState FromDto(ProjectFileV11 file)
+    {
+        Required(file, "project");
+        if (file.Format != Format || file.FormatVersion != 11)
+            throw new ProjectFormatException("Invalid V11 project format or version.");
+        return ReadDocument(file.Document, file.Presentation, InfoFromWire(file.Info), contours: true);
+    }
+
+    private static ProjectInfo? InfoFromWire(ProjectInfoV10? info) =>
+        info is { } i ? new ProjectInfo(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
+
+    private static ProjectState ReadDocument(DocumentV9 document, PresentationV2 presentation, ProjectInfo? info, bool contours = false)
     {
         try
         {
             var d = Required(document, "document");
             var segments = SegmentsFromV8Wire(d.Extensions, d.SegmentId, d.Length, d.Material, d.Section, d.BendingAxis,
-                d.Installation, d.SectionDisplayName, d.FurtherSegments);
+                d.Installation, d.SectionDisplayName, d.FurtherSegments, contours);
             var notes = new Dictionary<Guid, string?>();
             void Note(Guid id, string? note) { if (note is not null) notes.TryAdd(id, note); }
             var supports = Required(d.Supports, "supports").Select(entry =>
@@ -485,25 +499,25 @@ public static class ProjectFileCodec
     private static ProjectInfo? InfoFromWire(ProjectInfoV5? info) =>
         info is { } i ? ProjectInfo.Historical(i.CalculationTitle, i.ProjectTitle, i.Reference, i.Author) : null;
 
-    /// <summary>V8 through V10 reject obsolete bending fields in the segment chain.</summary>
+    /// <summary>V8 and later reject obsolete bending fields in the segment chain.</summary>
     private static List<EditorSegment> SegmentsFromV8Wire(Dictionary<string, JsonElement>? extensions, Guid? segmentId,
         double length, MaterialV2 material, SectionV2 section, string? axis, InstallationV8? installation,
-        string? displayName, SegmentV8[]? further)
+        string? displayName, SegmentV8[]? further, bool contours = false)
     {
         RejectOldBendingFields(extensions);
-        var segments = new List<EditorSegment> { MakeSegment(segmentId, length, material, section, axis, installation, displayName) };
+        var segments = new List<EditorSegment> { MakeSegment(segmentId, length, material, section, axis, installation, displayName, contours) };
         foreach (var entry in further ?? [])
         {
             var x = Required(entry, "segment");
             RejectOldBendingFields(x.Extensions);
-            segments.Add(MakeSegment(x.Id, x.Length, x.Material, x.Section, x.BendingAxis, x.Installation, x.SectionDisplayName));
+            segments.Add(MakeSegment(x.Id, x.Length, x.Material, x.Section, x.BendingAxis, x.Installation, x.SectionDisplayName, contours));
         }
         return segments;
     }
 
     private static EditorSegment MakeSegment(Guid? id, double length, MaterialV2 material, SectionV2 section,
-        string? axis, InstallationV8? installation, string? displayName) =>
-        new(MaterialFromDto(Required(material, "material")), SectionFromDto(Required(section, "section")),
+        string? axis, InstallationV8? installation, string? displayName, bool contours) =>
+        new(MaterialFromDto(Required(material, "material")), SectionFromDto(Required(section, "section"), contours),
             BendingFromWire(axis, installation), displayName)
         {
             Id = id == Guid.Empty ? throw new ProjectFormatException("Segment IDs must be non-empty.") : id ?? Guid.Empty,

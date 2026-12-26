@@ -282,7 +282,7 @@ public sealed class LibraryStoreTests
 
         Assert.True((await service.SetFavoriteAsync(service.State.Snapshot.Find("Circle")!, true)).Succeeded);
         var migrated = SectionLibraryCodec.Deserialize(files.Data["sections"]);
-        Assert.Equal(2, System.Text.Json.Nodes.JsonNode.Parse(files.Data["sections"])!["formatVersion"]!.GetValue<int>());
+        Assert.Equal(3, System.Text.Json.Nodes.JsonNode.Parse(files.Data["sections"])!["formatVersion"]!.GetValue<int>());
         Assert.Equal(new[] { "Circle" }, migrated.All.Where(e => e.IsFavorite).Select(e => e.Name));
         foreach (var (entry, (_, section)) in migrated.All.Zip(SectionLibraryV1Expected()))
             Assert.True(SectionLibraryEntry.SameDefinition(section, entry.Section), entry.Name);
@@ -311,7 +311,7 @@ public sealed class LibraryStoreTests
     {
         var files = new Files(); var v2 = SectionLibraryCodec.Serialize(new([new("A", SectionTestShapes.Shape(0))]));
         files.Data["sections"] = defect == "broken" ? Encoding.UTF8.GetBytes("{")
-            : Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(v2).Replace("\"formatVersion\": 2", "\"formatVersion\": 3"));
+            : Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(v2).Replace("\"formatVersion\": 3", "\"formatVersion\": 4"));
         byte[] original = files.Data["sections"].ToArray();
         var service = LoadedService(files);
         Assert.False(service.CanMutate);

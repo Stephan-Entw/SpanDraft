@@ -480,12 +480,12 @@ public sealed class AutomaticBendingCompatibilityTests
     ], Mechanics: BeamMechanics.GlobalBending);
 
     [Fact]
-    public void SetupRecoveryFiveKeepsConfirmedFieldsAndWritesNoPlaceholderAxis()
+    public void SetupRecoveryKeepsConfirmedFieldsAndWritesNoPlaceholderAxis()
     {
         var draft = PartialDraft();
         var bytes = ProjectSetupRecovery.Encode(new(draft, Written));
         var root = JsonNode.Parse(bytes)!;
-        Assert.Equal(5, root["recoveryVersion"]!.GetValue<int>());
+        Assert.Equal(6, root["recoveryVersion"]!.GetValue<int>());
         var empty = root["draft"]!["furtherSegments"]![0]!.AsObject();
         Assert.False(empty.ContainsKey("bendingAxis"));
         Assert.False(empty.ContainsKey("installation"));
