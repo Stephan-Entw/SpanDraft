@@ -9,7 +9,7 @@
         Title="{x:Static resources:Strings.CadImportWindowTitle}"
         Width="1300" Height="800" MinWidth="1100" MinHeight="650">
   <Grid>
-  <Grid RowDefinitions="Auto,*,Auto">
+  <Grid RowDefinitions="Auto,*">
     <!-- The one definition of the menu. macOS shows it in its menu bar, Windows in the title bar of this window. -->
     <Menu x:Name="ImportMenu" KeyboardNavigation.TabNavigation="None" KeyboardNavigation.IsTabStop="False">
       <MenuItem Header="{x:Static resources:Strings.File}">
@@ -30,21 +30,17 @@
         <MenuItem x:Name="DrawingPanelMenuItem" Header="{x:Static resources:Strings.CadImportPanelTitle}" ToggleType="CheckBox"
                   IsChecked="{Binding IsDrawingPanelOpen, Mode=OneWay}" Command="{Binding ToggleDrawingPanelCommand}" />
         <Separator />
-        <MenuItem x:Name="ZoomInMenuItem" Header="{x:Static resources:Strings.CadImportZoomIn}" IsEnabled="{Binding CanNavigateDrawing}" />
-        <MenuItem x:Name="ZoomOutMenuItem" Header="{x:Static resources:Strings.CadImportZoomOut}" IsEnabled="{Binding CanNavigateDrawing}" />
-        <MenuItem x:Name="FitMenuItem" Header="{x:Static resources:Strings.CadImportFit}" IsEnabled="{Binding CanNavigateDrawing}" />
+        <MenuItem x:Name="ZoomInMenuItem" Header="{x:Static resources:Strings.CadImportZoomIn}" Command="{Binding ZoomInCommand}" />
+        <MenuItem x:Name="ZoomOutMenuItem" Header="{x:Static resources:Strings.CadImportZoomOut}" Command="{Binding ZoomOutCommand}" />
+        <MenuItem x:Name="FitMenuItem" Header="{x:Static resources:Strings.CadImportFit}" Command="{Binding FitCommand}" />
         <Separator />
         <MenuItem x:Name="ShowProblemMenuItem" Header="{x:Static resources:Strings.CadImportShowProblem}" Command="{Binding ShowProblemCommand}" />
       </MenuItem>
       <MenuItem Header="{x:Static resources:Strings.Help}">
-        <MenuItem x:Name="CopyDiagnosisMenuItem" Header="{x:Static resources:Strings.CadImportCopyDiagnosis}" IsEnabled="{Binding HasDiagnosis}" />
+        <MenuItem x:Name="CopyDiagnosisMenuItem" Header="{x:Static resources:Strings.CadImportCopyDiagnosis}" Command="{Binding CopyDiagnosisCommand}" />
       </MenuItem>
     </Menu>
     <views:CadImportWorkspaceView x:Name="Workspace" Grid.Row="1" />
-    <controls:WorkspaceStatusBar x:Name="ImportStatusBar" Grid.Row="2"
-                                 StatusText="{Binding StatusText}" IsError="{Binding IsStatusError}" IsBusy="{Binding IsBusy}"
-                                 IsActionOffered="{Binding OffersPlaces}" ActionCommand="{Binding ShowProblemCommand}" ActionText="{x:Static resources:Strings.CadImportShowPlaces}"
-                                 CancelCommand="{Binding CancelRunCommand}" CancelText="{x:Static resources:Strings.CadImportCancelRun}" />
   </Grid>
   </Grid>
 </Window>

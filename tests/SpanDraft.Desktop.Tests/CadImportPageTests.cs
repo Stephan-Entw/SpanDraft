@@ -1,0 +1,271 @@
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using SpanDraft.Desktop;
+using SpanDraft.Desktop.Presentation;
+using SpanDraft.Desktop.Resources;
+using SpanDraft.Desktop.Sections;
+using SpanDraft.Desktop.ViewModels;
+using SpanDraft.Desktop.Views;
+using Xunit;
+using static SpanDraft.Tests.ProjectTestSupport;
+
+namespace SpanDraft.Tests;
+
+/// <summary>
+/// docs/DESKTOP.md#importing-a-cad-section: the import is a page of the project window. The one menu shows what this page offers, the
+/// page below stays as it was, and corrections are never dropped without a question.
+/// </summary>
+[Collection("Avalonia")]
+public sealed class CadImportPageTests : IDisposable
+{
+    private const string Plate = "0 0 100 0|100 0 100 60|100 60 0 60|0 60 0 0|20 20 40 20|40 20 40 40|40 40 20 40|20 40 20 20";
+    private static KeyModifiers Primary => OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+
+    private readonly DesktopControlEnvironment _environment = new();
+    private readonly UiCultureScope _culture = new("de-DE");
+    private readonly SynchronizationContext? _before = SynchronizationContext.Current;
+    private readonly string _folder = Directory.CreateTempSubdirectory("spandraft-import-").FullName;
+    private readonly DesktopApplicationHost _host;
+    private readonly MainWindow _window;
+    private readonly MainWindowViewModel _main;
+    private readonly SectionLibraryViewModel _list;
+    private Task _import = Task.CompletedTask;
+
+    public CadImportPageTests()
+    {
+        var files = new Files();
+        _host = TestHosts.Initialized(new DesktopApplicationHost(new(files, new(files, "settings"), UserSettings.Default)));
+        _window = _host.Workspaces.CreateInitial().Window;
+        DesktopControlEnvironment.ShowInitialized(_window);
+        SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
+        _main = Assert.IsType<MainWindowViewModel>(_window.DataContext);
+        _main.OpenLibrary(true);
+        _list = Assert.IsType<SectionLibraryViewModel>(_main.CurrentViewModel);
+        Layout();
+    }
+
+    public void Dispose()
+    {
+        SynchronizationContext.SetSynchronizationContext(_before);
+        Directory.Delete(_folder, recursive: true);
+        _culture.Dispose();
+        _environment.Dispose();
+    }
+
+    private CadImportWorkspaceViewModel Page => _main.CadImport!;
+    private Window? Question => _window.OwnedWindows.SingleOrDefault(w => w.IsVisible);
+    private void Layout() => DesktopControlEnvironment.ArrangeSection(_window, 1300, 800);
+
+    private static void Until(Func<bool> done)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!done() && clock.Elapsed < TimeSpan.FromSeconds(5)) { Dispatcher.UIThread.RunJobs(); Thread.Yield(); }
+        Assert.True(done());
+    }
+
+    private IStorageFile Drawing(string name, byte[]? content = null)
+    {
+        string path = Path.Combine(_folder, name);
+        File.WriteAllBytes(path, content ?? CadProfileSelectionTests.Dxf(Plate));
+        var file = _window.StorageProvider.TryGetFileFromPathAsync(new Uri(path));
+        Until(() => file.IsCompleted);
+        return file.Result!;
+    }
+
+    /// <summary>Opens a drawing; its only profile is selected by itself.</summary>
+    private void Open(string name = "Platte 7.dxf", byte[]? content = null)
+    {
+        var file = Drawing(name, content);
+        _main.DrawingPicker = () => Task.FromResult<IStorageFile?>(file);
+        _import = _list.StartImportAsync();
+        Until(() => _main.CadImport is { FileName: not null, IsBusy: false });
+        Layout();
+        if (content is null) Until(() => Page.CanApply);
+    }
+
+    private void Turn()
+    {
+        Page.TurnLeftCommand.Execute(null);
+        Until(() => Page.CanApply);
+    }
+
+    private void Answer(string label)
+    {
+        Question!.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, label)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs(); Dispatcher.UIThread.RunJobs();
+    }
+
+    private void Press(string name)
+    {
+        var button = _window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name && b.IsEffectivelyVisible && b.FindAncestorOfType<CadImportWorkspaceView>() is not null);
+        Assert.True(button.IsEffectivelyEnabled, name);
+        button.Command!.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private void Key(Key key, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        ((Control?)_window.FocusManager!.GetFocusedElement() ?? _window).RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = modifiers });
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private string[] Shown(string menu)
+    {
+        var items = NativeMenu.GetMenu(_window)!.Items.OfType<NativeMenuItem>().Single(item => item.Header == menu).Menu!.Items;
+        return [.. items.Where(item => item is NativeMenuItem { IsVisible: true } or NativeMenuItemSeparator { IsVisible: true })
+            .Select(item => item is NativeMenuItemSeparator ? "-" : ((NativeMenuItem)item).Header!)];
+    }
+
+    [Fact]
+    public void TheImportIsAPageOfTheSameWindowAndReturnsToTheOneBelow()
+    {
+        var below = Assert.Single(_window.GetVisualDescendants().OfType<SectionLibraryView>());
+        Open();
+        Assert.Empty(_window.OwnedWindows);
+        var page = Assert.Single(_window.GetVisualDescendants().OfType<CadImportWorkspaceView>());
+        Assert.True(page.IsEffectivelyVisible);
+        Assert.False(below.IsEffectivelyVisible);
+        Assert.Equal(_window.FindControl<ContentControl>("WorkspaceContent")!.Bounds.Size, page.Bounds.Size);
+        // Exactly one menu, that of the window.
+        Assert.Single(_window.GetVisualDescendants().OfType<Menu>());
+        Turn();
+        var shown = Page.Section;
+        Press("ApplyButton");
+        Until(() => _import.IsCompleted);
+        Layout();
+
+        Assert.Same(below, Assert.Single(_window.GetVisualDescendants().OfType<SectionLibraryView>()));
+        Assert.True(below.IsEffectivelyVisible);
+        Assert.Empty(_window.GetVisualDescendants().OfType<CadImportWorkspaceView>());
+        Assert.Same(shown, _list.Editor!.Section);
+        Assert.Equal("Platte 7", _list.Editor.DisplayName);
+        // Turned by a quarter, 100 × 60 mm stand upright.
+        Assert.Equal(.06, SectionPreviewGeometryResolver.Of(shown)!.Width, 9);
+    }
+
+    [Fact]
+    public void TheOneMenuFollowsThePage()
+    {
+        _window.AttachNativeMenu();
+        string[] menus = [Strings.File, Strings.Edit, Strings.View, Strings.Help];
+        Dispatcher.UIThread.RunJobs();
+        var before = menus.Select(Shown).ToArray();
+        Assert.DoesNotContain(Strings.OpenAnotherDrawing, before[0]);
+
+        Open();
+        // Quit, settings and about are in the application menu of macOS.
+        Assert.Equal([Strings.OpenAnotherDrawing], Shown(Strings.File));
+        Assert.Equal([Strings.Undo, Strings.Redo, Strings.CadImportResetEdits, Strings.CadImportClearSelection], Shown(Strings.Edit));
+        Assert.Equal([Strings.CadImportPanelTitle, "-", Strings.CadImportZoomIn, Strings.CadImportZoomOut, Strings.CadImportFit, "-", Strings.CadImportShowProblem],
+            Shown(Strings.View));
+        Assert.Equal([Strings.UserManual, Strings.WhatsNew, Strings.Diagnostics, Strings.CadImportCopyDiagnosis], Shown(Strings.Help));
+
+        Press("CancelButton");
+        Until(() => _import.IsCompleted);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(before, menus.Select(Shown).ToArray());
+    }
+
+    [Fact]
+    public void TheUsualKeysActOnTheDrawing()
+    {
+        Open();
+        Assert.False(_main.CanUndo);
+        Turn();
+        Assert.True(_main.CanUndo);
+        Key(Avalonia.Input.Key.Z, Primary);
+        Until(() => Page.CanApply);
+        Assert.False(Page.CanResetEdits || _main.CanUndo);
+        Assert.True(_main.CanRedo);
+        Key(Avalonia.Input.Key.Z, Primary | KeyModifiers.Shift);
+        Assert.True(Page.CanResetEdits);
+
+        Assert.True(Page.IsDrawingPanelOpen);
+        Key(Avalonia.Input.Key.D1, Primary);
+        Assert.False(Page.IsDrawingPanelOpen);
+
+        var canvas = _window.GetVisualDescendants().OfType<CadPreviewCanvas>().Single();
+        double zoom = canvas.Zoom;
+        _window.FindControl<MenuItem>("ZoomInMenuItem")!.Command!.Execute(null);
+        Assert.True(canvas.Zoom > zoom);
+
+        // Another drawing replaces this one after the question; projects are not opened from here.
+        var other = Drawing("Andere.dxf");
+        _main.DrawingPicker = () => Task.FromResult<IStorageFile?>(other);
+        Key(Avalonia.Input.Key.O, Primary);
+        Until(() => Question is not null);
+        Answer(Strings.Cancel);
+        Assert.Equal("Platte 7.dxf", Page.FileName);
+        Key(Avalonia.Input.Key.O, Primary);
+        Until(() => Question is not null);
+        Answer(Strings.Discard);
+        Until(() => Page.FileName == "Andere.dxf");
+        Assert.False(_import.IsCompleted);
+    }
+
+    [Fact]
+    public void CancellingAsksOnlyWhereCorrectionsWouldBeLost()
+    {
+        Open();
+        Press("CancelButton");
+        Assert.Null(Question);
+        Until(() => _import.IsCompleted);
+        Assert.False(_main.IsImportOpen);
+        Assert.Null(_list.Editor);
+
+        Open();
+        Turn();
+        Press("CancelButton");
+        Assert.Contains("Platte 7.dxf", string.Concat(Question!.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text)));
+        Answer(Strings.Cancel);
+        Assert.True(_main.IsImportOpen && Page.CanApply && Page.CanResetEdits);
+        Press("CancelButton");
+        Answer(Strings.Discard);
+        Until(() => _import.IsCompleted);
+        Assert.False(_main.IsImportOpen);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClosingTheWindowAndQuittingAskTheSameQuestion(bool quit)
+    {
+        Open();
+        Turn();
+        Leave();
+        Until(() => Question is not null);
+        Assert.Contains("Platte 7.dxf", string.Concat(Question!.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text)));
+        Answer(Strings.Back);
+        Assert.True(_window.IsVisible && Page.CanResetEdits);
+        Assert.False(_main.IsWorkspaceBusy);
+
+        Leave();
+        Until(() => Question is not null);
+        Answer(Strings.Discard);
+        Until(() => !_window.IsVisible && _import.IsCompleted);
+        Assert.Null(_list.Editor);
+
+        void Leave()
+        {
+            if (quit) Assert.True(_host.Quit.RequestQuit()); else _window.Close();
+        }
+    }
+
+    [Fact]
+    public void AnUnreadableFileIsReportedOnThePageWhereAnotherOneCanBeOpened()
+    {
+        Open("kaputt.dxf", "no drawing"u8.ToArray());
+        Assert.True(Page.IsStatusError);
+        Assert.False(Page.ApplyCommand.CanExecute(null));
+        Assert.True(Page.OpenCommand.CanExecute(null));
+        Press("CancelButton");
+        Until(() => _import.IsCompleted);
+        Assert.Null(_list.Editor);
+    }
+}

@@ -84,15 +84,6 @@ public sealed partial class MainWindowViewModel
         LibraryEditor?.RefreshLibraryState();
     }
 
-    /// <summary>The CAD import for an editor of this window, which stays locked meanwhile. Null if it was cancelled.</summary>
-    internal async Task<ImportedSection?> ImportSectionAsync()
-    {
-        ImportedSection? imported = null;
-        if (_dialogs is { } dialogs)
-            await RunOperationAsync(async () => (imported = await dialogs.ImportSectionAsync()) is not null);
-        return _disposed ? null : imported;
-    }
-
     internal void EditTemplate(SectionLibraryEntry? original, bool copy = false, SectionEditorType? form = null, ImportedSection? imported = null)
     {
         if (_libraryPage is not SectionLibraryViewModel list || list.Editor is not null || IsWorkspaceBusy) return;

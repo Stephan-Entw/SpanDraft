@@ -6,16 +6,13 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using SpanDraft.Desktop.Resources;
-using SpanDraft.Desktop.Sections;
 using SpanDraft.Desktop.ViewModels;
 
 namespace SpanDraft.Desktop;
 
 /// <summary>Only this adapter knows native pickers and owned modal windows.</summary>
 /// <param name="shutdownAuthorized">True once a system shutdown closes every window (owned editors must not keep theirs open).</param>
-/// <param name="workspaces">The project windows, for the window menu of the CAD import on macOS.</param>
-internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorized,
-    Func<IReadOnlyList<(string Title, bool IsCurrent, Action Activate)>>? workspaces = null) : IProjectDialogs
+internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorized) : IProjectDialogs
 {
     public ProjectDialogs(Window owner) : this(owner, null) { }
 
@@ -69,11 +66,14 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
     public Task<bool> ConfirmCloseImportAsync(string fileName) => ShowAsync(
         string.Format(CultureInfo.CurrentUICulture, Strings.CadImportCloseQuestion, fileName), DialogChoices.DiscardCorrections());
 
-    public async Task<ImportedSection?> ImportSectionAsync()
+    public async Task<IStorageFile?> PickDrawingAsync()
     {
-        using var file = await CadImportPreviewWindow.PickFileAsync(owner.StorageProvider);
-        if (file is null || shutdownAuthorized?.Invoke() == true) return null;
-        return await new CadImportPreviewWindow(workspaces ?? (() => [])).ShowForAsync(owner, file);
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new()
+        {
+            Title = Strings.CadImportOpenTip, AllowMultiple = false,
+            FileTypeFilter = [new(Strings.CadImportFileType) { Patterns = ["*.dxf", "*.dwg"] }]
+        });
+        return files.Count == 0 ? null : files[0];
     }
 
     public Task<bool> ConfirmMaterialDeleteAsync(string displayName) => ShowAsync(

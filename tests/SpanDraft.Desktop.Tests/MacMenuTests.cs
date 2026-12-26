@@ -40,7 +40,7 @@ public sealed class MacMenuTests : IDisposable
         Assert.False(_window.FindControl<Menu>("MainMenu")!.IsVisible);
         Assert.Equal(new[] { Strings.File, Strings.Edit, Strings.View, Strings.MenuWindow, Strings.Help },
             _menu.Items.OfType<NativeMenuItem>().Select(item => item.Header));
-        Assert.Equal(new[] { Strings.NewProject, Strings.Open, Strings.RecoveryMenuItem, "-", Strings.Save, Strings.SaveAs,
+        Assert.Equal(new[] { Strings.NewProject, Strings.Open, "-", Strings.Save, Strings.SaveAs,
             Strings.ReportCommand, Strings.SectionsMenu, Strings.InfoMenu, Strings.CloseProject }, Headers(Strings.File));
         Assert.Equal(new[] { Strings.Undo, Strings.Redo, "-", Strings.ProfilesMenu, Strings.MaterialsMenu }, Headers(Strings.Edit));
         Assert.Equal(new[] { Strings.UserManual, Strings.WhatsNew, Strings.Diagnostics, Strings.CadImportPreviewMenuItem },
@@ -122,7 +122,7 @@ public sealed class MacMenuTests : IDisposable
         _menu.Items.OfType<NativeMenuItem>().Single(item => item.Header == header).Menu!;
 
     private string?[] Headers(string menu) =>
-        [.. Submenu(menu).Items.Select(item => item is NativeMenuItemSeparator ? "-" : ((NativeMenuItem)item).Header)];
+        [.. Submenu(menu).Items.OfType<NativeMenuItem>().Where(item => item.IsVisible).Select(item => item is NativeMenuItemSeparator ? "-" : item.Header)];
 
     private NativeMenuItem Item(string menu, string header) =>
         Submenu(menu).Items.OfType<NativeMenuItem>().Single(item => item.Header == header);

@@ -37,7 +37,7 @@ public sealed partial class CadImportWorkspaceViewModel
     private void NotifySelection()
     {
         Notify(nameof(HasSelection)); Notify(nameof(SelectedCount)); Notify(nameof(HoleCount)); Notify(nameof(OpenEndCount)); Notify(nameof(HasOpenEnds));
-        Notify(nameof(IsExtentProvisional)); Notify(nameof(HasDiagnosis));
+        Notify(nameof(IsExtentProvisional)); Notify(nameof(HasDiagnosis)); CopyDiagnosisCommand.Refresh();
         ShowHoles();
     }
 
@@ -49,11 +49,26 @@ public sealed partial class CadImportWorkspaceViewModel
     /// <summary>Makes the step taken back last again. While an element is being drawn there is none.</summary>
     public ActionCommand RedoCommand { get; private set; } = null!;
 
+    public ActionCommand ZoomInCommand { get; private set; } = null!;
+    public ActionCommand ZoomOutCommand { get; private set; } = null!;
+    public ActionCommand FitCommand { get; private set; } = null!;
+    public ActionCommand CopyDiagnosisCommand { get; private set; } = null!;
+
+    /// <summary>The menu changes the visible part of the drawing: closer (true), farther (false) or as a whole (null).</summary>
+    internal event Action<bool?>? ZoomRequested;
+
+    /// <summary>Puts text on the clipboard. Supplied by the hosting view.</summary>
+    internal Func<string, Task>? CopyText { get; set; }
+
     /// <summary>A step back or forward can have changed what lies below the resting pointer.</summary>
     internal event Action? HistoryMoved;
 
     private void CreateShellCommands()
     {
+        ZoomInCommand = new ActionCommand(() => ZoomRequested?.Invoke(true), () => CanNavigateDrawing);
+        ZoomOutCommand = new ActionCommand(() => ZoomRequested?.Invoke(false), () => CanNavigateDrawing);
+        FitCommand = new ActionCommand(() => ZoomRequested?.Invoke(null), () => CanNavigateDrawing);
+        CopyDiagnosisCommand = new ActionCommand(CopyDiagnosis, () => HasDiagnosis);
         ToggleDrawingPanelCommand = new ActionCommand(() => IsDrawingPanelOpen = !IsDrawingPanelOpen);
         UndoCommand = new ActionCommand(() => { if (Undo()) HistoryMoved?.Invoke(); }, () => picked.Count > 0 || CanUndoEdit);
         RedoCommand = new ActionCommand(() => { if (Redo()) HistoryMoved?.Invoke(); }, () => picked.Count == 0 && CanRedoEdit);
@@ -91,5 +106,11 @@ public sealed partial class CadImportWorkspaceViewModel
         DetailsText, DiagnosticsText,
     }.Where(part => part.Length > 0));
 
-    internal void DiagnosisCopied() => StatusText = Strings.CadImportDiagnosisCopied;
+    private async void CopyDiagnosis()
+    {
+        if (CopyText is null) return;
+        try { await CopyText(DiagnosisText()); }
+        catch (Exception) { return; } // A busy or missing clipboard is not worth interrupting the user.
+        StatusText = Strings.CadImportDiagnosisCopied;
+    }
 }

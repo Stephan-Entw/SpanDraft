@@ -845,6 +845,7 @@ public static class Strings
     public static string CadImportConnectionToleranceTip => Get(nameof(CadImportConnectionToleranceTip));
     public static string CadImportPlaneToleranceTip => Get(nameof(CadImportPlaneToleranceTip));
     public static string CadImportCloseQuestion => Get(nameof(CadImportCloseQuestion));
+    public static string OpenAnotherDrawing => Get(nameof(OpenAnotherDrawing));
     public static string ImportCadSection => Get(nameof(ImportCadSection));
     public static string ReimportGeometry => Get(nameof(ReimportGeometry));
     public static string CadImportCancelTip => Get(nameof(CadImportCancelTip));

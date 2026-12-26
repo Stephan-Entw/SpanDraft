@@ -1,3 +1,5 @@
+using System.Reflection;
+using Avalonia.Platform.Storage;
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
@@ -32,16 +34,35 @@ public sealed class ContourImportWorkflowTests
         return (main, Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel), dialogs, files);
     }
 
-    private static void Answer(Dialogs dialogs, ContourSectionDefinition? section, string? name = "8080") =>
-        dialogs.Import = () => Task.FromResult(section is null ? null : new ImportedSection(section, name));
+    /// <summary>A chosen file. The page reports that it cannot be read; the tests hand over their own section.</summary>
+    public class ChosenFile : DispatchProxy
+    {
+        internal static IStorageFile Create() => DispatchProxy.Create<IStorageFile, ChosenFile>();
+        protected override object? Invoke(MethodInfo? method, object?[]? args) => method!.Name switch
+        {
+            "get_Name" => "8080.dxf",
+            nameof(IStorageFile.OpenReadAsync) => Task.FromException<Stream>(new IOException("unreadable")),
+            _ => null
+        };
+    }
+
+    /// <summary>Runs an import that the user finishes with <paramref name="section"/>, or cancels without one.</summary>
+    private static async Task Import(MainWindowViewModel main, Dialogs dialogs, Func<Task> start, ContourSectionDefinition? section, string? name = "8080")
+    {
+        dialogs.Drawing = () => Task.FromResult<IStorageFile?>(ChosenFile.Create());
+        var running = start();
+        Assert.True(main.IsImportOpen);
+        if (section is null) await main.CancelImportAsync(); else main.CadImport!.Adopt!(new(section, name));
+        await running;
+        Assert.False(main.IsImportOpen);
+    }
 
     [Fact]
     public async Task AnImportedSectionStartsAsADraftWithTheFileNameAndIsStoredOnlyBySaving()
     {
         var (main, list, dialogs, files) = await Library();
         var tube = Tube(60);
-        Answer(dialogs, tube);
-        await list.StartImportAsync();
+        await Import(main, dialogs, list.StartImportAsync, tube);
 
         var editor = list.Editor!;
         Assert.True(editor.IsContour && list.IsLibraryDraft);
@@ -66,13 +87,11 @@ public sealed class ContourImportWorkflowTests
     public async Task ACancelledImportOrDraftLeavesTheLibraryAsItWas()
     {
         var (main, list, dialogs, files) = await Library(new SectionLibraryEntry("A", new CircleSectionGeometry(Length.FromMillimeters(30))));
-        Answer(dialogs, null);
-        await list.StartImportAsync();
+        await Import(main, dialogs, list.StartImportAsync, null);
         Assert.Null(list.Editor);
         Assert.False(main.IsBusy);
 
-        Answer(dialogs, Tube(60));
-        await list.StartImportAsync();
+        await Import(main, dialogs, list.StartImportAsync, Tube(60));
         list.Editor!.RequestBack!();
         Assert.NotEmpty(dialogs.DraftQuestions);
         Assert.Null(list.Editor);
@@ -84,39 +103,63 @@ public sealed class ContourImportWorkflowTests
     public async Task ATakenNameIsReportedAndAFileWithoutANameGetsTheDesignation()
     {
         using var culture = new UiCultureScope("de-DE");
-        var (_, list, dialogs, _) = await Library(new SectionLibraryEntry("8080", new CircleSectionGeometry(Length.FromMillimeters(30))));
-        Answer(dialogs, Tube(60));
-        await list.StartImportAsync();
+        var (main, list, dialogs, _) = await Library(new SectionLibraryEntry("8080", new CircleSectionGeometry(Length.FromMillimeters(30))));
+        await Import(main, dialogs, list.StartImportAsync, Tube(60));
         Assert.Equal(Strings.LibraryNameTaken, list.Editor!.NameMessage);
         Assert.False(list.Editor.ConfirmCommand.CanExecute(null));
         list.Editor.RequestBack!();
 
-        Answer(dialogs, Tube(60), name: null);
-        await list.StartImportAsync();
+        await Import(main, dialogs, list.StartImportAsync, Tube(60), name: null);
         Assert.Equal("Konturprofil 60 × 100 mm", list.Editor!.DisplayName);
         Assert.True(list.Editor.CanConfirm && list.Editor.HasPendingChanges);
     }
 
     [Fact]
-    public async Task TheWindowIsLockedWhileTheImportIsOpen()
+    public async Task ACancelledFileChoiceOpensNothingAndTheWindowIsBusyOnlyDuringTheChoice()
+    {
+        var (main, list, dialogs, _) = await Library();
+        var choice = new TaskCompletionSource<IStorageFile?>();
+        dialogs.Drawing = () => choice.Task;
+        var running = list.StartImportAsync();
+        Assert.True(main.IsWorkspaceBusy);
+        Assert.False(main.IsImportOpen);
+        choice.SetResult(null);
+        await running;
+        Assert.False(main.IsWorkspaceBusy || main.IsImportOpen);
+        Assert.Null(list.Editor);
+    }
+
+    [Fact]
+    public async Task TheOpenImportIsTheActivePageAndOffersNothingOfTheOthers()
     {
         var (main, list, dialogs, _) = await Library(new SectionLibraryEntry("A", Tube(50)));
-        var open = new TaskCompletionSource<ImportedSection?>();
-        int imports = 0;
-        dialogs.Import = () => { imports++; return open.Task; };
+        dialogs.Drawing = () => Task.FromResult<IStorageFile?>(ChosenFile.Create());
         var running = list.StartImportAsync();
-        // Busy is what a second import, another page, closing the window and quitting the application all check.
-        Assert.True(main.IsWorkspaceBusy);
-        Assert.False(list.CanStartNew);
-        await list.StartImportAsync();
-        main.CloseLibrary();
-        Assert.Equal(1, imports);
-        Assert.Same(list, main.CurrentViewModel);
-
-        open.SetResult(new(Tube(60), "8080"));
-        await running;
+        Assert.Equal(MainWorkspaceKind.CadImport, main.Workspace);
+        // An open page is no running operation: the window can be closed and the application quit, with their own question.
         Assert.False(main.IsWorkspaceBusy);
+        Assert.Same(list, main.CurrentViewModel);
+        Assert.False(main.CanNewProject || main.CanOpenProject || main.CanSaveProject || main.CanCloseProject || main.CanReport || main.CanUndo || main.CanRedo);
+        Assert.False(main.ProfilesCommand.CanExecute(null) || main.MaterialsCommand.CanExecute(null) || main.InformationCommand.CanExecute(null));
+        // A second import does not start over the first.
+        await list.StartImportAsync();
+        Assert.False(running.IsCompleted);
+
+        main.CadImport!.Adopt!(new(Tube(60), "8080"));
+        await running;
+        Assert.Equal(MainWorkspaceKind.SectionDefinition, main.Workspace);
         Assert.Equal("8080", list.Editor!.DisplayName);
+    }
+
+    [Fact]
+    public async Task TheEndOfTheWindowEndsAnOpenImportWithoutAResult()
+    {
+        var (main, list, dialogs, _) = await Library();
+        dialogs.Drawing = () => Task.FromResult<IStorageFile?>(ChosenFile.Create());
+        var running = list.StartImportAsync();
+        main.Dispose();
+        await running;
+        Assert.Null(list.Editor);
     }
 
     [Fact]
@@ -129,13 +172,11 @@ public sealed class ContourImportWorkflowTests
         var editor = list.Editor!;
         var corrected = Tube(62);
 
-        Answer(dialogs, null);
-        Assert.True(editor.ReimportCommand.CanExecute(null));
-        await editor.ReimportAsync();
+                Assert.True(editor.ReimportCommand.CanExecute(null));
+        await Import(main, dialogs, editor.ReimportAsync, null);
         Assert.False(editor.HasPendingChanges || editor.CanUndo);
 
-        Answer(dialogs, corrected, "Ganz anderer Name");
-        await editor.ReimportAsync();
+        await Import(main, dialogs, editor.ReimportAsync, corrected, "Ganz anderer Name");
         Assert.Same(corrected, editor.Section);
         Assert.Equal(.062, editor.Preview!.Width, 12);
         Assert.Equal(("Schiene", true, true), (editor.DisplayName, editor.IsFavorite, editor.HasPendingChanges));
@@ -165,14 +206,12 @@ public sealed class ContourImportWorkflowTests
         main.Setup.ShowSections();
         var editor = main.Setup.Definition!;
 
-        Answer(dialogs, Tube(62));
-        await editor.ReimportAsync();
+        await Import(main, dialogs, editor.ReimportAsync, Tube(62));
         Assert.Equal(turned, editor.PreviewInstallation);
         Assert.True(editor.LoadTemplate(Tube(80), "Other"));
         Assert.Equal(SectionInstallation.Zero, editor.PreviewInstallation);
         // Another section imported in the place of this one follows it, not the opened one.
-        Answer(dialogs, Tube(82));
-        await editor.ReimportAsync();
+        await Import(main, dialogs, editor.ReimportAsync, Tube(82));
         Assert.Equal(SectionInstallation.Zero, editor.PreviewInstallation);
         Assert.True(editor.Undo() && editor.Undo());
         Assert.Equal((turned, "8080"), (editor.PreviewInstallation!.Value, editor.DisplayName));

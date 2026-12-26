@@ -104,7 +104,7 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,*" Background="{DynamicResource AppBackground}">
+  <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource AppBackground}">
     <!-- Header: title, the open file and the final actions, as in the section editor. -->
     <Border x:Name="ImportHeaderBar" Classes="workspaceHeader">
       <Grid x:Name="ImportCommandHeader" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Space16}" Height="{DynamicResource StandardControl}">
@@ -445,5 +445,9 @@
         </Grid>
       </Border>
     </Grid>
+    <controls:WorkspaceStatusBar x:Name="ImportStatusBar" Grid.Row="2"
+                                 StatusText="{Binding StatusText}" IsError="{Binding IsStatusError}" IsBusy="{Binding IsBusy}"
+                                 IsActionOffered="{Binding OffersPlaces}" ActionCommand="{Binding ShowProblemCommand}" ActionText="{x:Static resources:Strings.CadImportShowPlaces}"
+                                 CancelCommand="{Binding CancelRunCommand}" CancelText="{x:Static resources:Strings.CadImportCancelRun}" />
   </Grid>
 </UserControl>

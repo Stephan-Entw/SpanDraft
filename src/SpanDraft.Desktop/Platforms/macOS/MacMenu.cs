@@ -22,6 +22,7 @@ internal sealed class MacMenu
 
     private readonly Host _host;
     private readonly List<(MenuItem Source, NativeMenuItem Target)> _items = [];
+    private readonly List<(Separator Source, NativeMenuItemSeparator Target)> _separators = [];
     private readonly MenuItem _undo, _redo;
 
     private MacMenu(Host host, MenuItem undo, MenuItem redo) => (_host, _undo, _redo) = (host, undo, redo);
@@ -57,6 +58,7 @@ internal sealed class MacMenu
             if (source.ToggleType != MenuItemToggleType.None) target.IsChecked = source.IsChecked;
             target.IsEnabled = target.Menu is not null || !blocked && IsEnabled(source);
         }
+        foreach (var (source, target) in _separators) target.IsVisible = source.IsVisible;
     }
 
     private static bool IsEnabled(MenuItem source) =>
@@ -74,14 +76,20 @@ internal sealed class MacMenu
         }
 
         var submenu = Submenu();
-        bool separator = false;
+        Separator? separator = null;
         foreach (var item in source.Items)
         {
-            if (item is Separator) separator = submenu.Items.Count > 0;
+            if (item is Separator line) separator = submenu.Items.Count > 0 ? line : null;
             else if (item is MenuItem child && !excluded.Contains(child))
             {
-                if (separator) submenu.Add(new NativeMenuItemSeparator());
-                separator = false;
+                if (separator is not null)
+                {
+                    var native = new NativeMenuItemSeparator();
+                    _separators.Add((separator, native));
+                    separator.PropertyChanged += (_, e) => { if (e.Property == Visual.IsVisibleProperty) Refresh(); };
+                    submenu.Add(native);
+                }
+                separator = null;
                 submenu.Add(Mirror(child, excluded));
             }
         }

@@ -287,10 +287,10 @@ internal static class ProjectTestSupport
             DraftQuestions.Add(names);
             return DiscardHook?.Invoke() ?? Task.FromResult(DiscardDraft);
         }
-        /// <summary>The answer of the CAD import; null cancels it.</summary>
-        public Func<Task<SpanDraft.Desktop.Sections.ImportedSection?>>? Import { get; set; }
-        public Task<SpanDraft.Desktop.Sections.ImportedSection?> ImportSectionAsync() =>
-            Import?.Invoke() ?? Task.FromResult<SpanDraft.Desktop.Sections.ImportedSection?>(null);
+        /// <summary>The file the CAD import opens; null cancels the choice.</summary>
+        public Func<Task<Avalonia.Platform.Storage.IStorageFile?>>? Drawing { get; set; }
+        public Task<Avalonia.Platform.Storage.IStorageFile?> PickDrawingAsync() =>
+            Drawing?.Invoke() ?? Task.FromResult<Avalonia.Platform.Storage.IStorageFile?>(null);
         public Func<ProjectInfoEditor, bool>? EditInfo { get; set; }
         public Task<bool> EditInformationAsync(ProjectInfoEditor editor) => Task.FromResult(EditInfo?.Invoke(editor) == true);
         public Task<LeaveDecision> ConfirmLeaveAsync(string projectFileName)

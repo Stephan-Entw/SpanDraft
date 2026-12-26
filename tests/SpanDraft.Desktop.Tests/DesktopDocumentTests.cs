@@ -157,7 +157,7 @@ public sealed class DesktopDocumentTests
                 var help = Assert.Single(menu.Items.OfType<MenuItem>(), item => Equals(item.Header, Strings.Help));
                 var notes = main.FindControl<MenuItem>("WhatsNewMenuItem")!;
                 Assert.Equal(new object?[] { Strings.UserManual, whatsNew, Strings.Diagnostics, cadImport, null, Strings.About },
-                    help.Items.Select(item => (item as MenuItem)?.Header));
+                    help.Items.OfType<Control>().Where(item => item.IsVisible).Select(item => (item as MenuItem)?.Header));
                 Assert.Equal(whatsNew, notes.Header);
                 notes.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 var releaseNotes = ApplicationDocuments.ReadReleaseNotes();

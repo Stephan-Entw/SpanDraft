@@ -113,7 +113,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 
     // Drawing and selection -------------------------------------------------------------------------------------
 
-    public string? FileName { get => _fileName; private set { if (Set(ref _fileName, value)) { NotifySelection(); Notify(nameof(SectionTitle)); } } }
+    public string? FileName { get => _fileName; private set { if (Set(ref _fileName, value)) { NotifySelection(); Notify(nameof(SectionTitle)); CopyDiagnosisCommand.Refresh(); } } }
     public bool HasDrawing => session is not null;
     internal CadPreviewCanvas.Geometry? Geometry => geometry;
     public IReadOnlySet<ImportEntityId> SelectedEntities => selected;
@@ -320,6 +320,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         {
             if (!Set(ref _tone, value)) return;
             Notify(nameof(IsSuccess)); Notify(nameof(IsWarning)); Notify(nameof(IsError)); Notify(nameof(IsStatusError)); Notify(nameof(HasDiagnosis));
+            CopyDiagnosisCommand.Refresh();
         }
     }
 
@@ -718,7 +719,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 
     private void NotifyDrawing()
     {
-        Notify(nameof(HasDrawing)); Notify(nameof(HasNoDrawing)); Notify(nameof(CanNavigateDrawing)); Notify(nameof(Geometry)); Notify(nameof(SpaceNames)); Notify(nameof(SelectedSpaceIndex));
+        Notify(nameof(HasDrawing)); Notify(nameof(HasNoDrawing)); Notify(nameof(CanNavigateDrawing)); ZoomInCommand.Refresh(); ZoomOutCommand.Refresh(); FitCommand.Refresh(); Notify(nameof(Geometry)); Notify(nameof(SpaceNames)); Notify(nameof(SelectedSpaceIndex));
         Notify(nameof(ShowSpaceSelector)); Notify(nameof(ActiveSpace));
         NotifySelection();
         PrepareCommand.Refresh(); LineModeCommand.Refresh(); ArcModeCommand.Refresh();
