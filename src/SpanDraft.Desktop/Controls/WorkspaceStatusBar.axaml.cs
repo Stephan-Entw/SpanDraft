@@ -66,6 +66,7 @@ public sealed partial class WorkspaceStatusBar : UserControl
         StatusActionButton.Command = ActionCommand;
         AutomationProperties.SetName(StatusActionButton, ActionText);
         ContextLabel.Text = ContextText;
+        ToolTip.SetTip(ContextLabel, string.IsNullOrEmpty(ContextText) ? null : ContextText);
         BusyIndicator.IsVisible = IsBusy;
         CancelOperationButton.Content = CancelText;
         CancelOperationButton.Command = CancelCommand;
