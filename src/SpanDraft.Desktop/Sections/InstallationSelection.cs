@@ -5,6 +5,24 @@ using SpanDraft.Desktop.ViewModels;
 
 namespace SpanDraft.Desktop.Sections;
 
+/// <summary>
+/// An installation that had to differ from the expected one, which is the present installation or 0° for a new section, because
+/// another segment admits decoupled bending only.
+/// </summary>
+internal sealed record InstallationAdjustment(SectionInstallation From, SectionInstallation To)
+{
+    internal static InstallationAdjustment? Of(SectionInstallation? expected, SectionInstallation chosen) =>
+        (expected ?? SectionInstallation.Zero) is var from && from != chosen ? new(from, chosen) : null;
+
+    /// <summary>The announcement with both angles; null if they read the same, because then nothing visible has changed.</summary>
+    internal string? Text(string format, ResultPresentationOptions presentation)
+    {
+        string from = QuantityFormatter.FormatInstallationAngle(From.Radians, presentation);
+        string to = QuantityFormatter.FormatInstallationAngle(To.Radians, presentation);
+        return from == to ? null : string.Format(System.Globalization.CultureInfo.CurrentCulture, format, from, to);
+    }
+}
+
 internal static class InstallationSelection
 {
     // A new form starts upright unless manual sections require principal-axis alignment.

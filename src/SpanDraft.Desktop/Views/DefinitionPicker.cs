@@ -147,7 +147,7 @@ internal sealed class DefinitionPicker : Grid
     }
 
     private void Row(string group, string title, string details, string metrics, Action select, string? reason,
-        bool selected, ISectionDefinition? section = null, Material? material = null)
+        bool selected, string? note = null, ISectionDefinition? section = null, Material? material = null)
     {
         string standards = material is null ? "" : string.Join(" · ", material.OtherStandards);
         string full = $"{title} {details} {metrics} {standards}".Trim();
@@ -195,15 +195,15 @@ internal sealed class DefinitionPicker : Grid
         if (selected) button.Bind(Button.BackgroundProperty, this.GetResourceObservable("AccentSubtle"));
         AutomationProperties.SetName(button, full);
         ToolTip.SetTip(button, full);
-        if (reason is not null)
+        if ((reason ?? note) is { } remark)
         {
             content.RowDefinitions = new("Auto,Auto");
-            var warning = new TextBlock { Text = reason, TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+            var warning = new TextBlock { Text = remark, TextWrapping = TextWrapping.Wrap, FontSize = 12 };
             SetRow(warning, 1);
             SetColumn(warning, 2);
             SetColumnSpan(warning, 2);
             content.Children.Add(warning);
-            AutomationProperties.SetHelpText(button, reason);
+            AutomationProperties.SetHelpText(button, remark);
         }
         _list.Children.Add(button);
     }
@@ -250,15 +250,17 @@ internal sealed class DefinitionPicker : Grid
                 section => SectionDisplay.Name(section, _setup.ResultPresentation)))
             {
                 string values = SectionDisplay.PickerValues(item.Section, _setup.ResultPresentation);
+                var placement = _setup.SectionPlacement(item.Section);
+                string? note = placement.Adjustment?.Text(Strings.OrientationWillAdjust, _setup.ResultPresentation);
                 if (item.Snapshot is { } snapshot)
                     Row(item.Group, item.Title, item.Details, values, () => SelectCurrent(() => _setup.PickSection(snapshot.Value, snapshot.Name)),
-                        _setup.SectionRejection(snapshot.Value), item.IsSelected, snapshot.Value);
+                        placement.Rejection, item.IsSelected, note, snapshot.Value);
                 else if (item.Entry is { } entry && main is not null)
                 {
                     string summary = SectionDisplay.Name(entry.Section, _setup.ResultPresentation);
                     Row(item.Group, entry.Name, item.Details.Length > 0 ? item.Details : entry.Name == summary ? "" : summary, values, () => SelectCurrent(() =>
                             ReferenceEquals(main.UserSections.Find(entry.Name), entry) && _setup.PickSection(entry.Section, entry.Name)),
-                        _setup.SectionRejection(entry.Section), item.IsSelected, entry.Section);
+                        placement.Rejection, item.IsSelected, note, entry.Section);
                 }
             }
         }

@@ -168,6 +168,13 @@ profile drawn elsewhere is another definition. Another contour starts at 0°.
 Choosing the same definition again, renaming it or importing its geometry again
 keeps the installation if it is compatible.
 
+Next to a manual section only decoupled installations are possible, so a
+geometric section may have to be installed differently than expected, which is
+as before or at 0° for a new one. Such an adjustment is never silent. The quick
+choice, the library selection and the editor announce it with both angles before
+the choice, and the segment card states it until the section is turned or
+replaced.
+
 ### Importing a CAD section
 
 The import is a page of the project window. It returns a finished contour and

@@ -527,14 +527,15 @@ public sealed class ProjectSetupViewModel : ObservableObject
         {
             ArgumentNullException.ThrowIfNull(value);
             var candidate = Candidate(value);
-            if (!AcceptSection(candidate.Section, candidate.Bending, _sectionDisplayName))
+            if (!AcceptSection(candidate.Section, candidate.Bending, _sectionDisplayName, candidate.Adjustment))
                 throw new ArgumentException("The section does not fit the other segments.", nameof(value));
         }
     }
 
-    private (ISectionDefinition Section, SegmentBending Bending) Candidate(ISectionDefinition section)
+    private (ISectionDefinition Section, SegmentBending Bending, InstallationAdjustment? Adjustment) Candidate(ISectionDefinition section)
     {
         var bending = _bending;
+        InstallationAdjustment? adjustment = null;
         if (_mechanics == BeamMechanics.GlobalBending)
         {
             // The representation follows the section: manual values keep an axis, geometry keeps an installation.
@@ -549,9 +550,11 @@ public sealed class ProjectSetupViewModel : ObservableObject
                         .Any(g => g.Section is { } other && BendingCompatibility.IsManual(other));
                     // Without a compatible candidate the standard one is kept, so that the check below rejects the section.
                     var candidate = section;
-                    bending = new SegmentBending.InstalledGeometry(InstallationSelection.Compatible(geometry, othersManual, existing,
+                    var chosen = InstallationSelection.Compatible(geometry, othersManual, existing,
                             angle => FitsSelected(candidate, new SegmentBending.InstalledGeometry(angle)))
-                        ?? InstallationSelection.Initial(geometry, othersManual, existing));
+                        ?? InstallationSelection.Initial(geometry, othersManual, existing);
+                    bending = new SegmentBending.InstalledGeometry(chosen);
+                    adjustment = InstallationAdjustment.Of(existing, chosen);
                 }
             }
             else if (bending is not SegmentBending.PlanarAxis axis || !section.Axes.Any(a => a.AxisDesignation == axis.Axis))
@@ -559,7 +562,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
         }
         else if (bending is SegmentBending.PlanarAxis planar && !section.Axes.Any(a => a.AxisDesignation == planar.Axis))
             bending = new SegmentBending.PlanarAxis(section.Axes[0].AxisDesignation);
-        return (section, bending);
+        return (section, bending, adjustment);
     }
 
     // The same form in other dimensions stays as it is installed. A contour is only its own form: another one starts upright.
@@ -567,11 +570,14 @@ public sealed class ProjectSetupViewModel : ObservableObject
         SectionForms.Of(next) is var form && form == SectionForms.Of(current)
         && (form != SectionEditorType.Contour || ProjectState.SectionContentEquals(current!, next));
 
-    internal string? SectionRejection(ISectionDefinition section)
+    internal string? SectionRejection(ISectionDefinition section) => SectionPlacement(section).Rejection;
+
+    /// <summary>What choosing the section for the selected segment would mean: why it is refused, or which installation it has to get.</summary>
+    internal (string? Rejection, InstallationAdjustment? Adjustment) SectionPlacement(ISectionDefinition section)
     {
         var candidate = Candidate(section);
-        return FitsSelected(candidate.Section, candidate.Bending) ? null
-            : BendingCompatibility.IsManual(section) ? Strings.ManualBlockedByCoupled : Strings.NoCompatibleOrientation;
+        return FitsSelected(candidate.Section, candidate.Bending) ? (null, candidate.Adjustment)
+            : (BendingCompatibility.IsManual(section) ? Strings.ManualBlockedByCoupled : Strings.NoCompatibleOrientation, null);
     }
 
     internal ProjectDefinitions Definitions => new(AllSegments());
@@ -581,15 +587,16 @@ public sealed class ProjectSetupViewModel : ObservableObject
     internal bool PickSection(ISectionDefinition section, string? name)
     {
         var candidate = Candidate(section);
-        return !IsBusy && AcceptSection(candidate.Section, candidate.Bending, name);
+        return !IsBusy && AcceptSection(candidate.Section, candidate.Bending, name, candidate.Adjustment);
     }
 
-    private bool AcceptSection(ISectionDefinition section, SegmentBending bending, string? name)
+    private bool AcceptSection(ISectionDefinition section, SegmentBending bending, string? name, InstallationAdjustment? adjustment)
     {
         if (!FitsSelected(section, bending)) return false;
         _selectedSection = section;
         _bending = bending;
         _sectionDisplayName = name;
+        SelectedCard.Announce(section, adjustment);
         Notify(nameof(SelectedSection)); RefreshSection(); DraftCommitted();
         return true;
     }
@@ -752,7 +759,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
         if (IsBusy) return;
         // The definition does not confirm an incompatible section; the chain is checked again at the point of entry.
         if (result is not null && !AcceptSection(result.Section, result.Bending,
-            result.IsAutomaticName ? null : result.DisplayName)) return;
+            result.IsAutomaticName ? null : result.DisplayName, Definition?.Adjustment)) return;
         var resume = _resumeSelection;
         _resumeSelection = null;
         ShowOverview();

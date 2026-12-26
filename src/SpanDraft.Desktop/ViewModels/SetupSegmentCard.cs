@@ -228,6 +228,18 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
     }
     public IReadOnlyList<SegmentOrientationOption> Orientations { get; private set; } = [];
     public bool DiscreteInstallation { get; private set; }
+
+    private (ISectionDefinition Section, InstallationAdjustment Adjustment)? _announced;
+    /// <summary>Remembers that the section came with another installation than expected. A section without such a change ends the notice.</summary>
+    internal void Announce(ISectionDefinition section, InstallationAdjustment? adjustment) =>
+        _announced = adjustment is null ? null : (section, adjustment);
+    /// <summary>
+    /// Why the installation is limited and, until the user turns or replaces the section, how it was changed for that reason.
+    /// </summary>
+    public string InstallationInfo => _announced is { } announced && ReferenceEquals(announced.Section, _section)
+        && announced.Adjustment.To == Installation
+        && announced.Adjustment.Text(Strings.OrientationWasAdjusted, _setup.ResultPresentation) is { } text
+            ? text + " " + Strings.DiscreteAnglesOnly : Strings.DiscreteAnglesOnly;
     internal IReadOnlyList<InstallationChoice> Choices { get; private set; } = [];
     public AvaloniaList<double> AngleTicks { get; private set; } = [];
     // Equal radians can have different exact parts, e.g. a typed 45° and the V axis of an equal-leg angle.
@@ -345,6 +357,7 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
         Notify(nameof(MaterialNumber));
         Notify(nameof(IconRotation)); Notify(nameof(Degrees)); Notify(nameof(AngleText));
         Notify(nameof(InstalledSize));
+        Notify(nameof(InstallationInfo));
         Notify(nameof(ShowOrientation));
         Notify(nameof(ShowInstalledIcon));
         Notify(nameof(ShowSingleAxis));

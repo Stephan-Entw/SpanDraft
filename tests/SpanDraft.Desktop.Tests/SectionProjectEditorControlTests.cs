@@ -335,7 +335,8 @@ public sealed class SectionProjectEditorControlTests : SectionDefinitionPrototyp
 
         var hint = constraints.FindControl<TextBlock>("CompatibilityHint")!;
         Assert.True(hint.IsEffectivelyVisible);
-        Assert.Equal(Strings.OrientationAdjusted, hint.Text);
+        string Angle(double radians) => QuantityFormatter.FormatInstallationAngle(radians, ResultPresentationOptions.Default);
+        Assert.Equal(string.Format(Strings.OrientationAdjusted, Angle(0), Angle(model.PreviewInstallation!.Value.Radians)), hint.Text);
         Assert.DoesNotContain("validationMessage", hint.Classes);
         Assert.DoesNotContain(constraints.GetVisualDescendants().OfType<Button>(), b => b.DataContext is InstallationChoice);
         Assert.Empty(constraints.GetVisualDescendants().OfType<Slider>());

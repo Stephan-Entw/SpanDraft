@@ -1,3 +1,4 @@
+using SpanDraft.Desktop.Presentation;
 using static SpanDraft.Tests.DesktopControlEnvironment;
 using Avalonia;
 using Avalonia.Controls;
@@ -100,6 +101,10 @@ public sealed class AutomaticBendingCompatibilityControlTests : SectionDefinitio
         var row = Assert.Single(rows, b => b.GetVisualDescendants().OfType<SectionFormIcon>()
             .Any(icon => icon.Type == SectionEditorType.Angle));
         Assert.True(row.IsEffectivelyEnabled);
+        // A row says before the choice that the section would have to be turned, but stays available.
+        string Angle(double radians) => QuantityFormatter.FormatInstallationAngle(radians, setup.ResultPresentation);
+        string note = string.Format(Strings.OrientationWillAdjust, Angle(0), Angle(SectionInstallation.FromPlanarAxis(profile, SectionAxisDesignation.U).Radians));
+        Assert.Equal(withManual ? 1 : 0, row.GetVisualDescendants().OfType<TextBlock>().Count(t => t.Text == note && t.Bounds.Height > 0));
         row.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
         Assert.True(setup.IsOverview);

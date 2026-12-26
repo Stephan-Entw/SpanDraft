@@ -1,3 +1,4 @@
+using SpanDraft.Desktop.Sections;
 using System.Text;
 using SpanDraft.Analysis;
 using SpanDraft.Core.Beams;
@@ -36,7 +37,9 @@ public sealed class DesktopProjectSetupWorkflowTests
             f.Main.OpenLibrary(true, forSelection: true);
             var list = Assert.IsType<SectionLibraryViewModel>(f.Main.CurrentViewModel);
             list.Selected = Assert.Single(list.Entries, item => !item.IsProject);
-            Assert.Null(list.Message);
+            // The entry can be used; the message only tells that it has to be turned next to the manual section.
+            var needed = SectionInstallation.FromPlanarAxis(Assert.IsType<AngleSectionGeometry>(list.Selected.Entry.Section), SectionAxisDesignation.U);
+            Assert.Equal(new InstallationAdjustment(SectionInstallation.Zero, needed).Text(Strings.OrientationAdjusted, setup.ResultPresentation), list.Message);
             Assert.True(list.UseCommand.CanExecute(null));
             if (!accept)
             {

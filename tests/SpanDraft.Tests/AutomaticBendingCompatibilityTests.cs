@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using SpanDraft.Analysis;
@@ -679,7 +680,9 @@ public sealed class AutomaticBendingCompatibilityTests
             if (input == model.Parameters.Last())
             {
                 Assert.Equal(expected, model.PreviewInstallation);
-                Assert.False(model.HasCompatibilityMessage);
+                // A new profile starts at 0°; where that is not possible, the editor says so.
+                Assert.Equal(manual ? Announced(Strings.OrientationAdjusted, 0, expected.Radians) : null, model.CompatibilityMessage);
+                Assert.False(model.IsCompatibilityBlocking);
             }
             Assert.True(input.Commit());
         }
@@ -728,13 +731,75 @@ public sealed class AutomaticBendingCompatibilityTests
         var square = new SectionDefinitionViewModel(initialState: new(Square, new SegmentBending.InstalledGeometry(angle)), otherSections: [ManualDescription]);
         Type(square.Parameters.Single(p => p.Key == "h"), "80");
         Assert.Equal(SectionInstallation.Zero, square.PreviewInstallation);
-        Assert.Equal(Strings.OrientationAdjusted, square.CompatibilityMessage);
+        Assert.Equal(Announced(Strings.OrientationAdjusted, .3, 0), square.CompatibilityMessage);
         Assert.False(square.IsCompatibilityBlocking);
         Assert.True(square.CanConfirm);
         // Back at the stored shape the stored angle applies again.
         Assert.True(square.Undo());
         Assert.Equal(angle, square.PreviewInstallation);
         Assert.False(square.HasCompatibilityMessage);
+    }
+
+    private static string Announced(string format, double from, double to) => string.Format(CultureInfo.CurrentCulture, format,
+        QuantityFormatter.FormatInstallationAngle(from, ResultPresentationOptions.Default), QuantityFormatter.FormatInstallationAngle(to, ResultPresentationOptions.Default));
+
+    /// <summary>docs/DESKTOP.md#contour-sections: every way to give a segment a section tells about an installation it had to change.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ANewCoupledSectionAnnouncesItsInstallationInEveryChoiceAndOnTheCard(bool contour)
+    {
+        IGeometricSectionDefinition profile = contour ? new ContourSectionDefinition(Angle.Geometry) : Angle;
+        var files = new Files();
+        var main = new MainWindowViewModel(files: files, services: TestServices.Create(sectionStore: new(files, "sections")));
+        await main.Services.InitializeAsync();
+        Assert.Null(await main.SaveSectionAsync(new("Profile", profile)));
+        main.NewCommand.Execute(null);
+        main.Setup.SelectedSection = Manual();
+        main.Setup.AddSegmentCommand.Execute(null);
+        main.Setup.SelectedSegmentIndex = 1;
+        var setup = main.Setup;
+        double angle = setup.SectionPlacement(profile).Adjustment!.To.Radians;
+        Assert.NotEqual(0, angle);
+
+        main.OpenLibrary(true, forSelection: true);
+        var list = Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel);
+        list.Selected = list.Entries.Single(e => e.Entry.Name == "Profile");
+        Assert.Equal(Announced(Strings.OrientationAdjusted, 0, angle), list.Message);
+        main.CloseLibrary();
+
+        setup.ShowSections(true);
+        var editor = setup.Definition!;
+        Assert.True(editor.LoadTemplate(profile, "Profile"));
+        Assert.Equal(Announced(Strings.OrientationAdjusted, 0, angle), editor.CompatibilityMessage);
+        Assert.False(editor.IsCompatibilityBlocking);
+        Assert.True(await editor.ConfirmAsync());
+
+        var card = setup.SelectedCard;
+        string notice = Announced(Strings.OrientationWasAdjusted, 0, angle) + " " + Strings.DiscreteAnglesOnly;
+        Assert.Equal(angle, card.Installation.Radians);
+        Assert.Equal(notice, card.InstallationInfo);
+        // Chosen again, the section fits as it is. Turned by the user, the change is no longer the present state.
+        Assert.Null(setup.SectionPlacement(profile).Adjustment);
+        card.ApplyAngle(card.Choices.First(c => c.Installation != card.Installation).Installation);
+        Assert.Equal(Strings.DiscreteAnglesOnly, card.InstallationInfo);
+
+        // The direct choice says the same as the way through the editor.
+        setup.SelectedSection = Rectangle;
+        Assert.Equal(Strings.DiscreteAnglesOnly, card.InstallationInfo);
+        Assert.True(setup.PickSection(profile, "Profile"));
+        Assert.Equal(notice, card.InstallationInfo);
+    }
+
+    [Fact]
+    public void AnInstallationThatFitsOrReadsTheSameIsNotAnnounced()
+    {
+        var alone = NewProject().Setup;
+        Assert.Null(alone.SectionPlacement(Angle).Adjustment);
+        Assert.Null(TwoSegments(Manual()).Setup.SectionPlacement(Rectangle).Adjustment);
+        var tiny = InstallationAdjustment.Of(SectionInstallation.FromRadians(.5), SectionInstallation.FromRadians(.5 + 1e-9))!;
+        Assert.Null(tiny.Text(Strings.OrientationWasAdjusted, ResultPresentationOptions.Default));
+        Assert.Null(InstallationAdjustment.Of(SectionInstallation.QuarterTurn, SectionInstallation.QuarterTurn));
     }
 
     [Fact]
