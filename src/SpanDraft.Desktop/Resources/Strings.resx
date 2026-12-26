@@ -1041,6 +1041,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportDetailPlanes" xml:space="preserve"><value> · {0} XY planes unified</value></data>
   <data name="CadImportDetailBounds" xml:space="preserve"><value>Error bounds in mm · connection {0} · plane {1} · conversion {2} · approximation {3} · refinement {4}</value></data>
   <data name="CadImportDetailTotal" xml:space="preserve"><value>Total error bound: {0} of {1}</value></data>
+  <data name="CadImportDetailSimplified" xml:space="preserve"><value>Contour simplified: {0} → {1} elements · deviation at most {2}</value></data>
   <data name="CadImportDetailCentroid" xml:space="preserve"><value>A = {0} mm² · centroid y/z = {1} / {2} mm</value></data>
   <data name="CadImportDetailInertia" xml:space="preserve"><value>Iy = {0} · Iz = {1} · Iyz = {2} mm⁴</value></data>
   <data name="CadImportDiagnosticsCurrent" xml:space="preserve"><value>Current import finding</value></data>

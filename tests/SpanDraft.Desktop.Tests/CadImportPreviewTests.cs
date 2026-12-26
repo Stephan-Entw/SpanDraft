@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -26,6 +27,33 @@ namespace SpanDraft.Tests;
 public sealed class CadImportPreviewTests
 {
     private const string Header = "0|SECTION|2|HEADER|9|$ACADVER|1|AC1015|0|ENDSEC|0|SECTION|2|ENTITIES|";
+
+    [Fact]
+    public void ASimplifiedContourIsNamedOnlyByTheDiagnosis()
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
+        var window = new CadImportPreviewWindow();
+        var model = window.Model;
+        // An ellipse of 80 x 40 mm as 512 lines.
+        string points = string.Concat(Enumerable.Range(0, 512).Select(i => string.Create(CultureInfo.InvariantCulture,
+            $"10|{40 * Math.Cos(Math.Tau * i / 512):R}|20|{20 * Math.Sin(Math.Tau * i / 512):R}|")));
+        var drawing = Read("0|LWPOLYLINE|5|100|100|AcDbEntity|8|0|100|AcDbPolyline|90|512|70|1|" + points);
+        Complete(window.LoadDrawingAsync(drawing));
+        model.SetSelection(drawing.Document!.Entities.Select(entity => new ImportEntityId(entity.Id)));
+        Complete(window.PrepareAsync());
+        Assert.Equal("Querschnitt bereit", model.OutcomeTitle);
+        int elements = model.Section!.Geometry.OuterContour.Segments.Count;
+        Assert.InRange(elements, 8, 128);
+        string line = Assert.Single(model.DiagnosisText().Split('\n'), line => line.StartsWith("Kontur vereinfacht", StringComparison.Ordinal));
+        Assert.Matches($"^Kontur vereinfacht: 512 → {elements} Elemente · höchstens 0,000\\d+ mm Abweichung$", line);
+        Assert.Contains("512 analytische Geraden · 0 analytische Bögen", model.DetailsText); // the drawing itself
+        // Nothing to decide and nothing to repair, so nothing to interrupt the user with.
+        Assert.Equal("Querschnitt bereit", model.StatusText);
+        Assert.Equal("1 Außenkontur", model.OutcomeDetail);
+        Assert.False(model.HasRepairs);
+        window.Close();
+    }
 
     [Fact]
     public void AutomaticImportReconcilesPlaneInOneRunShowsTheFilledSectionAndClearsPreviousResults()

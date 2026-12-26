@@ -39,6 +39,8 @@ public sealed record CadSectionImportSummary(double ContourToleranceMeters, doub
     public double RepairBoundMeters { get; init; }
     public int PolygonalContourCount { get; init; }
     public double TopologyRefinementBoundMeters { get; init; }
+    /// <summary>The part of the total bound a <see cref="CadContourSimplification"/> has added.</summary>
+    public double SimplificationBoundMeters { get; init; }
 }
 
 public sealed record CadSectionSnapshot(ImmutableArray<CadMeterPoint> Points, CadMeterRing Outer,
