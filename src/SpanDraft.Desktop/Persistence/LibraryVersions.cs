@@ -157,7 +157,10 @@ internal sealed class LibraryVersionNames
     }
 
     /// <summary>The first 16 hexadecimal digits of the SHA-256 checksum of the exact bytes.</summary>
-    internal static string Checksum(byte[] content) => Convert.ToHexStringLower(SHA256.HashData(content))[..16];
+    internal static string Checksum(byte[] content) => ChecksumOf(Hash(content));
+    internal static string ChecksumOf(string hash) => hash[..16];
+    /// <summary>The complete SHA-256 of the exact bytes in hexadecimal digits.</summary>
+    internal static string Hash(byte[] content) => Convert.ToHexStringLower(SHA256.HashData(content));
 
     private static string Token(LibraryVersionReason reason) => reason switch
     {

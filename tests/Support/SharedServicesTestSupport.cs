@@ -19,8 +19,17 @@ public static class TestServices
             materialStore is null ? MaterialLibraryService.Transient(catalogLoader) : new(materialStore, catalogLoader),
             sectionStore is null ? SectionLibraryService.Transient() : new(sectionStore),
             new(recentStore));
-        if (load) services.InitializeAsync().GetAwaiter().GetResult();
+        if (load) Bootstrap(services.InitializeAsync);
         return services;
+    }
+
+    /// <summary>Waits for a load like the bootstrap: before there is a UI context, which a waiting thread would block.</summary>
+    internal static void Bootstrap(Func<Task> load)
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try { load().GetAwaiter().GetResult(); }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); }
     }
 
     /// <summary>Services over a state directory (all stores), already initialized.</summary>
@@ -33,7 +42,7 @@ public static class TestHosts
 {
     public static DesktopApplicationHost Initialized(DesktopApplicationHost host)
     {
-        host.InitializeServicesAsync().GetAwaiter().GetResult();
+        TestServices.Bootstrap(host.InitializeServicesAsync);
         return host;
     }
 }

@@ -48,6 +48,12 @@ internal sealed class LibraryHost<TLibrary> where TLibrary : class
     internal bool CanMutate => _store is not null && _state is { IsAvailable: true, Review: null, IsOutdated: false };
     internal event Action<LibraryChangedEventArgs>? Changed;
 
+    /// <summary>
+    /// Runs reading, checking and writing of whole files away from the UI thread, because a library of imported contours takes
+    /// noticeable time. The state is still published by the caller, on its own context and under the gate.
+    /// </summary>
+    private static Task<T> InBackground<T>(Func<Task<T>> work) => SynchronizationContext.Current is null ? work() : Task.Run(work);
+
     /// <summary>Loads the library once; later calls return the same load.</summary>
     internal Task LoadAsync()
     {
@@ -60,7 +66,7 @@ internal sealed class LibraryHost<TLibrary> where TLibrary : class
         else
         {
             await _gate.WaitAsync();
-            try { _state = await ReadStateAsync(0); }
+            try { _state = await InBackground(() => ReadStateAsync(0)); }
             finally { _gate.Release(); }
         }
         Changed?.Invoke(new(_state.Revision));
@@ -104,7 +110,7 @@ internal sealed class LibraryHost<TLibrary> where TLibrary : class
         await LoadAsync();
         LibraryState<TLibrary> state;
         await _gate.WaitAsync();
-        try { _state = state = await ReadStateAsync(_state.Revision + 1); }
+        try { long next = _state.Revision + 1; _state = state = await InBackground(() => ReadStateAsync(next)); }
         finally { _gate.Release(); }
         Changed?.Invoke(new(state.Revision));
     }
@@ -175,7 +181,7 @@ internal sealed class LibraryHost<TLibrary> where TLibrary : class
         if (_store is null) return LibraryVersionInventory.None;
         var state = _state;
         byte[]? current = state.HasKnownContent ? state.Content : await TryReadAsync();
-        return await _store.File.ListVersionsAsync(current);
+        return await InBackground(() => _store.File.ListVersionsAsync(current));
     }
 
     private async Task<byte[]?> TryReadAsync()
@@ -210,7 +216,7 @@ internal sealed class LibraryHost<TLibrary> where TLibrary : class
         if (bytes is null) return new(path, null, null, LibraryFailure.From(new FileNotFoundException("The copy does not exist.", path)));
         try
         {
-            var read = _store.Read(bytes);
+            var read = await InBackground(() => Task.FromResult(_store.Read(bytes)));
             return new(path, read.Library, read.Review, null) { Content = bytes };
         }
         catch (Exception e) when (LibraryFailure.IsFailure(e)) { return new(path, null, null, LibraryFailure.From(e)) { Content = bytes }; }
@@ -235,7 +241,7 @@ internal sealed class LibraryHost<TLibrary> where TLibrary : class
             if (state.Failure?.Kind is LibraryFailureKind.NewerVersion or LibraryFailureKind.ForeignFormat or LibraryFailureKind.Access)
                 return LibraryMutationResult.Unavailable();
             LibraryRead<TLibrary> restored;
-            try { restored = _store.Read(candidate.Content); }
+            try { restored = await InBackground(() => Task.FromResult(_store.Read(candidate.Content))); }
             catch (Exception e) when (LibraryFailure.IsFailure(e)) { return LibraryMutationResult.Invalid(e); }
             return await WriteBytesAsync(state, new(LibraryWriteKind.Restore, state.Content, candidate.Content, candidate.Path),
                 restored.Library, restored.Review);
@@ -270,14 +276,14 @@ internal sealed class LibraryHost<TLibrary> where TLibrary : class
     private async Task<LibraryMutationResult> WriteAsync(LibraryState<TLibrary> state, TLibrary next, LibraryWriteKind kind, byte[]? rulesPrevious)
     {
         byte[] bytes;
-        try { bytes = _store!.Serialize(next, rulesPrevious); }
+        try { bytes = await InBackground(() => Task.FromResult(_store!.Serialize(next, rulesPrevious))); }
         catch (Exception e) when (LibraryFailure.IsFailure(e)) { return LibraryMutationResult.PersistFailed(e); }
         return await WriteBytesAsync(state, new(kind, state.Content, bytes), next, review: null);
     }
 
     private async Task<LibraryMutationResult> WriteBytesAsync(LibraryState<TLibrary> state, LibraryWrite write, TLibrary next, ILibraryReview? review)
     {
-        try { await _store!.File.WriteAsync(write); }
+        try { await InBackground(() => _store!.File.WriteAsync(write)); }
         catch (LibraryFileChangedException changed)
         {
             // The library file itself changed outside, or only the version or file to restore did.

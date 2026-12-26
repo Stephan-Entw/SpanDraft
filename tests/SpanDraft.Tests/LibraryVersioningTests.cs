@@ -321,6 +321,70 @@ public sealed class LibraryVersioningTests
         Assert.Equal(10, Versions(files).Length);
     }
 
+    [Fact]
+    public async Task EqualContentIsCheckedOnceButEveryVersionIsStillReadAndComparedWithItsChecksum()
+    {
+        var files = new Files(); var clock = new TestClock();
+        var probe = new Library(false, files, clock.Read);
+        var checks = new List<string>();
+        var file = new LibraryFile(files, FilePath, clock: clock.Read, zone: TimeZoneInfo.Utc,
+            check: bytes => { checks.Add(Sum(bytes)); return SectionLibraryStore.Check(bytes); });
+        byte[]? current = null;
+        for (int i = 1; i <= 12; i++)
+        {
+            clock.Now = clock.Now.AddMinutes(1);
+            byte[] next = probe.Bytes($"E{i}");
+            await file.WriteAsync(new(LibraryWriteKind.Save, current, next), TestContext.Current.CancellationToken);
+            current = next;
+        }
+        Assert.Equal(12, checks.Count);
+        Assert.Equal(12, checks.Distinct().Count());
+        Assert.Equal(10, Versions(files).Length);
+
+        // A version whose file changes after its check is no longer the known content.
+        var changed = Versions(files)[3];
+        files.Data[changed.Path] = probe.Bytes("Changed afterwards");
+        var inventory = await file.ListVersionsAsync(current);
+        Assert.Equal(LibraryVersionStatus.Altered, Assert.Single(inventory.Versions, v => v.Path == changed.Path).Status);
+        Assert.Equal(9, inventory.Versions.Count(v => v.IsIntact));
+        // It counts as no intact version, so the next save removes nothing.
+        clock.Now = clock.Now.AddMinutes(1);
+        await file.WriteAsync(new(LibraryWriteKind.Save, current, probe.Bytes("E13")), TestContext.Current.CancellationToken);
+        Assert.Equal(11, Versions(files).Length);
+
+        // Another object, like another start of the program, trusts no earlier check.
+        checks.Clear();
+        await new LibraryFile(files, FilePath, check: bytes => { checks.Add(Sum(bytes)); return SectionLibraryStore.Check(bytes); }).ListVersionsAsync(null);
+        Assert.Equal(10, checks.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FilesAreReadAndWrittenAwayFromTheUiContextAndTheResultReturnsToIt(bool material)
+    {
+        var files = new Files(); var ui = new ManualSynchronizationContext();
+        files.Data[FilePath] = new Library(material, files, new TestClock().Read).Bytes("A");
+        var work = new System.Collections.Concurrent.ConcurrentQueue<SynchronizationContext?>();
+        files.BeforeRead = _ => { work.Enqueue(SynchronizationContext.Current); return Task.CompletedTask; };
+        files.BeforeWrite = (_, _, _) => { work.Enqueue(SynchronizationContext.Current); return Task.CompletedTask; };
+        var announced = new List<SynchronizationContext?>();
+        var sections = new SectionLibraryService(new SectionLibraryStore(files, FilePath));
+        var materials = new MaterialLibraryService(new MaterialLibraryStore(files, FilePath));
+        sections.Changed += _ => announced.Add(SynchronizationContext.Current);
+        materials.Changed += _ => announced.Add(SynchronizationContext.Current);
+
+        T Run<T>(Func<Task<T>> operation) { var task = ui.Start(operation); ui.RunUntil(task); return task.GetAwaiter().GetResult(); }
+        Run(async () => { await (material ? materials.LoadAsync() : sections.LoadAsync()); return 0; });
+        Assert.Single(announced);
+        var result = Run(() => material ? materials.AddAsync(MaterialEntry("B")) : sections.AddAsync("B", SectionTestShapes.Shape(4)));
+
+        Assert.True(result.Succeeded);
+        Assert.NotEmpty(work);
+        Assert.All(work, Assert.Null);
+        Assert.Equal([ui, ui], announced);
+    }
+
     // ---- 5. the atomic replacement is the moment the state changes --------------------------------------------------
 
     [Theory]

@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace SpanDraft.Desktop.Persistence;
 
 /// <summary>
@@ -83,6 +85,9 @@ public sealed class LibraryFile
     private readonly Func<byte[], LibraryContentCheck> _check;
     private readonly TimeZoneInfo _zone;
     private readonly LibraryVersionNames _names;
+    // The check is a pure function of the bytes, so equal content needs it once in the lifetime of this object. The key is the
+    // complete SHA-256 of bytes that were just read: a changed file has another key and is checked again.
+    private readonly ConcurrentDictionary<string, LibraryContentCheck> _checked = new(StringComparer.Ordinal);
 
     /// <param name="clock">The current time; a time of kind <see cref="DateTimeKind.Local"/> is converted, any other is UTC.</param>
     /// <param name="check">The complete check of content by the library format.</param>
@@ -125,7 +130,10 @@ public sealed class LibraryFile
     /// Lists and completely checks every version, newest first; never writes. <paramref name="current"/> is the content of
     /// the library file, which confirms the newest pending version when it holds the same.
     /// </summary>
-    public async Task<LibraryVersionInventory> ListVersionsAsync(byte[]? current)
+    public Task<LibraryVersionInventory> ListVersionsAsync(byte[]? current) => ListVersionsAsync(current, keepContent: true);
+
+    /// <param name="keepContent">False: only the results are needed, so that not all versions are in memory at once.</param>
+    private async Task<LibraryVersionInventory> ListVersionsAsync(byte[]? current, bool keepContent)
     {
         IReadOnlyList<string>? names;
         try { names = await _files.ListFilesAsync(_names.Directory); }
@@ -150,15 +158,16 @@ public sealed class LibraryFile
             var (status, entries) = Classify(bytes, entry.Checksum);
             bool confirmed = !entry.IsPending || (entry.Sequence == newest && SameContent(bytes, current));
             versions.Add(new(path, entry.Sequence, entry.SavedUtc, entry.Reason, entry.IsPending, status, entries)
-                { Checksum = entry.Checksum, Content = bytes, IsConfirmed = confirmed });
+                { Checksum = entry.Checksum, Content = keepContent ? bytes : null, IsConfirmed = confirmed });
         }
         return new(versions);
     }
 
     private (LibraryVersionStatus Status, int Entries) Classify(byte[] bytes, string checksum)
     {
-        if (LibraryVersionNames.Checksum(bytes) != checksum) return (LibraryVersionStatus.Altered, 0);
-        var check = Check(bytes);
+        string hash = LibraryVersionNames.Hash(bytes);
+        if (LibraryVersionNames.ChecksumOf(hash) != checksum) return (LibraryVersionStatus.Altered, 0);
+        var check = Check(bytes, hash);
         return (check.Kind switch
         {
             LibraryContentKind.Intact => LibraryVersionStatus.Intact,
@@ -169,9 +178,13 @@ public sealed class LibraryFile
         }, check.IsReadable ? check.Entries : 0);
     }
 
-    private LibraryContentCheck Check(byte[] bytes)
+    /// <summary>The complete check of content; the result for the same bytes is reused.</summary>
+    internal LibraryContentCheck Check(byte[] bytes) => Check(bytes, LibraryVersionNames.Hash(bytes));
+
+    private LibraryContentCheck Check(byte[] bytes, string hash)
     {
-        try { return _check(bytes); }
+        if (_checked.TryGetValue(hash, out var known)) return known;
+        try { return _checked[hash] = _check(bytes); }
         catch (Exception e) when (e is not OutOfMemoryException) { return new(LibraryContentKind.Damaged, 0); }
     }
 
@@ -378,7 +391,7 @@ public sealed class LibraryFile
     /// <summary>Removes what the retention does not keep, only after every version could be read and checked.</summary>
     private async Task CleanUpAsync(byte[] current, IReadOnlyList<string> temporaryFiles)
     {
-        var inventory = await ListVersionsAsync(current);
+        var inventory = await ListVersionsAsync(current, keepContent: false);
         if (!inventory.IsComplete) return;
         foreach (string temporary in temporaryFiles)
             await TryAsync(() => _files.DeleteAsync(_names.PathOf(temporary)));

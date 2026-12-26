@@ -74,7 +74,8 @@ The material files use `formatVersion: 1`. The section library is written
 as `formatVersion: 3` and still reads versions 1 and 2 (see
 [Section library format](#section-library-format)). Each file has a required
 `entries` array, which may be empty. The libraries have separate codecs and
-versions from project files. They use indented UTF-8 JSON, stable string enum values and canonical
+versions from project files. They use indented UTF-8 JSON, with each
+element of a contour on one line without white space, stable string enum values and canonical
 SI numbers. Unknown extra fields are accepted. Missing or null optional
 material values remain unknown. Required fields, finite values, unique
 properties and entry names, supported formats, versions and types, and valid
@@ -360,6 +361,11 @@ checksum, its format and its content. It is intact, needs a review (readable,
 with findings such as missing section groups), damaged, of a foreign format,
 of a newer version, altered (its checksum no longer matches) or inaccessible.
 A folder that cannot be listed is told apart from a folder without versions.
+Every check reads the file and compares its checksum. Only the check of format
+and content is reused while the program runs, for content with the same complete
+SHA-256; after a start every version is checked again. With a UI, files are
+read, checked and written in the background, and the new state is published on
+the UI thread.
 
 **Cleanup.** After a successful write, of the confirmed intact versions the ten
 newest and the newest of each of the last 30 local calendar days are kept;
