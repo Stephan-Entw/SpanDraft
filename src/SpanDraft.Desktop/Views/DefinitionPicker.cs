@@ -26,7 +26,7 @@ internal sealed class DefinitionPicker : Grid
 {
     private readonly TextBox _search = new();
     private readonly StackPanel _list = new();
-    private readonly UniformGrid _actions = new() { Rows = 1 };
+    private readonly UniformGrid _actions;
     private readonly Flyout _flyout = new() { Placement = PlacementMode.BottomEdgeAlignedLeft };
     private readonly ProjectSetupViewModel _setup;
     private readonly bool _sections;
@@ -38,14 +38,17 @@ internal sealed class DefinitionPicker : Grid
         _setup = setup;
         _sections = sections;
         _anchor = anchor;
+        // Three actions do not fit beside each other.
+        _actions = sections ? new() { Columns = 1 } : new() { Rows = 1 };
+        double limit = sections ? 414 : 350;
         _flyout.FlyoutPresenterClasses.Add("definitionPicker");
         Width = Math.Clamp(anchor.Bounds.Width - 26, 320, 474);
-        MaxHeight = 350;
+        MaxHeight = limit;
         if (TopLevel.GetTopLevel(anchor) is { } owner && anchor.TranslatePoint(default, owner) is { } point)
         {
             double below = owner.ClientSize.Height - point.Y - anchor.Bounds.Height;
-            if (below < 400 && point.Y > below) _flyout.Placement = PlacementMode.TopEdgeAlignedLeft;
-            MaxHeight = Math.Clamp(Math.Max(point.Y, below) - 48, 180, 350);
+            if (below < limit + 50 && point.Y > below) _flyout.Placement = PlacementMode.TopEdgeAlignedLeft;
+            MaxHeight = Math.Clamp(Math.Max(point.Y, below) - 48, 180, limit);
         }
         RowDefinitions = new("Auto,*,Auto");
         RowSpacing = 6;
@@ -82,11 +85,14 @@ internal sealed class DefinitionPicker : Grid
         });
         if (!sections) ActionButton(Strings.MaterialsMenu, "OwnIcon.HatchedBlock", setup.ShowMaterials);
         else if (setup.Libraries is { } main)
+        {
+            ActionButton(Strings.ImportCadSection, "OwnIcon.Import", () => _ = setup.ImportSectionAsync(), artboard24: true);
             ActionButton(Strings.ProfilesMenu, SectionFormIcon.ResourceKey(SectionEditorType.ISection), () =>
             {
                 setup.ReturnField = anchor.Name;
                 main.OpenLibrary(sections, forSelection: true);
             }, artboard24: true);
+        }
     }
 
     internal void Open()

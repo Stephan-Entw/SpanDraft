@@ -150,6 +150,7 @@ public partial class MainWindow : Window
                 }
                 if (_handle.IsFinalized || host.Workspaces.IsShuttingDown) { _initialization.TrySetCanceled(); return; }
                 DataContext = _model;
+                _model.ImportStarting += () => _focusBelowImport = FocusManager?.GetFocusedElement();
                 _model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainWindowViewModel.IsImportOpen)) MoveFocusWithImport(); };
                 _initializing = false;
                 if (Avalonia.Application.Current is App { NativeMenuEnabled: true }) AttachNativeMenu();
@@ -363,7 +364,6 @@ public partial class MainWindow : Window
     {
         if (_model.IsImportOpen)
         {
-            _focusBelowImport = FocusManager?.GetFocusedElement();
             Dispatcher.UIThread.Post(() => ImportHost.GetVisualDescendants().OfType<CadImportWorkspaceView>().FirstOrDefault()?.Canvas.Focus(), DispatcherPriority.Input);
             return;
         }

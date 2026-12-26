@@ -240,7 +240,7 @@ public partial class SectionLibraryView : UserControl
             menu.Items.Add(item);
         }
         menu.Items.Add(new Separator());
-        // The import opens another window, so it stands apart from the shapes that start at once.
+        // The import first shows its own page, so it stands apart from the shapes that start at once.
         var icon = new PathIcon { Width = SectionFormIcon.ListSize, Height = SectionFormIcon.ListSize, Classes = { "fluentIcon", "fluentIcon24" } };
         icon.Bind(PathIcon.DataProperty, icon.GetResourceObservable("OwnIcon.Import"));
         var import = new MenuItem { Header = Strings.ImportCadSection, Icon = icon };

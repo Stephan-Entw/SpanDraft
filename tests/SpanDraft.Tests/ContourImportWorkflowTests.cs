@@ -223,6 +223,55 @@ public sealed class ContourImportWorkflowTests
     }
 
     [Fact]
+    public async Task AnImportForASegmentOpensTheEditorAndChangesOnlyThatSegmentWhenConfirmed()
+    {
+        var (files, dialogs) = (new Files(), new Dialogs());
+        var main = new MainWindowViewModel(files: files, dialogs: dialogs, services: TestServices.Create(sectionStore: new(files, "sections")));
+        await main.Services.InitializeAsync();
+        main.NewCommand.Execute(null);
+        var setup = main.Setup;
+        var round = new CircleSectionGeometry(Length.FromMillimeters(30));
+        setup.SelectedSection = round;
+        setup.AddSegmentCommand.Execute(null);
+        setup.SelectedSegmentIndex = 1;
+        setup.SelectedSection = new RectangleSectionGeometry(Length.FromMillimeters(20), Length.FromMillimeters(40));
+        var turned = new SegmentBending.InstalledGeometry(SectionInstallation.QuarterTurn);
+        setup.Bending = turned;
+        var before = setup.SelectedSection;
+
+        await Import(main, dialogs, setup.ImportSectionAsync, null);
+        Assert.True(setup.IsOverview);
+        Assert.Same(before, setup.SelectedSection);
+
+        // Leaving the editor also leaves the segment as it was.
+        await Import(main, dialogs, setup.ImportSectionAsync, Tube(60));
+        Assert.True(setup.IsSectionDefinition);
+        Assert.Equal((true, "8080", false), (setup.Definition!.IsContour, setup.Definition.DisplayName, setup.Definition.CanUndo));
+        setup.Escape();
+        Assert.Same(before, setup.SelectedSection);
+
+        await Import(main, dialogs, setup.ImportSectionAsync, Tube(60));
+        Assert.Same(before, setup.SelectedSection);
+        Assert.True(await setup.Definition!.ConfirmAsync());
+        Assert.True(setup.IsOverview);
+        Assert.Equal((1, "8080"), (setup.SelectedSegmentIndex, setup.SectionDisplayName));
+        Assert.True(ProjectState.SectionContentEquals(Tube(60), setup.SelectedSection!));
+        Assert.Equal(new SegmentBending.InstalledGeometry(SectionInstallation.Zero), setup.Bending);
+        setup.SelectedSegmentIndex = 0;
+        Assert.Same(round, setup.SelectedSection);
+        setup.SelectedSegmentIndex = 1;
+        Assert.Empty(main.UserSections.All);
+
+        // The same definition imported once more is no new one and stays installed; another one starts upright.
+        setup.Bending = turned;
+        await Import(main, dialogs, setup.ImportSectionAsync, Tube(60), "Again");
+        Assert.Equal(("Again", turned.Installation), (setup.Definition!.DisplayName, setup.Definition.PreviewInstallation!.Value));
+        setup.Escape();
+        await Import(main, dialogs, setup.ImportSectionAsync, Tube(62));
+        Assert.Equal(SectionInstallation.Zero, setup.Definition!.PreviewInstallation);
+    }
+
+    [Fact]
     public void OnlyAContourCanBeImportedAgain()
     {
         var editor = new SectionDefinitionViewModel { ImportSection = () => Task.FromResult<ImportedSection?>(new(Tube(60), "A")) };

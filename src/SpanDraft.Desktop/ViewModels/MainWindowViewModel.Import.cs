@@ -16,10 +16,15 @@ public sealed partial class MainWindowViewModel
     public CadImportWorkspaceViewModel? CadImport => _import;
     public bool IsImportOpen => _import is not null;
 
+    /// <summary>Raised while the asking page still has the keyboard focus; the file choice disables it.</summary>
+    internal event Action? ImportStarting;
+
     /// <summary>Lets the user prepare a section of a CAD drawing for the page that asks. Null if the file choice or the import was cancelled.</summary>
     internal async Task<ImportedSection?> ImportSectionAsync()
     {
-        if (_dialogs is null || IsImportOpen || !IsWorkspaceEditable || await PickDrawingAsync() is not { } file) return null;
+        if (_dialogs is null || IsImportOpen || !IsWorkspaceEditable) return null;
+        ImportStarting?.Invoke();
+        if (await PickDrawingAsync() is not { } file) return null;
         if (_disposed || IsImportOpen) { file.Dispose(); return null; }
         var page = new CadImportWorkspaceViewModel { FilePicker = PickDrawingAsync, ConfirmReplace = ConfirmReplaceDrawingAsync, Adopt = EndImport };
         var result = _importResult = new();
