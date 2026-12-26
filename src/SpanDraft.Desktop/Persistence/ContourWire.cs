@@ -1,4 +1,7 @@
+using System.Buffers;
 using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SpanDraft.Core.Sections;
@@ -32,6 +35,7 @@ public sealed record ContourGeometryWire
 public sealed record ContourWire
 {
     public required ContourPointWire Start { get; init; }
+    [JsonConverter(typeof(ElementLines))]
     public required ContourElementWire[] Elements { get; init; }
 
     internal static ContourWire Write(SectionContour contour) => new()
@@ -52,6 +56,34 @@ public sealed record ContourWire
             start = segment.End;
         }
         return new(segments);
+    }
+}
+
+/// <summary>
+/// Writes one element per line without indentation or spaces, because a contour can have thousands of them and white space
+/// would be half of the file. Reading is that of the serializer, so the layout of a file never matters.
+/// </summary>
+internal sealed class ElementLines : JsonConverter<ContourElementWire[]>
+{
+    private static readonly ConditionalWeakTable<JsonSerializerOptions, JsonSerializerOptions> Compact = [];
+
+    public override ContourElementWire[]? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        JsonSerializer.Deserialize<ContourElementWire[]>(ref reader, options);
+
+    public override void Write(Utf8JsonWriter writer, ContourElementWire[] value, JsonSerializerOptions options)
+    {
+        if (!writer.Options.Indented) { JsonSerializer.Serialize(writer, value, options); return; }
+        var compact = Compact.GetValue(options, indented => new(indented) { WriteIndented = false });
+        var lines = new ArrayBufferWriter<byte>();
+        byte[] first = Encoding.UTF8.GetBytes(options.NewLine), next = Encoding.UTF8.GetBytes("," + options.NewLine);
+        lines.Write("["u8);
+        for (int i = 0; i < value.Length; i++)
+        {
+            lines.Write(i == 0 ? first : next);
+            lines.Write(JsonSerializer.SerializeToUtf8Bytes(value[i], compact));
+        }
+        lines.Write("]"u8);
+        writer.WriteRawValue(lines.WrittenSpan);
     }
 }
 
@@ -99,7 +131,7 @@ public sealed record ContourElementWire
     }
 }
 
-/// <summary>A point as <c>[y, z]</c> on one line, because a contour can have hundreds of them.</summary>
+/// <summary>A point as <c>[y, z]</c> on one line.</summary>
 [JsonConverter(typeof(Converter))]
 public readonly record struct ContourPointWire(double Y, double Z)
 {
@@ -120,6 +152,6 @@ public readonly record struct ContourPointWire(double Y, double Z)
         }
 
         public override void Write(Utf8JsonWriter writer, ContourPointWire value, JsonSerializerOptions options) =>
-            writer.WriteRawValue(string.Create(CultureInfo.InvariantCulture, $"[{value.Y:R}, {value.Z:R}]"));
+            writer.WriteRawValue(string.Create(CultureInfo.InvariantCulture, $"[{value.Y:R},{(writer.Options.Indented ? " " : "")}{value.Z:R}]"));
     }
 }

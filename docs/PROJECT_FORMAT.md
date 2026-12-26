@@ -5,6 +5,7 @@
 A `.spandraft` file is indented UTF-8 JSON with `format` set to
 `SpanDraft.Project`, a `formatVersion`, `document`, `presentation` and
 optional `info`. V11 is the only write version. The reader accepts V1–V11.
+Each element of a contour stands on one line without white space.
 The desktop save operation adds the extension if absent, ignoring case.
 Writes use LF on every platform and are deterministic for the same content.
 The reader accepts CRLF and other JSON whitespace. Physical quantities are

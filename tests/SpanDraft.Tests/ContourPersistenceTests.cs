@@ -83,6 +83,26 @@ public sealed class ContourPersistenceTests
 
     private static byte[] Bytes(JsonNode node) => Encoding.UTF8.GetBytes(node.ToJsonString());
 
+    [Theory]
+    [MemberData(nameof(Contours))]
+    public void EveryElementIsOneLineWithoutWhiteSpaceAndTheLayoutNeverMattersForReading(string name)
+    {
+        var contour = Contour(name);
+        var entry = new SectionLibraryEntry("8080", contour);
+        foreach (byte[] file in new[] { SectionLibraryCodec.Serialize(new([entry])), ProjectFileCodec.Serialize(Project(contour)) })
+        {
+            var lines = Encoding.UTF8.GetString(file).ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("{\"end\":[", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(contour.Geometry.Holes.Prepend(contour.Geometry.OuterContour).Sum(c => c.Segments.Count), lines.Length);
+            Assert.All(lines, line => Assert.DoesNotContain(' ', line));
+        }
+        // Files written with indented elements, and files without any line break, hold the same definition.
+        var node = JsonNode.Parse(SectionLibraryCodec.Serialize(new([entry])))!;
+        string indented = node.ToJsonString(new() { WriteIndented = true });
+        Assert.Contains("  \"end\": [\n", indented.ReplaceLineEndings("\n"));
+        Same(contour, SectionLibraryCodec.Deserialize(Encoding.UTF8.GetBytes(indented)).All[0].Section);
+        Same(contour, SectionLibraryCodec.Deserialize(Bytes(node)).All[0].Section);
+    }
+
     // ---- round trips ------------------------------------------------------------------------------------------------
 
     [Theory]
