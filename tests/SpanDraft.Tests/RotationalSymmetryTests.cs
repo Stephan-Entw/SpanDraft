@@ -3,11 +3,12 @@ using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Geometry;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Units;
+using SpanDraft.Desktop.Sections;
 using Xunit;
 
 namespace SpanDraft.Tests;
 
-/// <summary>docs/DOMAIN.md#rotational-symmetry: the shape alone decides, not its kind and not how it is divided. Millimetres.</summary>
+/// <summary>docs/DESKTOP.md#rotational-symmetry: the shape alone decides, not its kind and not how it is divided. Millimetres.</summary>
 public sealed class RotationalSymmetryTests
 {
     private static Length Mm(double value) => Length.FromMillimeters(value);

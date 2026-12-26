@@ -1,13 +1,15 @@
 using System.Runtime.CompilerServices;
+using SpanDraft.Core.Sections;
+using SpanDraft.Core.Sections.Geometry;
 
-namespace SpanDraft.Core.Sections.Geometry;
+namespace SpanDraft.Desktop.Sections;
 
 /// <summary>
 /// The turns about its centroid that leave the shape of a section as it is. They follow from the boundary alone, whatever
 /// form a section has and however its boundary is divided into elements. This says how a section looks, not how it bends: no
-/// mechanical decision reads it. See docs/DOMAIN.md#rotational-symmetry.
+/// mechanical decision reads it. See docs/DESKTOP.md#rotational-symmetry.
 /// </summary>
-public sealed class RotationalSymmetry
+internal sealed class RotationalSymmetry
 {
     /// <summary>
     /// The deviation relative to the size of a section below which two contours count as the same shape: 0.01 mm at 100 mm.
@@ -24,17 +26,17 @@ public sealed class RotationalSymmetry
         (Folds, IsRound, this.resolution) = (folds, isRound, resolution);
 
     /// <summary>How many of the eight turns by a multiple of 45 degrees keep the shape: 1, 2, 4 or 8.</summary>
-    public int Folds { get; }
+    internal int Folds { get; }
 
     /// <summary>Whether every turn keeps the shape, as for concentric circles.</summary>
-    public bool IsRound { get; }
+    internal bool IsRound { get; }
 
     /// <summary>Whether a turn by this angle keeps the shape, as far as <see cref="Folds"/> tells.</summary>
-    public bool Contains(double radians) =>
+    internal bool Contains(double radians) =>
         IsRound || Math.Abs(Math.IEEERemainder(radians, Math.Tau / Folds)) <= resolution;
 
     /// <summary>The symmetry of a section. It is determined once for each geometry.</summary>
-    public static RotationalSymmetry Of(IGeometricSectionDefinition section)
+    internal static RotationalSymmetry Of(IGeometricSectionDefinition section)
     {
         ArgumentNullException.ThrowIfNull(section);
         double resolution = section is ContourSectionDefinition ? ContourResolution : Rounding;
