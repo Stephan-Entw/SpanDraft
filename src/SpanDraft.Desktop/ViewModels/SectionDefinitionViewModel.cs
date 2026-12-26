@@ -356,6 +356,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     public SectionInstallation? PreviewInstallation { get; private set; }
     private bool IsDraftCompatible => _draftSection is null || (IsInstalled ? PreviewInstallation is not null
         : Fits(_draftSection, new SegmentBending.PlanarAxis(ResultAxis)));
+    /// <summary>Set if <see cref="PreviewInstallation"/> had to differ from the installation the segment has, or from 0° for a new section.</summary>
+    internal InstallationAdjustment? Adjustment { get; private set; }
     public string? CompatibilityMessage { get; private set; }
     public bool HasCompatibilityMessage => CompatibilityMessage is not null;
     /// <summary>The message blocks applying; otherwise it only announces the adjusted orientation.</summary>
@@ -364,9 +366,10 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     private void RefreshCompatibility()
     {
         PreviewInstallation = IsInstalled && HasDefinition && _draftSection is { } section ? InstallationFor(section) : null;
+        Adjustment = PreviewInstallation is { } chosen ? InstallationAdjustment.Of(OpenedInstallation, chosen) : null;
         IsCompatibilityBlocking = HasDefinition && !IsDraftCompatible;
         CompatibilityMessage = IsCompatibilityBlocking ? IsManual ? Strings.ManualBlockedByCoupled : Strings.NoCompatibleOrientation
-            : PreviewInstallation is { } derived && OpenedInstallation is { } opened && derived != opened ? Strings.OrientationAdjusted : null;
+            : Adjustment?.Text(Strings.OrientationAdjusted, Presentation);
         foreach (var name in new[] { nameof(PreviewInstallation), nameof(CompatibilityMessage), nameof(HasCompatibilityMessage), nameof(IsCompatibilityBlocking) }) Notify(name);
         InstalledProjection = PreviewInstallation is { } angle && _draftSection is IGeometricSectionDefinition geometric
             ? InstalledSectionTensor.For(geometric, angle).Projection : null;

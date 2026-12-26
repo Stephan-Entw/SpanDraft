@@ -349,7 +349,9 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
 
     // ---- messages and status ------------------------------------------------------------------------------------------
 
-    public string? Message => Rejection;
+    /// <summary>In the selection for a segment: why the section cannot be used there, or the installation it has to get.</summary>
+    public string? Message => Selected is { } item && _setup?.SectionPlacement(item.Entry.Section) is { } placement
+        ? placement.Rejection ?? placement.Adjustment?.Text(Strings.OrientationAdjusted, _owner.ResultPresentation) : null;
 
     /// <summary>
     /// The hint centred in the list when it has nothing to show (Z1-Z3): the library could not be loaded, it is empty, or the

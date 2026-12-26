@@ -324,7 +324,9 @@
   <data name="CompatibleOrientations" xml:space="preserve"><value>Mit den manuellen Segmenten verträgliche Ausrichtungen:</value></data>
   <data name="OrientationCoupled" xml:space="preserve"><value>Diese Einbaulage koppelt die Biegung in beiden Richtungen. Wählen Sie eine entkoppelte Einbaulage.</value></data>
   <data name="NoCompatibleOrientation" xml:space="preserve"><value>Keine verträgliche Ausrichtung verfügbar. Wählen Sie einen anderen Querschnitt oder entfernen Sie das manuelle Segment.</value></data>
-  <data name="OrientationAdjusted" xml:space="preserve"><value>Die Einbaulage wird beim Übernehmen angepasst. Sie können sie anschließend auf der Abschnittskarte ändern.</value></data>
+  <data name="OrientationAdjusted" xml:space="preserve"><value>Die Einbaulage wird beim Übernehmen von {0} auf {1} angepasst. Sie können sie anschließend auf der Abschnittskarte ändern.</value></data>
+  <data name="OrientationWillAdjust" xml:space="preserve"><value>Einbaulage wird von {0} auf {1} angepasst.</value></data>
+  <data name="OrientationWasAdjusted" xml:space="preserve"><value>Einbaulage automatisch von {0} auf {1} angepasst.</value></data>
   <data name="GlobalAxesNote" xml:space="preserve"><value>Globale Achsen: x längs des Balkens, z vertikal, y seitlich. Gelenkige und verschiebliche Lager wirken in y und z.</value></data>
   <data name="SectionDefinitionEquivalent" xml:space="preserve"><value>gleichwertig</value></data>
   <data name="SectionDefinitionStrongAxis" xml:space="preserve"><value>starke Achse</value></data>
