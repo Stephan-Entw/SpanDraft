@@ -135,10 +135,13 @@ public sealed class CadMeasuringToolTests
         // The opposite line may be hit anywhere.
         drawing.Move(80, 60);
         Assert.Equal("60 mm", Text(drawing, "Measure"));
+        // The line a click would take is marked, but only until the click.
+        Assert.Equal(drawing.Entity(2), model.Measures.Single().Element!.Entity);
         drawing.Click(80, 60);
-        var measure = model.Measures.Single(shown => shown.Length is not null);
+        drawing.Leave();
+        var measure = Assert.Single(model.Measures);
         Assert.Equal([new(35, 0), new(35, 60)], measure.Points, new Near(1e-9));
-        Assert.Equal(drawing.Entity(2), measure.Element!.Entity);
+        Assert.Null(measure.Element);
         Assert.Null(measure.Extension);
 
         // Where the perpendicular misses the line, it meets the extension, which is shown.
@@ -165,6 +168,8 @@ public sealed class CadMeasuringToolTests
         drawing.Leave();
         Assert.Equal((true, "R 8 mm"), (HasLabel(drawing), Text(drawing, "Measure")));
         Assert.Equal(new Point(50, 30), model.Measures.Single().Points[0]);
+        // The circle stays marked.
+        Assert.Equal(drawing.Entity(5), model.Measures.Single().Element!.Entity);
         double half = 12.5 * Math.Sqrt(.5);
         drawing.Click(half, 100 + half);
         Assert.Equal("R 12,5 mm", Text(drawing, "Measure"));
@@ -279,14 +284,81 @@ public sealed class CadMeasuringToolTests
         foreach (var change in new Action[] { () => drawing.Canvas.ZoomBy(false), () => drawing.Model.TurnLeftCommand.Execute(null), () => { } })
         {
             change();
-            var at = drawing.Canvas.Screen(new(100, 25));
-            var corner = new Point(Canvas.GetLeft(label), Canvas.GetTop(label));
-            Assert.InRange(Point.Distance(at, corner), 10, 20 + label.DesiredSize.Width + label.DesiredSize.Height);
+            var middle = drawing.Canvas.Screen(new(65, 12.5));
+            var place = new Rect(new Point(Canvas.GetLeft(label), Canvas.GetTop(label)), label.DesiredSize);
+            Assert.InRange(Point.Distance(middle, place.Center), 5, label.DesiredSize.Width);
+            Assert.True(new Rect(drawing.Canvas.Bounds.Size).Contains(place));
         }
         // Out of sight it has nothing to say.
         for (int i = 0; i < 12; i++) drawing.Canvas.ZoomBy(true);
-        Assert.Equal(new Rect(drawing.Canvas.Bounds.Size).Contains(drawing.Canvas.Screen(new(100, 25))), label.IsVisible);
+        Assert.False(new Rect(drawing.Canvas.Bounds.Size).Contains(drawing.Canvas.Screen(new(65, 12.5))));
         Assert.False(label.IsVisible);
+    }
+
+    [Fact]
+    public void ALabelCoversNeitherItsDimensionLineNorItsArrows()
+    {
+        Size label = new(64, 22);
+        Point centre = new(200, 150);
+        foreach (bool radius in new[] { false, true })
+            foreach (double length in new[] { 3d, 12, 25, 27, 60, 180 })
+                for (int degrees = 0; degrees < 360; degrees += 15)
+                {
+                    var way = new Vector(Math.Cos(degrees * Math.PI / 180), Math.Sin(degrees * Math.PI / 180)) * length;
+                    var line = CadDimensionLine.Of(centre - way / 2, centre + way / 2, radius)!;
+                    // The tips are exact, and each arrow has its full length beside or between them.
+                    Assert.Equal(radius ? [centre + way / 2] : [centre - way / 2, centre + way / 2], line.Tips, new Near(1e-9));
+                    Assert.All(line.Tips.Zip(line.Tails), arrow => Assert.True(Point.Distance(arrow.First, arrow.Second) > CadDimensionLine.ArrowLength));
+                    Assert.Equal(length < (radius ? 17 : 26), line.IsOutside);
+                    if (radius) Assert.InRange(Point.Distance(line.Tips[0], line.Tails[0]), 0, 40 + 1e-9);
+                    var ends = line.Tips.Concat(line.Tails).ToArray();
+                    var places = line.Labels(label).ToArray();
+                    Assert.Equal(radius ? 2 : 4, places.Length);
+                    foreach (var place in places)
+                        foreach (var from in ends)
+                            foreach (var to in ends)
+                                for (int i = 0; i <= 40; i++)
+                                    Assert.False(place.Contains(from + (to - from) * (i / 40d)), $"{radius} {length} {degrees}");
+                }
+    }
+
+    [Fact]
+    public void ALabelStandsInTheMiddleWhateverItsText()
+    {
+        using var drawing = new CadImportDrawing(Shape);
+        Choose(drawing, "MeasureLineItem");
+        // Without the pointer nothing else places the label.
+        drawing.Model.Measure(new(0, 20), 1);
+        drawing.Model.Measure(new(100, 40), 1);
+        foreach (var (unit, text) in new[] { (0, "100 mm"), (3, "2540 mm"), (2, "100000 mm") })
+        {
+            drawing.Model.UnitIndex = unit;
+            // The window keeps its size: another one would place the label anyway.
+            for (int i = 0; i < 2; i++) DesktopControlEnvironment.ArrangeSection(drawing.Window, 1300, 800);
+            Assert.Equal(text, Text(drawing, "Measure"));
+            var label = drawing.Named<Border>("SketchLabel");
+            Assert.Equal(drawing.Canvas.Screen(new(50, 20)).X, Canvas.GetLeft(label) + label.Bounds.Width / 2, 1d);
+        }
+    }
+
+    [Fact]
+    public void ALabelLeavesTheContourFreeWhereItCan()
+    {
+        // A thin wall: beside its thickness the label would cover both sides.
+        using var drawing = new CadImportDrawing("0 0 80 0|80 0 80 6|80 6 6 6|6 6 6 60|6 60 0 60|0 60 0 0");
+        Choose(drawing, "MeasureLineItem");
+        foreach (var (from, to) in new[] { (new Point(0, 35), new Point(6, 30)), (new Point(45, 0), new Point(50, 6)) })
+        {
+            drawing.Click(from.X, from.Y);
+            drawing.Click(to.X, to.Y);
+            drawing.Leave();
+            Assert.Equal("6 mm", Text(drawing, "Measure"));
+            var label = drawing.Named<Border>("SketchLabel");
+            var place = new Rect(new Point(Canvas.GetLeft(label), Canvas.GetTop(label)), label.DesiredSize);
+            foreach (var stroke in drawing.Model.Geometry!.Strokes)
+                for (int i = 0; i <= 400; i++)
+                    Assert.False(place.Contains(drawing.Canvas.Screen(stroke.Points[0] + (stroke.Points[1] - stroke.Points[0]) * (i / 400d))));
+        }
     }
 
     private sealed class Near(double tolerance) : IEqualityComparer<Point>

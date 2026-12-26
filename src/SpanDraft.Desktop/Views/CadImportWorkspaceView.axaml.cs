@@ -63,6 +63,8 @@ public sealed partial class CadImportWorkspaceView : UserControl
         DrawingCanvas.Section = () => _model?.SectionBounds;
         DrawingCanvas.ViewChanged += PlaceReview;
         DrawingCanvas.ViewChanged += PlaceSketchLabel;
+        // The label of a finished measurement is centred, so another text or unit moves it.
+        SketchLabel.SizeChanged += (_, _) => { if (_model?.LabelledMeasure is not null) PlaceSketchLabel(); };
         ReviewFlyout.SizeChanged += (_, _) => PlaceReview();
         // A number is prepared when its entry is finished, as in the other forms.
         foreach (var input in new[] { ScaleInput, ContourToleranceInput, ConnectionToleranceInput, PlaneToleranceInput })
@@ -207,9 +209,15 @@ public sealed partial class CadImportWorkspaceView : UserControl
         // A finished measurement keeps its label, also while the pointer is elsewhere.
         if (_model?.LabelledMeasure is { } measure)
         {
-            var place = DrawingCanvas.Screen(measure.At);
-            SketchLabel.IsVisible = new Rect(DrawingCanvas.Bounds.Size).Contains(place);
-            PlaceBeside(SketchLabel, place, right, below, margin);
+            var room = DrawingCanvas.Bounds.Size;
+            var line = DrawingCanvas.DimensionLine(measure);
+            var place = line is null ? DrawingCanvas.Screen(measure.At) : line.Tips[0] + (line.Tips[^1] - line.Tips[0]) / 2;
+            SketchLabel.IsVisible = new Rect(room).Contains(place);
+            if (line is null) { PlaceBeside(SketchLabel, place, right, below, margin); return; }
+            SketchLabel.Measure(Size.Infinity);
+            var label = DrawingCanvas.LabelPlace(line, SketchLabel.DesiredSize);
+            Avalonia.Controls.Canvas.SetLeft(SketchLabel, label.X);
+            Avalonia.Controls.Canvas.SetTop(SketchLabel, label.Y);
             return;
         }
         SketchLabel.IsVisible = DrawingCanvas is { IsMeasuring: true, PointerAt: not null } or { IsDrawing: true, PointerAt: not null } or { IsAligning: true, PointerAt: not null };

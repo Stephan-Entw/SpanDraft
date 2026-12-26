@@ -67,7 +67,7 @@ public sealed partial class CadImportWorkspaceViewModel
         if (found is { Length: not null })
         {
             measuredFrom = null;
-            ShowMeasure(null, found);
+            ShowMeasure(null, found.Finished);
         }
         else if (_mode == CadImportTool.MeasureRadius)
         {
@@ -130,7 +130,7 @@ public sealed partial class CadImportWorkspaceViewModel
             var (foot, end) = CadMeasuring.Perpendicular(from, line.Stroke);
             return new()
             {
-                Points = [from, foot], Element = line.Stroke, Extension = end is { } start ? (start, foot) : null, IsPerpendicular = true,
+                Points = [from, foot], Element = line.Stroke, Extension = end is { } start ? (start, foot) : null,
                 Length = Point.Distance(from, foot), At = foot,
             };
         }

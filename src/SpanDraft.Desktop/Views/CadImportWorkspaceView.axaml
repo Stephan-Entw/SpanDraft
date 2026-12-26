@@ -192,6 +192,7 @@
                 </Button.Flyout>
               </Button>
               <Rectangle Classes="railSeparator" />
+              <!-- Measuring and zooming leave the drawing as it is. -->
               <Button x:Name="RailMeasureButton" Classes="toolbar" IsEnabled="{Binding HasDrawing}"
                       AutomationProperties.Name="{x:Static resources:Strings.CadImportMeasure}" AutomationProperties.HelpText="{x:Static resources:Strings.CadImportMeasureTip}">
                 <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.CadMeasure}" Stretch="Uniform" />
@@ -209,7 +210,6 @@
                   </MenuFlyout>
                 </Button.Flyout>
               </Button>
-              <Rectangle Classes="railSeparator" />
               <Button x:Name="RailZoomInButton" Classes="toolbar" Click="ZoomIn" IsEnabled="{Binding CanNavigateDrawing}"
                       AutomationProperties.Name="{x:Static resources:Strings.CadImportZoomIn}" ToolTip.Tip="{x:Static resources:Strings.CadImportZoomInTip}">
                 <Image Classes="toolbarIcon" Source="{StaticResource ToolbarIcon.ZoomIn}" Stretch="Uniform" />

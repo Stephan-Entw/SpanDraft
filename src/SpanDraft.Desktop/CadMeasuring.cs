@@ -18,12 +18,68 @@ internal sealed record CadMeasure
     /// <summary>The distance or the radius in drawing units, or null while there is none yet.</summary>
     internal double? Length { get; init; }
     internal bool IsRadius { get; init; }
-    /// <summary>Whether the last two points span a perpendicular on the element.</summary>
-    internal bool IsPerpendicular { get; init; }
     /// <summary>Why there is no radius.</summary>
     internal string? Message { get; init; }
-    /// <summary>What the label belongs to.</summary>
+    /// <summary>Where the message was asked for.</summary>
     internal Point At { get; init; }
+
+    /// <summary>As it stays after the click: what only helped to find it goes. The arc or circle of a radius remains marked.</summary>
+    internal CadMeasure Finished => this with { Snap = CadSnapKind.None, Element = IsRadius ? Element : null };
+}
+
+/// <summary>
+/// The dimension line of a measurement on the screen. Its arrows end at the two points of a distance, or the only one at the
+/// arc of a radius. Where they do not fit between the points, they point there from outside, as usual in drawings.
+/// </summary>
+internal sealed record CadDimensionLine(Point[] Tips, Point[] Tails, bool IsOutside, bool IsRadius)
+{
+    internal const double ArrowLength = 9, ArrowHalfWidth = 3;
+    // The arrow of a radius shows its direction only. The way to the centre would run across the drawing.
+    private const double LongestRadius = 40, Outside = 22, Gap = 5;
+
+    internal static CadDimensionLine? Of(Point first, Point second, bool isRadius)
+    {
+        Vector way = second - first;
+        if (way.Length < 1e-9) return null;
+        var direction = way / way.Length;
+        bool outside = way.Length < (isRadius ? 1 : 2) * ArrowLength + 8;
+        if (isRadius)
+            return new([second], [outside ? second + direction * Outside : second - direction * Math.Min(way.Length, LongestRadius)], outside, true);
+        return outside ? new([first, second], [first - direction * Outside, second + direction * Outside], true, false)
+            : new([first, second], [second, first], false, false);
+    }
+
+    /// <summary>
+    /// The places for a label that cover neither the line nor its arrows, the usual one first: beside the middle of a distance or
+    /// beyond one of its ends, and beyond either end of the arrow of a radius.
+    /// </summary>
+    internal IEnumerable<Rect> Labels(Size size)
+    {
+        Vector along = Tails[0] - Tips[0];
+        along /= along.Length;
+        if (IsRadius)
+        {
+            yield return At(Tails[0], along, 0);
+            yield return At(Tips[0], -along, 0);
+            yield break;
+        }
+        var middle = Tips[0] + (Tips[1] - Tips[0]) / 2;
+        // Upwards on the screen, and to the right of an upright line.
+        var beside = along.X < 0 || along.X == 0 && along.Y < 0 ? new Vector(-along.Y, along.X) : new Vector(along.Y, -along.X);
+        yield return At(middle, beside, ArrowHalfWidth);
+        yield return At(middle, -beside, ArrowHalfWidth);
+        for (int i = 1; i >= 0; i--)
+        {
+            Vector away = Tips[i] - Tips[1 - i];
+            yield return At(IsOutside ? Tails[i] : Tips[i], away / away.Length, 0);
+        }
+
+        Rect At(Point from, Vector direction, double clear)
+        {
+            double reach = (Math.Abs(direction.X) * size.Width + Math.Abs(direction.Y) * size.Height) / 2 + clear + Gap;
+            return new(from + direction * reach - new Vector(size.Width / 2, size.Height / 2), size);
+        }
+    }
 }
 
 /// <summary>Distances and radii at the elements of a drawing. Lines and conics are exact, other curves are taken as they are imported.</summary>

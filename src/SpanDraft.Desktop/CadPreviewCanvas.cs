@@ -528,32 +528,52 @@ public sealed class CadPreviewCanvas : Control
         }
     }
 
+    /// <summary>The dimension line of a measurement where it is shown, or null while only a point is known.</summary>
+    internal CadDimensionLine? DimensionLine(CadMeasure measure) =>
+        measure.Points is [var first, var second] ? CadDimensionLine.Of(Screen(first), Screen(second), measure.IsRadius) : null;
+
+    /// <summary>Where the label of a dimension line covers least of the drawing. It always stays in sight.</summary>
+    internal Point LabelPlace(CadDimensionLine line, Size size)
+    {
+        const double margin = 4;
+        var room = new Rect(Bounds.Size).Deflate(margin);
+        var places = line.Labels(size).ToArray();
+        var free = places.Where(room.Contains).ToArray();
+        if (free.Length > 0) return free.MinBy(Covered).Position;
+        return new(Math.Clamp(places[0].X, room.X, Math.Max(room.X, room.Right - size.Width)), Math.Clamp(places[0].Y, room.Y, Math.Max(room.Y, room.Bottom - size.Height)));
+
+        int Covered(Rect place) => Visible.Count(s => Enumerable.Range(1, s.Points.Length - 1).Any(i => Intersects(place, Screen(s.Points[i - 1]), Screen(s.Points[i]))));
+    }
+
     private void DrawMeasure(DrawingContext context, CadMeasure measure, IBrush accent)
     {
         if (measure.Element is { } element)
             for (int i = 1; i < element.Points.Length; i++)
-                context.DrawLine(new Pen(accent, 4, lineCap: PenLineCap.Round), Screen(element.Points[i - 1]), Screen(element.Points[i]));
+                context.DrawLine(new Pen(accent, measure.IsRadius ? 3 : 4, lineCap: PenLineCap.Round), Screen(element.Points[i - 1]), Screen(element.Points[i]));
         if (measure.Extension is { } extension)
             context.DrawLine(new Pen(Brush("TextSecondary", Brushes.Gray), 1, new DashStyle([4, 4], 0)), Screen(extension.From), Screen(extension.To));
-        var points = measure.Points.Select(Screen).ToArray();
-        if (points is [var from, var to])
+        if (DimensionLine(measure) is { } line)
         {
-            context.DrawLine(new Pen(accent, 2), from, to);
-            const double corner = 8;
-            Vector back = from - to;
-            if (measure is { IsPerpendicular: true, Element: { } line } && back.Length > 2 * corner)
+            var pen = new Pen(accent, 1.5);
+            // Between two points the line is one piece. It ends inside of the arrows, whose tips alone touch the contour.
+            if (!line.IsRadius)
             {
-                Vector up = back / back.Length * corner, along = Screen(line.Points[^1]) - Screen(line.Points[0]);
-                // On the side where more of the line is.
-                if (Vector.Dot(Screen(line.Points[0]) + along / 2 - to, along) < 0) along = -along;
-                along = along / along.Length * corner;
-                var pen = new Pen(accent, 1);
-                context.DrawLine(pen, to + up, to + up + along);
-                context.DrawLine(pen, to + up + along, to + along);
+                Vector between = line.Tips[1] - line.Tips[0];
+                var inset = line.IsOutside ? default : between / between.Length * CadDimensionLine.ArrowLength;
+                context.DrawLine(pen, line.Tips[0] + inset, line.Tips[1] - inset);
+            }
+            foreach (var (tip, tail) in line.Tips.Zip(line.Tails))
+            {
+                Vector back = tail - tip;
+                back /= back.Length;
+                Point end = tip + back * CadDimensionLine.ArrowLength;
+                var across = new Vector(-back.Y, back.X) * CadDimensionLine.ArrowHalfWidth;
+                if (line.IsOutside || line.IsRadius) context.DrawLine(pen, end, tail);
+                context.DrawGeometry(accent, null, new PolylineGeometry([tip, end + across, end - across], true));
             }
         }
-        foreach (var point in points) context.DrawEllipse(accent, null, point, 3.5, 3.5);
-        if (measure.Snap != CadSnapKind.None) DrawSnap(context, points[^1], measure.Snap);
+        else if (measure.Points is [var alone]) context.DrawEllipse(accent, null, Screen(alone), 3.5, 3.5);
+        if (measure.Snap != CadSnapKind.None) DrawSnap(context, Screen(measure.Points[^1]), measure.Snap);
     }
 
     private void DrawElements(DrawingContext context, CadImportProblem place, Pen pen)
