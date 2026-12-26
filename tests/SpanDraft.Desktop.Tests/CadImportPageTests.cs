@@ -176,6 +176,8 @@ public sealed class CadImportPageTests : IDisposable
         Assert.True(page.IsEffectivelyVisible);
         Assert.False(below.IsEffectivelyVisible);
         Assert.Equal(_window.FindControl<ContentControl>("WorkspaceContent")!.Bounds.Size, page.Bounds.Size);
+        // The tests of the page lay it out in the smallest size of this window.
+        Assert.Equal((1100d, 650d), (_window.MinWidth, _window.MinHeight));
         // Exactly one menu, that of the window.
         Assert.Single(_window.GetVisualDescendants().OfType<Menu>());
         Turn();
@@ -214,6 +216,59 @@ public sealed class CadImportPageTests : IDisposable
         Until(() => _import.IsCompleted);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(before, menus.Select(Shown).ToArray());
+    }
+
+    [Fact]
+    public void EveryEntryOfTheMenuActsOnThePageAndShowsWhatIsPossible()
+    {
+        _window.AttachNativeMenu();
+        Open("kaputt.dxf", "no drawing"u8.ToArray());
+        // Without a drawing only a file can be opened and the panel be shown.
+        Assert.Equal(new KeyGesture(Avalonia.Input.Key.O, Primary), Entry(Strings.File, Strings.OpenAnotherDrawing).Gesture);
+        Assert.True(Entry(Strings.File, Strings.OpenAnotherDrawing).IsEnabled);
+        foreach (string name in new[] { Strings.Undo, Strings.Redo, Strings.CadImportResetEdits, Strings.CadImportClearSelection })
+            Assert.False(Entry(Strings.Edit, name).IsEnabled, name);
+        Assert.False(Entry(Strings.View, Strings.CadImportFit).IsEnabled);
+        Assert.True(Entry(Strings.View, Strings.CadImportPanelTitle).IsChecked);
+        Press("CancelButton");
+        Until(() => _import.IsCompleted);
+
+        // The entries carry the commands of the page itself. The tests of the page rely on that.
+        Open();
+        foreach (var (name, command) in new (string, System.Windows.Input.ICommand)[]
+        {
+            ("OpenDrawingMenuItem", Page.OpenCommand), ("ResetEditsMenuItem", Page.ResetEditsCommand),
+            ("ClearSelectionMenuItem", Page.ClearSelectionCommand), ("DrawingPanelMenuItem", Page.ToggleDrawingPanelCommand),
+            ("ZoomInMenuItem", Page.ZoomInCommand), ("ZoomOutMenuItem", Page.ZoomOutCommand), ("FitMenuItem", Page.FitCommand),
+            ("ShowProblemMenuItem", Page.ShowProblemCommand), ("CopyDiagnosisMenuItem", Page.CopyDiagnosisCommand),
+        })
+            Assert.Same(command, _window.FindControl<MenuItem>(name)!.Command);
+
+        // Undo and redo go to the drawing as well, but an input takes back its own entries first.
+        Turn();
+        var input = _window.GetVisualDescendants().OfType<TextBox>().Single(box => box.Name == "ScaleInput");
+        input.Focus();
+        Click(Strings.Undo);
+        Assert.True(Page.CanResetEdits);
+        _window.GetVisualDescendants().OfType<CadPreviewCanvas>().Single().Focus();
+        Click(Strings.Undo);
+        Until(() => !Page.CanResetEdits);
+        Click(Strings.Redo);
+        Until(() => Page.CanResetEdits);
+
+        void Click(string name)
+        {
+            _window.NativeMenuMirror!.Refresh();
+            ((INativeMenuItemExporterEventsImplBridge)Entry(Strings.Edit, name)).RaiseClicked();
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        NativeMenuItem Entry(string menu, string name)
+        {
+            _window.NativeMenuMirror!.Refresh();
+            return NativeMenu.GetMenu(_window)!.Items.OfType<NativeMenuItem>().Single(item => item.Header == menu).Menu!.Items
+                .OfType<NativeMenuItem>().Single(item => item.IsVisible && item.Header == name);
+        }
     }
 
     [Fact]

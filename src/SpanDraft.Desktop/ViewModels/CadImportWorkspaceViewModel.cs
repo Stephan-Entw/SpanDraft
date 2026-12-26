@@ -16,7 +16,7 @@ namespace SpanDraft.Desktop.ViewModels;
 public enum CadImportTone { Neutral, Success, Warning, Error }
 
 /// <summary>
-/// Window-local state of the experimental CAD import workspace. It holds the one authoritative geometry
+/// State of one CAD import page. It holds the one authoritative geometry
 /// selection, runs the qualified automatic import in the background and invalidates every dependent result
 /// when an input changes. From the first preparation on, every change of the selection is prepared again by itself, and
 /// the places that need attention stay in one list until the user starts over. Nothing is persisted.
@@ -66,7 +66,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     public CadImportWorkspaceViewModel()
     {
         OpenCommand = new AsyncActionCommand(async () => { await OpenFromMenuAsync(); return true; }, () => !IsBusy && FilePicker is not null);
-        PrepareCommand = new AsyncActionCommand(async () => { await PrepareAsync(); return true; }, () => !IsBusy && selected.Count > 0);
         ApproveRepairsCommand = new ActionCommand(() => DecideGaps(Undecided()), () => HasPendingRepairs);
         CloseGapCommand = new ActionCommand(CloseGap, () => CanCloseGap);
         DeselectCommand = new ActionCommand(DeselectLoose, () => CanDeselect);
@@ -93,7 +92,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     public Func<Task<IStorageFile?>>? FilePicker { get; set; }
 
     public AsyncActionCommand OpenCommand { get; }
-    public AsyncActionCommand PrepareCommand { get; }
     /// <summary>Closes all gaps that wait for a decision.</summary>
     public ActionCommand ApproveRepairsCommand { get; }
     /// <summary>Closes the gap at the current place.</summary>
@@ -263,7 +261,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         Notify(nameof(SelectedEntities));
         NotifySelection();
         ClearSelectionCommand.Refresh();
-        PrepareCommand.Refresh();
         NotifyEdits();
         // Without a selection there is nothing left to correct.
         if (selected.Count == 0 && joining.Count == 0) following = false;
@@ -381,15 +378,13 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     /// </summary>
     public bool CanApply => !IsBusy && verified is { Status: CadSectionImportStatus.Verified, Section: not null };
 
-    /// <summary>Takes the verified section in the orientation it is shown in. Supplied by a host that was opened to get one.</summary>
+    /// <summary>Takes the verified section in the orientation it is shown in. Supplied by the page that asked for one.</summary>
     internal Action<ImportedSection>? Adopt { get; set; }
 
     private void Apply()
     {
         if (!CanApply || Section is not { } section) return;
-        // The window of the help menu belongs to no editor that could take the section.
-        if (Adopt is null) { StatusText = Strings.CadImportApplyNotConnected; return; }
-        Adopt(new(section, Path.GetFileNameWithoutExtension(FileName)?.Trim() is { Length: > 0 } name ? name : null));
+        Adopt?.Invoke(new(section, Path.GetFileNameWithoutExtension(FileName)?.Trim() is { Length: > 0 } name ? name : null));
     }
 
     public bool IsBusy
@@ -399,7 +394,6 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         {
             if (!Set(ref _busy, value)) return;
             OpenCommand.Refresh();
-            PrepareCommand.Refresh();
             CancelRunCommand.Refresh();
             ApplyCommand.Refresh();
             Notify(nameof(CanApply)); Notify(nameof(IsIdle)); Notify(nameof(IsStatusError));
@@ -722,7 +716,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         Notify(nameof(HasDrawing)); Notify(nameof(HasNoDrawing)); Notify(nameof(CanNavigateDrawing)); ZoomInCommand.Refresh(); ZoomOutCommand.Refresh(); FitCommand.Refresh(); Notify(nameof(Geometry)); Notify(nameof(SpaceNames)); Notify(nameof(SelectedSpaceIndex));
         Notify(nameof(ShowSpaceSelector)); Notify(nameof(ActiveSpace));
         NotifySelection();
-        PrepareCommand.Refresh(); LineModeCommand.Refresh(); ArcModeCommand.Refresh();
+        LineModeCommand.Refresh(); ArcModeCommand.Refresh();
         RefreshOrientationCommands();
     }
 

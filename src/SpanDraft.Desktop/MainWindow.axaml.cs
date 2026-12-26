@@ -34,7 +34,6 @@ public partial class MainWindow : Window
     private bool IsOpenTarget => _handle.IsOpenTargetReserved || _handle.Reason == WorkspaceCreationReason.OpenProject;
     private bool _closeApproved;
     private DiagnosticsWindow? _diagnosticsWindow;
-    private CadImportPreviewWindow? _cadImportWindow;
     private bool _initializing = true;
     private readonly TaskCompletionSource _initialization = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -282,17 +281,6 @@ public partial class MainWindow : Window
         _diagnosticsWindow = window;
         _handle.AttachOwnedWindow(window);
         window.Closed += (_, _) => _diagnosticsWindow = null;
-        window.Show(this);
-    }
-
-    private void ShowCadImportPreview(object? sender, RoutedEventArgs e)
-    {
-        if (_initializing || IsWorkspaceClosing) return;
-        if (_cadImportWindow is not null) { _cadImportWindow.Activate(); return; }
-        var window = new CadImportPreviewWindow(() => [.. OpenWorkspaces().Select(window => (window.Item1, false, window.Item3))]) { Icon = Icon };
-        _cadImportWindow = window;
-        _handle.AttachOwnedWindow(window);
-        window.Closed += (_, _) => _cadImportWindow = null;
         window.Show(this);
     }
 

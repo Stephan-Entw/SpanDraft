@@ -30,12 +30,12 @@ internal sealed class CadImportDrawing : IDisposable
     {
         culture = new(language);
         this.origin = origin;
-        Window = new CadImportPreviewWindow();
+        Window = new CadImportTestWindow();
         Window.Show();
         Load(lines, circle, raw, paper);
     }
 
-    internal CadImportPreviewWindow Window { get; }
+    internal CadImportTestWindow Window { get; }
     internal CadImportWorkspaceViewModel Model => Window.Model;
     internal CadPreviewCanvas Canvas => Named<CadPreviewCanvas>("DrawingCanvas");
     /// <summary>The area of the verified section in mm², or NaN without one.</summary>

@@ -801,8 +801,6 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="HelpPositionReference" xml:space="preserve"><value>Legt fest, ob eine Position vom Balkenanfang, einem Abschnitt oder dessen Ende abhängt.</value></data>
   <data name="HelpCreateReport" xml:space="preserve"><value>Führt über die Projektangaben zur Vorschau des Berechnungsberichts.</value></data>
   <data name="HelpReportObjectNotes" xml:space="preserve"><value>Gibt vorhandene Objektnotizen im Bericht aus. Die Auswahl gilt für Vorschau, PDF und Druck.</value></data>
-  <data name="CadImportPreviewMenuItem" xml:space="preserve"><value>CAD-Import (experimentell)</value></data>
-  <data name="CadImportWindowTitle" xml:space="preserve"><value>CAD-Querschnitt importieren (experimentell)</value></data>
   <data name="CadImportTitle" xml:space="preserve"><value>CAD-Querschnitt importieren</value></data>
   <data name="CadImportPanelTitle" xml:space="preserve"><value>Zeichnung</value></data>
   <data name="CadImportSizeHeading" xml:space="preserve"><value>Größe</value></data>
@@ -821,7 +819,6 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportCorrectionWay" xml:space="preserve"><value>Verschiebung: {0}</value></data>
   <data name="CadImportCorrectionSeveral" xml:space="preserve"><value>{0} Stellen: {1}</value></data>
   <data name="CadImportCorrectionLargest" xml:space="preserve"><value>Größte Verschiebung: {0}</value></data>
-  <data name="CadImportCloseWindow" xml:space="preserve"><value>Fenster schließen</value></data>
   <data name="CadImportShowPlaces" xml:space="preserve"><value>Anzeigen</value></data>
   <data name="CadImportStatusOpen" xml:space="preserve"><value>Die Auswahl umschließt noch keine Fläche. Fehlende Linien dazuklicken.</value></data>
   <data name="CadImportCopyDiagnosis" xml:space="preserve"><value>Importdiagnose kopieren</value></data>
@@ -834,9 +831,8 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="OpenAnotherDrawing" xml:space="preserve"><value>Andere Zeichnung öffnen …</value></data>
   <data name="ImportCadSection" xml:space="preserve"><value>DXF/DWG importieren …</value></data>
   <data name="ReimportGeometry" xml:space="preserve"><value>Geometrie neu importieren …</value></data>
-  <data name="CadImportCancelTip" xml:space="preserve"><value>Import verwerfen und Fenster schließen</value></data>
+  <data name="CadImportCancelTip" xml:space="preserve"><value>Import verwerfen und zurückkehren</value></data>
   <data name="CadImportApplyTip" xml:space="preserve"><value>Verfügbar, wenn ein verifizierter Querschnitt vorliegt</value></data>
-  <data name="CadImportApplyNotConnected" xml:space="preserve"><value>Die Übernahme ist in dieser experimentellen Version noch nicht angebunden. Es wurde nichts gespeichert.</value></data>
   <data name="CadImportOpen" xml:space="preserve"><value>Datei öffnen …</value></data>
   <data name="CadImportOpenTip" xml:space="preserve"><value>DXF- oder DWG-Datei öffnen</value></data>
   <data name="CadImportSectionOutdated" xml:space="preserve"><value>Veraltet: Dieser Querschnitt passt nicht mehr zur aktuellen Auswahl oder zu den Einstellungen.</value></data>
@@ -908,8 +904,6 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportUnitUnknown" xml:space="preserve"><value>Einheit in der Datei unbekannt, Millimeter angenommen. Bitte die Außenmaße prüfen.</value></data>
   <data name="CadImportScaleEvidence" xml:space="preserve"><value>Laut Datei oder Bemaßung entspricht eine Zeichnungseinheit {0} mm. Bitte Einheit und Maßstab prüfen.</value></data>
   <data name="CadImportScaleConflict" xml:space="preserve"><value>Abweichende Maßstabshinweise: {0} mm je Zeichnungseinheit. Bitte den Maßstab prüfen.</value></data>
-  <data name="CadImportPrepare" xml:space="preserve"><value>Querschnitt berechnen</value></data>
-  <data name="CadImportApproveRepairs" xml:space="preserve"><value>Alle Endpunkte vereinen</value></data>
   <data name="CadImportRepairExtension" xml:space="preserve"><value>Exakt</value></data>
   <data name="CadImportRepairApproximation" xml:space="preserve"><value>Angenähert</value></data>
   <data name="CadImportRepairItem" xml:space="preserve"><value>{0}. {1} · {2}</value></data>
