@@ -204,7 +204,8 @@ public sealed class SectionDefinitionTransitionTests : SectionDefinitionPrototyp
 
     public static IEnumerable<object[]> Cases()
     {
-        foreach (var type in Enum.GetValues<SectionEditorType>())
+        // A contour is taken over as a whole and has no inputs.
+        foreach (var type in Enum.GetValues<SectionEditorType>().Where(type => type != SectionEditorType.Contour))
         foreach (var configuration in type == SectionEditorType.Manual
             ? Enum.GetValues<ManualAxisConfiguration>() : new[] { ManualAxisConfiguration.Y })
         foreach (string culture in new[] { "de-DE", "en-US" })

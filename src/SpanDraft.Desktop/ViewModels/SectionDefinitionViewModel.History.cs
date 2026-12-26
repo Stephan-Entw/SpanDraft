@@ -11,7 +11,7 @@ public sealed partial class SectionDefinitionViewModel
     private sealed record DraftSnapshot(ManualAxisConfiguration Configuration, SectionAxisDesignation? Axis,
         Dictionary<ManualAxisConfiguration, SectionAxisDesignation?> ManualAxes,
         Dictionary<string, SectionDefinitionInput.Snapshot> Inputs,
-        string AutomaticName, ValidState? LastValid, ValidState? ConfirmedValid);
+        string AutomaticName, ValidState? LastValid, ValidState? ConfirmedValid, ContourSectionDefinition? Contour);
     private sealed record HistoryState(SectionEditorType? Type, string? CustomName,
         Dictionary<SectionEditorType, DraftSnapshot> Drafts, LibraryMeta Meta, StoredName? Stored)
     {
@@ -83,6 +83,7 @@ public sealed partial class SectionDefinitionViewModel
             _baseline.Drafts.TryGetValue(type, out var before);
             // A library entry has no bending axis: its selection is normalized by the editor and never a change of content.
             if (before is not null && ((!IsManagement && draft.Axis != before.Axis) || draft.Configuration != before.Configuration)) return "axis/configuration";
+            if (!SameContour(draft.Contour, before?.Contour)) return "contour";
             foreach (var (key, input) in draft.Inputs)
                 if (Changed(input, before?.Inputs.GetValueOrDefault(key))) return "input " + key;
         }
@@ -113,15 +114,18 @@ public sealed partial class SectionDefinitionViewModel
             p.Value.Inputs.ToDictionary(i => i.Key, i => i.Value.Capture(committing?.Contains(i.Value) == true)),
             p.Value.AutomaticName,
             // The values being confirmed are not part of the sketch that undo returns to.
-            committing is not null && p.Key == _type ? p.Value.ConfirmedValid : p.Value.LastValid, p.Value.ConfirmedValid)), _meta, _stored);
+            committing is not null && p.Key == _type ? p.Value.ConfirmedValid : p.Value.LastValid, p.Value.ConfirmedValid, p.Value.Contour)), _meta, _stored);
 
     private static bool SameState(HistoryState a, HistoryState b) => a.Type == b.Type && a.CustomName == b.CustomName && a.Meta == b.Meta && ReferenceEquals(a.Stored, b.Stored)
         && a.Drafts.Count == b.Drafts.Count && a.Drafts.All(p => b.Drafts.TryGetValue(p.Key, out var d)
-            && p.Value.Configuration == d.Configuration && p.Value.Axis == d.Axis
+            && SameContour(p.Value.Contour, d.Contour) && p.Value.Configuration == d.Configuration && p.Value.Axis == d.Axis
             && p.Value.ManualAxes.Count == d.ManualAxes.Count
             && p.Value.ManualAxes.All(x => d.ManualAxes.TryGetValue(x.Key, out var axis) && axis == x.Value)
             && p.Value.Inputs.Count == d.Inputs.Count
             && p.Value.Inputs.All(x => d.Inputs.TryGetValue(x.Key, out var input) && input == x.Value));
+
+    private static bool SameContour(ContourSectionDefinition? a, ContourSectionDefinition? b) =>
+        a is null || b is null ? a == b : ProjectState.SectionContentEquals(a, b);
 
     private void RecordHistory(HistoryState before)
     {
@@ -159,7 +163,8 @@ public sealed partial class SectionDefinitionViewModel
                 var draft = new FormDraft
                 {
                     Configuration = snapshot.Configuration, Axis = snapshot.Axis, AutomaticName = snapshot.AutomaticName,
-                    LastValid = snapshot.LastValid, ConfirmedValid = snapshot.ConfirmedValid
+                    LastValid = snapshot.LastValid, ConfirmedValid = snapshot.ConfirmedValid,
+                    Contour = snapshot.Contour
                 };
                 foreach (var pair in snapshot.ManualAxes) draft.ManualAxisSelections.Add(pair.Key, pair.Value);
                 _drafts.Add(type, draft);

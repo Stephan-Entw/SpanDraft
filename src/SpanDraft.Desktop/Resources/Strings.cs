@@ -482,6 +482,8 @@ public static class Strings
     public static string ShapeU => Get(nameof(ShapeU));
     public static string ShapeT => Get(nameof(ShapeT));
     public static string ShapeAngle => Get(nameof(ShapeAngle));
+    public static string ShapeContour => Get(nameof(ShapeContour));
+    public static string ShapeContourGroup => Get(nameof(ShapeContourGroup));
     public static string ShapeManual => Get(nameof(ShapeManual));
     public static string OuterRadiusHint => Get(nameof(OuterRadiusHint));
     public static string InnerRadiusHint => Get(nameof(InnerRadiusHint));

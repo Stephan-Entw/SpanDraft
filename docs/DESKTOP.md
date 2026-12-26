@@ -150,6 +150,24 @@ absent from present zero. The moment table is conditional on modeled moment
 reaction capability. No shared station reaction is allocated to individual
 coincident supports.
 
+### Contour sections
+
+A finished contour is a geometric section like a parametric shape and never a
+custom one. It is drawn, compared, installed, calculated and reported from
+its `ContourSectionDefinition` alone, without the CAD import. `SectionForms`
+is the one classification of definitions by form. A contour has its own group,
+filter and icon, but it is not a form that can be chosen for input. The editor
+states the form, keeps the geometry as part of the draft and of its history,
+and does not offer the generated designation, which states the outer
+dimensions, as a name.
+
+Two contours are the same definition only if their stored elements are equal:
+order, points, arc centres, directions and the point that fixes the radius of
+each arc. There is no tolerance and no search for similar shapes, so the same
+profile drawn elsewhere is another definition. Another contour starts at 0°.
+Choosing the same definition again or renaming it keeps the installation if it
+is compatible.
+
 ### PDF report
 
 After a successful analysis with confirmed material strength types, the PDF

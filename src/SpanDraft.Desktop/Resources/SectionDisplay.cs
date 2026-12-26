@@ -3,6 +3,7 @@ using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.Presentation;
+using SpanDraft.Desktop.Sections;
 
 namespace SpanDraft.Desktop.Resources;
 
@@ -79,6 +80,7 @@ public static class SectionDisplay
                 false, s.Height.Meters, s.Width.Meters, s.WebThickness.Meters, s.FlangeThickness.Meters),
             AngleSectionGeometry s => Caption(Strings.ShapeAngle, s.InnerRadius.Meters,
                 false, s.Width.Meters, s.Height.Meters, s.Thickness.Meters),
+            ContourSectionDefinition s => Strings.ShapeContour + " " + Extent(s, options),
             ManualSectionDefinition => Strings.SectionDefinitionCustomName,
             _ => throw new ArgumentException("Unknown section type.", nameof(section))
         };
@@ -98,6 +100,17 @@ public static class SectionDisplay
     /// <summary>Dimensions are given values: " × "-joined numbers, each marked when rounded, followed by the unit.</summary>
     internal static string Dimensions(IEnumerable<double> meters, UnitDefinition unit, ResultPresentationOptions options) =>
         string.Join(" × ", meters.Select(v => QuantityFormatter.FormatInputNumber(v, unit, options))) + " " + unit.Symbol;
+
+    /// <summary>The outer dimensions of a contour. They are measured from its geometry, so they are results without a rounding mark.</summary>
+    internal static string Extent(ContourSectionDefinition section, ResultPresentationOptions options)
+    {
+        var (min, max) = SectionPreviewGeometryResolver.Extent(section.Geometry.OuterContour);
+        return Extent(max.X - min.X, max.Y - min.Y, options);
+    }
+
+    internal static string Extent(double width, double height, ResultPresentationOptions options) =>
+        QuantityFormatter.FormatResultNumber(width, QuantityKind.SectionDimension, options) + " × "
+        + QuantityFormatter.FormatResultNumber(height, QuantityKind.SectionDimension, options) + " " + options.Profile[QuantityKind.SectionDimension].Symbol;
 
     internal static string RadiusSuffix(double meters, UnitDefinition unit, ResultPresentationOptions options) =>
         string.Format(CultureInfo.CurrentUICulture, Strings.SectionDefinitionRadiusSuffix,

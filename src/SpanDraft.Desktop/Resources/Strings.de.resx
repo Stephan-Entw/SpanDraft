@@ -249,6 +249,8 @@
   <data name="ShapeU" xml:space="preserve"><value>U-Profil</value></data>
   <data name="ShapeT" xml:space="preserve"><value>T-Profil</value></data>
   <data name="ShapeAngle" xml:space="preserve"><value>Winkelprofil</value></data>
+  <data name="ShapeContour" xml:space="preserve"><value>Konturprofil</value></data>
+  <data name="ShapeContourGroup" xml:space="preserve"><value>Konturprofile</value></data>
   <data name="ShapeManual" xml:space="preserve"><value>Benutzerdefiniert</value></data>
   <data name="OuterRadiusHint" xml:space="preserve"><value>r ist der äußere Eckradius. Null bedeutet scharfe Ecken.</value></data>
   <data name="InnerRadiusHint" xml:space="preserve"><value>r ist der Innenradius zwischen den Schenkeln. Null bedeutet eine scharfe Ecke.</value></data>

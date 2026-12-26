@@ -35,7 +35,7 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
         _snapshots = definitions?.SectionSnapshots().Select(snapshot =>
         {
             string label = snapshot.Name ?? SectionDisplay.Name(snapshot.Value, owner.ResultPresentation);
-            return new SectionChoice(new(label, snapshot.Value, isAutomaticName: snapshot.Name is null), ProjectSetupViewModel.SectionTypeOf(snapshot.Value),
+            return new SectionChoice(new(label, snapshot.Value, isAutomaticName: snapshot.Name is null), SectionForms.Of(snapshot.Value),
                 Strings.PickerProject, definitions.Usage(snapshot.Segments)) { Snapshot = snapshot, IsCurrent = _target is { } target && snapshot.Segments.Contains(target) };
         }).ToArray() ?? [];
         BackCommand = new(() => { if (IsProjectEdit) Editor!.CancelCommand.Execute(null); else _ = owner.CloseLibraryAsync(); }, () => !owner.IsBusy);
@@ -411,7 +411,7 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
             _expanded.Add("favorites");
             if (_selectedKey is null && Rows.Count == 0) _selectedKey = FirstEntryKey(library);
             if (_selectedKey is { } initial && initial.StartsWith("library:", StringComparison.Ordinal) && library.Find(initial[8..]) is { } entry)
-                _expanded.Add(library.GroupOf(entry) is { } group ? $"user:{group.Name}" : $"shape:{ProjectSetupViewModel.SectionTypeOf(entry.Section)}");
+                _expanded.Add(library.GroupOf(entry) is { } group ? $"user:{group.Name}" : $"shape:{SectionForms.Of(entry.Section)}");
         }
         else if (preferred is not null && library.Find(preferred) is { } saved)
         {
@@ -452,9 +452,9 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
     }
 
     private static string GroupBlockKey(UserSectionLibrary library, SectionLibraryEntry entry) =>
-        library.GroupOf(entry) is { } group ? $"user:{group.Name}" : $"shape:{ProjectSetupViewModel.SectionTypeOf(entry.Section)}";
+        library.GroupOf(entry) is { } group ? $"user:{group.Name}" : $"shape:{SectionForms.Of(entry.Section)}";
 
-    private bool MatchesSearch(SectionLibraryEntry entry) => $"{ShapeLabel(ProjectSetupViewModel.SectionTypeOf(entry.Section))} {entry.Name} {SectionDisplay.Name(entry.Section, _owner.ResultPresentation)} {entry.GroupName}"
+    private bool MatchesSearch(SectionLibraryEntry entry) => $"{ShapeLabel(SectionForms.Of(entry.Section))} {entry.Name} {SectionDisplay.Name(entry.Section, _owner.ResultPresentation)} {entry.GroupName}"
         .Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase);
 
     private string? FirstEntryKey(UserSectionLibrary library) => IsSelection && _snapshots.Length > 0 ? KeyOf(_snapshots[0])
@@ -465,8 +465,8 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
         var keys = new List<string>();
         if (library.All.Any(e => e.IsFavorite)) keys.Add("favorites");
         keys.AddRange(library.Groups.Select(g => $"user:{g.Name}"));
-        foreach (var type in SectionDefinitionViewModel.AvailableForms().Select(f => f.Value).Append(SectionEditorType.Manual))
-            if (library.All.Any(e => ProjectSetupViewModel.SectionTypeOf(e.Section) == type && library.GroupOf(e) is null)) keys.Add($"shape:{type}");
+        foreach (var type in SectionForms.All)
+            if (library.All.Any(e => SectionForms.Of(e.Section) == type && library.GroupOf(e) is null)) keys.Add($"shape:{type}");
         return keys;
     }
 

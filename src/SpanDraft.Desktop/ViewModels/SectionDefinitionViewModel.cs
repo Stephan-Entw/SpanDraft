@@ -29,6 +29,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     private sealed record ValidState(ISectionDefinition Section, SectionPreviewGeometry Preview, double[]? ConfirmedValues = null);
     private sealed class FormDraft
     {
+        // The geometry of a contour, which is taken over as a whole and has no inputs.
+        public ContourSectionDefinition? Contour { get; set; }
         public string AutomaticName { get; set; } = "";
         public Dictionary<string, SectionDefinitionInput> Inputs { get; } = [];
         public Dictionary<ManualAxisConfiguration, SectionAxisDesignation?> ManualAxisSelections { get; } = [];
@@ -64,6 +66,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     // Installed geometry instead of a chosen bending axis, and what the session was opened with.
     private readonly bool _installed;
     private SectionEditorType? _openedForm;
+    private ContourSectionDefinition? _openedContour;
     private SectionInstallation? _openedInstallation;
     // Global bending: the confirmed sections of the other segments. Null for the single representation of a legacy
     // project or of a session without a project.
@@ -105,7 +108,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         };
         ChangeFormCommand = new(() => { if (CommitName()) { _choosing = true; Refresh(); } }, () => !IsBusy);
         EditNameCommand = new(BeginNameEdit, () => HasDefinition && !IsBusy);
-        ResetNameCommand = new(ResetName, () => HasDefinition && !IsBusy);
+        ResetNameCommand = new(ResetName, () => HasDefinition && !IsContour && !IsBusy);
         CommitNameCommand = new(() => CommitName(), () => HasDefinition && !IsBusy);
         SaveLibraryCommand = new(SaveLibraryAsync, () => CanSaveLibrary);
         ConfirmCommand = new(ConfirmAsync, CanApply);
@@ -122,10 +125,11 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             section.GetAxis(initialPlanar.Axis);
         if (initial.DisplayName is { } name && (string.IsNullOrWhiteSpace(name) || name != name.Trim()))
             throw new ArgumentException("Section display names must be nonempty and trimmed.", nameof(initial));
-        _type = FormOf(section); _choosing = false;
+        _type = SectionForms.Of(section); _choosing = false;
         _drafts[_type.Value] = new() { Configuration = section is ManualSectionDefinition
             ? ManualConfiguration(section) : ManualAxisConfiguration.Y, Axis = (initial.Bending as SegmentBending.PlanarAxis)?.Axis };
         _openedForm = _type;
+        Current.Contour = _openedContour = section as ContourSectionDefinition;
         _openedInstallation = (initial.Bending as SegmentBending.InstalledGeometry)?.Installation;
         if (initial.StoredAutomaticName is { } stored)
         {
@@ -228,6 +232,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     public bool IsChoosingForm => _choosing;
     public bool HasDefinition => _type is not null && !_choosing;
     public bool IsManual => _type == SectionEditorType.Manual;
+    /// <summary>A finished geometry: it has no dimensions to enter, and its form is not one of the choices.</summary>
+    public bool IsContour => _type == SectionEditorType.Contour;
     public bool HasRadius => !IsManual && Parameters.Any(p => p.Key == "r");
     public SectionDefinitionLayout LayoutState => !HasDefinition ? SectionDefinitionLayout.FormSelection
         : IsManual ? SectionDefinitionLayout.Manual
@@ -238,7 +244,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     public bool ShowLibraryAction => ShowLibraryOption && HasDefinition;
     public bool HasPreview => ShowPreview && Preview is not null;
     public string ValuesTitle => IsManual ? Strings.SectionDefinitionManualProperties : Strings.SectionDefinitionProperties;
-    public string SelectedFormName => IsManual ? Strings.SectionDefinitionManualChoice : Forms.FirstOrDefault(f => f.Value == _type)?.Label ?? "";
+    public string SelectedFormName => IsManual ? Strings.SectionDefinitionManualChoice : IsContour ? Strings.ShapeContour : Forms.FirstOrDefault(f => f.Value == _type)?.Label ?? "";
     public bool IsBusy => _busy || _isWorkspaceBusy?.Invoke() == true;
     public bool IsEditingName => _editingName;
     public string DisplayName => _type is null ? Strings.SectionDefinitionTitle : _customName ?? _draftName ?? Current.AutomaticName;
@@ -336,7 +342,10 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         || BendingCompatibility.Evaluate(BeamMechanics.GlobalBending, _otherSections.Append(new(section, bending))).IsValid;
 
     // The installation is derived, never chosen here: the segment card is the one place that turns a section.
-    private SectionInstallation? OpenedInstallation => _type == _openedForm ? _openedInstallation : null;
+    private SectionInstallation? OpenedInstallation => _type == _openedForm && (!IsContour || IsOpenedContour)
+        ? _openedInstallation : null;
+    // Another contour is another shape, so it starts upright like a new one.
+    private bool IsOpenedContour => _openedContour is { } opened && Current.Contour is { } shown && ProjectState.SectionContentEquals(opened, shown);
     private SectionInstallation? InstallationFor(ISectionDefinition section) => section is IGeometricSectionDefinition geometry
         ? InstallationSelection.Compatible(geometry, _othersManual, OpenedInstallation,
             angle => Fits(section, new SegmentBending.InstalledGeometry(angle)))
@@ -504,7 +513,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     public void SelectForm(SectionEditorType type)
     {
         // A refused switch leaves the form as it is; a shape list that already moved has to show it again.
-        if (!CanShow(type) || !CommitName()) { PublishShape(restoreSelection: true); return; }
+        if (!CanShow(type) || (type == SectionEditorType.Contour && !_drafts.ContainsKey(type)) || !CommitName()) { PublishShape(restoreSelection: true); return; }
         var before = CaptureHistory();
         ShowForm(type);
         Recalculate(null);
@@ -525,7 +534,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         ManualAxisConfiguration.Y => [SectionAxisDesignation.Y], ManualAxisConfiguration.Z => [SectionAxisDesignation.Z],
         ManualAxisConfiguration.U => [SectionAxisDesignation.U], ManualAxisConfiguration.V => [SectionAxisDesignation.V],
         ManualAxisConfiguration.YZ => [SectionAxisDesignation.Y, SectionAxisDesignation.Z], _ => [SectionAxisDesignation.U, SectionAxisDesignation.V]
-    } : _type == SectionEditorType.Angle ? [SectionAxisDesignation.U, SectionAxisDesignation.V] : [SectionAxisDesignation.Y, SectionAxisDesignation.Z];
+    } : IsContour ? Current.Contour!.Axes.Select(axis => axis.AxisDesignation).ToArray()
+        : _type == SectionEditorType.Angle ? [SectionAxisDesignation.U, SectionAxisDesignation.V] : [SectionAxisDesignation.Y, SectionAxisDesignation.Z];
     private string[] Keys() => IsManual ? new[] { "A" }.Concat(AxesForCurrent().SelectMany(a => new[] { "I"+a, "W"+a })).ToArray()
         : SectionPreviewGeometryResolver.ParameterKeys(_type!.Value);
     private void EnsureInputs()
@@ -679,7 +689,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             {
                 // Only newly confirmed values replace the pair: revisiting a form keeps the last valid state it showed.
                 var confirmed = Parameters.Select(p => p.ConfirmedValue!.Value).ToArray();
-                if (Current.ConfirmedValid?.ConfirmedValues?.SequenceEqual(confirmed) != true)
+                if (Current.ConfirmedValid?.ConfirmedValues?.SequenceEqual(confirmed) != true || (IsContour && !ReferenceEquals(Current.ConfirmedValid.Section, valid)))
                     Current.ConfirmedValid = Current.LastValid = new(valid, preview, confirmed);
             }
             UpdateAutomaticName(values);
@@ -692,13 +702,14 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     // A form restored or revisited without a valid state still shows its template.
     private void EnsureTemplate(Dictionary<string, double> values)
     {
-        if (IsManual || Current.Preview is not null) return;
+        if (IsManual || IsContour || Current.Preview is not null) return;
         try { Current.Preview = SectionPreviewGeometryResolver.Resolve(_type!.Value, values); }
         catch (Exception error) when (error is PreviewGeometryException or ArgumentException)
         { Current.Preview = SectionPreviewGeometryResolver.Resolve(_type!.Value, new Dictionary<string, double>()); }
     }
     private (ISectionDefinition? Section, SectionPreviewGeometry? Preview) EvaluateValues(Dictionary<string, double> values)
     {
+        if (IsContour) return (Current.Contour, SectionPreviewGeometryResolver.Of(Current.Contour));
         if (values.Count != Parameters.Count)
             return (null, IsManual ? null : SectionPreviewGeometryResolver.Resolve(_type!.Value, values));
         var section = ConstructSection(values);
@@ -832,7 +843,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     public void CancelNameEdit() { if (IsBusy) return; _editingName = false; _nameError = null; Refresh(); }
     public void ResetName()
     {
-        if (!HasDefinition || IsBusy) return;
+        if (!HasDefinition || IsContour || IsBusy) return;
         var before = CaptureHistory();
         // The explicit return to the automatic name generates it afresh.
         _customName = null; _stored = null; _editingName = false; _nameError = null; _saveError = null;
@@ -901,7 +912,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     {
         if (IsBusy || !HasDefinition || _library?.Entries.Contains(entry) != true) return;
         var section = SectionDefinitionCompatibility.Normalize(entry.Section);
-        if (FormOf(section) != _type) return;
+        if (SectionForms.Of(section) != _type) return;
         var before = CaptureHistory();
         LoadValues(section, entry.IsAutomaticName ? null : entry.Name);
         RecordHistory(before with { Replaced = _type });
@@ -914,7 +925,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     {
         if (IsBusy) return false;
         var section = SectionDefinitionCompatibility.Normalize(source);
-        var form = FormOf(section);
+        var form = SectionForms.Of(section);
         bool switching = form != _type || _choosing;
         if ((switching && !CanShow(form)) || !CommitName()) return false;
         var before = CaptureHistory();
@@ -927,6 +938,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     {
         CancelErrorReveal(); _pendingGeometryParameter = null;
         var values = PresetValues(section);
+        Current.Contour = section as ContourSectionDefinition;
         if (IsManual)
         {
             Current.ManualAxisSelections[Current.Configuration] = Current.Axis;
@@ -948,8 +960,6 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     private static ManualAxisConfiguration ManualConfiguration(ISectionDefinition section) => section.Axes.Count == 2
         ? section.Axes[0].AxisDesignation == SectionAxisDesignation.Y ? ManualAxisConfiguration.YZ : ManualAxisConfiguration.UV
         : Enum.Parse<ManualAxisConfiguration>(section.Axes[0].AxisDesignation.ToString());
-    internal static SectionEditorType FormOf(ISectionDefinition section) => section is IParametricSectionDefinition p
-        ? Enum.Parse<SectionEditorType>(p.ShapeKind.ToString()) : SectionEditorType.Manual;
     internal static Dictionary<string, double> PresetValues(ISectionDefinition section)
     {
         (string Key, double Value)[] values = section switch
@@ -962,7 +972,9 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             USectionGeometry s => [("h", s.Height.Meters), ("b", s.Width.Meters), ("tw", s.WebThickness.Meters), ("tf", s.FlangeThickness.Meters), ("r", s.Radius.Meters)],
             TSectionGeometry s => [("h", s.Height.Meters), ("b", s.Width.Meters), ("tw", s.WebThickness.Meters), ("tf", s.FlangeThickness.Meters), ("r", s.Radius.Meters)],
             AngleSectionGeometry s => [("b", s.Width.Meters), ("h", s.Height.Meters), ("t", s.Thickness.Meters), ("r", s.InnerRadius.Meters)],
-            _ => [("A", section.Area.SquareMeters)]
+            ManualSectionDefinition => [("A", section.Area.SquareMeters)],
+            // A contour is no set of values.
+            _ => []
         };
         var result = values.ToDictionary(v => v.Key, v => v.Value);
         if (section is ManualSectionDefinition)
@@ -975,13 +987,14 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     }
     private void RefreshLibraryEntries()
     {
-        var entries = (_library?.Entries ?? []).Where(e => FormOf(SectionDefinitionCompatibility.Normalize(e.Section)) == _type)
+        var entries = (_library?.Entries ?? []).Where(e => SectionForms.Of(e.Section) == _type)
             .Select(e =>
             {
                 var section = SectionDefinitionCompatibility.Normalize(e.Section);
                 var values = PresetValues(section);
                 string summary = IsManual ? string.Join(" / ", section.Axes.Select(a => new AxisChoice(a.AxisDesignation).Label))
                     + " · " + SectionDisplay.Property(section, section.Area.SquareMeters, QuantityKind.Area, Presentation)
+                    : IsContour ? SectionDisplay.Name(section, Presentation)
                     : SectionDisplay.Dimensions(values.Values, Presentation.Profile[QuantityKind.SectionDimension], Presentation);
                 return new SectionDefinitionPreset(e, summary);
             }).ToArray();
@@ -1004,7 +1017,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         RefreshCompatibility();
         RefreshAxisValues();
         if (refreshLibraryEntries) RefreshLibraryEntries();
-        foreach (var property in new[] { nameof(Type), nameof(IsChoosingForm), nameof(HasDefinition), nameof(IsManual), nameof(HasPreview),
+        foreach (var property in new[] { nameof(Type), nameof(IsChoosingForm), nameof(HasDefinition), nameof(IsManual), nameof(IsContour), nameof(HasPreview),
             nameof(ValuesTitle), nameof(SelectedFormName), nameof(SelectedFormType), nameof(IsBusy), nameof(IsEditingName), nameof(DisplayName), nameof(PendingName), nameof(NameError),
             nameof(HasNameError), nameof(SaveErrorShort), nameof(LibraryError), nameof(HasLibraryError), nameof(Configuration), nameof(AvailableAxes), nameof(SelectedAxis),
             nameof(HasRadius), nameof(Preview), nameof(PreviewIsStale), nameof(Section), nameof(HasValidSection),

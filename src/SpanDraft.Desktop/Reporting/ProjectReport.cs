@@ -58,7 +58,7 @@ internal static class ProjectReport
             var resolved = analysis.Beam.Segments[index];
             bool manual = SectionDefinitionCompatibility.Normalize(segment.Section) is ManualSectionDefinition;
             bool orientation = segment.Bending is SegmentBending.InstalledGeometry
-                && SectionDefinitionViewModel.FormOf(segment.Section) is not (SectionEditorType.Circle or SectionEditorType.CircularHollow);
+                && SectionForms.Of(segment.Section) is not (SectionEditorType.Circle or SectionEditorType.CircularHollow);
             string SectionProperty(double si, QuantityKind kind) => SectionDisplay.Property(manual, si, kind, presentation.Options);
             TechnicalText SectionValue(TechnicalText label, double si, QuantityKind kind) =>
                 manual ? Given(label, si, kind) : label + " = " + SectionProperty(si, kind);

@@ -212,7 +212,7 @@ public sealed partial class SectionLibraryViewModel
             SectionGroupKind.Project => 0,
             SectionGroupKind.Favorites => 1,
             SectionGroupKind.User => 2 + Index(groups, g => $"user:{g.Name}" == header.BlockKey),
-            _ => 3 + groups.Count + Index(SectionDefinitionViewModel.AvailableForms().Select(f => f.Value).Append(SectionEditorType.Manual),
+            _ => 3 + groups.Count + Index(SectionForms.All,
                 type => $"shape:{type}" == header.BlockKey)
         };
     }
@@ -257,8 +257,11 @@ public sealed partial class SectionLibraryViewModel
     public bool IsNameEditing => Editor is { IsEditingName: true };
     /// <summary>The pencil next to the title starts the name edit; it is offered where a session is open and no edit is active.</summary>
     public bool ShowEditName => Editor is { HasDefinition: true, IsEditingName: false };
-    /// <summary>"Automatischen Namen verwenden" and the confirmation replace pencil and favorite while the name is typed.</summary>
-    public bool ShowResetName => Editor is { HasDefinition: true, IsEditingName: true };
+    /// <summary>
+    /// "Automatischen Namen verwenden" and the confirmation replace pencil and favorite while the name is typed. The generated
+    /// designation of a contour tells no contours apart, so it is not offered as a name.
+    /// </summary>
+    public bool ShowResetName => Editor is { HasDefinition: true, IsEditingName: true, IsContour: false };
     public bool ShowFavoriteStar => ShowDetailFavorite && !IsNameEditing;
     /// <summary>The generated designation of the shown definition, for a section that is not named automatically.</summary>
     public string? DetailTechnicalName => IsEditing ? Editor!.TechnicalName

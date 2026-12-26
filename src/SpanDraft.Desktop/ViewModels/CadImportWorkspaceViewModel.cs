@@ -552,11 +552,8 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             ExtentText = Dimensions(width, height);
     }
 
-    // Extents are measured from the geometry, so they are formatted as results without a rounding mark.
     private static string Dimensions(double width, double height) =>
-        QuantityFormatter.FormatResultNumber(width, QuantityKind.SectionDimension, Options) + " × " +
-        QuantityFormatter.FormatResultNumber(height, QuantityKind.SectionDimension, Options) + " " +
-        Options.Profile[QuantityKind.SectionDimension].Symbol;
+        SectionDisplay.Extent(width, height, Options);
 
     private void ShowScaleEvidence(CadContourCandidateResult? result = null)
     {

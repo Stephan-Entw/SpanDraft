@@ -249,6 +249,8 @@
   <data name="ShapeU" xml:space="preserve"><value>U section</value></data>
   <data name="ShapeT" xml:space="preserve"><value>T section</value></data>
   <data name="ShapeAngle" xml:space="preserve"><value>Angle</value></data>
+  <data name="ShapeContour" xml:space="preserve"><value>Contour profile</value></data>
+  <data name="ShapeContourGroup" xml:space="preserve"><value>Contour profiles</value></data>
   <data name="ShapeManual" xml:space="preserve"><value>Custom</value></data>
   <data name="OuterRadiusHint" xml:space="preserve"><value>r is the outer corner radius. Zero means sharp corners.</value></data>
   <data name="InnerRadiusHint" xml:space="preserve"><value>r is the inner radius between the legs. Zero means a sharp corner.</value></data>

@@ -113,8 +113,8 @@ public sealed class SectionPreviewLibraryLayoutTests
     {
         PreviewSegment[] outline = [new(new(0, 0), new(width, 0)), new(new(width, 0), new(width, height)),
             new(new(width, height), new(0, height)), new(new(0, height), new(0, 0))];
-        var geometry = new SectionPreviewGeometry(SectionEditorType.Manual, width, height, [outline],
-            new Dictionary<string, PreviewDimension>(), new Point(y, z), angle) { IsContour = true };
+        var geometry = new SectionPreviewGeometry(SectionEditorType.Contour, width, height, [outline],
+            new Dictionary<string, PreviewDimension>(), new Point(y, z), angle);
         SectionPreviewDrawingLayout Create(Size size, Thickness margins) => SectionPreviewDrawingLayout.Create(geometry, size,
             UnitCatalog.Millimeter, text => new Size(text.PlainText.Length * 7, 14), bothAxisPairs: true, margins: margins);
         var margins = SectionPreviewDrawingLayout.CenteredMargins(Create, 8);

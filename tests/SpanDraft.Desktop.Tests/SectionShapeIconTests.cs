@@ -1,7 +1,12 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
+using SpanDraft.Core.Sections;
+using SpanDraft.Core.Sections.Geometry;
+using SpanDraft.Core.Sections.Parametric;
+using SpanDraft.Core.Units;
 using SpanDraft.Desktop.Controls;
+using SpanDraft.Desktop.Sections;
 using SpanDraft.Desktop.ViewModels;
 using Xunit;
 
@@ -23,10 +28,16 @@ public sealed class SectionShapeIconTests
         foreach (var type in Enum.GetValues<SectionEditorType>())
         {
             var icon = new SectionShapeIcon { Type = type, Width = width, Height = height };
-            // A manual section has no geometry and draws nothing; its form is shown by SectionFormIcon.
-            if (type == SectionEditorType.Manual) { Assert.True(Png(icon).SequenceEqual(blank)); continue; }
+            // A manual section has no geometry and draws nothing; its form is shown by SectionFormIcon. A contour has no typical silhouette.
+            if (type is SectionEditorType.Manual or SectionEditorType.Contour) { Assert.True(Png(icon).SequenceEqual(blank)); continue; }
             Assert.Equal(drawn, !Png(icon).SequenceEqual(blank));
         }
+        var tube = new RectangularHollowSectionGeometry(Length.FromMillimeters(60), Length.FromMillimeters(40), Length.FromMillimeters(5), Length.FromMillimeters(8));
+        SectionShapeIcon Of(SectionGeometry geometry) => new() { Type = SectionEditorType.Contour, Width = width, Height = height,
+            Profile = SectionPreviewGeometryResolver.Of(new ContourSectionDefinition(geometry)) };
+        byte[] hollow = Png(Of(tube.Geometry)), solid = Png(Of(new(tube.Geometry.OuterContour)));
+        Assert.Equal(drawn, !hollow.SequenceEqual(blank));
+        Assert.Equal(drawn, !hollow.SequenceEqual(solid));
     }
 
     private static byte[] Png(Control control)

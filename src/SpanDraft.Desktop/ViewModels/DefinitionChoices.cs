@@ -11,13 +11,12 @@ public sealed record SectionChoice(SectionLibraryEntry Entry, SectionEditorType 
     public bool HasGeometry => Type != SectionEditorType.Manual;
     public string Origin => IsProject ? $"{Strings.PickerProject} · {Summary}" + (IsCurrent ? $" · {Strings.CurrentDefinition}" : "") : Strings.MySections;
     public bool IsProject => Snapshot is not null;
-    public SectionPreviewGeometry? Profile => SetupSegmentCard.Preview(Entry.Section, Type);
+    public SectionPreviewGeometry? Profile => SectionPreviewGeometryResolver.Of(Entry.Section);
 
     internal static IEnumerable<SectionChoice> List(MainWindowViewModel main, string search = "")
     {
-        var labels = SectionDefinitionViewModel.AvailableForms().ToDictionary(f => f.Value, f => f.Label);
-        labels[SectionEditorType.Manual] = Strings.ShapeManual;
-        foreach (var group in main.UserSections.All.GroupBy(item => ProjectSetupViewModel.SectionTypeOf(item.Section)).OrderBy(g => g.Key))
+        var labels = SectionForms.All.ToDictionary(form => form, SectionForms.GroupLabel);
+        foreach (var group in main.UserSections.All.GroupBy(item => SectionForms.Of(item.Section)).OrderBy(g => g.Key))
             foreach (var entry in group.OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase))
             {
                 var summary = SectionDisplay.Name(entry.Section, main.ResultPresentation);
