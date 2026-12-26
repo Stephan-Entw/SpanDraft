@@ -1,6 +1,5 @@
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
-using SpanDraft.Core.Sections.Geometry;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.ViewModels;

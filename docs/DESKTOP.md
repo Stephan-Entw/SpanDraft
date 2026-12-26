@@ -95,7 +95,7 @@ geometry. The section dialog shows a dimensioned unrotated definition and,
 for geometric profiles with relevant orientation, a separate undimensioned
 installed preview with fixed global axes through the centroid. Segment cards
 offer the orientations that look different. The
-[symmetry of the shape](DOMAIN.md#rotational-symmetry) decides that, never its kind,
+[symmetry of the shape](#rotational-symmetry) decides that, never its kind,
 so an imported profile gets the same choice as the form it has the shape of. Round
 bars and concentric round tubes omit the orientation controls; squares retain them.
 The cards retain the exact stored installation, show it by the orientation that
@@ -153,6 +153,27 @@ Reactions are grouped by station with signed Rx/Ry/Rz and My/Mz, distinguishing
 absent from present zero. The moment table is conditional on modeled moment
 reaction capability. No shared station reaction is allocated to individual
 coincident supports.
+
+### Rotational symmetry
+
+`RotationalSymmetry` states which turns about the centroid leave the shape of a
+section as it is: of the multiples of 45 degrees every one, every second, every
+fourth or none, and for concentric circles any angle at all. It is found from the
+boundary, for every geometric section alike. A turn counts if every point of the
+turned boundary lies within the resolution of the original one. The form of the
+section, the division of its boundary into elements, their order and the position
+of the drawing do not matter. If this cannot be shown, the shape counts as changed.
+
+The dimensions of a parametric section are exact, so its resolution is rounding
+alone: a rectangle of 50 × 50.00001 mm is no square. The coordinates of a contour
+are data, and two shapes count as equal up to 10⁻⁴ of the size, which is 0.01 mm at
+100 mm.
+
+The symmetry describes how a section looks. It decides which orientations are
+worth offering and whether a report needs a sketch of the installed section. No
+mechanical decision reads it, and a stored installation never changes because of it.
+Equal second moments do not imply it, and rounded coordinates can couple the bending
+of a symmetric shape slightly.
 
 ### Contour sections
 
