@@ -1121,7 +1121,10 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         var chords = segments.Where(segment => segment.Arc is null).Select(segment => segment.Source).OfType<ImportEntityId>().ToHashSet();
         int approximated = session!.Placement.Curves.Count(curve => curve is PlacedConic { CircleRadius: not null } && chords.Contains(curve.Id));
         details.Add(Format(Strings.CadImportDetailArcs, arcs, approximated));
-        details.Add(Format(Strings.CadImportDetailTotal, Deviation(summary.TotalBoundMeters), Deviation(contour)));
+        var simplification = current!.Value.Measured.Simplification;
+        details.Add(Format(Strings.CadImportDetailTotal, Deviation((simplification?.Snapshot.Summary ?? summary).TotalBoundMeters), Deviation(contour)));
+        if (simplification is not null)
+            details.Add(Format(Strings.CadImportDetailSimplified, simplification.ElementsBefore, simplification.ElementsAfter, Deviation(simplification.BoundMeters)));
         details.Add("");
         details.Add(RunDetail(elapsed));
         details.Add(Format(Strings.CadImportDetailRegions, result.Regions.Length, snapshot.Holes.Length));

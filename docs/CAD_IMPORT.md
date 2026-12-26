@@ -1061,8 +1061,8 @@ coverage, including any future qualification of fit-only sources.
 
 `CadSectionMeasurement` builds `SectionContour`, `SectionGeometry` and
 `ContourSectionDefinition` from the points, lines and arcs of the snapshot and
-hands over nothing else. A Core refusal blocks the measured result. Tolerances
-and error bounds stay in the import summary. They state how far the geometry
+hands over nothing else. A Core refusal of the imported contour blocks the
+measured result. Tolerances and error bounds stay in the import summary. They state how far the geometry
 may be from the drawing and never enter the
 [axis selection](DOMAIN.md#cross-section-definitions-and-axis-selection) or
 another mechanical decision, so equal geometry has equal properties whatever
@@ -1077,6 +1077,53 @@ that radius by less than half of the difference the Core allows between both
 ends, and the conversion bound contains this difference, so the circle of the
 Core lies inside the certified contour error. The bridge checks the radius difference against the conversion bound
 and refuses a snapshot that violates it.
+
+### Simplifying divided contours
+
+Many drawings hold a curve as a long run of short lines, and the import itself
+divides ellipses, splines and arcs it cannot keep. The automatic import therefore
+replaces such runs by single lines and arcs. This makes files smaller and loading
+faster. It does not change the drawing, the decisions of the user or the import
+result: `CadMeasuredSection.Geometry` still describes the imported contour with its
+sources, and `Simplification` holds the contour the section consists of.
+
+`CadContourSimplification` works on the verified snapshot, before the section is
+turned or mirrored:
+
+- Arcs of the snapshot and closed gaps stay. A run ends beside them, at a corner of
+  more than 8 degrees and where neighbouring lengths differ by more than a factor of
+  three, as they do between a side and its divided fillet.
+- An arc has the ends of its run and encloses the same area with their chord. An arc
+  through the points would lie outside of all lines and enlarge the section
+  systematically: the second moments of a tube of 80 x 0.5 mm with an outer circle of
+  512 lines by 0.1 %. A closed contour on one circle becomes a full circle of the same
+  area about its centroid. A line does not keep the area, so it replaces only what is
+  straight within a twentieth of the limit.
+- A run that no single element fits is divided in the middle of its length. If the
+  middle lies between two points, the line there stays. The division of a closed
+  contour without a corner starts at the point farthest from its centroid. The result
+  therefore depends on the form of the contour, not on its first point or direction, and
+  a symmetric contour is divided symmetrically.
+
+The deviation is at most 0.001 mm and at most what the contour tolerance leaves. It is
+an upper bound with outward rounding, valid in both directions, because every
+replaced run advances along its line or turns about the centre of its arc throughout.
+It is added to the total bound of the import. Repair limits do not change.
+
+A small distance alone does not make two sections equal. Points that lose their
+symmetry couple the bending directions, although area and distance look alike. So the
+section is measured before and after, and the imported contour stays unless the Core
+accepts the simplified one and
+
+- area, second moments (relative to I₂) and the section moduli of the axes in use change
+  by no more than 10⁻⁴,
+- the axes keep their designation, and
+- the section is coupled, decoupled or isotropic as before at every multiple of 15
+  degrees and in the position with upright principal axes, rounded to 10⁻⁴ degrees.
+
+There is no second attempt with a smaller limit. The copied import diagnosis names the
+number of elements before and after and the proved deviation. Stored sections are never
+simplified later. A drawing imported again can therefore differ from a section stored before.
 
 ### Sections far from the drawing origin
 

@@ -1041,6 +1041,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportDetailPlanes" xml:space="preserve"><value> · {0} XY-Ebenen vereinigt</value></data>
   <data name="CadImportDetailBounds" xml:space="preserve"><value>Fehlergrenzen in mm · Anschluss {0} · Ebene {1} · Umrechnung {2} · Approximation {3} · Verfeinerung {4}</value></data>
   <data name="CadImportDetailTotal" xml:space="preserve"><value>Gesamtfehlergrenze: {0} von {1}</value></data>
+  <data name="CadImportDetailSimplified" xml:space="preserve"><value>Kontur vereinfacht: {0} → {1} Elemente · höchstens {2} Abweichung</value></data>
   <data name="CadImportDetailCentroid" xml:space="preserve"><value>A = {0} mm² · Schwerpunkt y/z = {1} / {2} mm</value></data>
   <data name="CadImportDetailInertia" xml:space="preserve"><value>Iy = {0} · Iz = {1} · Iyz = {2} mm⁴</value></data>
   <data name="CadImportDiagnosticsCurrent" xml:space="preserve"><value>Aktueller Importbefund</value></data>

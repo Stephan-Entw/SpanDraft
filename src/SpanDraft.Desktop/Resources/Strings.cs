@@ -1057,6 +1057,7 @@ public static class Strings
     public static string CadImportDetailPlanes => Get(nameof(CadImportDetailPlanes));
     public static string CadImportDetailBounds => Get(nameof(CadImportDetailBounds));
     public static string CadImportDetailTotal => Get(nameof(CadImportDetailTotal));
+    public static string CadImportDetailSimplified => Get(nameof(CadImportDetailSimplified));
     public static string CadImportDetailCentroid => Get(nameof(CadImportDetailCentroid));
     public static string CadImportDetailInertia => Get(nameof(CadImportDetailInertia));
     public static string CadImportDiagnosticsCurrent => Get(nameof(CadImportDiagnosticsCurrent));
