@@ -78,7 +78,7 @@ Coding agents follow [AGENTS.md](AGENTS.md). See
 | [Desktop](docs/DESKTOP.md) | Workspace ownership, activation and interaction |
 | [Project format](docs/PROJECT_FORMAT.md) | Files, compatibility and recovery |
 | [Libraries](docs/LIBRARIES.md) | Material and section libraries |
-| [CAD import](docs/CAD_IMPORT.md) | CAD reader, raw data, placement and bounded curve derivation |
+| [CAD import](docs/CAD_IMPORT.md) | From the DXF or DWG file to the verified section: reading, selection, repair, conversion and error bounds |
 
 ## License
 

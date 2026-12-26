@@ -2,7 +2,7 @@
 
 Die **Querschnittsbibliothek** ist Ihre persönliche Sammlung wiederverwendbarer Profile. Sie erreichen sie auf der Startseite oder über **Bearbeiten → Querschnittsbibliothek …**. Die Sammlung steht in jedem Projekt zur Verfügung.
 
-**Noch keine Einträge?** Die Liste zeigt nur gespeicherte Vorlagen. Über [Neuer Querschnitt](../bibliotheken/querschnitte-verwalten.md#neu) stehen acht [Grundformen](../bibliotheken/querschnitt-definieren.md#form) bereit – Rechteck, Rechteckrohr, Kreis, Rundrohr, I/H-, U-, T- und Winkelprofil. Alternativ lassen sich [Tabellenwerte eingeben](../bibliotheken/benutzerdefiniert.md).
+**Noch keine Einträge?** Die Liste zeigt nur gespeicherte Vorlagen. Über [Neuer Querschnitt](../bibliotheken/querschnitte-verwalten.md#neu) stehen acht [Grundformen](../bibliotheken/querschnitt-definieren.md#form) bereit – Rechteck, Rechteckrohr, Kreis, Rundrohr, I/H-, U-, T- und Winkelprofil. Alternativ lassen sich [Profile aus CAD importieren](../bibliotheken/cad-import.md) oder [Tabellenwerte eingeben](../bibliotheken/benutzerdefiniert.md).
 
 <figure class="spandraft-window single-row">
   <a href="../assets/screenshots/profilbestand.png"><img src="../assets/screenshots/profilbestand.png" alt="Querschnittsbibliothek mit neun Profilen. Der Rahmenholm ist unter Favoriten und Rahmenbau markiert. Rechts stehen die Maße und Werte des Rechtecks."></a>

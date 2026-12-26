@@ -1,6 +1,6 @@
 # SpanDraft-Hilfe – Konzept und Vorgaben
 
-Fassung 9 · Stand: 19.12.2026
+Fassung 10 · Stand: 26.12.2026
 Umsetzung in `help/docs/de`, Navigation und Hilfe-IDs in `help/pages.json`.
 
 ## 1 Ziel und Zielgruppe
@@ -29,7 +29,7 @@ Die Navigation hat zwei Ebenen. Projekte und Abschnitte, Skizze und Modell, Lage
 Die folgenden Artikel trennen die Arbeit am Abschnitt, die Verwaltung von Vorlagen und die Auswertung an einer Balkenstelle.
 
 - **Einbaulage** erklärt die Ausrichtung geometrischer Querschnitte auf der Abschnittskarte, ihre Wirkung auf Biegung und Ergebnisse sowie die Grenzen bei manuellen Querschnitten. Der Artikel ist das gemeinsame F1-Ziel für die Einbaulage-Bedienung.
-- **Querschnittsbibliothek** ist ein eigenständiges Kapitel für Suche und Vergleich, Verwaltung, Formeingabe, Achsen und manuelle Werte. **Querschnitt zuweisen** behandelt die Auswahl am Abschnitt und die Projektkopie.
+- **Querschnittsbibliothek** ist ein eigenständiges Kapitel für Suche und Vergleich, Verwaltung, Formeingabe, CAD-Import, Achsen und manuelle Werte. **Querschnitt aus CAD importieren** ist das gemeinsame F1-Ziel der ganzen Import-Seite. **Querschnitt zuweisen** behandelt die Auswahl am Abschnitt und die Projektkopie.
 - **Probe** ist das F1-Ziel für Einzelwerte und die Ablesung beider Seiten einer Sprungstelle. **Diagramme** bleibt das Ziel für die Ergebnisebene.
 - **Werkstoffbibliothek** trennt Suche und Vergleich, eigene Einträge und Werkstoffkennwerte. Die Zuweisung und lokale Anpassung gehören zum Abschnitt.
 - **Dateien und Wiederherstellung** trennt ungespeicherte Projektarbeit vom Versionsverlauf der Bibliotheken. Zugriffsprobleme und Reparaturen führen zum jeweiligen Datenbestand.
@@ -133,8 +133,8 @@ Die Hilfeseite verwendet bewusst keine drei nahezu identischen vollständigen Pr
 
 ## 7 Zukunft und Pflege
 
-- **Abnahme und englische Fassung:** Die deutsche Fassung wird einschließlich Struktur, F1-Zielen und Windows-Bildern zuerst abgenommen. Bis dahin bleiben die englischen Inhalte unverändert; nur die für die technische F1-Zuordnung nötigen unsichtbaren Anker dürfen ergänzt werden. Der Sprachumschalter führt zur jeweils passenden Seite der anderen Fassung, mehrere deutsche Seiten dürfen vorübergehend auf denselben vorhandenen englischen Partner zeigen. Erst nach dokumentierter Abnahme des Deutschen beginnt die Überarbeitung der englischen Fassung.
-- **F1:** Die Kontexthilfe deckt die Hauptwerkzeuge der Werkzeugleiste, die zentralen nicht selbsterklärenden Eingabefelder und die neuen Bereiche Einbaulage, Ergebnisebene und Probe sowie die Berichtserstellung ab. Das vollständige Inventar steht in `help/pages.json`. Bestehende Hilfe-IDs und ihre Anker bleiben erhalten. Bei einer Zusammenführung zeigt die Zuordnung auf die neue Fundstelle. Jedes neue Ziel hat je Sprachfassung genau einen expliziten Anker neben dem zuständigen sichtbaren Abschnitt. Fehlt ein Thema, öffnet F1 weiterhin die Startseite.
+- **Zwei Fassungen:** Die deutsche Fassung ist maßgebend. Die englische hat dieselbe Struktur, dieselben Seiten, F1-Ziele und Bilder. Änderungen erfolgen in beiden Fassungen gemeinsam; der Sprachumschalter führt zum jeweiligen Partner.
+- **F1:** Die Kontexthilfe deckt die Hauptwerkzeuge der Werkzeugleiste, die zentralen nicht selbsterklärenden Eingabefelder und die Bereiche Einbaulage, Ergebnisebene, Probe und CAD-Import sowie die Berichtserstellung ab. Das vollständige Inventar steht in `help/pages.json`. Bestehende Hilfe-IDs und ihre Anker bleiben erhalten. Bei einer Zusammenführung zeigt die Zuordnung auf die neue Fundstelle. Jedes neue Ziel hat je Sprachfassung genau einen expliziten Anker neben dem zuständigen sichtbaren Abschnitt. Fehlt ein Thema, öffnet F1 weiterhin die Startseite.
 - **Programmänderungen:** Bei geändertem Verhalten, geänderten Begriffen oder geänderter Darstellung die betroffenen Artikel und Abbildungen prüfen.
 - **Website:** Die Hilfe bleibt mit der Website-Pipeline kompatibel.
 
@@ -144,10 +144,10 @@ Vor der Abnahme Aussagen mit dem Produktcode und der tatsächlichen Anwendung ab
 
 **Gestaltungsprüfung:** Jeder überarbeitete Artikel wird vollständig gerendert und im integrierten Hilfefenster beziehungsweise in einer Darstellung mit dessen tatsächlicher Breite und Schriftgröße beurteilt. Eine Prüfung der Markdown-Quelle und der PNG-Dateien allein genügt nicht. Zu prüfen sind aus Anwendersicht: Finde ich die benötigte Information schnell? Kann ich die beschriebene Handlung unmittelbar ausführen? Muss ich unnötige Theorie oder Wiederholungen lesen? Zeigt jede Abbildung das Wesentliche und ist es in tatsächlicher Größe lesbar? Sind Text und Abbildung gemeinsam verständlicher als jeweils allein? Bleiben fachlich notwendige Einschränkungen auffindbar und korrekt? Dazu werden Informationshierarchie, Lesefluss, Bildgrößen, Seitenlänge und das Verhältnis von Text zu Abbildungen beurteilt. Die Behebung generatorbedingter Fehlstellen – etwa fehlende Werkzeugsymbole, abgeschnittene Diagramme oder unruhige Ränder – gehört zur Abbildungsqualität und nicht in den Artikeltext.
 
-Die gebaute Offline-Fassung wird auf Navigation, Sprachwechsel, F1-Ziele, Querverweise, Ressourcen und Bilddarstellung geprüft; die relevanten automatisierten Prüfungen werden ausgeführt. Die Abnahme des Deutschen erfolgt vor jeder englischen Überarbeitung. Die Pilotartikel müssen als gemeinsamer fachlicher, redaktioneller und visueller Qualitätsmaßstab abgenommen sein, bevor die übrigen Artikel oder die englische Fassung überarbeitet werden. Die Build-Anleitung steht in [help/README.md](../help/README.md).
+Die gebaute Offline-Fassung wird auf Navigation, Sprachwechsel, F1-Ziele, Querverweise, Ressourcen und Bilddarstellung geprüft; die relevanten automatisierten Prüfungen werden ausgeführt. Die Build-Anleitung steht in [help/README.md](../help/README.md).
 
 ## 9 Offene Punkte
 
-- **Englische Fassung** erst nach dokumentierter Abnahme der deutschen, siehe Abschnitt 7.
+- **Ältere deutsche Bilder:** Ein Teil der deutschen Skizzen und Diagramme stammt aus einem früheren Erzeugungslauf und weicht leicht von der heutigen Darstellung ab. Beim nächsten Erzeugen unter Windows gemeinsam erneuern.
 - **Plattform beim Erzeugen:** Die Bilder zeigen das Programm so, wie es auf dem erzeugenden Rechner läuft. Unter macOS ist etwa **Drucken** im Bericht nicht verfügbar, und Pfade erscheinen ohne Laufwerksbuchstaben. Die veröffentlichten Bilder werden unter Windows erzeugt und dort visuell geprüft. Szenen verwenden denselben globalen Modellzustand wie die Anwendung beim Öffnen der gebündelten Dateien; der historische planare Zustand ist keine zulässige Screenshotgrundlage.
 - **Datum im Bild:** Bericht und Wiederherstellung zeigen das Datum der Erzeugung, weil das Programm dafür keine feste Zeit kennt.

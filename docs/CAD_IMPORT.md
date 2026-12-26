@@ -1,10 +1,13 @@
 # CAD cross-section import
 
 Start with `CadReaders.CreateDefault().Read` and create an import session from the
-immutable `RawCadDocument`. `CadSectionMeasurement.Import` is the UI-free product
-entry point for a usable section. The neutral importer prepares and converts the
-selected material boundary. The engineering bridge validates and measures the
-result with the existing Core geometry operations. ASCII DXF, binary DXF and DWG
+immutable `RawCadDocument`. `CadSectionMeasurement.ImportAutomatic` is the UI-free
+product entry point for a usable section. The neutral importer prepares and converts
+the selected material boundary. The engineering bridge validates and measures the
+result with the existing Core geometry operations and
+[simplifies divided contours](#simplifying-divided-contours).
+`CadSectionMeasurement.Import` converts with explicit decisions only, without
+preparation or simplification; the independent validation uses it. ASCII DXF, binary DXF and DWG
 share the same path after the reader. `CadSourceTopology.Analyze` supplies
 connectivity for drawing preview. Preview findings describe the displayed scope
 and may differ from the findings for the selected material boundary.
@@ -43,9 +46,10 @@ readers are synchronous. A running parser operation has no reliable
 interruption mechanism. DWG decompresses sections internally before the
 materialization limits apply. The measured runtime and peak memory are listed
 under the version qualification. Peak memory is a multiple of the source size,
-so the 64 MiB source limit does not bound it. Establish acceptable cancellation
-behavior and validate large malformed files before exposing the product import
-to drawing files.
+so the 64 MiB source limit does not bound it. The import page reads in the
+background, stays operable and ignores the result of a cancelled read, whose
+parser operation still runs to its end. Large malformed files have no separate
+qualification.
 
 ## Raw geometry and field provenance
 
@@ -1054,8 +1058,10 @@ point; otherwise it comes back to it after almost a full turn. Every other
 crossing is refused. Two arcs of one divided circle have no defined
 intersection. They are separate if neither contains an end of the other.
 
-The independent DEV-82 validation still gates release by format and geometry
-coverage, including any future qualification of fit-only sources.
+The [closure release matrix](../validation/investigations/cad-import-dev82/PRODUCT_RESULTS.md#closure-release-matrix)
+of the independent DEV-82 validation gates release by format and geometry
+coverage. It qualifies DWG for the listed selections and not in general, and it
+qualifies no fit-only source.
 
 ### Handing the section to the Core
 
@@ -1192,10 +1198,9 @@ assets. It embeds CSMath and CSUtilities from the pinned CSUtilities
 submodule at `07a173b3`, which added only `ObservableList<T>` since 3.8.35.
 See the [ACadSharp MIT notice](https://github.com/DomCR/ACadSharp/blob/3a6bc59164f23529a4367a204c22710e821ea4df/LICENSE)
 and the [embedded-code MIT notice](https://github.com/DomCR/CSUtilities/blob/07a173b3f40aeb4164cf86e81976ada7f49e5a9b/LICENSE).
-Both license texts are byte-identical to those of 3.8.35.
-Desktop third-party notices follow its shipped runtime dependency graph.
-Package inclusion and notices must be verified when the reader is first
-bundled for Windows/MSIX and macOS.
+Both license texts are byte-identical to those of 3.8.35. The reader ships with
+the application, and the [generated third-party notices](RELEASING.md#generated-release-inputs)
+contain both of them.
 
 ### Qualification of ACadSharp 3.8.60
 
