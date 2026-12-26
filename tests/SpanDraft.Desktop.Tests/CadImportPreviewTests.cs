@@ -1264,12 +1264,18 @@ public sealed class CadImportPreviewTests
         Complete(window.LoadDrawingAsync(Read(ClosedSquare), new string('x', 300) + ".dxf"));
         Relayout(window, 1100, 650);
         Assert.False(open.IsEffectivelyVisible);
-        // A long file name gives way to the final actions.
-        var root = (Control)window.Content!;
-        var name = Named<TextBlock>(window, "ImportFileName");
+        // The file stands at the right end of the status bar. A long name is cut off there, keeps clear of the status and is complete in its tip.
+        var bar = Named<WorkspaceStatusBar>(window, "ImportStatusBar");
+        var name = bar.FindControl<TextBlock>("ContextLabel")!;
+        var status = bar.FindControl<TextBlock>("StatusLabel")!;
+        Assert.Equal(new string('x', 300) + ".dxf", name.Text);
+        Assert.Equal(name.Text, ToolTip.GetTip(name));
         Assert.True(name.Bounds.Width > 0);
-        Assert.True(name.TranslatePoint(new Point(name.Bounds.Width, 0), root)!.Value.X
-            <= Named<StackPanel>(window, "ImportHeaderActions").TranslatePoint(default, root)!.Value.X);
+        Assert.True(Within(name, bar));
+        double left = name.TranslatePoint(default, bar)!.Value.X;
+        Assert.True(left > bar.Bounds.Width / 2);
+        Assert.True(status.Bounds.Width > 0);
+        Assert.True(status.TranslatePoint(new Point(status.Bounds.Width, 0), bar)!.Value.X <= left);
         window.Close();
     }
 
@@ -1404,7 +1410,7 @@ public sealed class CadImportPreviewTests
         Assert.True(Within(actions, root));
         Assert.True(Named<TextBlock>(window, "ImportTitle").Bounds.Right <= actions.Bounds.Left);
 
-        Assert.All(new[] { "ImportFileName", "ImportToolRail" }, name => Assert.True(Within(Named<Control>(window, name), root), name));
+        Assert.All(new[] { "ImportStatusBar", "ImportToolRail" }, name => Assert.True(Within(Named<Control>(window, name), root), name));
 
         // Without a verified section: the panel on the left, as wide as in a project window, and the drawing in all remaining width.
         var tools = Named<PanelHost>(window, "DrawingPanelHost");

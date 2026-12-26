@@ -105,12 +105,10 @@
   </UserControl.Styles>
 
   <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource AppBackground}">
-    <!-- Header: title, the open file and the final actions, as in the section editor. -->
+    <!-- Header: title and the final actions, as in the section editor. The open file stands in the status bar. -->
     <Border x:Name="ImportHeaderBar" Classes="workspaceHeader">
       <Grid x:Name="ImportCommandHeader" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Space16}" Height="{DynamicResource StandardControl}">
         <TextBlock x:Name="ImportTitle" Classes="pageTitle" Text="{x:Static resources:Strings.CadImportTitle}" VerticalAlignment="Center" />
-        <TextBlock x:Name="ImportFileName" Grid.Column="1" Classes="caption" Text="{Binding FileName}" VerticalAlignment="Center"
-                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
         <StackPanel x:Name="ImportHeaderActions" Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource Space8}" VerticalAlignment="Center">
           <Button x:Name="CancelButton" Classes="secondary" Content="{x:Static resources:Strings.Cancel}" Command="{Binding CancelCommand}"
                   Height="{DynamicResource StandardControl}" AutomationProperties.Name="{x:Static resources:Strings.Cancel}"
@@ -446,7 +444,7 @@
       </Border>
     </Grid>
     <controls:WorkspaceStatusBar x:Name="ImportStatusBar" Grid.Row="2"
-                                 StatusText="{Binding StatusText}" IsError="{Binding IsStatusError}" IsBusy="{Binding IsBusy}"
+                                 StatusText="{Binding StatusText}" ContextText="{Binding FileName}" IsError="{Binding IsStatusError}" IsBusy="{Binding IsBusy}"
                                  IsActionOffered="{Binding OffersPlaces}" ActionCommand="{Binding ShowProblemCommand}" ActionText="{x:Static resources:Strings.CadImportShowPlaces}"
                                  CancelCommand="{Binding CancelRunCommand}" CancelText="{x:Static resources:Strings.CadImportCancelRun}" />
   </Grid>
