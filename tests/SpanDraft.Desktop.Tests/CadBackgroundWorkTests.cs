@@ -37,8 +37,8 @@ public sealed class CadBackgroundWorkTests
         }
         Assert.True(model.CanApply);
         var shown = model.SectionPreview;
-        var (apply, save) = (drawing.Named<Button>("ApplyButton"), drawing.Named<Button>("ResultSaveButton"));
-        Assert.True(apply.IsEffectivelyEnabled && save.IsEnabled);
+        var apply = drawing.Named<Button>("ApplyButton");
+        Assert.True(apply.IsEffectivelyEnabled);
 
         using var gate = new CadWorkGate(model);
         switch (change)
@@ -77,7 +77,7 @@ public sealed class CadBackgroundWorkTests
         Assert.False(model.CanApply);
         Assert.Null(model.Section);
         Assert.False(model.ApplyCommand.CanExecute(null));
-        Assert.False(apply.IsEffectivelyEnabled || save.IsEnabled);
+        Assert.False(apply.IsEffectivelyEnabled);
         // The preview stays without a notice that nobody could read in this short time.
         Assert.Same(shown, model.SectionPreview);
         Assert.True(model.IsSectionOutdated);

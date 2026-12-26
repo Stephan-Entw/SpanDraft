@@ -11,7 +11,7 @@ public sealed partial class SectionDefinitionViewModel
     private sealed record DraftSnapshot(ManualAxisConfiguration Configuration, SectionAxisDesignation? Axis,
         Dictionary<ManualAxisConfiguration, SectionAxisDesignation?> ManualAxes,
         Dictionary<string, SectionDefinitionInput.Snapshot> Inputs,
-        string AutomaticName, ValidState? LastValid, ValidState? ConfirmedValid, ContourSectionDefinition? Contour);
+        string AutomaticName, ValidState? LastValid, ValidState? ConfirmedValid, ContourSectionDefinition? Contour, bool KeepsInstallation);
     private sealed record HistoryState(SectionEditorType? Type, string? CustomName,
         Dictionary<SectionEditorType, DraftSnapshot> Drafts, LibraryMeta Meta, StoredName? Stored)
     {
@@ -114,7 +114,7 @@ public sealed partial class SectionDefinitionViewModel
             p.Value.Inputs.ToDictionary(i => i.Key, i => i.Value.Capture(committing?.Contains(i.Value) == true)),
             p.Value.AutomaticName,
             // The values being confirmed are not part of the sketch that undo returns to.
-            committing is not null && p.Key == _type ? p.Value.ConfirmedValid : p.Value.LastValid, p.Value.ConfirmedValid, p.Value.Contour)), _meta, _stored);
+            committing is not null && p.Key == _type ? p.Value.ConfirmedValid : p.Value.LastValid, p.Value.ConfirmedValid, p.Value.Contour, p.Value.KeepsInstallation)), _meta, _stored);
 
     private static bool SameState(HistoryState a, HistoryState b) => a.Type == b.Type && a.CustomName == b.CustomName && a.Meta == b.Meta && ReferenceEquals(a.Stored, b.Stored)
         && a.Drafts.Count == b.Drafts.Count && a.Drafts.All(p => b.Drafts.TryGetValue(p.Key, out var d)
@@ -164,7 +164,7 @@ public sealed partial class SectionDefinitionViewModel
                 {
                     Configuration = snapshot.Configuration, Axis = snapshot.Axis, AutomaticName = snapshot.AutomaticName,
                     LastValid = snapshot.LastValid, ConfirmedValid = snapshot.ConfirmedValid,
-                    Contour = snapshot.Contour
+                    Contour = snapshot.Contour, KeepsInstallation = snapshot.KeepsInstallation
                 };
                 foreach (var pair in snapshot.ManualAxes) draft.ManualAxisSelections.Add(pair.Key, pair.Value);
                 _drafts.Add(type, draft);

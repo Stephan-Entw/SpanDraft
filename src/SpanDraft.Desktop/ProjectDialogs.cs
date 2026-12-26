@@ -6,13 +6,16 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using SpanDraft.Desktop.Resources;
+using SpanDraft.Desktop.Sections;
 using SpanDraft.Desktop.ViewModels;
 
 namespace SpanDraft.Desktop;
 
 /// <summary>Only this adapter knows native pickers and owned modal windows.</summary>
 /// <param name="shutdownAuthorized">True once a system shutdown closes every window (owned editors must not keep theirs open).</param>
-internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorized) : IProjectDialogs
+/// <param name="workspaces">The project windows, for the window menu of the CAD import on macOS.</param>
+internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorized,
+    Func<IReadOnlyList<(string Title, bool IsCurrent, Action Activate)>>? workspaces = null) : IProjectDialogs
 {
     public ProjectDialogs(Window owner) : this(owner, null) { }
 
@@ -61,6 +64,17 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
     /// <summary>Another file replaces the drawing of the CAD import together with the corrections made in it.</summary>
     public Task<bool> ConfirmReplaceDrawingAsync(string fileName) => ShowAsync(
         string.Format(CultureInfo.CurrentUICulture, Strings.CadImportReplaceQuestion, fileName), DialogChoices.DiscardCorrections());
+
+    /// <summary>The CAD import is closed without a result and the corrections made in it are lost.</summary>
+    public Task<bool> ConfirmCloseImportAsync(string fileName) => ShowAsync(
+        string.Format(CultureInfo.CurrentUICulture, Strings.CadImportCloseQuestion, fileName), DialogChoices.DiscardCorrections());
+
+    public async Task<ImportedSection?> ImportSectionAsync()
+    {
+        using var file = await CadImportPreviewWindow.PickFileAsync(owner.StorageProvider);
+        if (file is null || shutdownAuthorized?.Invoke() == true) return null;
+        return await new CadImportPreviewWindow(workspaces ?? (() => [])).ShowForAsync(owner, file);
+    }
 
     public Task<bool> ConfirmMaterialDeleteAsync(string displayName) => ShowAsync(
         string.Format(CultureInfo.CurrentUICulture, Strings.DeleteMaterialQuestion, displayName), DialogChoices.Delete());

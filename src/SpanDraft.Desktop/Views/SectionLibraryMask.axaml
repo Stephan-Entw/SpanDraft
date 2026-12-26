@@ -40,7 +40,20 @@
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
-        <StackPanel>
+        <StackPanel x:Name="ContourFacts" Spacing="8" IsVisible="{Binding Editor.IsContour}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="{x:Static resources:Strings.CadImportExtent}" Foreground="{DynamicResource TextSecondary}" />
+            <TextBlock x:Name="ContourExtentValue" Grid.Column="1" Text="{Binding Editor.ContourExtent}" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="{x:Static resources:Strings.CadImportSelectionHoles}" Foreground="{DynamicResource TextSecondary}" />
+            <TextBlock x:Name="ContourHolesValue" Grid.Column="1" Text="{Binding Editor.ContourHoles}" />
+          </Grid>
+          <Button x:Name="ReimportButton" Classes="secondary" Height="{DynamicResource StandardControl}" Margin="0,4,0,0" HorizontalAlignment="Left"
+              Content="{x:Static resources:Strings.ReimportGeometry}" Command="{Binding Editor.ReimportCommand}"
+              AutomationProperties.Name="{x:Static resources:Strings.ReimportGeometry}" />
+        </StackPanel>
+        <StackPanel IsVisible="{Binding !Editor.IsContour}">
           <ItemsControl ItemsSource="{Binding Editor.GeometryInputs}" ItemTemplate="{StaticResource MaskInput}" />
           <TextBlock Text="{Binding Editor.FirstError}" IsVisible="{Binding Editor.FirstError, Converter={x:Static ObjectConverters.IsNotNull}}"
               Classes="validationMessage" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />

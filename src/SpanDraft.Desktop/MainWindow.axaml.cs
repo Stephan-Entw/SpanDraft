@@ -120,7 +120,7 @@ public partial class MainWindow : Window
             try
             {
                 if (_handle.IsFinalized || host.Workspaces.IsShuttingDown) { _initialization.TrySetCanceled(); return; }
-                _dialogs = new ProjectDialogs(this, () => host.Quit.IsSystemShutdown);
+                _dialogs = new ProjectDialogs(this, () => host.Quit.IsSystemShutdown, ImportWindowMenu);
                 _frameProbe = new(this, WorkspaceContent);
                 _performance = new(_frameProbe);
                 // The shared services and the recovery catalog were initialized by the bootstrap; this window only adapts them.
@@ -280,11 +280,15 @@ public partial class MainWindow : Window
         window.Show(this);
     }
 
+    // The import window is no project window, so none of these is the current one in its menu.
+    private IReadOnlyList<(string Title, bool IsCurrent, Action Activate)> ImportWindowMenu() =>
+        [.. OpenWorkspaces().Select(window => (window.Item1, false, window.Item3))];
+
     private void ShowCadImportPreview(object? sender, RoutedEventArgs e)
     {
         if (_initializing || IsWorkspaceClosing) return;
         if (_cadImportWindow is not null) { _cadImportWindow.Activate(); return; }
-        var window = new CadImportPreviewWindow(() => [.. OpenWorkspaces().Select(window => (window.Item1, false, window.Item3))]) { Icon = Icon };
+        var window = new CadImportPreviewWindow(ImportWindowMenu) { Icon = Icon };
         _cadImportWindow = window;
         _handle.AttachOwnedWindow(window);
         window.Closed += (_, _) => _cadImportWindow = null;

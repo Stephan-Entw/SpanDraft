@@ -4,6 +4,7 @@ using SpanDraft.Core.Materials;
 using SpanDraft.Desktop.Libraries;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Resources;
+using SpanDraft.Desktop.Sections;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.Services;
 
@@ -83,7 +84,16 @@ public sealed partial class MainWindowViewModel
         LibraryEditor?.RefreshLibraryState();
     }
 
-    internal void EditTemplate(SectionLibraryEntry? original, bool copy = false, SectionEditorType? form = null)
+    /// <summary>The CAD import for an editor of this window, which stays locked meanwhile. Null if it was cancelled.</summary>
+    internal async Task<ImportedSection?> ImportSectionAsync()
+    {
+        ImportedSection? imported = null;
+        if (_dialogs is { } dialogs)
+            await RunOperationAsync(async () => (imported = await dialogs.ImportSectionAsync()) is not null);
+        return _disposed ? null : imported;
+    }
+
+    internal void EditTemplate(SectionLibraryEntry? original, bool copy = false, SectionEditorType? form = null, ImportedSection? imported = null)
     {
         if (_libraryPage is not SectionLibraryViewModel list || list.Editor is not null || IsWorkspaceBusy) return;
         var duplicateGroup = copy && original is not null ? UserSections.GroupOf(original) : null;
@@ -95,12 +105,13 @@ public sealed partial class MainWindowViewModel
             preserveInputs: () => _mainMenuOpen || _settingsDialogOpen,
             isWorkspaceBusy: () => IsBusy,
             saveTemplate: candidate => SaveLibraryEntryAsync(candidate.Name, candidate.Section, self!.GroupTarget, self.IsFavorite, copy ? null : original, candidate.IsAutomaticName),
-            mode: SectionEditorMode.LibraryEntry) { NameTaken = name => UserSections.Find(name) is { } other && !ReferenceEquals(other, copy ? null : original) };
+            mode: SectionEditorMode.LibraryEntry) { ImportSection = ImportSectionAsync, NameTaken = name => UserSections.Find(name) is { } other && !ReferenceEquals(other, copy ? null : original) };
         self = editor;
         editor.BeginLibraryEntry(original is { } source && !copy ? UserSections.GroupOf(source) is { } own ? new SectionGroupTarget.Existing(own) : SectionGroupTarget.Shape
             : duplicateGroup is { } group ? new SectionGroupTarget.Existing(group) : SectionGroupTarget.Shape,
             original is not null && !copy && original.IsFavorite);
         if (form is { } start && original is null) editor.StartWithForm(start);
+        if (imported is not null && original is null) editor.StartWithContour(imported);
         editor.RequestBack = async () => { await list.TryLeaveEditAsync(); };
         editor.CloseRequested += result =>
         {

@@ -31,6 +31,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
     {
         // The geometry of a contour, which is taken over as a whole and has no inputs.
         public ContourSectionDefinition? Contour { get; set; }
+        // Whether the contour is the opened one or was imported in its place, so that it stays installed as the segment is.
+        public bool KeepsInstallation { get; set; }
         public string AutomaticName { get; set; } = "";
         public Dictionary<string, SectionDefinitionInput> Inputs { get; } = [];
         public Dictionary<ManualAxisConfiguration, SectionAxisDesignation?> ManualAxisSelections { get; } = [];
@@ -112,6 +114,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         CommitNameCommand = new(() => CommitName(), () => HasDefinition && !IsBusy);
         SaveLibraryCommand = new(SaveLibraryAsync, () => CanSaveLibrary);
         ConfirmCommand = new(ConfirmAsync, CanApply);
+        ReimportCommand = new(ReimportAsync, () => IsContour && !IsBusy && ImportSection is not null);
         CancelCommand = new(() => { CancelErrorReveal(); CloseRequested?.Invoke(null); }, () => !IsBusy);
         if (initialState is not null) Initialize(initialState);
         _baseline = CaptureHistory();
@@ -130,6 +133,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             ? ManualConfiguration(section) : ManualAxisConfiguration.Y, Axis = (initial.Bending as SegmentBending.PlanarAxis)?.Axis };
         _openedForm = _type;
         Current.Contour = _openedContour = section as ContourSectionDefinition;
+        Current.KeepsInstallation = IsContour;
         _openedInstallation = (initial.Bending as SegmentBending.InstalledGeometry)?.Installation;
         if (initial.StoredAutomaticName is { } stored)
         {
@@ -342,10 +346,8 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         || BendingCompatibility.Evaluate(BeamMechanics.GlobalBending, _otherSections.Append(new(section, bending))).IsValid;
 
     // The installation is derived, never chosen here: the segment card is the one place that turns a section.
-    private SectionInstallation? OpenedInstallation => _type == _openedForm && (!IsContour || IsOpenedContour)
+    private SectionInstallation? OpenedInstallation => _type == _openedForm && (!IsContour || Current.KeepsInstallation)
         ? _openedInstallation : null;
-    // Another contour is another shape, so it starts upright like a new one.
-    private bool IsOpenedContour => _openedContour is { } opened && Current.Contour is { } shown && ProjectState.SectionContentEquals(opened, shown);
     private SectionInstallation? InstallationFor(ISectionDefinition section) => section is IGeometricSectionDefinition geometry
         ? InstallationSelection.Compatible(geometry, _othersManual, OpenedInstallation,
             angle => Fits(section, new SegmentBending.InstalledGeometry(angle)))
@@ -934,11 +936,50 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         RecordHistory(before with { Replaced = form });
         return true;
     }
+    // ---- contour ------------------------------------------------------------------------------------------------------
+
+    /// <summary>Lets the user import a section; null if this was cancelled. Without it no geometry can be imported.</summary>
+    internal Func<Task<ImportedSection?>>? ImportSection { get; init; }
+    public AsyncActionCommand ReimportCommand { get; }
+    public string? ContourExtent => IsContour ? SectionDisplay.Extent(Current.Contour!, Presentation) : null;
+    public string? ContourHoles => IsContour ? Current.Contour!.Geometry.Holes.Count.ToString(CultureInfo.CurrentCulture) : null;
+
+    /// <summary>
+    /// Begins a new entry with an imported section and its proposed name. That is no history step, but it is unsaved work,
+    /// because nothing else holds the section.
+    /// </summary>
+    internal void StartWithContour(ImportedSection imported)
+    {
+        LoadTemplate(imported.Section, imported.Name);
+        _undo.Clear(); _redo.Clear();
+        RefreshHistoryAvailability();
+    }
+
+    internal async Task<bool> ReimportAsync() =>
+        ImportSection is { } import && await import() is { } imported && ReplaceContour(imported.Section);
+
+    /// <summary>
+    /// Puts another geometry in the place of the contour, as one history step. The name, the group and the favorite flag belong
+    /// to the entry and the installation to the segment, so all of them stay.
+    /// </summary>
+    internal bool ReplaceContour(ContourSectionDefinition contour)
+    {
+        if (IsBusy || !IsContour) return false;
+        var before = CaptureHistory();
+        Current.Contour = contour;
+        _highlight = null; _saveError = null;
+        Recalculate(null);
+        RecordHistory(before with { Replaced = _type });
+        return true;
+    }
+
     private void LoadValues(ISectionDefinition section, string? name)
     {
         CancelErrorReveal(); _pendingGeometryParameter = null;
         var values = PresetValues(section);
         Current.Contour = section as ContourSectionDefinition;
+        // Another contour is another shape, so it starts upright like a new one.
+        Current.KeepsInstallation = Current.Contour is not null && _openedContour is { } opened && ProjectState.SectionContentEquals(opened, section);
         if (IsManual)
         {
             Current.ManualAxisSelections[Current.Configuration] = Current.Axis;
@@ -1017,7 +1058,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
         RefreshCompatibility();
         RefreshAxisValues();
         if (refreshLibraryEntries) RefreshLibraryEntries();
-        foreach (var property in new[] { nameof(Type), nameof(IsChoosingForm), nameof(HasDefinition), nameof(IsManual), nameof(IsContour), nameof(HasPreview),
+        foreach (var property in new[] { nameof(Type), nameof(IsChoosingForm), nameof(HasDefinition), nameof(IsManual), nameof(IsContour), nameof(ContourExtent), nameof(ContourHoles), nameof(HasPreview),
             nameof(ValuesTitle), nameof(SelectedFormName), nameof(SelectedFormType), nameof(IsBusy), nameof(IsEditingName), nameof(DisplayName), nameof(PendingName), nameof(NameError),
             nameof(HasNameError), nameof(SaveErrorShort), nameof(LibraryError), nameof(HasLibraryError), nameof(Configuration), nameof(AvailableAxes), nameof(SelectedAxis),
             nameof(HasRadius), nameof(Preview), nameof(PreviewIsStale), nameof(Section), nameof(HasValidSection),
@@ -1027,7 +1068,7 @@ public sealed partial class SectionDefinitionViewModel : ObservableObject
             nameof(IsInstalled), nameof(ShowLegacyAxisValues), nameof(CanChooseManual), nameof(IsManualBlocked), nameof(ShowManualIdealization),
             nameof(NameText), nameof(NameMessage), nameof(HasNameMessage), nameof(FirstError), nameof(DraftSection), nameof(InstalledProjection), nameof(InstalledIy), nameof(InstalledIz), nameof(InstalledIyz) }) Notify(property);
         PublishShape();
-        ChangeFormCommand.Refresh(); EditNameCommand.Refresh(); ResetNameCommand.Refresh(); CommitNameCommand.Refresh();
+        ChangeFormCommand.Refresh(); EditNameCommand.Refresh(); ResetNameCommand.Refresh(); ReimportCommand.Refresh(); CommitNameCommand.Refresh();
         RefreshLibraryAction(); ConfirmCommand.Refresh(); CancelCommand.Refresh();
         RefreshHistoryAvailability();
     }

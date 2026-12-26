@@ -424,20 +424,10 @@
       <!-- Result column: the last recognized section as in the section library. An input change marks it as outdated. -->
       <Border x:Name="ResultColumn" Grid.Column="2" Width="360" IsVisible="{Binding HasSection}" Background="{DynamicResource SurfaceSubtle}"
               BorderBrush="{DynamicResource Border}" BorderThickness="1,0,0,0">
-        <Grid RowDefinitions="Auto,Auto,*,Auto">
-          <!-- Rename, favorite, cancel and save are shown for the layout only: storing the section is not connected yet. -->
-          <Grid x:Name="ResultHeader" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2" Margin="20,12,20,0">
-            <TextBlock x:Name="ResultTitle" Classes="sectionTitle" FontWeight="Medium" Text="{Binding SectionTitle}" ToolTip.Tip="{Binding SectionTitle}"
-                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-            <Button x:Name="ResultRenameButton" Grid.Column="1" Classes="star" Height="32" Width="32" VerticalAlignment="Top"
-                    AutomationProperties.Name="{x:Static resources:Strings.EditSectionName}" ToolTip.Tip="{x:Static resources:Strings.EditSectionName}">
-              <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Edit}" />
-            </Button>
-            <Button x:Name="ResultFavoriteButton" Grid.Column="2" Classes="star" Height="32" Width="32" VerticalAlignment="Top"
-                    AutomationProperties.Name="{x:Static resources:Strings.Favorites}" ToolTip.Tip="{x:Static resources:Strings.Favorites}">
-              <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Star}" />
-            </Button>
-          </Grid>
+        <Grid RowDefinitions="Auto,Auto,*">
+          <!-- Only what was found. Name, group and favorite belong to the editor that takes the section over. -->
+          <TextBlock x:Name="ResultTitle" Classes="sectionTitle" FontWeight="Medium" Text="{Binding SectionTitle}" ToolTip.Tip="{Binding SectionTitle}"
+                     MinHeight="32" Margin="20,12,20,0" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
           <Border x:Name="OutdatedNotice" Grid.Row="1" IsVisible="{Binding ShowsOutdated}" Margin="20,8,20,0" Padding="8" Background="{DynamicResource AccentSubtle}"
                   CornerRadius="{DynamicResource RadiusXS}">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Space8}">
@@ -447,15 +437,11 @@
             </Grid>
           </Border>
           <ScrollViewer x:Name="ResultScroll" Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <Border x:Name="ResultBody" Padding="20,8,20,0">
+            <Border x:Name="ResultBody" Padding="20,8,20,12">
               <views:SectionSummaryView x:Name="ResultSummary" Classes.outdated="{Binding ShowsOutdated}"
                                         Geometry="{Binding SectionPreview}" Properties="{Binding SectionProperties}" />
             </Border>
           </ScrollViewer>
-          <StackPanel x:Name="ResultActions" Grid.Row="3" Orientation="Horizontal" Spacing="{StaticResource Space8}" HorizontalAlignment="Right" Margin="20,12">
-            <Button x:Name="ResultCancelButton" Classes="secondary" Content="{x:Static resources:Strings.Cancel}" AutomationProperties.Name="{x:Static resources:Strings.Cancel}" />
-            <Button x:Name="ResultSaveButton" Classes="primary" IsEnabled="{Binding CanApply}" Content="{x:Static resources:Strings.Save}" AutomationProperties.Name="{x:Static resources:Strings.Save}" />
-          </StackPanel>
         </Grid>
       </Border>
     </Grid>

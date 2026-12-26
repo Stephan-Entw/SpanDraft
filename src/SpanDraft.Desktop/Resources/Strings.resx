@@ -828,6 +828,9 @@ Remove the entry from Recent projects?</value></data>
   <data name="CadImportContourToleranceTip" xml:space="preserve"><value>The calculated section deviates from the drawing by at most this distance. All deviations together stay within this limit.</value></data>
   <data name="CadImportConnectionToleranceTip" xml:space="preserve"><value>Up to this size the program can close gaps between two ends. Larger ones stay open and are shown.</value></data>
   <data name="CadImportPlaneToleranceTip" xml:space="preserve"><value>Points of the drawing may lie outside a common plane by at most this distance.</value></data>
+  <data name="CadImportCloseQuestion" xml:space="preserve"><value>The changes to “{0}” are lost when the import is closed.</value></data>
+  <data name="ImportCadSection" xml:space="preserve"><value>Import DXF/DWG …</value></data>
+  <data name="ReimportGeometry" xml:space="preserve"><value>Import geometry again …</value></data>
   <data name="CadImportCancelTip" xml:space="preserve"><value>Discard this import and close the window</value></data>
   <data name="CadImportApplyTip" xml:space="preserve"><value>Available when a verified section is present</value></data>
   <data name="CadImportApplyNotConnected" xml:space="preserve"><value>Adoption is not connected in this experimental version. Nothing was saved.</value></data>

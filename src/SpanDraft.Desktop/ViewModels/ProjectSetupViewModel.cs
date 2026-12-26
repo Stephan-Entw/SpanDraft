@@ -738,7 +738,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
             initialState: initial,
             preserveInputs: () => Libraries?.PreserveSetupInputs == true,
             isWorkspaceBusy: () => Libraries?.IsBusy == true,
-            otherSections: others) { TargetTitle = Cards[SelectedSegmentIndex].Title };
+            otherSections: others) { ImportSection = Libraries is { } importer ? importer.ImportSectionAsync : null, TargetTitle = Cards[SelectedSegmentIndex].Title };
         definition.CloseRequested += FinishDefinition;
         definition.PropertyChanged += DefinitionChanged;
         if (Libraries is { } owner)

@@ -1127,7 +1127,7 @@ public sealed class CadImportPreviewTests
         var column = Named<Border>(window, "ResultColumn");
         var notice = Named<Border>(window, "OutdatedNotice");
         var summary = Named<SectionSummaryView>(window, "ResultSummary");
-        var save = Named<Button>(window, "ResultSaveButton");
+        var save = Named<Button>(window, "ApplyButton");
         Assert.False(column.IsVisible); // no file
         Complete(window.LoadDrawingAsync(Read(ClosedSquare), "Winkel 4x4.dxf"));
         Select();
@@ -1497,11 +1497,11 @@ public sealed class CadImportPreviewTests
         Assert.InRange(values.Bounds.Width, 1, resultColumn.Bounds.Width - 24);
         Assert.All(values.GetVisualDescendants().OfType<TextBlock>(), text => Assert.True(Within(text, verifiedRoot), text.Text));
         Assert.True(Within(Named<ScrollViewer>(verified, "ResultScroll"), verifiedRoot));
-        // Name, notice and actions stay in place around the scrolling values, also in the outdated state.
+        // Name and notice stay in place above the scrolling values, also in the outdated state.
         Named<TextBox>(verified, "ScaleInput").Text = "1:2";
         Relayout(verified, 1100, 650);
-        var parts = new Control[] { Named<Grid>(verified, "ResultHeader"), Named<Border>(verified, "OutdatedNotice"),
-            Named<ScrollViewer>(verified, "ResultScroll"), Named<StackPanel>(verified, "ResultActions") };
+        var parts = new Control[] { Named<TextBlock>(verified, "ResultTitle"), Named<Border>(verified, "OutdatedNotice"),
+            Named<ScrollViewer>(verified, "ResultScroll") };
         Assert.All(parts, part => Assert.True(part.IsEffectivelyVisible && Within(part, resultColumn), part.Name));
         for (int i = 1; i < parts.Length; i++)
             Assert.True(parts[i].TranslatePoint(default, resultColumn)!.Value.Y

@@ -22,6 +22,10 @@ public interface IProjectDialogs
     Task<bool> ConfirmMaterialReplaceAsync(string displayName);
     Task<bool> ConfirmMaterialDeleteAsync(string displayName);
     Task<bool> ConfirmSectionDeleteAsync(string name);
+    /// <summary>
+    /// Lets the user choose a CAD drawing and prepare a section of it, while the project window is locked. Null if either was cancelled.
+    /// </summary>
+    Task<Sections.ImportedSection?> ImportSectionAsync() => Task.FromResult<Sections.ImportedSection?>(null);
     /// <summary>Confirms deleting an own section group; its <paramref name="memberCount"/> sections are kept.</summary>
     Task<bool> ConfirmGroupDeleteAsync(string name, int memberCount) => Task.FromResult(false);
     /// <summary>Asks for a group name; null cancels. The name is checked by the caller against the library rules.</summary>
