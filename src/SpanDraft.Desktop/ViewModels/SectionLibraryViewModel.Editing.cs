@@ -64,6 +64,13 @@ public sealed partial class SectionLibraryViewModel
         _ = ThenAsync(() => _owner.EditTemplate(null, form: form ?? SectionEditorType.Rectangle));
     }
 
+    /// <summary>Starts a new entry with a section of a CAD drawing. Nothing changes if the import is cancelled.</summary>
+    public async Task StartImportAsync()
+    {
+        if (!CanStartNew || await _owner.ImportSectionAsync() is not { } imported) return;
+        _owner.EditTemplate(null, imported: imported);
+    }
+
     private void EditorChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(SectionDefinitionViewModel.DisplayName) or nameof(SectionDefinitionViewModel.IsFavorite)

@@ -287,6 +287,10 @@ internal static class ProjectTestSupport
             DraftQuestions.Add(names);
             return DiscardHook?.Invoke() ?? Task.FromResult(DiscardDraft);
         }
+        /// <summary>The answer of the CAD import; null cancels it.</summary>
+        public Func<Task<SpanDraft.Desktop.Sections.ImportedSection?>>? Import { get; set; }
+        public Task<SpanDraft.Desktop.Sections.ImportedSection?> ImportSectionAsync() =>
+            Import?.Invoke() ?? Task.FromResult<SpanDraft.Desktop.Sections.ImportedSection?>(null);
         public Func<ProjectInfoEditor, bool>? EditInfo { get; set; }
         public Task<bool> EditInformationAsync(ProjectInfoEditor editor) => Task.FromResult(EditInfo?.Invoke(editor) == true);
         public Task<LeaveDecision> ConfirmLeaveAsync(string projectFileName)

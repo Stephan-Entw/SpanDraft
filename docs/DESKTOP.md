@@ -165,8 +165,24 @@ Two contours are the same definition only if their stored elements are equal:
 order, points, arc centres, directions and the point that fixes the radius of
 each arc. There is no tolerance and no search for similar shapes, so the same
 profile drawn elsewhere is another definition. Another contour starts at 0°.
-Choosing the same definition again or renaming it keeps the installation if it
-is compatible.
+Choosing the same definition again, renaming it or importing its geometry again
+keeps the installation if it is compatible.
+
+### Importing a CAD section
+
+The import window returns a finished contour and the file name as a proposed
+name. It changes neither project nor library. It is a dialog of its project
+window: that window stays locked and busy until the import ends, so its close
+and a quit of the application are refused meanwhile, while other project
+windows stay usable. The file is chosen first; cancelling that choice changes
+nothing. Cancelling, closing or opening another file asks only if corrections
+or a changed orientation would be lost. A system shutdown never asks.
+
+"New cross-section" in the library starts a draft with the imported section.
+It counts as unsaved work, because nothing else holds the section. "Import
+geometry again" in the editor replaces the geometry of a contour as one step
+of the draft history. Name, group, favorite flag and installation stay, the
+latter if it is compatible.
 
 ### PDF report
 

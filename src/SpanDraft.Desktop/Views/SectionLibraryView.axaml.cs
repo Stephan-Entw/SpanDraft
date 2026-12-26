@@ -221,7 +221,7 @@ public partial class SectionLibraryView : UserControl
         else model.BackCommand.Execute(null);
     }
 
-    /// <summary>"Neuer Querschnitt": the eight parametric shapes, a separator and the custom section (E2).</summary>
+    /// <summary>"Neuer Querschnitt": the eight parametric shapes, the CAD import and the custom section, each set apart (E2).</summary>
     private void NewMenuClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (sender is not Control anchor || DataContext is not SectionLibraryViewModel model || !model.CanStartNew) return;
@@ -239,6 +239,13 @@ public partial class SectionLibraryView : UserControl
             item.Click += (_, _) => model.StartNew(captured);
             menu.Items.Add(item);
         }
+        menu.Items.Add(new Separator());
+        // The import opens another window, so it stands apart from the shapes that start at once.
+        var icon = new PathIcon { Width = SectionFormIcon.ListSize, Height = SectionFormIcon.ListSize, Classes = { "fluentIcon", "fluentIcon24" } };
+        icon.Bind(PathIcon.DataProperty, icon.GetResourceObservable("OwnIcon.Import"));
+        var import = new MenuItem { Header = Strings.ImportCadSection, Icon = icon };
+        import.Click += async (_, _) => await model.StartImportAsync();
+        menu.Items.Add(import);
         menu.Items.Add(new Separator());
         var custom = new MenuItem { Header = model.CustomFormLabel, Icon = new SectionFormIcon { Type = SectionEditorType.Manual } };
         custom.Click += (_, _) => model.StartNew(SectionEditorType.Manual);

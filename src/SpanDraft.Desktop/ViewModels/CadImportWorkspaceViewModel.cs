@@ -380,10 +380,15 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
     /// </summary>
     public bool CanApply => !IsBusy && verified is { Status: CadSectionImportStatus.Verified, Section: not null };
 
+    /// <summary>Takes the verified section in the orientation it is shown in. Supplied by a host that was opened to get one.</summary>
+    internal Action<ImportedSection>? Adopt { get; set; }
+
     private void Apply()
     {
-        // Experimental stage: the enabling contract is under acceptance, the adoption is not connected yet.
-        StatusText = Strings.CadImportApplyNotConnected;
+        if (!CanApply || Section is not { } section) return;
+        // The window of the help menu belongs to no editor that could take the section.
+        if (Adopt is null) { StatusText = Strings.CadImportApplyNotConnected; return; }
+        Adopt(new(section, Path.GetFileNameWithoutExtension(FileName)?.Trim() is { Length: > 0 } name ? name : null));
     }
 
     public bool IsBusy
@@ -590,17 +595,28 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
             // Choosing a profile again takes a click, but corrections would be lost for good.
             if (CanResetEdits && ConfirmReplace is not null && !await ConfirmReplace(FileName ?? "") || closed)
                 return;
+            await OpenFileAsync(file);
+        }
+        catch (Exception ex) when (IsFileError(ex)) { ShowOpenError(ex); }
+    }
+
+    /// <summary>Opens the file the user has chosen before the window was shown.</summary>
+    internal async Task OpenFileAsync(IStorageFile file)
+    {
+        try
+        {
             var format = file.Name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) ? CadFormat.Dwg : CadFormat.Dxf;
             await using var stream = await file.OpenReadAsync();
             if (closed) return;
             await OpenAsync(file.Name, token => CadReaders.CreateDefault().Read(stream, format, token));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
-        {
-            SetOutcome(Strings.CadImportBlockedTitle, string.Format(CultureInfo.CurrentUICulture, Strings.CadImportOpenFailed, ex.Message),
-                CadImportTone.Error);
-        }
+        catch (Exception ex) when (IsFileError(ex)) { ShowOpenError(ex); }
     }
+
+    private static bool IsFileError(Exception ex) => ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException;
+
+    private void ShowOpenError(Exception ex) => SetOutcome(Strings.CadImportBlockedTitle,
+        string.Format(CultureInfo.CurrentUICulture, Strings.CadImportOpenFailed, ex.Message), CadImportTone.Error);
 
     /// <summary>Opens a file for the user: a drawing with only one profile needs no selection.</summary>
     internal async Task OpenAsync(string name, Func<CancellationToken, CadReadResult> load)

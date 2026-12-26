@@ -187,9 +187,16 @@ public sealed class SectionFormIconTests
         using var environment = new DesktopControlEnvironment();
         var (library, _, window) = await Editor(manual: false);
         var menu = SectionLibraryView.BuildNewMenu(library);
-        var items = menu.Items.OfType<MenuItem>().Where(m => m.Icon is not null).ToList();
+        var all = menu.Items.OfType<MenuItem>().Where(m => m.Icon is not null).ToList();
+        var items = all.Where(m => m.Icon is SectionFormIcon).ToList();
         Assert.Equal(library.NewMenuForms.Select(f => f.Value).Append(SectionEditorType.Manual), items.Select(i => Assert.IsType<SectionFormIcon>(i.Icon).Type));
-        Assert.All(items, i => Assert.Equal((20d, 20d), (((Control)i.Icon!).Width, ((Control)i.Icon).Height)));
+        Assert.All(all, i => Assert.Equal((20d, 20d), (((Control)i.Icon!).Width, ((Control)i.Icon).Height)));
+        // The import is no form: it stands between two separators, before the custom section.
+        var import = Assert.Single(all.Except(items));
+        int at = menu.Items.IndexOf(import);
+        Assert.Equal(Strings.ImportCadSection, import.Header);
+        Assert.True(menu.Items[at - 1] is Separator && menu.Items[at + 1] is Separator);
+        Assert.Same(items[^1], menu.Items[at + 2]);
         window.Close();
     }
 
