@@ -85,9 +85,9 @@ Sobald ein Abschnitt manuelle Querschnittswerte verwendet, müssen alle Abschnit
 
 ### Querschnitt wechseln { #querschnitt-wechseln }
 
-Beim Wechsel des Querschnitts kann sich die Einbaulage ändern, wenn die bisherige Lage nicht mehr zulässig ist. SpanDraft passt nur die Lage des bearbeiteten Abschnitts an. Die neue Lage ist sofort auf der Abschnittskarte sichtbar. Prüfen und korrigieren Sie sie dort, bevor Sie mit **Erstellen** oder **Übernehmen** bestätigen; **Abbrechen** verwirft den Entwurf.
+Beim Wechsel des Querschnitts kann sich die Einbaulage ändern, wenn die bisherige Lage nicht mehr zulässig ist. SpanDraft passt nur die Lage des bearbeiteten Abschnitts an. Schnellauswahl, Bibliothek und Editor nennen den bisherigen und den neuen Winkel schon vor der Übernahme. Danach steht der Hinweis auf der Abschnittskarte, bis Sie den Abschnitt drehen oder den Querschnitt wechseln. Prüfen und korrigieren Sie sie dort, bevor Sie mit **Erstellen** oder **Übernehmen** bestätigen; **Abbrechen** verwirft den Entwurf.
 
-Bearbeiten Sie im Querschnittseditor eine bestehende Definition, kündigt der Hinweis *Die Einbaulage wird beim Übernehmen angepasst.* die Änderung an. Erst **Am Balken verwenden** beziehungsweise **Für Abschnitt … verwenden** macht die neue Lage wirksam. Wählen Sie dort dagegen eine andere Form, beginnt sie ohne Hinweis in ihrer üblichen Ausgangslage, neben manuellen Abschnitten in einer zulässigen entkoppelten Lage.
+Im Querschnittseditor macht erst **Am Balken verwenden** beziehungsweise **Für Abschnitt … verwenden** die neue Lage wirksam. Eine andere Form beginnt dort in ihrer üblichen Ausgangslage. Neben manuellen Abschnitten ist das eine zulässige entkoppelte Lage, und auch diese Anpassung wird angezeigt.
 
 Gibt es keine zulässige Lage, ist die Auswahl blockiert und nennt den Grund. Wählen Sie dann einen anderen Querschnitt oder entfernen Sie den manuellen Abschnitt. Bibliotheksvorlagen speichern nur die Geometrie, keine Einbaulage.
 

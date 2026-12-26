@@ -181,6 +181,11 @@
               "partner": "sections/dimensions"
             },
             {
+              "title": "Querschnitt aus CAD importieren",
+              "page": "bibliotheken/cad-import",
+              "partner": "sections/cad-import"
+            },
+            {
               "title": "Querschnittswerte und Achsen",
               "page": "bibliotheken/querschnittswerte",
               "partner": "sections/properties"
@@ -455,6 +460,11 @@
               "partner": "bibliotheken/querschnitt-definieren"
             },
             {
+              "title": "Import a section from CAD",
+              "page": "sections/cad-import",
+              "partner": "bibliotheken/cad-import"
+            },
+            {
               "title": "Section properties and axes",
               "page": "sections/properties",
               "partner": "bibliotheken/querschnittswerte"
@@ -621,6 +631,10 @@
     "installation-angle": {
       "de": "modell/einbaulage",
       "en": "projects/orientation"
+    },
+    "cad-import": {
+      "de": "bibliotheken/cad-import",
+      "en": "sections/cad-import"
     },
     "position-reference": {
       "de": "modell/positionen",

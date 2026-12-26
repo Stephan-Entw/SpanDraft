@@ -83,9 +83,9 @@ If any segment uses manually entered properties, all segments must have uncouple
 
 ### Switching sections { #switch }
 
-If the current orientation is incompatible with a new section, SpanDraft adjusts only the segment you are editing. Check the orientation on the segment card and correct it before choosing **Create** or **Apply**. **Cancel** discards the draft.
+If the current orientation is incompatible with a new section, SpanDraft adjusts only the segment you are editing. The drop-down, the library and the editor name the current and the new angle before you decide. Afterwards the note stays on the segment card until you rotate the segment or change its section. Correct the orientation there before choosing **Create** or **Apply**. **Cancel** discards the draft.
 
-When you edit an existing definition, the editor tells you if it will adjust the orientation. The change takes effect when you choose **Use for beam** or **Use for …**. Switching shapes starts the new shape in its default orientation without this message. If another segment uses manual properties, the new orientation must be uncoupled.
+In the section editor, the change takes effect when you choose **Use for beam** or **Use for …**. A different shape starts in its default orientation. If another segment uses manual properties, the orientation must be uncoupled, and this adjustment is announced as well.
 
 If no orientation works, SpanDraft blocks the selection and explains why. Choose another section or remove the segment with manual properties. Library entries store geometry only.
 

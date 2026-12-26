@@ -7,6 +7,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SpanDraft.Desktop;
+using SpanDraft.Desktop.Controls;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Desktop.Sections;
@@ -175,6 +176,8 @@ public sealed class CadImportPageTests : IDisposable
         var page = Assert.Single(_window.GetVisualDescendants().OfType<CadImportWorkspaceView>());
         Assert.True(page.IsEffectivelyVisible);
         Assert.False(below.IsEffectivelyVisible);
+        // F1 leads to the help of the import, wherever the focus is on its page.
+        Assert.Equal("cad-import", ContextHelp.Resolve(_window, page.GetVisualDescendants().OfType<CadPreviewCanvas>().Single(), null, false));
         Assert.Equal(_window.FindControl<ContentControl>("WorkspaceContent")!.Bounds.Size, page.Bounds.Size);
         // The tests of the page lay it out in the smallest size of this window.
         Assert.Equal((1100d, 650d), (_window.MinWidth, _window.MinHeight));

@@ -24,7 +24,7 @@ In SpanDraft öffnet <kbd>F1</kbd> die Hilfe zum Werkzeug oder Feld unter der Ma
 - [Werte mit der Probe ablesen](ergebnisse/probe.md#probe) oder [Abschnitte vergleichen](ergebnisse/kennwerte.md)
 - [Bericht als PDF speichern](bericht.md#ausgeben)
 
-Auch ohne Projekt können Sie [Querschnitte anlegen](modell/querschnittsbibliothek.md) und [Werkstoffe vergleichen](bibliotheken/werkstoffbibliothek.md).
+Auch ohne Projekt können Sie [Querschnitte anlegen](modell/querschnittsbibliothek.md), [Profile aus CAD importieren](bibliotheken/cad-import.md) und [Werkstoffe vergleichen](bibliotheken/werkstoffbibliothek.md).
 
 ## Beispiele
 

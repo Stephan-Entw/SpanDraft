@@ -154,6 +154,20 @@ internal static class HelpScenes
             await OpenSetupStep(stage, card => card.ChangeSectionCommand);
             stage.Main.Setup!.Definition!.ChangeFormCommand.Execute(null);
         }, WindowDownTo("ShapeSelector")),
+        new("cad-import", WindowWidth, 760, stage => OpenDrawing(stage, gap: 0), new WindowCrop(),
+            [
+                ("werkzeuge", s => s.At(s.Find<Control>("ImportToolRail"), 0.5, 1)),
+                ("zeichnung", s => s.At(s.Find<Control>("DrawingCanvas"), 0.5, 0)),
+                ("uebernehmen", s => s.At(s.Find<Control>("ApplyButton"), 0.5, 0)),
+                ("groesse", s => s.At(s.Find<Control>("DrawingPanel"), 0.5, 1)),
+                ("werte", s => s.At(s.Find<Control>("ResultColumn"), 0.5, 1)),
+            ]) { IncludeWindowFrame = true },
+        new("cad-luecke", WindowWidth, 760, stage => OpenDrawing(stage, gap: 0.4), new AreaCrop(stage =>
+        {
+            var note = stage.BoundsOf(stage.Find<Control>("ReviewFlyout"));
+            var area = note.Inflate(new Thickness(110, 70, 110, 70));
+            return area.Intersect(stage.BoundsOf(stage.Find<Control>("DrawingCanvas")));
+        })),
         new("einbaulage-auswahl", WindowWidth, WindowHeight, async stage =>
         {
             await stage.Open(Example("kragarm"), Local("Kragarm.spandraft", "Cantilever.spandraft"));
@@ -335,6 +349,67 @@ internal static class HelpScenes
         stage.Editor.ChangeProjectCommand.Execute(null);
         stage.Pump();
         step(stage.Main.Setup!.Cards[0]).Execute(null);
+    }
+
+    /// <summary>
+    /// Imports a drawing for the library: a hollow profile of 60 × 40 mm with a web, beside
+    /// its dimension line. A gap shortens one side of the outer contour.
+    /// </summary>
+    private static async Task OpenDrawing(Stage stage, double gap)
+    {
+        int handle = 0x100;
+        var text = new System.Text.StringBuilder("0|SECTION|2|HEADER|9|$ACADVER|1|AC1015|9|$INSUNITS|70|4|0|ENDSEC|0|SECTION|2|ENTITIES|");
+        Rounded(-30, -20, 30, 20, 4, gap);
+        Rounded(-27, -17, -1.5, 17, 1);
+        Rounded(1.5, -17, 27, 17, 1);
+        foreach (var (x1, y1, x2, y2) in new[]
+        {
+            (-30.0, 24.0, -30.0, 32.0), (30, 24, 30, 32), (-30, 30, 30, 30),
+        })
+            Line(x1, y1, x2, y2);
+        string path = System.IO.Path.Combine(Directory.CreateTempSubdirectory("spandraft-help-").FullName,
+            Local("Hohlprofil 60 × 40.dxf", "Hollow profile 60 × 40.dxf"));
+        File.WriteAllText(path, (text + "0|ENDSEC|0|EOF|").Replace('|', '\n'), System.Text.Encoding.ASCII);
+        try
+        {
+            stage.Main.OpenLibrary(sections: true);
+            stage.Pump();
+            stage.Main.DrawingPicker = () => stage.Window.StorageProvider.TryGetFileFromPathAsync(new Uri(path));
+            _ = ((SectionLibraryViewModel)stage.Main.CurrentViewModel).StartImportAsync();
+            while (stage.Main.CadImport is not { HasDrawing: true, IsBusy: false }) await Task.Delay(10);
+        }
+        finally { Directory.Delete(System.IO.Path.GetDirectoryName(path)!, recursive: true); }
+        stage.Pump();
+        // The only profile of a drawing is selected by itself, but not an open one: a drag encloses its elements.
+        var page = stage.Main.CadImport!;
+        if (gap > 0) page.SelectArea(page.Geometry!.Strokes.Take(24).Select(stroke => stroke.Entity));
+        for (int i = 0; i < 1000 && (page.IsBusy || !(page.CanApply || page.HasProblems)); i++) await Task.Delay(10);
+        if (!page.CanApply && !page.HasProblems) throw new InvalidOperationException($"The drawing gives no section: {page.StatusText}");
+        stage.Pump();
+
+        // Lines and arcs as separate elements, as in most drawings. The gap shortens the upper side at its left end.
+        void Rounded(double left, double bottom, double right, double top, double radius, double open = 0)
+        {
+            Line(left + radius + open, top, right - radius, top);
+            Line(right, top - radius, right, bottom + radius);
+            Line(right - radius, bottom, left + radius, bottom);
+            Line(left, bottom + radius, left, top - radius);
+            Arc(right - radius, top - radius, radius, 0);
+            Arc(left + radius, top - radius, radius, 90);
+            Arc(left + radius, bottom + radius, radius, 180);
+            Arc(right - radius, bottom + radius, radius, 270);
+        }
+
+        void Line(double x1, double y1, double x2, double y2) =>
+            Entity("LINE", "AcDbLine", $"10|{Number(x1)}|20|{Number(y1)}|30|0|11|{Number(x2)}|21|{Number(y2)}|31|0|");
+
+        void Arc(double x, double y, double radius, int from) =>
+            Entity("ARC", "AcDbCircle", $"10|{Number(x)}|20|{Number(y)}|30|0|40|{Number(radius)}|100|AcDbArc|50|{from}|51|{(from + 90) % 360}|");
+
+        void Entity(string type, string subclass, string groups) =>
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"0|{type}|5|{handle++:X}|100|AcDbEntity|8|0|100|{subclass}|{groups}");
+
+        static string Number(double value) => value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>The whole window width down to below a control: the empty rest of the page is not part of the picture.</summary>

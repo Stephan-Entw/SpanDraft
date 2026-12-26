@@ -6,7 +6,8 @@
              xmlns:views="clr-namespace:SpanDraft.Desktop.Views"
              xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
              x:Class="SpanDraft.Desktop.Views.CadImportWorkspaceView"
-             x:DataType="vm:CadImportWorkspaceViewModel">
+             x:DataType="vm:CadImportWorkspaceViewModel"
+             controls:ContextHelp.Topic="cad-import">
   <UserControl.Styles>
     <StyleInclude Source="/Styles/ModelGroup.axaml" />
     <!-- The button of a group looks like an active tool while its menu is open. -->

@@ -24,7 +24,7 @@ In SpanDraft, <kbd>F1</kbd> opens help for the tool or field under the pointer o
 - [Read values with the probe](results/probe.md#probe) or [compare segments](results/indicators.md)
 - [Save a report as a PDF](report.md#output)
 
-You can also [create cross-sections](sections/library.md) and [compare materials](materials/library.md) without opening a project.
+You can also [create cross-sections](sections/library.md), [import profiles from CAD](sections/cad-import.md) and [compare materials](materials/library.md) without opening a project.
 
 ## Examples
 
