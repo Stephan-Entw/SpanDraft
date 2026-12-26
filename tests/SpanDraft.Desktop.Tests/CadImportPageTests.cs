@@ -307,7 +307,8 @@ public sealed class CadImportPageTests : IDisposable
         Key(Avalonia.Input.Key.O, Primary);
         Until(() => Question is not null);
         Answer(Strings.Discard);
-        Until(() => Page.FileName == "Andere.dxf");
+        // The name appears at once. Only the finished section shows that the file has been read and is closed again.
+        Until(() => Page is { FileName: "Andere.dxf", CanApply: true });
         Assert.False(_import.IsCompleted);
     }
 
