@@ -204,7 +204,100 @@ public sealed class ContourProfileTests
         Assert.Equal(1, card.Profile!.Contours.Count);
         // The principal axes are offered where bending uses them, as for an angle section.
         Assert.Equal(["0°", "90°", "180°", "270°", "U", "V"], card.Orientations.Select(o => o.Label));
-        Assert.Equal(4, Setup(Contour(Tube)).Setup.SelectedCard.Orientations.Count);
+    }
+
+    [Fact]
+    public void TheSegmentCardOffersOnlyOrientationsThatLookDifferent()
+    {
+        static string[] Labels(IGeometricSectionDefinition section) => [.. Setup(section).Setup.SelectedCard.Orientations.Select(o => o.Label)];
+        var square = new RectangularHollowSectionGeometry(Mm(60), Mm(60), Mm(4), Mm(6));
+        // A contour gets the same choice as the form it has the shape of.
+        foreach (var form in new IGeometricSectionDefinition[] { Tube, square, new TSectionGeometry(Mm(100), Mm(60), Mm(8), Mm(10), Mm(5)),
+            new ISectionGeometry(Mm(100), Mm(100), Mm(8), Mm(10), Mm(9)) })
+            Assert.Equal(Labels(form), Labels(Contour(form)));
+        Assert.Equal(["0°", "90°"], Labels(Contour(Tube)));
+        Assert.Equal(["0°", "45°"], Labels(Contour(square)));
+        Assert.Equal(["0°", "45°"], Labels(Grooved(0)));
+        Assert.Equal(["0°", "90°", "180°", "270°"], Labels(Plate(hole: 40)).Take(4));
+
+        // Turning a round tube changes nothing, whether it was entered or imported.
+        var round = new CircularHollowSectionGeometry(Mm(48), Mm(4));
+        foreach (var section in new IGeometricSectionDefinition[] { round, Contour(round) })
+        {
+            var card = Setup(section).Setup.SelectedCard;
+            Assert.False(card.ShowOrientation || card.ShowAngles || card.ShowSingleAxis);
+            Assert.Empty(card.Orientations);
+        }
+    }
+
+    [Fact]
+    public void AStoredAngleStaysAndIsShownByTheOrientationThatLooksTheSame()
+    {
+        var main = Setup(Grooved(0));
+        var card = main.Setup.SelectedCard;
+        foreach (int turn in new[] { 1, 2, 3 })
+        {
+            var stored = new SegmentBending.InstalledGeometry(SectionInstallation.Zero.AddQuarterTurns(turn));
+            main.Setup.Bending = stored;
+            var selected = Assert.Single(card.Orientations, option => option.Selected);
+            Assert.Same(card.Orientations[0], selected);
+            Assert.Equal(new[] { "90°", "180°", "−90°" }[turn - 1], selected.Label);
+            selected.Command.Execute(null);
+            Assert.Equal(stored, main.Setup.Bending);
+        }
+        // Any other angle can still be entered.
+        main.Setup.Bending = new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(.3));
+        Assert.True(card.CanChooseAngle && card.ShowInstalledIcon);
+    }
+
+    [Fact]
+    public void RoundedCoordinatesNeitherHideTheSymmetryNorOfferMeaninglessPrincipalAxes()
+    {
+        // The rounding of a drawing couples the bending a little and gives the principal axes an arbitrary direction.
+        var rounded = Grooved(.002);
+        Assert.Contains(rounded.Axes, axis => axis.AxisDesignation == SectionAxisDesignation.U);
+        var main = Setup(rounded);
+        var card = main.Setup.SelectedCard;
+        Assert.Equal(["0°", "45°"], card.Orientations.Select(option => option.Label));
+
+        // Beside a manual section only the principal axes are possible. Both look the same, so one of them is enough.
+        main.Setup.Bending = new SegmentBending.InstalledGeometry(SectionInstallation.FromPlanarAxis(rounded, SectionAxisDesignation.U));
+        main.Setup.AddSegmentCommand.Execute(null);
+        main.Setup.SelectedSegmentIndex = 1;
+        main.Setup.SelectedSection = Manual();
+        card = main.Setup.Cards[0];
+        Assert.True(card.DiscreteInstallation);
+        Assert.Equal("U", Assert.Single(card.Orientations, option => option.Command.CanExecute(null)).Label);
+        Assert.Equal(card.Orientations.Count, card.Orientations.Select(option => option.Label).Distinct().Count());
+        Assert.DoesNotContain(card.Orientations, option => option.Label == "V");
+    }
+
+    [Fact]
+    public void OfTwoOrientationsThatLookTheSameThePossibleOneIsOffered()
+    {
+        // Drawn 0.0001° out of true: nothing the eye can see, but coupled bending in the drawn position.
+        double angle = 1e-4 * Math.PI / 180;
+        SectionPoint[] corners = [.. new[] { (0.0, 0.0), (40, 0), (40, 80), (0, 80) }.Select(p =>
+            P(p.Item1 * Math.Cos(angle) - p.Item2 * Math.Sin(angle), p.Item1 * Math.Sin(angle) + p.Item2 * Math.Cos(angle)))];
+        var skewed = new ContourSectionDefinition(new(new SectionContour(corners.Select((corner, i) => new SectionLine(corner, corners[(i + 1) % 4])))));
+        var main = Setup(skewed);
+        Assert.Equal(["0°", "90°"], main.Setup.SelectedCard.Orientations.Select(option => option.Label));
+        main.Setup.Bending = new SegmentBending.InstalledGeometry(SectionInstallation.FromPlanarAxis(skewed, SectionAxisDesignation.U));
+        main.Setup.AddSegmentCommand.Execute(null);
+        main.Setup.SelectedSegmentIndex = 1;
+        main.Setup.SelectedSection = Manual();
+        var options = main.Setup.Cards[0].Orientations;
+        Assert.Equal(["U", "V"], options.Select(option => option.Label).Order());
+        Assert.All(options, option => Assert.True(option.Command.CanExecute(null)));
+    }
+
+    /// <summary>A square extrusion with a groove in every side and a round core. One groove can be wider by an error of the drawing.</summary>
+    private static ContourSectionDefinition Grooved(double error)
+    {
+        var points = Enumerable.Range(0, 4).SelectMany(side => new[] { (20.0, -20.0), (20.0, -4.0), (12.0, -4.0), (12.0, side == 1 ? 4 + error : 4.0), (20.0, side == 1 ? 4 + error : 4.0) }
+            .Select(p => side switch { 0 => p, 1 => (-p.Item2, p.Item1), 2 => (-p.Item1, -p.Item2), _ => (p.Item2, -p.Item1) })).Select(p => P(p.Item1, p.Item2)).ToArray();
+        return new(new(new SectionContour(points.Select((p, i) => new SectionLine(p, points[(i + 1) % points.Length]))),
+            [new SectionContour([new SectionArc(P(0, 0), P(5, 0), P(5, 0), ArcDirection.Counterclockwise)])]));
     }
 
     // ---- draft and history ------------------------------------------------------------------------------------------

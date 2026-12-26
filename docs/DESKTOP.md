@@ -93,14 +93,18 @@ manual sections preclude that.
 Section presets contain the original
 geometry. The section dialog shows a dimensioned unrotated definition and,
 for geometric profiles with relevant orientation, a separate undimensioned
-installed preview with fixed global axes through the centroid. Round bars
-and concentric round tubes omit the orientation controls; squares retain them.
-Segment cards group rotationally equivalent quarter turns, retain the exact
-stored installation and preview custom angles inline. Creation embeds the same
+installed preview with fixed global axes through the centroid. Segment cards
+offer the orientations that look different. The
+[symmetry of the shape](DOMAIN.md#rotational-symmetry) decides that, never its kind,
+so an imported profile gets the same choice as the form it has the shape of. Round
+bars and concentric round tubes omit the orientation controls; squares retain them.
+The cards retain the exact stored installation, show it by the orientation that
+looks the same, and preview custom angles inline. Creation embeds the same
 segment editor in each card that the model panel uses for the selected segment.
-Squares
-offer a diagonal preset and L-sections expose their principal axes. A custom angle remains exact
-until explicitly changed. Manual profiles expose only their tabulated axes.
+Shapes that a quarter turn keeps offer a diagonal preset. Sections with principal
+axes U and V expose them, except where a quarter turn keeps the shape and other
+orientations are allowed: there only rounded coordinates give these axes a direction.
+A custom angle remains exact until explicitly changed. Manual profiles expose only their tabulated axes.
 All orientation changes belong to the segment draft and apply with it.
 
 Compatibility is evaluated against the other confirmed segments, including

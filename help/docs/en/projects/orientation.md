@@ -62,12 +62,13 @@ The installation angle is measured about the beam axis *x*. **0°** is the store
 
 ## Presets and principal axes { #presets }
 
-The shape determines the available presets.
+Only orientations that look different are offered. If a profile looks the same again after a rotation, that orientation does not appear twice.
 
 - **Rectangle with unequal sides** — 0° and 90°.
 - **Square** — also 45°. Equal principal bending stiffnesses keep bending uncoupled at every angle.
 - **Angle section** — the stored *y* and *z* axes are not principal axes. **U** and **V** each align one principal axis vertically and the other laterally. Both orientations give uncoupled bending, with different vertical stiffnesses. SpanDraft determines the principal axis angle for you.
 - **Solid circle or circular tube** — all rotations are equivalent, so there is no angle selector.
+- **Imported profile** — the same choice as for a basic shape of equal symmetry. A square slotted extrusion shows 0° and 45°, for example; a profile without symmetry shows all four quarter turns.
 
 ## When does bending couple? { #coupling }
 
