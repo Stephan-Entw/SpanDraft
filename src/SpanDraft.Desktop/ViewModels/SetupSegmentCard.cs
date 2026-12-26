@@ -2,7 +2,6 @@ using System.Globalization;
 using Avalonia.Collections;
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
-using SpanDraft.Core.Sections.Parametric;
 using SpanDraft.Core.Units;
 using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.Presentation;
@@ -192,7 +191,7 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
     public ActionCommand ChangeSectionCommand { get; }
     public ActionCommand ChangeMaterialCommand { get; }
     public ActionCommand EditMaterialCommand { get; }
-    public bool ShowOrientation => HasSection && SectionType is not (SectionEditorType.Circle or SectionEditorType.CircularHollow);
+    public bool ShowOrientation { get; private set; }
     public bool ShowAngles => ShowOrientation && _setup.Mechanics == BeamMechanics.GlobalBending && Profile is not null;
     public bool ShowSingleAxis => ShowOrientation && Orientations.Count == 0;
     public bool ShowInstalledIcon => ShowAngles && !Orientations.Any(option => option.Selected);
@@ -212,19 +211,12 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
     internal int Period => _period;
     private IEnumerable<SegmentOrientationOption> Presets(ISectionDefinition section)
     {
-        // Shape symmetry determines the presets. The slider retains every exact installation.
-        _period = DistinctTurns(section);
-        for (int i = 0; i < _period; i++)
-            yield return Option(SectionInstallation.Zero.AddQuarterTurns(i), $"{90 * i}°");
-        if (_period == 1) yield return Option(SectionInstallation.FromRadians(Math.PI / 4), "45°");
-        // An angle section and a coupled contour are bent about their principal axes.
-        if (section is IGeometricSectionDefinition geometry)
-            foreach (var axis in geometry.Axes.Where(a => a.AxisDesignation is SectionAxisDesignation.U or SectionAxisDesignation.V))
-                yield return Option(SectionInstallation.FromPlanarAxis(geometry, axis.AxisDesignation), axis.AxisDesignation.ToString());
-
-        SegmentOrientationOption Option(SectionInstallation angle, string label) =>
-            new(this, new SegmentBending.InstalledGeometry(angle), label, -angle.Radians * 180 / Math.PI,
-                !DiscreteInstallation || IsChoice(angle));
+        // The shape determines the presets. The slider retains every exact installation.
+        if (SectionDefinitionCompatibility.Normalize(section) is not IGeometricSectionDefinition geometry) return [];
+        _period = InstallationSelection.Period(geometry);
+        return InstallationSelection.Presets(geometry, angle => !DiscreteInstallation || IsChoice(angle))
+            .Select(preset => new SegmentOrientationOption(this, new SegmentBending.InstalledGeometry(preset.Installation), preset.Label,
+                -preset.Installation.Radians * 180 / Math.PI, preset.IsAllowed));
     }
     public IReadOnlyList<SegmentOrientationOption> Orientations { get; private set; } = [];
     public bool DiscreteInstallation { get; private set; }
@@ -247,17 +239,6 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
     internal SectionInstallation Nearest(double degrees) => InstallationSelection.Nearest(Choices, degrees).Installation;
     internal SectionInstallation Step(SectionInstallation current, int direction) =>
         InstallationSelection.Step(Choices, current.Radians, direction).Installation;
-
-    // Count distinct shapes under quarter turns. Equal bounding dimensions alone
-    // do not make a profile (e.g. an I-section) invariant under a quarter turn.
-    private static int DistinctTurns(ISectionDefinition section) =>
-        SectionDefinitionCompatibility.Normalize(section) switch
-        {
-            RectangleSectionGeometry r when r.Width.Equals(r.Height) => 1,
-            RectangularHollowSectionGeometry r when r.Width.Equals(r.Height) => 1,
-            RectangleSectionGeometry or RectangularHollowSectionGeometry or ISectionGeometry => 2,
-            _ => 4
-        };
 
     private void BuildOrientations(SegmentDraft draft, bool hasManual)
     {
@@ -333,6 +314,7 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
             ResetAngleInput();
             _section = draft.Section;
             SectionType = SectionForms.Of(_section);
+            ShowOrientation = _section is { } shape && InstallationSelection.IsRelevant(shape);
             Profile = SectionPreviewGeometryResolver.Of(_section);
             Notify(nameof(Profile));
             Notify(nameof(HasSection));

@@ -5,6 +5,7 @@ using System.Globalization;
 using Avalonia.Threading;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Resources;
+using SpanDraft.Desktop.Sections;
 using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.ViewModels;
 using SpanDraft.Reporting;
@@ -58,7 +59,7 @@ internal static class ProjectReport
             var resolved = analysis.Beam.Segments[index];
             bool manual = SectionDefinitionCompatibility.Normalize(segment.Section) is ManualSectionDefinition;
             bool orientation = segment.Bending is SegmentBending.InstalledGeometry
-                && SectionForms.Of(segment.Section) is not (SectionEditorType.Circle or SectionEditorType.CircularHollow);
+                && InstallationSelection.IsRelevant(segment.Section);
             string SectionProperty(double si, QuantityKind kind) => SectionDisplay.Property(manual, si, kind, presentation.Options);
             TechnicalText SectionValue(TechnicalText label, double si, QuantityKind kind) =>
                 manual ? Given(label, si, kind) : label + " = " + SectionProperty(si, kind);

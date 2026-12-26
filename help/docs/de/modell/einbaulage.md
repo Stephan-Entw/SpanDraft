@@ -62,12 +62,13 @@ Der Einbauwinkel wird um die Balkenachse *x* gemessen. **0°** ist die gespeiche
 
 ## Voreinstellungen und Hauptachsen { #voreinstellungen }
 
-Welche Voreinstellungen angeboten werden, folgt der Querschnittsform:
+Angeboten werden nur Lagen, die sich sichtbar unterscheiden. Sieht ein Profil nach einer Drehung wieder gleich aus, erscheint diese Lage nicht noch einmal:
 
 - **Rechteck mit ungleichen Seiten:** 0° und 90°.
 - **Quadrat:** zusätzlich 45°; die Hauptsteifigkeiten sind gleich, die Biegung bleibt auch in schrägen Lagen entkoppelt.
 - **Winkelprofil:** Die gespeicherten *y*- und *z*-Achsen sind nicht seine Hauptachsen. **U** und **V** richten jeweils eine Hauptachse vertikal aus, die andere liegt seitlich. Die Biegung ist in beiden Lagen entkoppelt, die vertikale Biegesteifigkeit unterscheidet sich. Den Hauptachsenwinkel müssen Sie nicht selbst berechnen.
 - **Rundmaterial und Rundrohr:** keine Winkelwahl, weil jede Drehung gleichwertig ist.
+- **Importiertes Profil:** dieselbe Auswahl wie bei einer Grundform mit gleicher Symmetrie. Ein quadratisches Nutprofil zeigt zum Beispiel 0° und 45°, ein Profil ohne Symmetrie alle vier Vierteldrehungen.
 
 ## Wann die Biegung gekoppelt ist { #kopplung }
 

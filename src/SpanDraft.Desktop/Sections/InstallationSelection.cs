@@ -1,6 +1,8 @@
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Sections;
+using SpanDraft.Core.Sections.Geometry;
 using SpanDraft.Desktop.Presentation;
+using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.ViewModels;
 
 namespace SpanDraft.Desktop.Sections;
@@ -23,8 +25,51 @@ internal sealed record InstallationAdjustment(SectionInstallation From, SectionI
     }
 }
 
+/// <summary>An orientation offered with a picture of the section.</summary>
+internal sealed record InstallationPreset(SectionInstallation Installation, string Label, bool IsAllowed);
+
 internal static class InstallationSelection
 {
+    /// <summary>Whether turning a section changes anything, its picture or its bending. It does not for bars and concentric tubes.</summary>
+    internal static bool IsRelevant(ISectionDefinition section) =>
+        SectionDefinitionCompatibility.Normalize(section) is not IGeometricSectionDefinition geometry ||
+        !RotationalSymmetry.Of(geometry).IsRound || !ContinuouslyCompatible(geometry);
+
+    /// <summary>
+    /// The number of quarter turns after which a section looks the same again: 1, 2 or 4.
+    /// </summary>
+    internal static int Period(IGeometricSectionDefinition geometry) => 4 / Math.Min(4, RotationalSymmetry.Of(geometry).Folds);
+
+    /// <summary>
+    /// The orientations worth a picture: those that differ to the eye, whatever form the section has. Every other angle
+    /// can still be entered and stays as it is stored.
+    /// </summary>
+    /// <param name="isAllowed">Whether the other segments admit an orientation.</param>
+    internal static IReadOnlyList<InstallationPreset> Presets(IGeometricSectionDefinition geometry, Func<SectionInstallation, bool> isAllowed)
+    {
+        var symmetry = RotationalSymmetry.Of(geometry);
+        var candidates = Enumerable.Range(0, Period(geometry))
+            .Select(turn => (Angle: SectionInstallation.Zero.AddQuarterTurns(turn), Label: $"{90 * turn}°")).ToList();
+        if (symmetry.Folds >= 4) candidates.Add((SectionInstallation.FromRadians(Math.PI / 4), "45°"));
+        // An angle section and a coupled contour are bent about their principal axes. In a shape that a quarter turn keeps, only
+        // the rounding of its coordinates gives these axes a direction. It matters where nothing else is allowed.
+        bool upright = isAllowed(SectionInstallation.Zero);
+        if (symmetry.Folds < 4 || !upright)
+            foreach (var axis in geometry.Axes.Select(axis => axis.AxisDesignation).Where(axis => axis is SectionAxisDesignation.U or SectionAxisDesignation.V))
+                candidates.Add((SectionInstallation.FromPlanarAxis(geometry, axis), axis.ToString()));
+
+        var presets = new List<InstallationPreset>();
+        foreach (var (angle, label) in candidates)
+        {
+            var preset = new InstallationPreset(angle, label, isAllowed(angle));
+            int same = presets.FindIndex(other => symmetry.Contains(angle.Radians - other.Installation.Radians));
+            if (same < 0) presets.Add(preset);
+            // Of two orientations that look the same, the one that can be chosen.
+            else if (preset.IsAllowed && !presets[same].IsAllowed) presets[same] = preset;
+        }
+        return presets;
+    }
+
     // A new form starts upright unless manual sections require principal-axis alignment.
     // Keep an existing compatible installation, including its exact quarter-turn parts.
     internal static SectionInstallation Initial(IGeometricSectionDefinition geometry, bool hasManual,

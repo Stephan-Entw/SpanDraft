@@ -208,12 +208,15 @@ public sealed class ReportSectionDetailTests : ProjectReportTestSupport
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void RotatedSquareNeedsAnOrientationSketchButConcentricTubeDoesNot(bool square)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void RotatedSquareNeedsAnOrientationSketchButConcentricTubeDoesNot(bool square, bool contour)
     {
-        ISectionDefinition section = square ? new RectangleSectionGeometry(Mm(50), Mm(50))
+        IGeometricSectionDefinition section = square ? new RectangleSectionGeometry(Mm(50), Mm(50))
             : new CircularHollowSectionGeometry(Mm(50), Mm(4));
+        if (contour) section = new ContourSectionDefinition(section.Geometry);
         var state = ReportTestProjects.GlobalCantilever(0, loaded: false);
         var segment = new EditorSegment(state.Document.Material, section,
             new SegmentBending.InstalledGeometry(SectionInstallation.FromRadians(.6))) { Length = M(2) };
