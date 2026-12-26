@@ -1,6 +1,6 @@
 {
   "format": "SpanDraft.Project",
-  "formatVersion": 10,
+  "formatVersion": 11,
   "info": {
     "calculationTitle": "Cantilever with distributed load and self-weight",
     "projectTitle": "SpanDraft examples",

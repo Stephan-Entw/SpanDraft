@@ -42,7 +42,7 @@ public sealed class SectionLibraryCodecTests
         var library = new UserSectionLibrary([new("Fixture section", section)]);
         var bytes = SectionLibraryCodec.Serialize(library); var root = JsonNode.Parse(bytes)!;
         Assert.Equal("SpanDraft.SectionLibrary", root["format"]!.GetValue<string>());
-        Assert.Equal(2, root["formatVersion"]!.GetValue<int>());
+        Assert.Equal(3, root["formatVersion"]!.GetValue<int>());
         Assert.Empty(root["groups"]!.AsArray());
         Assert.Equal(new[] { "favorite", "isAutomaticName", "name", "section" }, root["entries"]![0]!.AsObject().Select(p => p.Key).Order());
         var wire = root["entries"]![0]!["section"]!;
@@ -258,12 +258,12 @@ public sealed class SectionLibraryCodecTests
     };
 
     [Fact]
-    public void ResavingAVersion1LibraryWritesVersion2WithoutLosingAnyParameter()
+    public void ResavingAVersion1LibraryWritesTheCurrentVersionWithoutLosingAnyParameter()
     {
         var loaded = SectionLibraryCodec.Deserialize(V1Bytes());
         var written = SectionLibraryCodec.Serialize(loaded);
         var root = JsonNode.Parse(written)!;
-        Assert.Equal(2, root["formatVersion"]!.GetValue<int>());
+        Assert.Equal(3, root["formatVersion"]!.GetValue<int>());
         var v1 = JsonNode.Parse(V1Bytes())!["entries"]!.AsArray(); var v2 = root["entries"]!.AsArray();
         // The geometry objects are identical on the wire, field by field and value by value (not necessarily in property order).
         for (int i = 0; i < v1.Count; i++)
@@ -371,7 +371,7 @@ public sealed class SectionLibraryCodecTests
     }
 
     [Theory]
-    [InlineData(0)] [InlineData(3)] [InlineData(99)] [InlineData(-1)]
+    [InlineData(0)] [InlineData(4)] [InlineData(99)] [InlineData(-1)]
     public void UnknownFormatVersionsAreRejected(int version)
     {
         var root = V2Json(); root["formatVersion"] = version;

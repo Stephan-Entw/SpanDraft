@@ -23,6 +23,7 @@ internal sealed class LibrarySectionV1Converter : JsonConverter<LibrarySectionV1
             "uSection" => root.Deserialize<USectionLibraryV1>(options)!,
             "tSection" => root.Deserialize<TSectionLibraryV1>(options)!,
             "angle" => root.Deserialize<AngleSectionLibraryV1>(options)!,
+            "contour" => root.Deserialize<ContourSectionLibraryV3>(options)!,
             "manual" => root.Deserialize<ManualSectionLibraryV1>(options)!,
             _ => throw new JsonException("Unknown section type.")
         };
@@ -40,6 +41,7 @@ internal sealed class LibrarySectionV1Converter : JsonConverter<LibrarySectionV1
             case USectionLibraryV1 s: JsonSerializer.Serialize(writer, s, options); break;
             case TSectionLibraryV1 s: JsonSerializer.Serialize(writer, s, options); break;
             case AngleSectionLibraryV1 s: JsonSerializer.Serialize(writer, s, options); break;
+            case ContourSectionLibraryV3 s: JsonSerializer.Serialize(writer, s, options); break;
             case ManualSectionLibraryV1 s: JsonSerializer.Serialize(writer, s, options); break;
             default: throw new LibraryFormatException("Unknown section type.");
         }

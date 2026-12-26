@@ -45,6 +45,7 @@ public sealed record SetupSegmentData
     public string? SectionDisplayName { get; init; }
 }
 
+// The shape of versions 5 and 6. Version 6 can also contain contours.
 internal sealed record SetupRecoveryEnvelopeV5
 {
     public required int RecoveryVersion { get; init; }
@@ -89,6 +90,7 @@ public sealed record SetupRecoverySnapshot(ProjectSetupDraft Draft, DateTimeOffs
 /// <summary>An independent Create-draft slot, using the same publication ordering as ProjectRecovery.</summary>
 public sealed class ProjectSetupRecovery
 {
+    private const int CurrentVersion = 6;
     private readonly DebouncedSlot<SetupRecoverySnapshot> _slot;
     private readonly IRecoveryStorage _storage;
     private readonly Func<DateTimeOffset> _utcNow;
@@ -159,7 +161,7 @@ public sealed class ProjectSetupRecovery
             {
                 throw new ProjectFormatException("Invalid setup recovery data: " + e.Message, e);
             }
-            if (number == 5)
+            if (number is 5 or CurrentVersion)
                 return DecodeCurrent(root.Deserialize<SetupRecoveryEnvelopeV5>(ProjectFileCodec.JsonOptions)!);
             var envelope = root.Deserialize<SetupRecoveryEnvelope>(ProjectFileCodec.JsonOptions)
                 ?? throw new ProjectFormatException("Setup recovery root must be an object.");
@@ -212,13 +214,14 @@ public sealed class ProjectSetupRecovery
         if (envelope.WrittenAtUtc == default || envelope.WrittenAtUtc.Offset != TimeSpan.Zero)
             throw new ProjectFormatException("Invalid setup recovery UTC timestamp.");
         var d = ProjectFileCodec.Required(envelope.Draft, "draft");
+        bool contours = envelope.RecoveryVersion >= 6;
         var first = ReadCurrentSegment(d.Length, d.Material, d.Section, d.BendingAxis, d.Installation,
-            d.SectionDisplayName, d.Extensions);
+            d.SectionDisplayName, d.Extensions, contours);
         var further = (d.FurtherSegments ?? []).Select(entry =>
         {
             var x = ProjectFileCodec.Required(entry, "segment");
             return ReadCurrentSegment(x.Length, x.Material, x.Section, x.BendingAxis, x.Installation,
-                x.SectionDisplayName, x.Extensions);
+                x.SectionDisplayName, x.Extensions, contours);
         }).ToArray();
         ValidateCurrentChain(first.Section, first.Bending, further);
         return new(new(first.Length, first.Material, first.Section, first.Bending, first.SectionDisplayName,
@@ -227,11 +230,12 @@ public sealed class ProjectSetupRecovery
     }
 
     private static SetupSegmentDraft ReadCurrentSegment(double? lengthMeters, MaterialV2? materialDto, SectionV2? sectionDto,
-        string? axis, InstallationV8? installation, string? displayName, Dictionary<string, JsonElement>? extensions)
+        string? axis, InstallationV8? installation, string? displayName, Dictionary<string, JsonElement>? extensions,
+        bool contours)
     {
         if (extensions is not null && (extensions.ContainsKey("installationAngleRadians") || extensions.ContainsKey("mechanics")))
-            throw new ProjectFormatException("Historical bending fields are not valid in V5 setup recovery.");
-        var (length, material, section) = ReadSegmentValues(lengthMeters, materialDto, sectionDto, displayName);
+            throw new ProjectFormatException("Historical bending fields are not valid in V5 or later setup recovery.");
+        var (length, material, section) = ReadSegmentValues(lengthMeters, materialDto, sectionDto, displayName, contours);
         if (section is null && axis is not null)
             throw new ProjectFormatException("An empty setup segment cannot state a manual axis.");
         var bending = section is null && installation is null
@@ -280,12 +284,12 @@ public sealed class ProjectSetupRecovery
     }
 
     private static (Length? Length, Material? Material, ISectionDefinition? Section) ReadSegmentValues(
-        double? lengthMeters, MaterialV2? materialDto, SectionV2? sectionDto, string? displayName)
+        double? lengthMeters, MaterialV2? materialDto, SectionV2? sectionDto, string? displayName, bool contours = false)
     {
         var length = lengthMeters is { } meters ? Length.FromMeters(ProjectFileCodec.Number(meters, "length")) : (Length?)null;
         if (length is { Meters: <= 0 }) throw new ProjectFormatException("Setup length must be positive.");
         var material = materialDto is { } m ? ProjectFileCodec.MaterialFromDto(m) : null;
-        var section = sectionDto is { } s ? ProjectFileCodec.SectionFromDto(s) : null;
+        var section = sectionDto is { } s ? ProjectFileCodec.SectionFromDto(s, contours) : null;
         if (displayName is { } name && (section is null || string.IsNullOrWhiteSpace(name) || name != name.Trim()))
             throw new ProjectFormatException("Invalid setup section display name.");
         return (length, material, section);
@@ -302,7 +306,7 @@ public sealed class ProjectSetupRecovery
         var first = Stated(firstSection, firstBending);
         return JsonSerializer.SerializeToUtf8Bytes(new SetupRecoveryEnvelopeV5
         {
-            RecoveryVersion = 5,
+            RecoveryVersion = CurrentVersion,
             WrittenAtUtc = snapshot.WrittenAtUtc,
             Draft = new()
             {

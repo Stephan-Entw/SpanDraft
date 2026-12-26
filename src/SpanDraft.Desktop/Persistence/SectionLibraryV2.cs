@@ -1,7 +1,8 @@
 namespace SpanDraft.Desktop.Persistence;
 
-// Independent V2 library wire contract: V1 plus own groups and favorites. The section DTOs are shared with V1; they
-// carry only the original geometry parameters and manual values, never derived properties.
+// Independent wire contract of library versions 2 and 3: V1 plus own groups and favorites. Version 3 can also contain
+// contours and is otherwise the same. The section DTOs are shared with V1; they
+// carry only the original geometry and manual values, never derived properties.
 internal sealed record SectionLibraryV2
 {
     public required string Format { get; init; }
@@ -25,4 +26,11 @@ internal sealed record SectionLibraryEntryV2
     public bool Favorite { get; init; }
     /// <summary>Absent: false (the user chose the name). An explicit null or a non-boolean value is invalid.</summary>
     public bool IsAutomaticName { get; init; }
+}
+
+/// <summary>Part of the format from version 3; the codec refuses it in earlier versions.</summary>
+internal sealed record ContourSectionLibraryV3 : LibrarySectionV1
+{
+    public override string Type => "contour";
+    public required ContourGeometryWire Geometry { get; init; }
 }

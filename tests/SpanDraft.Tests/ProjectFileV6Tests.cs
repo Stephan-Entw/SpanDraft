@@ -46,7 +46,7 @@ public sealed class ProjectFileV6Tests
     }
 
     [Fact]
-    public void TheCurrentWriteVersionIsTen() => Assert.Equal(10, ProjectFileCodec.Version);
+    public void TheCurrentWriteVersionIsEleven() => Assert.Equal(11, ProjectFileCodec.Version);
 
     [Theory]
     [MemberData(nameof(HistoricalFixtures))]
@@ -213,7 +213,7 @@ public sealed class ProjectFileV6Tests
         Assert.Null(empty.Material);
         byte[] currentDraft = ProjectSetupRecovery.Encode(migratedDraft);
         var wireDraft = JsonNode.Parse(currentDraft)!;
-        Assert.Equal(5, wireDraft["recoveryVersion"]!.GetValue<int>());
+        Assert.Equal(6, wireDraft["recoveryVersion"]!.GetValue<int>());
         Assert.False(wireDraft["draft"]!.AsObject().ContainsKey("mechanics"));
         Assert.Null(wireDraft["draft"]!["furtherSegments"]![0]!["installation"]);
         var recovered = ProjectSetupRecovery.Decode(currentDraft);

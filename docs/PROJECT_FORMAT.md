@@ -4,7 +4,7 @@
 
 A `.spandraft` file is indented UTF-8 JSON with `format` set to
 `SpanDraft.Project`, a `formatVersion`, `document`, `presentation` and
-optional `info`. V10 is the only write version. The reader accepts V1–V10.
+optional `info`. V11 is the only write version. The reader accepts V1–V11.
 The desktop save operation adds the extension if absent, ignoring case.
 Writes use LF on every platform and are deterministic for the same content.
 The reader accepts CRLF and other JSON whitespace. Physical quantities are
@@ -27,7 +27,7 @@ remain persistable.
 
 Opening a file leaves it untouched. Automatic format migration alone leaves
 the session clean. Confirmed identifier resolution makes the session dirty
-without creating an Undo entry. Saving writes V10. Older versions cannot open V10 files. The
+without creating an Undo entry. Saving writes V11. Older versions cannot open V11 files. The
 document stores unrounded inputs, entity identity and order, naming state,
 project metadata and presentation. Analysis results, savepoint and revision
 history, file path and transient UI state are rebuilt or omitted. Opening
@@ -128,13 +128,37 @@ presentation. Annotation offsets are relative device-independent units
 keyed by the entity ID, including disabled self-weight. These optional
 fields remain readable in V2–V6.
 
+## Contour sections
+
+V11 adds the section type `contour`. It holds the finished geometry and
+nothing about its origin: no drawing, import setting, repair or derived
+property. Projects, section libraries from version 3 and setup recovery from
+version 6 share this description. Earlier versions of all three reject the
+type, because no such file was ever written with it.
+
+`geometry` has an `outer` boundary and optional `holes`. A boundary has a
+`start` point and its `elements` in order. Each element runs from the end of
+the one before it to its `end`, and the last one returns to the start. Points
+are `[y, z]` in metres. An element is a line, or with a `center` and a
+`direction` (`clockwise` or `counterclockwise`) a circular arc. An arc whose
+end is its start is a full circle.
+
+The two ends of an arc can differ in their distance from the centre by
+rounding. The radius is the distance of the start, or of the end with
+`radiusFrom: "end"`, as for an arc that was mirrored. Coordinates are written
+in the shortest form that reads back to the same number. Reading therefore
+gives exactly the definition that was written, and the
+[comparison of definitions](DESKTOP.md#contour-sections) needs no tolerance.
+Incomplete or contradictory elements and boundaries that the Core does not
+accept are invalid.
+
 ## Bending representation
 
-V8 through V10 have one document mechanics contract: global bending. Each geometric
+V8 and later have one document mechanics contract: global bending. Each geometric
 segment states an `installation` object with both `quarterTurns` (0–3)
 and `offsetRadians` (a finite dyadic offset in (−π, π) with no negative
 zero). Each manual segment states an available `bendingAxis`. These choices
-are mutually exclusive. The V8 through V10 documents and their segments reject historical
+are mutually exclusive. The documents of V8 and later and their segments reject historical
 `mechanics` and `installationAngleRadians` fields. The installed angle
 and compatibility rules are defined in [COUPLED_BENDING.md](COUPLED_BENDING.md)
 and [DOMAIN.md](DOMAIN.md#segment-bending).
@@ -157,7 +181,7 @@ comparison, history and recovery.
 
 ## Project information
 
-V10 retains the V9 document and V2 presentation. The four fields
+V10 and V11 retain the V9 document structure and V2 presentation. The four fields
 `calculationTitle`, `projectTitle`, `reference` and `author` are independently
 optional. Trim each field and treat blanks as null. Omit `info` when all
 fields are absent. File and report title fallbacks never become project data.
@@ -186,18 +210,19 @@ available. A discarded slot does not reappear in discovery.
 
 A project slot uses envelope `recoveryVersion: 1`, UTC `writtenAtUtc`
 and optional original path. Its embedded project uses the project codec,
-with V10 writes and V1–V10 reads. The restored project is dirty. A matching
+with V11 writes and V1–V11 reads. The restored project is dirty. A matching
 user file makes a slot redundant only after a successful full-content
 comparison. Attempts are time-bounded. An unreadable or unreachable
 original keeps its candidate.
 
-A setup slot writes envelope `recoveryVersion: 5` with UTC timestamp
+A setup slot writes envelope `recoveryVersion: 6` with UTC timestamp
 and confirmed, possibly incomplete inputs in SI. Confirmed sections use
 the current project bending representation. A segment without a section
 may omit it or retain its installed orientation. Metadata may be incomplete.
 Versions 1–4 retain their historical rules and migrate on restore. V1 omits
 project information, V1 and V2 describe planar setup, V3 is geometric
 installed setup, and V4 carries the historical mechanics discriminator.
+V5 has the current structure without contour sections.
 Both slot types preserve unresolved material strength types. Setup slots
 contain confirmed inputs, without session or transient input buffers.
 

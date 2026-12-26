@@ -1,6 +1,6 @@
 {
   "format": "SpanDraft.Project",
-  "formatVersion": 10,
+  "formatVersion": 11,
   "info": {
     "calculationTitle": "Abgesetzte Welle auf zwei Lagern",
     "projectTitle": "SpanDraft-Beispiele",
