@@ -123,6 +123,50 @@ public sealed class CadImportPageTests : IDisposable
     }
 
     [Fact]
+    public void ASegmentGetsAnImportedSectionFromItsQuickChoice()
+    {
+        _main.CloseLibrary();
+        _main.NewCommand.Execute(null);
+        Layout();
+        var setup = _main.Setup;
+        var file = Drawing("Platte 7.dxf");
+        _main.DrawingPicker = () => Task.FromResult<IStorageFile?>(file);
+
+        void Choose()
+        {
+            var card = _window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "SectionCardButton" && b.IsEffectivelyVisible);
+            card.Focus();
+            card.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Layout();
+            var picker = Assert.IsType<DefinitionPicker>(Assert.IsType<Flyout>(Avalonia.Controls.Primitives.FlyoutBase.GetAttachedFlyout(card)).Content);
+            picker.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, Strings.ImportCadSection)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Until(() => _main.CadImport is { CanApply: true });
+            Layout();
+        }
+
+        Choose();
+        Press("CancelButton");
+        Until(() => !_main.IsImportOpen);
+        Layout();
+        Assert.True(setup.IsOverview);
+        Assert.False(setup.HasSection);
+        // The keyboard is back at the field the choice was opened from.
+        Until(() => (_window.FocusManager!.GetFocusedElement() as Control)?.Name == "SectionCardButton");
+
+        Choose();
+        Press("ApplyButton");
+        Until(() => setup.IsSectionDefinition);
+        Assert.False(setup.HasSection);
+        Assert.Equal("Platte 7", setup.Definition!.DisplayName);
+        setup.Definition.ConfirmCommand.Execute(null);
+        Until(() => setup.IsOverview);
+        Layout();
+        Assert.Equal("Platte 7", setup.SelectedCard.SectionName);
+        Assert.Equal(SectionEditorType.Contour, setup.SelectedCard.SectionType);
+        Assert.Empty(_main.UserSections.All);
+    }
+
+    [Fact]
     public void TheImportIsAPageOfTheSameWindowAndReturnsToTheOneBelow()
     {
         var below = Assert.Single(_window.GetVisualDescendants().OfType<SectionLibraryView>());

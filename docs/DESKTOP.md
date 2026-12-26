@@ -181,7 +181,8 @@ The import is a page of the project window. It returns a finished contour and
 the file name as a proposed name, and changes neither project nor library.
 It covers the page that asked for a section. That page stays mounted, so
 applying or cancelling leads back to exactly its state and focus. The file is
-chosen first; cancelling that choice changes nothing.
+chosen first; cancelling that choice changes nothing. The name of the open file
+stands at the right end of the status bar.
 
 The window has one menu, and it shows what the open page offers. While the
 import is open its entries take the place of those for projects, libraries and
@@ -193,6 +194,10 @@ Cancelling or opening another drawing asks only if corrections or a changed
 orientation would be lost. Closing the window and quitting ask the common
 question about unsaved drafts, which then names the drawing. A system shutdown
 never asks.
+
+The quick choice of a segment offers the import beside a new section and the
+library. The imported section opens in the project section editor, and the
+segment changes only when that editor is confirmed. The library stays unchanged.
 
 "New cross-section" in the library starts a draft with the imported section.
 It counts as unsaved work, because nothing else holds the section. "Import

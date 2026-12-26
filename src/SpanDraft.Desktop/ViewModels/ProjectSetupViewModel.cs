@@ -735,7 +735,19 @@ public sealed class ProjectSetupViewModel : ObservableObject
     }
     private Action? _resumeSelection;
 
-    private void OpenDefinition(SectionDefinitionInitialState? initial)
+    /// <summary>
+    /// Lets the user import a section of a CAD drawing for the selected segment and opens it in the section editor. The segment
+    /// changes only when the editor is confirmed.
+    /// </summary>
+    internal async Task ImportSectionAsync()
+    {
+        if (IsBusy || !IsOverview || Libraries is not { } main || await main.ImportSectionAsync() is not { } imported) return;
+        // The definition the segment already has is not a new one, so it stays installed as it is.
+        bool same = SelectedSection is { } current && ProjectState.SectionContentEquals(current, imported.Section);
+        OpenDefinition(same ? new(SelectedSection!, Bending, SectionDisplayName) : null, imported);
+    }
+
+    private void OpenDefinition(SectionDefinitionInitialState? initial, ImportedSection? imported = null)
     {
         if (IsBusy || IsSectionDefinition || IsEditingMaterial) return;
         var library = Libraries is { } main ? new SectionDefinitionLibrary(main) : null;
@@ -746,11 +758,12 @@ public sealed class ProjectSetupViewModel : ObservableObject
             preserveInputs: () => Libraries?.PreserveSetupInputs == true,
             isWorkspaceBusy: () => Libraries?.IsBusy == true,
             otherSections: others) { ImportSection = Libraries is { } importer ? importer.ImportSectionAsync : null, TargetTitle = Cards[SelectedSegmentIndex].Title };
+        if (imported is not null) definition.StartWithContour(imported);
         definition.CloseRequested += FinishDefinition;
         definition.PropertyChanged += DefinitionChanged;
         if (Libraries is { } owner)
         {
-            definition.Host = SectionLibraryViewModel.ForProject(owner, this, definition, initial is null);
+            definition.Host = SectionLibraryViewModel.ForProject(owner, this, definition, initial is null || imported is not null);
         }
         Navigate(ProjectSetupPage.SectionDefinition, definition);
     }

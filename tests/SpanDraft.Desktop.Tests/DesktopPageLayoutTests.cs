@@ -352,7 +352,13 @@ public sealed class DesktopPageLayoutTests
             var presenter = picker.FindAncestorOfType<FlyoutPresenter>()!;
             Assert.True(picker.Bounds.Width <= presenter.Bounds.Width - 2);
             Assert.True(Assert.Single(picker.Children.OfType<TextBox>()).IsFocused);
-            Assert.Equal(2, picker.GetVisualDescendants().OfType<Button>().Count(b => b.Content is string));
+            var actions = picker.GetVisualDescendants().OfType<Button>().Where(b => b.Content is string).ToArray();
+            Assert.Equal(sections ? [Strings.NewSection, Strings.ImportCadSection, Strings.ProfilesMenu] : [Strings.CreateLocalMaterial, Strings.MaterialsMenu],
+                actions.Select(b => (string)b.Content!));
+            // The three actions for a section stand below each other, each in one line.
+            if (sections) Assert.All(actions, b => { Assert.Equal(actions[0].Bounds.Left, b.Bounds.Left); Assert.Equal(actions[0].Bounds.Height, b.Bounds.Height); });
+            Assert.All(actions, b => Assert.True(b.TranslatePoint(new Point(0, b.Bounds.Height), picker)!.Value.Y <= picker.Bounds.Height + 1));
+            Assert.True(pickerScroll.Bounds.Height > 60);
             var texts = picker.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Inlines is { Count: > 0 } ? string.Concat(t.Inlines.Select(i => i is LineBreak ? "\n" : (i as Run)?.Text)) : t.Text).ToArray();
             Assert.Single(texts, text => text == "✓");
             Assert.Contains(Strings.PickerProject, texts);
