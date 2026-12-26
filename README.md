@@ -30,9 +30,10 @@ of each version. An offline manual in English and German is included. The
 - **Editing:** Work in the sketch or with exact values, attach supports and
   loads to segments and add notes to them. Undo and redo changes, open several
   projects in separate windows and recover unsaved work after a crash.
-- **Libraries:** Define sections from eight parametric shapes or from tabulated
-  properties, and organize them in groups and favorites. Use the built-in
-  materials or add your own. Earlier library versions can be restored.
+- **Libraries:** Define sections from eight parametric shapes, from DXF or DWG
+  drawings or from tabulated properties, and organize them in groups and
+  favorites. Use the built-in materials or add your own. Earlier library
+  versions can be restored.
 - **Report:** Preview a calculation report with the vertical diagrams and
   save it as PDF, or print it on Windows.
 - **Interface:** Use SpanDraft in English or German with separate settings for

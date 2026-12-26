@@ -1,6 +1,6 @@
 # Choose a shape and set dimensions
 
-SpanDraft calculates section properties from the dimensions of an idealized shape. If your design requires the exact values from a section table, [enter them directly](custom.md).
+SpanDraft calculates section properties from the dimensions of an idealized shape. You can also [import other profiles from a CAD drawing](cad-import.md). If your design requires the exact values from a section table, [enter them directly](custom.md).
 
 ## Choose a shape { #shape }
 

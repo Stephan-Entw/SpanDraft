@@ -12,7 +12,7 @@ Die **Querschnittsbibliothek** ist auf der Startseite und im Menü **Bearbeiten*
   <li><strong>Speichern</strong><br>Die neue Vorlage steht jetzt auch in anderen Projekten zur Auswahl. Die Einbaulage wird erst am Balken festgelegt.</li>
 </ol>
 
-[Maße für andere Formen](querschnitt-definieren.md#form) · [Tabellenwerte statt Geometrie eingeben](benutzerdefiniert.md)
+[Maße für andere Formen](querschnitt-definieren.md#form) · [Profil aus einer CAD-Zeichnung übernehmen](cad-import.md) · [Tabellenwerte statt Geometrie eingeben](benutzerdefiniert.md)
 
 ## Duplizieren, bearbeiten oder löschen { #vorlagen }
 

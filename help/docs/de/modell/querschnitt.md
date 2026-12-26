@@ -33,5 +33,6 @@ Soll der Rahmenholm in einem Abschnitt höher ausfallen, genügt eine Änderung 
 <span id="form"></span><span id="eingeben"></span><span id="name"></span><span id="meldungen"></span>
 
 - [Form, Maße und Name ändern oder eine ungültige Eingabe korrigieren](../bibliotheken/querschnitt-definieren.md)
+- [Profil aus einer DXF- oder DWG-Zeichnung importieren](../bibliotheken/cad-import.md)
 - <span id="biegeachse"></span>[Querschnittswerte und Achsen](../bibliotheken/querschnittswerte.md) · [Einbaulage am Abschnitt](einbaulage.md)
 - <span id="benutzerdefiniert"></span>[Benutzerdefinierte Werte aus einer Profiltabelle übernehmen](../bibliotheken/benutzerdefiniert.md)

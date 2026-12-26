@@ -12,7 +12,7 @@ Open the **Section library** on the start page or from **Edit**. Here is how to 
   <li><strong>Save</strong><br>The section is now available in other projects. Set its orientation when you assign it to the beam.</li>
 </ol>
 
-[Dimensions for other shapes](dimensions.md#shape) · [Enter properties from a section table](custom.md)
+[Dimensions for other shapes](dimensions.md#shape) · [Take a profile from a CAD drawing](cad-import.md) · [Enter properties from a section table](custom.md)
 
 ## Duplicate, edit or delete { #entries }
 

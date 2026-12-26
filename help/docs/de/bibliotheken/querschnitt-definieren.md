@@ -1,6 +1,6 @@
 # Form und Maße festlegen
 
-Für ein Profil mit bekannter Geometrie berechnet SpanDraft die Querschnittswerte aus den Maßen. Die Formen sind idealisiert. Wenn die Werte einer Profiltabelle maßgebend sind, können Sie diese [direkt eingeben](benutzerdefiniert.md).
+Für ein Profil mit bekannter Geometrie berechnet SpanDraft die Querschnittswerte aus den Maßen. Die Formen sind idealisiert. Andere Profile lassen sich [aus einer CAD-Zeichnung importieren](cad-import.md). Wenn die Werte einer Profiltabelle maßgebend sind, können Sie diese [direkt eingeben](benutzerdefiniert.md).
 
 ## Die passende Form wählen { #form }
 
