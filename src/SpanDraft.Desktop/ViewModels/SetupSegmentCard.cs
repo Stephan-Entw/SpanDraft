@@ -217,9 +217,10 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
         for (int i = 0; i < _period; i++)
             yield return Option(SectionInstallation.Zero.AddQuarterTurns(i), $"{90 * i}°");
         if (_period == 1) yield return Option(SectionInstallation.FromRadians(Math.PI / 4), "45°");
-        if (SectionDefinitionCompatibility.Normalize(section) is AngleSectionGeometry l)
-            foreach (var axis in l.Axes.Where(a => a.AxisDesignation is SectionAxisDesignation.U or SectionAxisDesignation.V))
-                yield return Option(SectionInstallation.FromPlanarAxis(l, axis.AxisDesignation), axis.AxisDesignation.ToString());
+        // An angle section and a coupled contour are bent about their principal axes.
+        if (section is IGeometricSectionDefinition geometry)
+            foreach (var axis in geometry.Axes.Where(a => a.AxisDesignation is SectionAxisDesignation.U or SectionAxisDesignation.V))
+                yield return Option(SectionInstallation.FromPlanarAxis(geometry, axis.AxisDesignation), axis.AxisDesignation.ToString());
 
         SegmentOrientationOption Option(SectionInstallation angle, string label) =>
             new(this, new SegmentBending.InstalledGeometry(angle), label, -angle.Radians * 180 / Math.PI,
@@ -287,11 +288,6 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
         _setup.Activate(Id);
         _setup.Bending = option.Bending;
     }
-    internal static SectionPreviewGeometry? Preview(ISectionDefinition? section, SectionEditorType type) =>
-        section is not null && SectionDefinitionCompatibility.Normalize(section) is IParametricSectionDefinition profile
-            ? SectionPreviewGeometryResolver.FromSection(type, SectionDefinitionViewModel.PresetValues(profile), profile)
-            : null;
-
     public SectionPreviewGeometry? Profile { get; private set; }
     public string Orientation { get; private set; } = "";
 
@@ -324,8 +320,8 @@ public sealed class SetupSegmentCard : ObservableObject, ISegmentRow
         {
             ResetAngleInput();
             _section = draft.Section;
-            SectionType = ProjectSetupViewModel.SectionTypeOf(_section);
-            Profile = Preview(_section, SectionType);
+            SectionType = SectionForms.Of(_section);
+            Profile = SectionPreviewGeometryResolver.Of(_section);
             Notify(nameof(Profile));
             Notify(nameof(HasSection));
         }

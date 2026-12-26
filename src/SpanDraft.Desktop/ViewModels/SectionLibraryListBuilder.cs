@@ -67,13 +67,12 @@ public static class SectionLibraryListBuilder
     public static SectionListResult Build(UserSectionLibrary library, IReadOnlyList<SectionChoice> snapshots, SectionListQuery query,
         Presentation.ResultPresentationOptions options)
     {
-        var labels = SectionDefinitionViewModel.AvailableForms().ToDictionary(f => f.Value, f => f.Label);
-        labels[SectionEditorType.Manual] = Strings.ShapeManual;
+        var labels = SectionForms.All.ToDictionary(form => form, SectionForms.GroupLabel);
         string search = query.Search.Trim();
         bool searching = search.Length > 0;
         var choices = library.All.Select(entry =>
         {
-            var type = ProjectSetupViewModel.SectionTypeOf(entry.Section);
+            var type = SectionForms.Of(entry.Section);
             return new SectionChoice(entry, type, labels[type], SectionDisplay.Name(entry.Section, options));
         }).ToList();
         bool Matches(SectionChoice c) => !searching || $"{c.Group} {c.Entry.Name} {c.Summary} {c.Entry.GroupName}".Contains(search, StringComparison.CurrentCultureIgnoreCase);
@@ -89,8 +88,7 @@ public static class SectionLibraryListBuilder
             blocks.Add((new() { GroupKind = SectionGroupKind.User, BlockKey = $"user:{group.Name}", Title = SectionGroupLabels.Own(group), UserGroup = group, CanMoveUp = i > 0, CanMoveDown = i < library.Groups.Count - 1 },
                 choices.Where(c => string.Equals(c.Entry.GroupName, group.Name, StringComparison.Ordinal) && Matches(c)).ToList()));
         }
-        var shapeOrder = SectionDefinitionViewModel.AvailableForms().Select(f => f.Value).Append(SectionEditorType.Manual).ToList();
-        foreach (var type in shapeOrder)
+        foreach (var type in SectionForms.All)
         {
             var members = choices.Where(c => c.Type == type && library.GroupOf(c.Entry) is null).ToList();
             if (members.Count > 0)

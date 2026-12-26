@@ -20,8 +20,8 @@ public sealed class SectionShapeIcon : Control
     public SectionEditorType Type { get => GetValue(TypeProperty); set => SetValue(TypeProperty,value); }
     public override void Render(DrawingContext context)
     {
-        // A manual section has no geometry; its form is identified by SectionFormIcon.
-        if (Type == SectionEditorType.Manual) return;
+        // A manual section has no geometry; its form is identified by SectionFormIcon. A contour has no typical silhouette.
+        if (Type == SectionEditorType.Manual || Type == SectionEditorType.Contour && Profile is null) return;
         // Collapsed or still unarranged: there is no room for the silhouette, and the scale would be non-positive.
         if (Bounds.Width <= 4 || Bounds.Height <= 4) return;
         var geometry = Profile ?? Silhouettes.GetOrAdd(Type, type => SectionPreviewGeometryResolver.Resolve(type, new Dictionary<string, double>

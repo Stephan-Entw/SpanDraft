@@ -14,13 +14,12 @@ namespace SpanDraft.Desktop.ViewModels;
 internal static class SectionGroupLabels
 {
     /// <summary>The label of the automatic group of a shape in the current UI language.</summary>
-    internal static string Shape(SectionEditorType type) => type == SectionEditorType.Manual ? Strings.ShapeManual
-        : SectionDefinitionViewModel.AvailableForms().First(f => f.Value == type).Label;
+    internal static string Shape(SectionEditorType type) => SectionForms.GroupLabel(type);
 
     /// <summary>The standard labels the current UI shows next to own groups.</summary>
     internal static IEnumerable<string> Standard() =>
-        SectionDefinitionViewModel.AvailableForms().Select(f => f.Label)
-            .Append(Strings.ShapeManual).Append(Strings.Favorites).Append(Strings.PickerProject)
+        SectionForms.All.Select(SectionForms.GroupLabel)
+            .Append(Strings.Favorites).Append(Strings.PickerProject)
             .Append(Strings.AllGroups).Append(Strings.GroupAutomaticByShape);
 
     /// <summary>Whether an own group of this name would look like a standard group in the current UI.</summary>

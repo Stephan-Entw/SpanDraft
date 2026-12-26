@@ -3,6 +3,7 @@ using Avalonia;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Geometry;
 using SpanDraft.Core.Sections.Parametric;
+using SpanDraft.Desktop.State;
 using SpanDraft.Desktop.ViewModels;
 
 namespace SpanDraft.Desktop.Sections;
@@ -18,7 +19,7 @@ public sealed record SectionPreviewGeometry(SectionEditorType Type, double Width
     Point? Centroid = null, double? PrincipalAngle = null)
 {
     /// <summary>A contour without a form: it has no dimensions, and like an angle section it can show both axis pairs.</summary>
-    public bool IsContour { get; init; }
+    public bool IsContour => Type == SectionEditorType.Contour;
 }
 
 public sealed class PreviewGeometryException(string key) : Exception
@@ -40,7 +41,8 @@ public static class SectionPreviewGeometryResolver
 
     public static SectionPreviewGeometry Resolve(SectionEditorType type, IReadOnlyDictionary<string, double> confirmed)
     {
-        if (type == SectionEditorType.Manual) throw new ArgumentException("Manual sections have no preview.", nameof(type));
+        if (type is SectionEditorType.Manual or SectionEditorType.Contour)
+            throw new ArgumentException("Only a form given by dimensions has a template.", nameof(type));
         double ratio = type is SectionEditorType.RectangularHollow or SectionEditorType.Angle ? .8 : .6;
         double h = confirmed.GetValueOrDefault("h", confirmed.GetValueOrDefault("b", NeutralHeight * ratio) / ratio);
         double b = confirmed.GetValueOrDefault("b", h * ratio);
@@ -166,6 +168,15 @@ public static class SectionPreviewGeometryResolver
         return new(type, b, h, contours, new ReadOnlyDictionary<string, PreviewDimension>(dimensions));
     }
 
+    /// <summary>The drawing of a definition from its own geometry; null for a section without geometry.</summary>
+    public static SectionPreviewGeometry? Of(ISectionDefinition? section) =>
+        (section is null ? null : SectionDefinitionCompatibility.Normalize(section)) switch
+        {
+            ContourSectionDefinition contour => FromSection(contour),
+            IParametricSectionDefinition profile => FromSection(SectionForms.Of(profile), SectionDefinitionViewModel.PresetValues(profile), profile),
+            _ => null
+        };
+
     /// <summary>Use the authoritative contours and orientation only after all real inputs pass Core validation.</summary>
     public static SectionPreviewGeometry FromSection(SectionEditorType type, IReadOnlyDictionary<string, double> values,
         IParametricSectionDefinition section)
@@ -203,12 +214,11 @@ public static class SectionPreviewGeometryResolver
                 : center + Turn(start - center, arc.SweepRadians * i / parts)).ToArray();
             return Enumerable.Range(0, parts).Select(i => new PreviewSegment(points[i], points[i + 1], center, arc.SweepRadians / parts));
         }).ToArray();
-        return new(SectionEditorType.Manual, max.X - min.X, max.Y - min.Y,
+        return new(SectionEditorType.Contour, max.X - min.X, max.Y - min.Y,
             new[] { section.Geometry.OuterContour }.Concat(section.Geometry.Holes).Select(Convert).ToArray(),
             new Dictionary<string, PreviewDimension>(), Local(section.GeometryProperties.Centroid),
             // Principal axes belong to the drawing only where bending uses them.
-            section.Axes[0].AxisDesignation == SectionAxisDesignation.U ? section.GeometryProperties.PrincipalAxisAngleRadians : null)
-            { IsContour = true };
+            section.Axes[0].AxisDesignation == SectionAxisDesignation.U ? section.GeometryProperties.PrincipalAxisAngleRadians : null);
 
         static Vector Turn(Vector v, double angle) => new(v.X * Math.Cos(angle) - v.Y * Math.Sin(angle), v.X * Math.Sin(angle) + v.Y * Math.Cos(angle));
     }

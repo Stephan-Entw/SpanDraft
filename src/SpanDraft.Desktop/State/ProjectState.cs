@@ -1,5 +1,6 @@
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections;
+using SpanDraft.Core.Sections.Geometry;
 using SpanDraft.Core.Sections.Parametric;
 
 namespace SpanDraft.Desktop.State;
@@ -46,8 +47,21 @@ public sealed record ProjectState(EditorDocument Document, EditorPresentationSta
                 && x.WebThickness == y.WebThickness && x.FlangeThickness == y.FlangeThickness && x.Radius == y.Radius,
             (AngleSectionGeometry x, AngleSectionGeometry y) => x.Width == y.Width && x.Height == y.Height
                 && x.Thickness == y.Thickness && x.InnerRadius == y.InnerRadius,
+            (ContourSectionDefinition x, ContourSectionDefinition y) => ContourContentEquals(x.Geometry.OuterContour, y.Geometry.OuterContour)
+                && x.Geometry.Holes.Count == y.Geometry.Holes.Count && x.Geometry.Holes.Zip(y.Geometry.Holes).All(pair => ContourContentEquals(pair.First, pair.Second)),
             (ManualSectionDefinition x, ManualSectionDefinition y) => x.Area == y.Area && x.Axes.SequenceEqual(y.Axes),
             _ => false
         };
     }
+
+    // Identity of the stored definition, not similarity of shapes: the same elements in the same order and place. The point that
+    // fixes the radius belongs to an arc like its ends, because it can be either of them.
+    private static bool ContourContentEquals(SectionContour a, SectionContour b) => a.Segments.Count == b.Segments.Count
+        && a.Segments.Zip(b.Segments).All(pair => pair.First.Start == pair.Second.Start && pair.First.End == pair.Second.End
+            && (pair.First, pair.Second) switch
+            {
+                (SectionLine, SectionLine) => true,
+                (SectionArc x, SectionArc y) => x.Center == y.Center && x.Direction == y.Direction && x.RadiusAnchor == y.RadiusAnchor,
+                _ => false
+            });
 }

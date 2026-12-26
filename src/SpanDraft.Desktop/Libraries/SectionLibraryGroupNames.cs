@@ -14,6 +14,7 @@ public static class SectionLibraryGroupNames
         // Shape groups.
         "Rechteck", "Rectangle", "Rechteckrohr", "Rectangular hollow section", "Kreis", "Circle", "Rundrohr", "Circular hollow section",
         "I/H-Profil", "I/H section", "U-Profil", "U section", "T-Profil", "T section", "Winkelprofil", "Angle",
+        "Konturprofil", "Konturprofile", "Contour profile", "Contour profiles",
         "Manuell A/I/W", "Manual A/I/W", "Manuell", "Manual", "Benutzerdefiniert (A/I/W)", "Custom (A/I/W)",
         // Favorites, project snapshots and the custom group.
         "Favoriten", "Favorites", "Projektsnapshots", "Project snapshots", "Im Projekt", "In project",

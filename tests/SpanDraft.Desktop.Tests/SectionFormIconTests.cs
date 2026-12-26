@@ -39,6 +39,7 @@ public sealed class SectionFormIconTests
         (SectionEditorType.USection, "OwnIcon.SectionUProfile"),
         (SectionEditorType.TSection, "OwnIcon.SectionTProfile"),
         (SectionEditorType.Angle, "OwnIcon.SectionAngleProfile"),
+        (SectionEditorType.Contour, "OwnIcon.SectionContour"),
         (SectionEditorType.Manual, "OwnIcon.SectionCustom"),
     ];
 

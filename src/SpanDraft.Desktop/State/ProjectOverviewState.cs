@@ -117,8 +117,8 @@ public sealed class ProjectOverviewState
                 segment.Bending is SegmentBending.PlanarAxis planar ? planar.Axis.ToString().ToLowerInvariant() : "—")
             {
                 Id = segment.Id,
-                SectionType = ProjectSetupViewModel.SectionTypeOf(segment.Section),
-                Profile = SetupSegmentCard.Preview(segment.Section, ProjectSetupViewModel.SectionTypeOf(segment.Section)),
+                SectionType = SectionForms.Of(segment.Section),
+                Profile = SectionPreviewGeometryResolver.Of(segment.Section),
                 IconRotation = segment.Bending is SegmentBending.InstalledGeometry rotation ? -rotation.Installation.Radians * 180 / Math.PI : 0,
                 Installation = segment.Bending is SegmentBending.InstalledGeometry installed
                     ? QuantityFormatter.FormatInstallationAngle(installed.Installation.Radians, analysis.Options) : null

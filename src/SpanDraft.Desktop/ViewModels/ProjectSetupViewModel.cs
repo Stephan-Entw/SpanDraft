@@ -543,7 +543,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
                 section = SectionDefinitionCompatibility.Normalize(section);
                 if (section is IGeometricSectionDefinition geometry)
                 {
-                    var existing = SectionTypeOf(section) == SectionTypeOf(_selectedSection)
+                    var existing = KeepsInstallation(_selectedSection, section)
                         ? (bending as SegmentBending.InstalledGeometry)?.Installation : null;
                     bool othersManual = _segments.Where((_, i) => i != _selectedSegment)
                         .Any(g => g.Section is { } other && BendingCompatibility.IsManual(other));
@@ -561,6 +561,11 @@ public sealed class ProjectSetupViewModel : ObservableObject
             bending = new SegmentBending.PlanarAxis(section.Axes[0].AxisDesignation);
         return (section, bending);
     }
+
+    // The same form in other dimensions stays as it is installed. A contour is only its own form: another one starts upright.
+    private static bool KeepsInstallation(ISectionDefinition? current, ISectionDefinition next) =>
+        SectionForms.Of(next) is var form && form == SectionForms.Of(current)
+        && (form != SectionEditorType.Contour || ProjectState.SectionContentEquals(current!, next));
 
     internal string? SectionRejection(ISectionDefinition section)
     {
@@ -650,10 +655,7 @@ public sealed class ProjectSetupViewModel : ObservableObject
                 + QuantityFormatter.FormatInstallationAngle(installed.Installation.Radians, presentation),
             _ => ""
         };
-    public SectionEditorType SectionType => SectionTypeOf(SelectedSection);
-    internal static SectionEditorType SectionTypeOf(ISectionDefinition? section) =>
-        section is not null && SectionDefinitionCompatibility.Normalize(section) is IParametricSectionDefinition p
-            ? Enum.Parse<SectionEditorType>(p.ShapeKind.ToString()) : SectionEditorType.Manual;
+    public SectionEditorType SectionType => SectionForms.Of(SelectedSection);
     public ResultPresentationOptions ResultPresentation => _resultPresentation;
     public string Area => SelectedSection is { } section ? SectionProperty(section.Area.SquareMeters, QuantityKind.Area) : "";
     public string Inertia => SelectedAxis is { } axis ? SectionProperty(axis.SecondMomentOfArea.MetersToTheFourth, QuantityKind.SecondMomentOfArea) : "";

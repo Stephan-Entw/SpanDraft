@@ -106,6 +106,29 @@ public sealed class SectionProjectEditorControlTests : SectionDefinitionPrototyp
     }
 
     [Fact]
+    public async Task AContourStatesItsFormInsteadOfOfferingAChoiceAndShowsItsOwnDrawing()
+    {
+        using var environment = new DesktopControlEnvironment();
+        using var culture = new UiCultureScope("de-DE");
+        var tube = new RectangularHollowSectionGeometry(M(.06), M(.1), M(.004), M(.006));
+        var contour = new ContourSectionDefinition(tube.Geometry);
+        var page = await Open(main => Assert.True(main.Setup.PickSection(contour, "8080")));
+        bool Shown(string name) => page.Window.GetVisualDescendants().OfType<Control>().Single(c => c.Name == name).IsEffectivelyVisible;
+
+        Assert.True(Shown("ContourHeading"));
+        Assert.False(Shown("ShapeSelector"));
+        Assert.Contains(page.Window.GetVisualDescendants().OfType<SectionPreviewControl>(),
+            control => control is { IsEffectivelyVisible: true, Geometry: { IsContour: true, Contours.Count: 2 } });
+        Assert.Same(contour, page.Editor.Section);
+
+        page.Editor.SelectForm(SectionEditorType.Rectangle);
+        page.Layout();
+        Assert.False(Shown("ContourHeading"));
+        Assert.True(Shown("ShapeSelector"));
+        page.Window.Close();
+    }
+
+    [Fact]
     public async Task TypedDimensionsCommitOnEnterAndOnLeavingTheFieldWithoutClosingThePage()
     {
         using var environment = new DesktopControlEnvironment();

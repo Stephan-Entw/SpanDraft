@@ -18,6 +18,8 @@ public sealed class SectionGroupLabelTests
     [Theory]
     [InlineData("de", "Rechteck", true)]
     [InlineData("de", "RECHTECK", true)]
+    [InlineData("de", "Konturprofile", true)]
+    [InlineData("en", "Konturprofile", false)]
     [InlineData("de", "Favoriten", true)]
     [InlineData("de", "Im Projekt", true)]
     [InlineData("de", "Alle Gruppen", true)]

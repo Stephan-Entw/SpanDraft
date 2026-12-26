@@ -1,0 +1,318 @@
+using SpanDraft.Core.Beams;
+using SpanDraft.Core.Sections;
+using SpanDraft.Core.Sections.Geometry;
+using SpanDraft.Core.Sections.Parametric;
+using SpanDraft.Core.Units;
+using SpanDraft.Desktop.Libraries;
+using SpanDraft.Desktop.Presentation;
+using SpanDraft.Desktop.Resources;
+using SpanDraft.Desktop.Sections;
+using SpanDraft.Desktop.State;
+using SpanDraft.Desktop.ViewModels;
+using Xunit;
+using static SpanDraft.Tests.ProjectTestSupport;
+
+namespace SpanDraft.Tests;
+
+/// <summary>
+/// A finished contour is a geometric section like the shapes given by dimensions, and never a custom one: its form, name,
+/// drawing, values, identity, installation and draft. Nothing here uses the CAD import.
+/// </summary>
+public sealed class ContourProfileTests
+{
+    private static Length Mm(double value) => Length.FromMillimeters(value);
+    private static SectionPoint P(double y, double z) => SectionPoint.FromMeters(y / 1000, z / 1000);
+    private static readonly AngleSectionGeometry Angle = new(Mm(100), Mm(60), Mm(8), Mm(10));
+    private static readonly RectangularHollowSectionGeometry Tube = new(Mm(60), Mm(100), Mm(4), Mm(6));
+
+    private static ContourSectionDefinition Contour(IGeometricSectionDefinition source) => new(source switch
+    {
+        IParametricSectionDefinition parametric => parametric.Geometry,
+        _ => ((ContourSectionDefinition)source).Geometry
+    });
+
+    /// <summary>A plate with a round hole, drawn away from the zero point, so that nothing depends on its position.</summary>
+    private static ContourSectionDefinition Plate(double width = 80, double height = 50, double hole = 30, double y = 1200, double z = -700)
+    {
+        SectionPoint[] corners = [P(y, z), P(y + width, z), P(y + width, z + height), P(y, z + height)];
+        var start = P(y + hole + 5, z + 20);
+        return new(new(new SectionContour(corners.Select((corner, i) => new SectionLine(corner, corners[(i + 1) % 4]))),
+            [new SectionContour([new SectionArc(P(y + hole, z + 20), start, start, ArcDirection.Counterclockwise)])]));
+    }
+
+    /// <summary>The same elements constructed again, as reading a stored definition does it.</summary>
+    private static ContourSectionDefinition Rebuilt(ContourSectionDefinition section)
+    {
+        SectionContour Again(SectionContour contour) => new(contour.Segments.Select(segment => segment is SectionArc arc
+            ? new SectionArc(arc.Center, arc.Start, arc.End, arc.Direction) : (SectionSegment)new SectionLine(segment.Start, segment.End)));
+        return new(new(Again(section.Geometry.OuterContour), section.Geometry.Holes.Select(Again)));
+    }
+
+    // ---- form and name ----------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void EveryDefinitionHasItsOwnFormAndUnknownGeometryIsNeverACustomSection()
+    {
+        Assert.Equal(SectionEditorType.Contour, SectionForms.Of(Plate()));
+        Assert.Equal(SectionEditorType.Angle, SectionForms.Of(Angle));
+        Assert.Equal(SectionEditorType.Manual, SectionForms.Of(Manual()));
+        Assert.Equal(SectionEditorType.Manual, SectionForms.Of(null));
+        Assert.Throws<ArgumentException>(() => SectionForms.Of(new Unknown(Angle)));
+        Assert.Equal(Enum.GetValues<SectionEditorType>().Order(), SectionForms.All.Order());
+        // A contour is listed and filtered like every form, but cannot be started from a list of shapes.
+        Assert.DoesNotContain(SectionDefinitionViewModel.AvailableForms(), form => form.Value == SectionEditorType.Contour);
+        Assert.DoesNotContain(new SectionDefinitionViewModel().ShapeChoices, form => form.Value == SectionEditorType.Contour);
+    }
+
+    [Theory]
+    [InlineData("de-DE", "Konturprofil 80 × 50 mm")]
+    [InlineData("en-US", "Contour profile 80 × 50 mm")]
+    public void TheDesignationStatesTheOuterDimensionsWhereverTheContourWasDrawn(string culture, string expected)
+    {
+        using var scope = new UiCultureScope(culture);
+        Assert.Equal(expected, SectionDisplay.Name(Plate()));
+        Assert.Equal(expected, SectionDisplay.Name(Plate(y: 0, z: 0)));
+        // Results carry no rounding mark: the extent is measured, not entered.
+        Assert.DoesNotContain("≈", SectionDisplay.Name(Plate(y: 1e5 / 3)));
+    }
+
+    // ---- drawing and values -----------------------------------------------------------------------------------------
+
+    [Fact]
+    public void TheDrawingAndTheValuesAreThoseOfTheGeometry()
+    {
+        var preview = SectionPreviewGeometryResolver.Of(Contour(Tube))!;
+        var parametric = SectionPreviewGeometryResolver.Of(Tube)!;
+        Assert.True(preview.IsContour);
+        Assert.Equal(2, preview.Contours.Count);
+        Assert.Equal(parametric.Width, preview.Width, 12);
+        Assert.Equal(parametric.Height, preview.Height, 12);
+        Assert.Null(SectionPreviewGeometryResolver.Of(Manual()));
+        Assert.Null(SectionPreviewGeometryResolver.Of(null));
+
+        var (expected, actual) = (SectionPropertyModel.Of(Tube), SectionPropertyModel.Of(Contour(Tube)));
+        Assert.False(actual.IsGiven);
+        Assert.Equal(expected.Area, actual.Area, 15);
+        Assert.Equal(expected.ListAxes.Y!.Inertia, actual.ListAxes.Y!.Inertia, 1e-18);
+        Assert.Equal(expected.ListAxes.Z!.ModulusMin, actual.ListAxes.Z!.ModulusMin, 1e-16);
+    }
+
+    // ---- identity ---------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void OnlyTheSameStoredGeometryIsTheSameDefinition()
+    {
+        var plate = Plate();
+        Assert.True(ProjectState.SectionContentEquals(plate, Rebuilt(plate)));
+        Assert.True(ProjectState.SectionContentEquals(Contour(Tube), Rebuilt(Contour(Tube))));
+        // Area and every moment agree, the shape does not.
+        var mirrored = Plate(hole: 50);
+        Assert.Equal(plate.Area.SquareMeters, mirrored.Area.SquareMeters, 1e-15);
+        Assert.Equal(plate.GeometryProperties.Iy.MetersToTheFourth, mirrored.GeometryProperties.Iy.MetersToTheFourth, 1e-18);
+        Assert.Equal(plate.GeometryProperties.Iz.MetersToTheFourth, mirrored.GeometryProperties.Iz.MetersToTheFourth, 1e-18);
+        Assert.False(ProjectState.SectionContentEquals(plate, mirrored));
+        Assert.False(ProjectState.SectionContentEquals(plate, new ContourSectionDefinition(new(plate.Geometry.OuterContour))));
+        Assert.False(ProjectState.SectionContentEquals(plate, Plate(height: 50.000000001)));
+        // No similarity: neither a moved contour nor the parametric shape with the same outline is the same definition.
+        Assert.False(ProjectState.SectionContentEquals(plate, Plate(y: 1201)));
+        Assert.False(ProjectState.SectionContentEquals(Contour(Tube), Tube));
+        Assert.False(ProjectState.SectionContentEquals(Contour(Tube), Manual()));
+    }
+
+    [Fact]
+    public void ThePointThatFixesTheRadiusOfAnArcBelongsToTheDefinition()
+    {
+        // Mirroring reverses the elements, and an arc then keeps its radius from its end. Its ends alone do not tell that.
+        var reversed = new ContourSectionDefinition(new(Contour(Tube).Geometry.OuterContour.Reversed()));
+        Assert.True(ProjectState.SectionContentEquals(reversed, new ContourSectionDefinition(new(Contour(Tube).Geometry.OuterContour.Reversed()))));
+        Assert.False(ProjectState.SectionContentEquals(reversed, Rebuilt(reversed)));
+    }
+
+    [Fact]
+    public void AProjectListsEqualContoursOnceAndDifferentOnesSeparately()
+    {
+        var plate = Plate();
+        var definitions = new ProjectDefinitions([Draft(plate), Draft(Rebuilt(plate)), Draft(Plate(hole: 50)), Draft(Angle)]);
+        Assert.Equal([2, 1, 1], definitions.SectionSnapshots().Select(s => s.Segments.Count));
+
+        static SegmentDraft Draft(ISectionDefinition section) =>
+            new(Guid.NewGuid(), Length.FromMeters(1), null, section, new SegmentBending.InstalledGeometry(default), "P");
+    }
+
+    // ---- library list -----------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void TheLibraryGroupsFiltersAndFindsContoursBetweenTheShapesAndCustomSections()
+    {
+        using var scope = new UiCultureScope("de-DE");
+        var library = new UserSectionLibrary([new("Eigenes", Manual()), new("8080", Plate()), new("L", Angle), new("Schiene", Plate(hole: 50), "Maschine")],
+            [new SectionLibraryGroup("Maschine")]);
+        SectionListResult Build(string search = "", string? filter = null) => SectionLibraryListBuilder.Build(library, [],
+            new(search, filter, SectionListColumn.Name, false, new HashSet<string> { "shape:Contour" }), ResultPresentationOptions.Default);
+
+        Assert.Equal(["Maschine", "Winkelprofil", "Konturprofile", "Benutzerdefiniert"], Build().Rows.Where(r => r.IsHeader).Select(r => r.Title));
+        var row = Build(filter: "shape:Contour").Rows.Single(r => !r.IsHeader);
+        Assert.Equal(("8080", SectionEditorType.Contour), (row.DisplayName, row.IconType));
+        Assert.True(row.Choice!.HasGeometry);
+        Assert.NotNull(row.Choice.Profile);
+        Assert.NotNull(row.Iy);
+        Assert.Equal(["8080", "Schiene"], Build("Konturprofil").VisibleNames.Order());
+        Assert.Equal(["8080", "Schiene"], Build("80 × 50").VisibleNames.Order());
+    }
+
+    // ---- installation -----------------------------------------------------------------------------------------------
+
+    private static MainWindowViewModel Setup(ISectionDefinition first)
+    {
+        var main = new MainWindowViewModel();
+        main.NewCommand.Execute(null);
+        main.Setup.SelectedSection = first;
+        return main;
+    }
+    private static SectionInstallation Installed(MainWindowViewModel main) =>
+        Assert.IsType<SegmentBending.InstalledGeometry>(main.Setup.Bending).Installation;
+
+    [Fact]
+    public void AnotherContourStartsUprightAndTheSameOneStaysInstalledAsItIs()
+    {
+        var turned = SectionInstallation.FromParts(1, .1234567890123);
+        var plate = Plate();
+        var main = Setup(plate);
+        Assert.Equal(SectionInstallation.Zero, Installed(main));
+        main.Setup.Bending = new SegmentBending.InstalledGeometry(turned);
+
+        Assert.True(main.Setup.PickSection(Rebuilt(plate), "Renamed"));
+        Assert.Equal(turned, Installed(main));
+        Assert.True(main.Setup.PickSection(Plate(hole: 50), null));
+        Assert.Equal(SectionInstallation.Zero, Installed(main));
+
+        // A form given by dimensions keeps its angle through a change of them.
+        Assert.True(main.Setup.PickSection(new RectangleSectionGeometry(Mm(40), Mm(80)), null));
+        main.Setup.Bending = new SegmentBending.InstalledGeometry(turned);
+        Assert.True(main.Setup.PickSection(new RectangleSectionGeometry(Mm(50), Mm(80)), null));
+        Assert.Equal(turned, Installed(main));
+        Assert.True(main.Setup.PickSection(plate, null));
+        Assert.Equal(SectionInstallation.Zero, Installed(main));
+    }
+
+    [Fact]
+    public void TheSegmentCardShowsAndTurnsAContourLikeEveryGeometry()
+    {
+        var card = Setup(Contour(Angle)).Setup.SelectedCard;
+        Assert.Equal(SectionEditorType.Contour, card.SectionType);
+        Assert.True(card.ShowAngles && card.ShowOrientation);
+        Assert.Equal(1, card.Profile!.Contours.Count);
+        // The principal axes are offered where bending uses them, as for an angle section.
+        Assert.Equal(["0°", "90°", "180°", "270°", "U", "V"], card.Orientations.Select(o => o.Label));
+        Assert.Equal(4, Setup(Contour(Tube)).Setup.SelectedCard.Orientations.Count);
+    }
+
+    // ---- draft and history ------------------------------------------------------------------------------------------
+
+    private static SectionDefinitionViewModel Open(ISectionDefinition section, SectionInstallation installation, string? name = "8080") =>
+        new(initialState: new(section, new SegmentBending.InstalledGeometry(installation), name), otherSections: []);
+
+    [Fact]
+    public async Task AnOpenedContourIsShownUnchangedAndKeepsItsInstallationThroughARename()
+    {
+        using var scope = new UiCultureScope("de-DE");
+        var (plate, turned) = (Plate(), SectionInstallation.FromParts(1, .1234567890123));
+        var editor = Open(plate, turned);
+        Assert.True(editor.IsContour);
+        Assert.False(editor.IsManual);
+        Assert.Empty(editor.Parameters);
+        Assert.Same(plate, editor.Section);
+        Assert.True(editor.HasPreview && editor.Preview!.IsContour);
+        Assert.False(editor.HasPendingChanges);
+        Assert.False(editor.CanUndo);
+        Assert.Equal("Konturprofil 80 × 50 mm", editor.TechnicalName);
+        // The designation tells no contours apart, so the name cannot be reset to it.
+        Assert.False(editor.ResetNameCommand.CanExecute(null));
+        editor.ResetName();
+        Assert.Equal("8080", editor.DisplayName);
+
+        editor.BeginNameEdit(); editor.PendingName = "Schiene";
+        Assert.True(editor.CommitName());
+        Assert.True(editor.HasPendingChanges);
+        SectionDefinitionResult? result = null;
+        editor.CloseRequested += value => result = value;
+        Assert.True(await editor.ConfirmAsync());
+        Assert.Same(plate, result!.Section);
+        Assert.Equal(("Schiene", false), (result.DisplayName, result.IsAutomaticName));
+        Assert.Equal(turned, Assert.IsType<SegmentBending.InstalledGeometry>(result.Bending).Installation);
+    }
+
+    [Fact]
+    public void ReplacingAContourIsOneStepThatUndoAndRedoFollowExactly()
+    {
+        var (plate, other, turned) = (Plate(), Plate(width: 90), SectionInstallation.FromParts(1, .1234567890123));
+        var editor = Open(plate, turned);
+        Assert.True(editor.LoadTemplate(other, "Other"));
+        Assert.Same(other, editor.Section);
+        Assert.Equal(.09, editor.Preview!.Width, 12);
+        Assert.Equal(SectionInstallation.Zero, editor.PreviewInstallation);
+        Assert.True(editor.HasPendingChanges);
+
+        Assert.True(editor.Undo());
+        Assert.Same(plate, editor.Section);
+        Assert.Equal(.08, editor.Preview!.Width, 12);
+        Assert.Equal(("8080", turned), (editor.DisplayName, editor.PreviewInstallation));
+        Assert.False(editor.CanUndo || editor.HasPendingChanges);
+
+        Assert.True(editor.Redo());
+        Assert.Same(other, editor.Section);
+        Assert.Equal(("Other", SectionInstallation.Zero), (editor.DisplayName, editor.PreviewInstallation));
+        Assert.True(editor.LoadTemplate(Rebuilt(plate), "8080"));
+        Assert.Equal(turned, editor.PreviewInstallation);
+        Assert.False(editor.HasPendingChanges);
+        // The geometry alone is a change, also under the same name.
+        Assert.True(editor.LoadTemplate(other, "8080"));
+        Assert.True(editor.HasPendingChanges);
+    }
+
+    [Fact]
+    public void AContourCanReplaceAnotherFormAndOnlyExistsWhereOneWasTakenOver()
+    {
+        var editor = Open(new RectangleSectionGeometry(Mm(40), Mm(80)), SectionInstallation.Zero, null);
+        editor.SelectForm(SectionEditorType.Contour);
+        Assert.Equal(SectionEditorType.Rectangle, editor.Type);
+        Assert.True(editor.LoadTemplate(Contour(Angle), "Contour"));
+        Assert.Equal([SectionAxisDesignation.U, SectionAxisDesignation.V], editor.Section!.Axes.Select(a => a.AxisDesignation));
+        Assert.True(editor.Undo());
+        Assert.IsType<RectangleSectionGeometry>(editor.Section);
+        Assert.True(editor.Redo());
+        Assert.IsType<ContourSectionDefinition>(editor.Section);
+        editor.SelectForm(SectionEditorType.Rectangle);
+        Assert.IsType<RectangleSectionGeometry>(editor.Section);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ALibraryEntryWithAContourIsEditedWithoutTouchingItsGeometry(bool coupled)
+    {
+        var contour = coupled ? Contour(Angle) : Plate();
+        SectionLibraryEntry? saved = null;
+        var editor = new SectionDefinitionViewModel(showLibraryOption: false, mode: SectionEditorMode.LibraryEntry,
+            initialState: new(contour, new SegmentBending.PlanarAxis(contour.Axes[0].AxisDesignation), "8080"),
+            saveTemplate: entry => { saved = entry; return Task.FromResult<string?>(null); });
+        editor.BeginLibraryEntry(SectionGroupTarget.Shape, false);
+        Assert.False(editor.HasPendingChanges);
+        Assert.True(editor.SetFavorite(true));
+        Assert.True(await editor.ConfirmAsync());
+        Assert.Same(contour, saved!.Section);
+        Assert.Equal(("8080", false), (saved.Name, saved.IsAutomaticName));
+    }
+
+    private static ManualSectionDefinition Manual() => new(Area.FromSquareMeters(.001), new(SectionAxisDesignation.Y,
+        SecondMomentOfArea.FromMetersToTheFourth(1e-6), SectionModulus.FromCubicMeters(2e-5)));
+
+    private sealed class Unknown(AngleSectionGeometry inner) : IGeometricSectionDefinition
+    {
+        public SectionGeometry Geometry => inner.Geometry;
+        public SectionGeometryProperties GeometryProperties => inner.GeometryProperties;
+        public Area Area => inner.Area;
+        public IReadOnlyList<SectionAxisProperties> Axes => inner.Axes;
+        public SectionAxisProperties GetAxis(SectionAxisDesignation axis) => inner.GetAxis(axis);
+    }
+}

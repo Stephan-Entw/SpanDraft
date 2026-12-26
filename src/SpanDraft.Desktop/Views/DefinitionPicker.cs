@@ -164,7 +164,7 @@ internal sealed class DefinitionPicker : Grid
         Control symbol;
         if (section is not null)
         {
-            var type = ProjectSetupViewModel.SectionTypeOf(section);
+            var type = SectionForms.Of(section);
             symbol = new SectionFormIcon { Type = type, HorizontalAlignment = HorizontalAlignment.Center };
         }
         else

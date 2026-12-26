@@ -55,7 +55,7 @@ internal sealed class ReportVisuals
         SectionPreviewControl? CreateSketch(EditorSegment segment, bool orientation)
         {
             if (SectionDefinitionCompatibility.Normalize(segment.Section) is not IParametricSectionDefinition parametric) return null;
-            var type = SectionDefinitionViewModel.FormOf(parametric);
+            var type = SectionForms.Of(parametric);
             var installed = segment.Bending as SegmentBending.InstalledGeometry;
             var control = new SectionPreviewControl
             {

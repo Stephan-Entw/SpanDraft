@@ -46,6 +46,7 @@ public sealed class SectionFormIcon : PathIcon
         SectionEditorType.USection => "OwnIcon.SectionUProfile",
         SectionEditorType.TSection => "OwnIcon.SectionTProfile",
         SectionEditorType.Angle => "OwnIcon.SectionAngleProfile",
+        SectionEditorType.Contour => "OwnIcon.SectionContour",
         SectionEditorType.Manual => "OwnIcon.SectionCustom",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown section form."),
     };
