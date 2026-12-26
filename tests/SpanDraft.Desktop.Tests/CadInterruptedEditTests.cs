@@ -205,7 +205,7 @@ public sealed class CadInterruptedEditTests
             model.CommitInputs();
             model.ClearSelection();
             gate.WaitUntil(() => gate.Started.Contains(CadImportWork.Place));
-            model.PrepareCommand.Execute(null);
+            _ = model.PrepareAsync();
             Stop(drawing, gate);
             gate.Open();
             drawing.Settle();

@@ -817,8 +817,6 @@ public static class Strings
     public static string SectionFormPlaceholder => Get(nameof(SectionFormPlaceholder));
     public static string ParametricShapeCaption => Get(nameof(ParametricShapeCaption));
     public static string SectionSearchShort => Get(nameof(SectionSearchShort));
-    public static string CadImportPreviewMenuItem => Get(nameof(CadImportPreviewMenuItem));
-    public static string CadImportWindowTitle => Get(nameof(CadImportWindowTitle));
     public static string CadImportTitle => Get(nameof(CadImportTitle));
     public static string CadImportPanelTitle => Get(nameof(CadImportPanelTitle));
     public static string CadImportSizeHeading => Get(nameof(CadImportSizeHeading));
@@ -837,7 +835,6 @@ public static class Strings
     public static string CadImportCorrectionWay => Get(nameof(CadImportCorrectionWay));
     public static string CadImportCorrectionSeveral => Get(nameof(CadImportCorrectionSeveral));
     public static string CadImportCorrectionLargest => Get(nameof(CadImportCorrectionLargest));
-    public static string CadImportCloseWindow => Get(nameof(CadImportCloseWindow));
     public static string CadImportShowPlaces => Get(nameof(CadImportShowPlaces));
     public static string CadImportStatusOpen => Get(nameof(CadImportStatusOpen));
     public static string CadImportCopyDiagnosis => Get(nameof(CadImportCopyDiagnosis));
@@ -852,7 +849,6 @@ public static class Strings
     public static string ReimportGeometry => Get(nameof(ReimportGeometry));
     public static string CadImportCancelTip => Get(nameof(CadImportCancelTip));
     public static string CadImportApplyTip => Get(nameof(CadImportApplyTip));
-    public static string CadImportApplyNotConnected => Get(nameof(CadImportApplyNotConnected));
     public static string CadImportOpen => Get(nameof(CadImportOpen));
     public static string CadImportOpenTip => Get(nameof(CadImportOpenTip));
     public static string CadImportSectionOutdated => Get(nameof(CadImportSectionOutdated));
@@ -924,8 +920,6 @@ public static class Strings
     public static string CadImportUnitUnknown => Get(nameof(CadImportUnitUnknown));
     public static string CadImportScaleEvidence => Get(nameof(CadImportScaleEvidence));
     public static string CadImportScaleConflict => Get(nameof(CadImportScaleConflict));
-    public static string CadImportPrepare => Get(nameof(CadImportPrepare));
-    public static string CadImportApproveRepairs => Get(nameof(CadImportApproveRepairs));
     public static string CadImportRepairExtension => Get(nameof(CadImportRepairExtension));
     public static string CadImportRepairApproximation => Get(nameof(CadImportRepairApproximation));
     public static string CadImportRepairItem => Get(nameof(CadImportRepairItem));

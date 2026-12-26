@@ -33,7 +33,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         // An ellipse of 80 x 40 mm as 512 lines.
         string points = string.Concat(Enumerable.Range(0, 512).Select(i => string.Create(CultureInfo.InvariantCulture,
@@ -60,7 +60,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         const string outer = "0|LWPOLYLINE|5|100|100|AcDbEntity|8|0|100|AcDbPolyline|90|4|70|1|38|2000|" +
             "10|-7.8000000000286|20|34.949988053412196|10|-30|20|34.949988053412196|10|-30|20|0|10|-7.8000000000286|20|0|";
@@ -115,7 +115,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         var drawing = Read("0|LWPOLYLINE|5|100|100|AcDbEntity|8|0|100|AcDbPolyline|90|4|70|1|10|0|20|0|10|60|20|0|" +
             $"10|{60 + decimal.Parse(skew, System.Globalization.CultureInfo.InvariantCulture)}|20|60|10|{skew}|20|60|".Replace(',', '.'));
@@ -138,7 +138,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         var drawing = Read(GapSquare);
         Complete(window.LoadDrawingAsync(drawing));
@@ -209,7 +209,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         DesktopControlEnvironment.ArrangeSection(window, 1300, 800);
         Complete(window.LoadDrawingAsync(Read(GapSquare)));
@@ -262,7 +262,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         Complete(window.LoadDrawingAsync(Read(GapSquare.Replace("0.00005", "0.05", StringComparison.Ordinal))));
         model.SetSelection(model.Geometry!.Strokes.Select(stroke => stroke.Entity));
@@ -303,7 +303,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         DesktopControlEnvironment.ArrangeSection(window, 1300, 800);
         // Three places: a gap of 0.5, an end where a second line starts just as close, and the loose end of that line.
@@ -351,7 +351,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         DesktopControlEnvironment.ArrangeSection(window, 1300, 800);
         const string circle = "0|CIRCLE|5|140|100|AcDbEntity|8|0|100|AcDbCircle|10|4|20|2|30|0|40|1|";
@@ -408,7 +408,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         DesktopControlEnvironment.ArrangeSection(window, 1300, 800);
         Complete(window.LoadDrawingAsync(Read(ClosedSquare + LooseA + LooseB)));
@@ -546,7 +546,7 @@ public sealed class CadImportPreviewTests
     public void ElementsThatEndFreelyAreOnePlaceEachAndGapsInTheContourStayPlacesOfTheirEnds(string name, string lines, string expected)
     {
         using var environment = new DesktopControlEnvironment();
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         Complete(window.LoadDrawingAsync(Read(string.Concat(lines.Split('|').Select((line, i) =>
             line.Split(' ') is [var x1, var y1, var x2, var y2] ? $"0|LINE|5|{100 + i}|100|AcDbEntity|8|0|100|AcDbLine|10|{x1}|20|{y1}|30|0|11|{x2}|21|{y2}|31|0|" : "")))));
@@ -580,7 +580,7 @@ public sealed class CadImportPreviewTests
     public void ALongPlaceFillsTheDrawingInItsOwnDirection(string lines, bool level)
     {
         using var environment = new DesktopControlEnvironment();
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         Complete(window.LoadDrawingAsync(Read(string.Concat(lines.Split('|').Select((line, i) =>
             line.Split(' ') is [var x1, var y1, var x2, var y2] ? $"0|LINE|5|{100 + i}|100|AcDbEntity|8|0|100|AcDbLine|10|{x1}|20|{y1}|30|0|11|{x2}|21|{y2}|31|0|" : "")))));
@@ -601,7 +601,7 @@ public sealed class CadImportPreviewTests
     public void TheNextOpenPlaceFollowsACorrectionInTheDrawingAndKeepsTheChosenTool()
     {
         using var environment = new DesktopControlEnvironment();
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         const string lines = Square + "|10 30 20 30|40 30 50 30|70 30 80 30";
         Complete(window.LoadDrawingAsync(Read(string.Concat(lines.Split('|').Select((line, i) =>
@@ -642,7 +642,7 @@ public sealed class CadImportPreviewTests
     public void ASegmentOfAPolylineIsNotOfferedForDeselectionAlone()
     {
         using var environment = new DesktopControlEnvironment();
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         // The last segment of the polyline runs on beyond the closed square. Without it, the entity would lose the contour as well.
         Complete(window.LoadDrawingAsync(Read("0|LWPOLYLINE|5|100|100|AcDbEntity|8|0|100|AcDbPolyline|90|6|70|0|10|0|20|0|10|4|20|0|10|4|20|4|10|0|20|4|10|0|20|0|10|-3|20|-1|")));
@@ -662,7 +662,7 @@ public sealed class CadImportPreviewTests
     public void TheNoteNeverCoversALooseLine(string lines)
     {
         using var environment = new DesktopControlEnvironment();
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         Complete(window.LoadDrawingAsync(Read(string.Concat(lines.Split('|').Select((line, i) =>
             line.Split(' ') is [var x1, var y1, var x2, var y2] ? $"0|LINE|5|{100 + i}|100|AcDbEntity|8|0|100|AcDbLine|10|{x1}|20|{y1}|30|0|11|{x2}|21|{y2}|31|0|" : "")))));
@@ -696,7 +696,7 @@ public sealed class CadImportPreviewTests
     public void QuickChangesEndInTheResultOfTheLastOne()
     {
         using var environment = new DesktopControlEnvironment();
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         Complete(window.LoadDrawingAsync(Read(ClosedSquare + LooseA)));
         model.SetSelection(model.Geometry!.Strokes.Take(4).Select(stroke => stroke.Entity));
@@ -726,7 +726,7 @@ public sealed class CadImportPreviewTests
     public void ANumberIsPreparedWhenItsEntryIsFinished()
     {
         using var environment = new DesktopControlEnvironment();
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         Complete(window.LoadDrawingAsync(Read(ClosedSquare)));
         model.SetSelection(model.Geometry!.Strokes.Select(stroke => stroke.Entity));
@@ -754,7 +754,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         Complete(window.LoadDrawingAsync(Read(GapSquare.Replace("0.00005", "0.05", StringComparison.Ordinal)
             .Replace("10|4|20|4|", "10|4|20|4.05|", StringComparison.Ordinal) + LooseA)));
@@ -796,7 +796,7 @@ public sealed class CadImportPreviewTests
     public void ARoundingGapBesideABranchIsNoProblemOfItsOwn()
     {
         using var environment = new DesktopControlEnvironment();
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         Complete(window.LoadDrawingAsync(Read(GapSquare + LooseA)));
         model.SetSelection(model.Geometry!.Strokes.Select(stroke => stroke.Entity));
@@ -814,7 +814,7 @@ public sealed class CadImportPreviewTests
     public void ACrossingIsOnlySolvedOnceItIsGone()
     {
         using var environment = new DesktopControlEnvironment();
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         const string right = "0|CIRCLE|5|140|100|AcDbEntity|8|0|100|AcDbCircle|10|4|20|2|30|0|40|1|";
         const string left = "0|CIRCLE|5|141|100|AcDbEntity|8|0|100|AcDbCircle|10|0|20|2|30|0|40|1|";
@@ -853,7 +853,7 @@ public sealed class CadImportPreviewTests
     public void TheNoteFollowsItsPlaceAndEscapeHidesItBeforeItClearsTheSelection()
     {
         using var environment = new DesktopControlEnvironment();
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         Complete(window.LoadDrawingAsync(Read(ClosedSquare + LooseA)));
         model.SetSelection(model.Geometry!.Strokes.Select(stroke => stroke.Entity));
@@ -902,7 +902,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         var apply = Named<Button>(window, "ApplyButton");
         Assert.False(apply.IsEffectivelyEnabled); // no drawing
@@ -920,15 +920,14 @@ public sealed class CadImportPreviewTests
         Assert.True(model.CanApply);
         Assert.True(apply.IsEffectivelyEnabled);
 
-        // Experimental stage: the action keeps the window, the result and the selection; it only reports that it is not connected.
+        // The page hands over exactly the section it shows, once for every request, and changes nothing itself.
         bool closed = false;
         window.Closed += (_, _) => closed = true;
         Press(apply);
         Assert.False(closed);
-        Assert.NotNull(model.Section);
+        Assert.Same(model.Section, Assert.Single(window.Adopted).Section);
         Assert.True(model.CanApply);
         Assert.Equal(4, model.SelectedEntities.Count);
-        Assert.Contains("nicht angebunden", model.StatusText);
 
         // Every relevant input invalidates immediately.
         foreach (var change in new Action[]
@@ -960,6 +959,8 @@ public sealed class CadImportPreviewTests
         Complete(stale);
         Assert.Null(model.Section);
         Assert.False(apply.IsEffectivelyEnabled);
+        model.ApplyCommand.Execute(null);
+        Assert.Single(window.Adopted);
 
         // An unfinished result never enables the action. Open ends are a question about the selection, not a refusal.
         model.SetSelection([new ImportEntityId(drawing.Document.Entities[0].Id)]);
@@ -973,7 +974,7 @@ public sealed class CadImportPreviewTests
     public void ContourToolSelectsClosedContoursAndOpenChainsAndFallsBackToTheElement()
     {
         using var environment = new DesktopControlEnvironment();
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         Complete(window.LoadDrawingAsync(Read(ClosedSquare + OpenChain + SingleLine + Branch)));
         var square = Stroke(model, 0, 0, 4, 0);
@@ -1024,7 +1025,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         // A quarter disc whose divided arc has a rounding gap: one click takes the whole contour.
         Assert.Equal((4, 1), Click(GapQuarterDisc));
@@ -1102,7 +1103,7 @@ public sealed class CadImportPreviewTests
     public void TheDrawingStaysActiveBesideTheSectionAndKeepsTheChosenView()
     {
         using var environment = new DesktopControlEnvironment();
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         DesktopControlEnvironment.ArrangeSection(window, 1300, 800);
         Complete(window.LoadDrawingAsync(Read(ClosedSquare)));
@@ -1150,7 +1151,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         var column = Named<Border>(window, "ResultColumn");
         var notice = Named<Border>(window, "OutdatedNotice");
@@ -1258,7 +1259,7 @@ public sealed class CadImportPreviewTests
     public void AnExcludedCorrectionAlsoMarksTheSectionAsOutdated()
     {
         using var environment = new DesktopControlEnvironment();
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         Complete(window.LoadDrawingAsync(Read(GapSquare)));
         model.SetSelection(model.Geometry!.Strokes.Select(stroke => stroke.Entity));
@@ -1274,7 +1275,7 @@ public sealed class CadImportPreviewTests
     public void AFileIsOpenedFromTheMiddleOfTheEmptyDrawingArea()
     {
         using var environment = new DesktopControlEnvironment();
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         DesktopControlEnvironment.ArrangeSection(window, 1100, 650);
         var open = Named<Button>(window, "OpenFileButton");
         Assert.Same(window.Model.OpenCommand, open.Command);
@@ -1312,7 +1313,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         string second = ClosedSquare.Replace("|10|0|", "|10|10|", StringComparison.Ordinal).Replace("|10|4|", "|10|14|", StringComparison.Ordinal)
             .Replace("|11|0|", "|11|10|", StringComparison.Ordinal).Replace("|11|4|", "|11|14|", StringComparison.Ordinal).Replace("|5|1", "|5|2", StringComparison.Ordinal);
@@ -1339,7 +1340,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         DesktopControlEnvironment.ArrangeSection(window, 1100, 650);
         var rail = Named<Border>(window, "ImportToolRail");
@@ -1417,8 +1418,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope(cultureName);
-        var window = new CadImportPreviewWindow();
-        Assert.Equal((1100d, 650d), (window.MinWidth, window.MinHeight));
+        var window = new CadImportTestWindow();
         // The state with the most controls: gaps that need a decision, at two places.
         Complete(window.LoadDrawingAsync(Read(GapSquare.Replace("0.00005", "0.05", StringComparison.Ordinal).Replace("10|4|20|4|", "10|4|20|4.05|", StringComparison.Ordinal))));
         window.Model.SetSelection(window.Model.Geometry!.Strokes.Select(s => s.Entity));
@@ -1512,7 +1512,7 @@ public sealed class CadImportPreviewTests
         Assert.True(results.IsVisible);
 
         // Result layout at the minimum size, arranged for the first time with the result column shown.
-        var verified = new CadImportPreviewWindow();
+        var verified = new CadImportTestWindow();
         Complete(verified.LoadDrawingAsync(Read(ClosedSquare)));
         verified.Model.SetSelection(verified.Model.Geometry!.Strokes.Select(s => s.Entity));
         Complete(verified.PrepareAsync());
@@ -1549,7 +1549,7 @@ public sealed class CadImportPreviewTests
     {
         using var environment = new DesktopControlEnvironment();
         using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         var drawing = Read(GapQuarterDisc);
         Complete(window.LoadDrawingAsync(drawing));
@@ -1567,7 +1567,7 @@ public sealed class CadImportPreviewTests
     public void MarkersOfASectionFarFromTheOriginLieOnTheDrawing()
     {
         using var environment = new DesktopControlEnvironment();
-        var window = new CadImportPreviewWindow();
+        var window = new CadImportTestWindow();
         var model = window.Model;
         // The square with a gap of 0.00005, moved by 1 km: the import works near zero, the canvas shows the drawing.
         var far = GapSquare.Replace("10|0|", "10|1000000|", StringComparison.Ordinal).Replace("11|0|", "11|1000000|", StringComparison.Ordinal)
@@ -1615,47 +1615,6 @@ public sealed class CadImportPreviewTests
         var (min, max) = SectionPreviewGeometryResolver.Extent(new SectionContour(segments));
         Assert.Equal(width, (max.X - min.X) * 1000, 9);
         Assert.Equal(height, (max.Y - min.Y) * 1000, 9);
-    }
-
-    [Fact]
-    public void MenuOpensOneModelessPreviewThatCancelsCloseAndReopensWithoutChangingTheProject()
-    {
-        using var environment = new DesktopControlEnvironment();
-        var files = new Files();
-        var startup = new DesktopStartupContext(files, new LocalSettingsStore(files, "settings"), UserSettings.Default);
-        var main = HostWithLaunchArguments(startup, []).Workspaces.CreateInitial().Window;
-        DesktopControlEnvironment.ShowInitialized(main);
-        var title = main.Title;
-        int writes = files.Writes.Count;
-        var item = main.FindControl<MenuItem>("CadImportPreviewMenuItem")!;
-        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        var first = Assert.IsType<CadImportPreviewWindow>(Assert.Single(main.OwnedWindows));
-        Assert.Single(first.GetLogicalDescendants().OfType<WorkspaceStatusBar>());
-        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        Assert.Same(first, Assert.Single(main.OwnedWindows));
-
-        var drawing = Read(ClosedSquare);
-        Complete(first.LoadDrawingAsync(drawing));
-        first.Model.SetSelection(drawing.Document!.Entities.Select(entity => new ImportEntityId(entity.Id)));
-        Complete(first.PrepareAsync());
-        Press(Named<Button>(first, "ApplyButton"));
-        Dispatcher.UIThread.RunJobs();
-        Assert.Same(first, Assert.Single(main.OwnedWindows));
-        Assert.Equal(title, main.Title);
-        Assert.Equal(writes, files.Writes.Count);
-
-        // "Cancel" discards the window-local work and closes; running work is ignored.
-        var running = first.PrepareAsync();
-        Press(Named<Button>(first, "CancelButton"));
-        Complete(running);
-        Assert.Empty(main.OwnedWindows);
-        Assert.Null(first.Model.Section);
-        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        var second = Assert.IsType<CadImportPreviewWindow>(Assert.Single(main.OwnedWindows));
-        Assert.NotSame(first, second);
-        Assert.False(second.Model.HasDrawing);
-        Assert.Equal(title, main.Title);
-        main.Close();
     }
 
     private const string ClosedSquare = "0|LINE|5|100|100|AcDbEntity|8|0|100|AcDbLine|10|0|20|0|30|0|11|4|21|0|31|0|" +

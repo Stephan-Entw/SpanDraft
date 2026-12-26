@@ -10,7 +10,7 @@ using Xunit;
 
 namespace SpanDraft.Tests;
 
-/// <summary>The frame of the import window: its panel, its status bar, and its menu with undo and redo.</summary>
+/// <summary>The frame of the import page: its panel, its status bar, and its commands with undo and redo.</summary>
 [Collection("Avalonia")]
 public sealed class CadImportShellTests
 {
@@ -213,52 +213,6 @@ public sealed class CadImportShellTests
         Assert.Same(input, EditableText.FocusedIn(drawing.Window));
         input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Z, KeyModifiers = Primary, Source = input });
         Assert.NotEmpty(model.SelectedEntities);
-
-        // The system menu consumes the key, so it hands it to the input as well.
-        drawing.Window.AttachNativeMenu();
-        drawing.Window.NativeMenuMirror!.Refresh();
-        ((INativeMenuItemExporterEventsImplBridge)Item(drawing.Window, Strings.Edit, Strings.Undo)).RaiseClicked();
-        Assert.NotEmpty(model.SelectedEntities);
-        drawing.Canvas.Focus();
-        ((INativeMenuItemExporterEventsImplBridge)Item(drawing.Window, Strings.Edit, Strings.Undo)).RaiseClicked();
-        Assert.Empty(model.SelectedEntities);
-    }
-
-    [Fact]
-    public void TheSystemMenuMirrorsTheMenuOfTheImportWindow()
-    {
-        bool activated = false;
-        using var environment = new DesktopControlEnvironment();
-        using var culture = new UiCultureScope("de-DE");
-        var window = new CadImportPreviewWindow(() => [("Projekt", false, () => activated = true)]);
-        window.Show();
-        window.AttachNativeMenu();
-        Assert.False(window.FindControl<Menu>("ImportMenu")!.IsVisible);
-        var menu = NativeMenu.GetMenu(window)!;
-        Assert.Equal(new[] { "Datei", "Bearbeiten", "Ansicht", "Fenster", "Hilfe" }, menu.Items.OfType<NativeMenuItem>().Select(item => item.Header));
-        Assert.Equal(new[] { "Rückgängig", "Wiederholen", "Bearbeitung zurücksetzen", "Auswahl aufheben", "Querschnitt berechnen", "Alle Endpunkte vereinen" },
-            Entries(window, Strings.Edit).Select(item => item.Header));
-        Assert.Equal(new KeyGesture(Key.O, Primary), Entries(window, Strings.File)[0].Gesture);
-        // Without a drawing only a file can be opened and the panel be shown.
-        Assert.All(Entries(window, Strings.Edit), item => Assert.False(item.IsEnabled, item.Header));
-        Assert.True(Item(window, Strings.View, Strings.CadImportPanelTitle).IsChecked);
-        Assert.False(Item(window, Strings.View, Strings.CadImportFit).IsEnabled);
-        var windows = Entries(window, Strings.MenuWindow);
-        Assert.Equal(new[] { "Projekt", window.Title }, windows.TakeLast(2).Select(item => item.Header));
-        Assert.True(windows[^1].IsChecked && !windows[^2].IsChecked);
-        ((INativeMenuItemExporterEventsImplBridge)windows[^2]).RaiseClicked();
-        Assert.True(activated);
-        window.Close();
-    }
-
-    [Fact]
-    public void OnWindowsTheMenuStandsInTheTitleBar()
-    {
-        using var drawing = new CadImportDrawing(Plate);
-        var bar = drawing.Window.AttachTitleBar();
-        drawing.Relayout();
-        Assert.Contains(drawing.Window.FindControl<Menu>("ImportMenu"), bar.Children.OfType<StackPanel>().SelectMany(panel => panel.Children));
-        Assert.Equal(38, drawing.Named<Border>("ImportHeaderBar").TranslatePoint(default, drawing.Window)!.Value.Y, 1);
     }
 
     [Theory]
@@ -318,9 +272,4 @@ public sealed class CadImportShellTests
         Assert.Contains(model.DiagnosticsText, copied);
         Assert.Equal("Importdiagnose in die Zwischenablage kopiert.", model.StatusText);
     }
-
-    private static NativeMenuItem[] Entries(Window window, string menu) =>
-        [.. NativeMenu.GetMenu(window)!.Items.OfType<NativeMenuItem>().Single(item => item.Header == menu).Menu!.Items.OfType<NativeMenuItem>().Where(item => item is not NativeMenuItemSeparator)];
-
-    private static NativeMenuItem Item(Window window, string menu, string entry) => Entries(window, menu).Single(item => item.Header == entry);
 }
