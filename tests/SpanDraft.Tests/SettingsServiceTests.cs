@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json.Nodes;
-using System.Globalization;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Services;
@@ -263,23 +262,6 @@ public sealed class SettingsServiceTests
     }
 
     [Fact]
-    public async Task TheProcessCultureIsEstablishedOnceAndStaysConstantWhenTheLanguageSettingChanges()
-    {
-        using var scope = new ProcessCultureScope();
-        var (service, _, _) = Create(f => f.Data[Path_] = SettingsCodec.Serialize(UserSettings.Default with { UiLanguage = UiLanguagePreference.English }));
-        Assert.Null(service.ProcessCulture);
-        var system = CultureInfo.GetCultureInfo("de-DE");
-        var established = service.EstablishProcessCulture(system, system);
-        Assert.Same(established, service.ProcessCulture);
-        Assert.Equal("en", established.UiCulture.TwoLetterISOLanguageName);
-
-        await service.PersistAsync(SettingsPatch.From(service.CurrentSettings) with { UiLanguage = UiLanguagePreference.German });
-        Assert.Same(established, service.ProcessCulture);
-        Assert.Equal("en", CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
-        Assert.Throws<InvalidOperationException>(() => service.EstablishProcessCulture(system, system));
-    }
-
-    [Fact]
     public async Task ASettingsServiceWithoutAStoreWorksInMemoryOnly()
     {
         var service = new SettingsService(null, SettingsLoadResult.Loaded(UserSettings.Default));
@@ -287,16 +269,5 @@ public sealed class SettingsServiceTests
         await service.UpdateLastAuthorAsync("Ada");
         Assert.Equal(4, service.CurrentSettings.SignificantDigits);
         Assert.Equal("Ada", service.CurrentSettings.LastAuthor);
-    }
-
-    private sealed class ProcessCultureScope : IDisposable
-    {
-        private readonly CultureInfo _culture = CultureInfo.CurrentCulture, _ui = CultureInfo.CurrentUICulture,
-            _defaultCulture = CultureInfo.DefaultThreadCurrentCulture!, _defaultUi = CultureInfo.DefaultThreadCurrentUICulture!;
-        public void Dispose()
-        {
-            CultureInfo.CurrentCulture = _culture; CultureInfo.CurrentUICulture = _ui;
-            CultureInfo.DefaultThreadCurrentCulture = _defaultCulture; CultureInfo.DefaultThreadCurrentUICulture = _defaultUi;
-        }
     }
 }

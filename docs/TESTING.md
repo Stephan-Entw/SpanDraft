@@ -107,13 +107,16 @@ baseline changes are covered by [VALIDATION.md](VALIDATION.md#current-acceptance
 ## Determinism, isolation and test changes
 
 Use isolated temporary storage, fixed clocks, deterministic fakes and
-explicit cultures. Restore global state in tests that modify it, including
-culture, Avalonia services, dispatchers and caches. Where restoration is
-unreliable, isolate in another process or module. Keep parsing and formatting
-matrices in Product and exercise representative localization risks at higher
-levels. Normal test modules do not need a network or the real user profile.
-Randomized tests must report enough detail, including a seed when applicable,
-to reproduce the failure.
+explicit cultures. Restore global state in tests that modify it,
+including culture, Avalonia services, dispatchers and caches. Where
+restoration is unreliable, isolate in another process or module. Product
+tests that establish or apply the process culture belong to the
+serialized `Process culture` collection, because its defaults reach
+every other test thread. Keep parsing and formatting matrices in Product
+and exercise representative localization risks at higher levels. Normal
+test modules do not need a network or the real user profile. Randomized
+tests must report enough detail, including a seed when applicable, to
+reproduce the failure.
 
 Wait for a concrete task, state or dispatcher condition. Timeouts bound
 the wait and provide diagnostic failures. Treat flaky tests as defects.

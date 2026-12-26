@@ -3,6 +3,7 @@ using SpanDraft.Desktop;
 using SpanDraft.Desktop.Persistence;
 using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Resources;
+using SpanDraft.Desktop.Services;
 using SpanDraft.Desktop.ViewModels;
 using Xunit;
 using static SpanDraft.Tests.ProjectTestSupport;
@@ -104,5 +105,23 @@ public sealed class ProcessCultureTests
         CultureConfigurator.Apply(CultureConfigurator.Resolve(restarted.Settings, culture, uiCulture));
         Assert.Equal("en-US", CultureInfo.CurrentCulture.Name); Assert.Equal("en-US", CultureInfo.CurrentUICulture.Name);
         Assert.Equal("File", Strings.File);
+    }
+
+    [Fact]
+    public async Task TheProcessCultureIsEstablishedOnceAndStaysConstantWhenTheLanguageSettingChanges()
+    {
+        using var scope = new ProcessCultureScope("de-DE", "de-DE");
+        var store = new LocalSettingsStore(new Files { Data = { ["settings"] = SettingsCodec.Serialize(UserSettings.Default with { UiLanguage = UiLanguagePreference.English }) } }, "settings");
+        var service = new SettingsService(store, await store.LoadDetailedAsync());
+        Assert.Null(service.ProcessCulture);
+        var system = CultureInfo.GetCultureInfo("de-DE");
+        var established = service.EstablishProcessCulture(system, system);
+        Assert.Same(established, service.ProcessCulture);
+        Assert.Equal("en", established.UiCulture.TwoLetterISOLanguageName);
+
+        await service.PersistAsync(SettingsPatch.From(service.CurrentSettings) with { UiLanguage = UiLanguagePreference.German });
+        Assert.Same(established, service.ProcessCulture);
+        Assert.Equal("en", CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+        Assert.Throws<InvalidOperationException>(() => service.EstablishProcessCulture(system, system));
     }
 }
