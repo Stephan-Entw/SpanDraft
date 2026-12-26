@@ -67,6 +67,58 @@ public sealed class ReportGraphicsTests : ProjectReportTestSupport
         }
     }
 
+    [Fact]
+    public void AContourIsDrawnWithItsHolesAndItsInstallationLikeEveryGeometry()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("de-DE");
+        var mm = Length.FromMillimeters;
+        var seed = ReportTestProjects.GlobalCantilever(.6);
+        var tube = new RectangularHollowSectionGeometry(mm(60), mm(100), mm(4), mm(6));
+        SpanDraft.Desktop.State.ProjectState With(ISectionDefinition section, string? name = null) => seed with
+        { Document = new([seed.Document.Segments[0].WithSection(section, seed.Document.Segments[0].Bending, name)], seed.Document.Supports, seed.Document.Loads) };
+        var state = With(new ContourSectionDefinition(tube.Geometry), "8080");
+        var editor = Edit(state);
+        using var report = ProjectReport.Capture(editor, Now);
+        var visuals = new ReportVisuals(state, editor.Presentation, report.Data);
+        var orientation = Assert.Single(visuals.Orientations)!;
+        Assert.Equal(2, orientation.Geometry!.Contours.Count);
+        Assert.Equal(.6, orientation.Installation!.Value.Radians);
+        Assert.Equal("8080", Assert.Single(report.Data.Segments).Section);
+        // The sketch has no dimensions, so the report states the size of a contour that has a name of its own.
+        Assert.Equal("Außenmaße = 60 × 100 mm", report.Data.Segments[0].SectionProperties[0].PlainText);
+        // The values and results are those of the equal shape given by dimensions.
+        using var expected = ProjectReport.Capture(Edit(With(tube)), Now);
+        Assert.Equal(expected.Data.Segments[0].SectionProperties.Select(p => p.PlainText), report.Data.Segments[0].SectionProperties.Skip(1).Select(p => p.PlainText));
+        Assert.Equal(expected.Data.Indicators.Select(i => i.Value), report.Data.Indicators.Select(i => i.Value));
+
+        // The sketch shows the hole: a solid profile with the same outline gives another picture.
+        using var solid = ProjectReport.Capture(Edit(With(new ContourSectionDefinition(new(tube.Geometry.OuterContour)))), Now);
+        Assert.NotEqual(Sketch(solid), Sketch(report));
+        string directory = Path.Combine(RepositoryRoot(), "output", "pdf", "production");
+        Directory.CreateDirectory(directory);
+        using var png = File.Create(Path.Combine(directory, "contour-de.png"));
+        report.WritePng(png, Assert.Single(report.SketchAreas()).Page);
+
+        // Without a file: a contour is drawn and calculated from its definition alone.
+        static EditorViewModel Edit(SpanDraft.Desktop.State.ProjectState state)
+        {
+            var main = new MainWindowViewModel(files: new Files(), services: TestServices.Create());
+            ActivateLegacyReportFixture(main, state, Path.GetFullPath("contour-report.spandraft"));
+            return main.Editor!;
+        }
+
+        static byte[] Sketch(ReportDocument report)
+        {
+            var (page, _, area) = Assert.Single(report.SketchAreas());
+            using var bitmap = report.RenderPage(page);
+            using var detail = new SKBitmap();
+            const float scale = 300f / 72;
+            Assert.True(bitmap.ExtractSubset(detail, new SKRectI((int)(area.Left * scale), (int)(area.Top * scale), (int)(area.Right * scale), (int)(area.Bottom * scale))));
+            using var encoded = SKImage.FromBitmap(detail).Encode(SKEncodedImageFormat.Png, 100);
+            return encoded.ToArray();
+        }
+    }
+
     [Theory]
     [InlineData("de-DE", false)] [InlineData("en-US", false)]
     [InlineData("de-DE", true)] [InlineData("en-US", true)]
