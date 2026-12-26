@@ -301,7 +301,7 @@ public sealed class CadMeasuringToolTests
         Size label = new(64, 22);
         Point centre = new(200, 150);
         foreach (bool radius in new[] { false, true })
-            foreach (double length in new[] { 3d, 12, 25, 27, 60, 180 })
+            foreach (double length in new[] { 3d, 12, 25, 27, 43, 45, 60, 180 })
                 for (int degrees = 0; degrees < 360; degrees += 15)
                 {
                     var way = new Vector(Math.Cos(degrees * Math.PI / 180), Math.Sin(degrees * Math.PI / 180)) * length;
@@ -309,7 +309,7 @@ public sealed class CadMeasuringToolTests
                     // The tips are exact, and each arrow has its full length beside or between them.
                     Assert.Equal(radius ? [centre + way / 2] : [centre - way / 2, centre + way / 2], line.Tips, new Near(1e-9));
                     Assert.All(line.Tips.Zip(line.Tails), arrow => Assert.True(Point.Distance(arrow.First, arrow.Second) > CadDimensionLine.ArrowLength));
-                    Assert.Equal(length < (radius ? 17 : 26), line.IsOutside);
+                    Assert.Equal(length < (radius ? 26 : 44), line.IsOutside);
                     if (radius) Assert.InRange(Point.Distance(line.Tips[0], line.Tails[0]), 0, 40 + 1e-9);
                     var ends = line.Tips.Concat(line.Tails).ToArray();
                     var places = line.Labels(label).ToArray();

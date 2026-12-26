@@ -33,9 +33,9 @@ internal sealed record CadMeasure
 /// </summary>
 internal sealed record CadDimensionLine(Point[] Tips, Point[] Tails, bool IsOutside, bool IsRadius)
 {
-    internal const double ArrowLength = 9, ArrowHalfWidth = 3;
+    internal const double ArrowLength = 18, ArrowHalfWidth = 3.5;
     // The arrow of a radius shows its direction only. The way to the centre would run across the drawing.
-    private const double LongestRadius = 40, Outside = 22, Gap = 5;
+    private const double LongestRadius = 40, Outside = 32, Gap = 5;
 
     internal static CadDimensionLine? Of(Point first, Point second, bool isRadius)
     {
