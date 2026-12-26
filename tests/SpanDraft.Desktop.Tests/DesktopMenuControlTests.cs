@@ -54,7 +54,7 @@ public sealed class DesktopMenuControlTests
         var file = project.Items.OfType<MenuItem>().Single(i => Equals(i.Header, Strings.File));
         Assert.Single(file.GetVisualDescendants().OfType<Popup>()).ShouldUseOverlayLayer = true;
         Assert.Equal(new object?[] { Strings.NewProject, Strings.Open, Strings.RecoveryMenuItem, null, Strings.Save, Strings.SaveAs,
-            Strings.ReportCommand, Strings.SectionsMenu, Strings.InfoMenu, Strings.CloseProject, null, Strings.Quit }, file.Items.Select(i => i is MenuItem item ? item.Header : null));
+            Strings.ReportCommand, Strings.SectionsMenu, Strings.InfoMenu, Strings.CloseProject, null, Strings.Quit }, file.Items.OfType<Control>().Where(i => i.IsVisible || i == recovery).Select(i => i is MenuItem item ? item.Header : null));
         Assert.Same(main.UndoCommand, shell.FindControl<MenuItem>("UndoMenuItem")!.Command);
         var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         Assert.Equal(new KeyGesture(Key.N, primary), shell.FindControl<MenuItem>("NewMenuItem")!.InputGesture);

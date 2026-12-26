@@ -22,10 +22,12 @@ public interface IProjectDialogs
     Task<bool> ConfirmMaterialReplaceAsync(string displayName);
     Task<bool> ConfirmMaterialDeleteAsync(string displayName);
     Task<bool> ConfirmSectionDeleteAsync(string name);
-    /// <summary>
-    /// Lets the user choose a CAD drawing and prepare a section of it, while the project window is locked. Null if either was cancelled.
-    /// </summary>
-    Task<Sections.ImportedSection?> ImportSectionAsync() => Task.FromResult<Sections.ImportedSection?>(null);
+    /// <summary>Lets the user choose a DXF or DWG file; null cancels.</summary>
+    Task<Avalonia.Platform.Storage.IStorageFile?> PickDrawingAsync() => Task.FromResult<Avalonia.Platform.Storage.IStorageFile?>(null);
+    /// <summary>Another drawing replaces the one of the import together with the corrections made in it.</summary>
+    Task<bool> ConfirmReplaceDrawingAsync(string fileName) => Task.FromResult(false);
+    /// <summary>The import ends without a section and the corrections made in it are lost.</summary>
+    Task<bool> ConfirmCloseImportAsync(string fileName) => Task.FromResult(false);
     /// <summary>Confirms deleting an own section group; its <paramref name="memberCount"/> sections are kept.</summary>
     Task<bool> ConfirmGroupDeleteAsync(string name, int memberCount) => Task.FromResult(false);
     /// <summary>Asks for a group name; null cancels. The name is checked by the caller against the library rules.</summary>

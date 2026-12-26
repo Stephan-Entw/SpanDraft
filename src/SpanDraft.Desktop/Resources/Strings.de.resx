@@ -829,6 +829,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="CadImportConnectionToleranceTip" xml:space="preserve"><value>Bis zu dieser Größe kann das Programm Lücken zwischen zwei Enden schließen. Größere bleiben offen und werden angezeigt.</value></data>
   <data name="CadImportPlaneToleranceTip" xml:space="preserve"><value>So weit dürfen Punkte der Zeichnung höchstens aus einer gemeinsamen Ebene herausragen.</value></data>
   <data name="CadImportCloseQuestion" xml:space="preserve"><value>Die Änderungen an „{0}“ gehen verloren, wenn der Import geschlossen wird.</value></data>
+  <data name="OpenAnotherDrawing" xml:space="preserve"><value>Andere Zeichnung öffnen …</value></data>
   <data name="ImportCadSection" xml:space="preserve"><value>DXF/DWG importieren …</value></data>
   <data name="ReimportGeometry" xml:space="preserve"><value>Geometrie neu importieren …</value></data>
   <data name="CadImportCancelTip" xml:space="preserve"><value>Import verwerfen und Fenster schließen</value></data>

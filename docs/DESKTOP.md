@@ -170,13 +170,22 @@ keeps the installation if it is compatible.
 
 ### Importing a CAD section
 
-The import window returns a finished contour and the file name as a proposed
-name. It changes neither project nor library. It is a dialog of its project
-window: that window stays locked and busy until the import ends, so its close
-and a quit of the application are refused meanwhile, while other project
-windows stay usable. The file is chosen first; cancelling that choice changes
-nothing. Cancelling, closing or opening another file asks only if corrections
-or a changed orientation would be lost. A system shutdown never asks.
+The import is a page of the project window. It returns a finished contour and
+the file name as a proposed name, and changes neither project nor library.
+It covers the page that asked for a section. That page stays mounted, so
+applying or cancelling leads back to exactly its state and focus. The file is
+chosen first; cancelling that choice changes nothing.
+
+The window has one menu, and it shows what the open page offers. While the
+import is open its entries take the place of those for projects, libraries and
+editor panels: another drawing, undo and redo of the drawing, reset, selection,
+zoom and the diagnosis. Quit, settings and help stay. The usual keys act on the
+open page.
+
+Cancelling or opening another drawing asks only if corrections or a changed
+orientation would be lost. Closing the window and quitting ask the common
+question about unsaved drafts, which then names the drawing. A system shutdown
+never asks.
 
 "New cross-section" in the library starts a draft with the imported section.
 It counts as unsaved work, because nothing else holds the section. "Import

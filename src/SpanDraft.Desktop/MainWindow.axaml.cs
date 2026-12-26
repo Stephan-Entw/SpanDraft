@@ -71,6 +71,8 @@ public partial class MainWindow : Window
         ReportMenuItem.InputGesture = new(Key.P, _primary);
         ModelPanelMenuItem.InputGesture = new(Key.D1, _primary);
         ResultsPanelMenuItem.InputGesture = new(Key.D2, _primary);
+        OpenDrawingMenuItem.InputGesture = new(Key.O, _primary);
+        DrawingPanelMenuItem.InputGesture = new(Key.D1, _primary);
         // Quit is the application quit, not the close of this window: one coordinator for every quit source.
         var quitCommand = new ActionCommand(() => host.Quit.RequestQuit(),
             () => !_initializing && !_model.IsWorkspaceBusy && !IsWorkspaceClosing);
@@ -80,6 +82,7 @@ public partial class MainWindow : Window
         RedoMenuItem.InputGesture = new(Key.Z, _primary | KeyModifiers.Shift);
         ContextHelp.Attach(this, () => EditorOverlay.IsVisible ? EditorOverlay
                 : MainMenu.IsOpen ? MainMenu
+                : ImportHost.IsVisible ? ImportHost
                 : SetupHost.IsVisible ? SetupHost
                 : WorkspaceContent.GetVisualDescendants().OfType<EditorView>().FirstOrDefault()?.ActiveHelpFlyout,
             OpenUserManualAsync, () => !_initializing && !_host.AppDialogs.IsOwnedBy(this) && !IsWorkspaceClosing);
@@ -120,7 +123,7 @@ public partial class MainWindow : Window
             try
             {
                 if (_handle.IsFinalized || host.Workspaces.IsShuttingDown) { _initialization.TrySetCanceled(); return; }
-                _dialogs = new ProjectDialogs(this, () => host.Quit.IsSystemShutdown, ImportWindowMenu);
+                _dialogs = new ProjectDialogs(this, () => host.Quit.IsSystemShutdown);
                 _frameProbe = new(this, WorkspaceContent);
                 _performance = new(_frameProbe);
                 // The shared services and the recovery catalog were initialized by the bootstrap; this window only adapts them.
@@ -147,6 +150,7 @@ public partial class MainWindow : Window
                 }
                 if (_handle.IsFinalized || host.Workspaces.IsShuttingDown) { _initialization.TrySetCanceled(); return; }
                 DataContext = _model;
+                _model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainWindowViewModel.IsImportOpen)) MoveFocusWithImport(); };
                 _initializing = false;
                 if (Avalonia.Application.Current is App { NativeMenuEnabled: true }) AttachNativeMenu();
                 // The bindings above evaluated the commands while the window was not ready yet.
@@ -280,15 +284,11 @@ public partial class MainWindow : Window
         window.Show(this);
     }
 
-    // The import window is no project window, so none of these is the current one in its menu.
-    private IReadOnlyList<(string Title, bool IsCurrent, Action Activate)> ImportWindowMenu() =>
-        [.. OpenWorkspaces().Select(window => (window.Item1, false, window.Item3))];
-
     private void ShowCadImportPreview(object? sender, RoutedEventArgs e)
     {
         if (_initializing || IsWorkspaceClosing) return;
         if (_cadImportWindow is not null) { _cadImportWindow.Activate(); return; }
-        var window = new CadImportPreviewWindow(ImportWindowMenu) { Icon = Icon };
+        var window = new CadImportPreviewWindow(() => [.. OpenWorkspaces().Select(window => (window.Item1, false, window.Item3))]) { Icon = Icon };
         _cadImportWindow = window;
         _handle.AttachOwnedWindow(window);
         window.Closed += (_, _) => _cadImportWindow = null;
@@ -339,12 +339,12 @@ public partial class MainWindow : Window
         ICommand? command = (e.Key, e.KeyModifiers) switch
         {
             (Key.N, var m) when m == _primary => _model.NewCommand,
-            (Key.O, var m) when m == _primary => _model.OpenCommand,
+            (Key.O, var m) when m == _primary => _model.CadImport?.OpenCommand ?? (ICommand)_model.OpenCommand,
             (Key.S, var m) when m == _primary => _model.SaveCommand,
             (Key.S, var m) when m == (_primary | KeyModifiers.Shift) => _model.SaveAsCommand,
             (Key.P, var m) when m == _primary => _model.ReportCommand,
-            (Key.D1, var m) when m == _primary => _model.Editor?.ToggleModelPanelCommand,
-            (Key.D2, var m) when m == _primary => _model.Editor?.ToggleResultsPanelCommand,
+            (Key.D1, var m) when m == _primary => _model.IsImportOpen ? _model.CadImport!.ToggleDrawingPanelCommand : _model.Editor?.ToggleModelPanelCommand,
+            (Key.D2, var m) when m == _primary && !_model.IsImportOpen => _model.Editor?.ToggleResultsPanelCommand,
             (Key.Q, var m) when m == _primary => QuitMenuItem.Command,
             (Key.Z, var m) when m == _primary => _model.UndoCommand,
             (Key.Z, var m) when m == (_primary | KeyModifiers.Shift) => _model.RedoCommand,
@@ -354,6 +354,22 @@ public partial class MainWindow : Window
         if (command is null) return;
         e.Handled = true;
         if (command.CanExecute(null)) command.Execute(null);
+    }
+
+    private IInputElement? _focusBelowImport;
+
+    // The import covers the page below it. Its keys must not go there meanwhile, and the user returns to where the focus was.
+    private void MoveFocusWithImport()
+    {
+        if (_model.IsImportOpen)
+        {
+            _focusBelowImport = FocusManager?.GetFocusedElement();
+            Dispatcher.UIThread.Post(() => ImportHost.GetVisualDescendants().OfType<CadImportWorkspaceView>().FirstOrDefault()?.Canvas.Focus(), DispatcherPriority.Input);
+            return;
+        }
+        var before = _focusBelowImport;
+        _focusBelowImport = null;
+        Dispatcher.UIThread.Post(() => { if (!_model.IsImportOpen && before is Control { IsEffectivelyVisible: true }) before.Focus(); }, DispatcherPriority.Input);
     }
 
     private TextBox? EditableTextFocus() => Controls.EditableText.FocusedIn(this);

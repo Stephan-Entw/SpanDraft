@@ -13,7 +13,7 @@ using SpanDraft.Desktop.State;
 namespace SpanDraft.Desktop.ViewModels;
 
 public enum MainViewMode { ProjectSetup, Editor, Start, ReportPreview, RecoveryCenter }
-public enum MainWorkspaceKind { Library, ProjectSetup, MaterialSelection, SectionDefinition, BeamEditor, Start, ReportPreview, RecoveryCenter }
+public enum MainWorkspaceKind { Library, ProjectSetup, MaterialSelection, SectionDefinition, BeamEditor, Start, ReportPreview, RecoveryCenter, CadImport }
 
 public sealed partial class MainWindowViewModel : ObservableObject, ISettingsParticipant, IDisposable
 {
@@ -126,6 +126,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         if (_disposed) return;
         _disposed = true;
         _projectPaths.ReleaseOwner(WindowId);
+        EndImport(null);
         DetachSession();
         if (_recovery is not null)
         {
@@ -153,7 +154,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     {
         if (_disposed) return;
         StartPage.SetRecoveryCount(RecoveryCount);
-        Notify(nameof(HasRecovery)); Notify(nameof(CanShowRecovery));
+        Notify(nameof(HasRecovery)); Notify(nameof(IsRecoveryListed)); Notify(nameof(CanShowRecovery));
         ShowRecoveryCommand.Refresh();
     }
 
@@ -162,8 +163,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     /// <summary>Undecided recovery candidates; the permanent entry points are visible as long as there are any.</summary>
     public int RecoveryCount => _recoveryCatalog?.Undecided.Count ?? 0;
     public bool HasRecovery => RecoveryCount > 0;
+    /// <summary>The menu entry gives way to those of the import while that is open.</summary>
+    public bool IsRecoveryListed => HasRecovery && !IsImportOpen;
     /// <summary>Reachable from every normal main window, also with an open editor or a setup in progress.</summary>
-    public bool CanShowRecovery => !IsLibraryOpen && !IsWorkspaceBusy && HasRecovery && Mode != MainViewMode.RecoveryCenter;
+    public bool CanShowRecovery => !IsLibraryOpen && !IsImportOpen && !IsWorkspaceBusy && HasRecovery && Mode != MainViewMode.RecoveryCenter;
     public AsyncActionCommand ShowRecoveryCommand { get; }
     public RecoveryCenterViewModel? RecoveryCenter => _recoveryCenter;
     /// <summary>Raised after this workspace stopped showing the Recovery Center (its owner decides about the window).</summary>
@@ -226,7 +229,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
         _settingsDialogOpen = open;
         if (Editor is { } editor) editor.IsSettingsDialogOpen = open;
     }
-    internal bool PreserveSetupInputs => IsLibraryOpen || _mainMenuOpen || _settingsDialogOpen;
+    internal bool PreserveSetupInputs => IsLibraryOpen || IsImportOpen || _mainMenuOpen || _settingsDialogOpen;
 
     /// <summary>The settings dialog's apply: the coordinator owns the transaction, this only translates its outcome.</summary>
     public async Task<string?> ApplySettingsAsync(SettingsPatch patch)
@@ -332,7 +335,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     public bool IsWorkspaceBusy => _quitFrozen || IsOwnWorkspaceBusy;
     private bool IsOwnWorkspaceBusy => HasOwnOperation
         || Mode == MainViewMode.ProjectSetup && Setup.IsEditingMaterial;
-    public MainWorkspaceKind Workspace => LibraryEditor is not null ? MainWorkspaceKind.SectionDefinition
+    public MainWorkspaceKind Workspace => IsImportOpen ? MainWorkspaceKind.CadImport : LibraryEditor is not null ? MainWorkspaceKind.SectionDefinition
         : IsLibraryOpen ? MainWorkspaceKind.Library : Mode == MainViewMode.ReportPreview ? MainWorkspaceKind.ReportPreview
         : Mode == MainViewMode.RecoveryCenter ? MainWorkspaceKind.RecoveryCenter
         : Mode == MainViewMode.Start ? MainWorkspaceKind.Start
@@ -428,12 +431,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     {
         MainWorkspaceKind.BeamEditor => Session?.CanUndo == true,
         MainWorkspaceKind.SectionDefinition => ActiveDefinition?.CanUndo == true,
+        MainWorkspaceKind.CadImport => _import!.UndoCommand.CanExecute(null),
         _ => false
     });
     public bool CanRedo => !IsWorkspaceBusy && !IsRecoveryFaulted && (Workspace switch
     {
         MainWorkspaceKind.BeamEditor => Session?.CanRedo == true,
         MainWorkspaceKind.SectionDefinition => ActiveDefinition?.CanRedo == true,
+        MainWorkspaceKind.CadImport => _import!.RedoCommand.CanExecute(null),
         _ => false
     });
     public string ProjectFileName => Session?.FilePath is { } path ? Path.GetFileName(path) : Session is not null ? _pathlessName ?? Strings.Untitled
@@ -688,11 +693,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, ISettingsPar
     private void CommittedStateChanged(ProjectState previous, ProjectState next, EditorChangeKind change) => _recovery?.ProjectChanged(Session!);
     private void SessionChanged() => NotifySession();
 
-    public bool Undo() => CanUndo && (Workspace == MainWorkspaceKind.SectionDefinition
-        ? ActiveDefinition!.Undo() : Editor!.Undo());
+    public bool Undo() => CanUndo && (Workspace switch
+    {
+        MainWorkspaceKind.CadImport => Run(_import!.UndoCommand),
+        MainWorkspaceKind.SectionDefinition => ActiveDefinition!.Undo(),
+        _ => Editor!.Undo()
+    });
 
-    public bool Redo() => CanRedo && (Workspace == MainWorkspaceKind.SectionDefinition
-        ? ActiveDefinition!.Redo() : Editor!.Redo());
+    private static bool Run(ActionCommand command) { command.Execute(null); return true; }
+
+    public bool Redo() => CanRedo && (Workspace switch
+    {
+        MainWorkspaceKind.CadImport => Run(_import!.RedoCommand),
+        MainWorkspaceKind.SectionDefinition => ActiveDefinition!.Redo(),
+        _ => Editor!.Redo()
+    });
 
     public Task<bool> NewAsync() => !CanNewProject ? Task.FromResult(false) : RunOperationAsync(async () =>
     {

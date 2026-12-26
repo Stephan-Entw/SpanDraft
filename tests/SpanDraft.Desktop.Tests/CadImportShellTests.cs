@@ -306,11 +306,13 @@ public sealed class CadImportShellTests
     {
         using var drawing = new CadImportDrawing(Plate);
         var model = drawing.Model;
+        drawing.Complete(model.LoadDrawingAsync(CadReaders.CreateDefault().Read(new MemoryStream(CadProfileSelectionTests.Dxf(Plate)), CadFormat.Dxf, TestContext.Current.CancellationToken), "Platte.dxf"));
+        drawing.Relayout();
         drawing.Click(70, 10);
         drawing.Settle();
         string? copied = null;
         drawing.Window.CopyText = text => { copied = text; return Task.CompletedTask; };
-        drawing.Named<MenuItem>("CopyDiagnosisMenuItem").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+        drawing.Press("CopyDiagnosisMenuItem");
         Assert.Contains("Querschnitt bereit", copied);
         Assert.Contains(model.DetailsText, copied);
         Assert.Contains(model.DiagnosticsText, copied);

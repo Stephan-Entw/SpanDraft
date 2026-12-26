@@ -4,6 +4,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using SpanDraft.Desktop.Controls;
@@ -13,7 +14,7 @@ using SpanDraft.Import;
 namespace SpanDraft.Desktop.Views;
 
 /// <summary>
-/// Experimental CAD import workspace. The view only forwards canvas input to the view model and mirrors the
+/// The workspace of the CAD import. The view only forwards canvas input to the view model and mirrors the
 /// authoritative selection and markers into the drawing canvas.
 /// </summary>
 public sealed partial class CadImportWorkspaceView : UserControl
@@ -74,10 +75,10 @@ public sealed partial class CadImportWorkspaceView : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (_model is not null) { _model.PropertyChanged -= ModelChanged; _model.LocateRequested -= Locate; _model.SectionFinished -= DrawingCanvas.FitSection; _model.HistoryMoved -= DrawingCanvas.HoverAgain; _model.VisibleCentre = null; }
+        if (_model is not null) { _model.PropertyChanged -= ModelChanged; _model.LocateRequested -= Locate; _model.ZoomRequested -= Zoom; _model.SectionFinished -= DrawingCanvas.FitSection; _model.HistoryMoved -= DrawingCanvas.HoverAgain; _model.VisibleCentre = null; }
         _model = DataContext as CadImportWorkspaceViewModel;
         if (_model is not null) _model.WorkspaceWidth = Bounds.Width;
-        if (_model is not null) { _model.PropertyChanged += ModelChanged; _model.LocateRequested += Locate; _model.SectionFinished += DrawingCanvas.FitSection; _model.HistoryMoved += DrawingCanvas.HoverAgain; _model.VisibleCentre = () => DrawingCanvas.VisibleCentre; }
+        if (_model is not null) { _model.PropertyChanged += ModelChanged; _model.LocateRequested += Locate; _model.ZoomRequested += Zoom; _model.CopyText ??= CopyAsync; _model.SectionFinished += DrawingCanvas.FitSection; _model.HistoryMoved += DrawingCanvas.HoverAgain; _model.VisibleCentre = () => DrawingCanvas.VisibleCentre; }
         SyncCanvas();
     }
 
@@ -248,6 +249,13 @@ public sealed partial class CadImportWorkspaceView : UserControl
     }
 
     private void Locate(CadImportProblem place) => DrawingCanvas.Show(place, _model?.BoundsOf(place), _model?.SelectionBounds);
+
+    private void Zoom(bool? closer)
+    {
+        if (closer is { } way) DrawingCanvas.ZoomBy(way); else DrawingCanvas.Fit();
+    }
+
+    private Task CopyAsync(string text) => TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(text) ?? Task.CompletedTask;
 
     private void ZoomIn(object? sender, RoutedEventArgs e) => DrawingCanvas.ZoomBy(true);
     private void ZoomOut(object? sender, RoutedEventArgs e) => DrawingCanvas.ZoomBy(false);

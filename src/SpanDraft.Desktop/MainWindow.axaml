@@ -27,45 +27,59 @@
     <DataTemplate DataType="{x:Type vm:MaterialSelectionViewModel}"><views:MaterialSelectionView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:SectionDefinitionViewModel}"><views:SectionLibraryView DataContext="{Binding Host}" /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:SectionLibraryViewModel}"><views:SectionLibraryView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:CadImportWorkspaceViewModel}"><views:CadImportWorkspaceView /></DataTemplate>
   </Window.DataTemplates>
   <Grid>
   <Grid RowDefinitions="Auto,Auto,*" IsEnabled="{Binding !#EditorOverlay.IsVisible}">
     <Menu x:Name="MainMenu" KeyboardNavigation.TabNavigation="None" KeyboardNavigation.IsTabStop="False">
+      <!-- The menu shows what the open page offers. The import covers the other pages, so their entries give way to its own. -->
       <MenuItem Header="{x:Static resources:Strings.File}">
-        <MenuItem x:Name="NewMenuItem" Header="{x:Static resources:Strings.NewProject}" Command="{Binding NewCommand}" />
-        <MenuItem x:Name="OpenMenuItem" Header="{x:Static resources:Strings.Open}" Command="{Binding OpenCommand}" />
+        <MenuItem x:Name="OpenDrawingMenuItem" IsVisible="{Binding IsImportOpen, FallbackValue=False}" Header="{x:Static resources:Strings.OpenAnotherDrawing}" Command="{Binding CadImport.OpenCommand}" />
+        <MenuItem x:Name="NewMenuItem" IsVisible="{Binding !IsImportOpen}" Header="{x:Static resources:Strings.NewProject}" Command="{Binding NewCommand}" />
+        <MenuItem x:Name="OpenMenuItem" IsVisible="{Binding !IsImportOpen}" Header="{x:Static resources:Strings.Open}" Command="{Binding OpenCommand}" />
         <MenuItem x:Name="RecoveryMenuItem" Header="{x:Static resources:Strings.RecoveryMenuItem}" Command="{Binding ShowRecoveryCommand}"
-                  IsVisible="{Binding HasRecovery}" />
-        <Separator />
-        <MenuItem x:Name="SaveMenuItem" Header="{x:Static resources:Strings.Save}" Command="{Binding SaveCommand}" />
-        <MenuItem x:Name="SaveAsMenuItem" Header="{x:Static resources:Strings.SaveAs}" Command="{Binding SaveAsCommand}" />
-        <MenuItem x:Name="ReportMenuItem" Header="{x:Static resources:Strings.ReportCommand}" Command="{Binding ReportCommand}" />
-        <MenuItem x:Name="ProjectPropertiesMenuItem" IsEnabled="{Binding !IsLibraryOpen}" Header="{x:Static resources:Strings.SectionsMenu}" Command="{Binding Editor.ChangeProjectCommand}" />
-        <MenuItem x:Name="ProjectInfoMenuItem" Header="{x:Static resources:Strings.InfoMenu}" Command="{Binding InformationCommand}" />
-        <MenuItem x:Name="CloseProjectMenuItem" Header="{x:Static resources:Strings.CloseProject}" Command="{Binding CloseProjectCommand}" />
+                  IsVisible="{Binding IsRecoveryListed, FallbackValue=False}" />
+        <Separator IsVisible="{Binding !IsImportOpen}" />
+        <MenuItem x:Name="SaveMenuItem" IsVisible="{Binding !IsImportOpen}" Header="{x:Static resources:Strings.Save}" Command="{Binding SaveCommand}" />
+        <MenuItem x:Name="SaveAsMenuItem" IsVisible="{Binding !IsImportOpen}" Header="{x:Static resources:Strings.SaveAs}" Command="{Binding SaveAsCommand}" />
+        <MenuItem x:Name="ReportMenuItem" IsVisible="{Binding !IsImportOpen}" Header="{x:Static resources:Strings.ReportCommand}" Command="{Binding ReportCommand}" />
+        <MenuItem x:Name="ProjectPropertiesMenuItem" IsVisible="{Binding !IsImportOpen}" IsEnabled="{Binding !IsLibraryOpen}" Header="{x:Static resources:Strings.SectionsMenu}" Command="{Binding Editor.ChangeProjectCommand}" />
+        <MenuItem x:Name="ProjectInfoMenuItem" IsVisible="{Binding !IsImportOpen}" Header="{x:Static resources:Strings.InfoMenu}" Command="{Binding InformationCommand}" />
+        <MenuItem x:Name="CloseProjectMenuItem" IsVisible="{Binding !IsImportOpen}" Header="{x:Static resources:Strings.CloseProject}" Command="{Binding CloseProjectCommand}" />
         <Separator />
         <MenuItem x:Name="QuitMenuItem" Header="{x:Static resources:Strings.Quit}" IsEnabled="{Binding !IsWorkspaceBusy}" />
       </MenuItem>
       <MenuItem Header="{x:Static resources:Strings.Edit}">
         <MenuItem x:Name="UndoMenuItem" Header="{x:Static resources:Strings.Undo}" Command="{Binding UndoCommand}" />
         <MenuItem x:Name="RedoMenuItem" Header="{x:Static resources:Strings.Redo}" Command="{Binding RedoCommand}" />
-        <Separator />
-        <MenuItem Header="{x:Static resources:Strings.ProfilesMenu}" Command="{Binding ProfilesCommand}" />
-        <MenuItem Header="{x:Static resources:Strings.MaterialsMenu}" Command="{Binding MaterialsCommand}" />
+        <MenuItem x:Name="ResetEditsMenuItem" IsVisible="{Binding IsImportOpen, FallbackValue=False}" Header="{x:Static resources:Strings.CadImportResetEdits}" Command="{Binding CadImport.ResetEditsCommand}" />
+        <MenuItem x:Name="ClearSelectionMenuItem" IsVisible="{Binding IsImportOpen, FallbackValue=False}" Header="{x:Static resources:Strings.CadImportClearSelection}" Command="{Binding CadImport.ClearSelectionCommand}" />
+        <Separator IsVisible="{Binding !IsImportOpen}" />
+        <MenuItem IsVisible="{Binding !IsImportOpen}" Header="{x:Static resources:Strings.ProfilesMenu}" Command="{Binding ProfilesCommand}" />
+        <MenuItem IsVisible="{Binding !IsImportOpen}" Header="{x:Static resources:Strings.MaterialsMenu}" Command="{Binding MaterialsCommand}" />
         <Separator />
         <MenuItem x:Name="SettingsMenuItem" Header="{x:Static resources:Strings.Settings}" IsEnabled="{Binding !IsWorkspaceBusy}" Click="ShowSettings" />
       </MenuItem>
       <MenuItem Header="{x:Static resources:Strings.View}">
-        <MenuItem x:Name="ModelPanelMenuItem" Header="{x:Static resources:Strings.ModelPanelTitle}" ToggleType="CheckBox"
+        <MenuItem x:Name="ModelPanelMenuItem" IsVisible="{Binding !IsImportOpen}" Header="{x:Static resources:Strings.ModelPanelTitle}" ToggleType="CheckBox"
                   IsChecked="{Binding Editor.IsModelPanelOpen, Mode=OneWay}" Command="{Binding Editor.ToggleModelPanelCommand}" />
-        <MenuItem x:Name="ResultsPanelMenuItem" Header="{x:Static resources:Strings.ResultsPanelTitle}" ToggleType="CheckBox"
+        <MenuItem x:Name="ResultsPanelMenuItem" IsVisible="{Binding !IsImportOpen}" Header="{x:Static resources:Strings.ResultsPanelTitle}" ToggleType="CheckBox"
                   IsChecked="{Binding Editor.IsResultsPanelVisible, Mode=OneWay}" Command="{Binding Editor.ToggleResultsPanelCommand}" />
+        <MenuItem x:Name="DrawingPanelMenuItem" IsVisible="{Binding IsImportOpen, FallbackValue=False}" Header="{x:Static resources:Strings.CadImportPanelTitle}" ToggleType="CheckBox"
+                  IsChecked="{Binding CadImport.IsDrawingPanelOpen, Mode=OneWay}" Command="{Binding CadImport.ToggleDrawingPanelCommand}" />
+        <Separator IsVisible="{Binding IsImportOpen, FallbackValue=False}" />
+        <MenuItem x:Name="ZoomInMenuItem" IsVisible="{Binding IsImportOpen, FallbackValue=False}" Header="{x:Static resources:Strings.CadImportZoomIn}" Command="{Binding CadImport.ZoomInCommand}" />
+        <MenuItem x:Name="ZoomOutMenuItem" IsVisible="{Binding IsImportOpen, FallbackValue=False}" Header="{x:Static resources:Strings.CadImportZoomOut}" Command="{Binding CadImport.ZoomOutCommand}" />
+        <MenuItem x:Name="FitMenuItem" IsVisible="{Binding IsImportOpen, FallbackValue=False}" Header="{x:Static resources:Strings.CadImportFit}" Command="{Binding CadImport.FitCommand}" />
+        <Separator IsVisible="{Binding IsImportOpen, FallbackValue=False}" />
+        <MenuItem x:Name="ShowProblemMenuItem" IsVisible="{Binding IsImportOpen, FallbackValue=False}" Header="{x:Static resources:Strings.CadImportShowProblem}" Command="{Binding CadImport.ShowProblemCommand}" />
       </MenuItem>
       <MenuItem Header="{x:Static resources:Strings.Help}">
         <MenuItem x:Name="UserManualMenuItem" Header="{x:Static resources:Strings.UserManual}" Command="{Binding UserManualCommand}" />
         <MenuItem x:Name="WhatsNewMenuItem" Header="{x:Static resources:Strings.WhatsNew}" Click="ShowWhatsNew" />
         <MenuItem x:Name="DiagnosticsMenuItem" Header="{x:Static resources:Strings.Diagnostics}" Click="ShowDiagnostics" />
-        <MenuItem x:Name="CadImportPreviewMenuItem" Header="{x:Static resources:Strings.CadImportPreviewMenuItem}" Click="ShowCadImportPreview" />
+        <MenuItem x:Name="CadImportPreviewMenuItem" IsVisible="{Binding !IsImportOpen}" Header="{x:Static resources:Strings.CadImportPreviewMenuItem}" Click="ShowCadImportPreview" />
+        <MenuItem x:Name="CopyDiagnosisMenuItem" IsVisible="{Binding IsImportOpen, FallbackValue=False}" Header="{x:Static resources:Strings.CadImportCopyDiagnosis}" Command="{Binding CadImport.CopyDiagnosisCommand}" />
         <Separator />
         <MenuItem x:Name="AboutMenuItem" Header="{x:Static resources:Strings.About}" IsEnabled="{Binding !IsWorkspaceBusy}" Click="ShowAbout" />
       </MenuItem>
@@ -87,9 +101,13 @@
     </Border>
     <ContentControl x:Name="WorkspaceContent" Grid.Row="2" IsEnabled="{Binding IsWorkspaceEditable}">
       <Grid>
-        <ContentControl x:Name="WorkspacePage" Content="{Binding WorkspacePage}"
-                        IsEnabled="{Binding !IsSetupVisible}" IsHitTestVisible="{Binding !IsSetupVisible}" />
-        <ContentControl x:Name="SetupHost" Content="{Binding SetupOverlay}" IsVisible="{Binding IsSetupVisible}" />
+        <!-- Below the import the page that asked for it stays mounted, so that the user returns to exactly this state. -->
+        <Grid IsVisible="{Binding !IsImportOpen}">
+          <ContentControl x:Name="WorkspacePage" Content="{Binding WorkspacePage}"
+                          IsEnabled="{Binding !IsSetupVisible}" IsHitTestVisible="{Binding !IsSetupVisible}" />
+          <ContentControl x:Name="SetupHost" Content="{Binding SetupOverlay}" IsVisible="{Binding IsSetupVisible}" />
+        </Grid>
+        <ContentControl x:Name="ImportHost" Content="{Binding CadImport}" IsVisible="{Binding IsImportOpen, FallbackValue=False}" />
       </Grid>
     </ContentControl>
   </Grid>
