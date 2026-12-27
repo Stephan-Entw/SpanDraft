@@ -191,7 +191,8 @@ dimensions, as a name.
 The drawing of a contour shows its width and height, never thicknesses or radii: a
 free contour does not define them. They are measured between the outermost points of
 the outer contour and are results, so rounding is not marked with ≈. Library, CAD
-import and report place them by the rules that apply to the parametric shapes.
+import and report place them by the rules that apply to the parametric shapes. Only a
+parametric T section carries its width above the flange instead of below the profile.
 
 Two contours are the same definition only if their stored elements are equal:
 order, points, arc centres, directions and the point that fixes the radius of

@@ -157,17 +157,110 @@ public sealed class SectionPreviewLibraryLayoutTests
 
     [Theory]
     [MemberData(nameof(Forms))]
-    public void TheReportKeepsTheCaptionOfTheWidthBelowItsExtensionLines(SectionEditorType type)
+    public void TheReportKeepsTheCaptionOfTheWidthBeyondItsExtensionLines(SectionEditorType type)
     {
-        // Tall and narrow: the height limits the drawing, so nothing is left below the caption by chance.
+        // Tall and narrow: the height limits the drawing, so nothing is left beyond the caption by chance.
         var values = Full(type);
         if (values.ContainsKey("h")) { values["b"] = .04; values["h"] = .1; }
         var layout = SectionPreviewDrawingLayout.Create(SectionPreviewGeometryResolver.Resolve(type, values), new Size(236.2, 198.4),
             UnitCatalog.Millimeter, text => new Size(text.PlainText.Length * 6, 15.6), compact: true);
         var width = layout.Dimensions.Single(d => d.Key is "b" or "d" or "D");
-        Assert.Equal(6, width.TextBounds.Top - width.Lines[2].Start.Y, 8);
+        double measureY = width.Lines[2].Start.Y;
+        if (type == SectionEditorType.TSection)
+        {
+            Assert.Equal(6, measureY - width.TextBounds.Bottom, 8);
+            Assert.All(width.Lines, line => Assert.True(Math.Min(line.Start.Y, line.End.Y) > width.TextBounds.Bottom));
+            Assert.True(width.TextBounds.Top >= 4 - 1e-8);
+            return;
+        }
+        Assert.Equal(6, width.TextBounds.Top - measureY, 8);
         Assert.All(width.Lines, line => Assert.True(Math.Max(line.Start.Y, line.End.Y) < width.TextBounds.Top));
         Assert.True(width.TextBounds.Bottom <= 198.4 - 4 + 1e-8);
+    }
+
+    // ---- clear captions of parametric forms ---------------------------------------------------------------------------
+
+    private static SectionPreviewDrawingLayout Fitted(IParametricSectionDefinition section, Size size, bool compact, UnitDefinition unit)
+    {
+        SectionPreviewDrawingLayout At(double available) => SectionPreviewDrawingLayout.Create(SectionPreviewGeometryResolver.Of(section)!,
+            new Size(size.Width, available), unit, text => new Size(text.PlainText.Length * 6, 15.6), compact, bothAxisPairs: !compact);
+        return compact ? At(size.Height) : SectionPreviewDrawingLayout.Fit(At, size.Height).Layout;
+    }
+
+    [Theory]
+    [InlineData(80, 60, 6, 8, 4)]
+    [InlineData(60, 60, 7, 7, 0)]
+    [InlineData(100, 100, 11, 11, 11)]
+    [InlineData(40, 40, 5, 5, 2)]
+    [InlineData(140, 73, 4.7, 6.9, 7)]
+    [InlineData(200, 100, 5, 10, 0)]
+    [InlineData(300, 300, 11, 19, 27)]
+    [InlineData(80, 32, 5.6, 9.6, 0)]       // so narrow that a radius leader could run through the arrow of y
+    [InlineData(60, 120, 8, 10, 5)]         // a thick, wide flange: the axis lies directly below it
+    public void ATSectionNamesItsAxesAtTheirArrowsAndKeepsEveryCaptionClear(double h, double b, double tw, double tf, double r)
+    {
+        foreach (var unit in new[] { UnitCatalog.Millimeter, UnitCatalog.Inch })
+        foreach (var (size, compact) in Canvases)
+        {
+            var layout = Fitted(new TSectionGeometry(Mm(h), Mm(b), Mm(tw), Mm(tf), Mm(r)), size, compact, unit);
+            string context = $"{h}×{b} {unit.Symbol} {size}";
+            PreviewDrawingAxis y = layout.Axes[0], z = layout.Axes[1];
+            Assert.Equal(y.End.Y, y.LabelBounds.Center.Y, 8);
+            Assert.Equal(y.End.X + 10, y.LabelBounds.Center.X, 8);
+            // The width lies above the arrow of z, so its name stands beside the arrow.
+            Assert.True(z.LabelBounds.Left > z.ArrowBounds.Right && z.LabelBounds.Top > layout.Dimensions.Single(d => d.Key == "b").Lines[2].Start.Y, context);
+            var leader = layout.Dimensions.Single(d => d.Key == "r").Lines[0];
+            Assert.All(layout.Axes, axis => Assert.False(Crosses(leader.Start, leader.End, axis.ArrowBounds), $"{context}: radius leader through the arrow of {axis.Axis}"));
+            // A thick, wide flange leaves no room for its measure beside the arrow of y.
+            if (b < 2 * h)
+                Assert.All(layout.Dimensions.SelectMany(d => d.Arrows), arrow => Assert.DoesNotContain(layout.Axes, axis => axis.ArrowBounds.Intersects(arrow.Bounds)));
+            var captions = layout.Dimensions.Select(d => (Key: d.Key, Bounds: d.TextBounds)).Concat(layout.Axes.Select(a => (Key: a.Axis.ToString(), Bounds: a.LabelBounds))).ToArray();
+            foreach (var (key, bounds) in captions)
+            {
+                Assert.All(captions.Where(c => c.Key != key), c => Assert.False(c.Bounds.Intersects(bounds), $"{context}: {key} on {c.Key}"));
+                Assert.All(layout.Dimensions, d =>
+                {
+                    Assert.All(d.Lines, line => Assert.False(Crosses(line.Start, line.End, bounds), $"{context}: {d.Key} line through {key}"));
+                    Assert.All(d.Arrows, arrow => Assert.False(arrow.Bounds.Intersects(bounds), $"{context}: {d.Key} arrow on {key}"));
+                });
+                Assert.All(layout.Axes, axis => Assert.False(Crosses(axis.Start, axis.End, bounds) || axis.ArrowBounds.Intersects(bounds), $"{context}: axis {axis.Axis} on {key}"));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(80, 60, 6, 8, true)]
+    [InlineData(100, 100, 11, 11, true)]
+    [InlineData(140, 73, 4.7, 6.9, true)]
+    [InlineData(60, 120, 8, 10, false)]
+    public void TheReportKeepsTheFlangeMeasureOfATSectionBetweenTheHeightLinesWhereItFits(double h, double b, double tw, double tf, bool fits)
+    {
+        var layout = Fitted(new TSectionGeometry(Mm(h), Mm(b), Mm(tw), Mm(tf), Mm(0)), new Size(236.2, 198.4), true, UnitCatalog.Millimeter);
+        var flange = layout.Dimensions.Single(d => d.Key == "tf");
+        var profile = layout.ProfileBounds;
+        if (fits)
+        {
+            Assert.True(flange.TextBounds.Top > flange.Arrows.Max(a => a.Bounds.Bottom));
+            // Neither the caption nor its line reaches the lower extension line of the height.
+            Assert.True(Math.Max(flange.TextBounds.Bottom, flange.Lines.Max(l => Math.Max(l.Start.Y, l.End.Y))) <= profile.Bottom - 2 + 1e-8);
+        }
+        else Assert.True(flange.TextBounds.Bottom < profile.Top);
+    }
+
+    [Fact]
+    public void AFlangeCaptionNeverLiesBetweenItsOwnExtensionLines()
+    {
+        // Thin flanges beside a wide radius caption: the measure moves outwards and its caption to the other side.
+        IParametricSectionDefinition[] sections =
+        [
+            new ISectionGeometry(Mm(200), Mm(100), Mm(5.6), Mm(8.5), Mm(12)), new ISectionGeometry(Mm(300), Mm(150), Mm(7.1), Mm(10.7), Mm(15)),
+            new ISectionGeometry(Mm(400), Mm(180), Mm(8.6), Mm(13.5), Mm(21)), new USectionGeometry(Mm(200), Mm(75), Mm(8.5), Mm(11.5), Mm(11.5))
+        ];
+        foreach (var section in sections)
+        foreach (var unit in new[] { UnitCatalog.Millimeter, UnitCatalog.Inch })
+        foreach (var (size, compact) in Canvases)
+            Assert.All(Fitted(section, size, compact, unit).Dimensions, d => Assert.All(d.Lines, line =>
+                Assert.False(Crosses(line.Start, line.End, d.TextBounds), $"{section.GetType().Name} {unit.Symbol} {size}: {d.Key}")));
     }
 
     private static bool Crosses(Point start, Point end, Rect rect) =>

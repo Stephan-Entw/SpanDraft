@@ -44,7 +44,12 @@ public sealed class SectionPreviewDrawingLayout
 {
     public const double AxisStartOverhang = 6, AxisEndOverhang = 20;
     public const double WebCaptionGap = 28;
-    /// <summary>The width dimension line below the profile, and its caption below that line. The gap clears the ends of the extension lines.</summary>
+    private static readonly (double Along, double Across) BesideArrow = (-7, 13);
+    /// <summary>
+    /// The distance of the width dimension line from the profile, and of its caption from that line. The gap clears the ends of the
+    /// extension lines. The width lies below the profile, for a T section above its flange: from below, its extension lines would run
+    /// along the whole web and take the room of the other dimensions.
+    /// </summary>
     public const double WidthLineOffset = 28, WidthCaptionGap = 6;
     public const double WebHeightFraction = .70, TWebHeightFraction = .25;
     public const double RadiusLeaderAngleDegrees = 35, RadiusLeaderLength = 32;
@@ -155,6 +160,14 @@ public sealed class SectionPreviewDrawingLayout
         double widthCaptionHeight = geometry.Dimensions.Values.Where(d => d.Key is "b" or "d" or "D").Select(d => textSizes[d.Key].Height).DefaultIfEmpty().Max();
         double top = compact ? CompactMetrics.Top : 52;
         double bottom = compact ? WidthLineOffset + WidthCaptionGap + widthCaptionHeight + CompactMetrics.ViewportInset : 90;
+        bool widthAbove = geometry.Type == SectionEditorType.TSection && geometry.Dimensions.ContainsKey("b");
+        if (widthAbove)
+        {
+            top = WidthLineOffset + WidthCaptionGap + widthCaptionHeight + CompactMetrics.ViewportInset;
+            bottom = compact ? 12 : 52;
+            // The flange measure needs room beyond the name of the y axis.
+            if (!compact) right = Math.Max(right, detailWidth + 60);
+        }
         if (orientationPreview) { left = 38; right = 38; top = 40; bottom = 32; }
         bool topLeft = orientationPreview && alignOrientationTopLeft;
         if (topLeft)
@@ -173,6 +186,13 @@ public sealed class SectionPreviewDrawingLayout
         var layout = new SectionPreviewDrawingLayout(scale, bounds, geometry.Height);
         var dimensions = new List<PreviewDrawingDimension>();
         Point Project(Point point) => layout.Project(point);
+        // Along the axis from its tip, and across it.
+        Rect AxisName(PreviewDrawingAxis axis, Size name, (double Along, double Across) offset)
+        {
+            Vector direction = axis.Direction;
+            Point center = axis.End + direction * offset.Along + new Vector(-direction.Y, direction.X) * offset.Across;
+            return FitText(new Rect(center - new Vector(name.Width / 2, name.Height / 2), name), size);
+        }
         Rect Caption(string key, Point point, bool centered = false)
         {
             var textSize = textSizes[key];
@@ -184,24 +204,18 @@ public sealed class SectionPreviewDrawingLayout
             bool vertical = dimension.Key == "h";
             if (geometry.Type == SectionEditorType.TSection && vertical)
                 start = new(Project(geometry.Dimensions["tw"].Start).X, start.Y);
-            if (geometry.Type == SectionEditorType.TSection && dimension.Key == "b")
-            {
-                // The width belongs to the upper flange. Extend from its lower
-                // outer corners to the common width dimension below the profile.
-                double flangeBottom = geometry.Height - geometry.Dimensions["tf"].Value;
-                start = Project(new(0, flangeBottom));
-                end = Project(new(geometry.Width, flangeBottom));
-            }
-            double measureY = bounds.Bottom + WidthLineOffset;
+            bool above = widthAbove && !vertical;
+            if (above) { start = bounds.TopLeft; end = bounds.TopRight; }
+            double measureY = above ? bounds.Top - WidthLineOffset : bounds.Bottom + WidthLineOffset;
             Point a = vertical ? new(bounds.Left - heightOffset, start.Y) : new(start.X, measureY);
             Point b = vertical ? new(bounds.Left - heightOffset, end.Y) : new(end.X, measureY);
-            var normal = vertical ? new Vector(-5, 0) : new Vector(0, 5);
+            var normal = vertical ? new Vector(-5, 0) : new Vector(0, above ? -5 : 5);
             var lines = new List<PreviewDrawingLine> { new(start + normal, a + normal), new(end + normal, b + normal) };
             var arrows = new List<PreviewDrawingArrow>();
             AddDimension(a, b, lines, arrows);
             var caption = Caption(dimension.Key, vertical
                 ? new(a.X - textSizes[dimension.Key].Width - 8, (a.Y + b.Y - textSizes[dimension.Key].Height) / 2)
-                : new((a.X + b.X) / 2, a.Y + WidthCaptionGap), !vertical);
+                : new((a.X + b.X) / 2, above ? a.Y - WidthCaptionGap - textSizes[dimension.Key].Height : a.Y + WidthCaptionGap), !vertical);
             if (compact && vertical)
             {
                 var textSize = textSizes[dimension.Key];
@@ -271,8 +285,14 @@ public sealed class SectionPreviewDrawingLayout
                 Vector opening = RadiusDirection(dimension);
                 // Prefer a short technical leader attached to the actual arc point.
                 // Alternatives remain straight and geometry-relative when labels collide.
-                foreach (double angle in new[] { RadiusLeaderAngleDegrees, 45d, 20d, 55d, 10d, 65d, 5d, 75d, 2d })
-                foreach (double length in new[] { RadiusLeaderLength, 34d, 36d, 40d, 48d, 64d, 80d, 96d, 112d, 144d, 176d, 208d, 240d, 280d, 320d })
+                double[] angles = [RadiusLeaderAngleDegrees, 45, 20, 55, 10, 65, 5, 75, 2];
+                double[] lengths = [RadiusLeaderLength, 34, 36, 40, 48, 64, 80, 96, 112, 144, 176, 208, 240, 280, 320];
+                // The y axis of a T section lies close to the radius: there a short leader matters more than its angle.
+                var leaders = widthAbove
+                    ? new[] { angles.Where(a => a is >= 20 and <= 65), angles.Where(a => a is < 20 or > 65) }
+                        .SelectMany(group => lengths.SelectMany(length => group.Select(angle => (angle, length))))
+                    : angles.SelectMany(angle => lengths.Select(length => (angle, length)));
+                foreach (var (angle, length) in leaders)
                 {
                     double radians = angle * Math.PI / 180;
                     var direction = new Vector(Math.Cos(radians), Math.Sign(opening.Y) * Math.Sin(radians));
@@ -333,22 +353,30 @@ public sealed class SectionPreviewDrawingLayout
                     double outerCenter = Math.Max(CompactMetrics.ViewportInset + rotatedSize.Height / 2,
                         Math.Min(a.Y, b.Y) - CompactMetrics.FlangeExtension - rotatedSize.Height / 2);
                     double axisY = layout.Axes.Single(axis => axis.Axis == SectionAxisDesignation.Y).Start.Y;
-                    var captionCenters = new[] { outerCenter,
+                    IEnumerable<double> captionCenters = new[] { outerCenter,
                         axisY - CompactMetrics.Clearance - rotatedSize.Height / 2,
                         bounds.Top + CompactMetrics.Clearance + rotatedSize.Height / 2,
-                        CompactMetrics.ViewportInset + rotatedSize.Height / 2 }
-                        .Concat(geometry.Type == SectionEditorType.TSection
-                            ? new[] { (a.Y + b.Y) / 2,
-                                bounds.Bottom - PreviewDrawingArrow.Length - CompactMetrics.Clearance - rotatedSize.Height / 2,
-                                dimensions.Single(d => d.Key == "h").TextBounds.Bottom + CompactMetrics.Clearance + rotatedSize.Height / 2 } : []);
+                        CompactMetrics.ViewportInset + rotatedSize.Height / 2 };
+                    if (widthAbove)
+                    {
+                        // Between the extension lines of the height, directly below the flange arrow; above the flange only without room there.
+                        double arrowEnd = Math.Max(a.Y, b.Y) + PreviewDrawingArrow.Length, half = rotatedSize.Height / 2;
+                        double lowest = bounds.Bottom - CompactMetrics.Clearance - half, inside = Math.Min(arrowEnd + CompactMetrics.Clearance + half, lowest);
+                        if (inside - half >= arrowEnd + .5) captionCenters = captionCenters.Prepend(inside);
+                        // A long caption may begin beside the arrow rather than be left out.
+                        captionCenters = captionCenters.Append(lowest);
+                    }
                     foreach (double centerY in captionCenters)
                     {
                         var caption = new Rect(new Point(a.X - CompactMetrics.FlangeCaptionGap - rotatedSize.Width,
                             centerY - rotatedSize.Height / 2), rotatedSize);
                         if (!new Rect(size).Contains(caption)) continue;
                         var extended = lines.ToArray();
+                        // The measure line ends before the lower extension line of the height.
+                        double captionEnd = caption.Bottom + CompactMetrics.Clearance;
+                        if (widthAbove && caption.Bottom < bounds.Bottom) captionEnd = Math.Min(captionEnd, bounds.Bottom - CompactMetrics.Clearance);
                         extended[^1] = new(new(a.X, Math.Min(Math.Min(lines[^1].Start.Y, lines[^1].End.Y), caption.Top - CompactMetrics.Clearance)),
-                            new(a.X, Math.Max(Math.Max(lines[^1].Start.Y, lines[^1].End.Y), caption.Bottom + CompactMetrics.Clearance)));
+                            new(a.X, Math.Max(Math.Max(lines[^1].Start.Y, lines[^1].End.Y), captionEnd)));
                         if (arrows.Any(arrow => arrow.Bounds.Intersects(caption))
                             || extended.Any(line => IntersectsText(line, caption))) continue;
                         yield return new(dimension.Key, labels[dimension.Key], caption, extended, arrows, true);
@@ -385,8 +413,24 @@ public sealed class SectionPreviewDrawingLayout
             return firstLines.Any(line => secondLines.Any(other => LinesCross(line, other)));
         }
         bool allowLeaderCrossings = false;
+        // The centroid of a T section lies near its flange, where the dimensions gather. Its axis names therefore take their
+        // places first, y at the tip and z beside the arrow below the width, and the other dimensions keep clear of them.
+        PreviewDrawingAxis[]? namedAxes = widthAbove ? layout.Axes.Select(axis => axis with { LabelBounds = AxisName(axis, axis.LabelBounds.Size,
+            axis.Axis == SectionAxisDesignation.Z ? BesideArrow : (10, 0)) }).ToArray() : null;
+        if (namedAxes is not null && namedAxes.Any(axis => dimensions.Any(d => d.TextBounds.Inflate(2).Intersects(axis.LabelBounds)
+            || d.Lines.Any(line => IntersectsText(line, axis.LabelBounds)) || d.Arrows.Any(arrow => arrow.Bounds.Intersects(axis.LabelBounds))))) namedAxes = null;
+        bool ObstructsAxis(PreviewDrawingDimension candidate, PreviewDrawingAxis axis)
+        {
+            Rect name = axis.LabelBounds.Inflate(1);
+            return candidate.TextBounds.Intersects(name.Inflate(2)) || candidate.TextBounds.Intersects(axis.ArrowBounds.Inflate(2))
+                || IntersectsText(new(axis.Start, axis.End), candidate.TextBounds.Inflate(1))
+                || candidate.Lines.Any(line => IntersectsText(line, name)) || candidate.Arrows.Any(a => a.Bounds.Intersects(name))
+                || candidate.Key == "r" && IntersectsText(candidate.Lines[0], axis.ArrowBounds.Inflate(1));
+        }
         bool Fits(PreviewDrawingDimension candidate)
         {
+            if (candidate.Lines.Any(line => IntersectsText(line, candidate.TextBounds))
+                || namedAxes is not null && namedAxes.Any(axis => ObstructsAxis(candidate, axis))) return false;
             var text = candidate.TextBounds.Inflate(2);
             // Web and radius captions can use the empty space beside the web.
             if (IsFixedWebMeasure(candidate.Key) || candidate.Key == "r"
@@ -421,13 +465,12 @@ public sealed class SectionPreviewDrawingLayout
         bool preferAxisTip = compact;
         bool PlaceAxisLabels()
         {
+            if (namedAxes is not null) { layout.Axes = namedAxes; return true; }
             var placed = new List<PreviewDrawingAxis>();
             bool Next(int index)
             {
                 if (index == sourceAxes.Count) { layout.Axes = placed.ToArray(); return true; }
                 var axis = sourceAxes[index];
-                Vector direction = axis.End - axis.Start; direction /= direction.Length;
-                var normal = new Vector(-direction.Y, direction.X);
                 Size labelSize = axisSizes[axis.Axis];
                 var distances = new[] { 10d, 26d, 42d };
                 var offsets = new[] { 0d, 20d, -20d, 40d, -40d, 60d, -60d };
@@ -439,8 +482,7 @@ public sealed class SectionPreviewDrawingLayout
                 if (preferAxisTip && axis.Axis == SectionAxisDesignation.Y) positions = positions.Take(1);
                 foreach (var (distance, offset) in positions)
                 {
-                    Point center = axis.End + direction * distance + normal * offset;
-                    var label = FitText(new Rect(center - new Vector(labelSize.Width / 2, labelSize.Height / 2), labelSize), size);
+                    var label = AxisName(axis, labelSize, (distance, offset));
                     if (compact && sourceAxes.Any(other => other.ArrowBounds.Inflate(CompactMetrics.Clearance).Intersects(label)
                         || IntersectsText(new(other.Start, other.End), label.Inflate(CompactMetrics.Clearance)))) continue;
                     if (bounds.Intersects(label) || placed.Any(a => a.LabelBounds.Inflate(4).Intersects(label))
@@ -455,10 +497,17 @@ public sealed class SectionPreviewDrawingLayout
             }
             return Next(0);
         }
+        PreviewDrawingDimension[][] usable = [];
+        bool Search()
+        {
+            // What collides with the fixed dimensions never fits. Sorting it out once keeps the search short.
+            usable = candidates.Select(group => group.Where(Fits).ToArray()).ToArray();
+            return usable.All(group => group.Length > 0) && Place(0);
+        }
         bool Place(int index)
         {
             if (index == details.Length) return PlaceAxisLabels();
-            foreach (var candidate in candidates[index].Where(Fits))
+            foreach (var candidate in usable[index].Where(Fits))
             {
                 dimensions.Add(candidate);
                 if (Place(index + 1)) return true;
@@ -466,20 +515,26 @@ public sealed class SectionPreviewDrawingLayout
             }
             return false;
         }
-        bool placed = Place(0);
+        bool placed = Search();
+        if (!placed && namedAxes is not null)
+        {
+            // Without room for every dimension the names give way as for the other forms.
+            namedAxes = null;
+            placed = Search();
+        }
         if (!placed && preferAxisTip)
         {
             // Try the existing dimension alternatives before moving y away
             // from its tip; relax that preference only if none of them fit.
             preferAxisTip = false;
-            placed = Place(0);
+            placed = Search();
         }
         if (!placed)
         {
             // In extreme aspect ratios a leader may have to cross another thin line.
             // Keep text and arrow heads clear instead of falling back to overlapping labels.
             allowLeaderCrossings = true;
-            placed = Place(0);
+            placed = Search();
         }
         if (!placed)
         {

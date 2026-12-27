@@ -87,8 +87,10 @@ public sealed class SectionPreviewRenderingTests : SectionDefinitionPrototypeTes
                     if (dimension.Key == "b")
                     {
                         double measureY = dimension.Lines[2].Start.Y;
-                        Assert.Equal(layout.ProfileBounds.Bottom + 28, measureY, 8);
-                        Assert.Equal(6, dimension.TextBounds.Top - measureY, 8);
+                        // A T section carries its width above the flange, every other form below the profile, at the same distances.
+                        bool above = type == SectionEditorType.TSection;
+                        Assert.Equal(above ? layout.ProfileBounds.Top - 28 : layout.ProfileBounds.Bottom + 28, measureY, 8);
+                        Assert.Equal(6, above ? measureY - dimension.TextBounds.Bottom : dimension.TextBounds.Top - measureY, 8);
                     }
                     if (dimension.Key == "tf")
                     {
@@ -363,7 +365,7 @@ public sealed class SectionPreviewRenderingTests : SectionDefinitionPrototypeTes
         var vm = new SectionDefinitionViewModel(); vm.SelectForm(SectionEditorType.TSection); Fill(vm, false);
         Commit(vm, "r", "0"); Commit(vm, "tf", "1.7"); Assert.NotNull(vm.Section);
         var geometry = vm.Preview!;
-        var layout = SectionPreviewDrawingLayout.Create(geometry, new(420, 440), UnitCatalog.Millimeter,
+        var layout = SectionPreviewDrawingLayout.Create(geometry, new(420, 404), UnitCatalog.Millimeter,
             text => SchematicText.Measure(text, SpanDraft.Desktop.Controls.AppTypography.Typeface, 12));
         var axis = layout.Axes.Single(a => a.Axis == SectionAxisDesignation.Y);
         var initialMeasureY = layout.Project(geometry.Dimensions["tw"].Start).Y - 24;
@@ -427,15 +429,7 @@ public sealed class SectionPreviewRenderingTests : SectionDefinitionPrototypeTes
                     text => SchematicText.Measure(text, SpanDraft.Desktop.Controls.AppTypography.Typeface, 12));
                 var web = layout.Dimensions.Single(d => d.Key == "tw");
                 double preferredLeft = layout.Project(geometry.Dimensions["tw"].End).X + 28;
-                if (type != SectionEditorType.TSection || Math.Abs(preferredLeft - web.TextBounds.Left) < 1e-10)
-                    Assert.Equal(preferredLeft, web.TextBounds.Left, 10);
-                else
-                {
-                    Assert.True(web.TextBounds.Left > preferredLeft);
-                    var preferredCaption = new Rect(new Point(preferredLeft, web.TextBounds.Top), web.TextBounds.Size);
-                    Assert.Contains(layout.Dimensions.Single(d => d.Key == "b").Lines.Take(2),
-                        line => LineIntersectsLabel(line, preferredCaption.Inflate(2)));
-                }
+                Assert.Equal(preferredLeft, web.TextBounds.Left, 10);
                 Assert.Equal(web.TextBounds.Left - 4, web.Lines[2].End.X, 10);
                 Assert.True(web.TextBounds.Top > layout.ProfileBounds.Top + geometry.Dimensions["tf"].Value * layout.Scale);
                 Assert.True(web.TextBounds.Bottom < layout.ProfileBounds.Bottom - geometry.Dimensions["tf"].Value * layout.Scale);
@@ -514,25 +508,8 @@ public sealed class SectionPreviewRenderingTests : SectionDefinitionPrototypeTes
                     Assert.Equal(layout.Project(radius.End), line.Start); Assert.Equal(line.Start, arrow.Tip);
                     Vector ray = line.End - line.Start;
                     double angle = Math.Atan2(Math.Abs(ray.Y), ray.X) * 180 / Math.PI;
-                    if (type != SectionEditorType.TSection || Math.Abs(angle - 35) < 1e-10 && Math.Abs(ray.Length - 32) < 1e-10)
-                    {
-                        Assert.Equal(32, ray.Length, 10);
-                        Assert.Equal(35, angle, 10);
-                    }
-                    else
-                    {
-                        // The new long flange extensions can obstruct the preferred
-                        // leader or caption. Keep the geometry attachment and avoid them.
-                        Assert.InRange(ray.Length, 32 - 1e-10, 320 + 1e-10);
-                        double radians = 35 * Math.PI / 180;
-                        Point preferredEnd = line.Start + new Vector(Math.Cos(radians), Math.Sign(ray.Y) * Math.Sin(radians)) * 32;
-                        var preferredCaption = new Rect(new Point(preferredEnd.X + 4, preferredEnd.Y - drawing.TextBounds.Height / 2), drawing.TextBounds.Size);
-                        var preferredLeader = new PreviewDrawingLine(line.Start, preferredEnd);
-                        Assert.Contains(layout.Dimensions.Single(d => d.Key == "b").Lines.Take(2), extension =>
-                            LineIntersectsLabel(extension, preferredCaption.Inflate(2)) || LineIntersectsLabel(preferredLeader,
-                                new Rect(new Point(extension.Start.X - .5, Math.Min(extension.Start.Y, extension.End.Y)),
-                                    new Size(1, Math.Abs(extension.End.Y - extension.Start.Y)))));
-                    }
+                    Assert.Equal(32, ray.Length, 10);
+                    Assert.Equal(35, angle, 10);
                     Assert.Equal(line.End.X + 4, drawing.TextBounds.Left, 10);
                     Assert.Equal(line.End.Y, drawing.TextBounds.Center.Y, 10);
                     Assert.Equal(ray.X / ray.Length, arrow.TailDirection.X, 10);
@@ -543,7 +520,7 @@ public sealed class SectionPreviewRenderingTests : SectionDefinitionPrototypeTes
     }
     [Theory]
     [InlineData("de-DE")] [InlineData("en-US")]
-    public void WidthDimensionsStayBelowProfilesAndTExtensionsReachActualFlangeCorners(string culture)
+    public void WidthDimensionsStayBelowProfilesAndAboveTheFlangeOfATSection(string culture)
     {
         using var scope = new UiCultureScope(culture);
         foreach (var type in new[] { SectionEditorType.Rectangle, SectionEditorType.RectangularHollow,
@@ -563,8 +540,10 @@ public sealed class SectionPreviewRenderingTests : SectionDefinitionPrototypeTes
                     Assert.Equal(3, width.Lines.Count); Assert.Equal(2, width.Arrows.Count);
                     Assert.Equal(layout.ProfileBounds.Left, width.Arrows[0].Tip.X, 10);
                     Assert.Equal(layout.ProfileBounds.Right, width.Arrows[1].Tip.X, 10);
-                    Assert.All(width.Arrows, arrow => Assert.Equal(layout.ProfileBounds.Bottom + 28, arrow.Tip.Y, 10));
-                    Assert.True(width.TextBounds.Top > layout.ProfileBounds.Bottom);
+                    bool above = type == SectionEditorType.TSection;
+                    double measureY = above ? layout.ProfileBounds.Top - 28 : layout.ProfileBounds.Bottom + 28;
+                    Assert.All(width.Arrows, arrow => Assert.Equal(measureY, arrow.Tip.Y, 10));
+                    Assert.Equal(6, above ? measureY - width.TextBounds.Bottom : width.TextBounds.Top - measureY, 10);
                     var height = layout.Dimensions.Single(d => d.Key == "h");
                     Assert.Equal(layout.ProfileBounds.Bottom, height.Arrows[0].Tip.Y, 10);
                     Assert.Equal(layout.ProfileBounds.Top, height.Arrows[1].Tip.Y, 10);
@@ -582,18 +561,15 @@ public sealed class SectionPreviewRenderingTests : SectionDefinitionPrototypeTes
                         Assert.Contains(geometry.Contours.SelectMany(c => c), segment =>
                             (Math.Abs(segment.Start.X - physicalWebLeft) < 1e-12 && Math.Abs(segment.Start.Y) < 1e-12)
                             || (Math.Abs(segment.End.X - physicalWebLeft) < 1e-12 && Math.Abs(segment.End.Y) < 1e-12));
-                        double flangeBottom = geometry.Height - geometry.Dimensions["tf"].Value;
-                        Assert.Equal(layout.Project(new Point(0, flangeBottom)) + new Vector(0, 5), width.Lines[0].Start);
-                        Assert.Equal(layout.Project(new Point(geometry.Width, flangeBottom)) + new Vector(0, 5), width.Lines[1].Start);
-                        foreach (var corner in new[] { new Point(0, flangeBottom), new Point(geometry.Width, flangeBottom) })
-                            Assert.Contains(geometry.Contours.SelectMany(c => c), segment =>
-                                ((Vector)(segment.Start - corner)).Length < 1e-12 || ((Vector)(segment.End - corner)).Length < 1e-12);
-                        Assert.All(width.Lines.Take(2), line =>
+                        // The extension lines begin at the upper corners of the flange and run away from the profile.
+                        Point[] corners = [new(0, geometry.Height), new(geometry.Width, geometry.Height)];
+                        for (int i = 0; i < corners.Length; i++)
                         {
-                            Assert.Equal(flangeBottom * layout.Scale + 28, line.End.Y - line.Start.Y, 10);
-                            Assert.Equal(layout.ProfileBounds.Bottom + 33, line.End.Y, 10);
-                            Assert.True(line.End.Y > line.Start.Y);
-                        });
+                            Assert.Equal(layout.Project(corners[i]) - new Vector(0, 5), width.Lines[i].Start);
+                            Assert.Equal(layout.Project(corners[i]) - new Vector(0, 33), width.Lines[i].End);
+                            Assert.Contains(geometry.Contours.SelectMany(c => c), segment =>
+                                ((Vector)(segment.Start - corners[i])).Length < 1e-12 || ((Vector)(segment.End - corners[i])).Length < 1e-12);
+                        }
                         Assert.Equal(complete ? QuantityFormatter.FormatInputEquation("b", geometry.Width, units[QuantityKind.SectionDimension]) : "b", width.Text);
                     }
                     else
