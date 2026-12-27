@@ -1,45 +1,65 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels" xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
+    xmlns:controls="clr-namespace:SpanDraft.Desktop.Controls"
     x:Class="SpanDraft.Desktop.Views.LibraryImportView" x:DataType="vm:LibraryImportModel">
-  <!-- The preview of an import, conflicts first. Nothing is written before it is confirmed. -->
+  <!-- The preview of an import, conflicts first. Nothing is written before it is confirmed. Heading, rows and the decision for
+       all conflicts share their column widths. An entry is renamed in its own line, so neither the list nor the dialog moves. The lines are no choice of their own: Tab goes from decision to decision. -->
   <UserControl.Styles>
-    <Style Selector="ListBox.importRows ListBoxItem">
-      <Setter Property="Padding" Value="8,4" />
+    <Style Selector="ListBox.materialEntries#ImportRows ListBoxItem">
+      <Setter Property="Padding" Value="24,4" />
       <Setter Property="MinHeight" Value="40" />
       <Setter Property="Focusable" Value="False" />
     </Style>
+    <Style Selector="TextBlock.covered"><Setter Property="Opacity" Value="0" /></Style>
+    <Style Selector="ListBox#ImportRows ListBoxItem:selected /template/ ContentPresenter, ListBox#ImportRows ListBoxItem:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
   </UserControl.Styles>
-  <StackPanel Margin="24" Spacing="12">
-    <TextBlock x:Name="ImportSource" Text="{Binding Source}" FontWeight="Medium" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Source}" />
-    <TextBlock x:Name="ImportNotice" Text="{Binding Notice}" IsVisible="{Binding HasNotice}" Foreground="{DynamicResource Error}" TextWrapping="Wrap" />
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding HasConflicts}">
-      <TextBlock Text="{x:Static resources:Strings.LibraryImportAllConflicts}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-      <ComboBox x:Name="AllConflicts" Grid.Column="1" Width="190" Height="32" MinHeight="32" ItemsSource="{Binding ConflictChoices}" SelectedItem="{Binding AllConflicts}"
-          PlaceholderText="{x:Static resources:Strings.LibraryImportChoose}" AutomationProperties.Name="{x:Static resources:Strings.LibraryImportAllConflicts}">
-        <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:LibraryImportChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
-      </ComboBox>
-    </Grid>
-    <ListBox x:Name="ImportRows" Classes="importRows" ItemsSource="{Binding Rows}" MaxHeight="340" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+  <StackPanel>
+    <StackPanel Margin="24,12" Spacing="8">
+      <Grid ColumnDefinitions="*,Auto,192" ColumnSpacing="16" MinHeight="32">
+        <TextBlock x:Name="ImportSource" Text="{Binding Source}" FontWeight="Medium" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Source}" />
+        <TextBlock Grid.Column="1" Text="{x:Static resources:Strings.LibraryImportAllConflicts}" IsVisible="{Binding HasConflicts}" VerticalAlignment="Center" />
+        <ComboBox x:Name="AllConflicts" Grid.Column="2" IsVisible="{Binding HasConflicts}" Height="32" MinHeight="32" HorizontalAlignment="Stretch" ItemsSource="{Binding ConflictChoices}" SelectedItem="{Binding AllConflicts}"
+            PlaceholderText="{x:Static resources:Strings.LibraryImportChoose}" AutomationProperties.Name="{x:Static resources:Strings.LibraryImportAllConflicts}">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:LibraryImportChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+      </Grid>
+      <TextBlock x:Name="ImportNotice" Text="{Binding Notice}" IsVisible="{Binding HasNotice}" Foreground="{DynamicResource Error}" TextWrapping="Wrap" />
+    </StackPanel>
+    <Border x:Name="ImportHeader" Classes="dialogTableHeader">
+      <Grid ColumnDefinitions="*,248,192" ColumnSpacing="16">
+        <TextBlock Classes="tableHeader" Text="{x:Static resources:Strings.LibraryImportEntry}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Classes="tableHeader" Text="{x:Static resources:Strings.LibraryHistoryStatus}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Classes="tableHeader" Text="{x:Static resources:Strings.LibraryImportAction}" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+    <ListBox x:Name="ImportRows" Classes="materialEntries dialogTable" ItemsSource="{Binding Rows}" Height="360" AutomationProperties.Name="{Binding Title}">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:LibraryImportRow">
-          <Grid ColumnDefinitions="*,190" ColumnSpacing="12" RowDefinitions="Auto,Auto">
-            <StackPanel VerticalAlignment="Center">
-              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-              <TextBlock Text="{Binding State}" Classes="secondary" TextWrapping="Wrap" />
-            </StackPanel>
-            <ComboBox Grid.Column="1" Height="32" MinHeight="32" HorizontalAlignment="Stretch" VerticalAlignment="Center" IsVisible="{Binding HasChoices}"
+          <Grid ColumnDefinitions="*,248,192" ColumnSpacing="16">
+            <Grid ColumnDefinitions="24,*" ColumnSpacing="8" MinHeight="32">
+              <controls:LibraryEntryIcon Form="{Binding Form}" Code="{Binding Code}" />
+              <TextBlock Grid.Column="1" Text="{Binding Name}" IsVisible="{Binding !IsRenaming}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+            </Grid>
+            <!-- The problem of a new name covers the state, which keeps its place: a decision never changes the height of a line. -->
+            <Panel Grid.Column="1">
+              <TextBlock x:Name="RowState" Text="{Binding State}" Classes.secondary="{Binding !IsConflict}" Classes.covered="{Binding ShowsProblem}" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <TextBlock x:Name="RowProblem" Text="{Binding Problem}" IsVisible="{Binding ShowsProblem}" Foreground="{DynamicResource Error}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </Panel>
+            <ComboBox Grid.Column="2" Height="32" MinHeight="32" HorizontalAlignment="Stretch" VerticalAlignment="Center" IsVisible="{Binding HasChoices}"
                 ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" PlaceholderText="{x:Static resources:Strings.LibraryImportChoose}" AutomationProperties.Name="{Binding Name}">
               <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:LibraryImportChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
             </ComboBox>
-            <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,190" ColumnSpacing="12" Margin="0,4,0,0" IsVisible="{Binding IsRenaming}">
-              <TextBlock Text="{Binding Problem}" IsVisible="{Binding HasProblem}" Foreground="{DynamicResource Error}" VerticalAlignment="Center" HorizontalAlignment="Right" TextWrapping="Wrap" />
-              <TextBox Grid.Column="1" Height="32" MinHeight="32" VerticalContentAlignment="Center" Text="{Binding NewName}" AutomationProperties.Name="{x:Static resources:Strings.LibraryImportNewName}" />
-            </Grid>
+            <!-- Without a choice it still says what happens, in line with the text of the boxes. -->
+            <TextBlock x:Name="FixedAction" Grid.Column="2" Margin="12,0,0,0" Classes="secondary" IsVisible="{Binding !HasChoices}" Text="{Binding Choice.Label, FallbackValue=''}" VerticalAlignment="Center" />
+            <!-- The new name takes the place of the name; it comes after the decision for the Tab key. -->
+            <TextBox x:Name="NewName" Margin="32,0,0,0" Height="32" MinHeight="32" VerticalAlignment="Center" VerticalContentAlignment="Center" IsVisible="{Binding IsRenaming}" Text="{Binding NewName}"
+                ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{x:Static resources:Strings.LibraryImportNewName}" />
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <CheckBox x:Name="ImportGroups" IsVisible="{Binding HasGroups}" IsChecked="{Binding WithGroups}" Content="{Binding GroupsLabel}" />
-    <TextBlock x:Name="ImportSummary" Text="{Binding Summary}" Classes="secondary" TextWrapping="Wrap" />
+    <Border IsVisible="{Binding HasGroups}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="24,4">
+      <CheckBox x:Name="ImportGroups" IsChecked="{Binding WithGroups}" Content="{Binding GroupsLabel}" />
+    </Border>
   </StackPanel>
 </UserControl>

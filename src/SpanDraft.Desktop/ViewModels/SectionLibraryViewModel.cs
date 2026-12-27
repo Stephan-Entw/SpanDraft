@@ -273,9 +273,16 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
             }
             _selectedRow = value;
             _selectedKey = value is null ? null : value.EntryKey;
+            _proposedKey = null;
             Notify(nameof(SelectedRow)); SelectionChanged();
         }
     }
+
+    // The entry the page selected by itself when it opened, until the user chooses or saves one.
+    private string? _proposedKey;
+
+    /// <summary>The name of the selected library entry, if the user chose it and not the page.</summary>
+    internal string? ChosenName => _selectedRow?.Choice is { IsProject: false } choice && _selectedKey != _proposedKey ? choice.Entry.Name : null;
 
     private bool _leaving;
 
@@ -400,7 +407,7 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
     private void RefreshCore(string? preferred, string? block)
     {
         string? fallbackBlock = null;
-        if (preferred is not null) { _selectedKey = $"library:{preferred}"; _error = null; }
+        if (preferred is not null) { _selectedKey = $"library:{preferred}"; _proposedKey = null; _error = null; }
         var library = _owner.UserSections;
         // A filter whose group no longer exists falls back to all groups; the same for favorites without any favorite.
         var keys = FilterKeys(library);
@@ -411,7 +418,7 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
         {
             _initialized = true;
             _expanded.Add("favorites");
-            if (_selectedKey is null && Rows.Count == 0) _selectedKey = FirstEntryKey(library);
+            if (_selectedKey is null && Rows.Count == 0) _selectedKey = _proposedKey = FirstEntryKey(library);
             if (_selectedKey is { } initial && initial.StartsWith("library:", StringComparison.Ordinal) && library.Find(initial[8..]) is { } entry)
                 _expanded.Add(library.GroupOf(entry) is { } group ? $"user:{group.Name}" : $"shape:{SectionForms.Of(entry.Section)}");
         }

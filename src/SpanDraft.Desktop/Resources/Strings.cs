@@ -777,6 +777,9 @@ public static class Strings
     public static string LibraryRestoreBlocked => Get(nameof(LibraryRestoreBlocked));
     public static string LibraryHistoryTitle => Get(nameof(LibraryHistoryTitle));
     public static string LibraryHistoryIntro => Get(nameof(LibraryHistoryIntro));
+    public static string LibraryHistoryReason => Get(nameof(LibraryHistoryReason));
+    public static string LibraryHistoryEntries => Get(nameof(LibraryHistoryEntries));
+    public static string LibraryHistoryStatus => Get(nameof(LibraryHistoryStatus));
     public static string LibraryHistoryEmpty => Get(nameof(LibraryHistoryEmpty));
     public static string LibraryHistoryBlockedNewer => Get(nameof(LibraryHistoryBlockedNewer));
     public static string LibraryHistoryBlockedForeign => Get(nameof(LibraryHistoryBlockedForeign));
@@ -802,6 +805,8 @@ public static class Strings
     public static string LibraryImportDuplicate => Get(nameof(LibraryImportDuplicate));
     public static string LibraryImportNameRepeated => Get(nameof(LibraryImportNameRepeated));
     public static string LibraryImportInvalid => Get(nameof(LibraryImportInvalid));
+    public static string LibraryImportEntry => Get(nameof(LibraryImportEntry));
+    public static string LibraryImportAction => Get(nameof(LibraryImportAction));
     public static string LibraryImportAdd => Get(nameof(LibraryImportAdd));
     public static string LibraryImportRename => Get(nameof(LibraryImportRename));
     public static string LibraryImportReplace => Get(nameof(LibraryImportReplace));
@@ -823,6 +828,10 @@ public static class Strings
     public static string LibraryImportNewer => Get(nameof(LibraryImportNewer));
     public static string LibraryExportTitle => Get(nameof(LibraryExportTitle));
     public static string LibraryExportAll => Get(nameof(LibraryExportAll));
+    public static string LibraryExportAllHits => Get(nameof(LibraryExportAllHits));
+    public static string LibraryExportCount => Get(nameof(LibraryExportCount));
+    public static string LibraryExportMaterialsCount => Get(nameof(LibraryExportMaterialsCount));
+    public static string LibraryExportNoHits => Get(nameof(LibraryExportNoHits));
     public static string LibraryExportConfirm => Get(nameof(LibraryExportConfirm));
     public static string LibraryExportDone => Get(nameof(LibraryExportDone));
     public static string LibraryExportItself => Get(nameof(LibraryExportItself));

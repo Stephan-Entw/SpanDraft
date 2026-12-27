@@ -439,6 +439,18 @@
     <Setter Property="Background" Value="{DynamicResource AccentSubtle}" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
+  <!-- A table that fills a dialog from edge to edge: rows and heading band start at the padding of the dialog. -->
+  <Style Selector="ListBox.materialEntries.dialogTable ListBoxItem">
+    <Setter Property="Padding" Value="24,0" />
+    <Setter Property="MinHeight" Value="{DynamicResource TableRowHeight}" />
+  </Style>
+  <Style Selector="Border.dialogTableHeader">
+    <Setter Property="Background" Value="{DynamicResource TableHeaderBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+    <Setter Property="BorderThickness" Value="0,1" />
+    <Setter Property="Padding" Value="24,0" />
+    <Setter Property="MinHeight" Value="{DynamicResource TableHeaderHeight}" />
+  </Style>
   <Style Selector="controls|MaterialTableColumns.materialColumns :is(TextBlock), Grid.materialProperties :is(TextBlock)">
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="FontSize" Value="{DynamicResource BodySize}" />

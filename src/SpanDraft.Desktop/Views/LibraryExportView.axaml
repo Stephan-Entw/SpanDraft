@@ -1,27 +1,58 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels"
+    xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels" xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
+    xmlns:controls="clr-namespace:SpanDraft.Desktop.Controls"
     x:Class="SpanDraft.Desktop.Views.LibraryExportView" x:DataType="vm:LibraryExportModel">
-  <!-- What is written to the file: everything, whole groups or single entries. -->
+  <!-- What is written to the file: everything, whole groups or single entries, listed as on the pages of the libraries. The
+       list keeps its height, so the dialog stays where it is while groups open and the search filters. -->
   <UserControl.Styles>
-    <Style Selector="ListBox.exportRows ListBoxItem">
-      <Setter Property="Padding" Value="8,0" />
-      <Setter Property="MinHeight" Value="32" />
-      <Setter Property="Focusable" Value="False" />
+    <Style Selector="CheckBox">
+      <Setter Property="MinHeight" Value="{DynamicResource TableRowHeight}" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="10,0,0,0" />
     </Style>
-    <Style Selector="CheckBox.entry"><Setter Property="Margin" Value="24,0,0,0" /></Style>
-    <Style Selector="CheckBox.group TextBlock"><Setter Property="FontWeight" Value="Medium" /></Style>
+    <Style Selector="CheckBox.entry"><Setter Property="Margin" Value="30,0,0,0" /></Style>
+    <!-- The current line is no choice of its own: only the boxes select. It is marked while the list has the focus. -->
+    <Style Selector="ListBox#ExportRows ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
+    <Style Selector="ListBox#ExportRows ListBoxItem:selected:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource SurfaceHover}" /></Style>
+    <Style Selector="ListBox#ExportRows ListBoxItem:focus /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource AccentSubtle}" /></Style>
+    <Style Selector="ListBox#ExportRows ListBoxItem" x:DataType="vm:LibraryExportRow"><Setter Property="AutomationProperties.Name" Value="{Binding Title}" /></Style>
   </UserControl.Styles>
-  <StackPanel Margin="24" Spacing="12">
-    <CheckBox x:Name="ExportAll" Margin="8,0,0,0" IsChecked="{Binding AllSelected}" Content="{Binding AllLabel}" />
-    <ListBox x:Name="ExportRows" Classes="exportRows" ItemsSource="{Binding Rows}" MaxHeight="360" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-      <ListBox.ItemTemplate>
-        <DataTemplate x:DataType="vm:LibraryExportRow">
-          <CheckBox IsChecked="{Binding IsSelected}" Classes.entry="{Binding !IsGroup}" Classes.group="{Binding IsGroup}" AutomationProperties.Name="{Binding Title}">
-            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
-          </CheckBox>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
-    <TextBlock x:Name="ExportSummary" Text="{Binding Summary}" Classes="secondary" />
+  <StackPanel>
+    <TextBox x:Name="ExportSearch" Margin="24,12" Width="260" HorizontalAlignment="Left" Height="32" MinHeight="32" VerticalContentAlignment="Center" Text="{Binding Search}"
+        PlaceholderText="{x:Static resources:Strings.SectionSearchShort}" AutomationProperties.Name="{x:Static resources:Strings.SectionSearchShort}" KeyDown="SearchKeyDown">
+      <TextBox.InnerLeftContent><PathIcon Classes="fluentIcon" Margin="10,0,0,0" Foreground="{DynamicResource TextMuted}" Data="{StaticResource OwnIcon.Search}" /></TextBox.InnerLeftContent>
+    </TextBox>
+    <Border Classes="dialogTableHeader">
+      <controls:SelectionCheckBox x:Name="ExportAll" HorizontalAlignment="Left" Padding="10,0,8,0" IsEnabled="{Binding HasHits}" IsChecked="{Binding AllSelected}" Content="{Binding AllLabel}" />
+    </Border>
+    <Panel Height="374">
+      <ListBox x:Name="ExportRows" Classes="materialEntries dialogTable" ItemsSource="{Binding VisibleRows}" AutomationProperties.Name="{Binding Title}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:LibraryExportRow">
+            <controls:SelectionCheckBox Focusable="False" IsChecked="{Binding IsSelected}" Classes.entry="{Binding !IsGroup}" AutomationProperties.Name="{Binding Title}">
+              <Panel>
+                <Grid IsVisible="{Binding IsGroup}" ColumnDefinitions="24,*,Auto" ColumnSpacing="4">
+                  <Button Classes="star" Focusable="False" VerticalAlignment="Center" IsVisible="{Binding CanCollapse}" Click="ExpanderClick" AutomationProperties.Name="{Binding Title}">
+                    <Panel>
+                      <PathIcon Classes="fluentIcon" IsVisible="{Binding IsExpanded}" Data="{StaticResource OwnIcon.ChevronDown}" />
+                      <PathIcon Classes="fluentIcon" IsVisible="{Binding !IsExpanded}" Data="{StaticResource FluentIcon.ChevronRight}" />
+                    </Panel>
+                  </Button>
+                  <TextBlock Grid.Column="1" Classes="tableGroup" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+                  <TextBlock Grid.Column="2" Classes="secondary" Text="{Binding Count}" VerticalAlignment="Center" />
+                </Grid>
+                <Grid IsVisible="{Binding !IsGroup}" ColumnDefinitions="24,*" ColumnSpacing="8">
+                  <controls:LibraryEntryIcon Form="{Binding Form}" Code="{Binding Code}" />
+                  <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+                </Grid>
+              </Panel>
+            </controls:SelectionCheckBox>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock x:Name="ExportNoHits" IsVisible="{Binding !HasHits}" Text="{x:Static resources:Strings.LibraryExportNoHits}" Classes="secondary" HorizontalAlignment="Center" VerticalAlignment="Center" />
+    </Panel>
   </StackPanel>
 </UserControl>

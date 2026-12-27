@@ -10,7 +10,7 @@ Im Ordner **Backups** neben der Bibliotheksdatei bewahrt SpanDraft automatisch d
 
 ## Einträge weitergeben { #weitergeben }
 
-**Exportieren …** schreibt die ausgewählten Einträge oder ganze Gruppen in eine eigene Datei. Favoriten und frühere Stände bleiben bei Ihnen.
+**Exportieren …** schreibt die ausgewählten Einträge oder ganze Gruppen in eine eigene Datei. Haben Sie in der Bibliothek einen eigenen Eintrag gewählt, ist zuerst nur dieser angehakt, sonst alle. Favoriten und frühere Stände bleiben bei Ihnen.
 
 **Importieren …** ergänzt Ihre Bibliothek um die Einträge einer solchen Datei. Die Vorschau zeigt vorher, was neu ist und was sich mit Ihren Einträgen überschneidet. Ist ein Name mit anderem Inhalt schon vergeben, entscheiden Sie: überspringen, umbenennen oder den vorhandenen Eintrag ersetzen. Ohne Ihre Entscheidung wird nichts überschrieben.
 

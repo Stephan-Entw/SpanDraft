@@ -3,6 +3,7 @@ using Avalonia.Platform.Storage;
 using SpanDraft.Core.Materials;
 using SpanDraft.Desktop.Libraries;
 using SpanDraft.Desktop.Persistence;
+using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Resources;
 using SpanDraft.Desktop.Sections;
 using SpanDraft.Desktop.Services;
@@ -24,11 +25,16 @@ public sealed partial class MainWindowViewModel
         return view.File is not null && view.Failure is null && !IsBusy && (sections ? UserSections.All.Count : UserMaterials.All.Count) > 0;
     }
 
-    /// <summary>Lets the user choose entries, all at first, and writes them to a library file of their own.</summary>
+    /// <summary>
+    /// Lets the user choose entries and writes them to a library file of their own. An entry the user chose on the page is
+    /// selected at first, otherwise everything.
+    /// </summary>
     internal Task ExportLibraryAsync(bool sections) => LibraryFileActionAsync(async () =>
     {
         if (_dialogs is null) return null;
-        var model = new LibraryExportModel(Format(Strings.LibraryExportTitle, Noun(sections)), sections ? SectionGroups() : MaterialGroups(), null, n => Entries(n, sections));
+        var model = new LibraryExportModel(Format(Strings.LibraryExportTitle, Noun(sections)), sections ? SectionGroups() : MaterialGroups(),
+            sections ? (_libraryPage as SectionLibraryViewModel)?.ChosenName : (_libraryPage as MaterialSelectionViewModel)?.ChosenName,
+            (selected, all) => Format(sections ? Strings.SectionLibraryFilteredCount : Strings.LibraryExportMaterialsCount, selected, all));
         if (!await _dialogs.ChooseLibraryExportAsync(model) || !model.CanExport) return null;
         string? path = await _dialogs.PickLibraryExportPathAsync(Format(Strings.LibraryExportTitle, Noun(sections)), Noun(sections));
         if (path is null) return null;
@@ -43,16 +49,20 @@ public sealed partial class MainWindowViewModel
         };
     });
 
-    private IEnumerable<(string, IReadOnlyList<string>)> SectionGroups()
+    private IEnumerable<(string, IReadOnlyList<LibraryExportEntry>)> SectionGroups()
     {
         var library = UserSections;
-        static IReadOnlyList<string> Names(IEnumerable<SectionLibraryEntry> entries) => entries.Select(e => e.Name).Order(NaturalComparer.Instance).ToArray();
-        return library.Groups.Select(g => (SectionGroupLabels.Own(g), Names(library.MembersOf(g))))
-            .Concat(SectionForms.All.Select(form => (SectionForms.GroupLabel(form), Names(library.All.Where(e => library.GroupOf(e) is null && SectionForms.Of(e.Section) == form)))));
+        // The same texts as on the page, so the search finds the same.
+        var entries = SectionLibraryListBuilder.Entries(library, ResultPresentation).OrderBy(e => e.Choice.Entry.Name, NaturalComparer.Instance)
+            .ToLookup(e => library.GroupOf(e.Choice.Entry) is { } group ? (group.Name, (SectionEditorType?)null) : (null, e.Choice.Type),
+                e => new LibraryExportEntry(e.Choice.Entry.Name, e.SearchText, Form: e.Choice.Type));
+        return library.Groups.Select(g => (SectionGroupLabels.Own(g), (IReadOnlyList<LibraryExportEntry>)entries[(g.Name, null)].ToArray()))
+            .Concat(SectionForms.All.Select(form => (SectionForms.GroupLabel(form), (IReadOnlyList<LibraryExportEntry>)entries[(null, form)].ToArray())));
     }
 
-    private IEnumerable<(string, IReadOnlyList<string>)> MaterialGroups() => MaterialSelectionViewModel.Categories()
-        .Select(c => (c.Label, (IReadOnlyList<string>)UserMaterials.All.Where(m => m.Category == c.Value).Select(m => m.Name).Order(NaturalComparer.Instance).ToArray()));
+    private IEnumerable<(string, IReadOnlyList<LibraryExportEntry>)> MaterialGroups() => MaterialSelectionViewModel.Categories()
+        .Select(c => (c.Label, (IReadOnlyList<LibraryExportEntry>)UserMaterials.All.Where(m => m.Category == c.Value).OrderBy(m => m.Name, NaturalComparer.Instance)
+            .Select(m => new LibraryExportEntry(m.Name, string.Join('\n', m.OtherStandards.Prepend(m.MaterialNumber).Prepend(m.Name)), Code: MaterialDisplay.CategoryCode(m.Category))).ToArray()));
 
     /// <summary>Adds the entries of another library file after a preview.</summary>
     internal Task ImportLibraryAsync(bool sections) => LibraryFileActionAsync(async () =>

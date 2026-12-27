@@ -753,7 +753,10 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="LibraryHistoryBlockedForeign" xml:space="preserve"><value>Die aktuelle Datei ist keine SpanDraft-{0} und wird nie überschrieben. Versionen können angesehen, aber nicht wiederhergestellt werden.</value></data>
   <data name="LibraryHistoryBlockedAccess" xml:space="preserve"><value>Auf die aktuelle Datei kann nicht zugegriffen werden; sie könnte vorher nicht gesichert werden. Laden Sie die Bibliothek neu, um eine Version wiederherzustellen.</value></data>
   <data name="LibraryHistoryOtherFile" xml:space="preserve"><value>Andere Datei …</value></data>
-  <data name="LibraryHistoryWhen" xml:space="preserve"><value>Gespeichert</value></data>
+  <data name="LibraryHistoryReason" xml:space="preserve"><value>Vorgang</value></data>
+  <data name="LibraryHistoryEntries" xml:space="preserve"><value>Inhalt</value></data>
+  <data name="LibraryHistoryStatus" xml:space="preserve"><value>Status</value></data>
+  <data name="LibraryHistoryWhen" xml:space="preserve"><value>Zeitpunkt</value></data>
   <data name="LibraryVersionExisting" xml:space="preserve"><value>Vorhandener Stand</value></data>
   <data name="LibraryVersionSaved" xml:space="preserve"><value>Gespeichert</value></data>
   <data name="LibraryVersionRepaired" xml:space="preserve"><value>Repariert</value></data>
@@ -773,6 +776,8 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="LibraryImportDuplicate" xml:space="preserve"><value>Gleicher Inhalt wie „{0}“</value></data>
   <data name="LibraryImportNameRepeated" xml:space="preserve"><value>Name kommt im Import mehrfach vor</value></data>
   <data name="LibraryImportInvalid" xml:space="preserve"><value>Ungültig, kann nicht importiert werden</value></data>
+  <data name="LibraryImportEntry" xml:space="preserve"><value>Eintrag</value></data>
+  <data name="LibraryImportAction" xml:space="preserve"><value>Aktion</value></data>
   <data name="LibraryImportAdd" xml:space="preserve"><value>Hinzufügen</value></data>
   <data name="LibraryImportRename" xml:space="preserve"><value>Umbenennen</value></data>
   <data name="LibraryImportReplace" xml:space="preserve"><value>Vorhandenen ersetzen</value></data>
@@ -794,6 +799,10 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="LibraryImportNewer" xml:space="preserve"><value>Die gewählte Datei wurde mit einer neueren SpanDraft-Version gespeichert und kann mit dieser Version nicht importiert werden.</value></data>
   <data name="LibraryExportTitle" xml:space="preserve"><value>Exportieren – {0}</value></data>
   <data name="LibraryExportAll" xml:space="preserve"><value>Alle auswählen</value></data>
+  <data name="LibraryExportAllHits" xml:space="preserve"><value>Alle Treffer auswählen</value></data>
+  <data name="LibraryExportCount" xml:space="preserve"><value>{0} von {1}</value></data>
+  <data name="LibraryExportMaterialsCount" xml:space="preserve"><value>{0} von {1} Werkstoffen</value></data>
+  <data name="LibraryExportNoHits" xml:space="preserve"><value>Kein Eintrag entspricht der Suche.</value></data>
   <data name="LibraryExportConfirm" xml:space="preserve"><value>Exportieren …</value></data>
   <data name="LibraryExportDone" xml:space="preserve"><value>Exportiert: {0} nach „{1}“.</value></data>
   <data name="LibraryExportItself" xml:space="preserve"><value>Dateien, die SpanDraft selbst verwaltet, können nicht durch einen Export ersetzt werden, zum Beispiel beide Bibliotheken und ihre Versionen. Wählen Sie einen anderen Ort oder Namen.</value></data>

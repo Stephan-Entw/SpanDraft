@@ -10,7 +10,7 @@ In the **Backups** folder next to the library file, SpanDraft keeps the last ten
 
 ## Share entries { #share }
 
-**Export…** writes the selected entries or whole groups to a file of their own. Favorites and earlier versions stay with you.
+**Export…** writes the selected entries or whole groups to a file of their own. If you selected one of your entries in the library, only that one is ticked at first, otherwise all are. Favorites and earlier versions stay with you.
 
 **Import…** adds the entries of such a file to your library. A preview first shows what is new and what overlaps with your entries. If a name is already used for different content, you decide: skip, rename or replace the existing entry. Nothing is overwritten without your decision.
 

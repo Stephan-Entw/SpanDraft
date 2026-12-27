@@ -359,4 +359,78 @@ public sealed class LibraryExchangeTests
         Assert.Equal(["B"], SectionLibraryCodec.Deserialize(files.Content(Other)!).All.Select(e => e.Name));
         Assert.Equal([Other], files.Writes);
     }
+
+    private static LibraryExportModel Export(string? chosen, params (string Group, string[] Names)[] groups) => new("Export",
+        groups.Select(g => (g.Group, (IReadOnlyList<LibraryExportEntry>)g.Names.Select(n => new LibraryExportEntry(n, $"{g.Group} {n}")).ToArray())), chosen, (selected, all) => $"{selected}/{all}");
+
+    [Fact]
+    public void TheSearchOfTheExportChangesWhatIsListedAndNeverWhatIsHidden()
+    {
+        var model = Export(null, ("G", ["Alpha", "Beta", "Alpine"]), ("H", ["Gamma", "Alp"]), ("I", ["Delta"]));
+        string[] Listed() => model.VisibleRows.Select(r => r.Title).ToArray();
+        Assert.Equal(["G", "H", "I"], Listed());
+        model.SetExpanded(model.Rows[0], true); Assert.Equal(["G", "Alpha", "Beta", "Alpine", "H", "I"], Listed());
+
+        model.Search = " alp ";
+        Assert.Equal(["G", "Alpha", "Alpine", "H", "Alp"], Listed());
+        Assert.False(model.Rows[0].CanCollapse); model.SetExpanded(model.Rows[0], false); Assert.Equal(5, model.VisibleRows.Count);
+        // Boxes speak for the hits, the numbers for everything.
+        model.AllSelected = false;
+        Assert.Equal(["Beta", "Delta", "Gamma"], model.Selected.Order()); Assert.False(model.AllSelected); Assert.False(model.Rows[0].IsSelected);
+        Assert.Equal("3/6", model.Summary); Assert.Equal(string.Format(CultureInfo.CurrentCulture, Strings.LibraryExportCount, 1, 3), model.Rows[0].Count);
+        model.Rows[0].IsSelected = true; Assert.Null(model.AllSelected); Assert.Equal(["Alpha", "Alpine", "Beta", "Delta", "Gamma"], model.Selected.Order());
+
+        // The name of a group finds its entries. Afterwards the groups are as the user left them.
+        model.Search = "nothing"; Assert.Empty(model.VisibleRows); Assert.False(model.HasHits); Assert.True(model.CanExport);
+        model.Search = "";
+        Assert.Equal(["G", "Alpha", "Beta", "Alpine", "H", "I"], Listed()); Assert.True(model.Rows[0].IsSelected); Assert.Null(model.AllSelected);
+        model.SetExpanded(model.Rows[0], false); Assert.Equal(["G", "H", "I"], Listed());
+    }
+
+    [Fact]
+    public void TheExportOpensWhatIsSelectedInPart()
+    {
+        var model = Export("Beta", ("G", ["Alpha", "Beta"]), ("H", ["Gamma"]));
+        Assert.Equal(["Beta"], model.Selected); Assert.Equal(["G", "Alpha", "Beta", "H"], model.VisibleRows.Select(r => r.Title));
+        // An entry that is not offered, and a single group.
+        Assert.Equal(3, Export("Unknown", ("G", ["Alpha", "Beta"]), ("H", ["Gamma"])).Selected.Count);
+        Assert.Equal(["G", "Alpha"], Export(null, ("G", ["Alpha"])).VisibleRows.Select(r => r.Title));
+    }
+
+    [Fact]
+    public async Task OnlyAnEntryTheUserChoseIsSelectedAloneForTheExport()
+    {
+        var (main, _, dialogs) = await Open(Library(["G"], Entry("A", 1, "G"), Entry("B", 2, "G"), Entry("C", 3)));
+        string[]? offered = null;
+        dialogs.ExportAnswer = model => { offered = model.Selected.Order().ToArray(); return false; };
+        async Task<string[]?> OfferedAsync() { await main.ExportLibraryAsync(true); return offered; }
+        var page = Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel);
+        // The page selects its first entry by itself; that is no choice.
+        Assert.Equal("A", page.Selected!.Entry.Name); Assert.Equal(["A", "B", "C"], await OfferedAsync());
+        page.Search = "a"; page.Search = ""; Assert.Equal(["A", "B", "C"], await OfferedAsync());
+        page.Selected = page.Entries.Single(e => e.Entry.Name == "B"); Assert.Equal(["B"], await OfferedAsync());
+        page.Selected = page.Entries.Single(e => e.Entry.Name == "A"); Assert.Equal(["A"], await OfferedAsync());
+        page.Selected = null; Assert.Equal(["A", "B", "C"], await OfferedAsync());
+    }
+
+    [Fact]
+    public async Task OnlyAMaterialTheUserChoseIsSelectedAloneForTheExport()
+    {
+        var files = new Files(); files.Data[Materials] = MaterialLibraryCodec.Serialize(new([MaterialEntry("M1"), MaterialEntry("M2"), MaterialEntry("M3")]));
+        var dialogs = new Dialogs();
+        var main = new MainWindowViewModel(files: files, dialogs: dialogs, services: TestServices.Create(materialStore: new(files, Materials), sectionStore: new(files, Sections)));
+        await main.Services.InitializeAsync();
+        main.OpenLibrary(false);
+        string[]? offered = null;
+        dialogs.ExportAnswer = model => { offered = model.Selected.Order().ToArray(); return false; };
+        var page = Assert.IsType<MaterialSelectionViewModel>(main.CurrentViewModel);
+        async Task<string[]?> OfferedAsync() { await main.ExportLibraryAsync(false); return offered; }
+        Assert.Equal(["M1", "M2", "M3"], await OfferedAsync());
+        // A built-in material is no entry of the library.
+        page.SelectedEntry = page.VisibleEntries.First(e => e.IsBuiltIn); Assert.Equal(["M1", "M2", "M3"], await OfferedAsync());
+        page.SelectedEntry = page.VisibleEntries.Single(e => e.Name == "M1"); Assert.Equal(["M1"], await OfferedAsync());
+        // After a deletion the page goes to the neighbor by itself.
+        Assert.True(await page.DeleteSelectedAsync()); Assert.Equal("M2", page.SelectedEntry!.Name);
+        Assert.Equal(["M2", "M3"], await OfferedAsync());
+    }
 }

@@ -254,11 +254,16 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
         set
         {
             if (value is not null && !Rows.Contains(value) || !Set(ref _selected, value)) return;
+            _proposed = null;
             Notify(nameof(SelectedRow));
             NotifySelection();
         }
     }
     public bool HasSelection => SelectedEntry is not null;
+    // The neighbor the page selected by itself after a deletion, until the selection changes.
+    private MaterialSelectionItem? _proposed;
+    /// <summary>The name of the selected library material, if the user chose it and not the page.</summary>
+    internal string? ChosenName => _selected is { IsUser: true } selected && selected != _proposed ? selected.Name : null;
     public bool CanUseSelected => Project is { } setup && CanBrowse && HasSelection &&
         setup.Cards[setup.SelectedSegmentIndex].Id == _target;
     public bool CanEditSelected => CanBrowse && SelectedEntry is { } selected && (selected.IsProject ? !IsManagement : CanSaveLibrary);
@@ -422,6 +427,7 @@ public sealed class MaterialSelectionViewModel : SetupStepViewModel
         {
             var visible = VisibleEntries.ToList();
             SelectedEntry = visible.FirstOrDefault(e => e.IsProject) ?? visible.ElementAtOrDefault(Math.Min(index, visible.Count - 1));
+            _proposed = SelectedEntry;
         }
         Notify(nameof(Error)); Notify(nameof(HasError));
         return _error is null;

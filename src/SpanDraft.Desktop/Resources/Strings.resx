@@ -753,7 +753,10 @@ Remove the entry from Recent projects?</value></data>
   <data name="LibraryHistoryBlockedForeign" xml:space="preserve"><value>The current file is not a SpanDraft {0} and is never overwritten. Versions can be viewed but not restored.</value></data>
   <data name="LibraryHistoryBlockedAccess" xml:space="preserve"><value>The current file cannot be accessed, so it could not be kept first. Reload the library to restore a version.</value></data>
   <data name="LibraryHistoryOtherFile" xml:space="preserve"><value>Other file…</value></data>
-  <data name="LibraryHistoryWhen" xml:space="preserve"><value>Saved</value></data>
+  <data name="LibraryHistoryReason" xml:space="preserve"><value>Event</value></data>
+  <data name="LibraryHistoryEntries" xml:space="preserve"><value>Content</value></data>
+  <data name="LibraryHistoryStatus" xml:space="preserve"><value>Status</value></data>
+  <data name="LibraryHistoryWhen" xml:space="preserve"><value>Time</value></data>
   <data name="LibraryVersionExisting" xml:space="preserve"><value>Existing state</value></data>
   <data name="LibraryVersionSaved" xml:space="preserve"><value>Saved</value></data>
   <data name="LibraryVersionRepaired" xml:space="preserve"><value>Repaired</value></data>
@@ -773,6 +776,8 @@ Remove the entry from Recent projects?</value></data>
   <data name="LibraryImportDuplicate" xml:space="preserve"><value>Same content as “{0}”</value></data>
   <data name="LibraryImportNameRepeated" xml:space="preserve"><value>Name occurs more than once in the import</value></data>
   <data name="LibraryImportInvalid" xml:space="preserve"><value>Invalid, cannot be imported</value></data>
+  <data name="LibraryImportEntry" xml:space="preserve"><value>Entry</value></data>
+  <data name="LibraryImportAction" xml:space="preserve"><value>Action</value></data>
   <data name="LibraryImportAdd" xml:space="preserve"><value>Add</value></data>
   <data name="LibraryImportRename" xml:space="preserve"><value>Rename</value></data>
   <data name="LibraryImportReplace" xml:space="preserve"><value>Replace existing</value></data>
@@ -794,6 +799,10 @@ Remove the entry from Recent projects?</value></data>
   <data name="LibraryImportNewer" xml:space="preserve"><value>The selected file was saved with a newer SpanDraft version and cannot be imported with this version.</value></data>
   <data name="LibraryExportTitle" xml:space="preserve"><value>Export – {0}</value></data>
   <data name="LibraryExportAll" xml:space="preserve"><value>Select all</value></data>
+  <data name="LibraryExportAllHits" xml:space="preserve"><value>Select all results</value></data>
+  <data name="LibraryExportCount" xml:space="preserve"><value>{0} of {1}</value></data>
+  <data name="LibraryExportMaterialsCount" xml:space="preserve"><value>{0} of {1} materials</value></data>
+  <data name="LibraryExportNoHits" xml:space="preserve"><value>No entry matches the search.</value></data>
   <data name="LibraryExportConfirm" xml:space="preserve"><value>Export …</value></data>
   <data name="LibraryExportDone" xml:space="preserve"><value>Exported: {0} to “{1}”.</value></data>
   <data name="LibraryExportItself" xml:space="preserve"><value>An export cannot replace files that SpanDraft manages itself, such as either library and its versions. Choose another location or name.</value></data>

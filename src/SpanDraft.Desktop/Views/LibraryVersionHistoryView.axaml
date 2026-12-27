@@ -1,24 +1,33 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels"
+    xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels" xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
     x:Class="SpanDraft.Desktop.Views.LibraryVersionHistoryView" x:DataType="vm:LibraryVersionHistoryModel">
   <!-- The kept states of one library, newest first: when, how it came about, what it holds and what it is. Versions that
-       cannot be restored stay visible but dimmed, so the user sees why. -->
+       cannot be restored stay visible but dimmed, so the user sees why. Header and rows share their column widths. -->
   <UserControl.Styles>
-    <Style Selector="Grid.unavailable"><Setter Property="Opacity" Value="0.55" /></Style>
+    <Style Selector="Grid.unavailable > TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextMuted}" /></Style>
   </UserControl.Styles>
-  <StackPanel Margin="24" Spacing="12">
-    <TextBlock x:Name="HistoryIntro" Text="{Binding Intro}" TextWrapping="Wrap" />
-    <TextBlock x:Name="HistoryNotice" Text="{Binding Notice}" IsVisible="{Binding HasNotice}" Foreground="{DynamicResource Error}" TextWrapping="Wrap" />
-    <TextBlock x:Name="HistoryEmpty" Text="{Binding EmptyText}" IsVisible="{Binding HasEmptyText}" Classes="secondary" TextWrapping="Wrap" />
-    <ListBox x:Name="HistoryList" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" IsVisible="{Binding HasItems}"
-        MaxHeight="320" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+  <StackPanel>
+    <StackPanel Margin="24,16" Spacing="12">
+      <TextBlock x:Name="HistoryIntro" Text="{Binding Intro}" Classes="secondary" TextWrapping="Wrap" />
+      <TextBlock x:Name="HistoryNotice" Text="{Binding Notice}" IsVisible="{Binding HasNotice}" Foreground="{DynamicResource Error}" TextWrapping="Wrap" />
+      <TextBlock x:Name="HistoryEmpty" Text="{Binding EmptyText}" IsVisible="{Binding HasEmptyText}" TextWrapping="Wrap" />
+    </StackPanel>
+    <Border x:Name="HistoryHeader" Classes="dialogTableHeader" IsVisible="{Binding HasItems}">
+      <Grid ColumnDefinitions="112,*,104,176" ColumnSpacing="12">
+        <TextBlock Classes="tableHeader" Text="{x:Static resources:Strings.LibraryHistoryWhen}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Classes="tableHeader" Text="{x:Static resources:Strings.LibraryHistoryReason}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Classes="tableHeader" Text="{x:Static resources:Strings.LibraryHistoryEntries}" TextAlignment="Right" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="3" Margin="12,0,0,0" Classes="tableHeader" Text="{x:Static resources:Strings.LibraryHistoryStatus}" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+    <ListBox x:Name="HistoryList" Classes="materialEntries dialogTable" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" IsVisible="{Binding HasItems}" MaxHeight="340">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:LibraryVersionHistoryModel+Item">
-          <Grid ColumnDefinitions="150,*,110,Auto" ColumnSpacing="12" Classes.unavailable="{Binding !CanRestore}">
+          <Grid ColumnDefinitions="112,*,104,176" ColumnSpacing="12" Classes.unavailable="{Binding !CanRestore}">
             <TextBlock Text="{Binding When}" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Text="{Binding Reason}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="2" Text="{Binding Entries}" Classes="secondary" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="3" Text="{Binding Status}" IsVisible="{Binding HasStatus}" Classes="secondary" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding Reason}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Reason}" />
+            <TextBlock Grid.Column="2" Text="{Binding Entries}" TextAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="3" Margin="12,0,0,0" Text="{Binding Status}" IsVisible="{Binding HasStatus}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" />
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>

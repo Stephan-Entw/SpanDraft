@@ -453,7 +453,9 @@ order, values and first reported error of reading on one.
 ### Import and export
 
 An export writes the chosen entries, or everything, as a complete library file in
-the current format. Sections take their groups along; favorites and versions are
+the current format. An entry the user selected on the page is chosen alone at first;
+one the page selected by itself does not count. A search in the dialog changes only
+what is listed: its boxes act on the results, and hidden entries keep their state. Sections take their groups along; favorites and versions are
 personal and stay out. An export never replaces a file that SpanDraft manages itself
 (`ManagedLibraryFiles`): in every folder of libraries both library files, their
 versions, locks and holds and the notes about the folder, and in the local data area

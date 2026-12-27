@@ -111,12 +111,13 @@ public sealed class DesktopLibraryFileBandTests
             new LibraryVersionHistoryModel.Item(Version(3), "17.12.2026 15:42", Strings.LibraryVersionRestored, Strings.LibraryEntriesSections.Replace("{0}", "120"), Strings.LibraryVersionCurrent, false),
             new LibraryVersionHistoryModel.Item(Version(2), "16.12.2026 09:05", Strings.LibraryVersionDamaged, "", null, false),
             new LibraryVersionHistoryModel.Item(Version(1), "01.12.2026 18:30", Strings.LibraryVersionExisting, Strings.LibraryEntriesSectionsOne, Strings.LibraryVersionNeedsReview, true)
-        };
+        }.Concat(new[] { Strings.LibraryVersionChecking, Strings.LibraryVersionUnconfirmed, Strings.LibraryVersionIsDamaged, Strings.LibraryVersionForeign, Strings.LibraryVersionNewer,
+            Strings.LibraryVersionAltered, Strings.LibraryVersionInaccessible }.Select(status => new LibraryVersionHistoryModel.Item(Version(1), "01.12.2026 18:30", Strings.LibraryVersionSaved, "", status, false))).ToArray();
         var model = new LibraryVersionHistoryModel(Strings.LibraryHistoryTitle, Strings.LibraryVersionsIncomplete, items, true, null);
         var view = new LibraryVersionHistoryView { DataContext = model };
-        var window = new Window { Content = view, Width = 640, SizeToContent = SizeToContent.Height };
+        var window = new Window { Content = view, Width = 680, SizeToContent = SizeToContent.Height };
         window.Show();
-        window.Measure(new Size(640, double.PositiveInfinity)); window.Arrange(new Rect(window.DesiredSize));
+        window.Measure(new Size(680, double.PositiveInfinity)); window.Arrange(new Rect(window.DesiredSize));
         Dispatcher.UIThread.RunJobs();
 
         var texts = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && !string.IsNullOrEmpty(t.Text)).ToList();
@@ -128,6 +129,20 @@ public sealed class DesktopLibraryFileBandTests
             Assert.True(text.TextLayout.Width <= text.Bounds.Width + 0.5, text.Text);
             Assert.True(viewRect.Contains(In(text, view)), text.Text);
         }
+        // Every value stands below its heading, whether or not the row has a status: left-aligned ones start and the
+        // right-aligned content ends in one line.
+        var headings = view.FindControl<Border>("HistoryHeader")!.GetVisualDescendants().OfType<TextBlock>().ToArray();
+        Assert.Equal([Strings.LibraryHistoryWhen, Strings.LibraryHistoryReason, Strings.LibraryHistoryEntries, Strings.LibraryHistoryStatus], headings.Select(h => h.Text));
+        foreach (var row in view.GetVisualDescendants().OfType<ListBoxItem>())
+        {
+            var cells = row.GetVisualDescendants().OfType<TextBlock>().ToArray();
+            Assert.Equal(4, cells.Length);
+            for (int i = 0; i < 4; i++)
+                if (cells[i].IsVisible) Assert.Equal((In(headings[i], view).Left, In(headings[i], view).Right), (In(cells[i], view).Left, In(cells[i], view).Right));
+        }
+        string directory = Path.Combine(AppContext.BaseDirectory, "TestResults", "library"); Directory.CreateDirectory(directory);
+        using (var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(1360, (int)window.Bounds.Height * 2), new Vector(192, 192)))
+        { bitmap.Render(window); bitmap.Save(Path.Combine(directory, $"history-{culture}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default); }
         window.Close();
     }
 

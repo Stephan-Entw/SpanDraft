@@ -1,6 +1,9 @@
 using System.Globalization;
+using Avalonia.Collections;
 using SpanDraft.Desktop.Libraries;
+using SpanDraft.Desktop.Presentation;
 using SpanDraft.Desktop.Resources;
+using SpanDraft.Desktop.Sections;
 
 namespace SpanDraft.Desktop.ViewModels;
 
@@ -24,6 +27,9 @@ public sealed class LibraryImportRow : ObservableObject
     }
 
     public string Name { get; }
+    /// <summary>The form of a section and the short category of a material, which mark the entry in the list; none for an unreadable one.</summary>
+    public SectionEditorType? Form { get; init; }
+    public string? Code { get; init; }
     public string State { get; }
     /// <summary>The entry waits, or waited, for a decision of the user.</summary>
     public bool IsConflict { get; }
@@ -38,14 +44,16 @@ public sealed class LibraryImportRow : ObservableObject
             // The control clears its selection while it is recycled; that is no decision.
             if (value is null || !Set(ref _choice, value)) return;
             _decide(value.Action);
-            Notify(nameof(IsRenaming));
+            Notify(nameof(IsRenaming)); Notify(nameof(ShowsProblem));
         }
     }
 
     public bool IsRenaming => _choice?.Action == LibraryImportAction.Rename;
     public string NewName { get => _newName; set { if (value is not null && Set(ref _newName, value)) _rename(value); } }
-    public string? Problem { get => _problem; private set { if (Set(ref _problem, value)) Notify(nameof(HasProblem)); } }
+    public string? Problem { get => _problem; private set { if (Set(ref _problem, value)) { Notify(nameof(HasProblem)); Notify(nameof(ShowsProblem)); } } }
     public bool HasProblem => Problem is not null;
+    /// <summary>The problem belongs to the new name, so it stands beside it.</summary>
+    public bool ShowsProblem => IsRenaming && HasProblem;
 
     internal void Show(string? problem, string newName)
     {
@@ -81,7 +89,11 @@ public sealed class LibraryImportModel : ObservableObject
         var model = new LibraryImportModel(title, source, notice, groups, plan.Problems, () => plan.Items.Select(i => i.Action), () => plan.Items.Select(i => i.NewName).ToArray());
         var rows = plan.Items.Select((item, index) => (index, row: new LibraryImportRow(item.Candidate.Name, StateText(item), IsQuestion(item.State),
             item.Actions.Select(a => new LibraryImportChoice(a, Label(a))).ToArray(), item.Action, item.NewName,
-            action => { plan.Decide(item, action); model.Update(); }, name => { plan.Rename(item, name); model.Update(); })))
+            action => { plan.Decide(item, action); model.Update(); }, name => { plan.Rename(item, name); model.Update(); })
+            {
+                Form = item.Candidate.Entry is SectionLibraryEntry section ? SectionForms.Of(section.Section) : null,
+                Code = item.Candidate.Entry is Core.Materials.Material material ? MaterialDisplay.CategoryCode(material.Category) : null
+            }))
             .OrderBy(r => r.row.IsConflict ? 0 : 1).ToArray();
         model.Rows = rows.Select(r => r.row).ToArray();
         model._order = rows.Select(r => r.index).ToArray();
@@ -177,15 +189,25 @@ public sealed class LibraryImportModel : ObservableObject
     }
 }
 
+/// <summary>An entry the export offers: its name, what the search looks through, and how the page of the library marks it.</summary>
+/// <param name="Form">The form of a section, shown as its icon.</param>
+/// <param name="Code">The short category of a material.</param>
+internal sealed record LibraryExportEntry(string Name, string SearchText, SectionEditorType? Form = null, string? Code = null);
+
 /// <summary>One line of the export choice: a group with everything in it, or an entry.</summary>
 public sealed class LibraryExportRow : ObservableObject
 {
     private readonly LibraryExportModel _owner;
-    private bool _isSelected;
+    private readonly LibraryExportEntry? _entry;
 
-    internal LibraryExportRow(LibraryExportModel owner, string title, LibraryExportRow? group, bool isSelected)
+    /// <summary>A group line.</summary>
+    internal LibraryExportRow(LibraryExportModel owner, string title) => (_owner, Title) = (owner, title);
+
+    /// <summary>An entry below its group line.</summary>
+    internal LibraryExportRow(LibraryExportModel owner, LibraryExportEntry entry, LibraryExportRow group, bool isSelected)
     {
-        (_owner, Title, Group, _isSelected) = (owner, title, group, isSelected);
+        (_owner, _entry, Title, Group, IsMarked) = (owner, entry, entry.Name, group, isSelected);
+        group.Members.Add(this);
     }
 
     public string Title { get; }
@@ -194,69 +216,147 @@ public sealed class LibraryExportRow : ObservableObject
     public bool IsGroup => Group is null;
     internal List<LibraryExportRow> Members { get; } = [];
 
-    /// <summary>For a group: true when all, null when some of its entries are selected.</summary>
+    public SectionEditorType? Form => _entry?.Form;
+    public string? Code => _entry?.Code;
+
+    /// <summary>The choice of an entry itself, whether it is listed or not.</summary>
+    internal bool IsMarked { get; set; }
+    /// <summary>The search lists the entry; without a search every entry is a hit.</summary>
+    internal bool IsHit { get; private set; } = true;
+
+    /// <summary>
+    /// For a group: true when all, null when some of its entries are selected. While a search is active it speaks for the hits
+    /// only, so that nothing the user does not see is changed.
+    /// </summary>
     public bool? IsSelected
     {
-        get => !IsGroup ? _isSelected : Members.All(m => m._isSelected) ? true : Members.Any(m => m._isSelected) ? null : false;
+        get => IsGroup ? LibraryExportModel.StateOf(Members) : IsMarked;
         set
         {
-            if (IsGroup) foreach (var member in Members) member._isSelected = value == true;
-            else _isSelected = value == true;
+            if (!IsGroup) IsMarked = value == true;
+            else foreach (var member in Members.Where(m => m.IsHit)) member.IsMarked = value == true;
             _owner.Changed(this);
         }
     }
 
-    internal void Refresh() => Notify(nameof(IsSelected));
+    /// <summary>How many of all entries of the group are selected, also of those a search hides.</summary>
+    public string? Count => IsGroup ? string.Format(CultureInfo.CurrentCulture, Strings.LibraryExportCount, Members.Count(m => m.IsMarked), Members.Count) : null;
+
+    /// <summary>A group shows its entries; a search opens every group with a hit and leaves this choice alone.</summary>
+    public bool IsExpanded => IsGroup && (_owner.IsSearching || IsOpen);
+    internal bool IsOpen { get; set; }
+    public bool CanCollapse => IsGroup && !_owner.IsSearching;
+
+    internal void Search(string text) => IsHit = text.Length == 0 || _entry!.SearchText.Contains(text, StringComparison.CurrentCultureIgnoreCase);
+
+    internal void Refresh() { Notify(nameof(IsSelected)); Notify(nameof(Count)); }
+    internal void RefreshExpansion() { Notify(nameof(IsExpanded)); Notify(nameof(CanCollapse)); }
 }
 
-/// <summary>What of a library is written to a file of its own: everything, whole groups or single entries.</summary>
+/// <summary>
+/// What of a library is written to a file of its own: everything, whole groups or single entries. The search only changes
+/// what is listed; a selected entry stays selected when the search hides it.
+/// </summary>
 public sealed class LibraryExportModel : ObservableObject
 {
-    private readonly Func<int, string> _count;
+    private readonly Func<int, int, string> _summary;
+    private readonly LibraryExportRow[] _groups, _entries;
+    private string _search = "";
 
-    /// <param name="groups">The groups in the order of the page, each with the names of its entries.</param>
-    /// <param name="selected">The entries selected at first; null selects everything.</param>
-    internal LibraryExportModel(string title, IEnumerable<(string Title, IReadOnlyList<string> Names)> groups, IReadOnlySet<string>? selected, Func<int, string> count)
+    /// <param name="groups">The groups in the order of the page, each with its entries.</param>
+    /// <param name="chosen">The entry the user chose on the page, selected alone at first; null, or one that is not offered, selects everything.</param>
+    /// <param name="summary">The number of selected entries and of all entries in words.</param>
+    internal LibraryExportModel(string title, IEnumerable<(string Title, IReadOnlyList<LibraryExportEntry> Entries)> groups, string? chosen, Func<int, int, string> summary)
     {
-        (Title, _count) = (title, count);
+        (Title, _summary) = (title, summary);
+        var offered = groups.Where(g => g.Entries.Count > 0).ToArray();
+        bool all = chosen is null || !offered.Any(g => g.Entries.Any(e => e.Name == chosen));
         var rows = new List<LibraryExportRow>();
-        foreach (var (group, names) in groups)
+        foreach (var (name, entries) in offered)
         {
-            if (names.Count == 0) continue;
-            var header = new LibraryExportRow(this, group, null, false);
-            rows.Add(header);
-            foreach (string name in names)
-            {
-                var row = new LibraryExportRow(this, name, header, selected?.Contains(name) ?? true);
-                header.Members.Add(row); rows.Add(row);
-            }
+            var group = new LibraryExportRow(this, name);
+            rows.Add(group);
+            foreach (var entry in entries) rows.Add(new(this, entry, group, all || entry.Name == chosen));
+            // What is selected in part must be seen; everything else starts as an overview of the groups.
+            group.IsOpen = offered.Length == 1 || !all && group.Members.Any(m => m.IsMarked);
         }
         Rows = rows;
+        _groups = rows.Where(r => r.IsGroup).ToArray();
+        _entries = rows.Where(r => !r.IsGroup).ToArray();
+        List();
     }
 
     public string Title { get; }
-    public string AllLabel => Strings.LibraryExportAll;
+    /// <summary>Every group and entry, listed or not.</summary>
     public IReadOnlyList<LibraryExportRow> Rows { get; }
-    private IEnumerable<LibraryExportRow> Entries => Rows.Where(r => !r.IsGroup);
-    public IReadOnlySet<string> Selected => Entries.Where(r => r.IsSelected == true).Select(r => r.Title).ToHashSet(StringComparer.Ordinal);
+    /// <summary>The lines as shown: the groups, and the entries of the expanded ones.</summary>
+    public AvaloniaList<LibraryExportRow> VisibleRows { get; } = [];
+    public IReadOnlySet<string> Selected => _entries.Where(r => r.IsMarked).Select(r => r.Title).ToHashSet(StringComparer.Ordinal);
 
-    public bool? AllSelected
+    public string Search
     {
-        get => Entries.All(r => r.IsSelected == true) ? true : Entries.Any(r => r.IsSelected == true) ? null : false;
+        get => _search;
         set
         {
-            foreach (var group in Rows.Where(r => r.IsGroup)) group.IsSelected = value == true;
+            if (!Set(ref _search, value ?? "")) return;
+            string text = _search.Trim();
+            foreach (var entry in _entries) entry.Search(text);
+            List();
+            foreach (var group in _groups) { group.Refresh(); group.RefreshExpansion(); }
+            foreach (string name in new[] { nameof(AllLabel), nameof(AllSelected), nameof(HasHits) }) Notify(name);
+        }
+    }
+    internal bool IsSearching => _search.Trim().Length > 0;
+    public bool HasHits => _entries.Any(e => e.IsHit);
+
+    public string AllLabel => IsSearching ? Strings.LibraryExportAllHits : Strings.LibraryExportAll;
+
+    /// <summary>Everything, or while a search is active every hit.</summary>
+    public bool? AllSelected
+    {
+        get => StateOf(_entries);
+        set
+        {
+            foreach (var entry in _entries.Where(e => e.IsHit)) entry.IsMarked = value == true;
+            foreach (var row in Rows) row.Refresh();
+            Changed();
         }
     }
 
-    public bool CanExport => Entries.Any(r => r.IsSelected == true);
-    public string Summary => _count(Entries.Count(r => r.IsSelected == true));
+    public bool CanExport => _entries.Any(r => r.IsMarked);
+    public string Summary => _summary(_entries.Count(r => r.IsMarked), _entries.Length);
+
+    internal static bool? StateOf(IEnumerable<LibraryExportRow> entries)
+    {
+        bool some = false, every = true;
+        foreach (var entry in entries.Where(e => e.IsHit)) { some |= entry.IsMarked; every &= entry.IsMarked; }
+        return some ? every ? true : null : false;
+    }
+
+    /// <summary>Opens or closes a group. The other lines keep their place, so the current one stays the current one.</summary>
+    internal void SetExpanded(LibraryExportRow group, bool expanded)
+    {
+        if (!group.CanCollapse || group.IsOpen == expanded) return;
+        group.IsOpen = expanded;
+        int first = VisibleRows.IndexOf(group) + 1;
+        if (expanded) VisibleRows.InsertRange(first, group.Members);
+        else VisibleRows.RemoveRange(first, group.Members.Count);
+        group.RefreshExpansion();
+    }
+
+    private void List()
+    {
+        VisibleRows.Clear();
+        VisibleRows.AddRange(_groups.Where(g => g.Members.Any(m => m.IsHit))
+            .SelectMany(g => g.IsExpanded ? g.Members.Where(m => m.IsHit).Prepend(g) : [g]));
+    }
 
     internal void Changed(LibraryExportRow row)
     {
-        var group = row.Group ?? row;
-        group.Refresh();
+        (row.Group ?? row).Refresh();
         foreach (var member in row.IsGroup ? row.Members : [row]) member.Refresh();
-        Notify(nameof(AllSelected)); Notify(nameof(CanExport)); Notify(nameof(Summary));
+        Changed();
     }
+
+    private void Changed() { Notify(nameof(AllSelected)); Notify(nameof(CanExport)); Notify(nameof(Summary)); }
 }

@@ -108,15 +108,15 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
                 LibraryHistoryChoice.Restore => history.CanRestoreSelected,
                 LibraryHistoryChoice.OtherFile => history.CanRestore,
                 _ => true
-            }, history, width: 640);
+            }, history, width: 680);
 
     public Task<bool> ConfirmLibraryImportAsync(LibraryImportModel import) =>
         ShowAsync(string.Empty, DialogChoices.LibraryExchange(Strings.LibraryImportConfirm), new Views.LibraryImportView { DataContext = import }, import.Title,
-            confirmed => !confirmed || import.CanImport, import, width: 640);
+            confirmed => !confirmed || import.CanImport, import, width: 760, note: () => import.Summary);
 
     public Task<bool> ChooseLibraryExportAsync(LibraryExportModel export) =>
         ShowAsync(string.Empty, DialogChoices.LibraryExchange(Strings.LibraryExportConfirm), new Views.LibraryExportView { DataContext = export }, export.Title,
-            confirmed => !confirmed || export.CanExport, export);
+            confirmed => !confirmed || export.CanExport, export, width: 640, note: () => export.Summary);
 
     public async Task<string?> PickLibraryExportPathAsync(string title, string suggestedName)
     {
@@ -203,9 +203,11 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
         string.Format(CultureInfo.CurrentUICulture, Strings.DraftDiscard, names),
         [new(Strings.Discard, true, DialogRole.Destructive), new(Strings.Back, false, DialogRole.Cancel)]);
 
+    /// <param name="note">A short text beside the buttons, such as what is selected; read again whenever <paramref name="state"/> changes.</param>
     /// <param name="isEnabled">Whether the button of an answer is enabled; evaluated again whenever <paramref name="state"/> changes.</param>
     private Task<T> ShowAsync<T>(string message, IReadOnlyList<DialogChoice<T>> choices, Control? form = null, string? title = null,
-        Func<T, bool>? isEnabled = null, System.ComponentModel.INotifyPropertyChanged? state = null, double width = 520)
+        Func<T, bool>? isEnabled = null, System.ComponentModel.INotifyPropertyChanged? state = null, double width = 520,
+        Func<string>? note = null)
     {
         var (plan, dismissResult) = DialogConvention.Arrange(choices);
         var dialog = new Window
@@ -231,7 +233,16 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
             }
             buttons.Children.Add(button);
         }
-        var footer = new Border { Child = buttons };
+        var footer = new Border();
+        if (note is null) footer.Child = buttons;
+        else
+        {
+            var text = new TextBlock { Text = note(), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            text.Classes.Add("secondary");
+            if (state is not null) state.PropertyChanged += (_, _) => text.Text = note();
+            Grid.SetColumn(buttons, 1);
+            footer.Child = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 16, Children = { text, buttons } };
+        }
         footer.Classes.Add("dialogFooter");
         Grid.SetRow(footer, 1);
         dialog.Content = new Grid
