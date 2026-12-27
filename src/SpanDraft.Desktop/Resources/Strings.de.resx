@@ -854,7 +854,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="LibraryFolderNoMerge" xml:space="preserve"><value>SpanDraft führt sie nicht zusammen. Ihre bisherigen Einträge bleiben im alten Ordner erhalten:
 {0}</value></data>
   <data name="LibraryFolderUseThere" xml:space="preserve"><value>Vorhandene verwenden</value></data>
-  <data name="LibraryFolderContentChanged" xml:space="preserve"><value>Der Inhalt des gewählten Ordners hat sich inzwischen geändert.</value></data>
+  <data name="LibraryFolderContentChanged" xml:space="preserve"><value>Der Stand der Bibliotheken hat sich seit der Auswahl des Ordners geändert.</value></data>
   <data name="LibraryFolderSwitchFailed" xml:space="preserve"><value>Die Bibliotheken konnten nicht in den gewählten Ordner übernommen werden.</value></data>
   <data name="LibraryFolderOtherSettings" xml:space="preserve"><value>Die übrigen Einstellungen wurden übernommen.</value></data>
   <data name="LibraryFolderLeftBehind" xml:space="preserve"><value>Alle SpanDraft-Installationen verwenden „{0}“. Dort weichen Einträge oder Sicherungen von denen dieser Installation ab. Die bisherigen Dateien liegen unverändert in „{1}“. Sichern Sie diesen Ordner vor der Deinstallation. Über „Bibliotheksdatei importieren …“ können Sie einzelne Einträge übernehmen.</value></data>

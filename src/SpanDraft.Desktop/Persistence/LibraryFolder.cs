@@ -75,9 +75,14 @@ public sealed record LibraryFolderPreview(string Folder, LibraryFolderProblem Pr
     public bool ProblemIsInSections { get; init; }
     /// <summary>The libraries whose entries would no longer be shown after the change; the user has to agree to that.</summary>
     public IReadOnlyList<LibraryFolderDifference> Differences { get; init; } = [];
-    /// <summary>The change would still do the same.</summary>
+    /// <summary>
+    /// What an agreement to the change is about besides the steps: the folder in use, and the content of both libraries
+    /// wherever entries would no longer be shown. Numbers and times alone do not tell two states of a library apart.
+    /// </summary>
+    internal string Basis { get; init; } = "";
+    /// <summary>The change would still do the same to the same libraries, so an agreement to it holds.</summary>
     public bool HasSameEffect(LibraryFolderPreview other) => other is not null
-        && (Folder, Problem, Materials, Sections) == (other.Folder, other.Problem, other.Materials, other.Sections);
+        && (Folder, Problem, Materials, Sections, Basis) == (other.Folder, other.Problem, other.Materials, other.Sections, other.Basis);
 }
 
 /// <summary>
@@ -241,7 +246,7 @@ public sealed class LibraryFolder
             if (!own.Contains(true)) return true;
             if (target.Id is null) await _files.CreateDirectoryAsync(target.Folder);
             // Noted before the locks are released, so that no instance that still uses the data area saves there in between.
-            var steps = await CopyAsync(source, target.Folder, expected: null,
+            var steps = await CopyAsync(source, target.Folder, approved: null,
                 activate: () => _files.WriteAtomicAsync(MovedPath, Json(MovedFormat, ("folder", target.Folder))), migrationTarget: target);
             if (steps.Zip(own).Any(s => s is (LibraryFolderStep.UseTarget, true))) LeftBehind = _local;
             return true;
@@ -317,25 +322,32 @@ public sealed class LibraryFolder
         if (await FindProblemAsync(folder) is not LibraryFolderProblem.None and var problem) return Refuse(problem);
         try
         {
-            var differences = new List<LibraryFolderDifference>();
-            var steps = new LibraryFolderStep[Names.Length];
+            var preview = await ExamineAsync(source, folder, kind);
             long needed = 0;
-            for (int i = 0; i < Names.Length; i++)
-            {
-                steps[i] = await StepAsync(source, folder, Names[i]);
-                bool sections = Names[i] == SectionsName;
-                if (steps[i] == LibraryFolderStep.UseTarget && source is not null)
-                {
-                    var (found, difference) = await CompareAsync(source.Folder, folder, Names[i]);
-                    if (found != LibraryFolderProblem.None) return Refuse(found) with { ProblemIsInSections = sections };
-                    if (difference is not null) differences.Add(difference);
-                }
-                if (steps[i] is LibraryFolderStep.Copy or LibraryFolderStep.Update) needed += await SizeToCopyAsync(source!.Folder, folder, Names[i]);
-            }
-            if (needed > 0 && await _files.AvailableSpaceAsync(folder) < needed + SpaceReserve) return Refuse(LibraryFolderProblem.NoSpace);
-            return new(folder, LibraryFolderProblem.None, kind, steps[0], steps[1]) { Differences = differences };
+            foreach (var (step, name) in new[] { preview.Materials, preview.Sections }.Zip(Names))
+                if (step is LibraryFolderStep.Copy or LibraryFolderStep.Update) needed += await SizeToCopyAsync(source!.Folder, folder, name);
+            return needed > 0 && await _files.AvailableSpaceAsync(folder) < needed + SpaceReserve ? Refuse(LibraryFolderProblem.NoSpace) : preview;
         }
         catch (Exception e) when (LibraryFile.IsIo(e)) { return Refuse(LibraryFolderProblem.Unsuitable); }
+    }
+
+    /// <summary>What a change would do with the libraries as they are now; the change itself asks it again under the writer locks.</summary>
+    private async Task<LibraryFolderPreview> ExamineAsync(Place? source, string folder, LibraryFolderKind kind)
+    {
+        var differences = new List<LibraryFolderDifference>();
+        var basis = new System.Text.StringBuilder().Append(source?.Folder).Append('|').Append(source?.Id);
+        var steps = new LibraryFolderStep[Names.Length];
+        for (int i = 0; i < Names.Length; i++)
+        {
+            steps[i] = await StepAsync(source, folder, Names[i]);
+            if (steps[i] != LibraryFolderStep.UseTarget || source is null) continue;
+            var (problem, difference, contents) = await CompareAsync(source.Folder, folder, Names[i]);
+            if (problem != LibraryFolderProblem.None)
+                return new(folder, problem, kind, LibraryFolderStep.Nothing, LibraryFolderStep.Nothing) { ProblemIsInSections = Names[i] == SectionsName };
+            if (difference is null) continue;
+            differences.Add(difference); basis.Append('|').Append(Names[i]).Append('|').Append(contents);
+        }
+        return new(folder, LibraryFolderProblem.None, kind, steps[0], steps[1]) { Differences = differences, Basis = basis.ToString() };
     }
 
     // Room for the notes, the locks and the next save beside what is copied.
@@ -347,17 +359,18 @@ public sealed class LibraryFolder
     /// What it means to use the other library of the target. One that cannot be used never takes the place of one with
     /// content; without content here, a damaged one is accepted, because its page offers to restore its versions.
     /// </summary>
-    private async Task<(LibraryFolderProblem Problem, LibraryFolderDifference? Difference)> CompareAsync(string source, string target, string name)
+    /// <returns>With a difference also the hashes of both contents.</returns>
+    private async Task<(LibraryFolderProblem Problem, LibraryFolderDifference? Difference, string? Contents)> CompareAsync(string source, string target, string name)
     {
         byte[]? here = await _files.ReadAsync(Path.Combine(source, name)), there = await _files.ReadAsync(Path.Combine(target, name));
         LibraryContentCheck? found = there is null ? null : Check(name, there), used = here is null ? null : Check(name, here);
-        if (found?.Kind == LibraryContentKind.NewerVersion) return (LibraryFolderProblem.NewerVersion, null);
-        if (found?.Kind == LibraryContentKind.ForeignFormat) return (LibraryFolderProblem.ForeignFormat, null);
+        if (found?.Kind == LibraryContentKind.NewerVersion) return (LibraryFolderProblem.NewerVersion, null, null);
+        if (found?.Kind == LibraryContentKind.ForeignFormat) return (LibraryFolderProblem.ForeignFormat, null, null);
         string[] versionsHere = await VersionFilesAsync(source, name), versionsThere = await VersionFilesAsync(target, name);
-        if (found is not { IsReadable: true }) return (here is null && versionsHere.Length == 0 ? LibraryFolderProblem.None : LibraryFolderProblem.Damaged, null);
+        if (found is not { IsReadable: true }) return (here is null && versionsHere.Length == 0 ? LibraryFolderProblem.None : LibraryFolderProblem.Damaged, null, null);
         if (used is not { IsReadable: true, Entries: > 0 } || await IsEarlierStateAsync(source, here!, versionsHere, target, versionsThere, name)) return default;
         return (LibraryFolderProblem.None, new(name == SectionsName, new(found.Value.Entries, SavedAt(target, name, there!, versionsThere)),
-            new(used.Value.Entries, SavedAt(source, name, here!, versionsHere))));
+            new(used.Value.Entries, SavedAt(source, name, here!, versionsHere))), LibraryVersionNames.Hash(there!) + "|" + LibraryVersionNames.Hash(here!));
     }
 
     private static DateTime? SavedAt(string folder, string name, byte[] content, string[] versions) =>
@@ -406,7 +419,9 @@ public sealed class LibraryFolder
     /// removes what was copied. The previous folder always stays complete.
     /// </summary>
     /// <exception cref="LibraryFolderUnavailableException">The folder is gone since it was examined.</exception>
-    /// <exception cref="LibraryFolderChangedException">The change would do something else than previewed.</exception>
+    /// <exception cref="LibraryFolderChangedException">
+    /// The change would do something else than previewed, or to other libraries than the user agreed to; nothing was changed.
+    /// </exception>
     public async Task ChangeAsync(LibraryFolderPreview preview, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(preview);
@@ -416,7 +431,9 @@ public sealed class LibraryFolder
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            await CopyAsync(await SourceAsync(), preview.Folder, [preview.Materials, preview.Sections], async () =>
+            // Only one process changes the folder at a time, also if the one in use cannot be reached and so not be locked.
+            await using var note = await _files.LockExclusiveAsync(NotePath, cancellationToken);
+            await CopyAsync(await SourceAsync(), preview.Folder, preview, async () =>
             {
                 string markPath = Path.Combine(preview.Folder, MarkName);
                 string? id = await _files.ReadAsync(markPath) is { } mark ? Field(mark, MarkFormat, "id") : null;
@@ -443,7 +460,8 @@ public sealed class LibraryFolder
         catch (LibraryFolderUnavailableException) { return null; }
     }
 
-    private async Task<LibraryFolderStep[]> CopyAsync(Place? source, string target, LibraryFolderStep[]? expected, Func<Task> activate,
+    /// <param name="approved">What the user agreed to; null for the one-time copy of earlier libraries, which decides by itself.</param>
+    private async Task<LibraryFolderStep[]> CopyAsync(Place? source, string target, LibraryFolderPreview? approved, Func<Task> activate,
         CancellationToken token = default, Place? migrationTarget = null)
     {
         var held = new List<IAsyncDisposable>();
@@ -461,10 +479,19 @@ public sealed class LibraryFolder
                 await EnsureAvailableAsync(migrationTarget);
             }
             var steps = new LibraryFolderStep[Names.Length];
-            for (int i = 0; i < Names.Length; i++) steps[i] = await StepAsync(source, target, Names[i]);
-            // Only the user's own change of the folder brings an earlier state up to date.
-            if (migrationTarget is not null) steps = Array.ConvertAll(steps, s => s == LibraryFolderStep.Update ? LibraryFolderStep.UseTarget : s);
-            if (expected is not null && !steps.SequenceEqual(expected)) throw new LibraryFolderChangedException();
+            if (approved is not null)
+            {
+                // Everything before the locks was only a preview: the folder in use and both libraries count as they are now.
+                var now = await ExamineAsync(source, target, approved.Kind);
+                if (await SourceAsync() != source || !now.HasSameEffect(approved)) throw new LibraryFolderChangedException();
+                (steps[0], steps[1]) = (now.Materials, now.Sections);
+            }
+            else
+            {
+                for (int i = 0; i < Names.Length; i++) steps[i] = await StepAsync(source, target, Names[i]);
+                // Only the user's own change of the folder brings an earlier state up to date.
+                steps = Array.ConvertAll(steps, s => s == LibraryFolderStep.Update ? LibraryFolderStep.UseTarget : s);
+            }
             for (int i = 0; i < Names.Length; i++)
                 if (steps[i] is LibraryFolderStep.Copy or LibraryFolderStep.Update)
                     await CopyLibraryAsync(source!.Folder, target, Names[i], created, steps[i] == LibraryFolderStep.Update ? replaced : null, token);

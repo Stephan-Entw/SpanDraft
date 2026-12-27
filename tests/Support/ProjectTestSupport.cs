@@ -185,9 +185,11 @@ internal static class ProjectTestSupport
         /// <summary>Negative control: writers are not serialized, as if the writer lock did not exist.</summary>
         public bool WithoutWriterLock { get; set; }
         private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new();
+        public Func<string, Task>? BeforeLock { get; set; }
         /// <summary>The writer lock of this store instance: one store stands for one file system shared by several services.</summary>
         public async Task<IAsyncDisposable> LockExclusiveAsync(string path, CancellationToken cancellationToken = default)
         {
+            if (BeforeLock is not null) await BeforeLock(path);
             if (WithoutWriterLock) return new Unlock(null);
             var gate = _locks.GetOrAdd(path, _ => new SemaphoreSlim(1, 1));
             await gate.WaitAsync(cancellationToken);

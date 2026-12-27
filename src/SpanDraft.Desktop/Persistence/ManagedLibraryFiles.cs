@@ -14,7 +14,7 @@ internal static class ManagedLibraryFiles
     private static readonly string[] Libraries = [LibraryFolder.MaterialsName, LibraryFolder.SectionsName];
     private static readonly string[] Notes = [LibraryFolder.NoteName, LibraryFolder.MarkName, LibraryFolder.MovedName];
     private static readonly HashSet<string> Names = new(
-        [.. Notes, .. Libraries, .. Libraries.Select(n => $".{n}.lock"), .. Libraries.Select(n => $".{n}.restore")], StringComparer.OrdinalIgnoreCase);
+        [.. Notes, .. Libraries, .. Libraries.Select(n => $".{n}.lock"), .. Libraries.Select(n => $".{n}.restore"), $".{LibraryFolder.NoteName}.lock"], StringComparer.OrdinalIgnoreCase);
 
     /// <param name="folders">The folders known to hold libraries.</param>
     /// <param name="dataArea">The data area of SpanDraft, in which every file counts; null if there is none.</param>

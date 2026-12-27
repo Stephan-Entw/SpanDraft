@@ -520,6 +520,167 @@ public sealed class LibraryFolderTests
         await edition.ReloadAsync(); Assert.Equal(["A", "Kept"], edition.SectionNames);
     }
 
+    // ---- the agreement belongs to what was examined -----------------------------------------------------------------
+
+    /// <summary>One library with one version, always of the same time: only the content tells two of them apart.</summary>
+    private static void Put(Files files, string folder, params string[] names)
+    {
+        var library = new LibraryVersionNames(Path.Combine(folder, Sections)); byte[] content = SectionBytes(names);
+        foreach (string version in files.FilesIn(library.Directory)) files.Data.TryRemove(version, out _);
+        files.Data[library.PathOf(library.Name(1, new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc), LibraryVersionNames.Checksum(content), LibraryVersionReason.Saved, false, packed: false))] = content;
+        files.Data[Path.Combine(folder, Sections)] = content;
+    }
+
+    /// <summary>The user examined <see cref="Chosen"/>; the sections there take the place of the ones in use, if there are any.</summary>
+    private static async Task<(Edition Edition, Edition Other, Files Files, LibraryFolderPreview Preview)> Examined(params string[] mine)
+    {
+        var files = new Files(); files.Directories.Add(Chosen); files.Directories.Add(TestPath("elsewhere"));
+        if (mine.Length > 0) Put(files, Shared, mine);
+        Put(files, Chosen, "Theirs");
+        var (edition, other) = (await new Edition(files, Shared).LoadAsync(), await new Edition(files, Shared).LoadAsync());
+        var preview = await edition.Folder.InspectAsync(Chosen);
+        Assert.Equal((LibraryFolderStep.UseTarget, mine.Length > 0 ? 1 : 0), (preview.Sections, preview.Differences.Count));
+        return (edition, other, files, preview);
+    }
+
+    private static async Task Intervene(string what, Edition other, Files files)
+    {
+        switch (what)
+        {
+            case "a conflict appears": case "the own library goes on": Assert.True((await other.AddAsync("Meanwhile")).Succeeded); break;
+            case "both change": Assert.True((await other.AddAsync("Meanwhile")).Succeeded); Put(files, Chosen, "Theirs", "Theirs 2"); break;
+            case "other entries here, as many": Put(files, Shared, "Another"); break;
+            case "other entries there, as many": Put(files, Chosen, "Another"); break;
+            case "the other library goes on": Put(files, Chosen, "Theirs", "Theirs 2"); break;
+            case "the other library is of a newer version":
+                files.Data[Path.Combine(Chosen, Sections)] = Encoding.UTF8.GetBytes(System.Text.RegularExpressions.Regex.Replace(Encoding.UTF8.GetString(SectionBytes("X")), "(\"formatVersion\":\\s*)\\d+", "${1}99")); break;
+            default: await other.ChangeAsync(TestPath("elsewhere")); break;
+        }
+    }
+
+    public static TheoryData<string, bool> Interventions => new()
+    {
+        { "a conflict appears", false }, { "both change", false }, { "the other library is of a newer version", false }, { "another folder was chosen", false },
+        { "the own library goes on", true }, { "both change", true }, { "other entries here, as many", true }, { "other entries there, as many", true },
+        { "the other library goes on", true }, { "another folder was chosen", true },
+    };
+
+    [Theory, MemberData(nameof(Interventions))]
+    public async Task AnAgreementDoesNotHoldForAnotherStateOfTheLibraries(string what, bool agreedToDifference)
+    {
+        var (edition, other, files, preview) = await Examined(agreedToDifference ? ["Mine"] : []);
+        await Intervene(what, other, files);
+        var before = files.Data.ToDictionary();
+
+        Assert.False((await edition.Folder.InspectAsync(Chosen)).HasSameEffect(preview));
+        await Assert.ThrowsAsync<LibraryFolderChangedException>(() => edition.Folder.ChangeAsync(preview, Token));
+
+        // Neither a library, a version nor the note about the folder is another one.
+        Assert.Equal(before.OrderBy(f => f.Key), files.Data.OrderBy(f => f.Key));
+        await edition.ReloadAsync();
+        Assert.Equal(other.Folder.Current, edition.Folder.Current); Assert.True((await edition.AddAsync("Still usable")).Succeeded);
+    }
+
+    [Theory, MemberData(nameof(Interventions))]
+    public async Task AChangeThatWaitsForTheWritersFindsWhatTheyLeft(string what, bool agreedToDifference)
+    {
+        var (edition, other, files, preview) = await Examined(agreedToDifference ? ["Mine"] : []);
+        // The change passed everything before the locks and waits for the last of them.
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        files.BeforeLock = _ => { files.BeforeLock = null; waiting.TrySetResult(); return go.Task; };
+        var changing = edition.Folder.ChangeAsync(preview, Token);
+        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(30), Token);
+        await Intervene(what, other, files);
+        var before = files.Data.ToDictionary();
+        go.SetResult();
+
+        await Assert.ThrowsAsync<LibraryFolderChangedException>(() => changing);
+        Assert.Equal(before.OrderBy(f => f.Key), files.Data.OrderBy(f => f.Key));
+    }
+
+    [Theory]
+    [InlineData("nothing")]
+    [InlineData("the library there goes on")]
+    [InlineData("the library to copy goes on")]
+    [InlineData("an old version is cleaned up")]
+    public async Task AnAgreementHoldsAsLongAsNothingElseIsToBeDecided(string what)
+    {
+        bool empty = what == "the library there goes on", copies = what == "the library to copy goes on";
+        var (edition, other, files, preview) = await Examined(empty ? [] : ["Mine"]);
+        if (copies)
+        {
+            foreach (string path in Below(files, Chosen).Keys) files.Data.TryRemove(Path.Combine(Chosen, path), out _);
+            preview = await edition.Folder.InspectAsync(Chosen); Assert.Equal(LibraryFolderStep.Copy, preview.Sections);
+        }
+        if (empty) Put(files, Chosen, "Theirs", "Theirs 2");
+        if (copies) Assert.True((await other.AddAsync("Meanwhile")).Succeeded);
+        if (what == "an old version is cleaned up")
+        {
+            Assert.True((await other.AddAsync("Meanwhile")).Succeeded); preview = await edition.Folder.InspectAsync(Chosen);
+            files.Data.TryRemove(files.FilesIn(other.SectionService.File!.VersionsDirectory)[0], out _);
+        }
+
+        Assert.True((await edition.Folder.InspectAsync(Chosen)).HasSameEffect(preview));
+        await edition.Folder.ChangeAsync(preview, Token); await edition.ReloadAsync();
+
+        Assert.Equal(Chosen, edition.Folder.Current);
+        Assert.Equal(empty ? ["Theirs", "Theirs 2"] : copies ? ["Mine", "Meanwhile"] : ["Theirs"], edition.SectionNames);
+    }
+
+    [Fact]
+    public async Task TheFolderInUseIsAgreedToEvenIfItCouldNotBeReachedBefore()
+    {
+        var (edition, _, files, _) = await Examined("Mine");
+        await edition.ChangeAsync(TestPath("elsewhere")); Assert.True((await edition.AddAsync("New")).Succeeded);
+        string mark = Path.Combine(TestPath("elsewhere"), LibraryFolder.MarkName); Assert.True(files.Data.TryRemove(mark, out var marked));
+        var preview = await edition.Folder.InspectAsync(Chosen);
+        Assert.Equal((LibraryFolderStep.UseTarget, 0), (preview.Sections, preview.Differences.Count));
+        // The drive is connected again: its entries would no longer be shown.
+        files.Data[mark] = marked!;
+        await Assert.ThrowsAsync<LibraryFolderChangedException>(() => edition.Folder.ChangeAsync(preview, Token));
+        await edition.ReloadAsync(); Assert.Equal(["Mine", "New"], edition.SectionNames);
+    }
+
+    [Fact]
+    public async Task OfTwoChangesAwayFromAnUnreachableFolderTheSecondFindsTheFirst()
+    {
+        // The folder in use cannot be locked, so only the lock of the note keeps the two apart.
+        var (edition, other, files, _) = await Examined("Mine"); string elsewhere = TestPath("elsewhere"), third = TestPath("third"); files.Directories.Add(third);
+        await edition.ChangeAsync(third); files.Data.TryRemove(Path.Combine(third, LibraryFolder.MarkName), out _);
+        var (first, second) = (await edition.Folder.InspectAsync(Chosen), await other.Folder.InspectAsync(elsewhere));
+        Task? overlapping = null;
+        // The first one decided everything already and is about to note its folder.
+        files.BeforeWrite = async (path, _, _) =>
+        {
+            if (path != Path.Combine(Chosen, LibraryFolder.MarkName)) return;
+            files.BeforeWrite = null;
+            overlapping = Task.Run(() => other.Folder.ChangeAsync(second, Token));
+            await Task.WhenAny(overlapping, Task.Delay(100));
+        };
+
+        await edition.Folder.ChangeAsync(first, Token);
+
+        await Assert.ThrowsAsync<LibraryFolderChangedException>(() => overlapping!);
+        await other.ReloadAsync(); Assert.Equal(Chosen, other.Folder.Current); Assert.Equal(["Theirs"], other.SectionNames);
+    }
+
+    [Fact]
+    public async Task AChangeThatWaitsFindsThatTheDataAreaWasMigratedMeanwhile()
+    {
+        var (edition, files) = await FellBack(); var preview = await edition.Folder.InspectAsync(Chosen); Edition? migrated = null;
+        files.BeforeLock = async path =>
+        {
+            if (!path.StartsWith(Installer, StringComparison.Ordinal)) return;
+            files.BeforeLock = null;
+            migrated = await new Edition(files, Installer).LoadAsync(); Assert.True((await migrated.AddAsync("New")).Succeeded);
+        };
+
+        await Assert.ThrowsAsync<LibraryFolderChangedException>(() => edition.Folder.ChangeAsync(preview, Token));
+
+        Assert.Equal(Shared, migrated!.Folder.Current); Assert.Empty(Below(files, Chosen));
+        await edition.ReloadAsync(); Assert.Equal(["A", "New"], edition.SectionNames);
+    }
+
     // ---- an instance that does not know of a change yet --------------------------------------------------------------
 
     /// <summary>
@@ -895,7 +1056,7 @@ public sealed class LibraryFolderTests
         var data = new TheoryData<string, string>();
         foreach (string folder in new[] { "shared", "chosen", "installer", "former" })
             foreach (string name in new[] { Sections, Materials, "SECTION-LIBRARY.JSON", LibraryFolder.MarkName, LibraryFolder.NoteName, LibraryFolder.MovedName,
-                ".section-library.json.lock", ".material-library.json.restore", "Backups", "Backups/section-library", "Backups/section-library/x.json", "Backups/material-library/x.json" })
+                ".section-library.json.lock", ".library-location.json.lock", ".material-library.json.restore", "Backups", "Backups/section-library", "Backups/section-library/x.json", "Backups/material-library/x.json" })
                 data.Add(folder, name);
         // The data area holds more than the libraries.
         foreach (string name in new[] { "settings.json", "recent-projects.json", "instance.json", "Recovery/x.json", "new.json" }) data.Add("installer", name);

@@ -519,6 +519,13 @@ systems and isolated data directories keep the libraries in the local data area.
   The one-time copy of earlier libraries never does this. If other entries would take
   the place of the user's (`LibraryFolderPreview.Differences`), the user compares
   number and date and agrees first; a later state of the same library needs no question.
+- **The agreement** belongs to the examined state: the steps for both libraries, the
+  folder in use and, wherever entries would no longer be shown, the exact content of both
+  sides (`LibraryFolderPreview.HasSameEffect`). The change examines all of it again after it
+  holds the writer locks of the note and of both folders. Anything that needs another
+  decision ends it with `LibraryFolderChangedException` before a file is written; the user
+  chooses the folder again and sees the current state. A library that only went on and is
+  copied, or that takes the place of none, needs no new decision.
 - **Every write** checks under the lock that the folder is still the noted one and
   still carries its identifier, so an instance that does not know of a change writes
   nothing to the old folder. The cleanup of old versions checks the same.

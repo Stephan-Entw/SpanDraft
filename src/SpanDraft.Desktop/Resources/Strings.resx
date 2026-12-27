@@ -854,7 +854,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="LibraryFolderNoMerge" xml:space="preserve"><value>SpanDraft does not merge them. Your previous entries stay in the old folder:
 {0}</value></data>
   <data name="LibraryFolderUseThere" xml:space="preserve"><value>Use existing</value></data>
-  <data name="LibraryFolderContentChanged" xml:space="preserve"><value>The content of the chosen folder has changed meanwhile.</value></data>
+  <data name="LibraryFolderContentChanged" xml:space="preserve"><value>The state of the libraries has changed since the folder was chosen.</value></data>
   <data name="LibraryFolderSwitchFailed" xml:space="preserve"><value>The libraries could not be brought to the chosen folder.</value></data>
   <data name="LibraryFolderOtherSettings" xml:space="preserve"><value>The other settings were applied.</value></data>
   <data name="LibraryFolderLeftBehind" xml:space="preserve"><value>All SpanDraft installations use “{0}”. Some entries or backups there differ from those of this installation. The earlier files are unchanged in “{1}”. Back up that folder before uninstalling. Use “Import library file …” to add individual entries.</value></data>

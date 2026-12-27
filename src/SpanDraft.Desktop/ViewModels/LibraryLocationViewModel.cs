@@ -62,12 +62,18 @@ public sealed class LibraryLocationViewModel : ObservableObject
         if (_dialogs is not null && !await _dialogs.OpenFolderAsync(Folder)) await _dialogs.ShowErrorAsync(Strings.LibraryFolderUnavailable);
     }
 
-    /// <summary>Examines the pending folder again right before anything is applied; tells the user and drops it if it changed.</summary>
+    /// <summary>
+    /// Examines the pending folder again right before anything is applied. If the change would do something else or to other
+    /// libraries than the user agreed to, the user is told and it is dropped; the libraries are shown as they are now.
+    /// </summary>
     internal async Task<bool> CheckAgainAsync()
     {
         if (_pending is not { } pending) return true;
         var now = await Task.Run(() => _folder.InspectAsync(pending.Folder));
         if (now.HasSameEffect(pending)) return true;
+        await _owner.ReloadLibraryFolderAsync();
+        // Another instance made the same change meanwhile.
+        if (now.Problem == LibraryFolderProblem.InUse && _folder.IsCurrent(pending.Folder)) { _pending = null; Refresh(); return true; }
         await RejectAsync(now.Problem != LibraryFolderProblem.None ? LibraryFolderTexts.Problem(now) : Strings.LibraryFolderContentChanged, false);
         return false;
     }

@@ -494,10 +494,17 @@ public sealed partial class MainWindowViewModel
         return failure;
     }
 
+    /// <summary>Shows the libraries and their folder as they are now, after something changed them or the folder elsewhere.</summary>
+    internal async Task ReloadLibraryFolderAsync()
+    {
+        await LibraryOperationAsync(async () => { await ReloadLibrariesAsync(); return null; });
+        RefreshLibraryPage();
+    }
+
     private async Task<string?> SwitchFolderAsync(LibraryFolder folder, LibraryFolderPreview preview)
     {
         try { await Task.Run(() => folder.ChangeAsync(preview)); }
-        catch (LibraryFolderChangedException) { return Strings.LibraryFolderContentChanged; }
+        catch (LibraryFolderChangedException) { await ReloadLibrariesAsync(); return Strings.LibraryFolderContentChanged; }
         catch (LibraryFolderUnavailableException) { return Strings.LibraryLocationUnreachable; }
         catch (Exception e) when (LibraryFailure.IsFailure(e)) { return IsDiskFull(e) ? Strings.LibraryFolderNoSpace : Strings.LibraryFolderSwitchFailed; }
         await ReloadLibrariesAsync();

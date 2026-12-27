@@ -31,6 +31,8 @@ public sealed class LibraryLocationSettingsTests
         public LibraryLocationViewModel Location => Model.Library!;
         public List<SettingsPatch> Applied { get; } = [];
         public string? Refusal { get; set; }
+        /// <summary>Happens while the other settings are applied: after the last examination and before the change of the folder.</summary>
+        public Action? WhileApplying { get; set; }
         public string[] Names => Main.UserSections.All.Select(e => e.Name).ToArray();
         public Dictionary<string, byte[]> Snapshot() => Files.Data.ToDictionary(f => f.Key, f => f.Value);
         public void AssertUnchanged(Dictionary<string, byte[]> before)
@@ -55,6 +57,7 @@ public sealed class LibraryLocationSettingsTests
         var model = new SettingsViewModel(UserSettings.Default, patch =>
         {
             if (setup!.Refusal is null) setup.Applied.Add(patch);
+            setup.WhileApplying?.Invoke();
             return Task.FromResult(setup.Refusal);
         }, null, main.CreateLibraryLocation());
         var dialogs = new Dialogs { ConfirmFileAction = true };
@@ -202,6 +205,62 @@ public sealed class LibraryLocationSettingsTests
         // The dialog shows the folder that is in use, and the other changes can still be confirmed.
         Assert.Equal((Shared, true, true), (setup.Location.Folder, setup.Model.HasChanges, setup.Model.CanConfirm));
         Assert.True(await setup.Model.ApplyAsync()); Assert.Single(setup.Applied);
+    }
+
+    [Theory]
+    [InlineData("conflict appears", false)]
+    [InlineData("conflict appears", true)]
+    [InlineData("mine changed", false)]
+    [InlineData("mine changed", true)]
+    [InlineData("theirs changed", false)]
+    [InlineData("theirs changed", true)]
+    public async Task OtherLibrariesThanTheAgreedOnesAreNotUsedWithoutAskingAgain(string what, bool afterTheLastExamination)
+    {
+        bool agreed = what != "conflict appears"; string mine = Path.Combine(Shared, Sections), theirs = Path.Combine(Chosen, Sections);
+        var setup = await Open(files => { files.Data[theirs] = SectionBytes("Theirs"); if (!agreed) files.Data.TryRemove(mine, out _); });
+        setup.Dialogs.LibraryFolderAnswer = Chosen; await setup.Location.ChooseAsync(); setup.Model.SignificantDigits++;
+        Assert.Equal((agreed ? 1 : 0, true), (setup.Dialogs.FileActionQuestions.Count, setup.Location.HasChange));
+        Dictionary<string, byte[]>? before = null;
+        // The same number of entries as before, so only their content tells the difference.
+        void Intervene()
+        {
+            setup.WhileApplying = null;
+            if (what == "theirs changed") setup.Files.Data[theirs] = SectionBytes("Changed");
+            else setup.Files.Data[mine] = SectionBytes("Changed 1", "Changed 2");
+            before = setup.Snapshot();
+        }
+        if (afterTheLastExamination) setup.WhileApplying = Intervene; else Intervene();
+
+        Assert.False(await setup.Model.ApplyAsync());
+
+        string error = Assert.Single(setup.Dialogs.Errors);
+        Assert.Contains(Strings.LibraryFolderContentChanged, error, StringComparison.Ordinal); Assert.Contains(Strings.LibraryFolderFailed, error, StringComparison.Ordinal);
+        Assert.Equal(afterTheLastExamination, error.Contains(Strings.LibraryFolderOtherSettings, StringComparison.Ordinal));
+        setup.AssertUnchanged(before!); Assert.Equal((Shared, Shared, false), (setup.Folder.Current, setup.Location.Folder, setup.Location.HasChange));
+        // The library in use is shown as it is now, and the change is possible after agreeing to what is there now.
+        Assert.Equal(what == "theirs changed" ? ["Mine 1", "Mine 2"] : ["Changed 1", "Changed 2"], setup.Names);
+        int asked = setup.Dialogs.FileActionQuestions.Count;
+        await setup.Location.ChooseAsync(); Assert.Equal(asked + 1, setup.Dialogs.FileActionQuestions.Count);
+        Assert.True(await setup.Model.ApplyAsync());
+        Assert.Equal(what == "theirs changed" ? ["Changed"] : ["Theirs"], setup.Names); Assert.Equal(Chosen, setup.Folder.Current);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFolderThatAnotherInstanceChoseMeanwhileIsKept(bool theSame)
+    {
+        var setup = await Open(); setup.Dialogs.LibraryFolderAnswer = Chosen; await setup.Location.ChooseAsync();
+        var another = new LibraryFolder(setup.Files, Shared, Shared, _ => LibraryFolderKind.Local); string now = theSame ? Chosen : Other;
+        await another.ChangeAsync(await another.InspectAsync(now), TestContext.Current.CancellationToken);
+        var before = setup.Snapshot();
+
+        // The same choice is fulfilled already; another one is not overruled.
+        Assert.Equal(theSame, await setup.Model.ApplyAsync());
+
+        Assert.Equal(theSame ? 0 : 1, setup.Dialogs.Errors.Count); setup.AssertUnchanged(before);
+        Assert.Equal((now, now, false), (setup.Folder.Current, setup.Location.Folder, setup.Model.HasChanges));
+        Assert.Equal(["Mine 1", "Mine 2"], setup.Names); Assert.True(setup.Main.CanSaveSections);
     }
 
     [Fact]

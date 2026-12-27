@@ -60,6 +60,48 @@ public sealed class NativeLibraryWriterLockTests : IDisposable
         Assert.True((await store.File.ListVersionsAsync(damaged)).HasIntact);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AFolderIsChangedOnceAndNoOtherInstanceWritesToThePreviousOne(bool sameArea)
+    {
+        // Independent instances over the real store: they share nothing but the files.
+        string shared = Path.Combine(_temp.FullName, "shared"), local = sameArea ? shared : Path.Combine(_temp.FullName, "local");
+        string[] targets = [Path.Combine(_temp.FullName, "one"), Path.Combine(_temp.FullName, "two")];
+        foreach (string target in targets) Directory.CreateDirectory(target);
+        async Task<(LibraryFolder Folder, SectionLibraryService Sections)> StartAsync()
+        {
+            var folder = new LibraryFolder(new ProjectFileStore(), shared, local); var sections = new SectionLibraryService(null, folder);
+            await sections.LoadAsync(); return (folder, sections);
+        }
+        var stale = await StartAsync();
+        Assert.True((await stale.Sections.AddAsync("A", Shape())).Succeeded);
+        var changing = new[] { await StartAsync(), await StartAsync() };
+        var previews = await Task.WhenAll(changing.Zip(targets, (c, target) => c.Folder.InspectAsync(target)));
+        var before = Snapshot(shared);
+
+        var results = await Task.WhenAll(changing.Zip(previews, async (c, preview) =>
+        {
+            try { await c.Folder.ChangeAsync(preview, TestContext.Current.CancellationToken); return true; }
+            catch (LibraryFolderChangedException) { return false; }
+        }));
+
+        // Both wanted to replace the same folder; the second one finds that it is not in use any more.
+        int winner = Array.IndexOf(results, true); Assert.Equal([winner == 0, winner == 1], results);
+        Assert.False(File.Exists(Path.Combine(targets[1 - winner], "section-library.json")));
+        Assert.Equal(LibraryConflictKind.FileChanged, (await stale.Sections.AddAsync("Lost", Shape())).Conflict);
+        Assert.Equal(LibraryMaintenanceOutcome.Blocked, await stale.Sections.File!.MaintainAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(before, Snapshot(shared));
+        await stale.Sections.ReloadAsync();
+        Assert.Equal(targets[winner], stale.Folder.Current); Assert.True((await stale.Sections.AddAsync("B", Shape())).Succeeded);
+        Assert.Equal(["A", "B"], (await StartAsync()).Sections.State.Snapshot!.All.Select(e => e.Name));
+
+        // The library and its versions; the locks and the note about the folder belong to the change.
+        static (string, string)[] Snapshot(string folder) => [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+            .Where(f => !Path.GetFileName(f).StartsWith('.') && Path.GetFileName(f) != "library-location.json").Order(StringComparer.Ordinal)
+            .Select(f => (f, Convert.ToHexString(File.ReadAllBytes(f))))];
+    }
+
     [Fact]
     public async Task OnlyInterruptedVersionWritesAreRemoved()
     {
