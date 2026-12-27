@@ -44,6 +44,16 @@ public sealed class CadProfileAreaTests
     }
 
     [Fact]
+    public void ASharedBoundaryPieceCountsTowardsBothOverlappingLines()
+    {
+        var areas = Find("0 0 60 0|40 0 100 0|100 0 100 60|100 60 0 60|0 60 0 0");
+        var profile = areas.Only();
+        Assert.NotNull(profile);
+        Assert.True(areas.AreComplete([profile]));
+        Assert.Equal(Lines(0..5), areas.Elements([profile]).Select(id => id.Entity.Value).Order());
+    }
+
+    [Fact]
     public void TheSelectedElementsTellWhichAreasAreFilled()
     {
         const string island = "|24 24 36 24|36 24 36 36|36 36 24 36|24 36 24 24"; // 8 to 11, in the void
@@ -257,6 +267,29 @@ public sealed class CadProfileAreaTests
         Assert.Equal(inner, areas.Meant(new(30, 20.1), strokes[7].Curve));
         Assert.Equal(material, areas.Meant(new(5, -1), strokes[0].Curve));
         Assert.Null(areas.Meant(new(5, -1), null));
+    }
+
+    [Fact]
+    public void EachProfileInsideALargeFrameKeepsItsOwnVoid()
+    {
+        var lines = new StringBuilder("-5 -5 105 -5|105 -5 105 105|105 105 -5 105|-5 105 -5 -5");
+        for (int i = 0; i < 100; i++)
+        {
+            int x = i % 10 * 10, y = i / 10 * 10;
+            Square(x, y, 8);
+            Square(x + 2, y + 2, 4);
+        }
+        var areas = Find(lines.ToString());
+        for (int i = 0; i < 100; i++)
+        {
+            int x = i % 10 * 10, y = i / 10 * 10, start = 4 + 8 * i;
+            Assert.False(areas.At(new(x + 1, y + 1))!.Value.InVoid);
+            Assert.True(areas.At(new(x + 4, y + 4))!.Value.InVoid);
+            Assert.Equal(Lines(start..(start + 8)), Selected(areas, new(x + 1, y + 1)));
+        }
+
+        void Square(int x, int y, int side) => lines.Append(CultureInfo.InvariantCulture,
+            $"|{x} {y} {x + side} {y}|{x + side} {y} {x + side} {y + side}|{x + side} {y + side} {x} {y + side}|{x} {y + side} {x} {y}");
     }
 
     [Fact]

@@ -135,7 +135,7 @@ internal sealed class CadProfileAreas
             var doubtful = walks.Where(walk => walk.Area > 0 && Missing(walk.Steps)).SelectMany(walk => walk.Steps).Select(step => step >> 1).Where(closed.Contains).ToArray();
             closed.ExceptWith(doubtful);
             if (doubtful.Length > 0) continue;
-            Arrange(alive, walks);
+            Arrange(alive, walks, token);
             return alive;
         }
 
@@ -401,7 +401,7 @@ internal sealed class CadProfileAreas
         static double Side(Point from, Point to, Point at) => (to.X - from.X) * (at.Y - from.Y) - (to.Y - from.Y) * (at.X - from.X);
     }
 
-    private void Arrange(HashSet<int> alive, List<(int[] Steps, double Area)> walks)
+    private void Arrange(HashSet<int> alive, List<(int[] Steps, double Area)> walks, CancellationToken token)
     {
         faces.Clear();
         groups.Clear();
@@ -428,15 +428,25 @@ internal sealed class CadProfileAreas
             groups[index].Faces.Add(face);
             foreach (int step in steps) left[step] = face;
         }
+        // For a few groups a scan costs less than building an index. Otherwise index the same
+        // padded bounds that Face.Contains checks, using their diagonals as segments.
+        var bounds = groups.Count < 128 ? null : new CadSegmentTree(faces.Select(face =>
+            (new Point(face.MinX, face.MinY), new Point(face.MaxX, face.MaxY), 0d)).ToArray());
+        var nearby = new List<int>();
         for (int i = 0; i < groups.Count; i++)
         {
+            token.ThrowIfCancellationRequested();
             if (groups[i].Around.Length == 0) continue;
-            groups[i].Parent = Innermost(graph.Pieces[groups[i].Around[0] >> 1].Points[0], i);
+            var point = graph.Pieces[groups[i].Around[0] >> 1].Points[0];
+            bounds?.Near(point, point, 0, nearby);
+            groups[i].Parent = Innermost(point, i, bounds is null ? null : nearby.Select(id => faces[id]));
             groups[i].Parent?.Inside.Add(i);
         }
     }
 
-    private Face? Innermost(Point point, int without = -1) => faces.Where(face => face.Group != without && face.Contains(point)).MinBy(face => face.Size);
+    // The index visits faces in spatial order. Equal areas still favour the first face in the drawing.
+    private Face? Innermost(Point point, int without = -1, IEnumerable<Face>? candidates = null) =>
+        (candidates ?? faces).Where(face => face.Group != without && face.Contains(point)).MinBy(face => (face.Size, face.Id));
 
     /// <summary>
     /// Lines in the material that enclose nothing can be a hole that is not closed, or a notch on an edge that goes on. They are
@@ -584,11 +594,7 @@ internal sealed class CadProfileAreas
     internal bool IsPart(CadProfileArea area) => groups[faces[area.Id].Group].Faces.Count > 1;
 
     /// <summary>Whether the elements on the contours of the given areas together end with these contours.</summary>
-    internal bool AreComplete(IEnumerable<CadProfileArea> areas)
-    {
-        Curves([.. areas.Select(area => faces[area.Id])], out bool exact);
-        return exact;
-    }
+    internal bool AreComplete(IEnumerable<CadProfileArea> areas) => IsExact([.. areas.Select(area => faces[area.Id])]);
 
     /// <summary>Whether the area shares a line with one of the given areas. A void does so with the material around it.</summary>
     internal bool Adjoins(CadProfileArea area, IEnumerable<CadProfileArea> others)
@@ -676,15 +682,13 @@ internal sealed class CadProfileAreas
             .Concat(chosen.SelectMany(face => face.Inside).SelectMany(inner => groups[inner].Around).Where(step => left.GetValueOrDefault(step ^ 1) is not { } within || !chosen.Contains(within)))
             .Select(step => graph.Pieces[step >> 1]).Where(piece => !piece.IsGap)];
 
-    private HashSet<int> Curves(HashSet<Face> chosen, out bool exact)
+    private HashSet<int> Curves(HashSet<Face> chosen, out CadCurveGraph.Piece[] boundary)
     {
-        var boundary = Boundary(chosen);
+        boundary = Boundary(chosen);
         var curves = chosen.SelectMany(face => face.Lines).Concat(boundary.Where(piece => piece.Curves.Count == 1).Select(piece => piece.Curves[0])).ToHashSet();
         // Of several elements on each other one is enough: one that is needed anyway, otherwise the one that reaches least beyond.
         foreach (var piece in boundary)
             if (!piece.Curves.Any(curves.Contains)) curves.Add(piece.Curves.MinBy(LengthOf));
-        // An element that reaches beyond the contour, or a line that ends inside, needs a decision.
-        exact = curves.All(curve => boundary.Where(piece => piece.Curves.Contains(curve)).Sum(piece => piece.Length) >= LengthOf(curve) * (1 - 1e-3));
         return curves;
     }
 
@@ -713,11 +717,17 @@ internal sealed class CadProfileAreas
         [.. faces[area.Id].Steps.SelectMany(step => graph.Pieces[step >> 1].Curves).Select(curve => strokes[curve].Entity)];
 
     private CadProfileArea Describe(Face face) => face.Described ??= new(face.Id, face.Outline, [.. face.Inside.Select(inner => graph.Outline(groups[inner].Around))],
-        IsOpen(face.Steps, face) || face.Inside.Any(inner => IsOpen(groups[inner].Around, face)) || groups[face.Group].Faces.Count == 1 && !IsExact(face));
+        IsOpen(face.Steps, face) || face.Inside.Any(inner => IsOpen(groups[inner].Around, face)) || groups[face.Group].Faces.Count == 1 && !IsExact([face]));
 
-    private bool IsExact(Face face)
+    private bool IsExact(HashSet<Face> chosen)
     {
-        Curves([face], out bool exact);
-        return exact;
+        var curves = Curves(chosen, out var boundary);
+        // A shared piece contributes its full length to each curve that follows it.
+        var covered = new Dictionary<int, double>(curves.Count);
+        foreach (var piece in boundary)
+            foreach (int curve in piece.Curves)
+                covered[curve] = covered.GetValueOrDefault(curve) + piece.Length;
+        // An element that reaches beyond the contour, or a line that ends inside, needs a decision.
+        return curves.All(curve => covered.GetValueOrDefault(curve) >= LengthOf(curve) * (1 - 1e-3));
     }
 }
