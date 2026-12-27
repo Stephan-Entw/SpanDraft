@@ -119,6 +119,22 @@ time or retained/peak memory. Rejections are recorded separately and return
 a nonzero exit code. This format measures computation and is read separately
 from native interaction JSON.
 
+## User libraries
+
+```sh
+dotnet run --project tools/Performance/SpanDraft.Performance.csproj -c Release --no-build -- library --library medium,mixed --versions 0,10,39 --runs 5
+```
+
+The library command runs without Avalonia and measures the real library services on
+real files in a temporary folder: loading, the first and a further save of a
+session, the list with a search, the version history and the offer for a damaged
+file. Each run starts with new services and forgotten contours, as a program start
+does, and with uncompressed versions as SpanDraft 2.0.0 left them, one a day. A
+first run is not counted. It prints the median and maximum time and the median of
+all allocations of the process as CSV. `materials`, `parametric`, `simple` (8
+elements), `medium` (100) and `mixed` have 1,000 entries, `large` has 20 contours
+of 5,000 elements. All data is synthetic.
+
 ## Native JSON schema v1
 
 The root contains `schemaVersion`, independent `protocolVersion`, `durationUnit`,

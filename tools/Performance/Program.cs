@@ -26,7 +26,7 @@ internal sealed record MeasureOptions(string Scenario, int Warmup, int Iteration
 
 internal static class Program
 {
-    internal const string Usage = "measure|numerical [--scenario id[,id...]|all] [--action id (measure only)] [--warmup 10] [--iterations 50] --output run.json [--environment-id neutral-label]\ncompare baseline.json current.json";
+    internal const string Usage = "measure|numerical [--scenario id[,id...]|all] [--action id (measure only)] [--warmup 10] [--iterations 50] --output run.json [--environment-id neutral-label]\nlibrary [--library materials|parametric|simple|medium|mixed|large[,...]] [--versions 0,10,39] [--runs 5]\ncompare baseline.json current.json";
 
     [STAThread]
     public static int Main(string[] args)
@@ -39,6 +39,7 @@ internal static class Program
                 Comparison.Write(RunFiles.Deserialize(File.ReadAllBytes(baseline)), RunFiles.Deserialize(File.ReadAllBytes(current)), Console.Out);
                 return 0;
             }
+            if (args is ["library", .. var library]) return LibraryMeasurements.Run(library);
             if (args.Length > 0 && args[0] is "measure" or "numerical")
             {
                 var options = MeasureOptions.Parse(args[1..]);
