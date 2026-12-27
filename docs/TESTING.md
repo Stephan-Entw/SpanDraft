@@ -118,6 +118,15 @@ test modules do not need a network or the real user profile. Randomized
 tests must report enough detail, including a seed when applicable, to
 reproduce the failure.
 
+`DesktopControlEnvironment` gives each control test its own dispatcher,
+application, windowing and input services. At its end it also drops what
+Avalonia keeps in static state for a test that ended early: controls that
+wait for their `Loaded` event and the focused element. Only the font manager
+belongs to the process, as in the application. State that Avalonia keeps
+beyond a test suppresses events in later tests or accumulates every window
+until the process ends, so handle a new case there and cover it in
+`DesktopControlEnvironmentTests`.
+
 Wait for a concrete task, state or dispatcher condition. Timeouts bound
 the wait and provide diagnostic failures. Treat flaky tests as defects.
 Retries can help diagnose an issue or handle an unavoidable external

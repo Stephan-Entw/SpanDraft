@@ -19,6 +19,7 @@ public sealed class DesktopControlEnvironment : IDisposable
     // Access it only here so the product needs no test hooks or headless package.
     private readonly IDisposable _scope = (IDisposable)typeof(AvaloniaLocator).GetMethod("EnterScope")!.Invoke(null, null)!;
     private readonly TextDecoration? _previousUnderline;
+    private readonly IKeyboardDevice _keyboard;
 
     public DesktopControlEnvironment(double renderScaling = 1)
     {
@@ -26,6 +27,7 @@ public sealed class DesktopControlEnvironment : IDisposable
         // each test. Give each inert window environment its own owning dispatcher.
         typeof(Dispatcher).GetMethod("ResetBeforeUnitTests", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null);
         Dispatcher.UIThread.VerifyAccess();
+        ForgetPendingLoadedEvents();
         Bind(DispatchProxy.Create<ICursorFactory, CursorFactoryProxy>());
         Bind((IRenderLoop)typeof(RenderLoop).GetMethod("FromTimer")!.Invoke(null,
             [DispatchProxy.Create<IRenderTimer, DefaultPlatformProxy>()])!);
@@ -43,7 +45,11 @@ public sealed class DesktopControlEnvironment : IDisposable
         typeof(PlatformHotkeyConfiguration).GetProperty("Redo")!.SetValue(hotkeys, redo);
         Bind(hotkeys);
         Bind((IFocusManager)Activator.CreateInstance(typeof(FocusManager), nonPublic: true)!);
-        Bind((IKeyboardDevice)Activator.CreateInstance(typeof(KeyboardDevice), nonPublic: true)!);
+        // Every window observes the input manager until it is closed. With one of its own, an environment takes the windows
+        // along that a test left open.
+        var inputManager = typeof(InputElement).Assembly.GetType("Avalonia.Input.InputManager")!;
+        Bind(inputManager.GetInterface("IInputManager")!, Activator.CreateInstance(inputManager, nonPublic: true)!);
+        Bind(_keyboard = (IKeyboardDevice)Activator.CreateInstance(typeof(KeyboardDevice), nonPublic: true)!);
         var mediaType = typeof(Dispatcher).Assembly.GetType("Avalonia.Media.MediaContext")!;
         Bind(mediaType, null!);
         var media = mediaType.GetProperty("Instance")!.GetValue(null)!;
@@ -106,7 +112,25 @@ public sealed class DesktopControlEnvironment : IDisposable
     {
         if (_previousUnderline is not null)
             TextDecorations.Underline[0] = _previousUnderline;
+        ForgetPendingLoadedEvents();
+        // The text input of the keyboard observes a static property and holds the focused element, and so its window. Only
+        // that is let go: moving the focus itself would run the handlers of a test that is over.
+        var textInput = typeof(KeyboardDevice).GetField("_textInputManager", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_keyboard)!;
+        textInput.GetType().GetMethod("SetFocusedElement")!.Invoke(textInput, [null]);
         _scope.Dispose();
+    }
+
+    /// <summary>
+    /// Avalonia collects the controls whose Loaded event is due in static fields, which one job of the dispatcher empties. When
+    /// a test ends before that job ran, its dispatcher is gone, but the job still counts as posted: no later control in the
+    /// process would get the event, and every one would stay in the queue.
+    /// </summary>
+    private static void ForgetPendingLoadedEvents()
+    {
+        const BindingFlags fields = BindingFlags.Static | BindingFlags.NonPublic;
+        ((HashSet<Control>)typeof(Control).GetField("_loadedQueue", fields)!.GetValue(null)!).Clear();
+        ((Queue<Control>)typeof(Control).GetField("_loadedProcessingQueue", fields)!.GetValue(null)!).Clear();
+        typeof(Control).GetField("_isLoadedProcessing", fields)!.SetValue(null, false);
     }
 
     private static void Bind<T>(T service) => Bind(typeof(T), service!);
