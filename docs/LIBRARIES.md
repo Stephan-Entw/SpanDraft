@@ -504,17 +504,31 @@ systems and isolated data directories keep the libraries in the local data area.
 - **Another folder** is noted in `library-location.json` in the shared folder. The
   chosen folder carries the same identifier in `library-folder.json`. The change
   holds the writer locks of both folders, copies what the target lacks, compares
-  every file and then replaces the note, which is the moment of the change. A
-  library in the target is used and never overwritten. The previous folder stays
-  complete. A failure before the note removes only what was copied.
+  every file and then replaces the note, which is the moment of the change. The
+  previous folder stays complete. A failure before the note removes only what was
+  copied and puts a replaced state back.
+- **A library in the target** is used and never merged or overwritten, with one
+  exception: an earlier state of the same library is brought up to date
+  (`LibraryFolderStep.Update`), because going back to a previous folder must not
+  hide newer entries. It is an earlier state only if its latest version is, with the
+  same name and bytes, a version of the library in use that has gone on since; a
+  library without versions is compared by content. So its content stays a version.
+  The one-time copy of earlier libraries never does this. If other entries would take
+  the place of the user's (`LibraryFolderPreview.Differences`), the user compares
+  number and date and agrees first; a later state of the same library needs no question.
 - **Every write** checks under the lock that the folder is still the noted one and
   still carries its identifier, so an instance that does not know of a change writes
   nothing to the old folder. The cleanup of old versions checks the same.
 - **An unreachable folder**, one without the right identifier or an unreadable note
   is an access failure and never an empty library; nothing is created there. The
   page offers a retry and the choice of a folder, which also attaches a moved one.
-- **Suitability** is tried before a folder is accepted: atomic replacement, renaming
-  without overwriting, listing and exclusive holds. Network and synchronized
+- **Suitability** is tried as soon as a folder is chosen, and each problem has its own
+  message (`LibraryFolderProblem`): it is missing or not writable, lacks atomic
+  replacement, renaming without overwriting, listing or exclusive holds, has too little
+  space (where the location tells it; Windows does not for a share by its network name),
+  or holds a library that is foreign, newer or damaged. A damaged one is accepted only if
+  there is no library in use whose place it would take, so that its versions can be
+  restored. A folder that vanished after the choice is not created again. Network and synchronized
   folders that pass are accepted with the advice to use them on one computer at a
   time. Shared use by several people is not supported.
 

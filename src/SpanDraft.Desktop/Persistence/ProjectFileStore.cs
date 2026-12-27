@@ -58,6 +58,9 @@ public interface IProjectFileStore
     /// This narrows what a power failure can lose; it is no guarantee, and it is a no-op where it is not supported.
     /// </summary>
     Task SyncDirectoryAsync(string directory) => Task.CompletedTask;
+
+    /// <summary>The bytes that can still be written where <paramref name="directory"/> is; null when the location does not tell.</summary>
+    Task<long?> AvailableSpaceAsync(string directory) => Task.FromResult<long?>(null);
 }
 
 /// <summary>Per-path writer locks of one process: the lock of stores without a file system.</summary>
@@ -215,6 +218,13 @@ public sealed class ProjectFileStore : IProjectFileStore
                 throw new IOException($"The directory '{directory}' could not be synchronized (errno {System.Runtime.InteropServices.Marshal.GetLastPInvokeError()}).");
         }
         finally { UnixDirectory.Close(handle); }
+    });
+
+    // Windows tells it for drives with a letter only, not for a share by its network name.
+    public Task<long?> AvailableSpaceAsync(string directory) => Task.Run<long?>(() =>
+    {
+        try { return new DriveInfo(Path.GetFullPath(directory.Length == 0 ? "." : directory)).AvailableFreeSpace; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     });
 
     private static class UnixDirectory

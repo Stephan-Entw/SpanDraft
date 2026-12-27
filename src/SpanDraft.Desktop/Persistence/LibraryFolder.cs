@@ -21,8 +21,20 @@ public enum LibraryFolderProblem
     None,
     /// <summary>It is the folder in use, or a part of it.</summary>
     InUse,
-    /// <summary>It cannot be written, or it lacks what safe saving needs: exclusive locks and atomic replacement.</summary>
-    Unsuitable
+    /// <summary>There is no such folder.</summary>
+    Missing,
+    /// <summary>SpanDraft cannot write there.</summary>
+    NotWritable,
+    /// <summary>It lacks what safe saving needs: exclusive locks, atomic replacement, or renaming without overwriting.</summary>
+    Unsuitable,
+    /// <summary>The libraries that would be copied do not fit.</summary>
+    NoSpace,
+    /// <summary>The library found there is damaged or incomplete, while the one in use has content.</summary>
+    Damaged,
+    /// <summary>The file found there under the name of the library is something else.</summary>
+    ForeignFormat,
+    /// <summary>A newer SpanDraft wrote the library found there.</summary>
+    NewerVersion
 }
 
 /// <summary>Where a folder is, as far as that matters for saving.</summary>
@@ -38,8 +50,20 @@ public enum LibraryFolderStep
     /// <summary>The target already has the same library and all its versions.</summary>
     Same,
     /// <summary>The target has another one, which is used as it is. The one in use so far stays where it is.</summary>
-    UseTarget
+    UseTarget,
+    /// <summary>
+    /// The target has an earlier state of the same library, for example after going back to a previous folder. The current
+    /// state replaces it; the earlier one is a version of the library already.
+    /// </summary>
+    Update
 }
+
+/// <summary>The content of a library as the user recognizes it.</summary>
+/// <param name="SavedUtc">When it was saved; null when no version tells.</param>
+public sealed record LibraryFolderState(int Entries, DateTime? SavedUtc);
+
+/// <summary>A library in the target that would take the place of another one with content; they are never merged.</summary>
+public sealed record LibraryFolderDifference(bool IsSections, LibraryFolderState There, LibraryFolderState Here);
 
 /// <summary>What a change to <see cref="Folder"/> would do; nothing was written yet.</summary>
 public sealed record LibraryFolderPreview(string Folder, LibraryFolderProblem Problem, LibraryFolderKind Kind,
@@ -47,6 +71,13 @@ public sealed record LibraryFolderPreview(string Folder, LibraryFolderProblem Pr
 {
     /// <summary>Neither the target nor the folder in use has a library: the change would start with empty ones.</summary>
     public bool IsEmpty => Materials == LibraryFolderStep.Nothing && Sections == LibraryFolderStep.Nothing;
+    /// <summary>Which library <see cref="Problem"/> is about, if it is about the content of one.</summary>
+    public bool ProblemIsInSections { get; init; }
+    /// <summary>The libraries whose entries would no longer be shown after the change; the user has to agree to that.</summary>
+    public IReadOnlyList<LibraryFolderDifference> Differences { get; init; } = [];
+    /// <summary>The change would still do the same.</summary>
+    public bool HasSameEffect(LibraryFolderPreview other) => other is not null
+        && (Folder, Problem, Materials, Sections) == (other.Folder, other.Problem, other.Materials, other.Sections);
 }
 
 /// <summary>
@@ -99,6 +130,7 @@ public sealed class LibraryFolder
 
     /// <summary>The folder in use as last determined.</summary>
     public string Current => _place?.Folder ?? _shared;
+    internal bool IsCurrent(string folder) => SameFolder(Current, folder);
 
     /// <summary>
     /// The data area whose earlier libraries differ from the shared ones: they stay there untouched, and the user is told once
@@ -268,9 +300,90 @@ public sealed class LibraryFolder
         LibraryFolderPreview Refuse(LibraryFolderProblem problem) => new(folder, problem, kind, LibraryFolderStep.Nothing, LibraryFolderStep.Nothing);
         var source = await SourceAsync();
         if (source is not null && (SameFolder(folder, source.Folder) || IsInside(folder, Path.Combine(source.Folder, "Backups")))) return Refuse(LibraryFolderProblem.InUse);
-        if (!await IsSuitableAsync(folder)) return Refuse(LibraryFolderProblem.Unsuitable);
-        try { return new(folder, LibraryFolderProblem.None, kind, await StepAsync(source, folder, MaterialsName), await StepAsync(source, folder, SectionsName)); }
+        if (await FindProblemAsync(folder) is not LibraryFolderProblem.None and var problem) return Refuse(problem);
+        try
+        {
+            var differences = new List<LibraryFolderDifference>();
+            var steps = new LibraryFolderStep[Names.Length];
+            long needed = 0;
+            for (int i = 0; i < Names.Length; i++)
+            {
+                steps[i] = await StepAsync(source, folder, Names[i]);
+                bool sections = Names[i] == SectionsName;
+                if (steps[i] == LibraryFolderStep.UseTarget && source is not null)
+                {
+                    var (found, difference) = await CompareAsync(source.Folder, folder, Names[i]);
+                    if (found != LibraryFolderProblem.None) return Refuse(found) with { ProblemIsInSections = sections };
+                    if (difference is not null) differences.Add(difference);
+                }
+                if (steps[i] is LibraryFolderStep.Copy or LibraryFolderStep.Update) needed += await SizeToCopyAsync(source!.Folder, folder, Names[i]);
+            }
+            if (needed > 0 && await _files.AvailableSpaceAsync(folder) < needed + SpaceReserve) return Refuse(LibraryFolderProblem.NoSpace);
+            return new(folder, LibraryFolderProblem.None, kind, steps[0], steps[1]) { Differences = differences };
+        }
         catch (Exception e) when (LibraryFile.IsIo(e)) { return Refuse(LibraryFolderProblem.Unsuitable); }
+    }
+
+    // Room for the notes, the locks and the next save beside what is copied.
+    private const long SpaceReserve = 1024 * 1024;
+
+    private static LibraryContentCheck Check(string name, byte[] content) => name == SectionsName ? SectionLibraryStore.Check(content) : MaterialLibraryStore.Check(content);
+
+    /// <summary>
+    /// What it means to use the other library of the target. One that cannot be used never takes the place of one with
+    /// content; without content here, a damaged one is accepted, because its page offers to restore its versions.
+    /// </summary>
+    private async Task<(LibraryFolderProblem Problem, LibraryFolderDifference? Difference)> CompareAsync(string source, string target, string name)
+    {
+        byte[]? here = await _files.ReadAsync(Path.Combine(source, name)), there = await _files.ReadAsync(Path.Combine(target, name));
+        LibraryContentCheck? found = there is null ? null : Check(name, there), used = here is null ? null : Check(name, here);
+        if (found?.Kind == LibraryContentKind.NewerVersion) return (LibraryFolderProblem.NewerVersion, null);
+        if (found?.Kind == LibraryContentKind.ForeignFormat) return (LibraryFolderProblem.ForeignFormat, null);
+        string[] versionsHere = await VersionFilesAsync(source, name), versionsThere = await VersionFilesAsync(target, name);
+        if (found is not { IsReadable: true }) return (here is null && versionsHere.Length == 0 ? LibraryFolderProblem.None : LibraryFolderProblem.Damaged, null);
+        if (used is not { IsReadable: true, Entries: > 0 } || await IsEarlierStateAsync(source, here!, versionsHere, target, versionsThere, name)) return default;
+        return (LibraryFolderProblem.None, new(name == SectionsName, new(found.Value.Entries, SavedAt(target, name, there!, versionsThere)),
+            new(used.Value.Entries, SavedAt(source, name, here!, versionsHere))));
+    }
+
+    private static DateTime? SavedAt(string folder, string name, byte[] content, string[] versions) =>
+        Newest(folder, name, versions) is { } newest && newest.Checksum == LibraryVersionNames.Checksum(content) ? newest.SavedUtc : null;
+
+    /// <summary>The version with the highest number; null without versions or when two have that number.</summary>
+    private static LibraryVersionNames.Parsed? Newest(string folder, string name, string[] versions)
+    {
+        var names = new LibraryVersionNames(Path.Combine(folder, name));
+        var parsed = versions.Select(v => names.TryParse(v, out var p) ? p : default).OrderByDescending(p => p.Sequence).Take(2).ToArray();
+        return parsed.Length == 0 || parsed.Length == 2 && parsed[0].Sequence == parsed[1].Sequence ? null : parsed[0];
+    }
+
+    /// <summary>
+    /// Whether a library is an earlier state of another one, so that nothing is lost when the other one takes its place. That
+    /// is certain only if its latest version is a version of the other library as well, which has gone on since: the number,
+    /// the time and the content of a version are given once. A library that never got a version is compared by its content.
+    /// </summary>
+    private async Task<bool> IsEarlierStateAsync(string folder, byte[] content, string[] versions, string later, string[] laterVersions, string name)
+    {
+        var names = new LibraryVersionNames(Path.Combine(later, name));
+        async Task<bool> HoldsAsync(string version) => await _files.ReadAsync(names.PathOf(version)) is { } stored
+            && LibraryFile.SameContent(LibraryVersionPacking.Unpack(version, stored), content);
+        string checksum = LibraryVersionNames.Checksum(content);
+        if (versions.Length == 0)
+        {
+            foreach (string version in laterVersions)
+                if (names.TryParse(version, out var parsed) && parsed is { IsPending: false } && parsed.Checksum == checksum && await HoldsAsync(version)) return true;
+            return false;
+        }
+        return Newest(folder, name, versions) is { IsPending: false } newest && newest.Checksum == checksum && laterVersions.Contains(newest.Name, StringComparer.Ordinal)
+            && Newest(later, name, laterVersions) is { } latest && latest.Sequence > newest.Sequence && await HoldsAsync(newest.Name);
+    }
+
+    private async Task<long> SizeToCopyAsync(string source, string target, string name)
+    {
+        long size = (await _files.ReadAsync(Path.Combine(source, name)))?.Length ?? 0;
+        foreach (string version in (await VersionFilesAsync(source, name)).Except(await VersionFilesAsync(target, name), StringComparer.Ordinal))
+            size += (await _files.ReadAsync(Path.Combine(VersionsOf(source, name), version)))?.Length ?? 0;
+        return size;
     }
 
     /// <summary>
@@ -278,10 +391,14 @@ public sealed class LibraryFolder
     /// then changes the note, which is the moment of the change. A failure before it leaves the folder in use as it was and
     /// removes what was copied. The previous folder always stays complete.
     /// </summary>
+    /// <exception cref="LibraryFolderUnavailableException">The folder is gone since it was examined.</exception>
+    /// <exception cref="LibraryFolderChangedException">The change would do something else than previewed.</exception>
     public async Task ChangeAsync(LibraryFolderPreview preview, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(preview);
         if (preview.Problem != LibraryFolderProblem.None) throw new ArgumentException("The folder cannot be used.", nameof(preview));
+        // The writer lock would create it again, for example on the system drive when another one was disconnected.
+        if (!await ExistsAsync(preview.Folder)) throw new LibraryFolderUnavailableException(preview.Folder);
         await _gate.WaitAsync(cancellationToken);
         try
         {
@@ -315,6 +432,7 @@ public sealed class LibraryFolder
     {
         var held = new List<IAsyncDisposable>();
         var created = new List<string>();
+        var replaced = new List<(string Path, byte[] Content)>();
         try
         {
             // No writer of any process changes either side meanwhile. A writer that waited finds the new note under its lock.
@@ -328,16 +446,23 @@ public sealed class LibraryFolder
             }
             var steps = new LibraryFolderStep[Names.Length];
             for (int i = 0; i < Names.Length; i++) steps[i] = await StepAsync(source, target, Names[i]);
+            // Only the user's own change of the folder brings an earlier state up to date.
+            if (migrationTarget is not null) steps = Array.ConvertAll(steps, s => s == LibraryFolderStep.Update ? LibraryFolderStep.UseTarget : s);
             if (expected is not null && !steps.SequenceEqual(expected)) throw new LibraryFolderChangedException();
             for (int i = 0; i < Names.Length; i++)
-                if (steps[i] == LibraryFolderStep.Copy) await CopyLibraryAsync(source!.Folder, target, Names[i], created, token);
+                if (steps[i] is LibraryFolderStep.Copy or LibraryFolderStep.Update)
+                    await CopyLibraryAsync(source!.Folder, target, Names[i], created, steps[i] == LibraryFolderStep.Update ? replaced : null, token);
             token.ThrowIfCancellationRequested();
             if (activate is not null) await activate();
-            created.Clear();
+            created.Clear(); replaced.Clear();
             return steps;
         }
         finally
         {
+            // First the library, so that it never refers to versions that are gone.
+            foreach (var (path, content) in replaced)
+                try { await _files.WriteAtomicAsync(path, content, CancellationToken.None); }
+                catch (Exception e) when (LibraryFile.IsIo(e)) { }
             foreach (string path in created)
                 try { await _files.DeleteAsync(path); }
                 catch (Exception e) when (LibraryFile.IsIo(e)) { }
@@ -345,7 +470,9 @@ public sealed class LibraryFolder
         }
     }
 
-    private async Task CopyLibraryAsync(string source, string target, string name, List<string> created, CancellationToken token)
+    /// <param name="replaced">Receives the earlier state that the current one replaces; null when the target has no other state.</param>
+    private async Task CopyLibraryAsync(string source, string target, string name, List<string> created,
+        List<(string Path, byte[] Content)>? replaced, CancellationToken token)
     {
         string from = VersionsOf(source, name), to = VersionsOf(target, name);
         foreach (string version in await VersionFilesAsync(source, name))
@@ -353,9 +480,16 @@ public sealed class LibraryFolder
             await _files.CreateDirectoryAsync(to);
             await CopyFileAsync(Path.Combine(from, version), Path.Combine(to, version), created, token);
         }
-        // Write the main file last. An existing file must already match.
-        string library = Path.Combine(source, name);
-        if (await _files.ReadAsync(library) is not null) await CopyFileAsync(library, Path.Combine(target, name), created, token);
+        // Write the main file last. An existing file must already match, unless it is the earlier state, whose version is there by now.
+        string library = Path.Combine(source, name), destination = Path.Combine(target, name);
+        if (replaced is not null && await _files.ReadAsync(destination) is { } earlier)
+        {
+            byte[] content = await _files.ReadAsync(library) ?? throw new LibraryFolderChangedException();
+            token.ThrowIfCancellationRequested();
+            replaced.Add((destination, earlier));
+            await _files.WriteAtomicAsync(destination, content, token);
+        }
+        if (await _files.ReadAsync(library) is not null) await CopyFileAsync(library, destination, created, token);
         await _files.SyncDirectoryAsync(target);
     }
 
@@ -375,21 +509,28 @@ public sealed class LibraryFolder
         if (source is null) return there is not null || versionsThere.Length > 0 ? LibraryFolderStep.UseTarget : LibraryFolderStep.Nothing;
         byte[]? here = await _files.ReadAsync(Path.Combine(source.Folder, name));
         string[] versionsHere = await VersionFilesAsync(source.Folder, name);
-        if (there is not null && !LibraryFile.SameContent(here, there)) return LibraryFolderStep.UseTarget;
+        if (there is not null && !LibraryFile.SameContent(here, there))
+            return here is not null && Check(name, here).IsReadable && await IsEarlierStateAsync(target, there, versionsThere, source.Folder, versionsHere, name)
+                && await HoldSameAsync(versionsHere.Intersect(versionsThere, StringComparer.Ordinal)) ? LibraryFolderStep.Update : LibraryFolderStep.UseTarget;
         // Equal current files can have independent histories. Only complete a subset, never merge
         // divergent sequences or trust matching version names without checking the stored bytes.
         bool complete = !versionsHere.Except(versionsThere, StringComparer.Ordinal).Any();
         if ((!complete || there is null) && versionsThere.Except(versionsHere, StringComparer.Ordinal).Any())
             return LibraryFolderStep.UseTarget;
-        string from = VersionsOf(source.Folder, name), to = VersionsOf(target, name);
-        foreach (string version in versionsHere.Intersect(versionsThere, StringComparer.Ordinal))
-        {
-            var original = await _files.ReadAsync(Path.Combine(from, version));
-            if (original is null || !LibraryFile.SameContent(original, await _files.ReadAsync(Path.Combine(to, version))))
-                return LibraryFolderStep.UseTarget;
-        }
+        if (!await HoldSameAsync(versionsHere.Intersect(versionsThere, StringComparer.Ordinal))) return LibraryFolderStep.UseTarget;
         if (there is not null && complete) return LibraryFolderStep.Same;
         return here is null && versionsHere.Length == 0 ? LibraryFolderStep.Nothing : LibraryFolderStep.Copy;
+
+        async Task<bool> HoldSameAsync(IEnumerable<string> versions)
+        {
+            string from = VersionsOf(source.Folder, name), to = VersionsOf(target, name);
+            foreach (string version in versions)
+            {
+                var original = await _files.ReadAsync(Path.Combine(from, version));
+                if (original is null || !LibraryFile.SameContent(original, await _files.ReadAsync(Path.Combine(to, version)))) return false;
+            }
+            return true;
+        }
     }
 
     private async Task<bool> HasLibraryAsync(string folder, string name) =>
@@ -405,32 +546,41 @@ public sealed class LibraryFolder
 
     // ---- what a folder must be able to do ---------------------------------------------------------------------------
 
+    private async Task<bool> ExistsAsync(string folder) =>
+        await _files.ListFilesAsync(folder) is not null || SameFolder(folder, _shared) || Directory.Exists(folder);
+
     /// <summary>
     /// Tries what saving relies on: writing, atomic replacement, renaming without overwriting, listing, and holds that exclude
     /// each other. Some network and synchronized folders accept files but lack one of them.
     /// </summary>
-    private async Task<bool> IsSuitableAsync(string folder)
+    private async Task<LibraryFolderProblem> FindProblemAsync(string folder)
     {
         string first = Path.Combine(folder, $".spandraft-probe-{Guid.NewGuid():N}"), second = first + "-2", hold = first + "-hold";
+        var problem = LibraryFolderProblem.NotWritable;
         try
         {
-            if (await _files.ListFilesAsync(folder) is null && !SameFolder(folder, _shared) && !Directory.Exists(folder)) return false;
+            if (!await ExistsAsync(folder)) return LibraryFolderProblem.Missing;
             await _files.WriteAtomicAsync(first, [1]);
+            problem = LibraryFolderProblem.Unsuitable;
             await _files.WriteAtomicAsync(first, [1, 2]);
-            if (!LibraryFile.SameContent(await _files.ReadAsync(first), [1, 2])) return false;
-            if (await _files.TryWriteNewAtomicAsync(first, [3])) return false;
-            if (!await _files.TryMoveNewAsync(first, second) || await _files.ReadAsync(first) is not null) return false;
-            if (!(await _files.ListFilesAsync(folder) ?? []).Contains(Path.GetFileName(second))) return false;
+            if (!LibraryFile.SameContent(await _files.ReadAsync(first), [1, 2])) return problem;
+            if (await _files.TryWriteNewAtomicAsync(first, [3])) return problem;
+            if (!await _files.TryMoveNewAsync(first, second) || await _files.ReadAsync(first) is not null) return problem;
+            if (!(await _files.ListFilesAsync(folder) ?? []).Contains(Path.GetFileName(second))) return problem;
             await using (var alone = await _files.TryHoldAsync(hold, exclusive: true))
             {
-                if (alone is null) return false;
+                if (alone is null) return problem;
                 await using var other = await _files.TryHoldAsync(hold, exclusive: false);
-                if (other is not null) return false;
+                if (other is not null) return problem;
             }
             await using var again = await _files.TryHoldAsync(hold, exclusive: true);
-            return again is not null;
+            return again is null ? problem : LibraryFolderProblem.None;
         }
-        catch (Exception e) when (LibraryFile.IsIo(e)) { return false; }
+        catch (Exception e) when (LibraryFile.IsIo(e))
+        {
+            // Not even a few bytes fit: that is no question of permissions.
+            return await _files.AvailableSpaceAsync(folder) < 64 * 1024 ? LibraryFolderProblem.NoSpace : problem;
+        }
         finally
         {
             foreach (string path in new[] { first, second, hold })

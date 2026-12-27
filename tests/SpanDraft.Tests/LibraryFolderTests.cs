@@ -259,8 +259,205 @@ public sealed class LibraryFolderTests
         Assert.True((await edition.AddAsync("New")).Succeeded);
         AssertUnchanged(before, files, Shared);
         foreach (string area in new[] { Installer, Store }) Assert.Equal(["A", "New"], (await new Edition(files, area).LoadAsync()).SectionNames);
-        // And back again: the shared folder still has the older state, which is used only because the user chose it.
-        Assert.Equal(LibraryFolderStep.UseTarget, (await edition.Folder.InspectAsync(Shared)).Sections);
+        // And back again: the shared folder still has the older state, which the current one replaces.
+        Assert.Equal((LibraryFolderStep.Same, LibraryFolderStep.Update), await StepsAsync(edition, Shared));
+    }
+
+    private static async Task<(LibraryFolderStep Materials, LibraryFolderStep Sections)> StepsAsync(Edition edition, string folder)
+    {
+        var preview = await edition.Folder.InspectAsync(folder);
+        Assert.Equal(LibraryFolderProblem.None, preview.Problem);
+        return (preview.Materials, preview.Sections);
+    }
+
+    // ---- back to a previous folder ----------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GoingBackToAPreviousFolderKeepsTheCurrentEntriesAndEveryVersion(bool hadVersions)
+    {
+        var (edition, files) = await Ready();
+        if (!hadVersions) foreach (string version in files.Data.Keys.Where(k => k.Contains("Backups", StringComparison.Ordinal)).ToArray()) files.Data.TryRemove(version, out _);
+        await edition.ChangeAsync(Chosen);
+        foreach (string name in new[] { "New 1", "New 2" }) Assert.True((await edition.AddAsync(name)).Succeeded);
+        Assert.True((await edition.MaterialService.AddAsync(MaterialEntry("New material"))).Succeeded);
+        var (current, earlier) = (Below(files, Chosen), Below(files, Shared));
+
+        var preview = await edition.Folder.InspectAsync(Shared);
+        Assert.Equal((LibraryFolderProblem.None, LibraryFolderStep.Update, LibraryFolderStep.Update), (preview.Problem, preview.Materials, preview.Sections));
+        Assert.Empty(preview.Differences);
+        await edition.ChangeAsync(Shared);
+
+        Assert.Equal(["A", "New 1", "New 2"], edition.SectionNames);
+        Assert.Equal(["M", "New material"], edition.MaterialService.State.Snapshot!.All.Select(m => m.Name).Order());
+        AssertUnchanged(current, files, Chosen);
+        // Every version of both folders is there, also the state that was replaced.
+        var now = Below(files, Shared);
+        Assert.All(current.Concat(earlier).Where(f => f.Key.StartsWith("Backups", StringComparison.Ordinal)), f => Assert.Equal(f.Value, now[f.Key]));
+        var versions = await edition.SectionService.File!.ListVersionsAsync(now[Sections]);
+        Assert.Contains(versions.Versions, v => v.Entries == 1 && v.CanRestore);
+        Assert.True((await edition.AddAsync("After")).Succeeded);
+        Assert.Equal(["A", "New 1", "New 2", "After"], (await new Edition(files, Installer).LoadAsync()).SectionNames);
+    }
+
+    [Theory]
+    [InlineData("library")]
+    [InlineData("note")]
+    [InlineData("cancel")]
+    public async Task AFailedWayBackLeavesTheEarlierStateAsItWas(string obstacle)
+    {
+        var (edition, files) = await Ready();
+        await edition.ChangeAsync(Chosen); await edition.AddAsync("New");
+        var preview = await edition.Folder.InspectAsync(Shared); var earlier = Below(files, Shared);
+        using var cancel = new CancellationTokenSource(); int writes = 0;
+        files.BeforeWrite = (path, _, _) =>
+        {
+            if (path == Path.Combine(Shared, obstacle == "note" ? LibraryFolder.NoteName : Sections) && writes++ == 0)
+            {
+                if (obstacle == "cancel") cancel.Cancel(); else throw new IOException("Injected write failure.");
+            }
+            return Task.CompletedTask;
+        };
+
+        await Assert.ThrowsAnyAsync<Exception>(() => edition.Folder.ChangeAsync(preview, cancel.Token));
+
+        files.BeforeWrite = null;
+        Assert.Equal(earlier.OrderBy(f => f.Key), Below(files, Shared).Where(f => f.Key != LibraryFolder.MarkName).OrderBy(f => f.Key));
+        Assert.Equal(Chosen, edition.Folder.Current);
+        Assert.Equal(["A", "New"], (await new Edition(files, Installer).LoadAsync()).SectionNames);
+    }
+
+    [Theory]
+    [InlineData("changed there too")]
+    [InlineData("versions lost here")]
+    [InlineData("same version, other bytes")]
+    public async Task AStateThatIsNotCertainlyAnEarlierOneIsShownForComparisonAndNeverReplaced(string why)
+    {
+        var (edition, files) = await Ready();
+        await edition.ChangeAsync(Chosen);
+        foreach (string name in new[] { "New 1", "New 2" }) await edition.AddAsync(name);
+        var names = new LibraryVersionNames(Path.Combine(Shared, Sections));
+        string latest = Below(files, Shared).Keys.Where(k => k.StartsWith(Path.Combine("Backups", "section-library"), StringComparison.Ordinal)).Max(StringComparer.Ordinal)!;
+        switch (why)
+        {
+            case "changed there too":
+                byte[] other = SectionBytes("A", "Theirs");
+                files.Data[Path.Combine(Shared, Sections)] = other;
+                files.Data[names.PathOf(names.Name(3, new DateTime(2026, 12, 5, 0, 0, 0, DateTimeKind.Utc), LibraryVersionNames.Checksum(other), LibraryVersionReason.Saved, false, packed: false))] = other;
+                break;
+            case "versions lost here": files.Data.TryRemove(Path.Combine(Chosen, latest), out _); break;
+            default: files.Data[Path.Combine(Chosen, latest)] = SectionBytes("Altered"); break;
+        }
+        var there = Below(files, Shared);
+
+        var preview = await edition.Folder.InspectAsync(Shared);
+
+        Assert.Equal(LibraryFolderStep.UseTarget, preview.Sections);
+        var difference = Assert.Single(preview.Differences);
+        Assert.True(difference.IsSections);
+        Assert.Equal((why == "changed there too" ? 2 : 1, 3), (difference.There.Entries, difference.Here.Entries));
+        Assert.Equal(new DateTime(2026, 12, why == "changed there too" ? 5 : 2, why == "changed there too" ? 0 : 8, 0, 0, DateTimeKind.Utc), difference.There.SavedUtc);
+        Assert.NotNull(difference.Here.SavedUtc);
+        await edition.ChangeAsync(Shared);
+        AssertUnchanged(there.Where(f => f.Key != LibraryFolder.NoteName).ToDictionary(), files, Shared);
+    }
+
+    [Fact]
+    public async Task ALaterStateInTheTargetIsUsedWithoutAQuestion()
+    {
+        var (edition, files) = await Ready(); var earlier = Below(files, Shared);
+        await edition.ChangeAsync(Chosen); await edition.AddAsync("New");
+        // The note is lost, so SpanDraft is back at the earlier state in the shared folder.
+        files.Data.TryRemove(Path.Combine(Shared, LibraryFolder.NoteName), out _);
+        var again = await new Edition(files, Installer).LoadAsync(); Assert.Equal(["A"], again.SectionNames);
+        var preview = await again.Folder.InspectAsync(Chosen);
+        Assert.Equal(LibraryFolderStep.UseTarget, preview.Sections); Assert.Empty(preview.Differences);
+        await again.ChangeAsync(Chosen);
+        Assert.Equal(["A", "New"], again.SectionNames); AssertUnchanged(earlier, files, Shared);
+    }
+
+    [Fact]
+    public async Task OnlyAChangeByTheUserReplacesAnEarlierState()
+    {
+        // The data area of an edition went on from the state that the shared folder has.
+        var files = Before(Shared, SectionBytes("A"));
+        foreach (var (path, content) in Below(files, Shared)) files.Data[Path.Combine(Installer, path)] = content;
+        byte[] later = SectionBytes("A", "Later"); var names = new LibraryVersionNames(Path.Combine(Installer, Sections));
+        files.Data[Path.Combine(Installer, Sections)] = later;
+        files.Data[names.PathOf(names.Name(3, new DateTime(2026, 12, 3, 0, 0, 0, DateTimeKind.Utc), LibraryVersionNames.Checksum(later), LibraryVersionReason.Saved, false))] = LibraryVersionPacking.Pack(later);
+        var shared = Below(files, Shared);
+        var edition = await new Edition(files, Installer).LoadAsync();
+        Assert.Equal(["A"], edition.SectionNames); AssertUnchanged(shared, files, Shared); Assert.Equal(Installer, edition.Folder.LeftBehind);
+    }
+
+    // ---- what is found in the chosen folder -------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("damaged", LibraryFolderProblem.Damaged)]
+    [InlineData("incomplete", LibraryFolderProblem.Damaged)]
+    [InlineData("foreign", LibraryFolderProblem.ForeignFormat)]
+    [InlineData("newer", LibraryFolderProblem.NewerVersion)]
+    public async Task ALibraryThatCannotBeUsedNeverTakesThePlaceOfOneWithContent(string state, LibraryFolderProblem expected)
+    {
+        foreach (bool sections in new[] { true, false })
+        {
+            var (edition, files) = await Ready();
+            string name = sections ? Sections : Materials; var names = new LibraryVersionNames(Path.Combine(Chosen, name));
+            byte[] intact = sections ? SectionBytes("X") : MaterialBytes("X");
+            if (state == "incomplete") files.Data[names.PathOf(names.Name(1, new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc), LibraryVersionNames.Checksum(intact), LibraryVersionReason.Saved, false, packed: false))] = intact;
+            else files.Data[Path.Combine(Chosen, name)] = state switch
+            {
+                "damaged" => Encoding.UTF8.GetBytes("{"),
+                "foreign" => Encoding.UTF8.GetBytes("""{"format":"Other","formatVersion":1}"""),
+                _ => Encoding.UTF8.GetBytes(System.Text.RegularExpressions.Regex.Replace(Encoding.UTF8.GetString(intact), "(\"formatVersion\":\\s*)\\d+", "${1}99"))
+            };
+            var before = Below(files, Chosen);
+
+            var preview = await edition.Folder.InspectAsync(Chosen);
+
+            Assert.Equal((expected, sections), (preview.Problem, preview.ProblemIsInSections));
+            await Assert.ThrowsAsync<ArgumentException>(() => edition.Folder.ChangeAsync(preview, Token));
+            Assert.Equal(before.Keys.Order(), Below(files, Chosen).Keys.Order()); Assert.Equal(Shared, edition.Folder.Current);
+        }
+    }
+
+    [Fact]
+    public async Task WithoutOwnContentADamagedLibraryCanBeAttachedToRestoreIt()
+    {
+        var files = new Files(); files.Directories.Add(Chosen);
+        var edition = await new Edition(files, Installer).LoadAsync();
+        Add(files, Chosen, SectionBytes("Kept")); files.Data[Path.Combine(Chosen, Sections)] = Encoding.UTF8.GetBytes("{");
+        await edition.ChangeAsync(Chosen);
+        Assert.Equal(LibraryFailureKind.Damaged, edition.SectionService.State.Failure!.Kind);
+        Assert.NotNull((await edition.SectionService.File!.FindOfferAsync(files.Content(Path.Combine(Chosen, Sections)))).Offered);
+    }
+
+    [Fact]
+    public async Task ACopyThatDoesNotFitIsRefusedBeforeAnythingIsCopied()
+    {
+        var (edition, files) = await Ready();
+        long size = Below(files, Shared).Where(f => f.Key != LibraryFolder.MovedName).Sum(f => (long)f.Value.Length);
+        files.AvailableSpace = size + 1024 * 1024 - 1;
+        Assert.Equal(LibraryFolderProblem.NoSpace, (await edition.Folder.InspectAsync(Chosen)).Problem);
+        Assert.Empty(Below(files, Chosen));
+        files.AvailableSpace++;
+        Assert.Equal(LibraryFolderProblem.None, (await edition.Folder.InspectAsync(Chosen)).Problem);
+        // Nothing is copied to a folder that has both libraries already.
+        await edition.ChangeAsync(Chosen); await edition.ChangeAsync(Shared); files.AvailableSpace = 0;
+        Assert.Equal(LibraryFolderProblem.None, (await edition.Folder.InspectAsync(Chosen)).Problem);
+        // Not even a probe fits.
+        files.FailWritePrefix = Chosen;
+        Assert.Equal(LibraryFolderProblem.NoSpace, (await edition.Folder.InspectAsync(Chosen)).Problem);
+    }
+
+    [Fact]
+    public async Task AFolderThatIsGoneSinceItWasExaminedIsNotCreatedAgain()
+    {
+        var (edition, files) = await Ready(); var preview = await edition.Folder.InspectAsync(Chosen);
+        files.Directories.Remove(Chosen);
+        await Assert.ThrowsAsync<LibraryFolderUnavailableException>(() => edition.Folder.ChangeAsync(preview, Token));
+        Assert.Empty(Below(files, Chosen)); Assert.Equal(Shared, edition.Folder.Current); Assert.True((await edition.AddAsync("Still here")).Succeeded);
     }
 
     [Fact]
@@ -271,6 +468,8 @@ public sealed class LibraryFolderTests
         var preview = await edition.Folder.InspectAsync(Chosen);
         // The library the target lacks is brought along; the one it has is used.
         Assert.Equal((LibraryFolderStep.Copy, LibraryFolderStep.UseTarget), (preview.Materials, preview.Sections));
+        // The user sees what would take the place of what.
+        Assert.Equal(new LibraryFolderDifference(true, new(1, new DateTime(2026, 12, 2, 8, 0, 0, DateTimeKind.Utc)), new(1, new DateTime(2026, 12, 2, 8, 0, 0, DateTimeKind.Utc))), Assert.Single(preview.Differences));
         await edition.ChangeAsync(Chosen);
         Assert.Equal(["Theirs"], edition.SectionNames); Assert.Single(edition.MaterialService.State.Snapshot!.All);
         AssertUnchanged(theirs, files, Chosen); AssertUnchanged(ours, files, Shared);
@@ -334,7 +533,8 @@ public sealed class LibraryFolderTests
         if (kind == "read-only") files.FailWritePrefix = Chosen;
         if (kind == "no atomic replacement") files.CorruptWritePrefix = Chosen;
         var preview = await edition.Folder.InspectAsync(target);
-        Assert.Equal(kind is "shared" or "backups" ? LibraryFolderProblem.InUse : LibraryFolderProblem.Unsuitable, preview.Problem);
+        Assert.Equal(kind switch { "shared" or "backups" => LibraryFolderProblem.InUse, "missing" => LibraryFolderProblem.Missing,
+            "read-only" => LibraryFolderProblem.NotWritable, _ => LibraryFolderProblem.Unsuitable }, preview.Problem);
         await Assert.ThrowsAsync<ArgumentException>(() => edition.Folder.ChangeAsync(preview, Token));
     }
 

@@ -381,6 +381,30 @@ public sealed class NativeLibraryWriterLockTests : IDisposable
     }
 
     [Fact]
+    public async Task GoingBackToTheFirstFolderKeepsTheNewEntriesAndAFolderThatIsGoneIsNotCreatedAgain()
+    {
+        var token = TestContext.Current.CancellationToken; var files = new ProjectFileStore();
+        string shared = Path.Combine(_temp.FullName, "first"), chosen = Path.Combine(_temp.FullName, "second"), gone = Path.Combine(_temp.FullName, "third");
+        foreach (string directory in new[] { shared, chosen, gone }) Directory.CreateDirectory(directory);
+        Assert.True(await files.AvailableSpaceAsync(chosen) > 0);
+        var folder = new LibraryFolder(files, shared, shared, _ => LibraryFolderKind.Local); var service = new SectionLibraryService(null, folder);
+        await service.LoadAsync(); Assert.True((await service.AddAsync("Seed", Shape())).Succeeded);
+        await folder.ChangeAsync(await folder.InspectAsync(chosen), token); await service.ReloadAsync();
+        Assert.True((await service.AddAsync("New", Shape())).Succeeded);
+
+        var preview = await folder.InspectAsync(gone); Directory.Delete(gone);
+        await Assert.ThrowsAsync<LibraryFolderUnavailableException>(() => folder.ChangeAsync(preview, token));
+        Assert.False(Directory.Exists(gone)); Assert.Equal(chosen, folder.Current);
+
+        preview = await folder.InspectAsync(shared);
+        Assert.Equal((LibraryFolderProblem.None, LibraryFolderStep.Update), (preview.Problem, preview.Sections)); Assert.Empty(preview.Differences);
+        await folder.ChangeAsync(preview, token); await service.ReloadAsync();
+        Assert.Equal(["Seed", "New"], service.State.Snapshot!.All.Select(e => e.Name));
+        Assert.Equal(2, (await service.File!.ListVersionsAsync(service.State.Content)).Versions.Count(v => v.CanRestore));
+        Assert.Empty(Directory.GetFiles(shared, "*.tmp", SearchOption.AllDirectories));
+    }
+
+    [Fact]
     public async Task AWriteProtectedFolderIsRefused()
     {
         if (OperatingSystem.IsWindows()) { Assert.Skip("Requires Unix directory permissions."); return; }
@@ -389,7 +413,7 @@ public sealed class NativeLibraryWriterLockTests : IDisposable
         try
         {
             var preview = await new LibraryFolder(new ProjectFileStore(), Path.Combine(_temp.FullName, "shared"), Path.Combine(_temp.FullName, "shared")).InspectAsync(chosen);
-            Assert.Equal(LibraryFolderProblem.Unsuitable, preview.Problem);
+            Assert.Equal(LibraryFolderProblem.NotWritable, preview.Problem);
         }
         finally { File.SetUnixFileMode(chosen, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
     }

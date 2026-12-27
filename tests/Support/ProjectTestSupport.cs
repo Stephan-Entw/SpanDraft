@@ -217,6 +217,9 @@ internal static class ProjectTestSupport
             return Task.FromResult<IReadOnlyList<string>?>(names.Length == 0 && !Directories.Contains(directory) ? null : names);
         }
         public Task CreateDirectoryAsync(string directory) { Directories.Add(directory); return Task.CompletedTask; }
+        /// <summary>What the location tells about its free space; null when it does not.</summary>
+        public long? AvailableSpace { get; set; }
+        public Task<long?> AvailableSpaceAsync(string directory) => Task.FromResult(AvailableSpace);
         public Func<string, string, Task>? BeforeMove { get; set; }
         /// <summary>Every rename whose source starts with this prefix fails.</summary>
         public string? FailMovePrefix { get; set; }
@@ -377,7 +380,11 @@ internal static class ProjectTestSupport
         public IReadOnlyList<Avalonia.Platform.Storage.IStorageFile> Drawings { get; set; } = [];
         public Task<IReadOnlyList<Avalonia.Platform.Storage.IStorageFile>> PickDrawingsAsync() => Task.FromResult(Drawings);
         public string? LibraryFolderAnswer { get; set; }
-        public Task<string?> PickLibraryFolderAsync(string title, string current) => Task.FromResult(LibraryFolderAnswer);
+        /// <summary>Answers of the folder picker one after the other, before <see cref="LibraryFolderAnswer"/>.</summary>
+        public Queue<string?> LibraryFolderAnswers { get; } = new();
+        public List<string> LibraryFolderStarts { get; } = [];
+        public Task<string?> PickLibraryFolderAsync(string title, string current)
+        { LibraryFolderStarts.Add(current); return Task.FromResult(LibraryFolderAnswers.Count > 0 ? LibraryFolderAnswers.Dequeue() : LibraryFolderAnswer); }
         public List<string> OpenedFolders { get; } = [];
         public bool FolderOpens { get; set; } = true;
         public Task<bool> OpenFolderAsync(string directory) { OpenedFolders.Add(directory); return Task.FromResult(FolderOpens); }
