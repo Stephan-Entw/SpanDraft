@@ -33,9 +33,9 @@ public enum LibraryFolderStep
 {
     /// <summary>Neither folder has it.</summary>
     Nothing,
-    /// <summary>It is copied with all versions; the target has none.</summary>
+    /// <summary>Copy the missing library or complete its matching history.</summary>
     Copy,
-    /// <summary>The target has the same library already.</summary>
+    /// <summary>The target already has the same library and all its versions.</summary>
     Same,
     /// <summary>The target has another one, which is used as it is. The one in use so far stays where it is.</summary>
     UseTarget
@@ -154,18 +154,18 @@ public sealed class LibraryFolder
         await _gate.WaitAsync();
         try
         {
-            if (await ReadNoteAsync() is { } noted) return _place = noted;
-            _place = new(_shared, null);
-            if (SameFolder(_shared, _local) || _migrated) return _place;
+            _place = await ReadNoteAsync() ?? new(_shared, null);
+            if (SameFolder(_shared, _local) || SameFolder(_place.Folder, _local) || _migrated) return _place;
+            await EnsureAvailableAsync(_place);
             // An edition that has libraries of its own brings them along once. Until that succeeded it goes on with its own.
-            if (await MigrateAsync()) _migrated = true;
+            if (await MigrateAsync(_place)) _migrated = true;
             else _place = new(_local, null);
             return _place;
         }
         finally { _gate.Release(); }
     }
 
-    private async Task<bool> MigrateAsync()
+    private async Task<bool> MigrateAsync(Place target)
     {
         string moved = Path.Combine(_local, MovedName);
         try
@@ -175,13 +175,13 @@ public sealed class LibraryFolder
             var own = new bool[Names.Length];
             for (int i = 0; i < Names.Length; i++) own[i] = await HasLibraryAsync(_local, Names[i]);
             if (!own.Contains(true)) return true;
-            await _files.CreateDirectoryAsync(_shared);
-            var steps = await CopyAsync(source, _shared, expected: null, activate: null);
+            if (target.Id is null) await _files.CreateDirectoryAsync(target.Folder);
+            var steps = await CopyAsync(source, target.Folder, expected: null, activate: null, migrationTarget: target);
             if (steps.Zip(own).Any(s => s is (LibraryFolderStep.UseTarget, true))) LeftBehind = _local;
-            await _files.WriteAtomicAsync(moved, Json(MovedFormat, ("folder", _shared)));
+            await _files.WriteAtomicAsync(moved, Json(MovedFormat, ("folder", target.Folder)));
             return true;
         }
-        catch (Exception e) when (LibraryFile.IsIo(e)) { return false; }
+        catch (Exception e) when (e is not LibraryFolderUnavailableException && LibraryFile.IsIo(e)) { return false; }
     }
 
     // ---- where it is ------------------------------------------------------------------------------------------------
@@ -289,7 +289,8 @@ public sealed class LibraryFolder
         catch (LibraryFolderUnavailableException) { return null; }
     }
 
-    private async Task<LibraryFolderStep[]> CopyAsync(Place? source, string target, LibraryFolderStep[]? expected, Func<Task>? activate, CancellationToken token = default)
+    private async Task<LibraryFolderStep[]> CopyAsync(Place? source, string target, LibraryFolderStep[]? expected, Func<Task>? activate,
+        CancellationToken token = default, Place? migrationTarget = null)
     {
         var held = new List<IAsyncDisposable>();
         var created = new List<string>();
@@ -298,6 +299,12 @@ public sealed class LibraryFolder
             // No writer of any process changes either side meanwhile. A writer that waited finds the new note under its lock.
             foreach (string folder in (source is null ? [target] : new[] { source.Folder, target }).Order(StringComparer.Ordinal))
                 foreach (string name in Names) held.Add(await _files.LockExclusiveAsync(Path.Combine(folder, name), token));
+            if (migrationTarget is not null)
+            {
+                if ((await ReadNoteAsync() ?? new Place(_shared, null)) != migrationTarget)
+                    throw new LibraryFolderUnavailableException(target);
+                await EnsureAvailableAsync(migrationTarget);
+            }
             var steps = new LibraryFolderStep[Names.Length];
             for (int i = 0; i < Names.Length; i++) steps[i] = await StepAsync(source, target, Names[i]);
             if (expected is not null && !steps.SequenceEqual(expected)) throw new LibraryFolderChangedException();
@@ -325,7 +332,7 @@ public sealed class LibraryFolder
             await _files.CreateDirectoryAsync(to);
             await CopyFileAsync(Path.Combine(from, version), Path.Combine(to, version), created, token);
         }
-        // The library itself comes last: a target with it is complete.
+        // Write the main file last. An existing file must already match.
         string library = Path.Combine(source, name);
         if (await _files.ReadAsync(library) is not null) await CopyFileAsync(library, Path.Combine(target, name), created, token);
         await _files.SyncDirectoryAsync(target);
@@ -347,9 +354,20 @@ public sealed class LibraryFolder
         if (source is null) return there is not null || versionsThere.Length > 0 ? LibraryFolderStep.UseTarget : LibraryFolderStep.Nothing;
         byte[]? here = await _files.ReadAsync(Path.Combine(source.Folder, name));
         string[] versionsHere = await VersionFilesAsync(source.Folder, name);
-        if (there is not null) return LibraryFile.SameContent(here, there) ? LibraryFolderStep.Same : LibraryFolderStep.UseTarget;
-        // Versions without a library are the rest of an interrupted copy, or a library of its own that lost its file.
-        if (versionsThere.Except(versionsHere, StringComparer.Ordinal).Any()) return LibraryFolderStep.UseTarget;
+        if (there is not null && !LibraryFile.SameContent(here, there)) return LibraryFolderStep.UseTarget;
+        // Equal current files can have independent histories. Only complete a subset, never merge
+        // divergent sequences or trust matching version names without checking the stored bytes.
+        bool complete = !versionsHere.Except(versionsThere, StringComparer.Ordinal).Any();
+        if ((!complete || there is null) && versionsThere.Except(versionsHere, StringComparer.Ordinal).Any())
+            return LibraryFolderStep.UseTarget;
+        string from = VersionsOf(source.Folder, name), to = VersionsOf(target, name);
+        foreach (string version in versionsHere.Intersect(versionsThere, StringComparer.Ordinal))
+        {
+            var original = await _files.ReadAsync(Path.Combine(from, version));
+            if (original is null || !LibraryFile.SameContent(original, await _files.ReadAsync(Path.Combine(to, version))))
+                return LibraryFolderStep.UseTarget;
+        }
+        if (there is not null && complete) return LibraryFolderStep.Same;
         return here is null && versionsHere.Length == 0 ? LibraryFolderStep.Nothing : LibraryFolderStep.Copy;
     }
 

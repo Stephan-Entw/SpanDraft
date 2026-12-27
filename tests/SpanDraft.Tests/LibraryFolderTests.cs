@@ -111,6 +111,97 @@ public sealed class LibraryFolderTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MatchingLibrariesAlsoBringAcrossMissingVersions(bool partialHistory)
+    {
+        var files = Before(Store, SectionBytes("A"));
+        var before = Below(files, Store);
+        files.Data[Path.Combine(Shared, Sections)] = SectionBytes("A");
+        if (partialHistory)
+        {
+            var first = before.Single(f => Path.GetFileName(f.Key).StartsWith("00000001_", StringComparison.Ordinal));
+            files.Data[Path.Combine(Shared, first.Key)] = first.Value;
+        }
+
+        var edition = await new Edition(files, Store).LoadAsync();
+
+        Assert.Equal(Shared, edition.Folder.Current);
+        Assert.Equal(before.OrderBy(f => f.Key), Below(files, Shared).OrderBy(f => f.Key));
+        AssertUnchanged(before, files, Store);
+        Assert.Null(edition.Folder.LeftBehind);
+        Assert.Equal(2, (await edition.SectionService.ListVersionsAsync()).Versions.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MatchingLibrariesWithDifferentHistoriesKeepBothAndNameTheOldFolder(bool sameNames)
+    {
+        var files = Before(Store, SectionBytes("A"));
+        var old = Below(files, Store);
+        if (sameNames)
+        {
+            foreach (var (name, bytes) in old) files.Data[Path.Combine(Shared, name)] = bytes;
+            var first = old.Keys.Single(k => Path.GetFileName(k).StartsWith("00000001_", StringComparison.Ordinal));
+            files.Data[Path.Combine(Shared, first)] = SectionBytes("Altered");
+        }
+        else Add(files, Shared, SectionBytes("A"));
+        var active = Below(files, Shared);
+
+        var edition = await new Edition(files, Store).LoadAsync();
+
+        Assert.Equal(Store, edition.Folder.TakeLeftBehind());
+        Assert.Equal(active.OrderBy(f => f.Key), Below(files, Shared).OrderBy(f => f.Key));
+        AssertUnchanged(old, files, Store);
+        Assert.Null((await new Edition(files, Store).LoadAsync()).Folder.LeftBehind);
+    }
+
+    [Fact]
+    public async Task AnotherEditionMigratesIntoTheChosenFolderWithoutReplacingItsMaterials()
+    {
+        var files = Before(Store, SectionBytes("Store"), MaterialBytes("Earlier"));
+        var old = Below(files, Store);
+        files.Directories.Add(Chosen);
+        files.Data[Path.Combine(Chosen, Materials)] = MaterialBytes("Chosen");
+        var installer = await new Edition(files, Installer).LoadAsync();
+        await installer.ChangeAsync(Chosen);
+        var note = files.Data[Path.Combine(Shared, LibraryFolder.NoteName)];
+
+        var store = await new Edition(files, Store).LoadAsync();
+
+        Assert.Equal(Chosen, store.Folder.Current);
+        Assert.Equal(["Store"], store.SectionNames);
+        Assert.Equal(2, (await store.SectionService.ListVersionsAsync()).Versions.Count);
+        Assert.Equal("Chosen", Assert.Single(store.MaterialService.State.Snapshot!.All).Name);
+        Assert.Equal(Store, store.Folder.TakeLeftBehind());
+        AssertUnchanged(old, files, Store);
+        Assert.Equal(note, files.Data[Path.Combine(Shared, LibraryFolder.NoteName)]);
+        Assert.False(files.Data.ContainsKey(Path.Combine(Shared, Sections)));
+        Assert.Null((await new Edition(files, Store).LoadAsync()).Folder.LeftBehind);
+    }
+
+    [Fact]
+    public async Task AChosenFolderWithAMissingMarkerCannotReceiveAnEarlierLibrary()
+    {
+        var files = Before(Store, SectionBytes("Store"));
+        files.Directories.Add(Chosen);
+        var installer = await new Edition(files, Installer).LoadAsync();
+        await installer.ChangeAsync(Chosen);
+        string mark = Path.Combine(Chosen, LibraryFolder.MarkName);
+        Assert.True(files.Data.TryRemove(mark, out var saved));
+
+        var store = await new Edition(files, Store).LoadAsync();
+
+        Assert.IsType<LibraryFolderUnavailableException>(store.SectionService.State.Failure!.Cause);
+        Assert.Empty(Below(files, Chosen));
+        Assert.False(files.Data.ContainsKey(Path.Combine(Store, LibraryFolder.MovedName)));
+        files.Data[mark] = saved!;
+        await store.ReloadAsync();
+        Assert.Equal(["Store"], store.SectionNames);
+    }
+
+    [Theory]
     [InlineData("version")]
     [InlineData("library")]
     [InlineData("corrupt")]

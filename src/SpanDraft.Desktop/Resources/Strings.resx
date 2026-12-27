@@ -817,7 +817,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="LibraryFolderConfirm" xml:space="preserve"><value>Change location</value></data>
   <data name="LibraryFolderDone" xml:space="preserve"><value>The libraries are now in “{0}”.</value></data>
   <data name="LibraryFolderFailed" xml:space="preserve"><value>The location was not changed. The libraries are unchanged in the previous folder.</value></data>
-  <data name="LibraryFolderLeftBehind" xml:space="preserve"><value>Your libraries are now in “{0}”, shared by all SpanDraft installations. Other entries were already there. The previous libraries of this installation stay unchanged in “{1}”. Use “Import …” to add them.</value></data>
+  <data name="LibraryFolderLeftBehind" xml:space="preserve"><value>All SpanDraft installations use “{0}”. Some entries or backups there differ from those of this installation. The earlier files are unchanged in “{1}”. Back up that folder before uninstalling. Use “Import …” to add individual entries.</value></data>
   <data name="LibraryVersionChecking" xml:space="preserve"><value>Checking …</value></data>
   <data name="LibraryVersionCurrent" xml:space="preserve"><value>Current state</value></data>
   <data name="LibraryVersionUnconfirmed" xml:space="preserve"><value>Not confirmed</value></data>

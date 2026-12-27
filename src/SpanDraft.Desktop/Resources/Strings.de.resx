@@ -817,7 +817,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="LibraryFolderConfirm" xml:space="preserve"><value>Speicherort ändern</value></data>
   <data name="LibraryFolderDone" xml:space="preserve"><value>Die Bibliotheken liegen jetzt in „{0}“.</value></data>
   <data name="LibraryFolderFailed" xml:space="preserve"><value>Der Speicherort wurde nicht geändert. Die Bibliotheken liegen unverändert im bisherigen Ordner.</value></data>
-  <data name="LibraryFolderLeftBehind" xml:space="preserve"><value>Ihre Bibliotheken liegen jetzt gemeinsam für alle SpanDraft-Installationen in „{0}“. Dort gab es bereits andere Einträge. Die bisherigen Bibliotheken dieser Installation bleiben unverändert in „{1}“. Über „Importieren …“ können Sie sie ergänzen.</value></data>
+  <data name="LibraryFolderLeftBehind" xml:space="preserve"><value>Alle SpanDraft-Installationen verwenden „{0}“. Dort weichen Einträge oder Sicherungen von denen dieser Installation ab. Die bisherigen Dateien liegen unverändert in „{1}“. Sichern Sie diesen Ordner vor der Deinstallation. Über „Importieren …“ können Sie einzelne Einträge übernehmen.</value></data>
   <data name="LibraryVersionChecking" xml:space="preserve"><value>Wird geprüft …</value></data>
   <data name="LibraryVersionCurrent" xml:space="preserve"><value>Aktueller Stand</value></data>
   <data name="LibraryVersionUnconfirmed" xml:space="preserve"><value>Nicht bestätigt</value></data>

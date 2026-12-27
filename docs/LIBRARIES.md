@@ -483,9 +483,12 @@ editions reach it alike, no uninstall removes it, and it is outside of
 `AppData` (redirected for packages) and `Documents` (often synchronized). Other
 systems and isolated data directories keep the libraries in the local data area.
 
-- **Earlier libraries** in the data area of an edition are copied once with all
-  versions and stay untouched. If the shared folder already has another library,
-  that one is used and the user is told once where the earlier one is. After a
+- **Earlier libraries** in the data area of each edition are copied once to the
+  active folder, including a folder chosen by another edition. The originals
+  stay untouched. When the main files match, missing versions are copied if
+  every version at the destination also exists at the source with the same
+  name and bytes. If the libraries or histories conflict, the destination is
+  kept and the user is told once where the earlier files are. After a
   failed copy the edition goes on with its own files and tries again at the next
   start.
 - **Another folder** is noted in `library-location.json` in the shared folder. The
