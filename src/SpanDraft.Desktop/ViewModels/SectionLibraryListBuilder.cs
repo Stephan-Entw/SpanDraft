@@ -65,17 +65,47 @@ public sealed record SectionListQuery(string Search, string? GroupFilter, Sectio
 public static class SectionLibraryListBuilder
 {
     public static SectionListResult Build(UserSectionLibrary library, IReadOnlyList<SectionChoice> snapshots, SectionListQuery query,
-        Presentation.ResultPresentationOptions options)
+        Presentation.ResultPresentationOptions options) => Build(library, Entries(library, options), snapshots, query, options);
+
+    /// <summary>One entry as the list shows it: its texts and values, which no search, filter or sorting changes.</summary>
+    internal sealed class ListEntry(SectionChoice choice, Presentation.ResultPresentationOptions options)
+    {
+        private SectionListRow? _values;
+        internal SectionChoice Choice { get; } = choice;
+        /// <summary>What the search looks through.</summary>
+        internal string SearchText { get; } = SearchTextOf(choice);
+        /// <summary>A row with the formatted values only, made when the entry is first listed.</summary>
+        internal SectionListRow Values => _values ??= WithValues(new(), Choice.Entry.Section, options);
+    }
+
+    private static string SearchTextOf(SectionChoice c) => $"{c.Group} {c.Entry.Name} {c.Summary} {c.Entry.GroupName}";
+
+    /// <summary>
+    /// The entries of a library for <see cref="Build(UserSectionLibrary, IReadOnlyList{ListEntry}, IReadOnlyList{SectionChoice}, SectionListQuery, Presentation.ResultPresentationOptions)"/>.
+    /// They hold for this library, these options and the current language.
+    /// </summary>
+    internal static IReadOnlyList<ListEntry> Entries(UserSectionLibrary library, Presentation.ResultPresentationOptions options)
     {
         var labels = SectionForms.All.ToDictionary(form => form, SectionForms.GroupLabel);
-        string search = query.Search.Trim();
-        bool searching = search.Length > 0;
-        var choices = library.All.Select(entry =>
+        return library.All.Select(entry =>
         {
             var type = SectionForms.Of(entry.Section);
-            return new SectionChoice(entry, type, labels[type], SectionDisplay.Name(entry.Section, options));
-        }).ToList();
-        bool Matches(SectionChoice c) => !searching || $"{c.Group} {c.Entry.Name} {c.Summary} {c.Entry.GroupName}".Contains(search, StringComparison.CurrentCultureIgnoreCase);
+            return new ListEntry(new(entry, type, labels[type], SectionDisplay.Name(entry.Section, options)), options);
+        }).ToArray();
+    }
+
+    internal static SectionListResult Build(UserSectionLibrary library, IReadOnlyList<ListEntry> entries, IReadOnlyList<SectionChoice> snapshots,
+        SectionListQuery query, Presentation.ResultPresentationOptions options)
+    {
+        var labels = SectionForms.All.ToDictionary(form => form, SectionForms.GroupLabel);
+        var known = entries.ToDictionary(e => e.Choice, ReferenceEqualityComparer.Instance as IEqualityComparer<SectionChoice>);
+        string search = query.Search.Trim();
+        bool searching = search.Length > 0;
+        var choices = entries.Select(e => e.Choice).ToList();
+        // Every entry is searched once, however many blocks list it.
+        var hits = !searching ? null : entries.Where(e => e.SearchText.Contains(search, StringComparison.CurrentCultureIgnoreCase))
+            .Select(e => e.Choice).ToHashSet(ReferenceEqualityComparer.Instance);
+        bool Matches(SectionChoice c) => hits is null || hits.Contains(c) || c.IsProject && SearchTextOf(c).Contains(search, StringComparison.CurrentCultureIgnoreCase);
         var blocks = new List<(SectionListRow Header, List<SectionChoice> Items)>();
         if (snapshots.Count > 0)
             blocks.Add((new() { GroupKind = SectionGroupKind.Project, BlockKey = "project", Title = Strings.PickerProject, Collapsible = false }, snapshots.Where(Matches).ToList()));
@@ -94,35 +124,35 @@ public static class SectionLibraryListBuilder
             if (members.Count > 0)
                 blocks.Add((new() { GroupKind = SectionGroupKind.Shape, BlockKey = $"shape:{type}", Title = labels[type] }, members.Where(Matches).ToList()));
         }
+        // One pass sorts each block once, for its rows as well as for the count and the choices of collapsed blocks.
         var rows = new List<SectionListRow>();
+        var counted = new HashSet<string>();
+        var listed = new List<SectionChoice>();
+        var listedKeys = new HashSet<string>();
         foreach (var (header, items) in blocks)
         {
             if (query.GroupFilter is { } filter && header.GroupKind != SectionGroupKind.Project && header.BlockKey != filter) continue;
+            var sorted = Sort(items, query, options).ToArray();
+            foreach (var item in sorted)
+            {
+                // Unique library entries that pass search and filter, also inside collapsed groups.
+                if (header.GroupKind != SectionGroupKind.Project) counted.Add(item.Entry.Name);
+                if (listedKeys.Add(item.IsProject ? $"project:{item.Snapshot!.Segments.First()}" : $"library:{item.Entry.Name}")) listed.Add(item);
+            }
             if (searching && items.Count == 0) continue;
             bool expanded = !header.Collapsible || searching || query.Expanded.Contains(header.BlockKey);
             rows.Add(header with { Count = items.Count, Expanded = expanded });
             if (!expanded) continue;
-            foreach (var item in Sort(items, query, options))
+            foreach (var item in sorted)
             {
                 var row = new SectionListRow
                 {
                     GroupKind = header.GroupKind, BlockKey = header.BlockKey, Choice = item, Expanded = true,
                     Differs = !item.IsProject && snapshots.Any(s => string.Equals(s.Snapshot?.Name, item.Entry.Name, StringComparison.Ordinal) && !SpanDraft.Desktop.State.ProjectState.SectionContentEquals(s.Entry.Section, item.Entry.Section))
                 };
-                rows.Add(WithValues(row, item.Entry.Section, options));
-            }
-        }
-        // Count unique library entries that pass search and filter, also inside collapsed groups.
-        var counted = new HashSet<string>();
-        var listed = new List<SectionChoice>();
-        var listedKeys = new HashSet<string>();
-        foreach (var (header, items) in blocks)
-        {
-            if (header.GroupKind != SectionGroupKind.Project && query.GroupFilter is { } filter && header.BlockKey != filter) continue;
-            foreach (var item in Sort(items, query, options))
-            {
-                if (header.GroupKind != SectionGroupKind.Project) counted.Add(item.Entry.Name);
-                if (listedKeys.Add(item.IsProject ? $"project:{item.Snapshot!.Segments.First()}" : $"library:{item.Entry.Name}")) listed.Add(item);
+                rows.Add(known.TryGetValue(item, out var entry)
+                    ? row with { Iy = entry.Values.Iy, Wy = entry.Values.Wy, Iz = entry.Values.Iz, Wz = entry.Values.Wz }
+                    : WithValues(row, item.Entry.Section, options));
             }
         }
         return new(rows, counted.Count, choices.Count, counted, listed);

@@ -426,8 +426,7 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
         }
         // The block of the open draft is shown expanded without changing what the user opened.
         IReadOnlySet<string> expanded = IsLibraryDraft && _draftBlock is { } anchored ? new HashSet<string>(_expanded) { anchored.BlockKey } : _expanded;
-        _result = SectionLibraryListBuilder.Build(library, _snapshots, new(_search, _groupFilter, _column, _descending, expanded), _owner.ResultPresentation);
-        _result = WithDraft(_result);
+        _result = WithDraft(BuildList(library, expanded));
         Entries = _result.Choices;
         // The same filters keep their list and instances, so that the control keeps its selection.
         SectionGroupFilter[] filters = [.. new[] { new SectionGroupFilter(null, Strings.AllGroups) }
@@ -451,6 +450,22 @@ public sealed partial class SectionLibraryViewModel : ObservableObject
         SelectionChanged();
         Notify(nameof(Presentation));
         CreateCommand.Refresh(); BackCommand.Refresh(); NewCommand.Refresh();
+    }
+
+    // The texts and values of the entries, which most refreshes leave as they are. The rows themselves are new every time: the
+    // list control returns to the selection of this page only when it receives other rows.
+    private (UserSectionLibrary Library, Presentation.ResultPresentationOptions Options, System.Globalization.CultureInfo Culture, System.Globalization.CultureInfo Language)? _entriesFor;
+    private IReadOnlyList<SectionLibraryListBuilder.ListEntry> _listEntries = [];
+
+    private SectionListResult BuildList(UserSectionLibrary library, IReadOnlySet<string> expanded)
+    {
+        var source = (library, _owner.ResultPresentation, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.CultureInfo.CurrentUICulture);
+        if (_entriesFor != source)
+        {
+            _listEntries = SectionLibraryListBuilder.Entries(library, _owner.ResultPresentation);
+            _entriesFor = source;
+        }
+        return SectionLibraryListBuilder.Build(library, _listEntries, _snapshots, new(_search, _groupFilter, _column, _descending, expanded), _owner.ResultPresentation);
     }
 
     private static string GroupBlockKey(UserSectionLibrary library, SectionLibraryEntry entry) =>
