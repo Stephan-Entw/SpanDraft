@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using SpanDraft.Desktop.Libraries;
 
 namespace SpanDraft.Desktop.Persistence;
 
@@ -80,6 +81,32 @@ internal static class LibraryJson
         {
             throw new LibraryFormatException("Invalid library data: " + e.Message, e);
         }
+    }
+
+    internal static JsonElement Member(JsonElement element, string name) => element.TryGetProperty(name, out var value) ? value
+        : throw new LibraryFormatException("Missing or null field: " + name);
+
+    /// <summary>Reads the entries of a file one by one; one that cannot be read becomes a candidate without an entry.</summary>
+    /// <param name="named">The part of an entry that carries its name.</param>
+    internal static IReadOnlyList<LibraryImportCandidate<T>> Candidates<T>(JsonElement root, Func<JsonElement, T> read,
+        Func<JsonElement, JsonElement> named) where T : class
+    {
+        var list = Member(root, "entries");
+        if (list.ValueKind != JsonValueKind.Array) throw new LibraryFormatException("Missing or invalid field: entries");
+        return list.EnumerateArray().Select((element, index) =>
+        {
+            string name = "#" + (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            try
+            {
+                if (named(element) is { ValueKind: JsonValueKind.Object } part && part.TryGetProperty("name", out var text)
+                    && text.ValueKind == JsonValueKind.String && text.GetString() is { } given && !string.IsNullOrWhiteSpace(given)) name = given;
+                return new LibraryImportCandidate<T>(name, read(element));
+            }
+            catch (Exception e) when (e is JsonException or ArgumentException or OverflowException or LibraryFormatException or InvalidOperationException)
+            {
+                return new LibraryImportCandidate<T>(name, null);
+            }
+        }).ToArray();
     }
 
     internal static T Required<T>(T? value, string field) where T : class => value

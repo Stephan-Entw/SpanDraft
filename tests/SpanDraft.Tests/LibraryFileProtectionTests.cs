@@ -48,9 +48,9 @@ public sealed class LibraryFileProtectionTests
             ? _materials.StartEmptyAsync(_materials.State) : _sections!.StartEmptyAsync(_sections.State);
         public LibraryVersionInventory? OfferedVersions => _materials is not null ? _materials.State.Versions : _sections!.State.Versions;
         public Task<LibraryVersionInventory> ListVersionsAsync() => _materials?.ListVersionsAsync() ?? _sections!.ListVersionsAsync();
-        public Task<LibraryMutationResult> RestoreVersionAsync(LibraryVersion version) => _materials is not null
-            ? _materials.RestoreAsync(_materials.RestoreCandidate(version), _materials.State)
-            : _sections!.RestoreAsync(_sections.RestoreCandidate(version), _sections.State);
+        public async Task<LibraryMutationResult> RestoreVersionAsync(LibraryVersion version) => _materials is not null
+            ? await _materials.RestoreAsync(await _materials.RestoreCandidateAsync(version), _materials.State)
+            : await _sections!.RestoreAsync(await _sections.RestoreCandidateAsync(version), _sections.State);
         public async Task<(bool CanRestore, LibraryFailureKind? Failure, Func<Task<LibraryMutationResult>> Restore)> InspectAsync(string path)
         {
             if (_materials is not null)

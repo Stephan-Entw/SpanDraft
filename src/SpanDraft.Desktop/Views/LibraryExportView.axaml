@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels"
+    x:Class="SpanDraft.Desktop.Views.LibraryExportView" x:DataType="vm:LibraryExportModel">
+  <!-- What is written to the file: everything, whole groups or single entries. -->
+  <UserControl.Styles>
+    <Style Selector="ListBox.exportRows ListBoxItem">
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Focusable" Value="False" />
+    </Style>
+    <Style Selector="CheckBox.entry"><Setter Property="Margin" Value="24,0,0,0" /></Style>
+    <Style Selector="CheckBox.group TextBlock"><Setter Property="FontWeight" Value="Medium" /></Style>
+  </UserControl.Styles>
+  <StackPanel Margin="24" Spacing="12">
+    <CheckBox x:Name="ExportAll" Margin="8,0,0,0" IsChecked="{Binding AllSelected}" Content="{Binding AllLabel}" />
+    <ListBox x:Name="ExportRows" Classes="exportRows" ItemsSource="{Binding Rows}" MaxHeight="360" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:LibraryExportRow">
+          <CheckBox IsChecked="{Binding IsSelected}" Classes.entry="{Binding !IsGroup}" Classes.group="{Binding IsGroup}" AutomationProperties.Name="{Binding Title}">
+            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+          </CheckBox>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock x:Name="ExportSummary" Text="{Binding Summary}" Classes="secondary" />
+  </StackPanel>
+</UserControl>

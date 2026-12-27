@@ -24,6 +24,15 @@ public static class MaterialLibraryCodec
     public static UserMaterialLibrary Deserialize(ReadOnlySpan<byte> bytes) =>
         Read<MaterialLibraryV1, UserMaterialLibrary>(bytes, Format, Version,
             file => new(Required(file.Entries, "entries").Select(MaterialLibraryMapping.FromDto)));
+
+    /// <summary>Every entry on its own, for an import; see <see cref="SectionLibraryCodec.ReadCandidates"/>.</summary>
+    internal static IReadOnlyList<LibraryImportCandidate<Material>> ReadCandidates(ReadOnlySpan<byte> bytes) =>
+        Read(bytes, Format, [Version], (_, root) => Candidates(root, element =>
+        {
+            var material = MaterialLibraryMapping.FromDto(Required(element.Deserialize<MaterialLibraryEntryV1>(Options), "entry"));
+            // A historical material is readable, but only one with a strength type can be added.
+            return material.StrengthType is not null ? material : throw new LibraryFormatException("Missing strength type.");
+        }, element => element.ValueKind == JsonValueKind.Object && element.TryGetProperty("material", out var m) ? m : element));
 }
 
 internal static class MaterialLibraryMapping

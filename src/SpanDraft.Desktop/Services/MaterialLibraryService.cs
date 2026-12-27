@@ -16,11 +16,16 @@ public sealed class MaterialLibraryService
     private LibraryFailure? _builtInFailure;
 
     public MaterialLibraryService(MaterialLibraryStore? store, Func<BuiltInMaterialCatalog>? builtInLoader = null)
-        : this(store, builtInLoader, null) { }
+        : this(store, builtInLoader, null, null) { }
 
-    private MaterialLibraryService(MaterialLibraryStore? store, Func<BuiltInMaterialCatalog>? builtInLoader, UserMaterialLibrary? transient)
+    /// <summary>The library in the folder of the user, which can change while the program runs.</summary>
+    internal MaterialLibraryService(MaterialLibraryStore? store, Func<BuiltInMaterialCatalog>? builtInLoader, LibraryFolder? folder)
+        : this(store, builtInLoader, null, folder) { }
+
+    private MaterialLibraryService(MaterialLibraryStore? store, Func<BuiltInMaterialCatalog>? builtInLoader, UserMaterialLibrary? transient, LibraryFolder? folder)
     {
-        _host = new(store, _ => { }, () => new UserMaterialLibrary(), transient);
+        _host = new(store, library => library.Freeze(), () => new UserMaterialLibrary(), transient,
+            folder is null ? null : async () => await folder.OpenMaterialsAsync());
         _host.Changed += e => Changed?.Invoke(e);
         _builtInLoader = builtInLoader ?? MaterialCatalogCodec.LoadBuiltIn;
         // The built-ins are an embedded resource, independent of any user file: they exist once per service, from the start.
@@ -29,7 +34,7 @@ public sealed class MaterialLibraryService
 
     /// <summary>A composition without persistence: built-ins are loaded, the user library is empty and cannot be changed.</summary>
     public static MaterialLibraryService Transient(Func<BuiltInMaterialCatalog>? builtInLoader = null) =>
-        new(null, builtInLoader, new UserMaterialLibrary());
+        new(null, builtInLoader, new UserMaterialLibrary(), null);
 
     public LibraryState<UserMaterialLibrary> State => _host.State;
     public BuiltInMaterialCatalog? BuiltIns => _builtIns;
@@ -56,8 +61,20 @@ public sealed class MaterialLibraryService
     /// <summary>The versions of the library, newest first, each completely checked; never writes.</summary>
     public Task<LibraryVersionInventory> ListVersionsAsync() => _host.ListVersionsAsync();
 
-    /// <summary>A checked version as a restore candidate.</summary>
-    public LibraryRestoreCandidate<UserMaterialLibrary> RestoreCandidate(LibraryVersion version) => _host.Candidate(version);
+    /// <summary>The versions by their names, newest first, without reading them; <see cref="CheckVersionAsync"/> checks each.</summary>
+    public Task<LibraryVersionInventory> ListVersionNamesAsync() => _host.ListVersionNamesAsync();
+
+    /// <summary>Reads and completely checks one listed version; null when it no longer exists. Never writes.</summary>
+    public Task<LibraryVersion?> CheckVersionAsync(LibraryVersion version) => _host.CheckVersionAsync(version);
+
+    /// <summary>Keeps the cleanup of every process away from the versions until disposed; null when that is not possible.</summary>
+    public Task<IAsyncDisposable?> HoldVersionsAsync() => _host.HoldVersionsAsync();
+
+    /// <summary>The cleanup of old versions in the background; null without persistence.</summary>
+    internal LibraryMaintenance? Maintenance => _host.Maintenance;
+
+    /// <summary>A checked version as a restore candidate, read again and compared with its checksum.</summary>
+    public Task<LibraryRestoreCandidate<UserMaterialLibrary>> RestoreCandidateAsync(LibraryVersion version) => _host.CandidateAsync(version);
 
     /// <summary>Reads and completely validates another file the user chose; never writes.</summary>
     public Task<LibraryRestoreCandidate<UserMaterialLibrary>> InspectRestoreAsync(string path) => _host.InspectAsync(path);
@@ -114,6 +131,32 @@ public sealed class MaterialLibraryService
         if (Check(current, expectedOriginal, out var found) is { } conflict) return (conflict, null);
         return (null, next => next.Remove(found!.Name));
     });
+
+    /// <summary>What another material library file offers for an import; never writes.</summary>
+    public Task<(IReadOnlyList<LibraryImportCandidate<Material>>? Candidates, LibraryFailure? Failure)> ReadImportAsync(string path) =>
+        _host.ReadOffersAsync(path, bytes => MaterialLibraryCodec.ReadCandidates(bytes));
+
+    /// <summary>Writes the chosen materials as a library file of its own; null when it succeeded.</summary>
+    public Task<Exception?> ExportAsync(IReadOnlySet<string> names, string path) => _host.State.Snapshot is { } library
+        ? _host.ExportAsync(LibraryExchange.Export(library, names), path, MaterialLibraryCodec.Serialize)
+        : Task.FromResult<Exception?>(new InvalidOperationException("The library cannot be read."));
+
+    /// <summary>Carries out a confirmed import as one change with one save, one version and one notification, or none of it.</summary>
+    public Task<LibraryMutationResult> ImportAsync(IReadOnlyList<LibraryImportChange<Material>> changes)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        return _host.MutateAsync(current =>
+        {
+            foreach (var change in changes)
+                if (change.ExpectedOriginal is { } original) { if (Check(current, original, out _) is { } conflict) return (conflict, null); }
+                else if (current.Find(change.Entry.Name) is not null) return (LibraryConflictKind.AlreadyExists, null);
+            if (changes.Count == 0) return (null, null);
+            var next = new UserMaterialLibrary(current.All);
+            foreach (var (original, entry) in changes)
+                if (original is null) next.Add(entry); else next.Replace(original.Name, entry);
+            return (null, next);
+        });
+    }
 
     // Only the entry the caller started from matters; changes to other entries are no conflict.
     private static LibraryConflictKind? Check(UserMaterialLibrary current, Material expected, out Material? found)

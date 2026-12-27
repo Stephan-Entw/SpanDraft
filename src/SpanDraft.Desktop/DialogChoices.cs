@@ -28,6 +28,10 @@ internal static class DialogChoices
     public static DialogChoice<bool>[] LibraryFileAction(string label) =>
         [new(label, true, DialogRole.Primary), new(Strings.Cancel, false, DialogRole.Cancel)];
 
+    /// <summary>A confirmed import adds to the library and keeps the previous state as a version, so it is the default answer.</summary>
+    public static DialogChoice<bool>[] LibraryExchange(string label) =>
+        [new(label, true, DialogRole.Primary), new(Strings.Cancel, false, DialogRole.Cancel)];
+
     /// <summary>The version history: restoring the selected version, another file, or closing without a change.</summary>
     public static DialogChoice<LibraryHistoryChoice>[] LibraryHistory() =>
         [new(Strings.LibraryRestore, LibraryHistoryChoice.Restore, DialogRole.Primary),

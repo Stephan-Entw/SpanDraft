@@ -406,6 +406,19 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
 
     public bool IsIdle => !_busy;
 
+    /// <summary>Completes when no calculation is running, for a use without a view.</summary>
+    internal async Task WhenIdleAsync()
+    {
+        while (IsBusy)
+        {
+            var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void Check(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (!IsBusy) idle.TrySetResult(); }
+            PropertyChanged += Check;
+            try { if (IsBusy) await idle.Task; }
+            finally { PropertyChanged -= Check; }
+        }
+    }
+
     private static string SpaceName(RawBlock block) => block.Kind == RawBlockKind.ModelSpace ? Strings.CadImportModelSpace
         : string.Format(CultureInfo.CurrentUICulture, Strings.CadImportPaperSpace, block.Name);
 

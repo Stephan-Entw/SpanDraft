@@ -18,7 +18,7 @@ public sealed record DesktopStartupContext(IProjectFileStore Files, LocalSetting
     public static async Task<DesktopStartupContext> LoadAsync(IProjectFileStore files, LocalSettingsStore settingsStore)
     {
         var load = await settingsStore.LoadDetailedAsync();
-        return new(files, settingsStore, load.Settings) { SettingsLoad = load, StateStores = DesktopStateStores.Local(files) };
+        return new(files, settingsStore, load.Settings) { SettingsLoad = load, StateStores = DesktopStateStores.Local(files) with { LibraryFolder = LibraryFolder.Local(files) } };
     }
 }
 
@@ -26,6 +26,12 @@ public sealed record DesktopStartupContext(IProjectFileStore Files, LocalSetting
 public sealed record DesktopStateStores(IRecoveryStorage Recovery,
     MaterialLibraryStore Materials, SectionLibraryStore Sections, RecentProjectsStore Recents)
 {
+    /// <summary>
+    /// The folder the user can choose for the libraries. The production start sets it; without it the library stores stay
+    /// where they are.
+    /// </summary>
+    public LibraryFolder? LibraryFolder { get; init; }
+
     public static DesktopStateStores Local(IProjectFileStore files) => new(FileRecoveryStorage.Local(),
         MaterialLibraryStore.Local(files), SectionLibraryStore.Local(files), RecentProjectsStore.Local(files));
 

@@ -27,6 +27,13 @@ public interface IProjectFileStore
     Task<IAsyncDisposable> LockExclusiveAsync(string path, CancellationToken cancellationToken = default) =>
         InProcessFileLocks.AcquireAsync(path, cancellationToken);
 
+    /// <summary>
+    /// Takes a shared or exclusive hold on <paramref name="path"/> without waiting; null when a hold of the other kind (or an
+    /// exclusive one) exists, or the location does not allow one. The operating system releases a hold of
+    /// <see cref="ProjectFileStore"/> when its process ends; the default works within this process.
+    /// </summary>
+    Task<IAsyncDisposable?> TryHoldAsync(string path, bool exclusive) => Task.FromResult(InProcessFileHolds.Shared.TryAcquire(path, exclusive));
+
     /// <summary>The names of the files directly in <paramref name="directory"/>; null when the directory does not exist.</summary>
     Task<IReadOnlyList<string>?> ListFilesAsync(string directory) =>
         throw new NotSupportedException("This file store cannot list a directory.");
@@ -71,6 +78,40 @@ internal static class InProcessFileLocks
         public ValueTask DisposeAsync()
         {
             if (Interlocked.Exchange(ref _released, 1) == 0) gate.Release();
+            return ValueTask.CompletedTask;
+        }
+    }
+}
+
+/// <summary>Shared and exclusive holds of one process: the holds of stores without a file system.</summary>
+internal sealed class InProcessFileHolds
+{
+    internal static readonly InProcessFileHolds Shared = new();
+    // The number of shared holds, or -1 for an exclusive one.
+    private readonly Dictionary<string, int> _holds = new(StringComparer.Ordinal);
+
+    internal IAsyncDisposable? TryAcquire(string path, bool exclusive)
+    {
+        lock (_holds)
+        {
+            int held = _holds.GetValueOrDefault(path);
+            if (held < 0 || exclusive && held > 0) return null;
+            _holds[path] = exclusive ? -1 : held + 1;
+        }
+        return new Release(this, path);
+    }
+
+    private sealed class Release(InProcessFileHolds owner, string path) : IAsyncDisposable
+    {
+        private int _released;
+        public ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _released, 1) != 0) return ValueTask.CompletedTask;
+            lock (owner._holds)
+            {
+                if (owner._holds[path] > 1) owner._holds[path]--;
+                else owner._holds.Remove(path);
+            }
             return ValueTask.CompletedTask;
         }
     }
@@ -190,6 +231,20 @@ public sealed class ProjectFileStore : IProjectFileStore
     {
         try { File.Delete(path); }
         catch (DirectoryNotFoundException) { }
+    });
+
+    /// <summary>
+    /// A hold is an open handle of a hidden file: shared handles exclude an exclusive one and the other way round, on Windows
+    /// through the share mode and on Unix through the advisory lock .NET takes for it.
+    /// </summary>
+    public Task<IAsyncDisposable?> TryHoldAsync(string path, bool exclusive) => Task.Run<IAsyncDisposable?>(() =>
+    {
+        try
+        {
+            return exclusive ? new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)
+                : new FileStream(path, FileMode.OpenOrCreate, FileAccess.Read, FileShare.Read);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     });
 
     /// <summary>How long a writer waits for another SpanDraft process that holds the lock of the same file.</summary>

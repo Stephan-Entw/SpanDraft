@@ -13,16 +13,20 @@ public sealed class SectionLibraryService
 {
     private readonly LibraryHost<UserSectionLibrary> _host;
 
-    public SectionLibraryService(SectionLibraryStore? store) : this(store, null) { }
+    public SectionLibraryService(SectionLibraryStore? store) : this(store, null, null) { }
 
-    private SectionLibraryService(SectionLibraryStore? store, UserSectionLibrary? transient)
+    /// <summary>The library in the folder of the user, which can change while the program runs.</summary>
+    internal SectionLibraryService(SectionLibraryStore? store, LibraryFolder? folder) : this(store, null, folder) { }
+
+    private SectionLibraryService(SectionLibraryStore? store, UserSectionLibrary? transient, LibraryFolder? folder = null)
     {
-        _host = new(store, library => library.Freeze(), () => new UserSectionLibrary(), transient);
+        _host = new(store, library => library.Freeze(), () => new UserSectionLibrary(), transient,
+            folder is null ? null : async () => await folder.OpenSectionsAsync());
         _host.Changed += e => Changed?.Invoke(e);
     }
 
     /// <summary>A composition without persistence: the library is empty and cannot be changed.</summary>
-    public static SectionLibraryService Transient() => new(null, new UserSectionLibrary());
+    public static SectionLibraryService Transient() => new(null, new UserSectionLibrary(), null);
 
     public LibraryState<UserSectionLibrary> State => _host.State;
     public long Revision => _host.State.Revision;
@@ -60,8 +64,20 @@ public sealed class SectionLibraryService
     /// <summary>The versions of the library, newest first, each completely checked; never writes.</summary>
     public Task<LibraryVersionInventory> ListVersionsAsync() => _host.ListVersionsAsync();
 
-    /// <summary>A checked version as a restore candidate.</summary>
-    public LibraryRestoreCandidate<UserSectionLibrary> RestoreCandidate(LibraryVersion version) => _host.Candidate(version);
+    /// <summary>The versions by their names, newest first, without reading them; <see cref="CheckVersionAsync"/> checks each.</summary>
+    public Task<LibraryVersionInventory> ListVersionNamesAsync() => _host.ListVersionNamesAsync();
+
+    /// <summary>Reads and completely checks one listed version; null when it no longer exists. Never writes.</summary>
+    public Task<LibraryVersion?> CheckVersionAsync(LibraryVersion version) => _host.CheckVersionAsync(version);
+
+    /// <summary>Keeps the cleanup of every process away from the versions until disposed; null when that is not possible.</summary>
+    public Task<IAsyncDisposable?> HoldVersionsAsync() => _host.HoldVersionsAsync();
+
+    /// <summary>The cleanup of old versions in the background; null without persistence.</summary>
+    internal LibraryMaintenance? Maintenance => _host.Maintenance;
+
+    /// <summary>A checked version as a restore candidate, read again and compared with its checksum.</summary>
+    public Task<LibraryRestoreCandidate<UserSectionLibrary>> RestoreCandidateAsync(LibraryVersion version) => _host.CandidateAsync(version);
 
     /// <summary>Reads and completely validates another file the user chose; never writes.</summary>
     public Task<LibraryRestoreCandidate<UserSectionLibrary>> InspectRestoreAsync(string path) => _host.InspectAsync(path);
@@ -194,6 +210,44 @@ public sealed class SectionLibraryService
         work.RemoveGroup(group);
         return null;
     });
+
+    /// <summary>What another section library file offers for an import; never writes.</summary>
+    public Task<(IReadOnlyList<LibraryImportCandidate<SectionLibraryEntry>>? Candidates, LibraryFailure? Failure)> ReadImportAsync(string path) =>
+        _host.ReadOffersAsync(path, bytes => SectionLibraryCodec.ReadCandidates(bytes));
+
+    /// <summary>Writes the chosen sections with their groups as a library file of its own; null when it succeeded.</summary>
+    public Task<Exception?> ExportAsync(IReadOnlySet<string> names, string path) => _host.State.Snapshot is { } library
+        ? _host.ExportAsync(LibraryExchange.Export(library, names), path, SectionLibraryCodec.Serialize)
+        : Task.FromResult<Exception?>(new InvalidOperationException("The library cannot be read."));
+
+    /// <summary>
+    /// Carries out a confirmed import as one change: one save, one version, one revision and one notification, or none of it.
+    /// Every expectation is checked against the published state first. A replaced entry keeps its favorite flag and, unless
+    /// the import brings one along, its group; new entries are no favorites.
+    /// </summary>
+    /// <param name="withGroups">Takes over the groups: an existing one of the same name is used, a missing one is created.</param>
+    public Task<LibraryMutationResult> ImportAsync(IReadOnlyList<LibraryImportChange<SectionLibraryEntry>> changes, bool withGroups)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        return MutateAsync((current, work) =>
+        {
+            foreach (var change in changes)
+                if (change.ExpectedOriginal is { } original) { if (Check(current, original, out _) is { } conflict) return conflict; }
+                else if (current.Find(change.Entry.Name) is not null) return LibraryConflictKind.AlreadyExists;
+            foreach (var (original, entry) in changes)
+            {
+                string? group = null;
+                if (withGroups && entry.GroupName is { } name)
+                {
+                    if (work.FindGroup(name) is null) work.AddGroup(new(name));
+                    group = work.FindGroup(name)!.Name;
+                }
+                if (original is null) work.Add(new(entry.Name, entry.Section, group, isFavorite: false, entry.IsAutomaticName));
+                else work.Replace(original.Name, new(original.Name, entry.Section, group ?? original.GroupName, original.IsFavorite, original.IsAutomaticName && entry.IsAutomaticName));
+            }
+            return null;
+        });
+    }
 
     private static bool KindOfName(SectionLibraryEntry original, string name, bool? requested) =>
         requested ?? (string.Equals(original.Name, name, StringComparison.Ordinal) && original.IsAutomaticName);

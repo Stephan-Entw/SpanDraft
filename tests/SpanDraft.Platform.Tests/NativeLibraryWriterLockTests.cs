@@ -71,7 +71,7 @@ public sealed class NativeLibraryWriterLockTests : IDisposable
         Assert.True((await service.AddAsync("Seed", Shape())).Succeeded);
         string version = Assert.Single((await store.File.ListVersionsAsync(await files.ReadAsync(path))).Versions).Path;
         string directory = Path.GetDirectoryName(version)!;
-        string name = Path.GetFileNameWithoutExtension(version) + ".pending.json";
+        string name = Path.GetFileName(version).Replace(".json.gz", ".pending.json.gz", StringComparison.Ordinal);
         string suffix = $".{Guid.NewGuid():N}.tmp";
         string own = Path.Combine(directory, "." + name + suffix);
         string[] foreign = [".editor.tmp", ".other.json" + suffix, "." + name + ".bad.tmp", ".0" + name + suffix];
@@ -80,6 +80,7 @@ public sealed class NativeLibraryWriterLockTests : IDisposable
         foreach (string file in foreign) await File.WriteAllTextAsync(Path.Combine(directory, file), file, token);
 
         Assert.True((await service.AddAsync("Next", Shape())).Succeeded);
+        Assert.Equal(LibraryMaintenanceOutcome.Done, await store.File.MaintainAsync(token));
         Assert.False(File.Exists(own));
         foreach (string file in foreign) Assert.Equal(file, await File.ReadAllTextAsync(Path.Combine(directory, file), token));
     }
@@ -182,7 +183,7 @@ public sealed class NativeLibraryWriterLockTests : IDisposable
         Assert.True(versions.IsComplete);
         Assert.All(versions.Versions, v => Assert.Equal(LibraryVersionStatus.Intact, v.Status));
         Assert.Equal(versions.Versions.Count, versions.Versions.Select(v => v.Sequence).Distinct().Count());
-        Assert.Equal(final, versions.LatestConfirmedIntact!.Content);
+        Assert.Equal(final, Content(versions.LatestConfirmedIntact!));
     }
 
     [Theory]
@@ -231,8 +232,8 @@ public sealed class NativeLibraryWriterLockTests : IDisposable
         var versions = await store.File.ListVersionsAsync(seed);
         var unconfirmed = Assert.Single(versions.Versions, v => !v.IsConfirmed);
         Assert.True(unconfirmed.IsIntact);
-        Assert.Equal(["Seed", "Other-1"], SectionLibraryCodec.Deserialize(unconfirmed.Content!).All.Select(e => e.Name));
-        Assert.Equal(seed, versions.LatestConfirmedIntact!.Content);
+        Assert.Equal(["Seed", "Other-1"], SectionLibraryCodec.Deserialize(Content(unconfirmed)).All.Select(e => e.Name));
+        Assert.Equal(seed, Content(versions.LatestConfirmedIntact!));
 
         // The lock is free again, and the unconfirmed save survives the next write: it is never removed for differing.
         var service = new SectionLibraryService(store);
@@ -257,14 +258,111 @@ public sealed class NativeLibraryWriterLockTests : IDisposable
         Assert.Equal(["Seed", "Other-1"], SectionLibraryCodec.Deserialize(published).All.Select(e => e.Name));
         var store = new SectionLibraryStore(files, path);
         var newest = (await store.File.ListVersionsAsync(published)).Versions[0];
-        Assert.True(newest.IsPending); Assert.True(newest.IsConfirmed); Assert.Equal(published, newest.Content);
+        Assert.True(newest.IsPending); Assert.True(newest.IsConfirmed); Assert.Equal(published, Content(newest));
 
         var service = new SectionLibraryService(store);
         await service.LoadAsync();
         Assert.True((await service.AddAsync("Mine", Shape())).Succeeded);
         var after = await store.File.ListVersionsAsync(await files.ReadAsync(path));
         Assert.DoesNotContain(after.Versions, v => v.IsPending);
-        Assert.Contains(after.Versions, v => v.Sequence == newest.Sequence && v.Content!.SequenceEqual(published));
+        Assert.Contains(after.Versions, v => v.Sequence == newest.Sequence && Content(v).SequenceEqual(published));
+    }
+
+    [Fact]
+    public async Task ARestoreInAnotherProcessKeepsTheVersionsUntilItEndsOrIsKilled()
+    {
+        string path = Path.Combine(_temp.FullName, "section-library.json");
+        var token = TestContext.Current.CancellationToken;
+        var service = new SectionLibraryService(new SectionLibraryStore(new ProjectFileStore(), path));
+        service.Maintenance!.Wait = _ => Task.Delay(System.Threading.Timeout.Infinite, token);
+        await service.LoadAsync();
+        for (int i = 0; i < 12; i++) Assert.True((await service.AddAsync($"E{i}", Shape())).Succeeded);
+        int Count() => Directory.GetFiles(service.File!.VersionsDirectory).Length;
+
+        using (var first = new Writer("library-writer", path))
+        using (var second = new Writer("library-writer", path))
+        {
+            // Shared holds exist next to each other, and neither keeps a save waiting.
+            await first.SendAsync("hold", "held"); await second.SendAsync("hold", "held");
+            Assert.True((await service.AddAsync("While held", Shape()).WaitAsync(Timeout, token)).Succeeded);
+            Assert.Equal(LibraryMaintenanceOutcome.Interrupted, await service.File!.MaintainAsync(token));
+            await first.SendAsync("unhold", "unheld");
+            Assert.Equal(LibraryMaintenanceOutcome.Interrupted, await service.File.MaintainAsync(token));
+            Assert.Equal(13, Count());
+            second.Kill();
+        }
+        Assert.Equal(LibraryMaintenanceOutcome.Done, await service.File!.MaintainAsync(token));
+        Assert.Equal(10, Count());
+    }
+
+    [Fact]
+    public async Task CleanupsOfSeveralInstancesAtOnceKeepExactlyTheRetainedVersions()
+    {
+        string path = Path.Combine(_temp.FullName, "section-library.json");
+        var token = TestContext.Current.CancellationToken;
+        var service = new SectionLibraryService(new SectionLibraryStore(new ProjectFileStore(), path));
+        service.Maintenance!.Wait = _ => Task.Delay(System.Threading.Timeout.Infinite, token);
+        await service.LoadAsync();
+        for (int i = 0; i < 20; i++) Assert.True((await service.AddAsync($"E{i}", Shape())).Succeeded);
+        string[] newest = Directory.GetFiles(service.File!.VersionsDirectory).Order(StringComparer.Ordinal).TakeLast(10).ToArray();
+
+        var instances = Enumerable.Range(0, 4).Select(_ => new SectionLibraryStore(new ProjectFileStore(), path).File).ToArray();
+        for (int round = 0; round < 5; round++) await Task.WhenAll(instances.Select(f => Task.Run(() => f.MaintainAsync(token), token)));
+
+        Assert.Equal(newest, Directory.GetFiles(service.File.VersionsDirectory).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>The probe, the copy and the note on a real file system, with two editions that have data areas of their own.</summary>
+    [Fact]
+    public async Task ARealFolderCanBeChosenAndADisconnectedOneIsNeverCreated()
+    {
+        var token = TestContext.Current.CancellationToken; var files = new ProjectFileStore();
+        string shared = Path.Combine(_temp.FullName, "shared"), local = Path.Combine(_temp.FullName, "local"), chosen = Path.Combine(_temp.FullName, "chosen");
+        Directory.CreateDirectory(local); Directory.CreateDirectory(chosen);
+        await File.WriteAllBytesAsync(Path.Combine(local, "section-library.json"), SectionLibraryCodec.Serialize(new([new("Seed", Shape())])), token);
+        var folder = new LibraryFolder(files, shared, local); var service = new SectionLibraryService(null, folder);
+        await service.LoadAsync();
+        Assert.Equal(Path.Combine(shared, "section-library.json"), service.File!.Path);
+
+        var preview = await folder.InspectAsync(chosen);
+        Assert.Equal(LibraryFolderProblem.None, preview.Problem); Assert.Empty(Directory.GetFileSystemEntries(chosen));
+        await folder.ChangeAsync(preview, token);
+        await service.ReloadAsync();
+        Assert.True((await service.AddAsync("New", Shape())).Succeeded);
+
+        // The drive is gone: neither the lock of a save nor a start creates the folder again.
+        string away = chosen + "-away"; Directory.Move(chosen, away);
+        Assert.False((await service.AddAsync("Lost", Shape())).Succeeded);
+        var next = new SectionLibraryService(null, new LibraryFolder(files, shared, local));
+        await next.LoadAsync();
+        Assert.IsType<LibraryFolderUnavailableException>(next.State.Failure!.Cause);
+        Assert.False(Directory.Exists(chosen));
+        Directory.Move(away, chosen);
+        await next.ReloadAsync();
+        Assert.Equal(["Seed", "New"], next.State.Snapshot!.All.Select(e => e.Name));
+    }
+
+    [Fact]
+    public async Task AWriteProtectedFolderIsRefused()
+    {
+        if (OperatingSystem.IsWindows()) { Assert.Skip("Requires Unix directory permissions."); return; }
+        string chosen = Path.Combine(_temp.FullName, "protected"); Directory.CreateDirectory(chosen);
+        File.SetUnixFileMode(chosen, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var preview = await new LibraryFolder(new ProjectFileStore(), Path.Combine(_temp.FullName, "shared"), Path.Combine(_temp.FullName, "shared")).InspectAsync(chosen);
+            Assert.Equal(LibraryFolderProblem.Unsuitable, preview.Problem);
+        }
+        finally { File.SetUnixFileMode(chosen, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
+    }
+
+    private static byte[] Content(LibraryVersion version)
+    {
+        using var stored = File.OpenRead(version.Path);
+        using var content = new MemoryStream();
+        if (!version.Path.EndsWith(".gz", StringComparison.Ordinal)) stored.CopyTo(content);
+        else using (var gzip = new System.IO.Compression.GZipStream(stored, System.IO.Compression.CompressionMode.Decompress)) gzip.CopyTo(content);
+        return content.ToArray();
     }
 
     private static SpanDraft.Core.Sections.ISectionDefinition Shape() =>

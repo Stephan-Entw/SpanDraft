@@ -215,8 +215,8 @@ public sealed class LibraryFileWorkflowTests
         Assert.Equal(intact, w.Files.Content(PathOf(sections)));
         Assert.False(notice.IsVisible);
         var kept = w.Files.FilesIn(VersionsOf(sections));
-        Assert.Contains(kept, p => p.EndsWith("_damaged.json", StringComparison.Ordinal) && w.Files.Content(p)!.SequenceEqual(damaged));
-        Assert.Contains(kept, p => p.EndsWith("_restored.json", StringComparison.Ordinal) && w.Files.Content(p)!.SequenceEqual(intact));
+        Assert.Contains(kept, p => p.EndsWith("_damaged.json.gz", StringComparison.Ordinal) && LibraryVersionTestSupport.Content(w.Files, p).SequenceEqual(damaged));
+        Assert.Contains(kept, p => p.EndsWith("_restored.json.gz", StringComparison.Ordinal) && LibraryVersionTestSupport.Content(w.Files, p).SequenceEqual(intact));
     }
 
     [Theory]
@@ -273,7 +273,7 @@ public sealed class LibraryFileWorkflowTests
         await w.Main.StartEmptyLibraryAsync(sections);
 
         Assert.Equal(F(Strings.LibraryStartEmptyDone, Noun(sections)), Assert.Single(w.Dialogs.Information));
-        Assert.Contains(w.Files.FilesIn(VersionsOf(sections)), p => p.EndsWith("_damaged.json", StringComparison.Ordinal) && w.Files.Content(p)!.SequenceEqual(damaged));
+        Assert.Contains(w.Files.FilesIn(VersionsOf(sections)), p => p.EndsWith("_damaged.json.gz", StringComparison.Ordinal) && LibraryVersionTestSupport.Content(w.Files, p).SequenceEqual(damaged));
         Assert.Empty(Names(sections, w.Files.Content(PathOf(sections))!));
         Assert.False(notice.IsVisible);
         Assert.True(sections ? w.Main.CanSaveSections : w.Main.CanSaveMaterials);
@@ -394,8 +394,8 @@ public sealed class LibraryFileWorkflowTests
 
         Assert.Equal(copy, w.Files.Content(PathOf(sections)));
         var kept = w.Files.FilesIn(VersionsOf(sections));
-        Assert.Contains(kept, p => p.EndsWith("_existing.json", StringComparison.Ordinal) && w.Files.Content(p)!.SequenceEqual(current));
-        Assert.Contains(kept, p => p.EndsWith("_restored.json", StringComparison.Ordinal) && w.Files.Content(p)!.SequenceEqual(copy));
+        Assert.Contains(kept, p => p.EndsWith("_existing.json.gz", StringComparison.Ordinal) && LibraryVersionTestSupport.Content(w.Files, p).SequenceEqual(current));
+        Assert.Contains(kept, p => p.EndsWith("_restored.json.gz", StringComparison.Ordinal) && LibraryVersionTestSupport.Content(w.Files, p).SequenceEqual(copy));
         Assert.Equal(F(Strings.LibraryRestoreDone, Noun(sections)), Assert.Single(w.Dialogs.Information));
         Assert.Equal(2, sections ? w.Main.UserSections.All.Count : w.Main.UserMaterials.All.Count);
     }
@@ -535,8 +535,8 @@ public sealed class LibraryFileWorkflowTests
 
         // The unchanged file is the version the repaired one follows.
         var kept = w.Files.FilesIn(VersionsOf(true));
-        Assert.EndsWith("_existing.json", kept[0], StringComparison.Ordinal); Assert.Equal(original, w.Files.Content(kept[0]));
-        Assert.EndsWith("_repaired.json", kept[1], StringComparison.Ordinal); Assert.Equal(w.Files.Content(Sections), w.Files.Content(kept[1]));
+        Assert.EndsWith("_existing.json.gz", kept[0], StringComparison.Ordinal); Assert.Equal(original, LibraryVersionTestSupport.Content(w.Files, kept[0]));
+        Assert.EndsWith("_repaired.json.gz", kept[1], StringComparison.Ordinal); Assert.Equal(w.Files.Content(Sections), LibraryVersionTestSupport.Content(w.Files, kept[1]));
         Assert.Equal(Strings.SectionLibraryRepaired, Assert.Single(w.Dialogs.Information));
         Assert.False(notice.IsVisible); Assert.True(w.Main.CanSaveSections);
         // The restored group with a reserved name is shown as an own group.

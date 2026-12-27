@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using SpanDraft.Core.Sections;
 using SpanDraft.Core.Sections.Parametric;
@@ -33,7 +34,19 @@ public static class SectionLibraryCodec
     public static LibraryRead<UserSectionLibrary> Read(ReadOnlySpan<byte> bytes) =>
         LibraryJson.Read(bytes, Format, [FirstVersion, GroupsVersion, Version], (version, root) => version == FirstVersion
             ? new LibraryRead<UserSectionLibrary>(FromV1(ReadFile<SectionLibraryV1>(root)))
-            : FromV2(ReadFile<SectionLibraryV2>(root), contours: version >= ContoursVersion));
+            : FromV2(root, contours: version >= ContoursVersion));
+
+    /// <summary>
+    /// Every entry of a library file on its own, for an import into another library: an invalid entry is reported and keeps
+    /// no other from being imported. The header must be valid as for reading.
+    /// </summary>
+    internal static IReadOnlyList<LibraryImportCandidate<SectionLibraryEntry>> ReadCandidates(ReadOnlySpan<byte> bytes) =>
+        LibraryJson.Read(bytes, Format, [FirstVersion, GroupsVersion, Version], (version, root) => LibraryJson.Candidates(root, element =>
+        {
+            var (head, section) = ReadEntry(element, contours: version >= ContoursVersion);
+            // Version 1 has no groups; a group that the group list lacks is one that the import can create.
+            return new SectionLibraryEntry(head.Name, section, version == FirstVersion ? null : head.Group, isAutomaticName: version > FirstVersion && head.IsAutomaticName);
+        }, element => element));
 
     private static UserSectionLibrary FromV1(SectionLibraryV1 file) =>
         new(Required(file.Entries, "entries").Select(entry =>
@@ -47,16 +60,16 @@ public static class SectionLibraryCodec
     /// not resolved silently: the entry is read in its shape group, and the finding blocks changes until the user
     /// reviewed it (<see cref="SectionLibraryReview"/>). The file itself stays as it is.
     /// </summary>
-    private static LibraryRead<UserSectionLibrary> FromV2(SectionLibraryV2 file, bool contours)
+    private static LibraryRead<UserSectionLibrary> FromV2(JsonElement root, bool contours)
     {
-        var groups = Required(file.Groups, "groups").Select(group => new SectionLibraryGroup(Required(Required(group, "group").Name, "name"))).ToArray();
+        var groups = Required(Member(root, "groups").Deserialize<SectionLibraryGroupV2[]>(Options), "groups").Select(group => new SectionLibraryGroup(Required(Required(group, "group").Name, "name"))).ToArray();
         var canonical = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in groups)
             if (!canonical.TryAdd(group.Name, group.Name)) throw new LibraryFormatException("Group names must be unique.");
         var missing = new List<(string Name, List<string> Members, List<string> Spellings)>();
-        var library = new UserSectionLibrary(Required(file.Entries, "entries").Select(entry =>
+        var library = new UserSectionLibrary(ReadEntries(Member(root, "entries"), contours).Select(read =>
         {
-            Required(entry, "entry");
+            var (entry, section) = read;
             string name = Required(entry.Name, "name");
             string? group = null;
             if (entry.Group is { } reference)
@@ -74,10 +87,55 @@ public static class SectionLibraryCodec
                     }
                 }
             }
-            return new SectionLibraryEntry(name, SectionFromDto(Required(entry.Section, "section"), contours), group, entry.Favorite, entry.IsAutomaticName);
+            return new SectionLibraryEntry(name, section, group, entry.Favorite, entry.IsAutomaticName);
         }), groups);
         return new(library, missing.Count == 0 ? null
             : new SectionLibraryReview(missing.Select(m => new MissingSectionGroup(m.Name, m.Members, m.Spellings)).ToArray()));
+    }
+
+
+    /// <summary>
+    /// Reads every entry on its own, larger files on several cores. The entries keep the order of the file, and of several
+    /// invalid ones the first in the file is reported, however the work was distributed.
+    /// </summary>
+    private static IReadOnlyList<(SectionLibraryEntryHeadV2 Head, ISectionDefinition Section)> ReadEntries(JsonElement list, bool contours)
+    {
+        if (list.ValueKind != JsonValueKind.Array) throw new LibraryFormatException("Missing or invalid field: entries");
+        var elements = list.EnumerateArray().ToArray();
+        var entries = new (SectionLibraryEntryHeadV2, ISectionDefinition)[elements.Length];
+        int cores = Math.Min(Environment.ProcessorCount - 1, MaximumCores);
+        if (cores < 2 || elements.Length < 2 || JsonMarshal.GetRawUtf8Value(list).Length < ParallelSize)
+        {
+            for (int i = 0; i < elements.Length; i++) entries[i] = ReadEntry(elements[i], contours);
+            return entries;
+        }
+        var failures = new Exception?[elements.Length];
+        Parallel.For(0, elements.Length, new ParallelOptions { MaxDegreeOfParallelism = cores }, (i, loop) =>
+        {
+            try { entries[i] = ReadEntry(elements[i], contours); }
+            // Entries before the first failure are still read, so the failure reported is always the first of the file.
+            catch (Exception e) { failures[i] = e; loop.Break(); }
+        });
+        if (Array.Find(failures, e => e is not null) is { } first) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(first);
+        return entries;
+    }
+
+    /// <summary>Below this size (of JSON text) one core is as fast; one core always stays free for the user interface.</summary>
+    internal const int ParallelSize = 64 * 1024;
+    private const int MaximumCores = 8;
+
+    private static (SectionLibraryEntryHeadV2, ISectionDefinition) ReadEntry(JsonElement element, bool contours)
+    {
+        var head = Required(element.Deserialize<SectionLibraryEntryHeadV2>(Options), "entry");
+        var section = Member(element, "section");
+        if (contours && section.ValueKind == JsonValueKind.Object && section.TryGetProperty("type", out var type)
+            && type.ValueKind == JsonValueKind.String && type.ValueEquals("contour"u8))
+        {
+            var geometry = Member(section, "geometry");
+            return (head, ContourReuse.Shared.GetOrRead(JsonMarshal.GetRawUtf8Value(geometry),
+                () => Required(geometry.Deserialize<ContourGeometryWire>(Options), "geometry").Read()));
+        }
+        return (head, SectionFromDto(Required(section.Deserialize<LibrarySectionV1>(Options), "section")));
     }
 
     private static Length L(double value, string field) => Length.FromMeters(Number(value, field));
@@ -112,7 +170,7 @@ public static class SectionLibraryCodec
             _ => throw new LibraryFormatException("Unknown section type.")
         };
 
-    private static ISectionDefinition SectionFromDto(LibrarySectionV1 section, bool contours = false) => section switch
+    private static ISectionDefinition SectionFromDto(LibrarySectionV1 section) => section switch
     {
         RectangleSectionLibraryV1 s => new RectangleSectionGeometry(L(s.Width, "width"), L(s.Height, "height")),
         RectangularHollowSectionLibraryV1 s => new RectangularHollowSectionGeometry(L(s.Width, "width"), L(s.Height, "height"), L(s.WallThickness, "wallThickness"), L(s.OuterRadius, "outerRadius")),
@@ -122,7 +180,6 @@ public static class SectionLibraryCodec
         USectionLibraryV1 s => new USectionGeometry(L(s.Height, "height"), L(s.Width, "width"), L(s.WebThickness, "webThickness"), L(s.FlangeThickness, "flangeThickness"), L(s.Radius, "radius")),
         TSectionLibraryV1 s => new TSectionGeometry(L(s.Height, "height"), L(s.Width, "width"), L(s.WebThickness, "webThickness"), L(s.FlangeThickness, "flangeThickness"), L(s.Radius, "radius")),
         AngleSectionLibraryV1 s => new AngleSectionGeometry(L(s.Width, "width"), L(s.Height, "height"), L(s.Thickness, "thickness"), L(s.InnerRadius, "innerRadius")),
-        ContourSectionLibraryV3 s when contours => Required(s.Geometry, "geometry").Read(),
         ManualSectionLibraryV1 s => ManualFromDto(s),
         _ => throw new LibraryFormatException("Unknown section type.")
     };

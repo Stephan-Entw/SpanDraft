@@ -7,6 +7,16 @@
     <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.MoreHorizontal}" />
     <Button.Flyout>
       <MenuFlyout Placement="BottomEdgeAlignedRight">
+        <MenuItem x:Name="MenuImport" Header="{x:Static resources:Strings.LibraryImportMenu}" Command="{Binding ImportCommand}">
+          <MenuItem.Icon><PathIcon Classes="fluentIcon fluentIcon24" Data="{StaticResource OwnIcon.Import}" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem x:Name="MenuImportDrawings" Header="{x:Static resources:Strings.LibraryImportDrawingsMenu}" Command="{Binding ImportDrawingsCommand}" IsVisible="{Binding HasDrawings}">
+          <MenuItem.Icon><PathIcon Classes="fluentIcon fluentIcon24" Data="{StaticResource OwnIcon.SectionContour}" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem x:Name="MenuExport" Header="{x:Static resources:Strings.LibraryExportMenu}" Command="{Binding ExportCommand}">
+          <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.Save}" /></MenuItem.Icon>
+        </MenuItem>
+        <Separator />
         <MenuItem x:Name="MenuReload" Header="{x:Static resources:Strings.LibraryReload}" Command="{Binding ReloadCommand}">
           <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.ArrowCounterclockwise}" /></MenuItem.Icon>
         </MenuItem>
@@ -16,6 +26,9 @@
         <Separator />
         <MenuItem x:Name="MenuFolder" Header="{x:Static resources:Strings.LibraryOpenFolder}" Command="{Binding OpenFolderCommand}">
           <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.FolderOpen}" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem x:Name="MenuChangeFolder" Header="{x:Static resources:Strings.LibraryChangeFolderMenu}" Command="{Binding ChangeFolderCommand}" IsVisible="{Binding CanChangeFolder}">
+          <MenuItem.Icon><PathIcon Classes="fluentIcon" Data="{StaticResource OwnIcon.Folder}" /></MenuItem.Icon>
         </MenuItem>
       </MenuFlyout>
     </Button.Flyout>

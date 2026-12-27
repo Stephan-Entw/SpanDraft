@@ -85,8 +85,8 @@ public sealed class SectionLibraryReviewTests
         // The unchanged file is kept as the version before the repaired one.
         var kept = files.FilesIn(System.IO.Path.Combine("Backups", "section-library"));
         Assert.Equal(2, kept.Length);
-        Assert.EndsWith("_existing.json", kept[0], StringComparison.Ordinal); Assert.Equal(original, files.Content(kept[0]));
-        Assert.EndsWith("_repaired.json", kept[1], StringComparison.Ordinal); Assert.Equal(files.Content(Path), files.Content(kept[1]));
+        Assert.EndsWith("_existing.json.gz", kept[0], StringComparison.Ordinal); Assert.Equal(original, LibraryVersionTestSupport.Content(files, kept[0]));
+        Assert.EndsWith("_repaired.json.gz", kept[1], StringComparison.Ordinal); Assert.Equal(files.Content(Path), LibraryVersionTestSupport.Content(files, kept[1]));
         Assert.Null(service.Review); Assert.True(service.CanMutate);
         var reread = SectionLibraryCodec.Read(files.Content(Path)!);
         Assert.Null(reread.Review);
@@ -145,7 +145,7 @@ public sealed class SectionLibraryReviewTests
         var before = Assert.Single(versions.Versions, v => v.Reason == LibraryVersionReason.Existing);
         // A version that needs a review can be restored on request, but it is never offered as the intact state.
         Assert.Equal(LibraryVersionStatus.NeedsReview, before.Status); Assert.True(before.CanRestore); Assert.False(before.IsIntact);
-        var candidate = service.RestoreCandidate(before);
+        var candidate = await service.RestoreCandidateAsync(before);
         Assert.True(candidate.CanRestore); Assert.IsType<SectionLibraryReview>(candidate.Review);
         Assert.True((await service.RestoreAsync(candidate, service.State)).Succeeded);
 

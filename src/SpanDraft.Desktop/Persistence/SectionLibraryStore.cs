@@ -34,7 +34,12 @@ public sealed class SectionLibraryStore : ILibraryStore<UserSectionLibrary>
         return bytes;
     }
 
-    LibraryRead<UserSectionLibrary> ILibraryStore<UserSectionLibrary>.Read(byte[] bytes) => SectionLibraryCodec.Read(bytes);
+    LibraryRead<UserSectionLibrary> ILibraryStore<UserSectionLibrary>.Read(byte[] bytes)
+    {
+        var read = SectionLibraryCodec.Read(bytes);
+        File.Remember(bytes, new(read.Review is null ? LibraryContentKind.Intact : LibraryContentKind.NeedsReview, read.Library.All.Count));
+        return read;
+    }
 
     /// <summary>The previous content must be a readable section library: an unreadable file is only ever replaced by a
     /// restore or an empty start, which keep it as a version first.</summary>

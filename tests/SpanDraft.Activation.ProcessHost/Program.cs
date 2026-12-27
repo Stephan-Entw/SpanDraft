@@ -11,7 +11,8 @@ using SpanDraft.Desktop.Presentation;
 // Usage: library-writer <libraryFile>
 // A second SpanDraft process that writes a user library file under the production writer lock. stdin: "lock" takes
 // the lock ("locked"), "write <text>" replaces the file atomically while the lock is held ("written"), "release"
-// releases it ("released"), "exit" ends the process.
+// releases it ("released"), "hold" keeps the versions from any cleanup as a restore does ("held") until "unhold"
+// ("unheld"), "exit" ends the process.
 //
 // Usage: library-saver <sectionLibraryFile> <prefix> <count> [pause-replace|pause-confirm] [no-lock]
 // A SpanDraft process that saves sections through the real section library service. stdin: "go" starts. It adds
@@ -69,7 +70,7 @@ static string Describe(LaunchRequest request) => $"{request.Type} {request.Value
 static async Task<int> LibraryWriter(string path)
 {
     var files = new ProjectFileStore();
-    IAsyncDisposable? held = null;
+    IAsyncDisposable? held = null, versions = null;
     Say("waiting");
     for (string? command; (command = Console.ReadLine()) is not null and not "exit";)
     {
@@ -80,6 +81,8 @@ static async Task<int> LibraryWriter(string path)
             Say("written");
         }
         else if (command == "release" && held is not null) { await held.DisposeAsync(); held = null; Say("released"); }
+        else if (command == "hold") { versions = await new LibraryFile(files, path).HoldVersionsAsync(); Say(versions is null ? "refused" : "held"); }
+        else if (command == "unhold" && versions is not null) { await versions.DisposeAsync(); versions = null; Say("unheld"); }
     }
     if (held is not null) await held.DisposeAsync();
     return 0;
@@ -139,6 +142,7 @@ internal sealed class PausingFileStore(IProjectFileStore inner, string libraryFi
         if (pause == "pause-confirm") Hold();
         return inner.TryMoveNewAsync(source, destination, cancellationToken);
     }
+    public Task<IAsyncDisposable?> TryHoldAsync(string path, bool exclusive) => inner.TryHoldAsync(path, exclusive);
     public Task CreateDirectoryAsync(string directory) => inner.CreateDirectoryAsync(directory);
     public Task SyncDirectoryAsync(string directory) => inner.SyncDirectoryAsync(directory);
 

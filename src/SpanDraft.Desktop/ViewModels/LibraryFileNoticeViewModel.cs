@@ -22,6 +22,10 @@ public sealed class LibraryFileNoticeViewModel : ObservableObject
         RestoreCommand = new(() => _ = owner.RestoreOfferedLibraryAsync(sections), () => _notice?.RestoreLabel is not null && !owner.IsBusy);
         HistoryCommand = new(() => _ = owner.ShowLibraryHistoryAsync(sections), () => owner.CanShowLibraryHistory(sections));
         StartEmptyCommand = new(() => _ = owner.StartEmptyLibraryAsync(sections), () => _notice?.CanStartEmpty == true && !owner.IsBusy);
+        ImportCommand = new(() => _ = owner.ImportLibraryAsync(sections), () => owner.CanImportLibrary(sections));
+        ImportDrawingsCommand = new(() => _ = owner.ImportDrawingsAsync(), () => sections && owner.CanImportLibrary(true));
+        ExportCommand = new(() => _ = owner.ExportLibraryAsync(sections), () => owner.CanExportLibrary(sections));
+        ChangeFolderCommand = new(() => _ = owner.ChangeLibraryFolderAsync(), () => CanChangeFolder && !owner.IsBusy);
         OpenFolderCommand = new(() => _ = owner.OpenLibraryFolderAsync(sections), () => HasFile);
         Refresh();
     }
@@ -32,7 +36,18 @@ public sealed class LibraryFileNoticeViewModel : ObservableObject
     public ActionCommand RestoreCommand { get; }
     public ActionCommand HistoryCommand { get; }
     public ActionCommand StartEmptyCommand { get; }
+    /// <summary>Adds the entries of another library file after a preview.</summary>
+    public ActionCommand ImportCommand { get; }
+    /// <summary>Adds the sections of several CAD drawings after one preview; for the section library only.</summary>
+    public ActionCommand ImportDrawingsCommand { get; }
+    public bool HasDrawings => _sections;
+    /// <summary>Writes chosen entries to a library file of their own.</summary>
+    public ActionCommand ExportCommand { get; }
     public ActionCommand OpenFolderCommand { get; }
+    /// <summary>Lets the user choose another folder for both libraries.</summary>
+    public ActionCommand ChangeFolderCommand { get; }
+    public bool CanChangeFolder => _owner.CanChangeLibraryFolder;
+    public bool ShowChooseFolder => _notice?.CanChooseFolder == true;
 
     /// <summary>False without persistence: then there is no file and no menu.</summary>
     public bool HasFile => _owner.HasLibraryFile(_sections);
@@ -54,9 +69,9 @@ public sealed class LibraryFileNoticeViewModel : ObservableObject
         _notice = _owner.FileNotice(_sections);
         foreach (var name in new[] { nameof(HasFile), nameof(IsVisible), nameof(Message), nameof(IsError), nameof(ShowReview),
                      nameof(ShowReload), nameof(ReloadLabel), nameof(ShowRestore), nameof(RestoreLabel), nameof(ShowHistory),
-                     nameof(HistoryLabel), nameof(ShowStartEmpty), nameof(ShowOpenFolder) })
+                     nameof(HistoryLabel), nameof(ShowStartEmpty), nameof(ShowOpenFolder), nameof(ShowChooseFolder), nameof(CanChangeFolder) })
             Notify(name);
         ReviewCommand.Refresh(); ReloadCommand.Refresh(); RestoreCommand.Refresh(); HistoryCommand.Refresh();
-        StartEmptyCommand.Refresh(); OpenFolderCommand.Refresh();
+        StartEmptyCommand.Refresh(); ImportCommand.Refresh(); ImportDrawingsCommand.Refresh(); ExportCommand.Refresh(); OpenFolderCommand.Refresh(); ChangeFolderCommand.Refresh();
     }
 }

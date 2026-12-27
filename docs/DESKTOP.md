@@ -372,7 +372,9 @@ The app checks the package family and the redirection target reported by
 Windows explicitly. An invalid or unavailable target stops startup. This
 keeps MSIX data and Primary separate from unpackaged builds regardless of
 installation order or Windows virtualization. Each area retains its own
-settings and recovery across restarts. There is no cross-area migration.
+settings and recovery across restarts. There is no cross-area migration
+except for the personal libraries, which belong to the user and have a
+[folder of their own](LIBRARIES.md#library-folder).
 
 ## Project identity and ownership
 

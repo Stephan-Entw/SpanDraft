@@ -110,9 +110,44 @@ internal sealed class ProjectDialogs(Window owner, Func<bool>? shutdownAuthorize
                 _ => true
             }, history, width: 640);
 
+    public Task<bool> ConfirmLibraryImportAsync(LibraryImportModel import) =>
+        ShowAsync(string.Empty, DialogChoices.LibraryExchange(Strings.LibraryImportConfirm), new Views.LibraryImportView { DataContext = import }, import.Title,
+            confirmed => !confirmed || import.CanImport, import, width: 640);
+
+    public Task<bool> ChooseLibraryExportAsync(LibraryExportModel export) =>
+        ShowAsync(string.Empty, DialogChoices.LibraryExchange(Strings.LibraryExportConfirm), new Views.LibraryExportView { DataContext = export }, export.Title,
+            confirmed => !confirmed || export.CanExport, export);
+
+    public async Task<string?> PickLibraryExportPathAsync(string title, string suggestedName)
+    {
+        if (shutdownAuthorized?.Invoke() == true) return null;
+        using var file = await owner.StorageProvider.SaveFilePickerAsync(new()
+        {
+            Title = title, FileTypeChoices = [new(Strings.LibraryFileFilter) { Patterns = ["*.json"] }], DefaultExtension = "json",
+            SuggestedFileName = suggestedName, ShowOverwritePrompt = true
+        });
+        return file is null ? null : file.TryGetLocalPath() ?? throw new IOException(Strings.LocalFilesOnly);
+    }
+
+    public async Task<IReadOnlyList<IStorageFile>> PickDrawingsAsync() => await owner.StorageProvider.OpenFilePickerAsync(new()
+    {
+        Title = Strings.LibraryImportDrawingsTitle, AllowMultiple = true,
+        FileTypeFilter = [new(Strings.CadImportFileType) { Patterns = ["*.dxf", "*.dwg"] }]
+    });
+
+    public async Task<string?> PickLibraryFolderAsync(string title, string current)
+    {
+        using var start = await owner.StorageProvider.TryGetFolderFromPathAsync(current);
+        if (shutdownAuthorized?.Invoke() == true) return null;
+        var folders = await owner.StorageProvider.OpenFolderPickerAsync(new() { Title = title, AllowMultiple = false, SuggestedStartLocation = start });
+        if (folders.Count == 0) return null;
+        using var folder = folders[0];
+        return folder.TryGetLocalPath() ?? throw new IOException(Strings.LocalFilesOnly);
+    }
+
     public Task ShowInformationAsync(string message) => ShowAsync(message, DialogChoices.Acknowledge());
 
-    private static FilePickerFileType LibraryType => new(Strings.LibraryFileFilter) { Patterns = ["*.json"] };
+    private static FilePickerFileType LibraryType => new(Strings.LibraryFileFilter) { Patterns = ["*.json", "*.json.gz"] };
 
     public async Task<string?> PickLibraryCopyAsync(string title, string directory)
     {

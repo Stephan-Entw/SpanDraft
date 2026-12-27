@@ -760,6 +760,65 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="LibraryVersionRestored" xml:space="preserve"><value>Wiederhergestellt</value></data>
   <data name="LibraryVersionEmpty" xml:space="preserve"><value>Leer begonnen</value></data>
   <data name="LibraryVersionDamaged" xml:space="preserve"><value>Beschädigte Datei (aufbewahrt)</value></data>
+  <data name="LibraryImportMenu" xml:space="preserve"><value>Importieren …</value></data>
+  <data name="LibraryExportMenu" xml:space="preserve"><value>Exportieren …</value></data>
+  <data name="LibraryImportTitle" xml:space="preserve"><value>Importieren – {0}</value></data>
+  <data name="LibraryImportDrawingsMenu" xml:space="preserve"><value>Mehrere DXF/DWG importieren …</value></data>
+  <data name="LibraryImportDrawingsTitle" xml:space="preserve"><value>Zeichnungen importieren</value></data>
+  <data name="LibraryImportDrawings" xml:space="preserve"><value>{0} Zeichnungen</value></data>
+  <data name="LibraryImportDrawingUnclear" xml:space="preserve"><value>Kein eindeutiges, vollständiges Profil. Importieren Sie diese Zeichnung einzeln.</value></data>
+  <data name="LibraryImportNew" xml:space="preserve"><value>Neu</value></data>
+  <data name="LibraryImportIdentical" xml:space="preserve"><value>Bereits vorhanden</value></data>
+  <data name="LibraryImportNameTaken" xml:space="preserve"><value>Name vorhanden, Inhalt anders</value></data>
+  <data name="LibraryImportDuplicate" xml:space="preserve"><value>Gleicher Inhalt wie „{0}“</value></data>
+  <data name="LibraryImportNameRepeated" xml:space="preserve"><value>Name kommt im Import mehrfach vor</value></data>
+  <data name="LibraryImportInvalid" xml:space="preserve"><value>Ungültig, kann nicht importiert werden</value></data>
+  <data name="LibraryImportAdd" xml:space="preserve"><value>Hinzufügen</value></data>
+  <data name="LibraryImportRename" xml:space="preserve"><value>Umbenennen</value></data>
+  <data name="LibraryImportReplace" xml:space="preserve"><value>Vorhandenen ersetzen</value></data>
+  <data name="LibraryImportSkip" xml:space="preserve"><value>Überspringen</value></data>
+  <data name="LibraryImportChoose" xml:space="preserve"><value>Auswählen …</value></data>
+  <data name="LibraryImportAllConflicts" xml:space="preserve"><value>Alle Konflikte</value></data>
+  <data name="LibraryImportNewName" xml:space="preserve"><value>Neuer Name</value></data>
+  <data name="LibraryImportNameMissing" xml:space="preserve"><value>Name fehlt</value></data>
+  <data name="LibraryImportNameExists" xml:space="preserve"><value>Name ist vergeben</value></data>
+  <data name="LibraryImportNameTwice" xml:space="preserve"><value>Name ist doppelt</value></data>
+  <data name="LibraryImportGroups" xml:space="preserve"><value>Gruppen übernehmen</value></data>
+  <data name="LibraryImportSummary" xml:space="preserve"><value>{0} hinzufügen · {1} ersetzen · {2} überspringen</value></data>
+  <data name="LibraryImportOpen" xml:space="preserve"><value>{0} offen</value></data>
+  <data name="LibraryImportConfirm" xml:space="preserve"><value>Importieren</value></data>
+  <data name="LibraryImportDone" xml:space="preserve"><value>Importiert: {0}.</value></data>
+  <data name="LibraryImportEmpty" xml:space="preserve"><value>Die gewählte Datei enthält keine Einträge.</value></data>
+  <data name="LibraryImportChanged" xml:space="preserve"><value>Die Bibliothek hat sich inzwischen geändert. Es wurde nichts importiert; prüfen Sie die Auswahl noch einmal.</value></data>
+  <data name="LibraryImportDamaged" xml:space="preserve"><value>Die gewählte Datei ist beschädigt und kann nicht importiert werden.</value></data>
+  <data name="LibraryImportNewer" xml:space="preserve"><value>Die gewählte Datei wurde mit einer neueren SpanDraft-Version gespeichert und kann mit dieser Version nicht importiert werden.</value></data>
+  <data name="LibraryExportTitle" xml:space="preserve"><value>Exportieren – {0}</value></data>
+  <data name="LibraryExportAll" xml:space="preserve"><value>Alle auswählen</value></data>
+  <data name="LibraryExportConfirm" xml:space="preserve"><value>Exportieren …</value></data>
+  <data name="LibraryExportDone" xml:space="preserve"><value>Exportiert: {0} nach „{1}“.</value></data>
+  <data name="LibraryExportItself" xml:space="preserve"><value>Die eigene Bibliothek und ihre Versionen können nicht durch einen Export ersetzt werden. Wählen Sie einen anderen Ort.</value></data>
+  <data name="LibraryExportDiskFull" xml:space="preserve"><value>Der Export wurde nicht gespeichert: Auf dem Datenträger ist nicht genug Platz.</value></data>
+  <data name="LibraryExportFailed" xml:space="preserve"><value>Der Export konnte nicht gespeichert werden.</value></data>
+  <data name="LibraryChangeFolderMenu" xml:space="preserve"><value>Speicherort ändern …</value></data>
+  <data name="LibraryChooseFolder" xml:space="preserve"><value>Ordner auswählen …</value></data>
+  <data name="LibraryFolderTitle" xml:space="preserve"><value>Ordner für Ihre Bibliotheken auswählen</value></data>
+  <data name="LibraryFolderMissing" xml:space="preserve"><value>Der Bibliotheksordner „{0}“ ist nicht erreichbar.</value></data>
+  <data name="LibraryFolderInUse" xml:space="preserve"><value>Dieser Ordner wird bereits verwendet oder gehört zum aktuellen Bibliotheksordner. Wählen Sie einen anderen Ordner.</value></data>
+  <data name="LibraryFolderUnsuitable" xml:space="preserve"><value>In diesem Ordner können Bibliotheken nicht sicher gespeichert werden: Er ist schreibgeschützt oder unterstützt keine Dateisperren. Wählen Sie einen anderen Ordner.</value></data>
+  <data name="LibraryFolderQuestion" xml:space="preserve"><value>Bibliotheken künftig in „{0}“ speichern?</value></data>
+  <data name="LibraryFolderCopy" xml:space="preserve"><value>{0}: wird mit allen Versionen dorthin kopiert.</value></data>
+  <data name="LibraryFolderSame" xml:space="preserve"><value>{0}: ist dort bereits vorhanden.</value></data>
+  <data name="LibraryFolderUseTarget" xml:space="preserve"><value>{0}: Die dort vorhandene wird verwendet und nicht verändert.</value></data>
+  <data name="LibraryFolderNothing" xml:space="preserve"><value>{0}: ist noch leer.</value></data>
+  <data name="LibraryFolderKeepsOld" xml:space="preserve"><value>Der bisherige Ordner bleibt unverändert: {0}</value></data>
+  <data name="LibraryFolderEmpty" xml:space="preserve"><value>In diesem Ordner sind keine Bibliotheken. SpanDraft beginnt dort mit leeren Bibliotheken.</value></data>
+  <data name="LibraryFolderNetwork" xml:space="preserve"><value>Der Ordner liegt auf einem Netzlaufwerk. Verwenden Sie ihn nur an einem Rechner gleichzeitig.</value></data>
+  <data name="LibraryFolderCloud" xml:space="preserve"><value>Der Ordner wird mit einem Cloudspeicher synchronisiert. Verwenden Sie ihn nur an einem Rechner gleichzeitig und warten Sie die Synchronisierung ab.</value></data>
+  <data name="LibraryFolderConfirm" xml:space="preserve"><value>Speicherort ändern</value></data>
+  <data name="LibraryFolderDone" xml:space="preserve"><value>Die Bibliotheken liegen jetzt in „{0}“.</value></data>
+  <data name="LibraryFolderFailed" xml:space="preserve"><value>Der Speicherort wurde nicht geändert. Die Bibliotheken liegen unverändert im bisherigen Ordner.</value></data>
+  <data name="LibraryFolderLeftBehind" xml:space="preserve"><value>Ihre Bibliotheken liegen jetzt gemeinsam für alle SpanDraft-Installationen in „{0}“. Dort gab es bereits andere Einträge. Die bisherigen Bibliotheken dieser Installation bleiben unverändert in „{1}“. Über „Importieren …“ können Sie sie ergänzen.</value></data>
+  <data name="LibraryVersionChecking" xml:space="preserve"><value>Wird geprüft …</value></data>
   <data name="LibraryVersionCurrent" xml:space="preserve"><value>Aktueller Stand</value></data>
   <data name="LibraryVersionUnconfirmed" xml:space="preserve"><value>Nicht bestätigt</value></data>
   <data name="LibraryVersionNeedsReview" xml:space="preserve"><value>Muss überprüft werden</value></data>

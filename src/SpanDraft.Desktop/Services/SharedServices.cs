@@ -11,6 +11,9 @@ namespace SpanDraft.Desktop.Services;
 public sealed record SharedServices(SettingsService Settings, SettingsCoordinator SettingsCoordinator,
     MaterialLibraryService Materials, SectionLibraryService Sections, RecentProjectsService Recents)
 {
+    /// <summary>The folder of both libraries, if the user can choose it.</summary>
+    public LibraryFolder? LibraryFolder { get; init; }
+
     public static SharedServices Create(LocalSettingsStore? settingsStore, SettingsLoadResult settings, DesktopStateStores? stores,
         Func<BuiltInMaterialCatalog>? builtInLoader = null) => Create(settingsStore, settings, stores, builtInLoader, null);
 
@@ -18,7 +21,8 @@ public sealed record SharedServices(SettingsService Settings, SettingsCoordinato
         Func<BuiltInMaterialCatalog>? builtInLoader, Func<bool>? isApplicationShuttingDown)
     {
         var service = new SettingsService(settingsStore, settings, isApplicationShuttingDown);
-        return new(service, new(service), new(stores?.Materials, builtInLoader), new(stores?.Sections), new(stores?.Recents));
+        return new(service, new(service), new(stores?.Materials, builtInLoader, stores?.LibraryFolder), new(stores?.Sections, stores?.LibraryFolder), new(stores?.Recents))
+            { LibraryFolder = stores?.LibraryFolder };
     }
 
     /// <summary>No persistence at all: nothing touches the disk, and the libraries are readable but cannot be changed.</summary>

@@ -23,27 +23,36 @@ public sealed record LibraryRestoreCandidate<TLibrary>(string Path, TLibrary? Li
 /// </summary>
 internal sealed class LibraryHost<TLibrary> where TLibrary : class
 {
-    private readonly ILibraryStore<TLibrary>? _store;
+    // Changes only under the gate, when the libraries moved to another folder.
+    private volatile ILibraryStore<TLibrary>? _store;
+    private readonly Func<Task<ILibraryStore<TLibrary>>>? _open;
     private readonly Action<TLibrary> _publish;
     private readonly Func<TLibrary> _createEmpty;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly object _sync = new();
+    private LibraryMaintenance? _maintenance;
     private Task? _loading;
     private volatile LibraryState<TLibrary> _state = new(null, 0, LibraryFailure.NotLoaded);
 
     /// <param name="publish">Prepares a library for publication (a section library is frozen).</param>
     /// <param name="createEmpty">The empty library: the content of a missing file and of a composition without persistence.</param>
     /// <param name="transient">Published at once, for a composition without persistence that needs no load.</param>
-    internal LibraryHost(ILibraryStore<TLibrary>? store, Action<TLibrary> publish, Func<TLibrary> createEmpty, TLibrary? transient = null)
+    /// <param name="open">Gives the store in the folder in use now; it is asked at every load and reload. Null: a fixed place.</param>
+    internal LibraryHost(ILibraryStore<TLibrary>? store, Action<TLibrary> publish, Func<TLibrary> createEmpty, TLibrary? transient = null,
+        Func<Task<ILibraryStore<TLibrary>>>? open = null)
     {
+        _open = open;
         _store = store;
         _publish = publish;
         _createEmpty = createEmpty;
+        if (store is not null) _maintenance = new(store.File);
         if (transient is not null) { publish(transient); _state = new(transient, 0, null) { HasKnownContent = true }; }
     }
 
     internal LibraryState<TLibrary> State => _state;
     internal LibraryFile? File => _store?.File;
+    /// <summary>The cleanup of old versions in the background; null without persistence.</summary>
+    internal LibraryMaintenance? Maintenance => _maintenance;
     /// <summary>Changes are possible only for a readable, reviewed and current library that has a persistence.</summary>
     internal bool CanMutate => _store is not null && _state is { IsAvailable: true, Review: null, IsOutdated: false };
     internal event Action<LibraryChangedEventArgs>? Changed;
@@ -62,12 +71,14 @@ internal sealed class LibraryHost<TLibrary> where TLibrary : class
 
     private async Task LoadCoreAsync()
     {
-        if (_store is null) _state = Empty(0);
+        if (_store is null && _open is null) _state = Empty(0);
         else
         {
             await _gate.WaitAsync();
             try { _state = await InBackground(() => ReadStateAsync(0)); }
             finally { _gate.Release(); }
+            // A session that ended soon after its last save left its cleanup to this one.
+            if (_state is { IsAvailable: true, IsMissing: false }) _maintenance?.Request(LibraryMaintenance.AfterLoad);
         }
         Changed?.Invoke(new(_state.Revision));
     }
@@ -83,9 +94,17 @@ internal sealed class LibraryHost<TLibrary> where TLibrary : class
     private async Task<LibraryState<TLibrary>> ReadStateAsync(long revision)
     {
         byte[]? bytes;
-        try { bytes = await _store!.File.ReadAsync(); }
+        try
+        {
+            if (_open is not null && await _open() is { } opened && (_store is null || opened.File.Guard?.SamePlace(_store.File.Guard) != true))
+            {
+                _store = opened;
+                _maintenance = new(opened.File) { Wait = _maintenance?.Wait ?? Task.Delay };
+            }
+            bytes = await _store!.File.ReadAsync();
+        }
         catch (Exception e) when (LibraryFailure.IsFailure(e)) { return new(null, revision, LibraryFailure.From(e)); }
-        if (bytes is null) return Empty(revision) with { Versions = await _store.File.ListVersionsAsync(null) };
+        if (bytes is null) return Empty(revision) with { Versions = await _store.File.FindOfferAsync(null) };
         try
         {
             var read = _store.Read(bytes);
@@ -95,7 +114,7 @@ internal sealed class LibraryHost<TLibrary> where TLibrary : class
         catch (Exception e) when (LibraryFailure.IsFailure(e))
         {
             var failure = LibraryFailure.From(e);
-            var versions = failure.Kind == LibraryFailureKind.Damaged ? await _store.File.ListVersionsAsync(bytes) : null;
+            var versions = failure.Kind == LibraryFailureKind.Damaged ? await _store.File.FindOfferAsync(bytes) : null;
             return new(null, revision, failure) { Content = bytes, HasKnownContent = true, Versions = versions };
         }
     }
@@ -106,7 +125,7 @@ internal sealed class LibraryHost<TLibrary> where TLibrary : class
     /// </summary>
     internal async Task ReloadAsync()
     {
-        if (_store is null) return;
+        if (_store is null && _open is null) return;
         await LoadAsync();
         LibraryState<TLibrary> state;
         await _gate.WaitAsync();
@@ -184,43 +203,61 @@ internal sealed class LibraryHost<TLibrary> where TLibrary : class
         return await InBackground(() => _store.File.ListVersionsAsync(current));
     }
 
+    /// <summary>The versions by their names, newest first, without reading any of them; see <see cref="CheckVersionAsync"/>.</summary>
+    internal Task<LibraryVersionInventory> ListVersionNamesAsync() =>
+        _store is null ? Task.FromResult(LibraryVersionInventory.None) : InBackground(_store.File.ListNamesAsync);
+
+    /// <summary>Reads and completely checks one listed version against the published state; null when it no longer exists.</summary>
+    internal Task<LibraryVersion?> CheckVersionAsync(LibraryVersion version)
+    {
+        byte[]? current = _state.Content;
+        return _store is null ? Task.FromResult<LibraryVersion?>(null) : InBackground(() => _store.File.CheckVersionAsync(version, current));
+    }
+
     private async Task<byte[]?> TryReadAsync()
     {
         try { return await _store!.File.ReadAsync(); }
         catch (Exception e) when (LibraryFailure.IsFailure(e)) { return null; }
     }
 
-    /// <summary>A checked version as a restore candidate, with the library it holds.</summary>
-    internal LibraryRestoreCandidate<TLibrary> Candidate(LibraryVersion version)
+    /// <summary>
+    /// A checked version as a restore candidate, with the library it holds. The version is read again, because the version list
+    /// keeps no content; one that changed since its check is no candidate.
+    /// </summary>
+    internal async Task<LibraryRestoreCandidate<TLibrary>> CandidateAsync(LibraryVersion version)
     {
         ArgumentNullException.ThrowIfNull(version);
-        if (_store is null || version.Content is not { } bytes || !version.CanRestore)
+        if (_store is null || !version.CanRestore)
             return new(version.Path, null, null, new LibraryFailure(version.Status == LibraryVersionStatus.Inaccessible
                 ? LibraryFailureKind.Access : LibraryFailureKind.Damaged, version.Error)) { Version = version };
-        try
-        {
-            var read = _store.Read(bytes);
-            return new(version.Path, read.Library, read.Review, null) { Content = bytes, Version = version };
-        }
-        catch (Exception e) when (LibraryFailure.IsFailure(e)) { return new(version.Path, null, null, LibraryFailure.From(e)) { Version = version }; }
+        var candidate = await InspectAsync(version.Path);
+        if (candidate.CanRestore && LibraryVersionNames.Checksum(candidate.Content) != version.Checksum)
+            return new(version.Path, null, null, new LibraryFailure(LibraryFailureKind.Damaged)) { Version = version };
+        return candidate with { Version = version };
     }
 
-    /// <summary>Reads and completely validates a file the user chose to restore; never writes.</summary>
+    /// <summary>Reads and completely validates a file the user chose to restore, also a compressed version; never writes.</summary>
     internal async Task<LibraryRestoreCandidate<TLibrary>> InspectAsync(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (_store is null) return new(path, null, null, new LibraryFailure(LibraryFailureKind.Access));
-        byte[]? bytes;
-        try { bytes = await _store.File.ReadOtherAsync(path); }
-        catch (Exception e) when (LibraryFailure.IsFailure(e)) { return new(path, null, null, LibraryFailure.From(e)); }
-        if (bytes is null) return new(path, null, null, LibraryFailure.From(new FileNotFoundException("The copy does not exist.", path)));
-        try
+        return await InBackground(async () =>
         {
-            var read = await InBackground(() => Task.FromResult(_store.Read(bytes)));
-            return new(path, read.Library, read.Review, null) { Content = bytes };
-        }
-        catch (Exception e) when (LibraryFailure.IsFailure(e)) { return new(path, null, null, LibraryFailure.From(e)) { Content = bytes }; }
+            byte[]? bytes = null;
+            try
+            {
+                bytes = await _store.File.ReadOtherAsync(path) ?? throw new FileNotFoundException("The copy does not exist.", path);
+                var read = _store.Read(bytes);
+                // The candidate is what a restore publishes, so nobody may change it from here on.
+                _publish(read.Library);
+                return new LibraryRestoreCandidate<TLibrary>(path, read.Library, read.Review, null) { Content = bytes };
+            }
+            catch (Exception e) when (LibraryFailure.IsFailure(e)) { return new(path, null, null, LibraryFailure.From(e)) { Content = bytes ?? [] }; }
+        });
     }
+
+    /// <summary>Keeps the cleanup away from the versions while the user chooses and restores one; null when that is not possible.</summary>
+    internal async Task<IAsyncDisposable?> HoldVersionsAsync() => _store is null ? null : await _store.File.HoldVersionsAsync();
 
     /// <summary>
     /// Restores a checked version or file verbatim, so its format version and content stay exactly as kept; the restore
@@ -240,11 +277,46 @@ internal sealed class LibraryHost<TLibrary> where TLibrary : class
             if (SamePath(candidate.Path, _store.File.Path)) return LibraryMutationResult.Invalid(new ArgumentException("The library cannot be restored from itself."));
             if (state.Failure?.Kind is LibraryFailureKind.NewerVersion or LibraryFailureKind.ForeignFormat or LibraryFailureKind.Access)
                 return LibraryMutationResult.Unavailable();
-            LibraryRead<TLibrary> restored;
-            try { restored = await InBackground(() => Task.FromResult(_store.Read(candidate.Content))); }
-            catch (Exception e) when (LibraryFailure.IsFailure(e)) { return LibraryMutationResult.Invalid(e); }
+            // The candidate holds what was read from exactly these bytes; the write checks that its source still has them.
+            await using var hold = await HoldVersionsAsync();
             return await WriteBytesAsync(state, new(LibraryWriteKind.Restore, state.Content, candidate.Content, candidate.Path),
-                restored.Library, restored.Review);
+                candidate.Library!, candidate.Review);
+        });
+    }
+
+    /// <summary>Reads what another library file offers for an import; never writes. A failure says why nothing can be imported.</summary>
+    internal Task<(IReadOnlyList<T>? Candidates, LibraryFailure? Failure)> ReadOffersAsync<T>(string path, Func<byte[], IReadOnlyList<T>> read)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (_store is null) return Task.FromResult<(IReadOnlyList<T>?, LibraryFailure?)>((null, new(LibraryFailureKind.Access)));
+        return InBackground<(IReadOnlyList<T>?, LibraryFailure?)>(async () =>
+        {
+            try { return (read(await _store.File.ReadOtherAsync(path) ?? throw new FileNotFoundException("The file does not exist.", path)), null); }
+            catch (Exception e) when (LibraryFailure.IsFailure(e)) { return (null, LibraryFailure.From(e)); }
+        });
+    }
+
+    /// <summary>
+    /// Writes <paramref name="content"/> as a library file of its own to <paramref name="path"/>, which the user chose. The
+    /// file is checked before it is written. The own library file and everything in its folder of versions are refused.
+    /// </summary>
+    internal async Task<Exception?> ExportAsync(TLibrary content, string path, Func<TLibrary, byte[]> encode)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (_store is null) return new InvalidOperationException("The library has no files.");
+        if (SamePath(path, _store.File.Path) || SamePath(Path.GetDirectoryName(Path.GetFullPath(path)) ?? "", _store.File.VersionsDirectory))
+            return new ArgumentException("An export never replaces the library or one of its versions.", nameof(path));
+        return await InBackground<Exception?>(async () =>
+        {
+            try
+            {
+                byte[] bytes = encode(content);
+                if (_store.File.Check(bytes).Kind != LibraryContentKind.Intact) return new LibraryFormatException("The export is no valid library.");
+                await _store.File.WriteOtherAsync(path, bytes);
+                return null;
+            }
+            catch (Exception e) when (LibraryFailure.IsFailure(e)) { return e; }
         });
     }
 
@@ -291,7 +363,8 @@ internal sealed class LibraryHost<TLibrary> where TLibrary : class
         }
         catch (LibraryWriteRefusedException) { return LibraryMutationResult.Conflicted(LibraryConflictKind.StateChanged); }
         catch (Exception e) when (LibraryFailure.IsFailure(e)) { return LibraryMutationResult.PersistFailed(e); }
-        // The replacement happened: from here on the new state is published, whatever the confirmation or cleanup did.
+        // The replacement happened: from here on the new state is published, whatever the confirmation did.
+        _maintenance!.Request(LibraryMaintenance.AfterSave);
         _publish(next);
         _state = new(next, state.Revision + 1, null) { Content = write.Bytes, HasKnownContent = true, Review = review };
         return LibraryMutationResult.Committed(_state.Revision);

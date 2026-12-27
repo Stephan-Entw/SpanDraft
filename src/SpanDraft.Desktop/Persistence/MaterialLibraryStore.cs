@@ -34,7 +34,12 @@ public sealed class MaterialLibraryStore : ILibraryStore<UserMaterialLibrary>
         return bytes;
     }
 
-    LibraryRead<UserMaterialLibrary> ILibraryStore<UserMaterialLibrary>.Read(byte[] bytes) => new(MaterialLibraryCodec.Deserialize(bytes));
+    LibraryRead<UserMaterialLibrary> ILibraryStore<UserMaterialLibrary>.Read(byte[] bytes)
+    {
+        var library = MaterialLibraryCodec.Deserialize(bytes);
+        File.Remember(bytes, new(LibraryContentKind.Intact, library.All.Count));
+        return new(library);
+    }
 
     /// <summary>
     /// Historical entries may lack a strength type; a new or changed entry never does. The rule is checked against the
@@ -44,9 +49,12 @@ public sealed class MaterialLibraryStore : ILibraryStore<UserMaterialLibrary>
     public byte[] Serialize(UserMaterialLibrary library, byte[]? previous)
     {
         ArgumentNullException.ThrowIfNull(library);
-        var before = previous is null ? new UserMaterialLibrary() : MaterialLibraryCodec.Deserialize(previous);
-        foreach (var entry in library.All.Where(e => e.StrengthType is null))
-            if (before.Find(entry.Name) is not { } old || !MaterialSnapshotComparison.Equals(old, entry))
+        var incomplete = library.All.Where(e => e.StrengthType is null).ToArray();
+        // The previous entries are needed only to compare with; the check knows already that the content is readable.
+        var before = previous is null ? new UserMaterialLibrary()
+            : incomplete.Length == 0 && File.Check(previous).IsReadable ? null : MaterialLibraryCodec.Deserialize(previous);
+        foreach (var entry in incomplete)
+            if (before!.Find(entry.Name) is not { } old || !MaterialSnapshotComparison.Equals(old, entry))
                 throw new LibraryFormatException("A new or changed material requires a strength type.");
         return MaterialLibraryCodec.Serialize(library);
     }

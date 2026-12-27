@@ -40,6 +40,16 @@ public interface IProjectDialogs
     Task<LibraryHistoryChoice> ShowLibraryHistoryAsync(LibraryVersionHistoryModel history) => Task.FromResult(LibraryHistoryChoice.Close);
     /// <summary>Lets the user choose a library file from outside to restore, starting in <paramref name="directory"/>; null cancels.</summary>
     Task<string?> PickLibraryCopyAsync(string title, string directory) => Task.FromResult<string?>(null);
+    /// <summary>Shows the preview of an import with its conflicts; true carries out the decisions.</summary>
+    Task<bool> ConfirmLibraryImportAsync(LibraryImportModel import) => Task.FromResult(false);
+    /// <summary>Lets the user choose what is exported; true goes on to the choice of the file.</summary>
+    Task<bool> ChooseLibraryExportAsync(LibraryExportModel export) => Task.FromResult(false);
+    /// <summary>Lets the user choose the file of an export; null cancels.</summary>
+    Task<string?> PickLibraryExportPathAsync(string title, string suggestedName) => Task.FromResult<string?>(null);
+    /// <summary>Lets the user choose several DXF or DWG files; an empty list cancels.</summary>
+    Task<IReadOnlyList<Avalonia.Platform.Storage.IStorageFile>> PickDrawingsAsync() => Task.FromResult<IReadOnlyList<Avalonia.Platform.Storage.IStorageFile>>([]);
+    /// <summary>Lets the user choose the folder of the libraries, starting in <paramref name="current"/>; null cancels.</summary>
+    Task<string?> PickLibraryFolderAsync(string title, string current) => Task.FromResult<string?>(null);
     /// <summary>Opens a folder in the file manager of the system; false when it could not be opened.</summary>
     Task<bool> OpenFolderAsync(string directory) => Task.FromResult(false);
     /// <summary>Tells the user the outcome of a completed action.</summary>

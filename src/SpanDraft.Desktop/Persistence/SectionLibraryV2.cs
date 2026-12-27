@@ -16,6 +16,15 @@ internal sealed record SectionLibraryGroupV2
     public required string Name { get; init; }
 }
 
+/// <summary>An entry without its section, which the codec reads on its own.</summary>
+internal sealed record SectionLibraryEntryHeadV2
+{
+    public required string Name { get; init; }
+    public string? Group { get; init; }
+    public bool Favorite { get; init; }
+    public bool IsAutomaticName { get; init; }
+}
+
 internal sealed record SectionLibraryEntryV2
 {
     public required string Name { get; init; }

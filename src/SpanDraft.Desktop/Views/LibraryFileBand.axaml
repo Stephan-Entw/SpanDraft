@@ -27,6 +27,8 @@
             Content="{x:Static resources:Strings.LibraryReviewEllipsis}" AutomationProperties.Name="{x:Static resources:Strings.LibraryReviewEllipsis}" />
         <Button x:Name="BandReload" Classes="secondary" IsVisible="{Binding ShowReload}" Command="{Binding ReloadCommand}"
             Content="{Binding ReloadLabel}" AutomationProperties.Name="{Binding ReloadLabel}" />
+        <Button x:Name="BandChooseFolder" Classes="secondary" IsVisible="{Binding ShowChooseFolder}" Command="{Binding ChangeFolderCommand}"
+            Content="{x:Static resources:Strings.LibraryChooseFolder}" AutomationProperties.Name="{x:Static resources:Strings.LibraryChooseFolder}" />
         <Button x:Name="BandRestore" Classes="primary" IsVisible="{Binding ShowRestore}" Command="{Binding RestoreCommand}"
             Content="{Binding RestoreLabel}" AutomationProperties.Name="{Binding RestoreLabel}" />
         <Button x:Name="BandStartEmpty" Classes="secondary" IsVisible="{Binding ShowStartEmpty}" Command="{Binding StartEmptyCommand}"

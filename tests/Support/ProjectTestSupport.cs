@@ -193,6 +193,8 @@ internal static class ProjectTestSupport
             await gate.WaitAsync(cancellationToken);
             return new Unlock(gate);
         }
+        private readonly InProcessFileHolds _holds = new();
+        public Task<IAsyncDisposable?> TryHoldAsync(string path, bool exclusive) => Task.FromResult(_holds.TryAcquire(path, exclusive));
         private sealed class Unlock(SemaphoreSlim? gate) : IAsyncDisposable
         {
             public ValueTask DisposeAsync() { gate?.Release(); return ValueTask.CompletedTask; }
@@ -351,12 +353,31 @@ internal static class ProjectTestSupport
         public List<LibraryVersionHistoryModel> Histories { get; } = [];
         /// <summary>Answers the version history; may select an item first. Default: close.</summary>
         public Func<LibraryVersionHistoryModel, LibraryHistoryChoice>? HistoryAnswer { get; set; }
-        public Task<LibraryHistoryChoice> ShowLibraryHistoryAsync(LibraryVersionHistoryModel history)
-        { Histories.Add(history); return Task.FromResult(HistoryAnswer?.Invoke(history) ?? LibraryHistoryChoice.Close); }
+        /// <summary>Runs when the history opened, before its versions are checked completely.</summary>
+        public Func<LibraryVersionHistoryModel, Task>? HistoryOpened { get; set; }
+        public async Task<LibraryHistoryChoice> ShowLibraryHistoryAsync(LibraryVersionHistoryModel history)
+        {
+            Histories.Add(history);
+            if (HistoryOpened is not null) await HistoryOpened(history);
+            await history.Checking;
+            return HistoryAnswer?.Invoke(history) ?? LibraryHistoryChoice.Close;
+        }
         public string? LibraryCopyPath { get; set; }
         public List<(string Title, string Directory)> LibraryCopyPicks { get; } = [];
         public Task<string?> PickLibraryCopyAsync(string title, string directory)
         { LibraryCopyPicks.Add((title, directory)); return Task.FromResult(LibraryCopyPath); }
+        /// <summary>Answers the import preview after deciding; null (the default) cancels.</summary>
+        public Func<LibraryImportModel, Task<bool>>? ImportAnswer { get; set; }
+        public List<LibraryImportModel> Imports { get; } = [];
+        public Task<bool> ConfirmLibraryImportAsync(LibraryImportModel import) { Imports.Add(import); return ImportAnswer?.Invoke(import) ?? Task.FromResult(false); }
+        public Func<LibraryExportModel, bool>? ExportAnswer { get; set; }
+        public Task<bool> ChooseLibraryExportAsync(LibraryExportModel export) => Task.FromResult(ExportAnswer?.Invoke(export) ?? false);
+        public string? ExportPath { get; set; }
+        public Task<string?> PickLibraryExportPathAsync(string title, string suggestedName) => Task.FromResult(ExportPath);
+        public IReadOnlyList<Avalonia.Platform.Storage.IStorageFile> Drawings { get; set; } = [];
+        public Task<IReadOnlyList<Avalonia.Platform.Storage.IStorageFile>> PickDrawingsAsync() => Task.FromResult(Drawings);
+        public string? LibraryFolderAnswer { get; set; }
+        public Task<string?> PickLibraryFolderAsync(string title, string current) => Task.FromResult(LibraryFolderAnswer);
         public List<string> OpenedFolders { get; } = [];
         public bool FolderOpens { get; set; } = true;
         public Task<bool> OpenFolderAsync(string directory) { OpenedFolders.Add(directory); return Task.FromResult(FolderOpens); }

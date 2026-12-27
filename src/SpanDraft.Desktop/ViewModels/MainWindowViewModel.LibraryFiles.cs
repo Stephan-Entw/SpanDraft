@@ -24,46 +24,93 @@ public sealed record LibraryFileNotice(string Message, LibraryNoticeTone Tone)
     public string? HistoryLabel { get; init; }
     public bool CanStartEmpty { get; init; }
     public bool ShowFolder { get; init; }
+    /// <summary>The folder of the libraries cannot be reached: another one can be chosen or the moved one attached again.</summary>
+    public bool CanChooseFolder { get; init; }
 }
 
 /// <summary>What the user chose in the version history.</summary>
 public enum LibraryHistoryChoice { Close, Restore, OtherFile }
 
-/// <summary>The versions of a library as the version history shows them, newest first.</summary>
+/// <summary>
+/// The versions of a library as the version history shows them, newest first. The list appears from the names of the versions;
+/// their contents are checked one after the other while it is open, the selected version first. A version can be restored only
+/// after its complete check.
+/// </summary>
 public sealed class LibraryVersionHistoryModel : ObservableObject
 {
     private Item? _selected;
+    private string? _notice;
+    private bool _chosen, _closed;
 
     internal LibraryVersionHistoryModel(string title, string? notice, IReadOnlyList<Item> items, bool canRestore, string? emptyText)
     {
-        Title = title; Notice = notice; Items = items; CanRestore = canRestore; EmptyText = emptyText;
-        _selected = items.FirstOrDefault(i => i.CanRestore) ?? items.FirstOrDefault();
+        Title = title; _notice = notice; Items = new(items); CanRestore = canRestore; EmptyText = emptyText;
+        _selected = Preferred;
     }
+
+    private Item? Preferred => Items.FirstOrDefault(i => i.CanRestore) ?? Items.FirstOrDefault();
 
     public string Title { get; }
     public string Intro => Strings.LibraryHistoryIntro;
     /// <summary>Why nothing can be restored now, or why the list is incomplete; null otherwise.</summary>
-    public string? Notice { get; }
+    public string? Notice { get => _notice; private set { if (Set(ref _notice, value)) Notify(nameof(HasNotice)); } }
     public bool HasNotice => Notice is not null;
-    public IReadOnlyList<Item> Items { get; }
+    public System.Collections.ObjectModel.ObservableCollection<Item> Items { get; }
     public bool HasItems => Items.Count > 0;
     public string? EmptyText { get; }
     public bool HasEmptyText => EmptyText is not null;
     /// <summary>The current library file allows a restore at all (it is no newer or foreign file and could be read).</summary>
     public bool CanRestore { get; }
+    /// <summary>Completes when every version was checked or the history was closed.</summary>
+    internal Task Checking { get; private set; } = Task.CompletedTask;
 
     public Item? Selected
     {
         get => _selected;
-        set { if (Set(ref _selected, value)) Notify(nameof(CanRestoreSelected)); }
+        set { if (Set(ref _selected, value)) { _chosen = true; Notify(nameof(CanRestoreSelected)); } }
     }
 
     public bool CanRestoreSelected => CanRestore && Selected?.CanRestore == true;
 
-    /// <summary>One version: when it was saved, how it came about, what it holds and what it is.</summary>
-    public sealed record Item(LibraryVersion Version, string When, string Reason, string Entries, string? Status, bool CanRestore)
+    /// <summary>Checks the versions in the background; <paramref name="describe"/> gives a checked version its row.</summary>
+    internal void Check(Func<LibraryVersion, Task<LibraryVersion?>> check, Func<LibraryVersion, Item> describe) => Checking = CheckAsync(check, describe);
+
+    /// <summary>Ends the checks; the version being checked is the last one.</summary>
+    internal void Close() => _closed = true;
+
+    private async Task CheckAsync(Func<LibraryVersion, Task<LibraryVersion?>> check, Func<LibraryVersion, Item> describe)
     {
+        while (!_closed)
+        {
+            var item = Selected is { IsChecked: false } selected ? selected : Items.FirstOrDefault(i => !i.IsChecked);
+            if (item is null) return;
+            var version = await check(item.Version);
+            if (version is null) Items.Remove(item);
+            else item.Update(describe(version));
+            if (version?.Status == LibraryVersionStatus.Inaccessible) Notice ??= Strings.LibraryVersionsIncomplete;
+            // Until the user chose a version, the newest one that can be restored is selected.
+            if (!_chosen || Selected is null) Set(ref _selected, Preferred, nameof(Selected));
+            Notify(nameof(CanRestoreSelected));
+        }
+    }
+
+    /// <summary>One version: when it was saved, how it came about, what it holds and what it is.</summary>
+    public sealed class Item(LibraryVersion version, string when, string reason, string entries, string? status, bool canRestore) : ObservableObject
+    {
+        public LibraryVersion Version { get; private set; } = version;
+        public string When { get; } = when;
+        public string Reason { get; } = reason;
+        public string Entries { get; private set; } = entries;
+        public string? Status { get; private set; } = status;
+        public bool CanRestore { get; private set; } = canRestore;
         public bool HasStatus => Status is not null;
+        public bool IsChecked => Version.Status != LibraryVersionStatus.Unchecked;
+
+        internal void Update(Item other)
+        {
+            (Version, Entries, Status, CanRestore) = (other.Version, other.Entries, other.Status, other.CanRestore);
+            Notify(nameof(Entries)); Notify(nameof(Status)); Notify(nameof(HasStatus)); Notify(nameof(CanRestore));
+        }
     }
 }
 
@@ -161,6 +208,9 @@ public sealed partial class MainWindowViewModel
         var view = FileState(sections);
         if (view.File is null || view.Failure?.Kind == LibraryFailureKind.NotLoaded) return null;
         if (view.Failure is { Kind: LibraryFailureKind.Damaged }) return DamagedNotice(view, sections);
+        if (view.Failure?.Cause is LibraryFolderUnavailableException missing)
+            return new(Format(Strings.LibraryFolderMissing, missing.Folder), LibraryNoticeTone.Error)
+                { CanReload = true, ReloadLabel = Strings.Retry, CanChooseFolder = CanChangeLibraryFolder };
         if (view.Failure is not null)
         {
             bool access = view.Failure.Kind == LibraryFailureKind.Access;
@@ -238,11 +288,11 @@ public sealed partial class MainWindowViewModel
 
     /// <summary>The file actions of one library, bound to its service.</summary>
     private IFileActions Actions(bool sections) => sections
-        ? new FileActions<UserSectionLibrary>(this, true, () => SectionState, _services.Sections.ListVersionsAsync,
-            _services.Sections.RestoreCandidate, _services.Sections.InspectRestoreAsync, _services.Sections.RestoreAsync,
+        ? new FileActions<UserSectionLibrary>(this, true, () => SectionState, _services.Sections.ListVersionNamesAsync,
+            _services.Sections.CheckVersionAsync, _services.Sections.HoldVersionsAsync, _services.Sections.RestoreCandidateAsync, _services.Sections.InspectRestoreAsync, _services.Sections.RestoreAsync,
             _services.Sections.StartEmptyAsync, library => library.All.Count)
-        : new FileActions<UserMaterialLibrary>(this, false, () => MaterialState, _services.Materials.ListVersionsAsync,
-            _services.Materials.RestoreCandidate, _services.Materials.InspectRestoreAsync, _services.Materials.RestoreAsync,
+        : new FileActions<UserMaterialLibrary>(this, false, () => MaterialState, _services.Materials.ListVersionNamesAsync,
+            _services.Materials.CheckVersionAsync, _services.Materials.HoldVersionsAsync, _services.Materials.RestoreCandidateAsync, _services.Materials.InspectRestoreAsync, _services.Materials.RestoreAsync,
             _services.Materials.StartEmptyAsync, library => library.All.Count);
 
     /// <summary>Restores the version the band offers for a damaged or missing file; nothing intact is replaced, so it needs no question.</summary>
@@ -262,7 +312,8 @@ public sealed partial class MainWindowViewModel
     }
 
     private sealed class FileActions<T>(MainWindowViewModel owner, bool sections, Func<LibraryState<T>> state,
-        Func<Task<LibraryVersionInventory>> list, Func<LibraryVersion, LibraryRestoreCandidate<T>> candidate,
+        Func<Task<LibraryVersionInventory>> list, Func<LibraryVersion, Task<LibraryVersion?>> check, Func<Task<IAsyncDisposable?>> hold,
+        Func<LibraryVersion, Task<LibraryRestoreCandidate<T>>> candidate,
         Func<string, Task<LibraryRestoreCandidate<T>>> inspect,
         Func<LibraryRestoreCandidate<T>, LibraryState<T>, Task<LibraryMutationResult>> restore,
         Func<LibraryState<T>, Task<LibraryMutationResult>> startEmpty, Func<T, int> count) : IFileActions where T : class
@@ -273,7 +324,9 @@ public sealed partial class MainWindowViewModel
         {
             var seen = state();
             if (seen.Versions?.Offered is not { } offered || owner.FileNotice(sections)?.RestoreLabel is null) return null;
-            return Outcome(await restore(candidate(offered), seen));
+            await using var held = await hold();
+            var chosen = await candidate(offered);
+            return chosen.CanRestore ? Outcome(await restore(chosen, seen)) : Failed(Strings.LibrarySourceChanged);
         }
 
         public async Task<FileActionOutcome?> StartEmptyAsync()
@@ -290,13 +343,18 @@ public sealed partial class MainWindowViewModel
         {
             if (Dialogs is null) return null;
             var seen = state();
-            var inventory = await list();
-            var model = History(seen, inventory);
-            switch (await Dialogs.ShowLibraryHistoryAsync(model))
+            // No version disappears from the list, or before its restore, through a cleanup of any SpanDraft process.
+            await using var held = await hold();
+            var model = History(seen, await list());
+            model.Check(check, Row);
+            LibraryHistoryChoice choice;
+            try { choice = await Dialogs.ShowLibraryHistoryAsync(model); }
+            finally { model.Close(); }
+            switch (choice)
             {
                 case LibraryHistoryChoice.Restore when model is { CanRestoreSelected: true, Selected: { } item }:
-                    var chosen = candidate(item.Version);
-                    if (!chosen.CanRestore) return Failed(Strings.LibraryRestoreDamaged);
+                    var chosen = await candidate(item.Version);
+                    if (!chosen.CanRestore) return Failed(Strings.LibrarySourceChanged);
                     if (Intact(seen) && !await ConfirmAsync(Format(Strings.LibraryRestoreVersionQuestion, Noun(sections), item.When), chosen))
                         return null;
                     return Outcome(await restore(chosen, seen));
@@ -334,6 +392,10 @@ public sealed partial class MainWindowViewModel
             ? Done(Format(Strings.LibraryRestoreDone, Noun(sections)))
             : Failed(result.Conflict == LibraryConflictKind.SourceChanged ? Strings.LibrarySourceChanged : Describe(result, Strings.LibraryRestoreBlocked));
 
+        private LibraryVersionHistoryModel.Item Row(LibraryVersion version) => new(version, When(version), ReasonText(version.Reason),
+            version.Status is LibraryVersionStatus.Intact or LibraryVersionStatus.NeedsReview ? Entries(version.Entries, sections) : "",
+            StatusText(version), version.CanRestore && !version.IsCurrent);
+
         private LibraryVersionHistoryModel History(LibraryState<T> seen, LibraryVersionInventory inventory)
         {
             string? blocked = seen.Failure?.Kind switch
@@ -347,13 +409,7 @@ public sealed partial class MainWindowViewModel
                 ?? (!inventory.IsAccessible ? Strings.LibraryVersionsInaccessible
                 : inventory.HasInaccessibleVersions ? Strings.LibraryVersionsIncomplete : null);
             bool canRestore = blocked is null && seen.HasKnownContent;
-            var items = inventory.Versions.Select(version =>
-            {
-                bool current = version.Content is not null && LibraryFile.SameContent(version.Content, seen.Content);
-                return new LibraryVersionHistoryModel.Item(version, When(version), ReasonText(version.Reason),
-                    version.Status is LibraryVersionStatus.Intact or LibraryVersionStatus.NeedsReview ? Entries(version.Entries, sections) : "",
-                    StatusText(version, current), version.CanRestore && !current);
-            }).ToArray();
+            var items = inventory.Versions.Select(Row).ToArray();
             return new(Format(Strings.LibraryHistoryTitle, Noun(sections)), notice, items, canRestore,
                 inventory.IsAccessible && items.Length == 0 ? Strings.LibraryHistoryEmpty : null);
         }
@@ -369,14 +425,15 @@ public sealed partial class MainWindowViewModel
         _ => Strings.LibraryVersionSaved
     };
 
-    private static string? StatusText(LibraryVersion version, bool current) => version.Status switch
+    private static string? StatusText(LibraryVersion version) => version.Status switch
     {
+        LibraryVersionStatus.Unchecked => Strings.LibraryVersionChecking,
         LibraryVersionStatus.Inaccessible => Strings.LibraryVersionInaccessible,
         LibraryVersionStatus.Altered => Strings.LibraryVersionAltered,
         LibraryVersionStatus.NewerVersion => Strings.LibraryVersionNewer,
         LibraryVersionStatus.ForeignFormat => Strings.LibraryVersionForeign,
         LibraryVersionStatus.Damaged => version.IsDamagedOriginal ? null : Strings.LibraryVersionIsDamaged,
-        _ when current => Strings.LibraryVersionCurrent,
+        _ when version.IsCurrent => Strings.LibraryVersionCurrent,
         _ when !version.IsConfirmed => Strings.LibraryVersionUnconfirmed,
         LibraryVersionStatus.NeedsReview => Strings.LibraryVersionNeedsReview,
         _ => null
@@ -396,6 +453,38 @@ public sealed partial class MainWindowViewModel
             _ => Strings.LibraryRestoreUnreadable
         };
     }
+
+    /// <summary>The libraries have a folder the user can choose; false for a composition with a fixed place.</summary>
+    internal bool CanChangeLibraryFolder => _services.LibraryFolder is not null;
+
+    /// <summary>
+    /// Lets the user choose another folder for both libraries. What happens to each library is shown first; nothing there is
+    /// overwritten, and the previous folder stays complete.
+    /// </summary>
+    internal Task ChangeLibraryFolderAsync() => LibraryFileActionAsync(async () =>
+    {
+        if (_dialogs is null || _services.LibraryFolder is not { } folder) return null;
+        string before = folder.Current;
+        if (await _dialogs.PickLibraryFolderAsync(Strings.LibraryFolderTitle, before) is not { } target) return null;
+        var preview = await folder.InspectAsync(target);
+        if (preview.Problem != LibraryFolderProblem.None)
+            return Failed(preview.Problem == LibraryFolderProblem.InUse ? Strings.LibraryFolderInUse : Strings.LibraryFolderUnsuitable);
+        string Line(LibraryFolderStep step, bool sections) => Format(step switch
+        {
+            LibraryFolderStep.Copy => Strings.LibraryFolderCopy, LibraryFolderStep.Same => Strings.LibraryFolderSame,
+            LibraryFolderStep.UseTarget => Strings.LibraryFolderUseTarget, _ => Strings.LibraryFolderNothing
+        }, Noun(sections));
+        var detail = new List<string> { preview.IsEmpty ? Strings.LibraryFolderEmpty : Line(preview.Materials, false) + "\n" + Line(preview.Sections, true) };
+        if (preview.Kind != LibraryFolderKind.Local) detail.Add(preview.Kind == LibraryFolderKind.Network ? Strings.LibraryFolderNetwork : Strings.LibraryFolderCloud);
+        detail.Add(Format(Strings.LibraryFolderKeepsOld, before));
+        if (!await _dialogs.ConfirmLibraryFileActionAsync(Format(Strings.LibraryFolderQuestion, preview.Folder), string.Join("\n\n", detail), Strings.LibraryFolderConfirm)) return null;
+        try { await Task.Run(() => folder.ChangeAsync(preview)); }
+        catch (LibraryFolderChangedException) { return Failed(Strings.LibraryStateChanged); }
+        catch (Exception e) when (LibraryFailure.IsFailure(e)) { return Failed(Strings.LibraryFolderFailed); }
+        await _services.Materials.ReloadAsync();
+        await _services.Sections.ReloadAsync();
+        return Done(Format(Strings.LibraryFolderDone, preview.Folder));
+    });
 
     /// <summary>Opens the folder of the library file; its versions are in the folder „Backups“ there.</summary>
     internal async Task OpenLibraryFolderAsync(bool sections)

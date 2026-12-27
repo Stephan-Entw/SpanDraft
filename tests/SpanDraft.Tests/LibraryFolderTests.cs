@@ -1,0 +1,343 @@
+using System.Text;
+using SpanDraft.Desktop.Libraries;
+using SpanDraft.Desktop.Persistence;
+using SpanDraft.Desktop.Presentation;
+using SpanDraft.Desktop.Resources;
+using SpanDraft.Desktop.Services;
+using SpanDraft.Desktop.ViewModels;
+using Xunit;
+using static SpanDraft.Tests.LibraryTestSupport;
+using static SpanDraft.Tests.ProjectTestSupport;
+
+namespace SpanDraft.Tests;
+
+/// <summary>
+/// The one folder of both libraries: earlier libraries are copied once and never changed, a change of the folder overwrites
+/// nothing and takes effect in one moment, and a folder that is not there is never an empty library.
+/// </summary>
+public sealed class LibraryFolderTests
+{
+    private static readonly string Shared = TestPath("shared"), Installer = TestPath("installer"), Store = TestPath("store"), Chosen = TestPath("chosen");
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+    private const string Sections = LibraryFolder.SectionsName, Materials = LibraryFolder.MaterialsName;
+
+    private static byte[] SectionBytes(params string[] names) => SectionLibraryCodec.Serialize(new(names.Select(n => new SectionLibraryEntry(n, SectionTestShapes.Shape(4)))));
+    private static byte[] MaterialBytes(params string[] names) => MaterialLibraryCodec.Serialize(new(names.Select(n => MaterialEntry(n))));
+
+    private sealed class Edition
+    {
+        public Edition(Files files, string local)
+        {
+            Folder = new(files, Shared, local, _ => LibraryFolderKind.Local);
+            SectionService = new(null, Folder); MaterialService = new(null, null, Folder);
+        }
+        public LibraryFolder Folder { get; }
+        public SectionLibraryService SectionService { get; }
+        public MaterialLibraryService MaterialService { get; }
+        public async Task<Edition> LoadAsync() { await Task.WhenAll(SectionService.LoadAsync(), MaterialService.LoadAsync()); return this; }
+        public async Task ReloadAsync() { await SectionService.ReloadAsync(); await MaterialService.ReloadAsync(); }
+        public string[] SectionNames => SectionService.State.Snapshot!.All.Select(e => e.Name).ToArray();
+        public Task<LibraryMutationResult> AddAsync(string name) => SectionService.AddAsync(name, SectionTestShapes.Shape(4));
+        public async Task ChangeAsync(string target) { await Folder.ChangeAsync(await Folder.InspectAsync(target), Token); await ReloadAsync(); }
+    }
+
+    /// <summary>The files as SpanDraft 2.0.0 leaves them: a library with two uncompressed versions.</summary>
+    private static Files Before(string folder, byte[] sections, byte[]? materials = null)
+    {
+        var files = new Files(); Add(files, folder, sections, materials);
+        return files;
+    }
+
+    private static void Add(Files files, string folder, byte[] sections, byte[]? materials = null)
+    {
+        var names = new LibraryVersionNames(Path.Combine(folder, Sections)); int sequence = 0;
+        foreach (byte[] version in new[] { SectionBytes("Earlier " + Path.GetFileName(folder)), sections })
+            files.Data[names.PathOf(names.Name(++sequence, new DateTime(2026, 12, sequence, 8, 0, 0, DateTimeKind.Utc), LibraryVersionNames.Checksum(version), LibraryVersionReason.Saved, false, packed: false))] = version;
+        files.Data[Path.Combine(folder, Sections)] = sections;
+        if (materials is not null) files.Data[Path.Combine(folder, Materials)] = materials;
+    }
+
+    private static Dictionary<string, byte[]> Below(Files files, string folder) => files.Data.Where(f => f.Key.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        .ToDictionary(f => Path.GetRelativePath(folder, f.Key), f => f.Value);
+
+    private static void AssertUnchanged(Dictionary<string, byte[]> before, Files files, string folder)
+    {
+        var after = Below(files, folder);
+        Assert.All(before, f => Assert.Equal(f.Value, after[f.Key]));
+    }
+
+    // ---- libraries of earlier versions ------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task TheFirstStartCopiesTheEarlierLibrariesWithTheirVersionsAndLeavesThemAlone()
+    {
+        var files = Before(Installer, SectionBytes("A", "B"), MaterialBytes("M"));
+        var before = Below(files, Installer);
+
+        var edition = await new Edition(files, Installer).LoadAsync();
+
+        Assert.Equal(["A", "B"], edition.SectionNames); Assert.Equal("M", Assert.Single(edition.MaterialService.State.Snapshot!.All).Name);
+        Assert.Equal(Path.Combine(Shared, Sections), edition.SectionService.File!.Path);
+        AssertUnchanged(before, files, Installer);
+        var copied = Below(files, Shared);
+        Assert.Equal(before.OrderBy(f => f.Key), copied.OrderBy(f => f.Key));
+        Assert.Null(edition.Folder.LeftBehind);
+        // The next change continues in the shared folder only, with the next number.
+        Assert.True((await edition.AddAsync("C")).Succeeded);
+        AssertUnchanged(before, files, Installer);
+        Assert.Contains(Below(files, Shared).Keys, k => Path.GetFileName(k).StartsWith("00000003_", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task BothEditionsUseTheSameLibrariesAndADifferingOneIsKeptAndNamed()
+    {
+        var files = Before(Installer, SectionBytes("Installer")); Add(files, Store, SectionBytes("Store"));
+        var before = Below(files, Store);
+
+        var installer = await new Edition(files, Installer).LoadAsync();
+        var store = await new Edition(files, Store).LoadAsync();
+
+        Assert.Equal(["Installer"], store.SectionNames);
+        Assert.Equal(Store, store.Folder.TakeLeftBehind()); Assert.Null(store.Folder.TakeLeftBehind());
+        AssertUnchanged(before, files, Store);
+        // What one saves the other finds, and neither overwrites the other unseen.
+        Assert.True((await installer.AddAsync("New")).Succeeded);
+        Assert.Equal(LibraryConflictKind.FileChanged, (await store.AddAsync("Lost")).Conflict);
+        await store.ReloadAsync();
+        Assert.Equal(["Installer", "New"], store.SectionNames);
+        // The next start asks nothing again, also after the shared library was emptied by hand.
+        var again = await new Edition(files, Store).LoadAsync();
+        Assert.Null(again.Folder.LeftBehind); Assert.Equal(["Installer", "New"], again.SectionNames);
+    }
+
+    [Theory]
+    [InlineData("version")]
+    [InlineData("library")]
+    [InlineData("corrupt")]
+    public async Task AFailedCopyGoesOnWithTheEarlierLibrariesAndTheNextStartTriesAgain(string step)
+    {
+        var files = Before(Installer, SectionBytes("A")); var before = Below(files, Installer);
+        if (step == "corrupt") files.CorruptWritePrefix = Path.Combine(Shared, Sections);
+        else files.FailWritePrefix = step == "version" ? Path.Combine(Shared, "Backups") : Path.Combine(Shared, Sections);
+
+        var edition = await new Edition(files, Installer).LoadAsync();
+
+        Assert.Equal(["A"], edition.SectionNames); Assert.Equal(Path.Combine(Installer, Sections), edition.SectionService.File!.Path);
+        AssertUnchanged(before, files, Installer); Assert.Empty(Below(files, Shared));
+        Assert.True((await edition.AddAsync("Meanwhile")).Succeeded);
+        files.FailWritePrefix = files.CorruptWritePrefix = null;
+        var next = await new Edition(files, Installer).LoadAsync();
+        Assert.Equal(["A", "Meanwhile"], next.SectionNames); Assert.Equal(Path.Combine(Shared, Sections), next.SectionService.File!.Path);
+    }
+
+    [Fact]
+    public async Task ACopyThatWasInterruptedByTheEndOfTheProcessIsCompleted()
+    {
+        var files = Before(Installer, SectionBytes("A"));
+        // The first version was copied, then the process ended.
+        var first = Below(files, Installer).Where(f => f.Key.Contains("00000001_", StringComparison.Ordinal)).Single();
+        files.Data[Path.Combine(Shared, first.Key)] = first.Value;
+        var edition = await new Edition(files, Installer).LoadAsync();
+        Assert.Equal(["A"], edition.SectionNames); Assert.Null(edition.Folder.LeftBehind);
+        Assert.Equal(2, (await edition.SectionService.ListVersionsAsync()).Versions.Count);
+    }
+
+    // ---- change of the folder ---------------------------------------------------------------------------------------
+
+    private static async Task<(Edition Edition, Files Files)> Ready()
+    {
+        var files = Before(Installer, SectionBytes("A"), MaterialBytes("M"));
+        files.Directories.Add(Chosen);
+        return (await new Edition(files, Installer).LoadAsync(), files);
+    }
+
+    [Fact]
+    public async Task AChangeCopiesEverythingAndEveryStartFindsTheNewFolder()
+    {
+        var (edition, files) = await Ready(); var before = Below(files, Shared);
+        var preview = await edition.Folder.InspectAsync(Chosen);
+        Assert.Equal((LibraryFolderProblem.None, LibraryFolderStep.Copy, LibraryFolderStep.Copy), (preview.Problem, preview.Materials, preview.Sections));
+        // Examining a folder leaves nothing there.
+        Assert.Empty(Below(files, Chosen));
+
+        await edition.ChangeAsync(Chosen);
+
+        Assert.Equal(["A"], edition.SectionNames); Assert.Equal(Path.Combine(Chosen, Sections), edition.SectionService.File!.Path);
+        AssertUnchanged(before, files, Shared);
+        Assert.Equal(before.OrderBy(f => f.Key), Below(files, Chosen).Where(f => f.Key != LibraryFolder.MarkName).OrderBy(f => f.Key));
+        Assert.True((await edition.AddAsync("New")).Succeeded);
+        AssertUnchanged(before, files, Shared);
+        foreach (string area in new[] { Installer, Store }) Assert.Equal(["A", "New"], (await new Edition(files, area).LoadAsync()).SectionNames);
+        // And back again: the shared folder still has the older state, which is used only because the user chose it.
+        Assert.Equal(LibraryFolderStep.UseTarget, (await edition.Folder.InspectAsync(Shared)).Sections);
+    }
+
+    [Fact]
+    public async Task AnotherLibraryInTheTargetIsAttachedAndNeverOverwritten()
+    {
+        var (edition, files) = await Ready();
+        Add(files, Chosen, SectionBytes("Theirs")); var theirs = Below(files, Chosen); var ours = Below(files, Shared);
+        var preview = await edition.Folder.InspectAsync(Chosen);
+        // The library the target lacks is brought along; the one it has is used.
+        Assert.Equal((LibraryFolderStep.Copy, LibraryFolderStep.UseTarget), (preview.Materials, preview.Sections));
+        await edition.ChangeAsync(Chosen);
+        Assert.Equal(["Theirs"], edition.SectionNames); Assert.Single(edition.MaterialService.State.Snapshot!.All);
+        AssertUnchanged(theirs, files, Chosen); AssertUnchanged(ours, files, Shared);
+    }
+
+    [Theory]
+    [InlineData("copy")]
+    [InlineData("mark")]
+    [InlineData("note")]
+    [InlineData("cancel")]
+    [InlineData("changed")]
+    public async Task AChangeThatDoesNotSucceedLeavesTheFolderInUse(string obstacle)
+    {
+        var (edition, files) = await Ready(); var before = Below(files, Shared);
+        var preview = await edition.Folder.InspectAsync(Chosen);
+        using var cancel = new CancellationTokenSource();
+        switch (obstacle)
+        {
+            case "copy": files.FailWritePath = Path.Combine(Chosen, Sections); break;
+            case "mark": files.FailWritePath = Path.Combine(Chosen, LibraryFolder.MarkName); break;
+            case "note": files.FailWritePath = Path.Combine(Shared, LibraryFolder.NoteName); break;
+            case "cancel": files.BeforeWrite = (path, _, _) => { if (path == Path.Combine(Chosen, Sections)) cancel.Cancel(); return Task.CompletedTask; }; break;
+            default: files.Data[Path.Combine(Chosen, Sections)] = SectionBytes("Appeared"); break;
+        }
+
+        await Assert.ThrowsAnyAsync<Exception>(() => edition.Folder.ChangeAsync(preview, cancel.Token));
+
+        files.FailWritePath = null; files.BeforeWrite = null;
+        AssertUnchanged(before, files, Shared); Assert.False(files.Data.ContainsKey(Path.Combine(Shared, LibraryFolder.NoteName)));
+        // What was copied is removed again; what someone else put there stays.
+        Assert.Equal(obstacle switch { "changed" => [Sections], "note" => [LibraryFolder.MarkName], _ => Array.Empty<string>() }, Below(files, Chosen).Keys);
+        Assert.True((await edition.AddAsync("Still here")).Succeeded);
+        Assert.Equal(["A", "Still here"], (await new Edition(files, Installer).LoadAsync()).SectionNames);
+    }
+
+    [Fact]
+    public async Task AnInstanceThatDoesNotKnowOfTheChangeWritesNothingToThePreviousFolder()
+    {
+        var (edition, files) = await Ready();
+        var other = await new Edition(files, Store).LoadAsync();
+        await edition.ChangeAsync(Chosen); var before = Below(files, Shared);
+
+        Assert.Equal(LibraryConflictKind.FileChanged, (await other.AddAsync("Lost")).Conflict);
+        Assert.True(other.SectionService.State.IsOutdated);
+        AssertUnchanged(before, files, Shared); Assert.Equal(before.Count, Below(files, Shared).Count);
+        await other.ReloadAsync();
+        Assert.True((await other.AddAsync("Kept")).Succeeded);
+        await edition.ReloadAsync(); Assert.Equal(["A", "Kept"], edition.SectionNames);
+    }
+
+    [Theory]
+    [InlineData("shared")]
+    [InlineData("backups")]
+    [InlineData("missing")]
+    [InlineData("read-only")]
+    [InlineData("no atomic replacement")]
+    public async Task AFolderThatCannotKeepLibrariesSafelyIsRefused(string kind)
+    {
+        var (edition, files) = await Ready();
+        string target = kind switch { "shared" => Shared, "backups" => Path.Combine(Shared, "Backups", "section-library"), "missing" => TestPath("nowhere"), _ => Chosen };
+        if (kind == "read-only") files.FailWritePrefix = Chosen;
+        if (kind == "no atomic replacement") files.CorruptWritePrefix = Chosen;
+        var preview = await edition.Folder.InspectAsync(target);
+        Assert.Equal(kind is "shared" or "backups" ? LibraryFolderProblem.InUse : LibraryFolderProblem.Unsuitable, preview.Problem);
+        await Assert.ThrowsAsync<ArgumentException>(() => edition.Folder.ChangeAsync(preview, Token));
+    }
+
+    // ---- a folder that is not there ---------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("gone")]
+    [InlineData("another folder")]
+    [InlineData("note unreadable")]
+    [InlineData("note broken")]
+    [InlineData("note newer")]
+    public async Task AFolderThatCannotBeReachedIsNoEmptyLibraryAndNothingIsCreated(string state)
+    {
+        var (edition, files) = await Ready();
+        await edition.ChangeAsync(Chosen);
+        var kept = Below(files, Chosen); string note = Path.Combine(Shared, LibraryFolder.NoteName); byte[] noted = files.Data[note];
+        switch (state)
+        {
+            case "gone": foreach (string path in kept.Keys) files.Data.TryRemove(Path.Combine(Chosen, path), out _); break;
+            case "another folder": files.Data[Path.Combine(Chosen, LibraryFolder.MarkName)] = Encoding.UTF8.GetBytes("""{ "format": "SpanDraft.LibraryFolder", "formatVersion": 1, "id": "other" }"""); break;
+            case "note unreadable": files.BeforeRead = path => path == note ? throw new UnauthorizedAccessException() : Task.CompletedTask; break;
+            case "note broken": files.Data[note] = Encoding.UTF8.GetBytes("{"); break;
+            default: files.Data[note] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(noted).Replace("\"formatVersion\": 1", "\"formatVersion\": 2", StringComparison.Ordinal)); break;
+        }
+        int count = files.Data.Count;
+
+        // The running program refuses to write, and a new start shows the reason.
+        Assert.False((await edition.AddAsync("Lost")).Succeeded);
+        var next = await new Edition(files, Installer).LoadAsync();
+        foreach (var failure in new[] { next.SectionService.State.Failure, next.MaterialService.State.Failure })
+        { Assert.Equal(LibraryFailureKind.Access, failure!.Kind); Assert.IsType<LibraryFolderUnavailableException>(failure.Cause); }
+        Assert.False(next.SectionService.CanMutate); Assert.False((await next.AddAsync("Lost")).Succeeded);
+        Assert.Equal(count, files.Data.Count);
+
+        // Once it is back, a reload is enough.
+        files.BeforeRead = null; files.Data[note] = noted;
+        foreach (var (path, content) in kept) files.Data[Path.Combine(Chosen, path)] = content;
+        await next.ReloadAsync();
+        Assert.Equal(["A"], next.SectionNames); Assert.True((await next.AddAsync("Again")).Succeeded);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AMovedFolderOrOneWithoutItsNoteCanBeAttachedAgain(bool noteLost)
+    {
+        var (edition, files) = await Ready();
+        await edition.ChangeAsync(Chosen);
+        Assert.True((await edition.AddAsync("B")).Succeeded);
+        // The user moved the folder in the file manager, or everything but the folder is gone after a new installation.
+        string moved = TestPath("moved"); files.Directories.Add(moved);
+        foreach (var (path, content) in Below(files, Chosen)) { files.Data[Path.Combine(moved, path)] = content; files.Data.TryRemove(Path.Combine(Chosen, path), out _); }
+        if (noteLost) foreach (string path in Below(files, Shared).Keys.Concat([])) files.Data.TryRemove(Path.Combine(Shared, path), out _);
+        var before = Below(files, moved);
+        var next = await new Edition(files, TestPath("fresh")).LoadAsync();
+
+        var preview = await next.Folder.InspectAsync(moved);
+        Assert.Equal((LibraryFolderProblem.None, LibraryFolderStep.UseTarget, LibraryFolderStep.UseTarget), (preview.Problem, preview.Materials, preview.Sections));
+        await next.ChangeAsync(moved);
+
+        Assert.Equal(["A", "B"], next.SectionNames); AssertUnchanged(before, files, moved);
+    }
+
+    // ---- the actions of the page ------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task ThePageExplainsAMissingFolderAndLetsTheUserAttachAnother()
+    {
+        var (edition, files) = await Ready();
+        await edition.ChangeAsync(Chosen);
+        var kept = Below(files, Chosen);
+        foreach (string path in kept.Keys) files.Data.TryRemove(Path.Combine(Chosen, path), out _);
+        string moved = TestPath("moved again"); files.Directories.Add(moved);
+        foreach (var (path, content) in kept) files.Data[Path.Combine(moved, path)] = content;
+        var dialogs = new Dialogs();
+        var stores = SpanDraft.Desktop.DesktopStateStores.Isolated(files) with { LibraryFolder = new(files, Shared, Installer, _ => LibraryFolderKind.CloudSynced) };
+        var services = SharedServices.Create(null, SettingsLoadResult.Loaded(UserSettings.Default), stores);
+        await services.InitializeAsync();
+        var main = new MainWindowViewModel(files: files, dialogs: dialogs, services: services);
+        main.OpenLibrary(true);
+        var notice = Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel).FileNotice;
+        Assert.True(notice.IsError); Assert.True(notice.ShowChooseFolder); Assert.True(notice.ShowReload); Assert.False(notice.ShowStartEmpty);
+        Assert.Contains(Chosen, notice.Message, StringComparison.Ordinal);
+
+        dialogs.LibraryFolderAnswer = moved;
+        await main.ChangeLibraryFolderAsync();      // not confirmed
+        Assert.True(notice.IsVisible);
+        var (question, detail, _) = Assert.Single(dialogs.FileActionQuestions);
+        Assert.Contains(moved, question, StringComparison.Ordinal);
+        Assert.Contains(Strings.LibraryFolderCloud, detail, StringComparison.Ordinal);
+        dialogs.ConfirmFileAction = true;
+        await main.ChangeLibraryFolderAsync();
+
+        Assert.Empty(dialogs.Errors); Assert.Single(dialogs.Information);
+        Assert.False(notice.IsVisible); Assert.Equal(["A"], main.UserSections.All.Select(e => e.Name)); Assert.True(main.CanSaveSections);
+    }
+}

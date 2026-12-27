@@ -46,9 +46,9 @@ public sealed class LibraryVersioningTests
         public LibraryVersionInventory? Offered => _materials is not null ? _materials.State.Versions : _sections!.State.Versions;
         public bool IsMissing => _materials?.State.IsMissing ?? _sections!.State.IsMissing;
         public Task<LibraryVersionInventory> ListVersionsAsync() => _materials?.ListVersionsAsync() ?? _sections!.ListVersionsAsync();
-        public Task<LibraryMutationResult> RestoreAsync(LibraryVersion version) => _materials is not null
-            ? _materials.RestoreAsync(_materials.RestoreCandidate(version), _materials.State)
-            : _sections!.RestoreAsync(_sections.RestoreCandidate(version), _sections.State);
+        public async Task<LibraryMutationResult> RestoreAsync(LibraryVersion version) => _materials is not null
+            ? await _materials.RestoreAsync(await _materials.RestoreCandidateAsync(version), _materials.State)
+            : await _sections!.RestoreAsync(await _sections.RestoreCandidateAsync(version), _sections.State);
         public byte[] Bytes(params string[] names) => IsMaterial
             ? MaterialLibraryCodec.Serialize(new(names.Select(n => MaterialEntry(n))))
             : SectionLibraryCodec.Serialize(new(names.Select(n => new SectionLibraryEntry(n, SectionTestShapes.Shape(4)))));
@@ -147,7 +147,7 @@ public sealed class LibraryVersioningTests
         var versions = Versions(files);
         Assert.Equal(3, versions.Length);
         Assert.Equal(versions[0].Content, versions[2].Content);
-        Assert.All(before, kept => Assert.Equal(kept.Value, files.Content(kept.Key)));
+        Assert.All(before, kept => Assert.Equal(kept.Value, Content(files, kept.Key)));
 
         // The same bytes saved again right after: no new version, nothing renamed.
         byte[] current = files.Content(FilePath)!;
@@ -155,7 +155,7 @@ public sealed class LibraryVersioningTests
         await new LibraryFile(files, FilePath, check: material ? MaterialLibraryStore.Check : SectionLibraryStore.Check)
             .WriteAsync(new(LibraryWriteKind.Save, current, current));
         Assert.Equal(all.Keys.Order(), Snapshot(files).Keys.Order());
-        Assert.All(all, kept => Assert.Equal(kept.Value, files.Content(kept.Key)));
+        Assert.All(all, kept => Assert.Equal(kept.Value, Content(files, kept.Key)));
     }
 
     [Theory]
@@ -174,8 +174,8 @@ public sealed class LibraryVersioningTests
 
         var versions = Versions(files);
         Assert.Equal(["saved", "saved", "restored"], versions.Select(v => v.Reason));
-        Assert.Equal(first.Content, versions[2].Content);
-        Assert.All(before, kept => Assert.Equal(kept.Value, files.Content(kept.Key)));
+        Assert.Equal(Content(files, first.Path), versions[2].Content);
+        Assert.All(before, kept => Assert.Equal(kept.Value, Content(files, kept.Key)));
         Assert.Equal(["A"], library.Names);
     }
 
@@ -198,10 +198,10 @@ public sealed class LibraryVersioningTests
         var next = await Loaded(material, files);
         Assert.Equal(["A"], next.Names);
         Assert.True((await next.AddAsync("B")).Succeeded);
-        Assert.Equal(pending.Content, files.Content(pending.Path));
+        Assert.Equal(pending.Content, Content(files, pending.Path));
         var listed = Assert.Single((await next.ListVersionsAsync()).Versions, v => v.Path == pending.Path);
         Assert.False(listed.IsConfirmed); Assert.True(listed.IsIntact); Assert.True(listed.CanRestore);
-        Assert.Equal(["A", "Lost"], next.NamesIn(listed.Content!));
+        Assert.Equal(["A", "Lost"], next.NamesIn(Content(files, listed.Path)));
     }
 
     [Theory]
@@ -220,10 +220,10 @@ public sealed class LibraryVersioningTests
 
         var offered = library.Offered!.Offered!;
         Assert.Equal(confirmedExists, offered.IsConfirmed);
-        Assert.Equal(confirmedExists ? ["Confirmed"] : ["Unconfirmed", "Newer"], library.NamesIn(offered.Content!));
+        Assert.Equal(confirmedExists ? ["Confirmed"] : ["Unconfirmed", "Newer"], library.NamesIn(Content(files, offered.Path)));
         Assert.Equal(!confirmedExists, library.Offered.LatestConfirmedIntact is null);
         Assert.True((await library.RestoreAsync(offered)).Succeeded);
-        Assert.Equal(offered.Content, files.Content(FilePath));
+        Assert.Equal(Content(files, offered.Path), files.Content(FilePath));
     }
 
     // ---- 3. cleanup -------------------------------------------------------------------------------------------------
@@ -300,24 +300,28 @@ public sealed class LibraryVersioningTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ASaveCleansUpOnlyWhenEveryVersionCouldBeRead(bool material)
+    public async Task TheCleanupAfterSavesRemovesOnlyWhenEveryVersionCouldBeRead(bool material)
     {
         var files = new Files(); var clock = new TestClock();
         var library = await Loaded(material, files, clock);
         for (int i = 1; i <= 12; i++) { clock.Now = clock.Now.AddMinutes(1); Assert.True((await library.AddAsync($"E{i}")).Succeeded); }
-        // All on one day: the ten newest stay.
-        Assert.Equal(10, Versions(files).Length);
+        // The saves themselves removed nothing; the cleanup keeps the ten newest of one day.
+        Assert.Equal(12, Versions(files).Length);
+        Assert.Equal(LibraryMaintenanceOutcome.Done, await library.File.MaintainAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(Enumerable.Range(3, 10).Select(i => (long)i), Versions(files).Select(v => v.Sequence));
         string unreadable = Versions(files)[0].Path;
         files.BeforeRead = path => path == unreadable ? throw new UnauthorizedAccessException("Injected.") : Task.CompletedTask;
 
         clock.Now = clock.Now.AddMinutes(1);
         Assert.True((await library.AddAsync("E13")).Succeeded);
+        Assert.Equal(LibraryMaintenanceOutcome.Blocked, await library.File.MaintainAsync(TestContext.Current.CancellationToken));
         Assert.Equal(11, Versions(files).Length);
 
-        // Negative control: once the version can be read again, the next save cleans up.
+        // Negative control: once the version can be read again, the next cleanup removes it.
         files.BeforeRead = null;
         clock.Now = clock.Now.AddMinutes(1);
         Assert.True((await library.AddAsync("E14")).Succeeded);
+        Assert.Equal(LibraryMaintenanceOutcome.Done, await library.File.MaintainAsync(TestContext.Current.CancellationToken));
         Assert.Equal(10, Versions(files).Length);
     }
 
@@ -337,19 +341,21 @@ public sealed class LibraryVersioningTests
             await file.WriteAsync(new(LibraryWriteKind.Save, current, next), TestContext.Current.CancellationToken);
             current = next;
         }
+        Assert.Equal(LibraryMaintenanceOutcome.Done, await file.MaintainAsync(TestContext.Current.CancellationToken));
         Assert.Equal(12, checks.Count);
         Assert.Equal(12, checks.Distinct().Count());
         Assert.Equal(10, Versions(files).Length);
 
         // A version whose file changes after its check is no longer the known content.
         var changed = Versions(files)[3];
-        files.Data[changed.Path] = probe.Bytes("Changed afterwards");
+        files.Data[changed.Path] = LibraryVersionPacking.Pack(probe.Bytes("Changed afterwards"));
         var inventory = await file.ListVersionsAsync(current);
         Assert.Equal(LibraryVersionStatus.Altered, Assert.Single(inventory.Versions, v => v.Path == changed.Path).Status);
         Assert.Equal(9, inventory.Versions.Count(v => v.IsIntact));
-        // It counts as no intact version, so the next save removes nothing.
+        // It counts as no intact version, so the next cleanup removes nothing.
         clock.Now = clock.Now.AddMinutes(1);
         await file.WriteAsync(new(LibraryWriteKind.Save, current, probe.Bytes("E13")), TestContext.Current.CancellationToken);
+        Assert.Equal(LibraryMaintenanceOutcome.NothingToDo, await file.MaintainAsync(TestContext.Current.CancellationToken));
         Assert.Equal(11, Versions(files).Length);
 
         // Another object, like another start of the program, trusts no earlier check.
@@ -408,6 +414,7 @@ public sealed class LibraryVersioningTests
 
         clock.Now = clock.Now.AddMinutes(1);
         var result = await library.AddAsync("New");
+        await library.File.MaintainAsync(TestContext.Current.CancellationToken);
 
         Assert.True(result.Succeeded);
         Assert.Contains("New", library.Names);
@@ -448,7 +455,12 @@ public sealed class LibraryVersioningTests
             default: files.BeforeDelete = p => p.StartsWith(versions, StringComparison.Ordinal) ? throw new Crash() : Task.CompletedTask; break;
         }
 
-        await Assert.ThrowsAsync<Crash>(() => library.AddAsync("New"));
+        if (step == "cleanup")
+        {
+            Assert.True((await library.AddAsync("New")).Succeeded);
+            await Assert.ThrowsAsync<Crash>(() => library.File.MaintainAsync(TestContext.Current.CancellationToken));
+        }
+        else await Assert.ThrowsAsync<Crash>(() => library.AddAsync("New"));
         files.BeforeWrite = null; files.BeforeSync = null; files.BeforeMove = null; files.BeforeDelete = null;
 
         byte[] published = files.Content(FilePath)!;
@@ -465,11 +477,11 @@ public sealed class LibraryVersioningTests
         Assert.True((await next.AddAsync("After")).Succeeded);
         var inventory = await next.ListVersionsAsync();
         Assert.True(inventory.IsComplete);
-        Assert.Equal(files.Content(FilePath), inventory.LatestConfirmedIntact!.Content);
-        if (replaced) Assert.Contains(inventory.Versions, v => v.IsConfirmed && v.Content!.SequenceEqual(published));
+        Assert.Equal(files.Content(FilePath), Content(files, inventory.LatestConfirmedIntact!.Path));
+        if (replaced) Assert.Contains(inventory.Versions, v => v.IsConfirmed && Content(files, v.Path).SequenceEqual(published));
         if (step == "replacement")
             // The save that never became the file stays as an unconfirmed version.
-            Assert.Contains(inventory.Versions, v => !v.IsConfirmed && v.IsIntact && probe.NamesIn(v.Content!).Contains("New"));
+            Assert.Contains(inventory.Versions, v => !v.IsConfirmed && v.IsIntact && probe.NamesIn(Content(files, v.Path)).Contains("New"));
     }
 
     [Theory]
@@ -536,7 +548,7 @@ public sealed class LibraryVersioningTests
         var review = inventory.Versions[0];
         Assert.Equal(LibraryVersionStatus.NeedsReview, review.Status);
         Assert.False(review.IsIntact); Assert.True(review.CanRestore);
-        Assert.Equal(["Intact"], library.NamesIn(inventory.Offered!.Content!));
+        Assert.Equal(["Intact"], library.NamesIn(Content(files, inventory.Offered!.Path)));
     }
 
     [Theory]
@@ -586,7 +598,7 @@ public sealed class LibraryVersioningTests
         var reopened = await Loaded(material, files);
 
         Assert.True(reopened.IsMissing); Assert.Empty(reopened.Names);
-        Assert.Equal(["A", "B"], reopened.NamesIn(reopened.Offered!.Offered!.Content!));
+        Assert.Equal(["A", "B"], reopened.NamesIn(Content(files, reopened.Offered!.Offered!.Path)));
         Assert.Empty(files.Writes); Assert.Empty(files.VersionWrites);
         int before = Versions(files).Length;
         Assert.True((await reopened.RestoreAsync(reopened.Offered.Offered)).Succeeded);
@@ -645,7 +657,7 @@ public sealed class LibraryVersioningTests
         Assert.Equal([1L, 2L, 3L], versions.Select(v => v.Sequence));
         Assert.Equal([["A"], ["A", "B"], ["A", "B", "C"]], versions.Select(v => library.NamesIn(v.Content)));
         var inventory = await library.ListVersionsAsync();
-        Assert.Equal(["A", "B", "C"], library.NamesIn(inventory.LatestConfirmedIntact!.Content!));
+        Assert.Equal(["A", "B", "C"], library.NamesIn(Content(files, inventory.LatestConfirmedIntact!.Path)));
         Assert.Equal([3L, 2L, 1L], inventory.Versions.Select(v => v.Sequence));
     }
 

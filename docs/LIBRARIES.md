@@ -264,7 +264,7 @@ concurrently.
 
 ### Published snapshots
 
-The service publishes frozen libraries only: the entry and group lists are
+Both services publish frozen libraries only: the entry and group lists are
 read-only views and the mutating members are internal to the service and
 codec. A library created on its own, for the codec or tests, can still be
 built. Published snapshots never change; changes are made on a copy that
@@ -288,8 +288,10 @@ There is no automatic reset, repair or partial import on load.
 ### Library files
 
 The material and section library share one file mechanism (`LibraryFile`,
-`LibraryVersions`, `LibraryHost`); their codecs and models stay separate. No
-library or project file format changed for it.
+`LibraryVersions`, `LibraryHost`, `LibraryMaintenance`, `LibraryFolder`);
+their codecs and models stay separate. No library or project file format
+changed for it. The design target is 1,000 entries per library and 100,000
+contour elements; the time of a save does not depend on the number of versions.
 
 **Classification.** A file that cannot be used is classified, because each
 class has its own way out:
@@ -308,9 +310,12 @@ projects are never affected.
 **Versions.** Every saved state of a library is kept as a version in
 `Backups/<library name>/` next to the library file, including the first save;
 an existing library is versioned before its first change. A version is the
-library file byte for byte. Its name
-`<sequence>_<yyyyMMddTHHmmssfffZ>_<checksum>_<reason>.json` holds a sequence
-number, the UTC time, the first 16 hexadecimal digits of the SHA-256 checksum
+complete library file on its own, compressed with GZip; versions of SpanDraft
+2.0.0 are uncompressed copies and stay as they are. Both forms share one
+numbering, and a restore gives back every byte. The name
+`<sequence>_<yyyyMMddTHHmmssfffZ>_<checksum>_<reason>.json.gz` (`.json`
+without compression) holds a sequence number, the UTC time, the first 16 hexadecimal digits of the SHA-256 checksum
+of the uncompressed content
 and the reason (`existing`, `saved`, `repaired`, `restored`, `empty`,
 `damaged`). The sequence number orders the versions, also when the clock stands
 still or was set back; it is the highest number in the folder plus one, taken
@@ -319,7 +324,9 @@ carries `.pending` before the extension until the replacement is confirmed.
 Completed versions are never renamed or changed. Only an immediately repeated
 identical state gets no version of its own; a restore always gets one.
 
-**Writes.** Every write (change, repair, restore, empty start) runs completely
+**Writes.** The new content is serialized, checked and compressed first, and the
+compressed form is unpacked and compared. Every write (change, repair, restore,
+empty start) then runs completely
 under the exclusive writer lock of the file (`.name.lock`, released by the
 operating system when the process ends, also after a crash), so another
 SpanDraft process can never come in between:
@@ -329,6 +336,7 @@ SpanDraft process can never come in between:
    written. A newer or foreign file is refused for every kind of write.
 2. An interrupted write is completed: the newest version, if it is pending and
    holds the library file, is confirmed.
+   No version older than the newest is read.
 3. The current file is kept as a version unless the newest version holds it
    already; a damaged file is kept with the reason `damaged`.
 4. The new content is kept as a pending version, read back and compared.
@@ -336,8 +344,8 @@ SpanDraft process can never come in between:
    changes. A failure up to here leaves the previous file; a pending version
    whose replacement failed is removed only if the file still holds its
    previous content.
-6. The folder is synchronized, the pending version is confirmed by renaming it,
-   and versions are cleaned up. A failure here never undoes the replacement
+6. The folder is synchronized and the pending version is confirmed by renaming
+   it. A failure here never undoes the replacement
    and never removes its version: the next write confirms a remaining pending
    version.
 
@@ -367,20 +375,45 @@ SHA-256; after a start every version is checked again. With a UI, files are
 read, checked and written in the background, and the new state is published on
 the UI thread.
 
-**Cleanup.** After a successful write, of the confirmed intact versions the ten
+**Cleanup.** Of the confirmed intact versions the ten
 newest and the newest of each of the last 30 local calendar days are kept;
-days after today (a clock set back) are kept as well. Only versions that were
+days after today (a clock set back) are kept as well. The days count from the
+last saved state, so a program start alone removes nothing a save would have
+kept. Only versions that were
 checked completely count. Pending versions, damaged originals, versions that
 need a review, invalid versions and files that do not match the naming scheme
-are neither counted nor removed. When any version cannot be read, nothing is
+are neither counted nor removed. When any version cannot be read, or two carry
+the same number, nothing is
 removed. No version is removed to make space.
+
+The cleanup is no part of a save. It runs in the background two seconds after
+the last one, and after a start for a session that ended before its cleanup.
+The program never waits for it at the end; more versions than the
+retention keeps are allowed in the meantime. A run
+
+1. ends after listing the folder when even a completely intact set would lose
+   no version (`LibraryVersionRetention.MayRemove`);
+2. requires an intact library file without open findings and checks every
+   version, without the writer lock;
+3. takes the writer lock and an exclusive hold on the versions, compares the
+   library file and every version byte for byte with what was checked, and only
+   then deletes.
+
+A save in the same process, any difference in step 3 or a running restore ends
+the run without a further removal; it is repeated later. A restore holds the
+versions shared (`.name.restore`) from the opening of the version history or the
+restore of an offered version until its end, across processes; the operating
+system releases the hold when a process ends. The writer lock stays free while
+the user decides.
 
 **Reload.** **Reload** reads the file as it is now and publishes it, also after
 a failure or an outdated write. Open editor drafts are not part of the library:
 they stay as they are, and their saves are checked against the reloaded state.
 Loading never writes, not even a version.
 
-**Damaged or missing file.** A damaged file offers the newest confirmed intact
+**Damaged or missing file.** Final versions are checked from the newest on until
+the first intact one, which is offered; older ones stay unchecked. Pending
+versions are checked only when no final version is intact. A damaged file offers the newest confirmed intact
 version, else the newest unconfirmed intact save, for a direct restore without
 a question. Only when every version could be checked and none is intact, the
 page offers to continue with an empty library after a short question; the
@@ -389,7 +422,10 @@ reported as such, and nothing that replaces the file is offered until they
 can. A missing file is an empty library; when an intact version exists, the
 page offers its restore without writing anything by itself.
 
-**Version history and other files.** The version history lists every version
+**Version history and other files.** The version history appears from the names of
+the versions and then checks their contents in the background, the selected
+version first. It holds no contents; a version can be chosen after its complete
+check and is read and compared again for the restore. It lists every version
 with its time, reason, number of entries and status; versions that cannot be
 restored, and the version that equals the current file, are dimmed. Restoring
 a version over a readable library asks shortly first; the replaced state stays
@@ -402,9 +438,76 @@ file, when the library cannot be read (it could not be kept first), and when
 the library or the source changed since they were shown. A restored state with
 missing groups is reviewed like any other file.
 
+**Reused checks.** `ContourReuse` keeps contours that were read and checked while
+the program runs, so a change of a name, group, favorite or order calculates no
+geometry. The key is the SHA-256 of the exact JSON text of the geometry: there
+is no tolerance and no similar geometry is reused. It is limited, never stored and
+can be dropped at any time. JSON structure, names, groups and library rules are
+checked every time. Entries are read on several cores above a size limit, with the
+order, values and first reported error of reading on one.
+
+### Import and export
+
+An export writes the chosen entries, or everything, as a complete library file in
+the current format. Sections take their groups along; favorites and versions are
+personal and stay out. The own library file and its folder of versions are refused
+as a target. Historical materials without a strength type are exported unchanged.
+
+An import adds entries of another library file, or the sections of several
+drawings, after a preview (`LibraryImportPlan`). Restoring replaces the library
+and is a separate action.
+
+| Relation | Default |
+| --- | --- |
+| New name | Add |
+| Same name, same content | Skip |
+| Same name, other content | The user decides: skip, rename or replace |
+| New name, content of another entry | Add, shown as a possible duplicate |
+| Name repeated within the import | The user decides, except for the same content |
+| Drawing without a known unit | The user decides |
+| Invalid entry | Skip, with the reason; it keeps no other entry out |
+
+A replaced entry keeps its favorite flag and, unless the import brings a group,
+its group. Groups are taken over on request: an existing name is used, a missing
+one created. A confirmed import is one change with one write, version, revision
+and notification. It checks every expectation first; if the library changed
+during the preview, nothing is written and the preview is shown again with the
+current conflicts. A drawing is taken over by itself only when the CAD import
+finds exactly one complete, verified profile.
+
+### Library folder
+
+`LibraryFolder` decides where both libraries and their versions are. On Windows
+the shared folder is `%USERPROFILE%\SpanDraft\Libraries`: Store and installer
+editions reach it alike, no uninstall removes it, and it is outside of
+`AppData` (redirected for packages) and `Documents` (often synchronized). Other
+systems and isolated data directories keep the libraries in the local data area.
+
+- **Earlier libraries** in the data area of an edition are copied once with all
+  versions and stay untouched. If the shared folder already has another library,
+  that one is used and the user is told once where the earlier one is. After a
+  failed copy the edition goes on with its own files and tries again at the next
+  start.
+- **Another folder** is noted in `library-location.json` in the shared folder. The
+  chosen folder carries the same identifier in `library-folder.json`. The change
+  holds the writer locks of both folders, copies what the target lacks, compares
+  every file and then replaces the note, which is the moment of the change. A
+  library in the target is used and never overwritten. The previous folder stays
+  complete. A failure before the note removes only what was copied.
+- **Every write** checks under the lock that the folder is still the noted one, so
+  an instance that does not know of a change writes nothing to the old folder.
+- **An unreachable folder**, one without the right identifier or an unreadable note
+  is an access failure and never an empty library; nothing is created there. The
+  page offers a retry and the choice of a folder, which also attaches a moved one.
+- **Suitability** is tried before a folder is accepted: atomic replacement, renaming
+  without overwriting, listing and exclusive holds. Network and synchronized
+  folders that pass are accepted with the advice to use them on one computer at a
+  time. Shared use by several people is not supported.
+
 **Page.** Both library pages show the state of the file in a notice band below
 the page header, with only the ways out of that state, and keep **Reload**,
-**Version history…** and **Open library folder** in the file menu of the page
+**Version history…**, **Import…**, **Export…**, **Open library folder** and
+**Change location…** in the file menu of the page
 header in every state.
 
 Built-in entries are curated SpanDraft reference values checked against

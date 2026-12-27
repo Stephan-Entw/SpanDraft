@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
@@ -48,20 +49,24 @@ public enum LibraryVersionStatus
     /// <summary>The content no longer matches the checksum in the name: the file was changed after it was kept.</summary>
     Altered,
     /// <summary>The file could not be read: permissions, a lock or another I/O failure.</summary>
-    Inaccessible
+    Inaccessible,
+    /// <summary>Only the name is known; the content was not read yet. Such a version is neither offered nor removed.</summary>
+    Unchecked
 }
 
 /// <summary>
 /// One kept state of a library file. Its name holds the order, the time, a checksum and the reason; the file itself is a
-/// verbatim copy of the library file. A pending version was written before the library file was replaced; it is
+/// verbatim copy of the library file, compressed or (from SpanDraft 2.0.0) uncompressed. A pending version was written before the library file was replaced; it is
 /// confirmed once the replacement is known to have happened.
 /// </summary>
 public sealed record LibraryVersion(string Path, long Sequence, DateTime SavedUtc, LibraryVersionReason Reason, bool IsPending,
     LibraryVersionStatus Status, int Entries)
 {
     internal string Checksum { get; init; } = "";
-    /// <summary>The exact bytes as they were checked; null when the file could not be read.</summary>
-    internal byte[]? Content { get; init; }
+    /// <summary>The version with the highest number, the only pending one that can hold the library file.</summary>
+    internal bool IsNewest { get; init; }
+    /// <summary>The content is that of the library file the versions were compared with.</summary>
+    internal bool IsCurrent { get; init; }
     public Exception? Error { get; init; }
 
     /// <summary>
@@ -88,8 +93,8 @@ public sealed record LibraryVersionInventory(IReadOnlyList<LibraryVersion> Versi
     public static readonly LibraryVersionInventory None = new([]);
 
     public bool IsAccessible => FolderError is null;
-    /// <summary>Every version could be read and checked: only then may versions be removed.</summary>
-    public bool IsComplete => IsAccessible && Versions.All(v => v.Status != LibraryVersionStatus.Inaccessible);
+    /// <summary>Every version could be read and checked: only then may versions be removed or an empty library be started.</summary>
+    public bool IsComplete => IsAccessible && Versions.All(v => v.Status is not (LibraryVersionStatus.Inaccessible or LibraryVersionStatus.Unchecked));
     public bool HasInaccessibleVersions => Versions.Any(v => v.Status == LibraryVersionStatus.Inaccessible);
 
     /// <summary>The newest confirmed intact version: the one offered to restore a damaged or missing library.</summary>
@@ -107,6 +112,49 @@ public sealed record LibraryVersionInventory(IReadOnlyList<LibraryVersion> Versi
     public int StateCount => Versions.Count(v => !v.IsDamagedOriginal);
 }
 
+/// <summary>
+/// The file form of a version: new versions are compressed on their own (GZip), versions of SpanDraft 2.0.0 are plain copies.
+/// Name, checksum and content always mean the uncompressed library file.
+/// </summary>
+internal static class LibraryVersionPacking
+{
+    internal const string Suffix = ".gz";
+    /// <summary>More than any library holds; content beyond it is not read, so a small file can never fill the memory.</summary>
+    internal const int MaximumContent = 512 * 1024 * 1024;
+
+    internal static bool IsPacked(string path) => path.EndsWith(Suffix, StringComparison.OrdinalIgnoreCase);
+
+    // .NET writes nothing at all for no content, but a library file damaged to zero bytes is kept as well.
+    private static readonly byte[] Empty = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+    internal static byte[] Pack(byte[] content)
+    {
+        if (content.Length == 0) return Empty.ToArray();
+        using var packed = new MemoryStream();
+        using (var gzip = new GZipStream(packed, CompressionLevel.Fastest, leaveOpen: true)) gzip.Write(content);
+        return packed.ToArray();
+    }
+
+    /// <summary>The library content of a stored file; null when a compressed file is broken, incomplete or too large.</summary>
+    internal static byte[]? Unpack(string path, byte[] stored, int maximum = MaximumContent)
+    {
+        if (!IsPacked(path)) return stored;
+        // The last four bytes tell the length (modulo 2^32); it is only a hint, the limit and the checksum decide.
+        if (stored.Length < 18) return null;
+        uint length = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(stored.AsSpan(stored.Length - 4));
+        if (length > maximum) return null;
+        try
+        {
+            using var gzip = new GZipStream(new MemoryStream(stored, writable: false), CompressionMode.Decompress);
+            // Deflate shrinks at most about 1000 to 1; a larger claim is no reason to allocate.
+            var content = new byte[Math.Min(length, 1032L * stored.Length)];
+            int read = gzip.ReadAtLeast(content, content.Length, throwOnEndOfStream: false);
+            return read == length && gzip.ReadByte() < 0 ? content : null;
+        }
+        catch (InvalidDataException) { return null; }
+    }
+}
+
 /// <summary>The names of the versions of one library file and their order.</summary>
 internal sealed class LibraryVersionNames
 {
@@ -121,16 +169,16 @@ internal sealed class LibraryVersionNames
         _extension = System.IO.Path.GetExtension(libraryPath);
         Directory = System.IO.Path.Combine(directory, "Backups", stem);
         _pattern = new Regex(@"^(?<seq>\d{1,18})_(?<time>\d{8}T\d{9}Z)_(?<sum>[0-9a-f]{16})_(?<reason>existing|saved|repaired|restored|empty|damaged)(?<pending>"
-            + Regex.Escape(PendingSuffix) + ")?" + Regex.Escape(_extension) + "$", RegexOptions.CultureInvariant);
+            + Regex.Escape(PendingSuffix) + ")?" + Regex.Escape(_extension) + "(?<packed>" + Regex.Escape(LibraryVersionPacking.Suffix) + ")?$", RegexOptions.CultureInvariant);
     }
 
     /// <summary>The folder of the versions: <c>Backups/&lt;library name&gt;</c> next to the library file.</summary>
     internal string Directory { get; }
 
-    internal string Name(long sequence, DateTime savedUtc, string checksum, LibraryVersionReason reason, bool pending) =>
+    internal string Name(long sequence, DateTime savedUtc, string checksum, LibraryVersionReason reason, bool pending, bool packed = true) =>
         sequence.ToString("D8", CultureInfo.InvariantCulture) + "_"
         + savedUtc.ToString("yyyyMMdd'T'HHmmssfff'Z'", CultureInfo.InvariantCulture) + "_" + checksum + "_"
-        + Token(reason) + (pending ? PendingSuffix : "") + _extension;
+        + Token(reason) + (pending ? PendingSuffix : "") + _extension + (packed ? LibraryVersionPacking.Suffix : "");
 
     internal string PathOf(string name) => Directory.Length == 0 ? name : System.IO.Path.Combine(Directory, name);
 
@@ -138,10 +186,11 @@ internal sealed class LibraryVersionNames
     internal string Confirmed(string pendingPath)
     {
         string name = System.IO.Path.GetFileName(pendingPath);
-        return PathOf(name[..^(PendingSuffix.Length + _extension.Length)] + _extension);
+        string end = _extension + (LibraryVersionPacking.IsPacked(name) ? LibraryVersionPacking.Suffix : "");
+        return PathOf(name[..^(PendingSuffix.Length + end.Length)] + end);
     }
 
-    internal readonly record struct Parsed(string Name, long Sequence, DateTime SavedUtc, string Checksum, LibraryVersionReason Reason, bool IsPending);
+    internal readonly record struct Parsed(string Name, long Sequence, DateTime SavedUtc, string Checksum, LibraryVersionReason Reason, bool IsPending, bool IsPacked);
 
     internal bool TryParse(string name, out Parsed parsed)
     {
@@ -152,7 +201,7 @@ internal sealed class LibraryVersionNames
             || !DateTime.TryParseExact(match.Groups["time"].Value, "yyyyMMdd'T'HHmmssfff'Z'", CultureInfo.InvariantCulture,
                 DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var saved))
             return false;
-        parsed = new(name, sequence, saved, match.Groups["sum"].Value, Parse(match.Groups["reason"].Value), match.Groups["pending"].Success);
+        parsed = new(name, sequence, saved, match.Groups["sum"].Value, Parse(match.Groups["reason"].Value), match.Groups["pending"].Success, match.Groups["packed"].Success);
         return true;
     }
 
@@ -200,6 +249,8 @@ internal static class LibraryVersionRetention
         ArgumentNullException.ThrowIfNull(inventory);
         ArgumentNullException.ThrowIfNull(zone);
         if (!inventory.IsComplete) return [];
+        // Two versions with the same number have no known order (someone copied files into the folder): nothing is removed.
+        if (inventory.Versions.DistinctBy(v => v.Sequence).Count() != inventory.Versions.Count) return [];
         var counted = inventory.Versions.Where(v => !v.IsPending && v.IsIntact).OrderByDescending(v => v.Sequence).ToArray();
         var keep = new HashSet<LibraryVersion>(counted.Take(Recent), ReferenceEqualityComparer.Instance);
         DateOnly today = LocalDay(nowUtc, zone);
@@ -209,6 +260,14 @@ internal static class LibraryVersionRetention
             keep.Add(day.First());
         return counted.Where(v => !keep.Contains(v)).ToArray();
     }
+
+    /// <summary>
+    /// Whether the cleanup could remove anything, judged by the names alone: every version that could count is taken as
+    /// intact. A version that turns out not to count only moves the others up, so false is certain and true a maybe.
+    /// </summary>
+    internal static bool MayRemove(IReadOnlyList<LibraryVersionNames.Parsed> names, DateTime nowUtc, TimeZoneInfo zone) =>
+        ToRemove(new(names.OrderByDescending(n => n.Sequence).Select(n => new LibraryVersion(n.Name, n.Sequence, n.SavedUtc, n.Reason,
+            n.IsPending, LibraryVersionStatus.Intact, 0)).ToArray()), nowUtc, zone).Count > 0;
 
     internal static DateOnly LocalDay(DateTime utc, TimeZoneInfo zone) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone));

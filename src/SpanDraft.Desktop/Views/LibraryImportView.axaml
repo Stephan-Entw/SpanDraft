@@ -1,0 +1,45 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:SpanDraft.Desktop.ViewModels" xmlns:resources="clr-namespace:SpanDraft.Desktop.Resources"
+    x:Class="SpanDraft.Desktop.Views.LibraryImportView" x:DataType="vm:LibraryImportModel">
+  <!-- The preview of an import, conflicts first. Nothing is written before it is confirmed. -->
+  <UserControl.Styles>
+    <Style Selector="ListBox.importRows ListBoxItem">
+      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="Focusable" Value="False" />
+    </Style>
+  </UserControl.Styles>
+  <StackPanel Margin="24" Spacing="12">
+    <TextBlock x:Name="ImportSource" Text="{Binding Source}" FontWeight="Medium" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Source}" />
+    <TextBlock x:Name="ImportNotice" Text="{Binding Notice}" IsVisible="{Binding HasNotice}" Foreground="{DynamicResource Error}" TextWrapping="Wrap" />
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding HasConflicts}">
+      <TextBlock Text="{x:Static resources:Strings.LibraryImportAllConflicts}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+      <ComboBox x:Name="AllConflicts" Grid.Column="1" Width="190" Height="32" MinHeight="32" ItemsSource="{Binding ConflictChoices}" SelectedItem="{Binding AllConflicts}"
+          PlaceholderText="{x:Static resources:Strings.LibraryImportChoose}" AutomationProperties.Name="{x:Static resources:Strings.LibraryImportAllConflicts}">
+        <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:LibraryImportChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+      </ComboBox>
+    </Grid>
+    <ListBox x:Name="ImportRows" Classes="importRows" ItemsSource="{Binding Rows}" MaxHeight="340" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:LibraryImportRow">
+          <Grid ColumnDefinitions="*,190" ColumnSpacing="12" RowDefinitions="Auto,Auto">
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+              <TextBlock Text="{Binding State}" Classes="secondary" TextWrapping="Wrap" />
+            </StackPanel>
+            <ComboBox Grid.Column="1" Height="32" MinHeight="32" HorizontalAlignment="Stretch" VerticalAlignment="Center" IsVisible="{Binding HasChoices}"
+                ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" PlaceholderText="{x:Static resources:Strings.LibraryImportChoose}" AutomationProperties.Name="{Binding Name}">
+              <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:LibraryImportChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+            <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,190" ColumnSpacing="12" Margin="0,4,0,0" IsVisible="{Binding IsRenaming}">
+              <TextBlock Text="{Binding Problem}" IsVisible="{Binding HasProblem}" Foreground="{DynamicResource Error}" VerticalAlignment="Center" HorizontalAlignment="Right" TextWrapping="Wrap" />
+              <TextBox Grid.Column="1" Height="32" MinHeight="32" VerticalContentAlignment="Center" Text="{Binding NewName}" AutomationProperties.Name="{x:Static resources:Strings.LibraryImportNewName}" />
+            </Grid>
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <CheckBox x:Name="ImportGroups" IsVisible="{Binding HasGroups}" IsChecked="{Binding WithGroups}" Content="{Binding GroupsLabel}" />
+    <TextBlock x:Name="ImportSummary" Text="{Binding Summary}" Classes="secondary" TextWrapping="Wrap" />
+  </StackPanel>
+</UserControl>

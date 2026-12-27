@@ -138,6 +138,8 @@ public sealed partial class MainWindowViewModel
     public async Task ReportStartupErrorsAsync()
     {
         if (BuiltInError is { } error && _dialogs is not null) await _dialogs.ShowErrorAsync(error);
+        if (_dialogs is not null && _services.LibraryFolder is { } folder && folder.TakeLeftBehind() is { } previous)
+            await _dialogs.ShowInformationAsync(Format(Strings.LibraryFolderLeftBehind, folder.Current, previous));
     }
 
     internal Task ShowMaterialEditorAsync(MaterialEditorViewModel editor) => _dialogs?.ShowMaterialEditorAsync(editor) ?? Task.CompletedTask;
