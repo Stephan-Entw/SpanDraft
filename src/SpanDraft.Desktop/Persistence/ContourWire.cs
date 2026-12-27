@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -65,25 +64,47 @@ public sealed record ContourWire
 /// </summary>
 internal sealed class ElementLines : JsonConverter<ContourElementWire[]>
 {
-    private static readonly ConditionalWeakTable<JsonSerializerOptions, JsonSerializerOptions> Compact = [];
-
     public override ContourElementWire[]? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
         JsonSerializer.Deserialize<ContourElementWire[]>(ref reader, options);
 
     public override void Write(Utf8JsonWriter writer, ContourElementWire[] value, JsonSerializerOptions options)
     {
         if (!writer.Options.Indented) { JsonSerializer.Serialize(writer, value, options); return; }
-        var compact = Compact.GetValue(options, indented => new(indented) { WriteIndented = false });
-        var lines = new ArrayBufferWriter<byte>();
+        // Written by hand into one buffer: a serializer call per element would allocate many times the size of the file.
+        var lines = new ArrayBufferWriter<byte>(32 + value.Length * 64);
         byte[] first = Encoding.UTF8.GetBytes(options.NewLine), next = Encoding.UTF8.GetBytes("," + options.NewLine);
         lines.Write("["u8);
         for (int i = 0; i < value.Length; i++)
         {
             lines.Write(i == 0 ? first : next);
-            lines.Write(JsonSerializer.SerializeToUtf8Bytes(value[i], compact));
+            WriteElement(lines, value[i]);
         }
         lines.Write("]"u8);
         writer.WriteRawValue(lines.WrittenSpan);
+    }
+
+    private static void WriteElement(ArrayBufferWriter<byte> line, ContourElementWire? element)
+    {
+        if (element is null) { line.Write("null"u8); return; }
+        line.Write("{\"end\":"u8);
+        ContourPointWire.Write(line, element.End, spaced: false);
+        if (element.Center is { } center)
+        {
+            line.Write(",\"center\":"u8);
+            ContourPointWire.Write(line, center, spaced: false);
+        }
+        WriteText(line, ",\"direction\":"u8, element.Direction);
+        WriteText(line, ",\"radiusFrom\":"u8, element.RadiusFrom);
+        line.Write("}"u8);
+    }
+
+    private static void WriteText(ArrayBufferWriter<byte> line, ReadOnlySpan<byte> name, string? value)
+    {
+        if (value is null) return;
+        line.Write(name);
+        line.Write("\""u8);
+        line.Write(JsonEncodedText.Encode(value).EncodedUtf8Bytes);
+        line.Write("\""u8);
     }
 }
 
@@ -138,6 +159,23 @@ public readonly record struct ContourPointWire(double Y, double Z)
     internal static ContourPointWire Write(SectionPoint point) => new(point.Y.Meters, point.Z.Meters);
     internal SectionPoint Read() => SectionPoint.FromMeters(Y, Z);
 
+    internal static void Write(IBufferWriter<byte> target, ContourPointWire point, bool spaced)
+    {
+        target.Write("["u8);
+        Write(target, point.Y);
+        target.Write(spaced ? ", "u8 : ","u8);
+        Write(target, point.Z);
+        target.Write("]"u8);
+    }
+
+    private static void Write(IBufferWriter<byte> target, double value)
+    {
+        // JSON has no other numbers; the shortest text of a finite one has at most 24 characters.
+        if (!double.IsFinite(value)) throw new ArgumentException("A contour point needs two finite numbers.");
+        if (!value.TryFormat(target.GetSpan(32), out int written, "R", CultureInfo.InvariantCulture)) throw new InvalidOperationException("Unexpected length of a number.");
+        target.Advance(written);
+    }
+
     internal sealed class Converter : JsonConverter<ContourPointWire>
     {
         public override ContourPointWire Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -151,7 +189,11 @@ public readonly record struct ContourPointWire(double Y, double Z)
                 && reader.GetDouble() is var value && double.IsFinite(value) ? value : throw new JsonException("A contour point needs two finite numbers.");
         }
 
-        public override void Write(Utf8JsonWriter writer, ContourPointWire value, JsonSerializerOptions options) =>
-            writer.WriteRawValue(string.Create(CultureInfo.InvariantCulture, $"[{value.Y:R},{(writer.Options.Indented ? " " : "")}{value.Z:R}]"));
+        public override void Write(Utf8JsonWriter writer, ContourPointWire value, JsonSerializerOptions options)
+        {
+            var text = new ArrayBufferWriter<byte>(64);
+            ContourPointWire.Write(text, value, spaced: writer.Options.Indented);
+            writer.WriteRawValue(text.WrittenSpan);
+        }
     }
 }
