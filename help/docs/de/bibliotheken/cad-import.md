@@ -26,6 +26,8 @@ Für Strangpress- und Sonderprofile, die keine der [Grundformen](querschnitt-def
 
 Die Lage in der Zeichnung wird zur Einbaulage 0°. **Drehen** und **Spiegeln** richten das Profil vor dem Übernehmen aus. Mit **Kante horizontal** oder **Kante vertikal** genügt dafür der Klick auf eine gerade Kante.
 
+Viele Zeichnungen auf einmal übernehmen Sie in der Querschnittsbibliothek über **… → Mehrere DXF/DWG importieren …**. Eine [Vorschau](../modell/bibliothekswiederherstellung.md#weitergeben) zeigt vorher alle Profile. Zeichnungen ohne eindeutiges Profil werden dort genannt und einzeln importiert.
+
 ## Außenmaße, Einheit und Maßstab { #groesse }
 
 !!! warning "Eine falsche Einheit fällt nur an den Außenmaßen auf"

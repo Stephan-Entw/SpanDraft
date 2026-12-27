@@ -12,6 +12,10 @@ Der Hinweis unter dem Seitenkopf bietet den letzten intakten Stand an. Für ande
 
 Nur wenn kein intakter Stand verfügbar ist, können Sie über **Mit leerer Bibliothek weiterarbeiten …** eine neue Sammlung beginnen. Die beschädigte Datei bleibt im Verlauf erhalten. Diese Option stellt keine Einträge wieder her.
 
+## Der Bibliotheksordner ist nicht erreichbar
+
+Verbinden Sie das Laufwerk und wählen Sie **Erneut versuchen**. Haben Sie den Ordner verschoben, binden Sie ihn über **Ordner auswählen …** wieder ein. SpanDraft legt in der Zwischenzeit keine leere Bibliothek an. Projekte können Sie weiter bearbeiten.
+
 ## Speichern ist gesperrt
 
 - **Zugriff oder Sicherung fehlgeschlagen.** Prüfen Sie im Bibliotheksordner die Schreibrechte und den freien Speicherplatz. Solange SpanDraft den bisherigen Stand nicht sichern kann, bleiben Änderungen blockiert. Lassen Sie den Entwurf geöffnet und versuchen Sie es nach der Korrektur erneut.

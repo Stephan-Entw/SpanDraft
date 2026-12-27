@@ -1,12 +1,24 @@
-# Back up and restore libraries
+# Back up, share and restore libraries
 
-Use **…** in the relevant library to open its version history or folder. The section library and your own materials have separate files. A project file contains only the definitions used in that project.
+Use **…** in the relevant library for import and export, the version history and the location. The section library and your own materials have separate files. A project file contains only the definitions used in that project.
 
 ## Keep a separate backup
 
-Save pending edits and choose **Open library folder**. Copy the file to a separate location. To move both collections, take both files.
+Save pending edits and choose **Open library folder**. Copy the entire folder to a separate location. It holds both libraries and all earlier versions.
 
 In the **Backups** folder next to the library file, SpanDraft keeps the last ten backups plus one per day for the last 30 days. A local backup cannot protect against loss of the drive.
+
+## Share entries { #share }
+
+**Export…** writes the selected entries or whole groups to a file of their own. Favorites and earlier versions stay with you.
+
+**Import…** adds the entries of such a file to your library. A preview first shows what is new and what overlaps with your entries. If a name is already used for different content, you decide: skip, rename or replace the existing entry. Nothing is overwritten without your decision.
+
+## Change the location { #location }
+
+Use **Change location…** to choose another folder for both libraries. SpanDraft copies them there with all earlier versions. The previous folder stays as it is. If the new folder already contains libraries, those are used and not overwritten. This is also how you reconnect a folder you moved or one from an earlier installation.
+
+Use a folder on a network drive or in cloud storage on one computer at a time only.
 
 ## Restore an earlier version
 

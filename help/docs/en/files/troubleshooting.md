@@ -12,6 +12,10 @@ The notice below the page heading offers the last intact version. Open [Version 
 
 Only if no intact version is available can you choose **Continue with an empty library…** to start a new collection. The damaged file stays in the history. This option recovers no entries.
 
+## The library folder cannot be reached
+
+Connect the drive and choose **Retry**. If you moved the folder, reconnect it with **Choose folder…**. SpanDraft does not create an empty library in the meantime. You can keep working on projects.
+
 ## Saving is blocked
 
 - **Access or backup failed.** Check write permissions and free space in the library folder. Changes stay blocked while SpanDraft cannot back up the previous version. Keep the draft open and try again after fixing the problem.
