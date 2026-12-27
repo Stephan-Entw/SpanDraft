@@ -62,7 +62,7 @@ internal sealed class ReportVisuals
                 HideAxes = installed is not null && !orientation,
                 Installation = orientation ? installed?.Installation : null, OrientationPreview = orientation,
                 AlignOrientationTopLeft = orientation,
-                Presentation = presentation.Options, IsHitTestVisible = false, Compact = true
+                Presentation = presentation.Options, IsHitTestVisible = false
             };
             foreach (string key in new[] { "CanvasBackground", "AppBackground", "SurfacePressed", "TextSecondary", "TextPrimary", "Accent" })
                 control.Resources.Add(key, Brush(key));

@@ -13,8 +13,6 @@ namespace SpanDraft.Desktop.Controls;
 /// <summary>Cross-section drawing only. All geometry and authoritative axis data arrive as drawing data.</summary>
 public sealed class SectionPreviewControl : Control
 {
-    public static readonly StyledProperty<bool> CompactProperty = AvaloniaProperty.Register<SectionPreviewControl, bool>(nameof(Compact));
-    public bool Compact { get => GetValue(CompactProperty); set => SetValue(CompactProperty, value); }
     public static readonly StyledProperty<bool> HideAxesProperty = AvaloniaProperty.Register<SectionPreviewControl, bool>(nameof(HideAxes));
     public static readonly StyledProperty<bool> OrientationPreviewProperty = AvaloniaProperty.Register<SectionPreviewControl, bool>(nameof(OrientationPreview));
     /// <summary>Draws both axis pairs: y/z as usual and, for valid angle sections, u/v dashed plus the angle arc.</summary>
@@ -35,7 +33,7 @@ public sealed class SectionPreviewControl : Control
     public static readonly StyledProperty<SectionInstallation?> InstallationProperty =
         AvaloniaProperty.Register<SectionPreviewControl, SectionInstallation?>(nameof(Installation));
     public SectionInstallation? Installation { get => GetValue(InstallationProperty); set => SetValue(InstallationProperty, value); }
-    static SectionPreviewControl() => AffectsRender<SectionPreviewControl>(GeometryProperty, SelectedAxisProperty, HighlightedParameterProperty, PresentationProperty, ShowCanvasBoundsProperty, CompactProperty, InstallationProperty, HideAxesProperty, OrientationPreviewProperty, BothAxisPairsProperty, FitContentProperty);
+    static SectionPreviewControl() => AffectsRender<SectionPreviewControl>(GeometryProperty, SelectedAxisProperty, HighlightedParameterProperty, PresentationProperty, ShowCanvasBoundsProperty, InstallationProperty, HideAxesProperty, OrientationPreviewProperty, BothAxisPairsProperty, FitContentProperty);
     internal bool AlignOrientationTopLeft { get; init; }
     public bool ShowCanvasBounds { get => GetValue(ShowCanvasBoundsProperty); set => SetValue(ShowCanvasBoundsProperty, value); }
     public SectionPreviewGeometry? Geometry { get => GetValue(GeometryProperty); set => SetValue(GeometryProperty, value); }
@@ -119,7 +117,7 @@ public sealed class SectionPreviewControl : Control
             Vector direction = axis.End - axis.Start; direction /= direction.Length;
             Point solidStart = axis.End - direction * AxisSolidEndLength;
             context.DrawLine(new Pen(brush, thickness, dashStyle, lineCap: PenLineCap.Round), axis.Start, solidStart);
-            context.DrawLine(new Pen(brush, thickness), solidStart, axis.SolidEnd(Compact));
+            context.DrawLine(new Pen(brush, thickness), solidStart, axis.ArrowBase);
             FilledArrow(context, brush, axis.ArrowPoints);
             Text(context, TechnicalSymbols.Axis(axis.Axis.ToString().ToLowerInvariant()), axis.LabelPosition, brush);
         }
@@ -145,7 +143,7 @@ public sealed class SectionPreviewControl : Control
             context.DrawEllipse(foreground, new Pen(Brush("AppBackground", Brushes.White), 1), Project(centroid), 3, 3);
         else Text(context, Strings.SectionDefinitionPreviewHint, new(8, Bounds.Height - HintHeight - (FitContent ? offset + PaddingAbove : 0)), secondary);
     }
-    // More room below than above: the width caption would otherwise seem to belong to the frame instead of its line.
+    // More room below than above: the lines of the width end here.
     private const double PaddingAbove = 4, PaddingBelow = 8, HintHeight = 18;
 
     private SectionPreviewDrawingLayout CreateLayout(SectionPreviewGeometry geometry, Size size) =>
@@ -153,7 +151,7 @@ public sealed class SectionPreviewControl : Control
         {
             using var formatted = SchematicText.Format(text, AppTypography.Typeface, AppTypography.Size("SecondarySize"), Brushes.Black);
             return new Size(formatted.Width, formatted.Height);
-        }, Compact, Presentation, OrientationPreview, AlignOrientationTopLeft, BothAxisPairs);
+        }, Presentation, OrientationPreview, AlignOrientationTopLeft, BothAxisPairs);
 
     /// <summary>The height the content needs once the drawing has reached the full <paramref name="width"/>; more height only adds blank space.</summary>
     public double? HeightAtFullWidth(double width) => Geometry is { } geometry && width >= 180

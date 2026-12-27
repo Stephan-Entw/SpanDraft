@@ -33,7 +33,6 @@ public sealed record PreviewDrawingAxis(SectionAxisDesignation Axis, Point Start
         ArrowBase - new Vector(-Direction.Y, Direction.X) * ArrowHalfWidth];
     internal Rect ArrowBounds => new(ArrowPoints.Min(p => p.X), ArrowPoints.Min(p => p.Y),
         ArrowPoints.Max(p => p.X) - ArrowPoints.Min(p => p.X), ArrowPoints.Max(p => p.Y) - ArrowPoints.Min(p => p.Y));
-    internal Point SolidEnd(bool compact) => compact ? ArrowBase : End;
 }
 
 /// <summary>The arc of the principal-axis angle from +y to +u with its caption; Sweep is the signed screen sweep in radians.</summary>
@@ -46,20 +45,20 @@ public sealed class SectionPreviewDrawingLayout
     public const double WebCaptionGap = 28;
     private static readonly (double Along, double Across) BesideArrow = (-7, 13);
     /// <summary>
-    /// The distance of the width dimension line from the profile, and of its caption from that line. The gap clears the ends of the
-    /// extension lines. The width lies below the profile, for a T section above its flange: from below, its extension lines would run
-    /// along the whole web and take the room of the other dimensions.
+    /// The distance of the width dimension line from the profile. The width lies below the profile, for a T section above its flange:
+    /// from below, its extension lines would run along the whole web and take the room of the other dimensions.
     /// </summary>
-    public const double WidthLineOffset = 28, WidthCaptionGap = 6;
+    public const double WidthLineOffset = 28;
     public const double WebHeightFraction = .70, TWebHeightFraction = .25;
     public const double RadiusLeaderAngleDegrees = 35, RadiusLeaderLength = 32;
-    private static class CompactMetrics
-    {
-        internal const double Left = 48, Right = 60, DetailGap = RadiusLeaderLength + 8, Top = 25;
-        internal const double Clearance = 2, HeightCaptionGap = 6, ViewportInset = 4;
-        internal const double FlangeCaptionGap = 3, FlangeExtension = PreviewDrawingArrow.Length + Clearance;
-        internal const double FlangeOffset = 22;
-    }
+    private const double SideMargin = 48, ViewportInset = 4, Clearance = 2, ExtensionOverrun = 5;
+    /// <summary>The room above the profile for the arrow and the name of its vertical axis.</summary>
+    private const double AxisNameRoom = 42;
+    /// <summary>The gaps between a dimension line and the caption above it; the larger ones clear the ends of the extension lines.</summary>
+    private const double CaptionGap = 3, HeightCaptionGap = 6, WidthCaptionGap = 6;
+    /// <summary>The lines of thicknesses that stand between the profile and its height or width.</summary>
+    private const double ThicknessOffset = 22, AngleThicknessOffset = 30, WebLineOffset = 26, WallLineOffset = 14;
+    private const double TubeLineOffset = 16, TubeCaptionGap = 18;
     private SectionPreviewDrawingLayout(double scale, Rect profileBounds, double height)
     { Scale = scale; ProfileBounds = profileBounds; _height = height; }
     private readonly double _height;
@@ -130,7 +129,12 @@ public sealed class SectionPreviewDrawingLayout
         }, Project);
     }
 
-    public static SectionPreviewDrawingLayout Create(SectionPreviewGeometry geometry, Size size, UnitDefinition unit, Func<TechnicalText, Size> measure, bool compact = false,
+    /// <summary>
+    /// The one dimensioned drawing of the application and the report. Height and flange or leg thickness stand beside each other on
+    /// the left, the width below with the web or wall thickness between it and the profile: the smaller dimension lies inside, and
+    /// every caption stands above its line. The space inside the profile is left to the radius and the axes.
+    /// </summary>
+    public static SectionPreviewDrawingLayout Create(SectionPreviewGeometry geometry, Size size, UnitDefinition unit, Func<TechnicalText, Size> measure,
         ResultPresentationOptions? presentation = null, bool orientationPreview = false, bool alignOrientationTopLeft = false,
         bool bothAxisPairs = false)
     {
@@ -140,48 +144,71 @@ public sealed class SectionPreviewDrawingLayout
                 : dimension.IsConfirmed || dimension.IsPending ? QuantityFormatter.FormatInputEquation("", dimension.Value, unit, presentation) : "");
         var labels = geometry.Dimensions.Values.ToDictionary(d => d.Key, Label);
         var textSizes = labels.ToDictionary(p => p.Key, p => measure(p.Value));
-        bool nestedFlange = compact && geometry.Dimensions.ContainsKey("tf");
-        double heightOffset = nestedFlange
-            ? CompactMetrics.FlangeOffset + textSizes["h"].Height + CompactMetrics.FlangeCaptionGap + 2 * CompactMetrics.Clearance : 22;
-        // Preserve the physical drawing envelope when changing the radius caption.
-        double detailWidth = geometry.Dimensions.Values.Where(IsDetail).Select(d => d.Key == "r" && (d.IsConfirmed || d.IsPending)
-            ? measure("R" + QuantityFormatter.FormatInput(d.Value, unit, presentation)).Width : textSizes[d.Key].Width).DefaultIfEmpty(48).Max();
-        double left = compact ? CompactMetrics.Left : geometry.Dimensions.ContainsKey("h") ? Math.Max(58, textSizes["h"].Width + 34) : 58;
-        double right = compact ? Math.Max(CompactMetrics.Right, detailWidth + CompactMetrics.DetailGap) : Math.Max(100, detailWidth + 52);
-        if (nestedFlange)
+        bool Has(string key) => geometry.Dimensions.ContainsKey(key);
+        bool angleSection = geometry.Type == SectionEditorType.Angle && Has("t");
+        bool webInside = geometry.Type is SectionEditorType.ISection or SectionEditorType.TSection && Has("tw");
+        bool webBelow = geometry.Type == SectionEditorType.USection && Has("tw");
+        bool wallBelow = geometry.Type == SectionEditorType.RectangularHollow && Has("t");
+        bool widthAbove = geometry.Type == SectionEditorType.TSection && Has("b");
+        string? leftThickness = angleSection ? "t" : Has("tf") ? "tf" : null;
+        // The second axis pair of an angle or a contour needs room for the name of v between the profile and the first line beside it.
+        double thicknessOffset = angleSection ? AngleThicknessOffset : ThicknessOffset;
+        double heightOffset = leftThickness is not null ? thicknessOffset + textSizes["h"].Height + CaptionGap + 2 * Clearance
+            : bothAxisPairs && geometry.IsContour && geometry.PrincipalAngle is not null ? AngleThicknessOffset + Clearance : ThicknessOffset;
+        double widthOffset = WidthLineOffset + (webBelow ? 23 : wallBelow ? 12 : 0);
+
+        double scale, profileLeft, profileTop;
+        if (orientationPreview)
         {
-            // Transfer only the missing caption space from right to left;
-            // the viewport and the profile's available width stay unchanged.
-            double transfer = Math.Max(0, heightOffset + textSizes["h"].Height + CompactMetrics.HeightCaptionGap
-                + CompactMetrics.ViewportInset - left);
-            left += transfer; right -= transfer;
+            double left = 38, right = 38;
+            const double top = 40, bottom = 32;
+            if (alignOrientationTopLeft)
+            {
+                // Reserve room for the negative axis stub and its stroke at the two canvas edges.
+                right += left - (AxisStartOverhang + 2);
+                left = AxisStartOverhang + 2;
+            }
+            double width = Math.Max(1, size.Width - left - right), height = Math.Max(1, size.Height - top - bottom);
+            scale = LargestScale(width, height);
+            profileLeft = alignOrientationTopLeft ? left : left + (width - geometry.Width * scale) / 2;
+            profileTop = alignOrientationTopLeft ? top : top + (height - geometry.Height * scale) / 2;
         }
-        // The caption of the width must fit below its line; otherwise the viewport would push it back onto the line.
-        double widthCaptionHeight = geometry.Dimensions.Values.Where(d => d.Key is "b" or "d" or "D").Select(d => textSizes[d.Key].Height).DefaultIfEmpty().Max();
-        double top = compact ? CompactMetrics.Top : 52;
-        double bottom = compact ? WidthLineOffset + WidthCaptionGap + widthCaptionHeight + CompactMetrics.ViewportInset : 90;
-        bool widthAbove = geometry.Type == SectionEditorType.TSection && geometry.Dimensions.ContainsKey("b");
-        if (widthAbove)
+        else
         {
-            top = WidthLineOffset + WidthCaptionGap + widthCaptionHeight + CompactMetrics.ViewportInset;
-            bottom = compact ? 12 : 52;
-            // The flange measure needs room beyond the name of the y axis.
-            if (!compact) right = Math.Max(right, detailWidth + 60);
+            double top = widthAbove ? WidthLineOffset + WidthCaptionGap + textSizes["b"].Height + ViewportInset : AxisNameRoom;
+            double bottom = widthAbove ? 12 : widthOffset + ExtensionOverrun + ViewportInset;
+            double left = Has("h") ? heightOffset + textSizes["h"].Height + HeightCaptionGap + ViewportInset : SideMargin;
+            double height = Math.Max(1, size.Height - top - bottom);
+            // A wide profile gives up a little of its size to stand in the middle, but not as much as the narrow report sketch would take.
+            double available = Math.Max(1, size.Width - left - SideMargin), centered = size.Width - 2 * Math.Max(left, SideMargin);
+            scale = LargestScale(centered >= .85 * available ? centered : available, height);
+            // The captions on the right depend on the width of the drawn profile, and this in turn on their room.
+            for (int step = 0; step < 50 && geometry.Width * scale > size.Width - left - RoomOnTheRight() + 1e-12; step++)
+                scale = Math.Max(1, size.Width - left - RoomOnTheRight()) / geometry.Width;
+            // Otherwise it leaves the middle only where a caption beside it needs the room.
+            double width = geometry.Width * scale;
+            profileLeft = Math.Max(left, Math.Min((size.Width - width) / 2, size.Width - RoomOnTheRight() - width));
+            profileTop = top + (height - geometry.Height * scale) / 2;
         }
-        if (orientationPreview) { left = 38; right = 38; top = 40; bottom = 32; }
-        bool topLeft = orientationPreview && alignOrientationTopLeft;
-        if (topLeft)
-        {
-            // Reserve room for the negative axis stub and its stroke at the two canvas edges.
-            right += left - (AxisStartOverhang + 2);
-            left = AxisStartOverhang + 2;
-        }
-        double width = Math.Max(1, size.Width - left - right), height = Math.Max(1, size.Height - top - bottom);
         // Match the reference's generous drawing space without enlarging the physical profile indefinitely.
-        double scale = Math.Min(Math.Min(width / geometry.Width, height / geometry.Height),
+        double LargestScale(double width, double height) => Math.Min(Math.Min(width / geometry.Width, height / geometry.Height),
             310 / Math.Max(geometry.Width, geometry.Height));
-        double profileLeft = topLeft ? left : left + (width - geometry.Width * scale) / 2;
-        double profileTop = topLeft ? top : top + (height - geometry.Height * scale) / 2;
+        double RoomOnTheRight()
+        {
+            double width = geometry.Width * scale, room = SideMargin;
+            void Reserve(double gap, string key) => room = Math.Max(room, gap + textSizes[key].Width + ViewportInset);
+            const double besideArrow = PreviewDrawingArrow.Length + Clearance;
+            if (!widthAbove)
+                foreach (string key in new[] { "b", "d", "D" }.Where(Has))
+                    if (!FitsBetween(key, width)) Reserve(ArrowsStandOutside(width) ? besideArrow : ExtensionOverrun, key);
+            if (webBelow && geometry.Dimensions["tw"].Value * scale + besideArrow + textSizes["tw"].Width + ViewportInset > width) Reserve(ExtensionOverrun, "tw");
+            if (webInside) Reserve(WebCaptionGap - (width - geometry.Dimensions["tw"].Value * scale) / 2, "tw");
+            if (wallBelow) { Reserve(besideArrow, "t"); Reserve(RadiusLeaderLength, "r"); }
+            if (geometry.Type == SectionEditorType.CircularHollow) Reserve(TubeCaptionGap, "t");
+            return room;
+        }
+        bool FitsBetween(string key, double length) => textSizes[key].Width + 2 * Clearance <= length;
+
         var bounds = new Rect(profileLeft, profileTop, geometry.Width * scale, geometry.Height * scale);
         var layout = new SectionPreviewDrawingLayout(scale, bounds, geometry.Height);
         var dimensions = new List<PreviewDrawingDimension>();
@@ -193,36 +220,37 @@ public sealed class SectionPreviewDrawingLayout
             Point center = axis.End + direction * offset.Along + new Vector(-direction.Y, direction.X) * offset.Across;
             return FitText(new Rect(center - new Vector(name.Width / 2, name.Height / 2), name), size);
         }
-        Rect Caption(string key, Point point, bool centered = false)
+        // Without room between the extension lines the caption stands beside the profile, above the extended line.
+        Rect CaptionAbove(string key, Point a, Point b, List<PreviewDrawingLine> lines, bool centered)
         {
-            var textSize = textSizes[key];
-            return FitText(new Rect(new Point(point.X - (centered ? textSize.Width / 2 : 0), point.Y), textSize), size);
+            var text = textSizes[key];
+            double y = a.Y - CaptionGap - text.Height, besideArrow = b.X + PreviewDrawingArrow.Length + Clearance;
+            if (centered && FitsBetween(key, b.X - a.X)) return new(new Point((a.X + b.X - text.Width) / 2, y), text);
+            double x = besideArrow;
+            if (centered || besideArrow + text.Width + ViewportInset > bounds.Right)
+                x = Math.Max(bounds.Right + ExtensionOverrun, centered && !ArrowsStandOutside(b.X - a.X) ? 0 : besideArrow);
+            lines[^1] = lines[^1] with { End = new(x + text.Width, a.Y) };
+            return new(new Point(x, y), text);
         }
         foreach (var dimension in geometry.Dimensions.Values.Where(d => !IsDetail(d)))
         {
             Point start = Project(dimension.Start), end = Project(dimension.End);
+            var text = textSizes[dimension.Key];
             bool vertical = dimension.Key == "h";
-            if (geometry.Type == SectionEditorType.TSection && vertical)
-                start = new(Project(geometry.Dimensions["tw"].Start).X, start.Y);
-            bool above = widthAbove && !vertical;
-            if (above) { start = bounds.TopLeft; end = bounds.TopRight; }
-            double measureY = above ? bounds.Top - WidthLineOffset : bounds.Bottom + WidthLineOffset;
+            if (vertical && widthAbove) start = new(Project(geometry.Dimensions["tw"].Start).X, start.Y);
+            if (!vertical && widthAbove) { start = bounds.TopLeft; end = bounds.TopRight; }
+            double measureY = widthAbove ? bounds.Top - WidthLineOffset : bounds.Bottom + widthOffset;
             Point a = vertical ? new(bounds.Left - heightOffset, start.Y) : new(start.X, measureY);
             Point b = vertical ? new(bounds.Left - heightOffset, end.Y) : new(end.X, measureY);
-            var normal = vertical ? new Vector(-5, 0) : new Vector(0, above ? -5 : 5);
+            var normal = vertical ? new Vector(-ExtensionOverrun, 0) : new Vector(0, widthAbove ? -ExtensionOverrun : ExtensionOverrun);
             var lines = new List<PreviewDrawingLine> { new(start + normal, a + normal), new(end + normal, b + normal) };
             var arrows = new List<PreviewDrawingArrow>();
             AddDimension(a, b, lines, arrows);
-            var caption = Caption(dimension.Key, vertical
-                ? new(a.X - textSizes[dimension.Key].Width - 8, (a.Y + b.Y - textSizes[dimension.Key].Height) / 2)
-                : new((a.X + b.X) / 2, above ? a.Y - WidthCaptionGap - textSizes[dimension.Key].Height : a.Y + WidthCaptionGap), !vertical);
-            if (compact && vertical)
-            {
-                var textSize = textSizes[dimension.Key];
-                caption = FitText(new Rect(a.X - textSize.Height - CompactMetrics.HeightCaptionGap,
-                    (a.Y + b.Y - textSize.Width) / 2, textSize.Height, textSize.Width), size);
-            }
-            dimensions.Add(new(dimension.Key, labels[dimension.Key], caption, lines, arrows, compact && vertical));
+            Rect caption = vertical
+                ? FitText(new Rect(a.X - text.Height - HeightCaptionGap, (a.Y + b.Y - text.Width) / 2, text.Height, text.Width), size)
+                : widthAbove ? FitText(new Rect(new Point((a.X + b.X - text.Width) / 2, a.Y - WidthCaptionGap - text.Height), text), size)
+                : CaptionAbove(dimension.Key, a, b, lines, centered: true);
+            dimensions.Add(new(dimension.Key, labels[dimension.Key], caption, lines, arrows, vertical));
         }
         {
             // Incomplete drawings use the envelope's center as a drawing reference,
@@ -231,25 +259,24 @@ public sealed class SectionPreviewDrawingLayout
             Point center = geometry.Centroid is { } centroid ? Project(centroid) : bounds.Center;
             bool principal = !bothAxisPairs && !reference && geometry.Type == SectionEditorType.Angle && geometry.PrincipalAngle is not null;
             double angle = principal ? geometry.PrincipalAngle!.Value : 0;
-            var axes = new List<PreviewDrawingAxis>();
             PreviewDrawingAxis Axis(SectionAxisDesignation axis, Vector direction)
             {
-                double DistanceToEdge(Vector ray)
-                {
-                    double horizontal = Math.Abs(ray.X) < 1e-12 ? double.PositiveInfinity : ((ray.X > 0 ? bounds.Right : bounds.Left) - center.X) / ray.X;
-                    double vertical = Math.Abs(ray.Y) < 1e-12 ? double.PositiveInfinity : ((ray.Y > 0 ? bounds.Bottom : bounds.Top) - center.Y) / ray.Y;
-                    return Math.Min(horizontal, vertical);
-                }
-                Point start = center - direction * (DistanceToEdge(-direction) + AxisStartOverhang);
-                Point end = center + direction * (DistanceToEdge(direction) + AxisEndOverhang);
+                var line = AxisLine(center, direction, bounds);
                 Size labelSize = measure(TechnicalSymbols.Axis(axis.ToString().ToLowerInvariant()));
-                Point labelCenter = end + direction * 10;
-                return new(axis, start, end, FitText(new Rect(labelCenter - new Vector(labelSize.Width / 2, labelSize.Height / 2), labelSize), size), reference);
+                Point labelCenter = line.End + direction * 10;
+                return new(axis, line.Start, line.End, FitText(new Rect(labelCenter - new Vector(labelSize.Width / 2, labelSize.Height / 2), labelSize), size), reference);
             }
-            axes.Add(Axis(principal ? SectionAxisDesignation.U : SectionAxisDesignation.Y, new(Math.Cos(angle), -Math.Sin(angle))));
-            axes.Add(Axis(principal ? SectionAxisDesignation.V : SectionAxisDesignation.Z, new(-Math.Sin(angle), -Math.Cos(angle))));
-            layout.Axes = axes;
+            layout.Axes =
+            [
+                Axis(principal ? SectionAxisDesignation.U : SectionAxisDesignation.Y, new(Math.Cos(angle), -Math.Sin(angle))),
+                Axis(principal ? SectionAxisDesignation.V : SectionAxisDesignation.Z, new(-Math.Sin(angle), -Math.Cos(angle)))
+            ];
         }
+        // The second axis pair is drawn last, but the radius caption keeps clear of it.
+        var principalAxes = bothAxisPairs && (geometry.Type == SectionEditorType.Angle || geometry.IsContour)
+            && geometry.PrincipalAngle is { } alpha && geometry.Centroid is { } principalCenter
+            ? new PrincipalAxisPair(Project(principalCenter), alpha, bounds, measure(AngleSymbol)) : null;
+
         Vector RadiusDirection(PreviewDimension dimension)
         {
             Vector direction = Project(dimension.Start) - Project(dimension.End);
@@ -257,16 +284,14 @@ public sealed class SectionPreviewDrawingLayout
             if (direction.Length == 0) direction = geometry.Type == SectionEditorType.TSection ? new Vector(1, 1) : new Vector(1, -1);
             return direction / direction.Length;
         }
-        bool hasFixedWebDimension = geometry.Type is SectionEditorType.ISection or SectionEditorType.USection or SectionEditorType.TSection;
-        bool IsFixedWebMeasure(string key) => hasFixedWebDimension && key == "tw";
+        bool IsWebInside(string key) => webInside && key == "tw";
         bool CaptionCoversMaterial(Rect text)
         {
             if (!bounds.Intersects(text)) return false;
             if (geometry.Type is not (SectionEditorType.ISection or SectionEditorType.USection or SectionEditorType.TSection or SectionEditorType.Angle)) return true;
-            bool angle = geometry.Type == SectionEditorType.Angle;
-            bool upperFlange = !angle, lowerFlange = geometry.Type != SectionEditorType.TSection;
-            double flange = geometry.Dimensions[angle ? "t" : "tf"].Value * scale;
-            double webRight = angle ? bounds.Left + flange : Project(geometry.Dimensions["tw"].End).X;
+            bool upperFlange = !angleSection, lowerFlange = geometry.Type != SectionEditorType.TSection;
+            double flange = geometry.Dimensions[angleSection ? "t" : "tf"].Value * scale;
+            double webRight = angleSection ? bounds.Left + flange : Project(geometry.Dimensions["tw"].End).X;
             double upper = bounds.Top + (upperFlange ? flange : 0), lower = bounds.Bottom - (lowerFlange ? flange : 0);
             if (text.Top < upper || text.Bottom > lower || text.Left <= webRight) return true;
             double radius = geometry.Dimensions["r"].Value * scale;
@@ -277,139 +302,136 @@ public sealed class SectionPreviewDrawingLayout
             return (upperFlange && topY < 0 && x * x + topY * topY > radius * radius)
                 || (lowerFlange && bottomY > 0 && x * x + bottomY * bottomY > radius * radius);
         }
-        IEnumerable<PreviewDrawingDimension> Candidates(PreviewDimension dimension)
+        // In the inner corner of an angle section and of a channel the radius shares its room with the axes.
+        PreviewDrawingLine[] cornerLines = geometry.Type is SectionEditorType.Angle or SectionEditorType.USection
+            ? [.. layout.Axes.Select(axis => new PreviewDrawingLine(axis.Start, axis.End)), .. principalAxes?.Lines ?? []] : [];
+        IEnumerable<(double Angle, double Length)> RadiusLeaders(Point tip)
         {
-            Point start = Project(dimension.Start), end = Project(dimension.End);
-            if (dimension.Key == "r")
+            if (cornerLines.Length > 0)
             {
-                Vector opening = RadiusDirection(dimension);
-                // Prefer a short technical leader attached to the actual arc point.
-                // Alternatives remain straight and geometry-relative when labels collide.
-                double[] angles = [RadiusLeaderAngleDegrees, 45, 20, 55, 10, 65, 5, 75, 2];
-                double[] lengths = [RadiusLeaderLength, 34, 36, 40, 48, 64, 80, 96, 112, 144, 176, 208, 240, 280, 320];
-                // The y axis of a T section lies close to the radius: there a short leader matters more than its angle.
-                var leaders = widthAbove
-                    ? new[] { angles.Where(a => a is >= 20 and <= 65), angles.Where(a => a is < 20 or > 65) }
-                        .SelectMany(group => lengths.SelectMany(length => group.Select(angle => (angle, length))))
-                    : angles.SelectMany(angle => lengths.Select(length => (angle, length)));
-                foreach (var (angle, length) in leaders)
+                // The shortest leader that crosses the fewest of these lines. A steep one runs along the web.
+                double Cost((double Angle, double Length) leader)
                 {
-                    double radians = angle * Math.PI / 180;
-                    var direction = new Vector(Math.Cos(radians), Math.Sign(opening.Y) * Math.Sin(radians));
-                    var leaderEnd = end + direction * length;
-                    var caption = new Rect(new Point(leaderEnd.X + 4, leaderEnd.Y - textSizes["r"].Height / 2), textSizes["r"]);
-                    if (!new Rect(size).Contains(caption) || direction.X * opening.X + direction.Y * opening.Y <= 0) continue;
-                    yield return new("r", labels["r"], caption, [new(end, leaderEnd)], [new(end, direction)]);
+                    double radians = leader.Angle * Math.PI / 180;
+                    var line = new PreviewDrawingLine(tip, tip + new Vector(Math.Cos(radians), -Math.Sin(radians)) * leader.Length);
+                    return leader.Length + 25 * cornerLines.Count(other => LinesCross(other, line))
+                        + .4 * Math.Abs(leader.Angle - RadiusLeaderAngleDegrees) + (leader.Angle > 50 ? 200 : 0);
                 }
-                yield break;
+                return Enumerable.Range(1, 42).SelectMany(step => Enumerable.Range(0, 60).Select(i => (Angle: step * 2d, Length: 24d + 3 * i))).OrderBy(Cost);
             }
-            bool vertical = dimension.Start.X == dimension.End.X;
-            bool leftFlange = compact && dimension.Key == "tf" && hasFixedWebDimension;
-            if (leftFlange)
+            // Prefer a short technical leader attached to the actual arc point.
+            // Alternatives remain straight and geometry-relative when labels collide.
+            double[] angles = [RadiusLeaderAngleDegrees, 45, 20, 55, 10, 65, 5, 75, 2];
+            double[] lengths = [RadiusLeaderLength, 34, 36, 40, 48, 64, 80, 96, 112, 144, 176, 208, 240, 280, 320];
+            // The y axis of a T section lies close to the radius: there a short leader matters more than its angle.
+            return widthAbove
+                ? new[] { angles.Where(a => a is >= 20 and <= 65), angles.Where(a => a is < 20 or > 65) }
+                    .SelectMany(group => lengths.SelectMany(length => group.Select(angle => (angle, length))))
+                : angles.SelectMany(angle => lengths.Select(length => (angle, length)));
+        }
+        IEnumerable<PreviewDrawingDimension> RadiusCandidates(PreviewDimension dimension)
+        {
+            Point tip = Project(dimension.End);
+            Vector opening = RadiusDirection(dimension);
+            foreach (var (angle, length) in RadiusLeaders(tip))
             {
-                // Project the same flange surfaces onto the left silhouette.
-                start = new(bounds.Left, start.Y); end = new(bounds.Left, end.Y);
-            }
-            // A web continues through the profile: moving its measure a fixed distance
-            // can still put the filled arrows on material. Include positions beyond
-            // the actual profile envelope, independently of its aspect ratio.
-            var horizontalOffsets = IsFixedWebMeasure(dimension.Key)
-                ? new[] { bounds.Bottom - bounds.Height * (geometry.Type == SectionEditorType.TSection ? TWebHeightFraction : WebHeightFraction) - start.Y }
-                : new[] { -24d, 24d, -40d, 40d, -56d, 56d, -72d, 72d, -88d, 88d, -104d, 104d }
-                    .Concat(new[] { 12d, 20d, 36d, 52d, 68d }.SelectMany(gap => new[] { bounds.Bottom + gap - start.Y, bounds.Top - gap - start.Y }));
-            var verticalOffsets = hasFixedWebDimension || compact
-                ? new[] { 32d, 36d, 38d, 46d, 60d, 6d, 10d, 14d, 18d, 22d, 26d,
-                    size.Width - bounds.Right - PreviewDrawingArrow.HalfWidth - 4 }
-                : new[] { 32d, 36d, 38d, 46d, 60d };
-            if (leftFlange)
-            {
-                verticalOffsets = [CompactMetrics.FlangeOffset];
-            }
-            foreach (double offset in vertical ? verticalOffsets : horizontalOffsets)
-            {
-                double measureX = leftFlange ? bounds.Left - offset : bounds.Right + offset;
-                Point a = vertical ? new(measureX, start.Y) : start + new Vector(0, offset);
-                Point b = vertical ? new(measureX, end.Y) : end + new Vector(0, offset);
-                var lines = new List<PreviewDrawingLine>(); var arrows = new List<PreviewDrawingArrow>();
-                if (vertical)
-                {
-                    double side = leftFlange ? -1 : 1;
-                    double contourGap = leftFlange ? CompactMetrics.Clearance : 4;
-                    lines.Add(new(start + new Vector(side * contourGap, 0), a + new Vector(side * 5, 0)));
-                    lines.Add(new(end + new Vector(side * contourGap, 0), b + new Vector(side * 5, 0)));
-                }
-                else
-                {
-                    var separation = new Vector(0, Math.Sign(offset) * 4);
-                    lines.Add(new(start + separation, a + separation)); lines.Add(new(end + separation, b + separation));
-                }
-                AddDimension(a, b, lines, arrows);
-                if (leftFlange)
-                {
-                    var textSize = textSizes[dimension.Key];
-                    var rotatedSize = new Size(textSize.Height, textSize.Width);
-                    // Keep the actual flange endpoints and outside arrows; extend the
-                    // measure beside the full rotated caption rather than its short thickness.
-                    double outerCenter = Math.Max(CompactMetrics.ViewportInset + rotatedSize.Height / 2,
-                        Math.Min(a.Y, b.Y) - CompactMetrics.FlangeExtension - rotatedSize.Height / 2);
-                    double axisY = layout.Axes.Single(axis => axis.Axis == SectionAxisDesignation.Y).Start.Y;
-                    IEnumerable<double> captionCenters = new[] { outerCenter,
-                        axisY - CompactMetrics.Clearance - rotatedSize.Height / 2,
-                        bounds.Top + CompactMetrics.Clearance + rotatedSize.Height / 2,
-                        CompactMetrics.ViewportInset + rotatedSize.Height / 2 };
-                    if (widthAbove)
-                    {
-                        // Between the extension lines of the height, directly below the flange arrow; above the flange only without room there.
-                        double arrowEnd = Math.Max(a.Y, b.Y) + PreviewDrawingArrow.Length, half = rotatedSize.Height / 2;
-                        double lowest = bounds.Bottom - CompactMetrics.Clearance - half, inside = Math.Min(arrowEnd + CompactMetrics.Clearance + half, lowest);
-                        if (inside - half >= arrowEnd + .5) captionCenters = captionCenters.Prepend(inside);
-                        // A long caption may begin beside the arrow rather than be left out.
-                        captionCenters = captionCenters.Append(lowest);
-                    }
-                    foreach (double centerY in captionCenters)
-                    {
-                        var caption = new Rect(new Point(a.X - CompactMetrics.FlangeCaptionGap - rotatedSize.Width,
-                            centerY - rotatedSize.Height / 2), rotatedSize);
-                        if (!new Rect(size).Contains(caption)) continue;
-                        var extended = lines.ToArray();
-                        // The measure line ends before the lower extension line of the height.
-                        double captionEnd = caption.Bottom + CompactMetrics.Clearance;
-                        if (widthAbove && caption.Bottom < bounds.Bottom) captionEnd = Math.Min(captionEnd, bounds.Bottom - CompactMetrics.Clearance);
-                        extended[^1] = new(new(a.X, Math.Min(Math.Min(lines[^1].Start.Y, lines[^1].End.Y), caption.Top - CompactMetrics.Clearance)),
-                            new(a.X, Math.Max(Math.Max(lines[^1].Start.Y, lines[^1].End.Y), captionEnd)));
-                        if (arrows.Any(arrow => arrow.Bounds.Intersects(caption))
-                            || extended.Any(line => IntersectsText(line, caption))) continue;
-                        yield return new(dimension.Key, labels[dimension.Key], caption, extended, arrows, true);
-                    }
-                    continue;
-                }
-                // Anchor the web caption to its right edge, independently of flange width.
-                foreach (double gap in IsFixedWebMeasure(dimension.Key)
-                    ? Enumerable.Range((int)WebCaptionGap, Math.Max(1,
-                        (int)Math.Floor(size.Width - b.X - textSizes[dimension.Key].Width - 4) - (int)WebCaptionGap + 1))
-                        .Select(gap => (double)gap) : new[] { 18d })
-                foreach (bool captionOnLeft in vertical && hasFixedWebDimension ? new[] { false, true } : new[] { false })
-                foreach (double captionOffset in vertical && hasFixedWebDimension
-                    ? new[] { 0d, -textSizes[dimension.Key].Height - 8, textSizes[dimension.Key].Height + 8 } : new[] { 0d })
-                {
-                    var caption = Caption(dimension.Key, new(vertical
-                        ? captionOnLeft ? a.X - gap - textSizes[dimension.Key].Width : a.X + gap
-                        : (IsFixedWebMeasure(dimension.Key) ? b.X : bounds.Right) + gap,
-                        (a.Y + b.Y - textSizes[dimension.Key].Height) / 2 + captionOffset));
-                    if (captionOnLeft ? caption.Right > a.X - 12
-                        : caption.Left < (vertical ? a.X + 12 : b.X + PreviewDrawingArrow.Length + 4)) continue;
-                    var candidateLines = lines.ToArray();
-                    if (!vertical) candidateLines[^1] = candidateLines[^1] with { End = new(caption.Left - 4, a.Y) };
-                    yield return new(dimension.Key, labels[dimension.Key], caption, candidateLines, arrows);
-                }
+                double radians = angle * Math.PI / 180;
+                var direction = new Vector(Math.Cos(radians), Math.Sign(opening.Y) * Math.Sin(radians));
+                var leaderEnd = tip + direction * length;
+                var caption = new Rect(new Point(leaderEnd.X + 4, leaderEnd.Y - textSizes["r"].Height / 2), textSizes["r"]);
+                if (!new Rect(size).Contains(caption) || direction.X * opening.X + direction.Y * opening.Y <= 0) continue;
+                yield return new("r", labels["r"], caption, [new(tip, leaderEnd)], [new(tip, direction)]);
             }
         }
+        // Flange or leg thickness beside the left silhouette, between the extension lines of the height.
+        IEnumerable<PreviewDrawingDimension> LeftThicknessCandidates(PreviewDimension dimension)
+        {
+            Point start = new(bounds.Left, Project(dimension.Start).Y), end = new(bounds.Left, Project(dimension.End).Y);
+            Point a = start - new Vector(thicknessOffset, 0), b = end - new Vector(thicknessOffset, 0);
+            var lines = new List<PreviewDrawingLine>
+            {
+                new(start - new Vector(Clearance, 0), a - new Vector(ExtensionOverrun, 0)),
+                new(end - new Vector(Clearance, 0), b - new Vector(ExtensionOverrun, 0))
+            };
+            var arrows = new List<PreviewDrawingArrow>();
+            AddDimension(a, b, lines, arrows);
+            var text = new Size(textSizes[dimension.Key].Height, textSizes[dimension.Key].Width);
+            double half = text.Height / 2, upper = Math.Min(a.Y, b.Y), lower = Math.Max(a.Y, b.Y);
+            double aboveArrow = Math.Max(ViewportInset + half, upper - PreviewDrawingArrow.Length - Clearance - half);
+            // Keep the actual flange endpoints and outside arrows; extend the
+            // measure beside the full rotated caption rather than its short thickness.
+            var centers = new List<double> { aboveArrow, bounds.Top + Clearance + half, (bounds.Top + upper) / 2, ViewportInset + half };
+            if (widthAbove)
+            {
+                // The flange lies on top: directly below its arrow; above the flange only without room there.
+                double belowArrow = lower + PreviewDrawingArrow.Length, lowest = bounds.Bottom - Clearance - half;
+                double inside = Math.Min(belowArrow + Clearance + half, lowest);
+                centers = [aboveArrow, ViewportInset + half];
+                if (inside - half >= belowArrow + .5) centers.Insert(0, inside);
+                // A long caption may begin beside the arrow rather than be left out.
+                centers.Add(lowest);
+            }
+            foreach (double center in centers)
+            {
+                var caption = new Rect(new Point(a.X - CaptionGap - text.Width, center - half), text);
+                if (!new Rect(size).Contains(caption)) continue;
+                // The measure line ends before the lower extension line of the height.
+                double captionEnd = caption.Bottom + Clearance;
+                if (widthAbove && caption.Bottom < bounds.Bottom) captionEnd = Math.Min(captionEnd, bounds.Bottom - Clearance);
+                PreviewDrawingLine[] extended = [lines[0], lines[1],
+                    new(new(a.X, Math.Min(Math.Min(lines[2].Start.Y, lines[2].End.Y), caption.Top - Clearance)),
+                        new(a.X, Math.Max(Math.Max(lines[2].Start.Y, lines[2].End.Y), captionEnd)))];
+                if (arrows.Any(arrow => arrow.Bounds.Intersects(caption)) || extended.Any(line => IntersectsText(line, caption))) continue;
+                yield return new(dimension.Key, labels[dimension.Key], caption, extended, arrows, true);
+            }
+        }
+        // Web or wall thickness between the profile and its width.
+        PreviewDrawingDimension ThicknessBelow(PreviewDimension dimension, double offset)
+        {
+            double y = bounds.Bottom + offset;
+            Point a = new(Project(dimension.Start).X, y), b = new(Project(dimension.End).X, y);
+            var overrun = new Vector(0, ExtensionOverrun);
+            var lines = new List<PreviewDrawingLine> { new(new Point(a.X, bounds.Bottom) + overrun, a + overrun), new(new Point(b.X, bounds.Bottom) + overrun, b + overrun) };
+            var arrows = new List<PreviewDrawingArrow>();
+            AddDimension(a, b, lines, arrows);
+            return new(dimension.Key, labels[dimension.Key], CaptionAbove(dimension.Key, a, b, lines, centered: false), lines, arrows);
+        }
+        // The web of I and T sections at a prescribed relative height, the wall of a tube above it: the caption stands at the end of the line.
+        IEnumerable<PreviewDrawingDimension> ThicknessAcrossCandidates(PreviewDimension dimension)
+        {
+            Point start = Project(dimension.Start), end = Project(dimension.End);
+            double y = webInside ? bounds.Bottom - bounds.Height * (geometry.Type == SectionEditorType.TSection ? TWebHeightFraction : WebHeightFraction)
+                : bounds.Top - TubeLineOffset;
+            Point a = new(start.X, y), b = new(end.X, y);
+            var separation = new Vector(0, Math.Sign(y - start.Y) * 4);
+            var lines = new List<PreviewDrawingLine> { new(start + separation, a + separation), new(end + separation, b + separation) };
+            var arrows = new List<PreviewDrawingArrow>();
+            AddDimension(a, b, lines, arrows);
+            var text = textSizes[dimension.Key];
+            double first = webInside ? b.X + WebCaptionGap : bounds.Right + TubeCaptionGap;
+            // Anchor the web caption to its right edge, independently of flange width.
+            int further = webInside ? Math.Max(0, (int)Math.Floor(size.Width - first - text.Width - ViewportInset)) : 0;
+            for (int gap = 0; gap <= further; gap++)
+            {
+                var caption = FitText(new Rect(new Point(first + gap, y - text.Height / 2), text), size);
+                if (caption.Left < b.X + PreviewDrawingArrow.Length + 4) continue;
+                yield return new(dimension.Key, labels[dimension.Key], caption, [lines[0], lines[1], lines[2] with { End = new(caption.Left - 4, y) }], arrows);
+            }
+        }
+        IEnumerable<PreviewDrawingDimension> Candidates(PreviewDimension dimension) =>
+            dimension.Key == "r" ? RadiusCandidates(dimension)
+            : dimension.Key == leftThickness ? LeftThicknessCandidates(dimension)
+            : webBelow ? [ThicknessBelow(dimension, WebLineOffset)]
+            // Beside a very flat tube the caption gives way to the arrow of y.
+            : wallBelow ? new[] { WallLineOffset, 17, 20, 23 }.Select(offset => ThicknessBelow(dimension, offset))
+            : ThicknessAcrossCandidates(dimension);
+
         bool ConflictingLines(PreviewDrawingDimension first, PreviewDrawingDimension second)
         {
             // A fixed web measure can intersect the straight radius leader; keep
             // its endpoint extensions protected and check all captions and heads.
-            var firstLines = IsFixedWebMeasure(first.Key) && second.Key == "r" ? first.Lines.Take(2) : first.Lines;
-            var secondLines = IsFixedWebMeasure(second.Key) && first.Key == "r" ? second.Lines.Take(2) : second.Lines;
+            var firstLines = IsWebInside(first.Key) && second.Key == "r" ? first.Lines.Take(2) : first.Lines;
+            var secondLines = IsWebInside(second.Key) && first.Key == "r" ? second.Lines.Take(2) : second.Lines;
             return firstLines.Any(line => secondLines.Any(other => LinesCross(line, other)));
         }
         bool allowLeaderCrossings = false;
@@ -427,26 +449,32 @@ public sealed class SectionPreviewDrawingLayout
                 || candidate.Lines.Any(line => IntersectsText(line, name)) || candidate.Arrows.Any(a => a.Bounds.Intersects(name))
                 || candidate.Key == "r" && IntersectsText(candidate.Lines[0], axis.ArrowBounds.Inflate(1));
         }
+        bool ObstructsCorner(PreviewDrawingDimension radius)
+        {
+            var leader = radius.Lines[0];
+            return cornerLines.Any(line => IntersectsText(line, radius.TextBounds.Inflate(1.5)))
+                || layout.Axes.Any(axis => IntersectsText(leader, axis.ArrowBounds.Inflate(1)))
+                || principalAxes?.AngleName is { } name && (name.Inflate(1).Intersects(radius.TextBounds) || IntersectsText(leader, name))
+                || geometry.Centroid is { } centroid && IntersectsText(leader, new Rect(Project(centroid) - new Vector(5, 5), new Size(10, 10)));
+        }
         bool Fits(PreviewDrawingDimension candidate)
         {
             if (candidate.Lines.Any(line => IntersectsText(line, candidate.TextBounds))
-                || namedAxes is not null && namedAxes.Any(axis => ObstructsAxis(candidate, axis))) return false;
+                || namedAxes is not null && namedAxes.Any(axis => ObstructsAxis(candidate, axis))
+                || candidate.Key == "r" && cornerLines.Length > 0 && ObstructsCorner(candidate)) return false;
             var text = candidate.TextBounds.Inflate(2);
             // Web and radius captions can use the empty space beside the web.
-            if (IsFixedWebMeasure(candidate.Key) || candidate.Key == "r"
+            if (IsWebInside(candidate.Key) || candidate.Key == "r"
                 ? CaptionCoversMaterial(text) : bounds.Intersects(text)) return false;
             var viewport = new Rect(size);
-            if (compact && (!viewport.Contains(candidate.TextBounds)
-                || layout.Axes.Any(axis => axis.ArrowBounds.Inflate(CompactMetrics.Clearance).Intersects(candidate.TextBounds)
-                    || IntersectsText(new(axis.Start, axis.End), candidate.TextBounds)))) return false;
+            if (!viewport.Contains(candidate.TextBounds)
+                || layout.Axes.Any(axis => axis.ArrowBounds.Inflate(Clearance).Intersects(candidate.TextBounds)
+                    || IntersectsText(new(axis.Start, axis.End), candidate.TextBounds))) return false;
             if (candidate.Arrows.Any(arrow => !viewport.Contains(arrow.Bounds))
                 || candidate.Lines.Any(line => !viewport.Contains(line.Start) || !viewport.Contains(line.End))) return false;
-            var measureLine = candidate.Key == "r" ? candidate.Lines[0] : candidate.Lines[2];
-            if (candidate.Key != "r" && !IsFixedWebMeasure(candidate.Key) && (IntersectsText(measureLine, bounds.Inflate(1))
-                || candidate.Arrows.Any(arrow => arrow.Bounds.Intersects(bounds.Inflate(1))))) return false;
             // Even subpixel separation from the centroid axis must not move the
             // web away from its prescribed relative height.
-            if (!IsFixedWebMeasure(candidate.Key) && layout.Axes.Any(axis => LiesOnAxis(measureLine, axis))) return false;
+            if (candidate.Key == "r" && layout.Axes.Any(axis => LiesOnAxis(candidate.Lines[0], axis))) return false;
             return !dimensions.Any(other => text.Intersects(other.TextBounds.Inflate(2))
                 || candidate.Lines.Any(line => IntersectsText(line, other.TextBounds))
                 || other.Lines.Any(line => IntersectsText(line, candidate.TextBounds))
@@ -454,15 +482,13 @@ public sealed class SectionPreviewDrawingLayout
                 || candidate.Arrows.Any(arrow => arrow.Bounds.Intersects(other.TextBounds))
                 || other.Arrows.Any(arrow => arrow.Bounds.Intersects(candidate.TextBounds)));
         }
-        // Resolve the fixed web and its straight radius line before the flange's
-        // flexible outer annotation, so impossible radius positions are tried once.
-        var details = geometry.Dimensions.Values.Where(IsDetail).OrderBy(d => hasFixedWebDimension
-            ? d.Key switch { "tw" => 0, "r" => 1, _ => 2 } : d.Key == "r" ? 1 : 0).ToArray();
+        // The thicknesses have few places; the radius takes what they leave.
+        var details = geometry.Dimensions.Values.Where(IsDetail).OrderBy(d => d.Key == "r").ToArray();
         var candidates = details.Select(d => Candidates(d)
             .DistinctBy(candidate => (candidate.TextBounds, candidate.Lines[0], candidate.Lines[^1])).ToArray()).ToArray();
         var sourceAxes = layout.Axes;
         var axisSizes = sourceAxes.ToDictionary(a => a.Axis, a => measure(TechnicalSymbols.Axis(a.Axis.ToString().ToLowerInvariant())));
-        bool preferAxisTip = compact;
+        bool preferAxisTip = true;
         bool PlaceAxisLabels()
         {
             if (namedAxes is not null) { layout.Axes = namedAxes; return true; }
@@ -474,19 +500,19 @@ public sealed class SectionPreviewDrawingLayout
                 Size labelSize = axisSizes[axis.Axis];
                 var distances = new[] { 10d, 26d, 42d };
                 var offsets = new[] { 0d, 20d, -20d, 40d, -40d, 60d, -60d };
-                // Prefer another tip gap on the horizontal axis before moving y
-                // vertically. Keep the editor's and other axes' candidate order.
-                var positions = compact && axis.Axis == SectionAxisDesignation.Y
+                // Prefer another tip gap on the horizontal axis before moving y vertically.
+                var positions = axis.Axis == SectionAxisDesignation.Y
                     ? offsets.SelectMany(offset => distances.Select(distance => (distance, offset)))
                     : distances.SelectMany(distance => offsets.Select(offset => (distance, offset)));
+                if (axis.Axis is SectionAxisDesignation.U or SectionAxisDesignation.V) positions = BesideTheEndNext(positions);
                 if (preferAxisTip && axis.Axis == SectionAxisDesignation.Y) positions = positions.Take(1);
-                foreach (var (distance, offset) in positions)
+                foreach (var position in positions)
                 {
-                    var label = AxisName(axis, labelSize, (distance, offset));
-                    if (compact && sourceAxes.Any(other => other.ArrowBounds.Inflate(CompactMetrics.Clearance).Intersects(label)
-                        || IntersectsText(new(other.Start, other.End), label.Inflate(CompactMetrics.Clearance)))) continue;
+                    var label = AxisName(axis, labelSize, position);
+                    if (sourceAxes.Any(other => other.ArrowBounds.Inflate(Clearance).Intersects(label)
+                        || IntersectsText(new(other.Start, other.End), label.Inflate(Clearance)))) continue;
                     if (bounds.Intersects(label) || placed.Any(a => a.LabelBounds.Inflate(4).Intersects(label))
-                        || dimensions.Any(d => d.TextBounds.Inflate(compact ? CompactMetrics.Clearance : 4).Intersects(label)
+                        || dimensions.Any(d => d.TextBounds.Inflate(Clearance).Intersects(label)
                             || d.Lines.Any(line => IntersectsText(line, label))
                             || d.Arrows.Any(arrow => arrow.Bounds.Intersects(label)))) continue;
                     placed.Add(axis with { LabelBounds = label });
@@ -522,7 +548,7 @@ public sealed class SectionPreviewDrawingLayout
             namedAxes = null;
             placed = Search();
         }
-        if (!placed && preferAxisTip)
+        if (!placed)
         {
             // Try the existing dimension alternatives before moving y away
             // from its tip; relax that preference only if none of them fit.
@@ -539,70 +565,104 @@ public sealed class SectionPreviewDrawingLayout
         if (!placed)
         {
             // Keep the direct topology even in viewports too small to fit every annotation.
-            foreach (var group in candidates) if (group.Length > 0) dimensions.Add(group[0]);
+            foreach (var group in candidates) if (group.Length > 0) dimensions.Add(group.FirstOrDefault(Fits) ?? group[0]);
             PlaceAxisLabels();
         }
         layout.Dimensions = dimensions;
-        if (bothAxisPairs && (geometry.Type == SectionEditorType.Angle || geometry.IsContour) && geometry.PrincipalAngle is { } alpha && geometry.Centroid is { } centroidPoint)
-            layout.AddPrincipalAnnotations(Project(centroidPoint), alpha, bounds, size, measure);
+        if (principalAxes is not null)
+        {
+            double leg = angleSection ? geometry.Dimensions["t"].Value * scale : 0;
+            Rect[] material = angleSection
+                ? [new(bounds.Left, bounds.Top, leg, bounds.Height), new(bounds.Left, bounds.Bottom - leg, bounds.Width, leg)] : [bounds];
+            layout.AddPrincipalAnnotations(principalAxes, material, size, measure);
+        }
         return layout;
+    }
+
+    private static readonly TechnicalText AngleSymbol = new(new TechnicalRun("α", Role: TechnicalRole.Variable));
+
+    /// <summary>First the given place at the end of an axis, then beside this end, only then the places farther away.</summary>
+    private static IEnumerable<(double Along, double Across)> BesideTheEndNext(IEnumerable<(double Along, double Across)> places) =>
+        places.Take(1).Concat([BesideArrow, (BesideArrow.Along, -BesideArrow.Across)]).Concat(places.Skip(1));
+
+    /// <summary>An axis through the center that leaves the profile's envelope at both ends.</summary>
+    private static PreviewDrawingLine AxisLine(Point center, Vector direction, Rect bounds)
+    {
+        double DistanceToEdge(Vector ray)
+        {
+            double horizontal = Math.Abs(ray.X) < 1e-12 ? double.PositiveInfinity : ((ray.X > 0 ? bounds.Right : bounds.Left) - center.X) / ray.X;
+            double vertical = Math.Abs(ray.Y) < 1e-12 ? double.PositiveInfinity : ((ray.Y > 0 ? bounds.Bottom : bounds.Top) - center.Y) / ray.Y;
+            return Math.Min(horizontal, vertical);
+        }
+        return new(center - direction * (DistanceToEdge(-direction) + AxisStartOverhang), center + direction * (DistanceToEdge(direction) + AxisEndOverhang));
+    }
+
+    /// <summary>The lines of the principal axes u and v and of the arc from +y to +u, with the preferred place of its caption.</summary>
+    private sealed class PrincipalAxisPair
+    {
+        internal PrincipalAxisPair(Point center, double alpha, Rect bounds, Size angleName)
+        {
+            Center = center; Alpha = alpha;
+            Radius = Math.Clamp(Math.Min(bounds.Width, bounds.Height) * .5, 22, 34);
+            U = AxisLine(center, new(Math.Cos(alpha), -Math.Sin(alpha)), bounds);
+            V = AxisLine(center, new(-Math.Sin(alpha), -Math.Cos(alpha)), bounds);
+            Point named = center + Middle * (Radius + 9);
+            AngleName = new Rect(named - new Vector(angleName.Width / 2, angleName.Height / 2), angleName);
+        }
+        internal Point Center { get; }
+        internal double Alpha { get; }
+        internal double Radius { get; }
+        internal PreviewDrawingLine U { get; }
+        internal PreviewDrawingLine V { get; }
+        internal Rect AngleName { get; }
+        internal Vector Middle => new(Math.Cos(Alpha / 2), -Math.Sin(Alpha / 2));
+        internal Point OnArc(double part) => Center + new Vector(Math.Cos(Alpha * part), -Math.Sin(Alpha * part)) * Radius;
+        internal IEnumerable<PreviewDrawingLine> Lines =>
+            [U, V, .. Enumerable.Range(0, 6).Select(i => new PreviewDrawingLine(OnArc(i / 6d), OnArc((i + 1) / 6d)))];
     }
 
     /// <summary>
     /// Principal axes u and v (dashed) and the angle arc from +y to +u. The angle is the signed one of the properties: the arc
-    /// turns the same way and ends on the drawn +u axis. Captions avoid the existing dimension texts and axis labels.
+    /// turns the same way and ends on the drawn +u axis. Captions avoid the profile, the axes and the existing captions.
     /// </summary>
-    private void AddPrincipalAnnotations(Point center, double alpha, Rect bounds, Size size, Func<TechnicalText, Size> measure)
+    private void AddPrincipalAnnotations(PrincipalAxisPair pair, IReadOnlyList<Rect> material, Size size, Func<TechnicalText, Size> measure)
     {
-        var uDirection = new Vector(Math.Cos(alpha), -Math.Sin(alpha));
-        var vDirection = new Vector(-Math.Sin(alpha), -Math.Cos(alpha));
         var occupied = new List<Rect>(Dimensions.Select(d => d.TextBounds.Inflate(2)));
         occupied.AddRange(Axes.Select(a => a.LabelBounds.Inflate(2)));
         Rect? Place(Point anchor, Vector direction, Size label, double[] distances, double[] offsets, bool required = true)
         {
             var normal = new Vector(-direction.Y, direction.X);
             Rect first = default;
-            foreach (var distance in distances)
-            foreach (var offset in offsets)
+            foreach (var (distance, offset) in BesideTheEndNext(distances.SelectMany(distance => offsets.Select(offset => (distance, offset)))))
             {
                 var c = anchor + direction * distance + normal * offset;
                 var rect = FitText(new Rect(c - new Vector(label.Width / 2, label.Height / 2), label), size);
                 if (first == default) first = rect;
-                if (!occupied.Any(o => o.Intersects(rect)) && !Dimensions.Any(d => d.Lines.Any(line => IntersectsText(line, rect.Inflate(2)))
-                    || d.Arrows.Any(arrow => arrow.Bounds.Intersects(rect))))
+                if (!occupied.Any(o => o.Intersects(rect)) && !material.Any(m => m.Inflate(1).Intersects(rect))
+                    && !IntersectsText(pair.U, rect) && !IntersectsText(pair.V, rect)
+                    && !Axes.Any(a => IntersectsText(new(a.Start, a.End), rect.Inflate(1)) || a.ArrowBounds.Inflate(1).Intersects(rect))
+                    && !Dimensions.Any(d => d.Lines.Any(line => IntersectsText(line, rect.Inflate(2))) || d.Arrows.Any(arrow => arrow.Bounds.Intersects(rect))))
                 { occupied.Add(rect.Inflate(2)); return rect; }
             }
             if (!required) return null;
             occupied.Add(first.Inflate(2));
             return first;
         }
-        double Edge(Vector ray)
-        {
-            double horizontal = Math.Abs(ray.X) < 1e-12 ? double.PositiveInfinity : ((ray.X > 0 ? bounds.Right : bounds.Left) - center.X) / ray.X;
-            double vertical = Math.Abs(ray.Y) < 1e-12 ? double.PositiveInfinity : ((ray.Y > 0 ? bounds.Bottom : bounds.Top) - center.Y) / ray.Y;
-            return Math.Min(horizontal, vertical);
-        }
         var axes = new List<PreviewDrawingAxis>();
-        foreach (var (designation, direction) in new[] { (SectionAxisDesignation.U, uDirection), (SectionAxisDesignation.V, vDirection) })
+        foreach (var (designation, line) in new[] { (SectionAxisDesignation.U, pair.U), (SectionAxisDesignation.V, pair.V) })
         {
-            Point start = center - direction * (Edge(-direction) + AxisStartOverhang);
-            Point end = center + direction * (Edge(direction) + AxisEndOverhang);
-            var text = TechnicalSymbols.Axis(designation.ToString().ToLowerInvariant());
-            // The caption belongs to the positive end unless that end is crowded: the height dimension sits at the left, so an axis
-            // pointing left carries its caption at the free negative end (lower right), as in the reference.
-            var size2 = measure(text);
-            var ends = direction.X < -.3 ? new[] { (start, -direction), (end, direction) } : new[] { (end, direction), (start, -direction) };
-            var label = Place(ends[0].Item1, ends[0].Item2, size2, [10, 22], [0, 14, -14], required: false)
-                ?? Place(ends[1].Item1, ends[1].Item2, size2, [10, 22], [0, 14, -14], required: false)
-                ?? Place(end, direction, size2, [10, 22, 34], [0, 14, -14]);
-            axes.Add(new PreviewDrawingAxis(designation, start, end, label!.Value) { IsPrincipal = true });
+            Vector direction = line.End - line.Start; direction /= direction.Length;
+            var label = measure(TechnicalSymbols.Axis(designation.ToString().ToLowerInvariant()));
+            // The caption belongs to the positive end unless that end is crowded.
+            Rect name = Place(line.End, direction, label, [10, 22], [0, 14, -14], required: false)
+                ?? Place(line.Start, -direction, label, [10, 22], [0, 14, -14], required: false)
+                ?? Place(line.End, direction, label, [10, 22, 34], [0, 14, -14])!.Value;
+            axes.Add(new PreviewDrawingAxis(designation, line.Start, line.End, name) { IsPrincipal = true });
         }
         PrincipalAxes = axes;
-        double radius = Math.Clamp(Math.Min(bounds.Width, bounds.Height) * .5, 22, 34);
-        var alphaText = new TechnicalText(new TechnicalRun("α", Role: TechnicalRole.Variable));
-        var middle = new Vector(Math.Cos(alpha / 2), -Math.Sin(alpha / 2));
-        var captionRect = Place(center, middle, measure(alphaText), [radius + 9, radius + 16, radius + 24], [0, 8, -8])!.Value;
-        AngleArc = new(center, radius, center + new Vector(radius, 0), center + uDirection * radius, alpha > 0, captionRect);
+        // A small angle leaves no room between its axes: then the caption stands above them.
+        var caption = Place(pair.Center, pair.Middle, measure(AngleSymbol), [pair.Radius + 9, pair.Radius + 16, pair.Radius + 24], [0, 8, -8, -20, 20])!.Value;
+        AngleArc = new(pair.Center, pair.Radius, pair.OnArc(0), pair.OnArc(1), pair.Alpha > 0, caption);
     }
     private static bool IsDetail(PreviewDimension dimension) => dimension.Key is "t" or "tw" or "tf" or "r";
     private static Rect FitText(Rect rect, Size viewport) => new(new Point(
@@ -647,13 +707,15 @@ public sealed class SectionPreviewDrawingLayout
             && Math.Min(Math.Abs(Cross(start, ray)), Math.Abs(Cross(end, ray))) < 6;
     }
 
+    private static bool ArrowsStandOutside(double length) => length < 2 * PreviewDrawingArrow.Length + 8;
+
     private static void AddDimension(Point start, Point end, List<PreviewDrawingLine> lines, List<PreviewDrawingArrow> arrows)
     {
         Vector direction = end - start;
         double length = direction.Length;
         if (length <= 0) return;
         direction /= length;
-        bool outside = length < 2 * PreviewDrawingArrow.Length + 8;
+        bool outside = ArrowsStandOutside(length);
         double extension = PreviewDrawingArrow.Length + 3;
         lines.Add(new(outside ? start - direction * extension : start, outside ? end + direction * extension : end));
         arrows.Add(new(start, outside ? -direction : direction));

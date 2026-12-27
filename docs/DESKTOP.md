@@ -190,9 +190,16 @@ dimensions, as a name.
 
 The drawing of a contour shows its width and height, never thicknesses or radii: a
 free contour does not define them. They are measured between the outermost points of
-the outer contour and are results, so rounding is not marked with ≈. Library, CAD
-import and report place them by the rules that apply to the parametric shapes. Only a
-parametric T section carries its width above the flange instead of below the profile.
+the outer contour and are results, so rounding is not marked with ≈.
+
+Library, editor, CAD import and report share one dimensioned drawing. The height
+stands on the left with the flange or leg thickness between it and the profile, the
+width below with the web thickness of a channel or the wall of a rectangular tube
+between it and the profile. Captions of outer dimensions stand above their line,
+beside the profile where the extension lines leave no room. The radius of an open
+section and the web of I and T sections are dimensioned inside the profile, clear of
+the axes. Only a parametric T section carries its width above the flange. The report
+draws the principal axes of an angle alone, the application both axis pairs.
 
 Two contours are the same definition only if their stored elements are equal:
 order, points, arc centres, directions and the point that fixes the radius of

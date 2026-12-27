@@ -141,7 +141,7 @@ public sealed class ReportGraphicsTests : ProjectReportTestSupport
             SectionDefinitionViewModel.PresetValues(section), section);
         var viewport = new Size(area.Width / ReportVisuals.PointsPerDip, area.Height / ReportVisuals.PointsPerDip);
         var layout = SectionPreviewDrawingLayout.Create(geometry, viewport, UnitProfile.Default[QuantityKind.SectionDimension],
-            text => SchematicText.Measure(text, AppTypography.Typeface, 12), compact: true);
+            text => SchematicText.Measure(text, AppTypography.Typeface, 12));
         Assert.All(layout.Dimensions, d => Assert.True(new Rect(viewport).Contains(d.TextBounds), d.Key));
         Assert.All(layout.Axes, a => Assert.True(new Rect(viewport).Contains(a.LabelBounds), a.Axis.ToString()));
         var y = layout.Axes.Single(a => a.Axis == SectionAxisDesignation.Y);
