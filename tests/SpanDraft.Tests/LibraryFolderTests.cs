@@ -681,6 +681,100 @@ public sealed class LibraryFolderTests
         await edition.ReloadAsync(); Assert.Equal(["A", "New"], edition.SectionNames);
     }
 
+    // ---- the wanted folder is in use already ------------------------------------------------------------------------
+
+    /// <summary>Guards against a change that waits for itself; a passing one never gets near it.</summary>
+    private static async Task ChangeInTime(LibraryFolder folder, LibraryFolderPreview preview)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        limit.CancelAfter(TimeSpan.FromSeconds(10));
+        await folder.ChangeAsync(preview, limit.Token);
+    }
+
+    /// <summary>
+    /// Two instances with the libraries in one folder and the folder both are about to choose. The data area is the shared
+    /// folder or a separate one; the folder left is the shared or a chosen one, the folder wanted a chosen or the shared one.
+    /// </summary>
+    private static async Task<(Edition First, Edition Second, Files Files, string Target)> SameWish(string area)
+    {
+        string local = area == "one area" ? Shared : Installer, target = area == "back to shared" ? Shared : Chosen;
+        var files = Before(local, SectionBytes("A"), MaterialBytes("M")); files.Directories.Add(Chosen);
+        string elsewhere = TestPath("elsewhere"); files.Directories.Add(elsewhere);
+        var first = await new Edition(files, local).LoadAsync();
+        if (area is "chosen before" or "back to shared") await first.ChangeAsync(elsewhere);
+        if (area == "back to shared") Assert.True((await first.AddAsync("Later")).Succeeded);
+        return (first, await new Edition(files, local).LoadAsync(), files, target);
+    }
+
+    [Theory]
+    [InlineData("one area")]
+    [InlineData("separate areas")]
+    [InlineData("chosen before")]
+    [InlineData("back to shared")]
+    public async Task AChangeThatAnotherInstanceMadeAlreadyIsFulfilledWithoutTouchingAnything(string area)
+    {
+        var (first, second, files, target) = await SameWish(area);
+        var (mine, theirs) = (await first.Folder.InspectAsync(target), await second.Folder.InspectAsync(target));
+        await ChangeInTime(first.Folder, mine);
+        var before = files.Data.ToDictionary(); int writes = files.Writes.Count, versions = files.VersionWrites.Count;
+
+        await ChangeInTime(second.Folder, theirs);
+
+        Assert.Equal(target, second.Folder.Current);
+        Assert.Equal(before.OrderBy(f => f.Key), files.Data.OrderBy(f => f.Key));
+        Assert.Equal((writes, versions), (files.Writes.Count, files.VersionWrites.Count));
+        // Every lock is free again, and both go on in the folder.
+        await second.ReloadAsync(); await first.ReloadAsync();
+        Assert.True((await second.AddAsync("Second")).Succeeded); Assert.True((await second.MaterialService.AddAsync(MaterialEntry("Second"))).Succeeded);
+        await ChangeInTime(second.Folder, await second.Folder.InspectAsync(TestPath("elsewhere")));
+    }
+
+    [Theory]
+    [InlineData("one area")]
+    [InlineData("separate areas")]
+    [InlineData("chosen before")]
+    [InlineData("back to shared")]
+    public async Task TwoOverlappingChangesToOneFolderBothSucceedAndCopyOnce(string area)
+    {
+        var (first, second, files, target) = await SameWish(area);
+        var (mine, theirs) = (await first.Folder.InspectAsync(target), await second.Folder.InspectAsync(target));
+        Task? overlapping = null;
+        // The first one decided everything already and is about to note the folder.
+        files.BeforeWrite = async (path, _, _) =>
+        {
+            if (path != Path.Combine(Shared, LibraryFolder.NoteName)) return;
+            files.BeforeWrite = null;
+            overlapping = Task.Run(() => ChangeInTime(second.Folder, theirs));
+            await Task.WhenAny(overlapping, Task.Delay(100));
+        };
+
+        await ChangeInTime(first.Folder, mine);
+        await overlapping!;
+
+        Assert.Equal((target, target), (first.Folder.Current, second.Folder.Current));
+        await second.ReloadAsync();
+        Assert.Equal(area == "back to shared" ? ["A", "Later"] : ["A"], second.SectionNames);
+        Assert.Equal(area == "back to shared" ? 3 : 2, (await second.SectionService.ListVersionsAsync()).Versions.Count);
+    }
+
+    [Theory]
+    [InlineData("gone")]
+    [InlineData("another")]
+    public async Task AFolderThatIsInUseButNotTheSameAnyMoreIsNoFulfilledChange(string mark)
+    {
+        var (first, second, files, target) = await SameWish("separate areas");
+        var (mine, theirs) = (await first.Folder.InspectAsync(target), await second.Folder.InspectAsync(target));
+        await ChangeInTime(first.Folder, mine);
+        string path = Path.Combine(target, LibraryFolder.MarkName);
+        if (mark == "gone") files.Data.TryRemove(path, out _);
+        else files.Data[path] = Encoding.UTF8.GetBytes("""{"format":"SpanDraft.LibraryFolder","formatVersion":1,"id":"other"}""");
+        var before = files.Data.ToDictionary();
+
+        await Assert.ThrowsAsync<LibraryFolderChangedException>(() => ChangeInTime(second.Folder, theirs));
+
+        Assert.Equal(before.OrderBy(f => f.Key), files.Data.OrderBy(f => f.Key));
+    }
+
     // ---- an instance that does not know of a change yet --------------------------------------------------------------
 
     /// <summary>

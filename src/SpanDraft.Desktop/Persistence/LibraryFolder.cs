@@ -307,6 +307,23 @@ public sealed class LibraryFolder
     private static bool SameFolder(string a, string b) => string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)),
         Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)), OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
+    /// <summary>Whether two paths lead to one folder, however they are spelled: what is written in one is found in the other.</summary>
+    private async Task<bool> IsOneFolderAsync(string folder, string other)
+    {
+        if (SameFolder(folder, other)) return true;
+        string probe = $".spandraft-probe-{Guid.NewGuid():N}", written = Path.Combine(other, probe);
+        try
+        {
+            await _files.WriteAtomicAsync(written, [1]);
+            return await _files.ReadAsync(Path.Combine(folder, probe)) is not null;
+        }
+        finally
+        {
+            try { await _files.DeleteAsync(written); }
+            catch (Exception e) when (LibraryFile.IsIo(e)) { }
+        }
+    }
+
     // ---- change of the folder ---------------------------------------------------------------------------------------
 
     /// <summary>Examines a folder the user chose and tells what a change would do. Writes only short-lived probe files there.</summary>
@@ -322,6 +339,8 @@ public sealed class LibraryFolder
         if (await FindProblemAsync(folder) is not LibraryFolderProblem.None and var problem) return Refuse(problem);
         try
         {
+            // Also by another spelling it is the folder in use.
+            if (source is not null && await IsOneFolderAsync(source.Folder, folder)) return Refuse(LibraryFolderProblem.InUse);
             var preview = await ExamineAsync(source, folder, kind);
             long needed = 0;
             foreach (var (step, name) in new[] { preview.Materials, preview.Sections }.Zip(Names))
@@ -416,7 +435,8 @@ public sealed class LibraryFolder
     /// <summary>
     /// Makes the previewed folder the one in use: copies what it lacks with all versions, compares every copied file, and only
     /// then changes the note, which is the moment of the change. A failure before it leaves the folder in use as it was and
-    /// removes what was copied. The previous folder always stays complete.
+    /// removes what was copied. The previous folder always stays complete. When the previewed folder is in use by now, with
+    /// its identifier, there is nothing left to do and nothing is written.
     /// </summary>
     /// <exception cref="LibraryFolderUnavailableException">The folder is gone since it was examined.</exception>
     /// <exception cref="LibraryFolderChangedException">
@@ -433,7 +453,15 @@ public sealed class LibraryFolder
         {
             // Only one process changes the folder at a time, also if the one in use cannot be reached and so not be locked.
             await using var note = await _files.LockExclusiveAsync(NotePath, cancellationToken);
-            await CopyAsync(await SourceAsync(), preview.Folder, preview, async () =>
+            var source = await SourceAsync();
+            // Another instance made this change meanwhile; the identifier of its folder was just checked.
+            if (source is { FallbackFor: null } && await IsOneFolderAsync(source.Folder, preview.Folder))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                _place = source;
+                return;
+            }
+            await CopyAsync(source, preview.Folder, preview, async () =>
             {
                 string markPath = Path.Combine(preview.Folder, MarkName);
                 string? id = await _files.ReadAsync(markPath) is { } mark ? Field(mark, MarkFormat, "id") : null;
@@ -470,7 +498,9 @@ public sealed class LibraryFolder
         try
         {
             // No writer of any process changes either side meanwhile. A writer that waited finds the new note under its lock.
-            foreach (string folder in (source is null ? [target] : new[] { source.Folder, target }).Order(StringComparer.Ordinal))
+            // A lock is not reentrant: one folder under two names is locked once.
+            string[] folders = source is null || await IsOneFolderAsync(source.Folder, target) ? [target] : [source.Folder, target];
+            foreach (string folder in folders.Order(StringComparer.Ordinal))
                 foreach (string name in Names) held.Add(await _files.LockExclusiveAsync(Path.Combine(folder, name), token));
             if (migrationTarget is not null)
             {

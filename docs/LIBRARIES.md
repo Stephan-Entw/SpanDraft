@@ -526,6 +526,11 @@ systems and isolated data directories keep the libraries in the local data area.
   decision ends it with `LibraryFolderChangedException` before a file is written; the user
   chooses the folder again and sees the current state. A library that only went on and is
   copied, or that takes the place of none, needs no new decision.
+- **A wish that is fulfilled already.** The change asks which folder is in use after
+  it holds the lock of the note. If that is the wanted one by now, with its
+  identifier, nothing is copied or written. A missing or other identifier is never
+  such a success. One folder under two spellings, also through a link, counts as one:
+  it is locked once, and choosing it is refused as the folder in use.
 - **Every write** checks under the lock that the folder is still the noted one and
   still carries its identifier, so an instance that does not know of a change writes
   nothing to the old folder. The cleanup of old versions checks the same.

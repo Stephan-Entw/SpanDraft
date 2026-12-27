@@ -102,6 +102,85 @@ public sealed class NativeLibraryWriterLockTests : IDisposable
             .Select(f => (f, Convert.ToHexString(File.ReadAllBytes(f))))];
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task AChangeToTheFolderThatIsInUseByNowNeverWaitsForItself(bool sameArea, bool overlapping)
+    {
+        string shared = Path.Combine(_temp.FullName, "shared"), local = sameArea ? shared : Path.Combine(_temp.FullName, "local");
+        string target = Path.Combine(_temp.FullName, "target");
+        Directory.CreateDirectory(target);
+        async Task<(LibraryFolder Folder, SectionLibraryService Sections)> StartAsync()
+        {
+            var folder = new LibraryFolder(new ProjectFileStore(), shared, local); var sections = new SectionLibraryService(null, folder);
+            await sections.LoadAsync(); return (folder, sections);
+        }
+        var first = await StartAsync();
+        Assert.True((await first.Sections.AddAsync("A", Shape())).Succeeded);
+        var second = await StartAsync();
+        var (mine, theirs) = (await first.Folder.InspectAsync(target), await second.Folder.InspectAsync(target));
+        // Guards against a change that waits for itself; a passing one never gets near it.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(Timeout);
+        if (overlapping) await Task.WhenAll(first.Folder.ChangeAsync(mine, limit.Token), second.Folder.ChangeAsync(theirs, limit.Token));
+        else
+        {
+            await first.Folder.ChangeAsync(mine, limit.Token);
+            var before = Contents(_temp.FullName);
+            await second.Folder.ChangeAsync(theirs, limit.Token);
+            Assert.Equal(before, Contents(_temp.FullName));
+        }
+
+        Assert.Equal((target, target), (first.Folder.Current, second.Folder.Current));
+        Assert.Single(Directory.GetFiles(Path.Combine(target, "Backups", "section-library")));
+        await second.Sections.ReloadAsync();
+        Assert.True((await second.Sections.AddAsync("B", Shape())).Succeeded);
+        Assert.Equal(["A", "B"], (await StartAsync()).Sections.State.Snapshot!.All.Select(e => e.Name));
+    }
+
+    [Fact]
+    public async Task AFolderReachedThroughALinkIsTheFolderInUseAndIsNeverLockedTwice()
+    {
+        var files = new ProjectFileStore();
+        string shared = Path.Combine(_temp.FullName, "shared"), target = Path.Combine(_temp.FullName, "target"), link = Path.Combine(_temp.FullName, "link");
+        Directory.CreateDirectory(target);
+        try { Directory.CreateSymbolicLink(link, target); }
+        catch (Exception e) when (OperatingSystem.IsWindows() && e is IOException or UnauthorizedAccessException) { Assert.Skip("Requires the right to create links."); return; }
+        async Task<(LibraryFolder Folder, SectionLibraryService Sections)> StartAsync(string local)
+        {
+            var folder = new LibraryFolder(new ProjectFileStore(), shared, local); var sections = new SectionLibraryService(null, folder);
+            await sections.LoadAsync(); return (folder, sections);
+        }
+        var first = await StartAsync(shared);
+        Assert.True((await first.Sections.AddAsync("A", Shape())).Succeeded);
+        var second = await StartAsync(shared);
+        var aliased = await second.Folder.InspectAsync(link);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(Timeout);
+        await first.Folder.ChangeAsync(await first.Folder.InspectAsync(target), limit.Token);
+        var before = Contents(_temp.FullName);
+
+        // Chosen before the change: by another spelling it is fulfilled alike. Chosen after it, it is the folder in use.
+        await second.Folder.ChangeAsync(aliased, limit.Token);
+        Assert.Equal(LibraryFolderProblem.InUse, (await second.Folder.InspectAsync(link)).Problem);
+
+        Assert.Equal(before, Contents(_temp.FullName));
+        Assert.Equal(target, second.Folder.Current);
+        // An edition whose data area is another spelling of the folder has nothing to copy and waits for nothing.
+        var clock = Stopwatch.StartNew();
+        var third = await StartAsync(link);
+        Assert.Equal(target, third.Folder.Current);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(8), "The data area was locked as a folder of its own.");
+        Assert.Equal(["A"], third.Sections.State.Snapshot!.All.Select(e => e.Name));
+    }
+
+    // Everything but the locks, which belong to the running processes.
+    private static (string, string)[] Contents(string folder) => [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+        .Where(f => !Path.GetFileName(f).StartsWith('.')).Order(StringComparer.Ordinal)
+        .Select(f => (f, Convert.ToHexString(File.ReadAllBytes(f)) + File.GetLastWriteTimeUtc(f).Ticks))];
+
     [Fact]
     public async Task OnlyInterruptedVersionWritesAreRemoved()
     {
