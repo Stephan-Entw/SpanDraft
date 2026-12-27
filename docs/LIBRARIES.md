@@ -503,7 +503,16 @@ systems and isolated data directories keep the libraries in the local data area.
   start or reload. This fallback ends for every running instance as soon as one of
   them copied the libraries, which is noted under the same writer locks, or the
   folder was changed: a later write to the data area is refused like any write to a
-  previous folder.
+  previous folder. A copy that waited for the writer locks while another instance
+  finished does nothing more.
+- **The folder in use**, which a change starts from, is the data area as long as
+  that fallback holds, also beside a noted folder; otherwise it is the noted or
+  the shared one. So the examination, the comparison, the agreement and the copy
+  concern the libraries the user works with. A change that ends a fallback notes it
+  like the one-time copy (`libraries-moved.json`), so that no later start copies
+  those libraries again. If that note cannot be written, the change is taken back
+  and the fallback stays; if not even the previous folder note can be put back,
+  the change stands and the next start writes the missing note.
 - **Another folder** is noted in `library-location.json` in the shared folder. The
   chosen folder carries the same identifier in `library-folder.json`. The change
   holds the writer locks of both folders, copies what the target lacks, compares

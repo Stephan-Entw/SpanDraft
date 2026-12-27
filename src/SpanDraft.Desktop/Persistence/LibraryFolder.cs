@@ -208,13 +208,19 @@ public sealed class LibraryFolder
         await _gate.WaitAsync();
         try
         {
-            _place = await ReadNoteAsync() ?? new(_shared, null);
-            if (SameFolder(_shared, _local) || SameFolder(_place.Folder, _local) || _migrated) return _place;
-            await EnsureAvailableAsync(_place);
-            // An edition that has libraries of its own brings them along once. Until that succeeded it goes on with its own.
-            if (await MigrateAsync(_place)) _migrated = true;
-            else _place = new(_local, null, FallbackFor: _place);
-            return _place;
+            var noted = await ReadNoteAsync() ?? new(_shared, null);
+            if (SameFolder(_shared, _local) || SameFolder(noted.Folder, _local) || _migrated) return _place = noted;
+            // Published once: an examination that runs meanwhile still finds the fallback that is in use.
+            var found = noted;
+            try
+            {
+                await EnsureAvailableAsync(noted);
+                // An edition that has libraries of its own brings them along once. Until that succeeded it goes on with its own.
+                if (await MigrateAsync(noted)) _migrated = true;
+                else found = new(_local, null, FallbackFor: noted);
+            }
+            finally { _place = found; }
+            return found;
         }
         finally { _gate.Release(); }
     }
@@ -467,11 +473,34 @@ public sealed class LibraryFolder
                 string? id = await _files.ReadAsync(markPath) is { } mark ? Field(mark, MarkFormat, "id") : null;
                 if (id is null) await _files.WriteAtomicAsync(markPath, Json(MarkFormat, ("id", id = Guid.NewGuid().ToString("N"))), cancellationToken);
                 await _files.CreateDirectoryAsync(_shared);
+                byte[]? previous = await _files.ReadAsync(NotePath);
                 await _files.WriteAtomicAsync(NotePath, Json(NoteFormat, ("folder", preview.Folder), ("id", id)), cancellationToken);
+                if (source is { FallbackFor: not null }) await NoteFallbackEndedAsync(preview.Folder, previous);
                 _place = new(preview.Folder, id);
             }, cancellationToken);
         }
         finally { _gate.Release(); }
+    }
+
+    /// <summary>
+    /// The user's change took the libraries of the data area along or put another one in their place. That is noted like the
+    /// one-time copy, so that no later start brings them along again. A change that cannot note it is taken back; if not even
+    /// that works, it stands, and the next start notes it.
+    /// </summary>
+    /// <param name="previous">The note about the folder before the change.</param>
+    private async Task NoteFallbackEndedAsync(string target, byte[]? previous)
+    {
+        try { await _files.WriteAtomicAsync(MovedPath, Json(MovedFormat, ("folder", target))); }
+        catch (Exception e) when (LibraryFile.IsIo(e))
+        {
+            try
+            {
+                if (previous is null) await _files.DeleteAsync(NotePath);
+                else await _files.WriteAtomicAsync(NotePath, previous);
+            }
+            catch (Exception undo) when (LibraryFile.IsIo(undo)) { return; }
+            throw;
+        }
     }
 
     /// <summary>The folder in use if it can be reached; null otherwise, when another one can only be attached.</summary>
@@ -479,9 +508,12 @@ public sealed class LibraryFolder
     {
         try
         {
-            // A data area that another process has brought along since is not the source any more.
-            var known = _place is { FallbackFor: not null } fallback && !await IsInUseAsync(fallback) ? null : _place;
-            var place = await ReadNoteAsync() ?? known ?? new(_shared, null);
+            var noted = await ReadNoteAsync();
+            // A fallback that still holds is what is in use, whatever is noted. A data area that another process has brought
+            // along since, or that another folder was chosen over, is not the source any more.
+            var place = _place is { FallbackFor: not null } fallback
+                ? await IsInUseAsync(fallback) ? fallback : noted ?? new(_shared, null)
+                : noted ?? _place ?? new(_shared, null);
             await EnsureAvailableAsync(place);
             return place;
         }
@@ -507,6 +539,8 @@ public sealed class LibraryFolder
                 if ((await ReadNoteAsync() ?? new Place(_shared, null)) != migrationTarget)
                     throw new LibraryFolderUnavailableException(target);
                 await EnsureAvailableAsync(migrationTarget);
+                // Another instance finished while this one waited for the locks.
+                if (await _files.ReadAsync(MovedPath) is not null) return new LibraryFolderStep[Names.Length];
             }
             var steps = new LibraryFolderStep[Names.Length];
             if (approved is not null)

@@ -1174,6 +1174,234 @@ public sealed class LibraryFolderTests
         Assert.Equal(before.OrderBy(f => f.Key), files.Data.OrderBy(f => f.Key));
     }
 
+    // ---- a fallback while another folder is noted -------------------------------------------------------------------
+
+    private const string Entry2 = "Meanwhile";
+    private static readonly string Elsewhere = TestPath("elsewhere");
+    private static string Marker => Path.Combine(Installer, LibraryFolder.MovedName);
+
+    /// <summary>
+    /// The user chose a folder with another edition. This one has libraries of its own that could not be copied there, so it
+    /// goes on with them and has saved in both since. What makes the copy fail stays until it is cleared.
+    /// </summary>
+    private static async Task<(Edition Edition, Files Files)> FellBackWithANote()
+    {
+        var files = Before(Installer, SectionBytes("A"), MaterialBytes("M")); files.Directories.Add(Chosen); files.Directories.Add(Elsewhere);
+        await (await new Edition(files, Shared).LoadAsync()).ChangeAsync(Chosen);
+        files.FailWritePrefix = Path.Combine(Chosen, "Backups");
+        var edition = await new Edition(files, Installer).LoadAsync();
+        Assert.Equal(Installer, edition.Folder.Current);
+        Assert.True((await edition.AddAsync(Entry2)).Succeeded); Assert.True((await edition.MaterialService.AddAsync(MaterialEntry(Entry2))).Succeeded);
+        return (edition, files);
+    }
+
+    [Fact]
+    public async Task AFallbackBesideANoteIsTheSourceOfTheNextChangeAndAnEmptyTargetReceivesIt()
+    {
+        var (edition, files) = await FellBackWithANote(); var before = Below(files, Installer); files.FailWritePrefix = null;
+
+        var preview = await edition.Folder.InspectAsync(Elsewhere);
+
+        Assert.Equal((LibraryFolderProblem.None, LibraryFolderStep.Copy, LibraryFolderStep.Copy, false, 0),
+            (preview.Problem, preview.Materials, preview.Sections, preview.IsEmpty, preview.Differences.Count));
+        await edition.Folder.ChangeAsync(preview, Token); await edition.ReloadAsync();
+        Assert.Equal(before.OrderBy(f => f.Key), Below(files, Elsewhere).Where(f => f.Key != LibraryFolder.MarkName).OrderBy(f => f.Key));
+        AssertUnchanged(before, files, Installer); Assert.NotNull(files.Content(Marker));
+        Assert.Equal(["A", Entry2], edition.SectionNames);
+        // The next start finds the decision and does nothing again.
+        Assert.True((await edition.AddAsync("Later")).Succeeded);
+        var all = files.Data.ToDictionary(); var next = await new Edition(files, Installer).LoadAsync();
+        Assert.Equal((Elsewhere, null), (next.Folder.Current, next.Folder.LeftBehind)); Assert.Equal(["A", Entry2, "Later"], next.SectionNames);
+        Assert.Equal(all.OrderBy(f => f.Key), files.Data.OrderBy(f => f.Key));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFallbackBesideANoteIsComparedWithAForeignLibraryAndGivesWayOnlyWithAnAgreement(bool sections)
+    {
+        var (edition, files) = await FellBackWithANote(); files.FailWritePrefix = null;
+        files.Data[Path.Combine(Elsewhere, sections ? Sections : Materials)] = sections ? SectionBytes("Theirs") : MaterialBytes("Theirs");
+
+        var preview = await edition.Folder.InspectAsync(Elsewhere);
+
+        var difference = Assert.Single(preview.Differences);
+        Assert.Equal((sections, 1, 2), (difference.IsSections, difference.There.Entries, difference.Here.Entries));
+        // An agreement holds for what was shown; the libraries in use go on meanwhile.
+        Assert.True(sections ? (await edition.AddAsync("After")).Succeeded : (await edition.MaterialService.AddAsync(MaterialEntry("After"))).Succeeded);
+        var before = files.Data.ToDictionary();
+        await Assert.ThrowsAsync<LibraryFolderChangedException>(() => edition.Folder.ChangeAsync(preview, Token));
+        Assert.Equal(before.OrderBy(f => f.Key), files.Data.OrderBy(f => f.Key));
+
+        var local = Below(files, Installer);
+        await edition.Folder.ChangeAsync(await edition.Folder.InspectAsync(Elsewhere), Token); await edition.ReloadAsync();
+        Assert.Equal(["Theirs"], sections ? edition.SectionNames : edition.MaterialService.State.Snapshot!.All.Select(m => m.Name));
+        AssertUnchanged(local, files, Installer);
+        Assert.Null((await new Edition(files, Installer).LoadAsync()).Folder.LeftBehind);
+    }
+
+    [Fact]
+    public async Task ThePageAsksBeforeAForeignLibraryTakesThePlaceOfAFallback()
+    {
+        var (_, files) = await FellBackWithANote();
+        var dialogs = new Dialogs();
+        var stores = SpanDraft.Desktop.DesktopStateStores.Isolated(files) with { LibraryFolder = new(files, Shared, Installer, _ => LibraryFolderKind.Local) };
+        var services = SharedServices.Create(null, SettingsLoadResult.Loaded(UserSettings.Default), stores);
+        await services.InitializeAsync();
+        var main = new MainWindowViewModel(files: files, dialogs: dialogs, services: services);
+        main.OpenLibrary(true); files.FailWritePrefix = null;
+        files.Data[Path.Combine(Elsewhere, Sections)] = SectionBytes("Theirs");
+        dialogs.LibraryFolderAnswer = Elsewhere; var before = files.Data.ToDictionary();
+
+        await main.ChangeLibraryFolderAsync();      // not agreed
+
+        var (_, detail, _) = Assert.Single(dialogs.FileActionQuestions);
+        Assert.Contains(Installer, detail, StringComparison.Ordinal);
+        Assert.Contains(string.Format(Strings.LibraryEntriesSections, 2), detail, StringComparison.Ordinal);
+        Assert.Equal(before.OrderBy(f => f.Key), files.Data.OrderBy(f => f.Key));
+        Assert.Equal(["A", Entry2], main.UserSections.All.Select(e => e.Name));
+
+        dialogs.ConfirmFileAction = true;
+        await main.ChangeLibraryFolderAsync();
+        Assert.Empty(dialogs.Errors); Assert.Equal(["Theirs"], main.UserSections.All.Select(e => e.Name));
+    }
+
+    [Theory]
+    [InlineData("migrated")]
+    [InlineData("moved")]
+    public async Task AFallbackThatEndedIsNoSourceAndNoAgreementFromItHolds(string how)
+    {
+        var (edition, files) = await FellBackWithANote();
+        files.Data[Path.Combine(Elsewhere, Sections)] = SectionBytes("Theirs");
+        files.FailWritePrefix = null;
+        var preview = await edition.Folder.InspectAsync(Elsewhere);
+        string third = TestPath("third"); files.Directories.Add(third);
+        var other = await new Edition(files, how == "migrated" ? Installer : Shared).LoadAsync();
+        if (how == "moved") await other.ChangeAsync(third);
+        else Assert.True((await other.AddAsync("Newer")).Succeeded);
+        var before = files.Data.ToDictionary();
+
+        await Assert.ThrowsAsync<LibraryFolderChangedException>(() => edition.Folder.ChangeAsync(preview, Token));
+
+        Assert.Equal(before.OrderBy(f => f.Key), files.Data.OrderBy(f => f.Key));
+        // Now the noted folder counts, with what is there.
+        var now = await edition.Folder.InspectAsync(Elsewhere);
+        if (how == "migrated") Assert.Equal(3, Assert.Single(now.Differences).Here.Entries);
+        else Assert.Empty(now.Differences);
+        await edition.ReloadAsync(); Assert.Equal(how == "moved" ? third : Chosen, edition.Folder.Current);
+    }
+
+    [Theory]
+    [InlineData("copy")]
+    [InlineData("note")]
+    [InlineData("marker of the copy")]
+    [InlineData("target gone")]
+    [InlineData("marker unreadable")]
+    [InlineData("cancel")]
+    public async Task AChangeFromAFallbackThatDoesNotSucceedKeepsTheFallback(string obstacle)
+    {
+        var (edition, files) = await FellBackWithANote();
+        var preview = await edition.Folder.InspectAsync(Elsewhere);
+        var before = files.Data.ToDictionary(); using var cancel = new CancellationTokenSource();
+        string copyFails = files.FailWritePrefix!;
+        files.FailWritePrefix = null;
+        if (obstacle == "copy") files.FailWritePrefix = Path.Combine(Elsewhere, Sections);
+        if (obstacle == "note") files.FailWritePath = Path.Combine(Shared, LibraryFolder.NoteName);
+        if (obstacle == "marker of the copy") files.FailWritePath = Marker;
+        if (obstacle == "target gone") files.Directories.Remove(Elsewhere);
+        if (obstacle == "marker unreadable") files.BeforeRead = path => path == Marker ? throw new UnauthorizedAccessException() : Task.CompletedTask;
+        if (obstacle == "cancel") files.BeforeWrite = (path, _, _) => { if (path.StartsWith(Path.Combine(Elsewhere, "Backups"), StringComparison.Ordinal)) cancel.Cancel(); return Task.CompletedTask; };
+
+        var error = await Record.ExceptionAsync(() => edition.Folder.ChangeAsync(preview, cancel.Token));
+
+        files.BeforeRead = null; files.BeforeWrite = null; files.FailWritePath = null;
+        Assert.NotNull(error);
+        // Only the identifier of the examined folder may stay there.
+        static bool IsData(KeyValuePair<string, byte[]> f) => !f.Key.EndsWith(LibraryFolder.MarkName, StringComparison.Ordinal);
+        Assert.Equal(before.Where(IsData).OrderBy(f => f.Key), files.Data.Where(IsData).OrderBy(f => f.Key));
+        Assert.Equal(Installer, edition.Folder.Current);
+        Assert.True((await edition.AddAsync("Still here")).Succeeded);
+        files.FailWritePrefix = copyFails; await edition.ReloadAsync();
+        Assert.Equal(["A", Entry2, "Still here"], edition.SectionNames); Assert.Equal(Installer, edition.Folder.Current);
+    }
+
+    [Fact]
+    public async Task AFallbackStaysTheSourceWhileTheNotedFolderLostItsIdentifier()
+    {
+        var (edition, files) = await FellBackWithANote(); files.FailWritePrefix = null;
+        files.Data.TryRemove(Path.Combine(Chosen, LibraryFolder.MarkName), out _);
+        var before = Below(files, Installer);
+
+        var preview = await edition.Folder.InspectAsync(Elsewhere);
+        Assert.Equal((LibraryFolderStep.Copy, LibraryFolderStep.Copy), (preview.Materials, preview.Sections));
+        await edition.Folder.ChangeAsync(preview, Token);
+
+        Assert.Equal(before[Sections], files.Content(Path.Combine(Elsewhere, Sections)));
+    }
+
+    [Fact]
+    public async Task AChangeThatCannotNoteTheEndOfAFallbackLeavesNoNoteWhereThereWasNone()
+    {
+        var (edition, files) = await FellBack(); files.FailWritePath = Marker;
+
+        await Assert.ThrowsAsync<IOException>(async () => await edition.Folder.ChangeAsync(await edition.Folder.InspectAsync(Chosen), Token));
+
+        Assert.False(files.Data.ContainsKey(Path.Combine(Shared, LibraryFolder.NoteName)));
+        Assert.Equal(Installer, edition.Folder.Current); Assert.True((await edition.AddAsync("Still here")).Succeeded);
+    }
+
+    [Fact]
+    public async Task AChangeWhoseNoteCannotBeTakenBackStandsAndTheNextStartNotesTheEndOfTheFallback()
+    {
+        var (edition, files) = await FellBackWithANote(); files.FailWritePrefix = null; files.FailWritePath = Marker;
+        var preview = await edition.Folder.InspectAsync(Elsewhere);
+        // The note can be written once; putting the previous one back fails.
+        int notes = 0;
+        files.BeforeWrite = (path, _, _) => path == Path.Combine(Shared, LibraryFolder.NoteName) && ++notes > 1 ? throw new IOException("Injected.") : Task.CompletedTask;
+
+        await edition.Folder.ChangeAsync(preview, Token);
+
+        Assert.Equal(Elsewhere, edition.Folder.Current); files.BeforeWrite = null; files.FailWritePath = null;
+        await edition.ReloadAsync(); Assert.Equal(["A", Entry2], edition.SectionNames);
+        var next = await new Edition(files, Installer).LoadAsync();
+        Assert.Equal((Elsewhere, null), (next.Folder.Current, next.Folder.LeftBehind)); Assert.NotNull(files.Content(Marker));
+    }
+
+    [Fact]
+    public async Task ARunningReloadNeverHidesTheFallbackFromAnExamination()
+    {
+        var (edition, files) = await FellBack(); files.FailWritePrefix = Path.Combine(Shared, Sections);
+        LibraryFolderPreview? during = null;
+        // The reload tries the copy again, and an examination falls into that moment.
+        files.BeforeRead = async path =>
+        {
+            if (path != Marker) return;
+            files.BeforeRead = null;
+            during = await edition.Folder.InspectAsync(Chosen);
+        };
+
+        await edition.ReloadAsync();
+
+        Assert.Equal((LibraryFolderStep.Copy, LibraryFolderStep.Copy), (during!.Materials, during.Sections));
+    }
+
+    [Fact]
+    public async Task ACopyThatWaitedForAnotherInstanceFindsItDoneAndReportsNothing()
+    {
+        var files = Before(Installer, SectionBytes("A")); Edition? first = null;
+        // The second one is about to lock; the first one copies and saves before.
+        files.BeforeLock = async _ =>
+        {
+            files.BeforeLock = null;
+            first = await new Edition(files, Installer).LoadAsync(); Assert.True((await first.AddAsync("New")).Succeeded);
+        };
+
+        var second = await new Edition(files, Installer).LoadAsync();
+
+        Assert.Equal((Shared, null), (second.Folder.Current, second.Folder.LeftBehind));
+        Assert.Equal(["A", "New"], second.SectionNames);
+    }
+
     [Theory]
     [InlineData("chosen", "mine.json")]
     [InlineData("chosen", "Backups/mine.json")]
