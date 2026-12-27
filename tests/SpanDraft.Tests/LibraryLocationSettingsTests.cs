@@ -264,6 +264,23 @@ public sealed class LibraryLocationSettingsTests
     }
 
     [Fact]
+    public async Task TheSameChoiceMadeElsewhereAfterTheLastExaminationIsFulfilled()
+    {
+        var setup = await Open(); setup.Dialogs.LibraryFolderAnswer = Chosen; await setup.Location.ChooseAsync(); setup.Model.SignificantDigits++;
+        var another = new LibraryFolder(setup.Files, Shared, Shared, _ => LibraryFolderKind.Local);
+        var theirs = await another.InspectAsync(Chosen);
+        Dictionary<string, byte[]>? before = null;
+        setup.WhileApplying = () => { another.ChangeAsync(theirs, TestContext.Current.CancellationToken).GetAwaiter().GetResult(); before = setup.Snapshot(); };
+
+        // The limit guards against a change that waits for itself; a passing one never gets near it.
+        Assert.True(await setup.Model.ApplyAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        Assert.Empty(setup.Dialogs.Errors); setup.AssertUnchanged(before!);
+        Assert.Equal((Chosen, Chosen, false), (setup.Folder.Current, setup.Location.Folder, setup.Model.HasChanges));
+        Assert.Equal(["Mine 1", "Mine 2"], setup.Names); Assert.True(setup.Main.CanSaveSections);
+    }
+
+    [Fact]
     public async Task RefusedPreferencesLeaveTheFolderAndTheChoice()
     {
         var setup = await Open(); setup.Dialogs.LibraryFolderAnswer = Chosen; await setup.Location.ChooseAsync(); setup.Model.SignificantDigits++;
