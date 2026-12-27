@@ -796,7 +796,7 @@ Remove the entry from Recent projects?</value></data>
   <data name="LibraryExportAll" xml:space="preserve"><value>Select all</value></data>
   <data name="LibraryExportConfirm" xml:space="preserve"><value>Export …</value></data>
   <data name="LibraryExportDone" xml:space="preserve"><value>Exported: {0} to “{1}”.</value></data>
-  <data name="LibraryExportItself" xml:space="preserve"><value>An export cannot replace the library itself or its versions. Choose another location.</value></data>
+  <data name="LibraryExportItself" xml:space="preserve"><value>An export cannot replace files that SpanDraft manages itself, such as either library and its versions. Choose another location or name.</value></data>
   <data name="LibraryExportDiskFull" xml:space="preserve"><value>The export was not saved: there is not enough space on the drive.</value></data>
   <data name="LibraryExportFailed" xml:space="preserve"><value>The export could not be saved.</value></data>
   <data name="LibraryChangeFolderMenu" xml:space="preserve"><value>Change location …</value></data>

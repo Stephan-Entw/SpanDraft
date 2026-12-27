@@ -398,6 +398,153 @@ public sealed class LibraryFolderTests
         Assert.Equal(["A", "B"], next.SectionNames); AssertUnchanged(before, files, moved);
     }
 
+    // ---- a folder that became another one ---------------------------------------------------------------------------
+
+    /// <summary>A chosen folder whose section library has more versions than the cleanup keeps.</summary>
+    private static async Task<(Edition Edition, Files Files, LibraryFile File)> ReadyForCleanup()
+    {
+        var (edition, files) = await Ready();
+        await edition.ChangeAsync(Chosen);
+        var names = new LibraryVersionNames(Path.Combine(Chosen, Sections));
+        foreach (string version in files.FilesIn(names.Directory)) files.Data.TryRemove(version, out _);
+        for (int i = 1; i <= 13; i++)
+        {
+            byte[] content = SectionBytes($"V{i}");
+            files.Data[names.PathOf(names.Name(i, new DateTime(2026, 12, 20, 12, i, 0, DateTimeKind.Utc), LibraryVersionNames.Checksum(content), LibraryVersionReason.Saved, false, packed: false))] = content;
+            files.Data[Path.Combine(Chosen, Sections)] = content;
+        }
+        return (edition, files, (await edition.Folder.OpenSectionsAsync()).File);
+    }
+
+    private static void Invalidate(Files files, string how)
+    {
+        string mark = Path.Combine(Chosen, LibraryFolder.MarkName);
+        if (how == "mark gone") files.Data.TryRemove(mark, out _);
+        else if (how == "another mark") files.Data[mark] = Encoding.UTF8.GetBytes("""{ "format": "SpanDraft.LibraryFolder", "formatVersion": 1, "id": "other" }""");
+        else files.Data.TryRemove(Path.Combine(Shared, LibraryFolder.NoteName), out _);
+    }
+
+    [Theory]
+    [InlineData("mark gone")]
+    [InlineData("another mark")]
+    [InlineData("moved elsewhere")]
+    public async Task TheCleanupTouchesNothingInAFolderThatIsNoLongerTheChosenOne(string how)
+    {
+        var (_, files, file) = await ReadyForCleanup();
+        string mark = Path.Combine(Chosen, LibraryFolder.MarkName), note = Path.Combine(Shared, LibraryFolder.NoteName);
+        byte[] marked = files.Data[mark], noted = files.Data[note];
+        Invalidate(files, how);
+        var before = Below(files, Chosen);
+
+        Assert.Equal(LibraryMaintenanceOutcome.Blocked, await file.MaintainAsync(Token));
+        Assert.Equal(before.OrderBy(f => f.Key), Below(files, Chosen).OrderBy(f => f.Key));
+
+        // The same folder with its identifier is cleaned up as usual.
+        files.Data[mark] = marked; files.Data[note] = noted;
+        Assert.Equal(LibraryMaintenanceOutcome.Done, await file.MaintainAsync(Token));
+        Assert.Equal(10, files.FilesIn(file.VersionsDirectory).Length);
+    }
+
+    [Theory]
+    [InlineData("mark gone")]
+    [InlineData("another mark")]
+    [InlineData("moved elsewhere")]
+    public async Task TheCleanupChecksTheFolderAgainRightBeforeEveryRemoval(string how)
+    {
+        // The folder changes at the last read before the first removal: when the newest-to-oldest comparison ends.
+        var (_, files, file) = await ReadyForCleanup();
+        string oldest = files.FilesIn(file.VersionsDirectory)[0]; int reads = 0;
+        files.BeforeRead = path => { if (path == oldest && ++reads == 2) Invalidate(files, how); return Task.CompletedTask; };
+        Assert.Equal(LibraryMaintenanceOutcome.Blocked, await file.MaintainAsync(Token));
+        Assert.Equal(2, reads);
+        Assert.Equal(13, files.FilesIn(file.VersionsDirectory).Length);
+
+        // It changes during the removals: the ones that are left are not made.
+        (_, files, file) = await ReadyForCleanup();
+        files.BeforeDelete = _ => { Invalidate(files, how); return Task.CompletedTask; };
+        Assert.Equal(LibraryMaintenanceOutcome.Blocked, await file.MaintainAsync(Token));
+        Assert.Equal(12, files.FilesIn(file.VersionsDirectory).Length);
+    }
+
+    [Fact]
+    public async Task ASaveChecksTheFolderAgainUnderItsLock()
+    {
+        var (edition, files, file) = await ReadyForCleanup();
+        await edition.ReloadAsync();
+        var held = await files.LockExclusiveAsync(file.Path, Token);
+        var checkedOnce = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        string mark = Path.Combine(Chosen, LibraryFolder.MarkName);
+        files.BeforeRead = path => { if (path == mark) checkedOnce.TrySetResult(); return Task.CompletedTask; };
+        var saving = edition.AddAsync("Late");
+        await checkedOnce.Task.WaitAsync(TimeSpan.FromSeconds(30), Token);
+        // The save passed its first check and waits for the lock now or soon.
+        await Task.Delay(50, Token);
+        files.BeforeRead = null;
+        Invalidate(files, "another mark");
+        var before = Below(files, Chosen);
+        await held.DisposeAsync();
+
+        Assert.False((await saving).Succeeded);
+        Assert.Equal(before.OrderBy(f => f.Key), Below(files, Chosen).OrderBy(f => f.Key));
+    }
+
+    [Fact]
+    public async Task NoHoldIsCreatedInAFolderThatIsNotTheChosenOne()
+    {
+        var (_, files, file) = await ReadyForCleanup();
+        await using (var hold = await file.HoldVersionsAsync()) Assert.NotNull(hold);
+        Invalidate(files, "another mark");
+        Assert.Null(await file.HoldVersionsAsync());
+    }
+
+    // ---- the target of an export ------------------------------------------------------------------------------------
+
+    public static TheoryData<string, string> ManagedFiles()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (string folder in new[] { "shared", "chosen", "installer", "former" })
+            foreach (string name in new[] { Sections, Materials, "SECTION-LIBRARY.JSON", LibraryFolder.MarkName, LibraryFolder.NoteName, LibraryFolder.MovedName,
+                ".section-library.json.lock", ".material-library.json.restore", "Backups", "Backups/section-library", "Backups/section-library/x.json", "Backups/material-library/x.json" })
+                data.Add(folder, name);
+        // The data area holds more than the libraries.
+        foreach (string name in new[] { "settings.json", "recent-projects.json", "instance.json", "Recovery/x.json", "new.json" }) data.Add("installer", name);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ManagedFiles))]
+    public async Task AnExportNeverReplacesAFileSpanDraftManages(string folder, string name)
+    {
+        var files = new Files(); files.Directories.Add(Chosen); files.Directories.Add(TestPath("former"));
+        files.Data[Path.Combine(Shared, Sections)] = SectionBytes("A"); files.Data[Path.Combine(Shared, Materials)] = MaterialBytes("M");
+        var edition = await new Edition(files, Installer).LoadAsync();
+        await edition.ChangeAsync(TestPath("former")); await edition.ChangeAsync(Chosen);
+        string target = Path.Combine(TestPath(folder), name.Replace('/', Path.DirectorySeparatorChar));
+        var before = files.Data.ToDictionary();
+
+        Assert.IsType<ArgumentException>(await edition.SectionService.ExportAsync(new HashSet<string> { "A" }, target));
+        Assert.IsType<ArgumentException>(await edition.MaterialService.ExportAsync(new HashSet<string> { "M" }, target));
+
+        Assert.Equal(before.OrderBy(f => f.Key), files.Data.OrderBy(f => f.Key));
+    }
+
+    [Theory]
+    [InlineData("chosen", "mine.json")]
+    [InlineData("chosen", "Backups/mine.json")]
+    [InlineData("chosen", "Backups/own/section-library.json")]
+    [InlineData("shared", "mine.json")]
+    [InlineData("elsewhere", "section-library.json")]
+    [InlineData("elsewhere", "Backups/section-library/x.json")]
+    public async Task AnExportMayUseEveryOtherFile(string folder, string name)
+    {
+        var (edition, files) = await Ready();
+        await edition.ChangeAsync(Chosen);
+        string target = Path.Combine(TestPath(folder), name.Replace('/', Path.DirectorySeparatorChar));
+
+        Assert.Null(await edition.SectionService.ExportAsync(new HashSet<string> { "A" }, target));
+        Assert.Equal(["A"], SectionLibraryCodec.Deserialize(files.Content(target)!).All.Select(e => e.Name));
+    }
+
     // ---- the actions of the page ------------------------------------------------------------------------------------
 
     [Fact]

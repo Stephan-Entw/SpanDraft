@@ -399,6 +399,10 @@ retention keeps are allowed in the meantime. A run
    library file and every version byte for byte with what was checked, and only
    then deletes.
 
+The library folder must still be the noted one and carry its identifier: that is
+checked at the start, before and after taking the lock, and right before every
+removal. Otherwise the run ends and removes nothing more.
+
 A save in the same process, any difference in step 3 or a running restore ends
 the run without a further removal; it is repeated later. A restore holds the
 versions shared (`.name.restore`) from the opening of the version history or the
@@ -450,8 +454,12 @@ order, values and first reported error of reading on one.
 
 An export writes the chosen entries, or everything, as a complete library file in
 the current format. Sections take their groups along; favorites and versions are
-personal and stay out. The own library file and its folder of versions are refused
-as a target. Historical materials without a strength type are exported unchanged.
+personal and stay out. An export never replaces a file that SpanDraft manages itself
+(`ManagedLibraryFiles`): in every folder of libraries both library files, their
+versions, locks and holds and the notes about the folder, and in the local data area
+every file. A folder of libraries is the one in use, the shared one, the data area
+and any folder with one of the notes, also when it is reached through a link or
+another spelling. Historical materials without a strength type are exported unchanged.
 
 An import adds entries of another library file, or the sections of several
 drawings, after a preview (`LibraryImportPlan`). Restoring replaces the library
@@ -497,8 +505,9 @@ systems and isolated data directories keep the libraries in the local data area.
   every file and then replaces the note, which is the moment of the change. A
   library in the target is used and never overwritten. The previous folder stays
   complete. A failure before the note removes only what was copied.
-- **Every write** checks under the lock that the folder is still the noted one, so
-  an instance that does not know of a change writes nothing to the old folder.
+- **Every write** checks under the lock that the folder is still the noted one and
+  still carries its identifier, so an instance that does not know of a change writes
+  nothing to the old folder. The cleanup of old versions checks the same.
 - **An unreachable folder**, one without the right identifier or an unreadable note
   is an access failure and never an empty library; nothing is created there. The
   page offers a retry and the choice of a folder, which also attaches a moved one.

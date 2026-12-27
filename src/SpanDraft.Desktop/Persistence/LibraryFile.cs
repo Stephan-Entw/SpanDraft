@@ -145,8 +145,17 @@ public sealed class LibraryFile
     public async Task<byte[]?> ReadOtherAsync(string path) => await _files.ReadAsync(path) is not { } stored ? null
         : LibraryVersionPacking.Unpack(path, stored) ?? throw new LibraryFormatException("The compressed file is broken or incomplete.");
 
-    /// <summary>Writes a file that is no part of this library, such as an export; atomically and complete.</summary>
-    internal Task WriteOtherAsync(string path, byte[] bytes) => _files.WriteAtomicAsync(path, bytes);
+    /// <summary>
+    /// Writes a file that is no part of any library, such as an export; atomically and complete. The one place that decides
+    /// it, so that no library can replace the other one, a version or a note about the folder either.
+    /// </summary>
+    /// <exception cref="ArgumentException">SpanDraft manages the file itself; nothing was written.</exception>
+    internal async Task WriteOtherAsync(string path, byte[] bytes)
+    {
+        if (await (Guard?.IsManagedAsync(path) ?? ManagedLibraryFiles.ContainAsync(_files, path, [Directory], null)))
+            throw new ArgumentException("A file that SpanDraft manages itself is never replaced.", nameof(path));
+        await _files.WriteAtomicAsync(path, bytes);
+    }
 
     /// <summary>
     /// Keeps the cleanup of every process away from the versions until the result is disposed, for example while the user
@@ -155,6 +164,8 @@ public sealed class LibraryFile
     /// </summary>
     public async Task<IAsyncDisposable?> HoldVersionsAsync()
     {
+        // The hold is a file, and nothing is created in a folder that is not the chosen one.
+        if (Guard is not null && !await Guard.IsValidAsync()) return null;
         // The cleanup holds it only while it compares and deletes, so it is free again soon.
         for (int attempt = 0; attempt < 40; attempt++)
         {
@@ -296,7 +307,12 @@ public sealed class LibraryFile
         if (Guard is not null) await Guard.EnsureAvailableAsync();
         await using (await _files.LockExclusiveAsync(Path, cancellationToken))
         {
-            if (Guard is not null && !await Guard.IsInUseAsync()) throw new LibraryFileChangedException(Path);
+            if (Guard is not null)
+            {
+                // The wait for the lock may have taken long enough for the folder to become another one.
+                await Guard.EnsureAvailableAsync();
+                if (!await Guard.IsInUseAsync()) throw new LibraryFileChangedException(Path);
+            }
             // 1. The file and the source must hold what the writer saw; a newer or foreign file is never replaced.
             var current = await _files.ReadAsync(Path);
             if (!SameContent(current, write.Expected)) throw new LibraryFileChangedException(Path);
@@ -497,7 +513,8 @@ public sealed class LibraryFile
     /// Removes the versions the retention does not keep and the remains of interrupted version writes. The names decide first
     /// whether anything can be removed at all. The complete check of every version runs without the writer lock; the lock is
     /// taken only to compare the library file and every version byte for byte with what was checked, and to delete. A save, a
-    /// change by someone else or a running restore ends the run without removing anything more.
+    /// change by someone else or a running restore ends the run without removing anything more. So does a folder that is not
+    /// the chosen one any more: that is checked first, before the lock creates a file there, and right before every removal.
     /// </summary>
     public async Task<LibraryMaintenanceOutcome> MaintainAsync(CancellationToken cancellationToken = default)
     {
@@ -511,8 +528,9 @@ public sealed class LibraryFile
 
     private async Task<LibraryMaintenanceOutcome> MaintainCoreAsync(CancellationToken stop)
     {
+        async Task<bool> IsFolderValidAsync() => Guard is null || await Guard.IsValidAsync();
+        if (!await IsFolderValidAsync()) return LibraryMaintenanceOutcome.Blocked;
         if (await _files.ListFilesAsync(_names.Directory) is not { } names) return LibraryMaintenanceOutcome.NothingToDo;
-        if (Guard is not null && !await Guard.IsInUseAsync()) return LibraryMaintenanceOutcome.Blocked;
         var parsed = Parse(names);
         var temporary = names.Where(IsTemporaryVersion).ToArray();
         // The days count from the last saved state, so a program start alone never ages a version out.
@@ -538,8 +556,10 @@ public sealed class LibraryFile
         var remove = LibraryVersionRetention.ToRemove(inventory, now, _zone);
         if (remove.Count == 0 && temporary.Length == 0) return LibraryMaintenanceOutcome.NothingToDo;
 
+        if (!await IsFolderValidAsync()) return LibraryMaintenanceOutcome.Blocked;
         await using (await _files.LockExclusiveAsync(Path, stop))
         {
+            if (!await IsFolderValidAsync()) return LibraryMaintenanceOutcome.Blocked;
             await using var alone = await _files.TryHoldAsync(HoldPath, exclusive: true);
             if (alone is null) return LibraryMaintenanceOutcome.Interrupted;
             var again = await ListNamesAsync();
@@ -552,11 +572,11 @@ public sealed class LibraryFile
                     return LibraryMaintenanceOutcome.Interrupted;
             }
             // Under the lock no other writer can own a temporary file.
-            foreach (string name in temporary) await TryAsync(() => _files.DeleteAsync(_names.PathOf(name)));
-            foreach (var version in remove)
+            foreach (string path in temporary.Select(_names.PathOf).Concat(remove.Select(v => v.Path)))
             {
                 stop.ThrowIfCancellationRequested();
-                await TryAsync(() => _files.DeleteAsync(version.Path));
+                if (!await IsFolderValidAsync()) return LibraryMaintenanceOutcome.Blocked;
+                await TryAsync(() => _files.DeleteAsync(path));
             }
         }
         return LibraryMaintenanceOutcome.Done;

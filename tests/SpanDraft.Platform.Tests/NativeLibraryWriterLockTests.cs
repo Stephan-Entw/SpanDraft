@@ -85,6 +85,44 @@ public sealed class NativeLibraryWriterLockTests : IDisposable
         foreach (string file in foreign) Assert.Equal(file, await File.ReadAllTextAsync(Path.Combine(directory, file), token));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnExportReplacesNoManagedFileInRealFoldersAlsoThroughALink(bool throughLink)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var files = new ProjectFileStore();
+        string shared = Path.Combine(_temp.FullName, "shared"), chosen = Path.Combine(_temp.FullName, "chosen"), local = Path.Combine(_temp.FullName, "local");
+        foreach (string directory in new[] { shared, chosen, local }) Directory.CreateDirectory(directory);
+        await files.WriteAtomicAsync(Path.Combine(local, "settings.json"), "{}"u8.ToArray(), token);
+        var folder = new LibraryFolder(files, shared, local, _ => LibraryFolderKind.Local);
+        await folder.ChangeAsync(await folder.InspectAsync(chosen), token);
+        var service = new SectionLibraryService(null, folder);
+        await service.LoadAsync();
+        Assert.True((await service.AddAsync("A", Shape())).Succeeded);
+        await files.WriteAtomicAsync(Path.Combine(chosen, "material-library.json"), MaterialLibraryCodec.Serialize(new([])), token);
+        string version = Assert.Single(Directory.GetFiles(Path.Combine(chosen, "Backups", "section-library")));
+        string Reached(string directory)
+        {
+            if (!throughLink) return directory;
+            string link = directory + "-link";
+            Directory.CreateSymbolicLink(link, directory);
+            return link;
+        }
+        string chosenPath, sharedPath, localPath;
+        try { (chosenPath, sharedPath, localPath) = (Reached(chosen), Reached(shared), Reached(local)); }
+        catch (Exception e) when (OperatingSystem.IsWindows() && e is IOException or UnauthorizedAccessException) { Assert.Skip("Requires the right to create links."); return; }
+        string[] targets = [Path.Combine(chosenPath, "section-library.json"), Path.Combine(chosenPath, "material-library.json"), Path.Combine(chosenPath, "library-folder.json"),
+            Path.Combine(chosenPath, "Backups", "section-library", Path.GetFileName(version)), Path.Combine(sharedPath, "library-location.json"), Path.Combine(localPath, "settings.json")];
+        foreach (string target in targets)
+        {
+            byte[] before = await File.ReadAllBytesAsync(target, token);
+            Assert.IsType<ArgumentException>(await service.ExportAsync(new HashSet<string> { "A" }, target));
+            Assert.Equal(before, await File.ReadAllBytesAsync(target, token));
+        }
+        Assert.Null(await service.ExportAsync(new HashSet<string> { "A" }, Path.Combine(chosenPath, "mine.json")));
+    }
+
     [Fact]
     public async Task AWriteThatWaitsForAnotherProcessFindsItsChangeAndOverwritesNothing()
     {

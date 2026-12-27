@@ -796,7 +796,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="LibraryExportAll" xml:space="preserve"><value>Alle auswählen</value></data>
   <data name="LibraryExportConfirm" xml:space="preserve"><value>Exportieren …</value></data>
   <data name="LibraryExportDone" xml:space="preserve"><value>Exportiert: {0} nach „{1}“.</value></data>
-  <data name="LibraryExportItself" xml:space="preserve"><value>Die eigene Bibliothek und ihre Versionen können nicht durch einen Export ersetzt werden. Wählen Sie einen anderen Ort.</value></data>
+  <data name="LibraryExportItself" xml:space="preserve"><value>Dateien, die SpanDraft selbst verwaltet, können nicht durch einen Export ersetzt werden, zum Beispiel beide Bibliotheken und ihre Versionen. Wählen Sie einen anderen Ort oder Namen.</value></data>
   <data name="LibraryExportDiskFull" xml:space="preserve"><value>Der Export wurde nicht gespeichert: Auf dem Datenträger ist nicht genug Platz.</value></data>
   <data name="LibraryExportFailed" xml:space="preserve"><value>Der Export konnte nicht gespeichert werden.</value></data>
   <data name="LibraryChangeFolderMenu" xml:space="preserve"><value>Speicherort ändern …</value></data>

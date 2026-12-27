@@ -169,6 +169,9 @@ public sealed class LibraryExchangeTests
         string version = Path.Combine("Backups", "section-library", "mine.json");
         Assert.IsType<ArgumentException>(await service.ExportAsync(new HashSet<string> { "A" }, Sections));
         Assert.IsType<ArgumentException>(await service.ExportAsync(new HashSet<string> { "A" }, version));
+        // Nor is the other library beside it, although this service does not know it.
+        Assert.IsType<ArgumentException>(await service.ExportAsync(new HashSet<string> { "A" }, Materials));
+        Assert.False(files.Data.ContainsKey(Materials));
         Assert.Equal(own, files.Content(Sections)); Assert.False(files.Data.ContainsKey(version));
         Assert.Empty(files.VersionWrites);
         files.FailWritePath = Other;

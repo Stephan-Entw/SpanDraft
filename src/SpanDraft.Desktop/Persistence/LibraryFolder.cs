@@ -147,6 +147,27 @@ public sealed class LibraryFolder
             try { return SameFolder((await _owner.ReadNoteAsync() ?? new(_owner._shared, null)).Folder, _place.Folder) || _place.Folder == _owner._local && !_owner._migrated; }
             catch (LibraryFolderUnavailableException) { return false; }
         }
+
+        /// <summary>
+        /// Both: the folder is still the noted one and still carries its identifier. Whatever changes or removes files asks
+        /// this right before, under the writer lock.
+        /// </summary>
+        internal async Task<bool> IsValidAsync()
+        {
+            try { await EnsureAvailableAsync(); }
+            catch (LibraryFolderUnavailableException) { return false; }
+            return await IsInUseAsync();
+        }
+
+        /// <summary>Whether a path is a file SpanDraft manages itself, in this folder or any other it knows of.</summary>
+        internal async Task<bool> IsManagedAsync(string path)
+        {
+            var folders = new List<string> { _place.Folder, _owner._shared, _owner._local };
+            // Another process may have changed the folder since.
+            try { if (await _owner.ReadNoteAsync() is { } noted) folders.Add(noted.Folder); }
+            catch (LibraryFolderUnavailableException) { }
+            return await ManagedLibraryFiles.ContainAsync(_owner._files, path, folders, _owner._local);
+        }
     }
 
     private async Task<Place> LocateAsync()

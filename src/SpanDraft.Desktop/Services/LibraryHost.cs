@@ -298,15 +298,13 @@ internal sealed class LibraryHost<TLibrary> where TLibrary : class
 
     /// <summary>
     /// Writes <paramref name="content"/> as a library file of its own to <paramref name="path"/>, which the user chose. The
-    /// file is checked before it is written. The own library file and everything in its folder of versions are refused.
+    /// file is checked before it is written. Every file SpanDraft manages itself is refused with an <see cref="ArgumentException"/>.
     /// </summary>
     internal async Task<Exception?> ExportAsync(TLibrary content, string path, Func<TLibrary, byte[]> encode)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (_store is null) return new InvalidOperationException("The library has no files.");
-        if (SamePath(path, _store.File.Path) || SamePath(Path.GetDirectoryName(Path.GetFullPath(path)) ?? "", _store.File.VersionsDirectory))
-            return new ArgumentException("An export never replaces the library or one of its versions.", nameof(path));
         return await InBackground<Exception?>(async () =>
         {
             try
