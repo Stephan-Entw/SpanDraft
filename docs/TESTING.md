@@ -209,6 +209,11 @@ run this class with its own minimum of executed cases.
 - Windows Help checks release notes and Store tooling, regenerates and
   validates offline help and checks the published help payload.
 
+The Windows Product and macOS jobs build the solution with warnings as errors.
+Local builds only report warnings, and an incremental build repeats them only
+for the projects it compiles. Fix the cause of a warning; suppress one only
+with a stated reason.
+
 Build once per job where practical and reuse its output. Keep platform
 prerequisites and conditions in the tests or their helpers. The complete
 gate is required before merge and release. [RELEASING.md](RELEASING.md)
