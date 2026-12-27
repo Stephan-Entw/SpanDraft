@@ -37,6 +37,12 @@ Rotation (rad) and density (kg/m³) have fixed units. Changing an individual uni
 
 Restart SpanDraft to apply changes to either language or regional format.
 
+## Libraries { #libraries }
+
+**Location** shows the folder with your section and material libraries. **Change…** chooses another folder, the folder icon opens it. This change also takes effect with **OK** only.
+
+[Change the location and back up libraries](../files/libraries.md#location)
+
 ## Messages
 
 | Message | What to do |

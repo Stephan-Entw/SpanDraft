@@ -4,8 +4,8 @@ namespace SpanDraft.Desktop.ViewModels;
 
 /// <summary>
 /// The library file band and menu of a library page, the same for materials and sections: the state of the file in
-/// words and the actions that lead out of it. Reload, the version history and the folder are always offered in the
-/// menu; the band shows only what the current state needs.
+/// words and the actions that lead out of it. Import, export, reload and the version history are always in the menu; the
+/// band shows only what the current state needs. The folder of both libraries is a setting (<see cref="LibraryLocationViewModel"/>).
 /// </summary>
 public sealed class LibraryFileNoticeViewModel : ObservableObject
 {
@@ -44,7 +44,7 @@ public sealed class LibraryFileNoticeViewModel : ObservableObject
     /// <summary>Writes chosen entries to a library file of their own.</summary>
     public ActionCommand ExportCommand { get; }
     public ActionCommand OpenFolderCommand { get; }
-    /// <summary>Lets the user choose another folder for both libraries.</summary>
+    /// <summary>Lets the user choose another folder for both libraries while the current one cannot be reached.</summary>
     public ActionCommand ChangeFolderCommand { get; }
     public bool CanChangeFolder => _owner.CanChangeLibraryFolder;
     public bool ShowChooseFolder => _notice?.CanChooseFolder == true;

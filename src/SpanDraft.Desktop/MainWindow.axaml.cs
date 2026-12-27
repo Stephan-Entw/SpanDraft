@@ -258,7 +258,7 @@ public partial class MainWindow : Window
         try
         {
             await _host.AppDialogs.ShowAsync(AppDialogKind.Settings, this, () =>
-                new SettingsWindow(new(_model.Settings, _model.ApplySettingsAsync, () => _host.Workspaces.IsShuttingDown),
+                new SettingsWindow(new(_model.Settings, _model.ApplySettingsAsync, () => _host.Workspaces.IsShuttingDown, _model.CreateLibraryLocation()),
                     () => _host.Quit.IsSystemShutdown) { Icon = Icon });
         }
         finally

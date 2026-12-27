@@ -763,8 +763,8 @@ Remove the entry from Recent projects?</value></data>
   <data name="LibraryVersionRestored" xml:space="preserve"><value>Restored</value></data>
   <data name="LibraryVersionEmpty" xml:space="preserve"><value>Started empty</value></data>
   <data name="LibraryVersionDamaged" xml:space="preserve"><value>Damaged file (kept)</value></data>
-  <data name="LibraryImportMenu" xml:space="preserve"><value>Import …</value></data>
-  <data name="LibraryExportMenu" xml:space="preserve"><value>Export …</value></data>
+  <data name="LibraryImportMenu" xml:space="preserve"><value>Import library file …</value></data>
+  <data name="LibraryExportMenu" xml:space="preserve"><value>Export as library file …</value></data>
   <data name="LibraryImportTitle" xml:space="preserve"><value>Import – {0}</value></data>
   <data name="LibraryImportDrawingsMenu" xml:space="preserve"><value>Import several DXF/DWG files …</value></data>
   <data name="LibraryImportDrawingsTitle" xml:space="preserve"><value>Import drawings</value></data>
@@ -812,8 +812,8 @@ Remove the entry from Recent projects?</value></data>
   <data name="LibraryChooseFolder" xml:space="preserve"><value>Choose folder …</value></data>
   <data name="LibraryFolderTitle" xml:space="preserve"><value>Choose the folder for your libraries</value></data>
   <data name="LibraryFolderMissing" xml:space="preserve"><value>The library folder “{0}” cannot be reached.</value></data>
-  <data name="LibraryFolderInUse" xml:space="preserve"><value>This folder is already in use or belongs to the current library folder. Choose another folder.</value></data>
-  <data name="LibraryFolderUnsuitable" xml:space="preserve"><value>Libraries cannot be saved safely in this folder: it is write-protected or does not support file locks. Choose another folder.</value></data>
+  <data name="LibraryFolderInUse" xml:space="preserve"><value>This folder is part of the current library folder.</value></data>
+  <data name="LibraryFolderUnsuitable" xml:space="preserve"><value>Libraries cannot be saved safely in this folder, for example because it does not support file locks.</value></data>
   <data name="LibraryFolderQuestion" xml:space="preserve"><value>Keep the libraries in “{0}” from now on?</value></data>
   <data name="LibraryFolderCopy" xml:space="preserve"><value>{0}: is copied there with all versions.</value></data>
   <data name="LibraryFolderSame" xml:space="preserve"><value>{0}: is already there.</value></data>
@@ -826,7 +826,38 @@ Remove the entry from Recent projects?</value></data>
   <data name="LibraryFolderConfirm" xml:space="preserve"><value>Change location</value></data>
   <data name="LibraryFolderDone" xml:space="preserve"><value>The libraries are now in “{0}”.</value></data>
   <data name="LibraryFolderFailed" xml:space="preserve"><value>The location was not changed. The libraries are unchanged in the previous folder.</value></data>
-  <data name="LibraryFolderLeftBehind" xml:space="preserve"><value>All SpanDraft installations use “{0}”. Some entries or backups there differ from those of this installation. The earlier files are unchanged in “{1}”. Back up that folder before uninstalling. Use “Import …” to add individual entries.</value></data>
+  <data name="LibraryLocation" xml:space="preserve"><value>Location</value></data>
+  <data name="SettingsLibraries" xml:space="preserve"><value>Libraries</value></data>
+  <data name="LibraryLocationChange" xml:space="preserve"><value>Change …</value></data>
+  <data name="LibraryLocationHint" xml:space="preserve"><value>Holds the section and the material library with all earlier versions.</value></data>
+  <data name="LibraryLocationChecking" xml:space="preserve"><value>Checking the folder …</value></data>
+  <data name="LibraryLocationUnreachable" xml:space="preserve"><value>This folder cannot be reached.</value></data>
+  <data name="LibraryLocationOnOk" xml:space="preserve"><value>With “OK”:</value></data>
+  <data name="LibraryLocationCopy" xml:space="preserve"><value>With “OK”, the libraries are copied there with all versions.</value></data>
+  <data name="LibraryLocationUpdate" xml:space="preserve"><value>With “OK”, the libraries there are brought up to date.</value></data>
+  <data name="LibraryLocationUse" xml:space="preserve"><value>With “OK”, the libraries in this folder are used.</value></data>
+  <data name="LibraryLocationEmpty" xml:space="preserve"><value>With “OK”, SpanDraft starts with empty libraries there.</value></data>
+  <data name="LibraryFolderUpdate" xml:space="preserve"><value>{0}: is brought up to date there.</value></data>
+  <data name="LibraryFolderNotFound" xml:space="preserve"><value>This folder does not exist.</value></data>
+  <data name="LibraryFolderNotWritable" xml:space="preserve"><value>SpanDraft cannot write to this folder.</value></data>
+  <data name="LibraryFolderNoSpace" xml:space="preserve"><value>There is not enough space for the libraries on this drive.</value></data>
+  <data name="LibraryFolderDamaged" xml:space="preserve"><value>The {0} in this folder is damaged or incomplete.</value></data>
+  <data name="LibraryFolderForeign" xml:space="preserve"><value>This folder has another kind of file under the name of the {0}.</value></data>
+  <data name="LibraryFolderNewer" xml:space="preserve"><value>The {0} in this folder was saved with a newer SpanDraft version. Update SpanDraft to use it.</value></data>
+  <data name="LibraryFolderKept" xml:space="preserve"><value>The previous location is kept.</value></data>
+  <data name="LibraryFolderChooseOther" xml:space="preserve"><value>Choose another folder …</value></data>
+  <data name="LibraryFolderOther" xml:space="preserve"><value>This folder already has another {0}.</value></data>
+  <data name="LibraryFolderOthers" xml:space="preserve"><value>This folder already has other libraries.</value></data>
+  <data name="LibraryFolderThere" xml:space="preserve"><value>There: {0}</value></data>
+  <data name="LibraryFolderHere" xml:space="preserve"><value>So far: {0}</value></data>
+  <data name="LibraryFolderSaved" xml:space="preserve"><value>{0}, saved on {1}</value></data>
+  <data name="LibraryFolderNoMerge" xml:space="preserve"><value>SpanDraft does not merge them. Your previous entries stay in the old folder:
+{0}</value></data>
+  <data name="LibraryFolderUseThere" xml:space="preserve"><value>Use existing</value></data>
+  <data name="LibraryFolderContentChanged" xml:space="preserve"><value>The content of the chosen folder has changed meanwhile.</value></data>
+  <data name="LibraryFolderSwitchFailed" xml:space="preserve"><value>The libraries could not be brought to the chosen folder.</value></data>
+  <data name="LibraryFolderOtherSettings" xml:space="preserve"><value>The other settings were applied.</value></data>
+  <data name="LibraryFolderLeftBehind" xml:space="preserve"><value>All SpanDraft installations use “{0}”. Some entries or backups there differ from those of this installation. The earlier files are unchanged in “{1}”. Back up that folder before uninstalling. Use “Import library file …” to add individual entries.</value></data>
   <data name="LibraryVersionChecking" xml:space="preserve"><value>Checking …</value></data>
   <data name="LibraryVersionCurrent" xml:space="preserve"><value>Current state</value></data>
   <data name="LibraryVersionUnconfirmed" xml:space="preserve"><value>Not confirmed</value></data>

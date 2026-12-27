@@ -289,7 +289,8 @@ public sealed class DesktopSettingsControlTests
         Assert.All(lowerFields, f => Assert.Equal(Xc(lowerFields[0]), Xc(f), 3));
         Assert.All(lowerFields, f => Assert.Equal(lowerFields[0].Bounds.Width, f.Bounds.Width, 3));
         var lowerLabels = window.FindControl<StackPanel>("FormSections")!.GetVisualDescendants().OfType<TextBlock>()
-            .Where(t => t.IsVisible && t.Classes.Contains("propertyLabel") && t.FindAncestorOfType<ItemsControl>()?.Name != "NumberPreviewRows").ToArray();
+            .Where(t => t.IsVisible && t.Classes.Contains("propertyLabel") && t.FindAncestorOfType<ItemsControl>()?.Name != "NumberPreviewRows"
+                && t.GetVisualAncestors().TakeWhile(a => a is not Window).All(a => a.IsVisible)).ToArray(); // without a folder to choose, the libraries have no section
         Assert.Equal(4, lowerLabels.Length);
         Assert.All(lowerLabels, l => Assert.Equal(Xc(lowerLabels[0]), Xc(l), 3));
         foreach (var field in lowerFields.OfType<ComboBox>()) // the displayed words are not cut off by the field

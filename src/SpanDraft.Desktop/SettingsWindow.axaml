@@ -169,6 +169,37 @@
                          Text="{x:Static resources:Strings.LocaleRestartHint}" Classes="caption" TextWrapping="Wrap" />
             </Grid>
           </StackPanel>
+          <!-- The folder is chosen elsewhere, so it is text and no field; a long one wraps instead of being cut off. -->
+          <StackPanel x:Name="LibrarySettings" IsVisible="{Binding HasLibrary}" Spacing="{StaticResource Space12}">
+            <TextBlock Text="{x:Static resources:Strings.SettingsLibraries}" Classes="sectionTitle" />
+            <Grid DataContext="{Binding Library}" x:DataType="vm:LibraryLocationViewModel" ColumnSpacing="{StaticResource Space12}" RowSpacing="{StaticResource Space8}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="SettingsLabel" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" MinHeight="{DynamicResource StandardControl}" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <TextBlock Text="{x:Static resources:Strings.LibraryLocation}" Classes="propertyLabel" VerticalAlignment="Center" />
+              <SelectableTextBlock x:Name="LibraryFolderPath" Grid.Column="1" Text="{Binding Folder}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   AutomationProperties.Name="{x:Static resources:Strings.LibraryLocation}" />
+              <Button x:Name="LibraryFolderChange" Grid.Column="2" Classes="secondary" VerticalAlignment="Center" Command="{Binding ChangeCommand}"
+                      Content="{x:Static resources:Strings.LibraryLocationChange}"
+                      AutomationProperties.Name="{x:Static resources:Strings.LibraryChangeFolderMenu}" />
+              <Button x:Name="LibraryFolderOpen" Grid.Column="3" Classes="secondary" VerticalAlignment="Center" Command="{Binding OpenCommand}"
+                      ToolTip.Tip="{x:Static resources:Strings.LibraryOpenFolder}"
+                      AutomationProperties.Name="{x:Static resources:Strings.LibraryOpenFolder}">
+                <PathIcon Classes="fluentIcon" Data="{StaticResource FluentIcon.FolderOpen}" />
+              </Button>
+              <TextBlock x:Name="LibraryFolderHint" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Hint}" TextWrapping="Wrap"
+                         Classes="caption" IsVisible="{Binding !IsUnreachable}" />
+              <TextBlock x:Name="LibraryFolderUnreachable" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Hint}" TextWrapping="Wrap"
+                         Classes="validationMessage" IsVisible="{Binding IsUnreachable}" />
+            </Grid>
+          </StackPanel>
         </StackPanel>
       </StackPanel>
     </ScrollViewer>
@@ -180,7 +211,7 @@
           <Button x:Name="CancelButton" Content="{x:Static resources:Strings.Cancel}" Classes="secondary" IsCancel="True"
                   IsEnabled="{Binding !IsSaving}" Click="CancelSettings" />
           <Button x:Name="OkButton" Content="{x:Static resources:Strings.OK}" Classes="primary" IsDefault="True"
-                  IsEnabled="{Binding !IsSaving}" Click="ConfirmSettings" />
+                  IsEnabled="{Binding CanConfirm}" Click="ConfirmSettings" />
         </StackPanel>
       </Grid>
     </Border>

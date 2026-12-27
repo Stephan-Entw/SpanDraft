@@ -14,6 +14,8 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         DataContext = model;
+        // Its questions belong to this window, not to the workspace behind it.
+        model.Library?.Attach(new ProjectDialogs(this, shutdownAuthorized));
         Closing += (_, e) =>
         {
             // A platform shutdown only asks: the owner workspace decides; nothing here may block it or discard anything.
@@ -38,7 +40,7 @@ public partial class SettingsWindow : Window
 
     private async void ConfirmSettings(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not SettingsViewModel model || model.IsSaving) return;
+        if (DataContext is not SettingsViewModel { CanConfirm: true } model) return;
         if ((!model.HasChanges || await model.ApplyAsync()) && !model.IsApplicationShuttingDown) Close();
     }
 }

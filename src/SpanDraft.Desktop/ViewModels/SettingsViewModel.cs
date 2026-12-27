@@ -45,8 +45,12 @@ public sealed class SettingsViewModel : ObservableObject
 
     public SettingsViewModel(UserSettings settings, Func<SettingsPatch, Task<string?>> apply) : this(settings, apply, null) { }
 
-    internal SettingsViewModel(UserSettings settings, Func<SettingsPatch, Task<string?>> apply, Func<bool>? isApplicationShuttingDown)
+    /// <param name="library">The folder of the libraries; null when it cannot be chosen, and its section is not shown.</param>
+    internal SettingsViewModel(UserSettings settings, Func<SettingsPatch, Task<string?>> apply, Func<bool>? isApplicationShuttingDown,
+        LibraryLocationViewModel? library = null)
     {
+        Library = library;
+        if (library is not null) library.PropertyChanged += (_, _) => { if (!IsApplicationShuttingDown) Refresh(); };
         _applied = _pending = settings; _apply = apply;
         _isApplicationShuttingDown = isApplicationShuttingDown;
         // Grouped by engineering topic, so a unit is found where the quantity belongs instead of in a list of 18 rows.
@@ -95,8 +99,15 @@ public sealed class SettingsViewModel : ObservableObject
     }
 
     public UserSettings Pending => _pending;
-    public bool HasChanges => !_pending.ContentEquals(_applied);
+    public LibraryLocationViewModel? Library { get; }
+    public bool HasLibrary => Library is not null;
+    public bool HasChanges => HasPreferenceChanges || Library?.HasChange == true;
+    private bool HasPreferenceChanges => !_pending.ContentEquals(_applied);
     public bool IsSaving => _saving;
+    /// <summary>The dialog can be confirmed: nothing is saved, and no chosen folder is examined.</summary>
+    public bool CanConfirm => !_saving && Library?.IsExamining != true;
+    /// <summary>Something would be lost or interrupted if the dialog was closed for a quit of the application.</summary>
+    internal bool HoldsQuit => IsSaving || HasChanges || Library?.IsChoosing == true;
     public bool CanApply => HasChanges && !IsSaving;
     public string? ErrorText => _error;
     public bool HasError => ErrorText is not null;
@@ -175,6 +186,7 @@ public sealed class SettingsViewModel : ObservableObject
     public void DiscardPending()
     {
         if (IsSaving) return;
+        Library?.Discard();
         Update(_applied);
     }
 
@@ -190,11 +202,17 @@ public sealed class SettingsViewModel : ObservableObject
         _saving = true; _error = null; Refresh();
         try
         {
-            // Only the editable preferences leave the dialog; fields it does not own are never written back.
-            _error = await _apply(SettingsPatch.From(_pending));
-            if (_error is not null) return false;
-            _applied = _pending;
-            return true;
+            // First what can refuse without having changed anything: a folder that is gone, then the preferences.
+            if (Library is not null && !await Library.CheckAgainAsync()) return false;
+            bool preferences = HasPreferenceChanges;
+            if (preferences)
+            {
+                // Only the editable preferences leave the dialog; fields it does not own are never written back.
+                _error = await _apply(SettingsPatch.From(_pending));
+                if (_error is not null) return false;
+                _applied = _pending;
+            }
+            return Library is null || IsApplicationShuttingDown || await Library.ApplyAsync(preferences);
         }
         finally
         {
@@ -207,7 +225,7 @@ public sealed class SettingsViewModel : ObservableObject
 
     private void Refresh()
     {
-        foreach (string name in new[] { nameof(Pending), nameof(HasChanges), nameof(IsSaving), nameof(CanApply), nameof(ErrorText),
+        foreach (string name in new[] { nameof(Pending), nameof(HasChanges), nameof(IsSaving), nameof(CanApply), nameof(CanConfirm), nameof(ErrorText),
             nameof(HasError), nameof(HasCustomProfile), nameof(IsMechanical), nameof(IsStructural), nameof(IsUnitedStates),
             nameof(IsCustom), nameof(SignificantDigits), nameof(SelectedNotation), nameof(UsesPowersOfTen), nameof(PreviewRows),
             nameof(SelectedUiLanguage), nameof(SelectedRegionalFormat) }) Notify(name);

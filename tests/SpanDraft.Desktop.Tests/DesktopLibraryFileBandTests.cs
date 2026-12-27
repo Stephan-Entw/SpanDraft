@@ -54,6 +54,10 @@ public sealed class DesktopLibraryFileBandTests
         // The file menu sits in the page header with the page actions.
         var menu = page.Part<Button>("LibraryFileMenuButton");
         Assert.True(menu.IsEffectivelyVisible); Assert.True(In(header, window).Contains(In(menu, window)));
+        // It holds the actions on the file of this library; the folder of both libraries is a setting.
+        var items = ((MenuFlyout)menu.Flyout!).Items.OfType<MenuItem>().Where(i => i.Name != "MenuImportDrawings" || sections).Select(i => i.Header);
+        Assert.Equal(new[] { Strings.LibraryImportMenu }.Concat(sections ? [Strings.LibraryImportDrawingsMenu] : [])
+            .Concat([Strings.LibraryExportMenu, Strings.LibraryReload, Strings.LibraryVersionHistory]), items);
     }
 
     [Theory]

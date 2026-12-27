@@ -534,9 +534,12 @@ systems and isolated data directories keep the libraries in the local data area.
 
 **Page.** Both library pages show the state of the file in a notice band below
 the page header, with only the ways out of that state, and keep **Reload**,
-**Version history…**, **Import…**, **Export…**, **Open library folder** and
-**Change location…** in the file menu of the page
-header in every state.
+**Version history…**, **Import library file…** and **Export as library file…** in
+the file menu of the page header in every state. The folder holds both libraries and
+is therefore a setting (`LibraryLocationViewModel`): a chosen folder stays pending and
+applies with **OK** like every other setting, after it was examined again. The order is
+examination, preferences, folder, so that everything that can refuse does so before the
+folder changes. The page offers a choice of its own only while the folder cannot be reached.
 
 Built-in entries are curated SpanDraft reference values checked against
 public technical information. The catalog carries individual verified

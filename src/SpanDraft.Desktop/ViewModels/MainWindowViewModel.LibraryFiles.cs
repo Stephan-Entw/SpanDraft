@@ -149,7 +149,7 @@ public sealed class SectionLibraryReviewModel
 /// </summary>
 public sealed partial class MainWindowViewModel
 {
-    private static string Noun(bool sections) => sections ? Strings.LibraryNounSections : Strings.LibraryNounMaterials;
+    private static string Noun(bool sections) => LibraryFolderTexts.Noun(sections);
     private LibraryState<UserSectionLibrary> SectionState => _services.Sections.State;
     private LibraryState<UserMaterialLibrary> MaterialState => _services.Materials.State;
 
@@ -195,9 +195,7 @@ public sealed partial class MainWindowViewModel
     /// <summary>When a version was saved, in local time and the culture of the user.</summary>
     private static string When(LibraryVersion version) => version.SavedUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
 
-    private static string Entries(int count, bool sections) => sections
-        ? count == 1 ? Strings.LibraryEntriesSectionsOne : Format(Strings.LibraryEntriesSections, count)
-        : count == 1 ? Strings.LibraryEntriesMaterialsOne : Format(Strings.LibraryEntriesMaterials, count);
+    private static string Entries(int count, bool sections) => LibraryFolderTexts.Entries(count, sections);
 
     private static string Offer(LibraryVersion version, bool sections) => Format(
         version.IsConfirmed ? Strings.LibraryOfferConfirmed : Strings.LibraryOfferUnconfirmed, When(version), Entries(version.Entries, sections));
@@ -457,34 +455,60 @@ public sealed partial class MainWindowViewModel
     /// <summary>The libraries have a folder the user can choose; false for a composition with a fixed place.</summary>
     internal bool CanChangeLibraryFolder => _services.LibraryFolder is not null;
 
+    /// <summary>The folder of the libraries for the settings; null for a composition with a fixed place.</summary>
+    internal LibraryLocationViewModel? CreateLibraryLocation() => _services.LibraryFolder is { } folder ? new(this, folder) : null;
+
+    internal bool IsLibraryFolderUnreachable => _services.Sections.State.Failure?.Cause is LibraryFolderUnavailableException
+        || _services.Materials.State.Failure?.Cause is LibraryFolderUnavailableException;
+
     /// <summary>
-    /// Lets the user choose another folder for both libraries. What happens to each library is shown first; nothing there is
-    /// overwritten, and the previous folder stays complete.
+    /// The way out of a folder that cannot be reached, on the library page: lets the user choose another one or attach the
+    /// moved one. What happens to each library is shown first, and the change is confirmed there.
     /// </summary>
     internal Task ChangeLibraryFolderAsync() => LibraryFileActionAsync(async () =>
     {
         if (_dialogs is null || _services.LibraryFolder is not { } folder) return null;
         string before = folder.Current;
-        if (await _dialogs.PickLibraryFolderAsync(Strings.LibraryFolderTitle, before) is not { } target) return null;
-        var preview = await folder.InspectAsync(target);
-        if (preview.Problem != LibraryFolderProblem.None)
-            return Failed(preview.Problem == LibraryFolderProblem.InUse ? Strings.LibraryFolderInUse : Strings.LibraryFolderUnsuitable);
-        string Line(LibraryFolderStep step, bool sections) => Format(step switch
+        var (chosen, preview) = await new LibraryFolderChooser(_dialogs, folder).ChooseAsync(before);
+        if (!chosen) return null;
+        // The folder in use can be reached again.
+        if (preview is null) { await ReloadLibrariesAsync(); return null; }
+        // Agreeing to use other libraries was the confirmation already.
+        if (preview.Differences.Count == 0)
         {
-            LibraryFolderStep.Copy => Strings.LibraryFolderCopy, LibraryFolderStep.Same => Strings.LibraryFolderSame,
-            LibraryFolderStep.UseTarget => Strings.LibraryFolderUseTarget, _ => Strings.LibraryFolderNothing
-        }, Noun(sections));
-        var detail = new List<string> { preview.IsEmpty ? Strings.LibraryFolderEmpty : Line(preview.Materials, false) + "\n" + Line(preview.Sections, true) };
-        if (preview.Kind != LibraryFolderKind.Local) detail.Add(preview.Kind == LibraryFolderKind.Network ? Strings.LibraryFolderNetwork : Strings.LibraryFolderCloud);
-        detail.Add(Format(Strings.LibraryFolderKeepsOld, before));
-        if (!await _dialogs.ConfirmLibraryFileActionAsync(Format(Strings.LibraryFolderQuestion, preview.Folder), string.Join("\n\n", detail), Strings.LibraryFolderConfirm)) return null;
+            var detail = new List<string> { preview.IsEmpty ? Strings.LibraryFolderEmpty : LibraryFolderTexts.Lines(preview) };
+            if (LibraryFolderTexts.Advice(preview) is { } advice) detail.Add(advice);
+            detail.Add(Format(Strings.LibraryFolderKeepsOld, before));
+            if (!await _dialogs.ConfirmLibraryFileActionAsync(Format(Strings.LibraryFolderQuestion, preview.Folder), string.Join("\n\n", detail), Strings.LibraryFolderConfirm)) return null;
+        }
+        return await SwitchFolderAsync(folder, preview) is { } failure ? Failed(failure + "\n\n" + Strings.LibraryFolderFailed) : Done(Format(Strings.LibraryFolderDone, preview.Folder));
+    });
+
+    /// <summary>Changes the folder as previewed; returns why it did not happen, or null.</summary>
+    internal async Task<string?> SwitchLibraryFolderAsync(LibraryFolderPreview preview)
+    {
+        string? failure = null;
+        if (_services.LibraryFolder is { } folder
+            && await LibraryOperationAsync(async () => { failure = await SwitchFolderAsync(folder, preview); return null; }) is { } busy) failure = busy;
+        RefreshLibraryPage();
+        return failure;
+    }
+
+    private async Task<string?> SwitchFolderAsync(LibraryFolder folder, LibraryFolderPreview preview)
+    {
         try { await Task.Run(() => folder.ChangeAsync(preview)); }
-        catch (LibraryFolderChangedException) { return Failed(Strings.LibraryStateChanged); }
-        catch (Exception e) when (LibraryFailure.IsFailure(e)) { return Failed(Strings.LibraryFolderFailed); }
+        catch (LibraryFolderChangedException) { return Strings.LibraryFolderContentChanged; }
+        catch (LibraryFolderUnavailableException) { return Strings.LibraryLocationUnreachable; }
+        catch (Exception e) when (LibraryFailure.IsFailure(e)) { return IsDiskFull(e) ? Strings.LibraryFolderNoSpace : Strings.LibraryFolderSwitchFailed; }
+        await ReloadLibrariesAsync();
+        return null;
+    }
+
+    private async Task ReloadLibrariesAsync()
+    {
         await _services.Materials.ReloadAsync();
         await _services.Sections.ReloadAsync();
-        return Done(Format(Strings.LibraryFolderDone, preview.Folder));
-    });
+    }
 
     /// <summary>Opens the folder of the library file; its versions are in the folder „Backups“ there.</summary>
     internal async Task OpenLibraryFolderAsync(bool sections)

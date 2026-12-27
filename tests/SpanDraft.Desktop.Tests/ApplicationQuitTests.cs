@@ -35,10 +35,11 @@ public sealed class ApplicationQuitTests
         public Delay Debounce { get; } = new();
         public DesktopApplicationHost Host { get; }
 
-        public App(bool windowsPlatform = false)
+        /// <param name="libraries">The folder of the libraries; null keeps them at a fixed place.</param>
+        public App(bool windowsPlatform = false, string? libraries = null)
         {
             Host = new(new DesktopStartupContext(Files, new LocalSettingsStore(Files, "settings"), UserSettings.Default)
-            { StateStores = DesktopStateStores.Local(Files) with { Recovery = Storage }, ProjectIdentities = Identities });
+            { StateStores = DesktopStateStores.Local(Files) with { Recovery = Storage, LibraryFolder = libraries is null ? null : new(Files, libraries, libraries) }, ProjectIdentities = Identities });
             Host.RecoveryDelay = Debounce.Wait;
             Host.Quit.WindowsPlatform = windowsPlatform;
         }
@@ -564,6 +565,22 @@ public sealed class ApplicationQuitTests
             Assert.Single(app.Storage.Writes);
             Assert.Empty(app.Storage.Discarded);
             a.Window.Close(); Flush();
+        });
+    }
+
+    [Fact]
+    public void TheSettingsOfAWorkspaceShowTheFolderOfTheLibraries()
+    {
+        using var environment = new DesktopControlEnvironment();
+        WithUiContext(() =>
+        {
+            string folder = TestPath("libraries"); var app = new App(libraries: folder); var a = app.Start();
+            ClickMenu(a, Strings.Settings);
+            var settings = (SettingsWindow)app.Host.AppDialogs.Find(AppDialogKind.Settings)!;
+            Assert.True(settings.FindControl<StackPanel>("LibrarySettings")!.IsVisible);
+            Assert.Equal(folder, settings.FindControl<SelectableTextBlock>("LibraryFolderPath")!.Text);
+            Assert.False(app.Host.AppDialogs.BlocksQuit(out _));
+            settings.Close(); Flush(); a.Window.Close(); Flush();
         });
     }
 

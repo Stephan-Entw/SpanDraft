@@ -268,11 +268,11 @@
   <data name="LibraryNameConflict" xml:space="preserve"><value>Dieser Name existiert bereits in Ihrer Bibliothek. Einen anderen Namen wählen.</value></data>
   <data name="LibraryEntryMissing" xml:space="preserve"><value>Der Bibliothekseintrag ist nicht mehr verfügbar.</value></data>
   <data name="LibrarySaveFailed" xml:space="preserve"><value>Die Bibliothek konnte nicht gespeichert werden. Ihre Eingaben und die bisherige Bibliothek bleiben erhalten. Bitte versuchen Sie es erneut.</value></data>
-  <data name="MaterialLibraryUnavailable" xml:space="preserve"><value>Ihre Materialbibliothek konnte nicht geladen werden und ist nicht verfügbar. Die Datei wurde nicht verändert. Eingebaute und einmalige Materialien bleiben nutzbar.</value></data>
+  <data name="MaterialLibraryUnavailable" xml:space="preserve"><value>Ihre Werkstoffbibliothek konnte nicht geladen werden und ist nicht verfügbar. Die Datei wurde nicht verändert. Eingebaute und einmalige Materialien bleiben nutzbar.</value></data>
   <data name="SectionLibraryUnavailable" xml:space="preserve"><value>Ihre Querschnittsbibliothek konnte nicht geladen werden und ist nicht verfügbar. Die Datei wurde nicht verändert. Einmalige Querschnitte bleiben nutzbar.</value></data>
   <data name="BuiltInUnavailable" xml:space="preserve"><value>Der eingebettete Materialkatalog konnte nicht geladen werden. Projekte und Wiederherstellung bleiben verfügbar. Vor dem Erstellen eines Projekts einen eigenen oder einmaligen Werkstoff auswählen.</value></data>
   <data name="SelectMaterialRequired" xml:space="preserve"><value>Werkstoff auswählen</value></data>
-  <data name="DeleteMaterialQuestion" xml:space="preserve"><value>„{0}“ aus Ihrer Materialbibliothek löschen? Bestehende Projekte bleiben unverändert.</value></data>
+  <data name="DeleteMaterialQuestion" xml:space="preserve"><value>„{0}“ aus Ihrer Werkstoffbibliothek löschen? Bestehende Projekte bleiben unverändert.</value></data>
   <data name="DeleteSectionQuestion" xml:space="preserve"><value>„{0}“ aus Ihrer Querschnittsbibliothek löschen? Bestehende Projekte bleiben unverändert.</value></data>
   <data name="SectionDefinitionDeleteLibrary" xml:space="preserve"><value>Aus Bibliothek löschen</value></data>
   <data name="SectionDefinitionTitle" xml:space="preserve"><value>Querschnittdefinition</value></data>
@@ -694,7 +694,7 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="GroupNameReserved" xml:space="preserve"><value>Dieser Name ist für eine Standardgruppe reserviert.</value></data>
   <data name="GroupNameInvalid" xml:space="preserve"><value>Ein Gruppenname darf nicht leer sein und nicht mit einem Leerzeichen beginnen oder enden.</value></data>
   <data name="LibraryNounSections" xml:space="preserve"><value>Querschnittsbibliothek</value></data>
-  <data name="LibraryNounMaterials" xml:space="preserve"><value>Materialbibliothek</value></data>
+  <data name="LibraryNounMaterials" xml:space="preserve"><value>Werkstoffbibliothek</value></data>
   <data name="LibraryDamaged" xml:space="preserve"><value>Ihre {0} ist beschädigt und kann nicht gelesen werden. Die Datei wurde nicht verändert.</value></data>
   <data name="LibraryForeign" xml:space="preserve"><value>Die Datei Ihrer {0} ist keine SpanDraft-{0}. Sie wird nicht verändert und nie überschrieben; prüfen Sie die Datei in ihrem Ordner.</value></data>
   <data name="LibraryNewer" xml:space="preserve"><value>Ihre {0} wurde mit einer neueren SpanDraft-Version gespeichert und kann mit dieser Version nicht verwendet werden. Aktualisieren Sie SpanDraft, um sie zu verwenden. Die Datei wird nicht verändert und nie überschrieben.</value></data>
@@ -763,8 +763,8 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="LibraryVersionRestored" xml:space="preserve"><value>Wiederhergestellt</value></data>
   <data name="LibraryVersionEmpty" xml:space="preserve"><value>Leer begonnen</value></data>
   <data name="LibraryVersionDamaged" xml:space="preserve"><value>Beschädigte Datei (aufbewahrt)</value></data>
-  <data name="LibraryImportMenu" xml:space="preserve"><value>Importieren …</value></data>
-  <data name="LibraryExportMenu" xml:space="preserve"><value>Exportieren …</value></data>
+  <data name="LibraryImportMenu" xml:space="preserve"><value>Bibliotheksdatei importieren …</value></data>
+  <data name="LibraryExportMenu" xml:space="preserve"><value>Als Bibliotheksdatei exportieren …</value></data>
   <data name="LibraryImportTitle" xml:space="preserve"><value>Importieren – {0}</value></data>
   <data name="LibraryImportDrawingsMenu" xml:space="preserve"><value>Mehrere DXF/DWG importieren …</value></data>
   <data name="LibraryImportDrawingsTitle" xml:space="preserve"><value>Zeichnungen importieren</value></data>
@@ -812,8 +812,8 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="LibraryChooseFolder" xml:space="preserve"><value>Ordner auswählen …</value></data>
   <data name="LibraryFolderTitle" xml:space="preserve"><value>Ordner für Ihre Bibliotheken auswählen</value></data>
   <data name="LibraryFolderMissing" xml:space="preserve"><value>Der Bibliotheksordner „{0}“ ist nicht erreichbar.</value></data>
-  <data name="LibraryFolderInUse" xml:space="preserve"><value>Dieser Ordner wird bereits verwendet oder gehört zum aktuellen Bibliotheksordner. Wählen Sie einen anderen Ordner.</value></data>
-  <data name="LibraryFolderUnsuitable" xml:space="preserve"><value>In diesem Ordner können Bibliotheken nicht sicher gespeichert werden: Er ist schreibgeschützt oder unterstützt keine Dateisperren. Wählen Sie einen anderen Ordner.</value></data>
+  <data name="LibraryFolderInUse" xml:space="preserve"><value>Dieser Ordner gehört zum aktuellen Bibliotheksordner.</value></data>
+  <data name="LibraryFolderUnsuitable" xml:space="preserve"><value>In diesem Ordner können Bibliotheken nicht sicher gespeichert werden, zum Beispiel weil er keine Dateisperren unterstützt.</value></data>
   <data name="LibraryFolderQuestion" xml:space="preserve"><value>Bibliotheken künftig in „{0}“ speichern?</value></data>
   <data name="LibraryFolderCopy" xml:space="preserve"><value>{0}: wird mit allen Versionen dorthin kopiert.</value></data>
   <data name="LibraryFolderSame" xml:space="preserve"><value>{0}: ist dort bereits vorhanden.</value></data>
@@ -826,7 +826,38 @@ Soll der Eintrag aus „Zuletzt verwendet“ entfernt werden?</value></data>
   <data name="LibraryFolderConfirm" xml:space="preserve"><value>Speicherort ändern</value></data>
   <data name="LibraryFolderDone" xml:space="preserve"><value>Die Bibliotheken liegen jetzt in „{0}“.</value></data>
   <data name="LibraryFolderFailed" xml:space="preserve"><value>Der Speicherort wurde nicht geändert. Die Bibliotheken liegen unverändert im bisherigen Ordner.</value></data>
-  <data name="LibraryFolderLeftBehind" xml:space="preserve"><value>Alle SpanDraft-Installationen verwenden „{0}“. Dort weichen Einträge oder Sicherungen von denen dieser Installation ab. Die bisherigen Dateien liegen unverändert in „{1}“. Sichern Sie diesen Ordner vor der Deinstallation. Über „Importieren …“ können Sie einzelne Einträge übernehmen.</value></data>
+  <data name="LibraryLocation" xml:space="preserve"><value>Speicherort</value></data>
+  <data name="SettingsLibraries" xml:space="preserve"><value>Bibliotheken</value></data>
+  <data name="LibraryLocationChange" xml:space="preserve"><value>Ändern …</value></data>
+  <data name="LibraryLocationHint" xml:space="preserve"><value>Gilt für die Querschnitts- und die Werkstoffbibliothek mit allen früheren Ständen.</value></data>
+  <data name="LibraryLocationChecking" xml:space="preserve"><value>Der Ordner wird geprüft …</value></data>
+  <data name="LibraryLocationUnreachable" xml:space="preserve"><value>Dieser Ordner ist nicht erreichbar.</value></data>
+  <data name="LibraryLocationOnOk" xml:space="preserve"><value>Mit „OK“:</value></data>
+  <data name="LibraryLocationCopy" xml:space="preserve"><value>Mit „OK“ werden die Bibliotheken mit allen Versionen dorthin kopiert.</value></data>
+  <data name="LibraryLocationUpdate" xml:space="preserve"><value>Mit „OK“ werden die Bibliotheken dort auf den aktuellen Stand gebracht.</value></data>
+  <data name="LibraryLocationUse" xml:space="preserve"><value>Mit „OK“ werden die Bibliotheken aus diesem Ordner verwendet.</value></data>
+  <data name="LibraryLocationEmpty" xml:space="preserve"><value>Mit „OK“ beginnt SpanDraft dort mit leeren Bibliotheken.</value></data>
+  <data name="LibraryFolderUpdate" xml:space="preserve"><value>{0}: wird dort auf den aktuellen Stand gebracht.</value></data>
+  <data name="LibraryFolderNotFound" xml:space="preserve"><value>Dieser Ordner ist nicht vorhanden.</value></data>
+  <data name="LibraryFolderNotWritable" xml:space="preserve"><value>In diesen Ordner kann SpanDraft nicht schreiben.</value></data>
+  <data name="LibraryFolderNoSpace" xml:space="preserve"><value>Auf diesem Laufwerk ist nicht genug Speicherplatz für die Bibliotheken.</value></data>
+  <data name="LibraryFolderDamaged" xml:space="preserve"><value>Die {0} in diesem Ordner ist beschädigt oder unvollständig.</value></data>
+  <data name="LibraryFolderForeign" xml:space="preserve"><value>In diesem Ordner liegt eine fremde Datei unter dem Namen der {0}.</value></data>
+  <data name="LibraryFolderNewer" xml:space="preserve"><value>Die {0} in diesem Ordner wurde mit einer neueren SpanDraft-Version gespeichert. Aktualisieren Sie SpanDraft, um sie zu verwenden.</value></data>
+  <data name="LibraryFolderKept" xml:space="preserve"><value>Der bisherige Speicherort bleibt eingestellt.</value></data>
+  <data name="LibraryFolderChooseOther" xml:space="preserve"><value>Anderen Ordner wählen …</value></data>
+  <data name="LibraryFolderOther" xml:space="preserve"><value>In diesem Ordner liegt bereits eine andere {0}.</value></data>
+  <data name="LibraryFolderOthers" xml:space="preserve"><value>In diesem Ordner liegen bereits andere Bibliotheken.</value></data>
+  <data name="LibraryFolderThere" xml:space="preserve"><value>Dort: {0}</value></data>
+  <data name="LibraryFolderHere" xml:space="preserve"><value>Bisher: {0}</value></data>
+  <data name="LibraryFolderSaved" xml:space="preserve"><value>{0}, gespeichert am {1}</value></data>
+  <data name="LibraryFolderNoMerge" xml:space="preserve"><value>SpanDraft führt sie nicht zusammen. Ihre bisherigen Einträge bleiben im alten Ordner erhalten:
+{0}</value></data>
+  <data name="LibraryFolderUseThere" xml:space="preserve"><value>Vorhandene verwenden</value></data>
+  <data name="LibraryFolderContentChanged" xml:space="preserve"><value>Der Inhalt des gewählten Ordners hat sich inzwischen geändert.</value></data>
+  <data name="LibraryFolderSwitchFailed" xml:space="preserve"><value>Die Bibliotheken konnten nicht in den gewählten Ordner übernommen werden.</value></data>
+  <data name="LibraryFolderOtherSettings" xml:space="preserve"><value>Die übrigen Einstellungen wurden übernommen.</value></data>
+  <data name="LibraryFolderLeftBehind" xml:space="preserve"><value>Alle SpanDraft-Installationen verwenden „{0}“. Dort weichen Einträge oder Sicherungen von denen dieser Installation ab. Die bisherigen Dateien liegen unverändert in „{1}“. Sichern Sie diesen Ordner vor der Deinstallation. Über „Bibliotheksdatei importieren …“ können Sie einzelne Einträge übernehmen.</value></data>
   <data name="LibraryVersionChecking" xml:space="preserve"><value>Wird geprüft …</value></data>
   <data name="LibraryVersionCurrent" xml:space="preserve"><value>Aktueller Stand</value></data>
   <data name="LibraryVersionUnconfirmed" xml:space="preserve"><value>Nicht bestätigt</value></data>

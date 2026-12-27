@@ -39,6 +39,12 @@ Rotation (rad) und Dichte (kg/m³) sind fest. Wird eine einzelne Einheit geände
 
 Die Oberflächensprache und das regionale Format können unabhängig voneinander eingestellt werden. Änderungen werden nach einem Neustart von SpanDraft wirksam.
 
+## Bibliotheken { #bibliotheken }
+
+**Speicherort** zeigt den Ordner mit Ihrer Querschnitts- und Werkstoffbibliothek. **Ändern …** wählt einen anderen Ordner, das Ordnersymbol öffnet ihn. Auch dieser Wechsel gilt erst mit **OK**.
+
+[Speicherort ändern und Bibliotheken sichern](modell/bibliothekswiederherstellung.md#speicherort)
+
 ## Meldungen
 
 | Meldung | Abhilfe |

@@ -57,11 +57,12 @@ internal sealed class AppDialogCoordinator(Func<bool> refuses)
 
     /// <summary>
     /// An application dialog that cannot be closed safely keeps the quit from starting: Settings while it saves or holds
-    /// unconfirmed changes (they are never discarded silently). About and What's new can always be closed.
+    /// unconfirmed changes (they are never discarded silently), or while a folder is chosen in it. About and What's new can
+    /// always be closed.
     /// </summary>
     public bool BlocksQuit([NotNullWhen(true)] out Window? blocker)
     {
-        blocker = Find(AppDialogKind.Settings) is { DataContext: SettingsViewModel { IsSaving: true } or SettingsViewModel { HasChanges: true } } settings
+        blocker = Find(AppDialogKind.Settings) is { DataContext: SettingsViewModel { HoldsQuit: true } } settings
             ? settings : null;
         return blocker is not null;
     }
