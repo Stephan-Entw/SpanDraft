@@ -265,7 +265,7 @@ public sealed class SectionLibraryListViewModelTests
 
         dialogs.DiscardDraft = true;
         library.SelectedRow = Entry(library, "B");
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.Equal("B", library.Selected!.Entry.Name);
         Assert.False(library.IsEditing);
         Assert.Equal(2, dialogs.DraftQuestions.Count);

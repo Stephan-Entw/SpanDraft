@@ -153,7 +153,7 @@ public sealed class LibraryVersioningTests
         byte[] current = files.Content(FilePath)!;
         var all = Snapshot(files);
         await new LibraryFile(files, FilePath, check: material ? MaterialLibraryStore.Check : SectionLibraryStore.Check)
-            .WriteAsync(new(LibraryWriteKind.Save, current, current));
+            .WriteAsync(new(LibraryWriteKind.Save, current, current), TestContext.Current.CancellationToken);
         Assert.Equal(all.Keys.Order(), Snapshot(files).Keys.Order());
         Assert.All(all, kept => Assert.Equal(kept.Value, Content(files, kept.Key)));
     }
@@ -633,7 +633,7 @@ public sealed class LibraryVersioningTests
         // Also directly at the file, under its lock, for every kind of write.
         var file = new LibraryFile(files, FilePath, check: material ? MaterialLibraryStore.Check : SectionLibraryStore.Check);
         foreach (var write in Enum.GetValues<LibraryWriteKind>())
-            await Assert.ThrowsAsync<LibraryWriteRefusedException>(() => file.WriteAsync(new(write, current, probe.Bytes("Kept"))));
+            await Assert.ThrowsAsync<LibraryWriteRefusedException>(() => file.WriteAsync(new(write, current, probe.Bytes("Kept")), TestContext.Current.CancellationToken));
 
         Assert.Equal(current, files.Content(FilePath)); Assert.Empty(files.Writes);
         Assert.Single(Versions(files));

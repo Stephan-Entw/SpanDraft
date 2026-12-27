@@ -92,7 +92,7 @@ public sealed class ContourImportWorkflowTests
         Assert.False(main.IsBusy);
 
         await Import(main, dialogs, list.StartImportAsync, Tube(60));
-        list.Editor!.RequestBack!();
+        await list.Editor!.RequestBack!();
         Assert.NotEmpty(dialogs.DraftQuestions);
         Assert.Null(list.Editor);
         Assert.Equal("A", Assert.Single(main.UserSections.All).Name);
@@ -107,7 +107,7 @@ public sealed class ContourImportWorkflowTests
         await Import(main, dialogs, list.StartImportAsync, Tube(60));
         Assert.Equal(Strings.LibraryNameTaken, list.Editor!.NameMessage);
         Assert.False(list.Editor.ConfirmCommand.CanExecute(null));
-        list.Editor.RequestBack!();
+        await list.Editor.RequestBack!();
 
         await Import(main, dialogs, list.StartImportAsync, Tube(60), name: null);
         Assert.Equal("Konturprofil 60 × 100 mm", list.Editor!.DisplayName);

@@ -61,7 +61,7 @@ public sealed partial class SectionDetailPaneTests : SectionDefinitionRedesignTe
         return main;
     }
 
-    private static async Task<Page> Library(bool automatic, string name = "Customer profile", Dialogs? dialogs = null)
+    private static new async Task<Page> Library(bool automatic, string name = "Customer profile", Dialogs? dialogs = null)
     {
         var main = await Workspace(dialogs ?? new Dialogs(), (name, new RectangleSectionGeometry(M(.1), M(.06)), automatic));
         main.OpenLibrary(true);
@@ -517,7 +517,7 @@ public sealed partial class SectionDetailPaneTests : SectionDefinitionRedesignTe
         // Stored by shape: the automatic group says nothing, so the row is not shown.
         Assert.Null(page.Library.StorageName);
         Assert.False(page.Library.ShowDetailStorage);
-        Assert.Empty(page.View.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.Text == Strings.GroupFieldLabel));
+        Assert.DoesNotContain(page.View.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == Strings.GroupFieldLabel);
         page.Close();
     }
 
@@ -532,7 +532,7 @@ public sealed partial class SectionDetailPaneTests : SectionDefinitionRedesignTe
         var mask = page.View.GetVisualDescendants().OfType<SectionLibraryMask>().Single();
         var selector = mask.GetVisualDescendants().OfType<ComboBox>().Single(c => c.IsEffectivelyVisible && AutomationProperties.GetName(c) == Strings.SectionFormLabel);
         Assert.NotEmpty(selector.GetVisualDescendants().OfType<PathIcon>());
-        Assert.Empty(mask.GetVisualDescendants().OfType<TextBox>().Where(t => AutomationProperties.GetName(t) == Strings.SectionNameLabel));
+        Assert.DoesNotContain(mask.GetVisualDescendants().OfType<TextBox>(), t => AutomationProperties.GetName(t) == Strings.SectionNameLabel);
         var firstInput = mask.GetVisualDescendants().OfType<TextBox>().First(t => t.IsEffectivelyVisible && t.DataContext is SectionDefinitionInput);
         Assert.True(page.At(selector).Bottom <= page.At(firstInput).Top, "dimensions follow the selector directly");
         var texts = mask.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();

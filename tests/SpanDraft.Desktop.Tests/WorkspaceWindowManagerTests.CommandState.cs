@@ -412,7 +412,6 @@ public sealed partial class WorkspaceWindowManagerTests
     {
         Layout(window);
         return window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
-        return window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
     }
 
     private static IReadOnlyList<Button> RecentButtons(MainWindow window)

@@ -579,7 +579,8 @@ public sealed class SectionLibraryServiceTests
             Assert.Equal(original, files.Data[Path_]);
         }
         finally { gate.Release(); }
-        var firstResult = await first!.WaitAsync(Limit); var secondResult = await second!.WaitAsync(Limit);
+        var token = TestContext.Current.CancellationToken;
+        var firstResult = await first!.WaitAsync(Limit, token); var secondResult = await second!.WaitAsync(Limit, token);
         var persisted = SectionLibraryCodec.Deserialize(files.Data[Path_]);
         Assert.True(firstResult.Succeeded); Assert.Equal(1L, firstResult.Revision);
         if (plan.Conflict is { } conflict)

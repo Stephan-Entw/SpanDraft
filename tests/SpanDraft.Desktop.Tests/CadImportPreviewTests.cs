@@ -1501,7 +1501,7 @@ public sealed class CadImportPreviewTests
         Assert.True(rows[0][0].TranslatePoint(new Point(0, rows[0][0].Bounds.Height), flyout)!.Value.Y <= rows[1][0].TranslatePoint(default, flyout)!.Value.Y);
         var position = Named<TextBlock>(window, "ProblemPositionText");
         Assert.True(Within(position, flyout));
-        Assert.Equal(1, position.TextLayout.TextLines.Count);
+        Assert.Single(position.TextLayout.TextLines);
         Assert.True(position.Bounds.Left >= Named<TextBlock>(window, "ReviewTitle").Bounds.Right);
 
         // With a verified section: the result column appears on the right and stays when an input changes.

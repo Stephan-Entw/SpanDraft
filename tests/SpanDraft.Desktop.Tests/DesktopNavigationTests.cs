@@ -69,7 +69,7 @@ public sealed class DesktopNavigationTests
         int historyCount = editor.Session.UndoHistory.Count;
         int initialAnalyses = analyses;
         // Results are calculated, never edited: their table has no buttons.
-        Assert.NotEmpty(TableRows(overview, "ReactionTable").Where(r => !r.IsHeader));
+        Assert.Contains(TableRows(overview, "ReactionTable"), r => !r.IsHeader);
         Assert.Empty(Named<ItemsControl>(overview, "ReactionTable")!.GetVisualDescendants().OfType<Button>());
         foreach (string tableName in new[] { "SupportTable", "ForceTable", "MomentTable", "DistributedLoadTable" })
         {

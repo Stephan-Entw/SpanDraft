@@ -50,7 +50,7 @@ public sealed class LibraryMaintenanceTests
     public void ACompressedVersionGivesBackEveryByteAndABrokenOneGivesNothing()
     {
         // A library damaged to zero bytes is kept as well.
-        Assert.Equal([], LibraryVersionPacking.Unpack("v.json.gz", LibraryVersionPacking.Pack([])));
+        Assert.Empty(Assert.IsType<byte[]>(LibraryVersionPacking.Unpack("v.json.gz", LibraryVersionPacking.Pack([]))));
         foreach (byte[] content in new[] { [7], Bytes("A"), Enumerable.Repeat((byte)'x', 200_000).ToArray() })
         {
             byte[] stored = LibraryVersionPacking.Pack(content);

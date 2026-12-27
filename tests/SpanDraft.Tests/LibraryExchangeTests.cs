@@ -403,7 +403,7 @@ public sealed class LibraryExchangeTests
         var (main, _, dialogs) = await Open(Library(["G"], Entry("A", 1, "G"), Entry("B", 2, "G"), Entry("C", 3)));
         string[]? offered = null;
         dialogs.ExportAnswer = model => { offered = model.Selected.Order().ToArray(); return false; };
-        async Task<string[]?> OfferedAsync() { await main.ExportLibraryAsync(true); return offered; }
+        async Task<string[]> OfferedAsync() { await main.ExportLibraryAsync(true); return Assert.IsType<string[]>(offered); }
         var page = Assert.IsType<SectionLibraryViewModel>(main.CurrentViewModel);
         // The page selects its first entry by itself; that is no choice.
         Assert.Equal("A", page.Selected!.Entry.Name); Assert.Equal(["A", "B", "C"], await OfferedAsync());
@@ -424,7 +424,7 @@ public sealed class LibraryExchangeTests
         string[]? offered = null;
         dialogs.ExportAnswer = model => { offered = model.Selected.Order().ToArray(); return false; };
         var page = Assert.IsType<MaterialSelectionViewModel>(main.CurrentViewModel);
-        async Task<string[]?> OfferedAsync() { await main.ExportLibraryAsync(false); return offered; }
+        async Task<string[]> OfferedAsync() { await main.ExportLibraryAsync(false); return Assert.IsType<string[]>(offered); }
         Assert.Equal(["M1", "M2", "M3"], await OfferedAsync());
         // A built-in material is no entry of the library.
         page.SelectedEntry = page.VisibleEntries.First(e => e.IsBuiltIn); Assert.Equal(["M1", "M2", "M3"], await OfferedAsync());

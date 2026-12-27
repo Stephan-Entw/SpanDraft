@@ -99,6 +99,8 @@ public sealed class CadConnectionOutlook
     {
         PlacedLine line => end.Endpoint == ImportEndpoint.Start ? line.StartBounds : line.EndBounds,
         PlacedConic { Shape: { Start: { } start, End: { } last } } => end.Endpoint == ImportEndpoint.Start ? start : last,
-        _ when nodes[nodeOf[end]].Point is var point => new(point.X, point.Y, point.Z),
+        _ => Exact(nodes[nodeOf[end]].Point),
     };
+
+    private static BoundedVector Exact(PlacedPoint point) => new(point.X, point.Y, point.Z);
 }

@@ -247,7 +247,7 @@ public sealed class ContourProfileTests
         var card = Setup(Contour(Angle)).Setup.SelectedCard;
         Assert.Equal(SectionEditorType.Contour, card.SectionType);
         Assert.True(card.ShowAngles && card.ShowOrientation);
-        Assert.Equal(1, card.Profile!.Contours.Count);
+        Assert.Single(card.Profile!.Contours);
         // The principal axes are offered where bending uses them, as for an angle section.
         Assert.Equal(["0°", "90°", "180°", "270°", "U", "V"], card.Orientations.Select(o => o.Label));
     }

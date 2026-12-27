@@ -366,7 +366,7 @@ public sealed class RecoveryCenterWorkspaceTests
     }
 
     [Fact]
-    public void AFailedRestoreIntoANewWorkspaceIsRolledBackCompletely()
+    public async Task AFailedRestoreIntoANewWorkspaceIsRolledBackCompletely()
     {
         using var environment = new DesktopControlEnvironment();
         var storage = new TestRecoveryStorage();
@@ -399,7 +399,7 @@ public sealed class RecoveryCenterWorkspaceTests
         Assert.False(restoring.IsFaulted, restoring.Exception?.GetBaseException().ToString());
         ConfirmError(source);
         Assert.True(restoring.IsCompletedSuccessfully);
-        Assert.False(restoring.Result);
+        Assert.False(await restoring);
 
         // A workspace was made for the restore and is gone again.
         Assert.Equal(handles.Length + 1, handlesAtFailure);
@@ -417,7 +417,7 @@ public sealed class RecoveryCenterWorkspaceTests
     }
 
     [Fact]
-    public void AFailedRestoreOfTheLastCandidateLeavesTheRecoveryCenterWindowUsable()
+    public async Task AFailedRestoreOfTheLastCandidateLeavesTheRecoveryCenterWindowUsable()
     {
         using var environment = new DesktopControlEnvironment();
         var storage = new TestRecoveryStorage();
@@ -434,7 +434,7 @@ public sealed class RecoveryCenterWorkspaceTests
         Assert.False(restoring.IsFaulted, restoring.Exception?.GetBaseException().ToString());
         ConfirmError(window);
         Assert.True(restoring.IsCompletedSuccessfully);
-        Assert.False(restoring.Result);
+        Assert.False(await restoring);
 
         Assert.Same(window, Assert.Single(host.Workspaces.Handles));
         var model = window.Model!;

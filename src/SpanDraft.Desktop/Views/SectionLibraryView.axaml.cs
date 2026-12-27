@@ -120,14 +120,15 @@ public partial class SectionLibraryView : UserControl
         var columns = _model.ShowValueColumns
             ? new[] { SectionListColumn.Name, SectionListColumn.Iy, SectionListColumn.Wy, SectionListColumn.Iz, SectionListColumn.Wz }
             : new[] { SectionListColumn.Name };
+        var application = Avalonia.Application.Current!;
         for (int i = 0; i < columns.Length; i++)
         {
             var column = columns[i];
             var text = new TextBlock { Classes = { "tableHeader" }, VerticalAlignment = VerticalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
             if (column == SectionListColumn.Name) text.Text = Strings.MaterialDesignation;
             else TechnicalTextPresenter.SetContent(text, Label(column, _model.Presentation));
-            var icon = new PathIcon { Width = 12, Height = 12, Margin = column == SectionListColumn.Name ? new Thickness(4, 0, 0, 0) : new Thickness(0, 0, 4, 0), Foreground = Avalonia.Application.Current!.FindResource(column == _model.SortColumn ? "TextPrimary" : "TextMuted") as Avalonia.Media.IBrush,
-                Data = (Avalonia.Media.Geometry)Avalonia.Application.Current.FindResource(column != _model.SortColumn ? "OwnIcon.ChevronUpDown" : _model.SortDescending ? "OwnIcon.ChevronDown" : "OwnIcon.ChevronUp")! };
+            var icon = new PathIcon { Width = 12, Height = 12, Margin = column == SectionListColumn.Name ? new Thickness(4, 0, 0, 0) : new Thickness(0, 0, 4, 0), Foreground = application.FindResource(column == _model.SortColumn ? "TextPrimary" : "TextMuted") as Avalonia.Media.IBrush,
+                Data = (Avalonia.Media.Geometry)application.FindResource(column != _model.SortColumn ? "OwnIcon.ChevronUpDown" : _model.SortDescending ? "OwnIcon.ChevronDown" : "OwnIcon.ChevronUp")! };
             var content = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = column == SectionListColumn.Name ? HorizontalAlignment.Left : HorizontalAlignment.Right };
             if (column == SectionListColumn.Name) content.Children.Add(text); else content.Children.Add(icon);
             content.Children.Add(column == SectionListColumn.Name ? icon : text);

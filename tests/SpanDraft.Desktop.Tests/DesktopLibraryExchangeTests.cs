@@ -187,7 +187,7 @@ public sealed class DesktopLibraryExchangeTests
 
     [Theory]
     [InlineData("de-DE")] [InlineData("en-US")]
-    public void TheImportDialogKeepsItsSizeAndCountsBesideItsButtons(string culture)
+    public async Task TheImportDialogKeepsItsSizeAndCountsBesideItsButtons(string culture)
     {
         using var environment = new DesktopControlEnvironment(); using var scope = new UiCultureScope(culture);
         var library = new UserSectionLibrary([Entry("Leiste 40×10", 40), Entry("Leiste 50×10", 50)]);
@@ -220,7 +220,7 @@ public sealed class DesktopLibraryExchangeTests
             Assert.Equal(model.Summary, note.Text); Assert.Equal(model.CanImport, button.IsEnabled); Assert.True(button.IsEnabled);
         }
         finally { dialog.Close(); Dispatcher.UIThread.RunJobs(); }
-        Assert.False(answer.GetAwaiter().GetResult());
+        Assert.True(answer.IsCompleted); Assert.False(await answer);
     }
 
     [Fact]
@@ -350,7 +350,7 @@ public sealed class DesktopLibraryExchangeTests
 
     [Theory]
     [InlineData("de-DE")] [InlineData("en-US")]
-    public void TheExportDialogStartsWithTheChosenEntryAndCountsBesideItsButtons(string culture)
+    public async Task TheExportDialogStartsWithTheChosenEntryAndCountsBesideItsButtons(string culture)
     {
         using var environment = new DesktopControlEnvironment(); using var scope = new UiCultureScope(culture);
         var model = Export("Leiste 50 × 10 mm");
@@ -383,11 +383,11 @@ public sealed class DesktopLibraryExchangeTests
             Assert.True(view.FindControl<TextBlock>("ExportNoHits")!.IsEffectivelyVisible);
         }
         finally { dialog.Close(); Dispatcher.UIThread.RunJobs(); }
-        Assert.False(Assert.IsType<Task<bool>>(answer).GetAwaiter().GetResult());
+        var closed = Assert.IsType<Task<bool>>(answer); Assert.True(closed.IsCompleted); Assert.False(await closed);
     }
 
     [Fact]
-    public void TheExportCanBeDoneWithTheKeyboardAlone()
+    public async Task TheExportCanBeDoneWithTheKeyboardAlone()
     {
         using var environment = new DesktopControlEnvironment(); using var scope = new UiCultureScope("de-DE");
         var model = Export();
@@ -415,7 +415,7 @@ public sealed class DesktopLibraryExchangeTests
         Press(dialog, Key.Space);
         // Enter in the list confirms.
         Press(dialog, Key.Enter);
-        Assert.True(answer.IsCompleted); Assert.True(answer.GetAwaiter().GetResult());
+        Assert.True(answer.IsCompleted); Assert.True(await answer);
         Assert.Equal(["Leiste 40 × 10 mm", "Rechteck 50 × 50 mm", "Rohr"], model.Selected.Order(StringComparer.Ordinal));
     }
 }
