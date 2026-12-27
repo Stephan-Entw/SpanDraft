@@ -112,11 +112,13 @@ including culture, Avalonia services, dispatchers and caches. Where
 restoration is unreliable, isolate in another process or module. Product
 tests that establish or apply the process culture belong to the
 serialized `Process culture` collection, because its defaults reach
-every other test thread. Keep parsing and formatting matrices in Product
-and exercise representative localization risks at higher levels. Normal
-test modules do not need a network or the real user profile. Randomized
-tests must report enough detail, including a seed when applicable, to
-reproduce the failure.
+every other test thread. Product tests with a time limit belong to the
+serialized `Timing` collection, because parallel tests would add their
+processor load and garbage collections to the measured time. Keep parsing
+and formatting matrices in Product and exercise representative localization
+risks at higher levels. Normal test modules do not need a network or the
+real user profile. Randomized tests must report enough detail, including a
+seed when applicable, to reproduce the failure.
 
 `DesktopControlEnvironment` gives each control test its own dispatcher,
 application, windowing and input services. At its end it also drops what

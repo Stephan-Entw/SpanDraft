@@ -9,6 +9,7 @@ using Xunit;
 namespace SpanDraft.Tests;
 
 /// <summary>docs/DESKTOP.md#rotational-symmetry: the shape alone decides, not its kind and not how it is divided. Millimetres.</summary>
+[Collection("Timing")]
 public sealed class RotationalSymmetryTests
 {
     private static Length Mm(double value) => Length.FromMillimeters(value);
