@@ -520,6 +520,197 @@ public sealed class LibraryFolderTests
         await edition.ReloadAsync(); Assert.Equal(["A", "Kept"], edition.SectionNames);
     }
 
+    // ---- an instance that does not know of a change yet --------------------------------------------------------------
+
+    /// <summary>
+    /// Two running instances of one edition with the libraries in the same folder; the second one then changes the folder.
+    /// The data area is the shared folder itself, a separate one, or a separate one that the user chose as the folder.
+    /// </summary>
+    private static async Task<(Edition Stale, Edition Changing, Files Files, string Previous)> TwoInstances(string area)
+    {
+        string local = area == "same" ? Shared : Installer, previous = area == "chosen" ? Installer : Shared;
+        var files = Before(area == "chosen" ? Shared : local, SectionBytes("A"), MaterialBytes("M"));
+        files.Directories.Add(Chosen); files.Directories.Add(Installer);
+        if (area == "chosen") await (await new Edition(files, local).LoadAsync()).ChangeAsync(Installer);
+        var stale = await new Edition(files, local).LoadAsync();
+        // Enough saves for a cleanup that would remove something.
+        for (int i = 1; i <= 13; i++) Assert.True((await stale.AddAsync($"Early {i}")).Succeeded);
+        var changing = await new Edition(files, local).LoadAsync();
+        foreach (var edition in new[] { stale, changing })
+        { Assert.Equal(previous, edition.Folder.Current); Assert.Equal(Path.Combine(previous, Sections), edition.SectionService.File!.Path); }
+        return (stale, changing, files, previous);
+    }
+
+    [Theory]
+    [InlineData("same")]
+    [InlineData("separate")]
+    [InlineData("chosen")]
+    public async Task AStaleInstanceWritesNothingToThePreviousFolderAndGoesOnInTheActiveOneAfterAReload(string area)
+    {
+        var (stale, changing, files, previous) = await TwoInstances(area);
+        await changing.ChangeAsync(Chosen);
+        var before = Below(files, previous); var active = Below(files, Chosen);
+
+        Assert.Equal(LibraryConflictKind.FileChanged, (await stale.AddAsync("Lost")).Conflict);
+        Assert.Equal(LibraryConflictKind.FileChanged, (await stale.MaterialService.AddAsync(MaterialEntry("Lost"))).Conflict);
+
+        Assert.True(stale.SectionService.State.IsOutdated); Assert.True(stale.MaterialService.State.IsOutdated);
+        // The other ways to replace the file are refused alike, and no hold is created there.
+        foreach (var file in new[] { stale.SectionService.File!, stale.MaterialService.File! })
+        {
+            byte[] current = files.Content(file.Path)!;
+            foreach (var kind in new[] { LibraryWriteKind.Restore, LibraryWriteKind.Repair, LibraryWriteKind.StartEmpty })
+                await Assert.ThrowsAsync<LibraryFileChangedException>(() => file.WriteAsync(new(kind, current, current), Token));
+            Assert.Null(await file.HoldVersionsAsync());
+        }
+        Assert.Equal(before.OrderBy(f => f.Key), Below(files, previous).OrderBy(f => f.Key));
+        Assert.Equal(active.OrderBy(f => f.Key), Below(files, Chosen).OrderBy(f => f.Key));
+
+        await stale.ReloadAsync();
+        Assert.Equal(Path.Combine(Chosen, Sections), stale.SectionService.File!.Path); Assert.Equal(Path.Combine(Chosen, Materials), stale.MaterialService.File!.Path);
+        Assert.True((await stale.AddAsync("Kept")).Succeeded); Assert.True((await stale.MaterialService.AddAsync(MaterialEntry("Kept"))).Succeeded);
+        await changing.ReloadAsync();
+        Assert.Contains("Kept", changing.SectionNames); Assert.Contains(changing.MaterialService.State.Snapshot!.All, m => m.Name == "Kept");
+        Assert.Equal(before.OrderBy(f => f.Key), Below(files, previous).OrderBy(f => f.Key));
+    }
+
+    [Theory]
+    [InlineData("same")]
+    [InlineData("separate")]
+    [InlineData("chosen")]
+    public async Task AStaleInstanceCleansUpNothingInThePreviousFolder(string area)
+    {
+        var (stale, changing, files, previous) = await TwoInstances(area);
+        await changing.ChangeAsync(Chosen);
+        var before = Below(files, previous);
+
+        Assert.Equal(LibraryMaintenanceOutcome.Blocked, await stale.SectionService.File!.MaintainAsync(Token));
+        Assert.Equal(LibraryMaintenanceOutcome.Blocked, await stale.MaterialService.File!.MaintainAsync(Token));
+
+        Assert.Equal(before.OrderBy(f => f.Key), Below(files, previous).OrderBy(f => f.Key));
+        // There was something to remove: in the folder in use the same cleanup removes it.
+        await stale.ReloadAsync();
+        Assert.Equal(LibraryMaintenanceOutcome.Done, await stale.SectionService.File!.MaintainAsync(Token));
+    }
+
+    /// <summary>An instance whose migration failed, so that it goes on with the libraries of its data area.</summary>
+    private static async Task<(Edition Edition, Files Files)> FellBack()
+    {
+        var files = Before(Installer, SectionBytes("A"), MaterialBytes("M"));
+        files.Directories.Add(Chosen); files.FailWritePrefix = Path.Combine(Shared, Sections);
+        var edition = await new Edition(files, Installer).LoadAsync();
+        Assert.Equal(Path.Combine(Installer, Sections), edition.SectionService.File!.Path);
+        files.FailWritePrefix = null;
+        return (edition, files);
+    }
+
+    [Fact]
+    public async Task AfterAFailedMigrationTheDataAreaStaysFullyUsable()
+    {
+        var (edition, files) = await FellBack();
+        for (int i = 1; i <= 13; i++) Assert.True((await edition.AddAsync($"Meanwhile {i}")).Succeeded);
+        Assert.True((await edition.MaterialService.AddAsync(MaterialEntry("Meanwhile"))).Succeeded);
+        await using (var hold = await edition.SectionService.File!.HoldVersionsAsync()) Assert.NotNull(hold);
+        Assert.Equal(LibraryMaintenanceOutcome.Done, await edition.SectionService.File!.MaintainAsync(Token));
+        Assert.Empty(Below(files, Shared));
+    }
+
+    [Fact]
+    public async Task TheDataAreaIsNoLongerWrittenOnceAnotherInstanceMigratedIt()
+    {
+        var (stale, files) = await FellBack();
+        var migrating = await new Edition(files, Installer).LoadAsync();
+        Assert.Equal(Path.Combine(Shared, Sections), migrating.SectionService.File!.Path);
+        Assert.True((await migrating.AddAsync("New")).Succeeded);
+        var before = Below(files, Installer);
+
+        Assert.Equal(LibraryConflictKind.FileChanged, (await stale.AddAsync("Lost")).Conflict);
+        Assert.Equal(LibraryMaintenanceOutcome.Blocked, await stale.SectionService.File!.MaintainAsync(Token));
+        Assert.Equal(before.OrderBy(f => f.Key), Below(files, Installer).OrderBy(f => f.Key));
+
+        await stale.ReloadAsync();
+        Assert.Equal(["A", "New"], stale.SectionNames); Assert.True((await stale.AddAsync("Kept")).Succeeded);
+        Assert.Null(stale.Folder.LeftBehind);
+    }
+
+    [Fact]
+    public async Task ASaveDuringTheMigrationByAnotherInstanceIsNeverConfirmedAndLeftBehind()
+    {
+        var (stale, files) = await FellBack();
+        Task<LibraryMutationResult>? saving = null;
+        // The libraries are copied, and the migration is about to be noted.
+        files.BeforeWrite = async (path, _, _) =>
+        {
+            if (path != Path.Combine(Installer, LibraryFolder.MovedName)) return;
+            files.BeforeWrite = null;
+            saving = Task.Run(() => stale.AddAsync("Lost"));
+            await Task.WhenAny(saving, Task.Delay(100));
+        };
+
+        await new Edition(files, Installer).LoadAsync();
+
+        Assert.Equal(LibraryConflictKind.FileChanged, (await saving!).Conflict);
+        await stale.ReloadAsync(); Assert.Equal(["A"], stale.SectionNames);
+    }
+
+    [Fact]
+    public async Task AFailedNoteAboutTheMigrationLeavesTheDataAreaInUse()
+    {
+        var files = Before(Installer, SectionBytes("A")); var before = Below(files, Installer);
+        files.FailWritePath = Path.Combine(Installer, LibraryFolder.MovedName);
+        var edition = await new Edition(files, Installer).LoadAsync();
+        Assert.Equal(Path.Combine(Installer, Sections), edition.SectionService.File!.Path);
+        AssertUnchanged(before, files, Installer); Assert.Empty(Below(files, Shared));
+        Assert.True((await edition.AddAsync("Meanwhile")).Succeeded);
+        files.FailWritePath = null; await edition.ReloadAsync();
+        Assert.Equal((Shared, null), (edition.Folder.Current, edition.Folder.LeftBehind)); Assert.Equal(["A", "Meanwhile"], edition.SectionNames);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AFallbackEndsWithAChangeOfTheFolder(bool byAnother)
+    {
+        // Both instances fell back, and one of them moves the libraries of the data area to another folder.
+        var (stale, files) = await FellBack();
+        files.FailWritePrefix = Path.Combine(Shared, Sections);
+        var changing = byAnother ? await new Edition(files, Installer).LoadAsync() : stale;
+        await changing.Folder.ChangeAsync(await changing.Folder.InspectAsync(Chosen), Token);
+        var before = Below(files, Installer);
+
+        Assert.Equal(LibraryConflictKind.FileChanged, (await stale.AddAsync("Lost")).Conflict);
+        Assert.Equal(before.OrderBy(f => f.Key), Below(files, Installer).OrderBy(f => f.Key));
+        await stale.ReloadAsync();
+        Assert.Equal(Path.Combine(Chosen, Sections), stale.SectionService.File!.Path); Assert.True((await stale.AddAsync("Kept")).Succeeded);
+    }
+
+    [Fact]
+    public async Task AFallbackThatCannotBeConfirmedChangesNothing()
+    {
+        // Whether the libraries of the data area were copied meanwhile cannot be read.
+        var (edition, files) = await FellBack(); var before = files.Data.ToDictionary();
+        files.BeforeRead = path => path == Path.Combine(Installer, LibraryFolder.MovedName) ? throw new UnauthorizedAccessException() : Task.CompletedTask;
+
+        Assert.False((await edition.AddAsync("Unknown")).Succeeded);
+        Assert.Equal(LibraryMaintenanceOutcome.Blocked, await edition.SectionService.File!.MaintainAsync(Token));
+        Assert.Null(await edition.SectionService.File!.HoldVersionsAsync());
+        Assert.Equal(LibraryFolderProblem.Unsuitable, (await edition.Folder.InspectAsync(Chosen)).Problem);
+
+        files.BeforeRead = null;
+        Assert.Equal(before.OrderBy(f => f.Key), files.Data.OrderBy(f => f.Key));
+        Assert.True((await edition.AddAsync("Known again")).Succeeded);
+    }
+
+    [Fact]
+    public async Task AChangeAfterAnEndedFallbackBringsAlongTheLibrariesInUse()
+    {
+        var (stale, files) = await FellBack();
+        var migrating = await new Edition(files, Installer).LoadAsync();
+        Assert.True((await migrating.AddAsync("New")).Succeeded);
+        await stale.ChangeAsync(Chosen);
+        Assert.Equal(["A", "New"], stale.SectionNames);
+    }
+
     [Theory]
     [InlineData("shared")]
     [InlineData("backups")]

@@ -105,7 +105,8 @@ public sealed class LibraryFolder
     private bool _migrated;
 
     /// <summary>A folder and the identifier it must carry; without one it is the shared folder itself.</summary>
-    private sealed record Place(string Folder, string? Id);
+    /// <param name="FallbackFor">Set only for the data area that is used because its libraries could not be copied to this place yet.</param>
+    private sealed record Place(string Folder, string? Id, Place? FallbackFor = null);
 
     /// <param name="shared">The folder of the user that every edition reaches.</param>
     /// <param name="local">The data area of this edition, where earlier versions kept the libraries; the same folder if there is only one.</param>
@@ -174,11 +175,7 @@ public sealed class LibraryFolder
         /// <exception cref="LibraryFolderUnavailableException">The chosen folder is not there.</exception>
         internal Task EnsureAvailableAsync() => _owner.EnsureAvailableAsync(_place);
         /// <summary>False once the libraries were moved to another folder, also by another edition or process.</summary>
-        internal async Task<bool> IsInUseAsync()
-        {
-            try { return SameFolder((await _owner.ReadNoteAsync() ?? new(_owner._shared, null)).Folder, _place.Folder) || _place.Folder == _owner._local && !_owner._migrated; }
-            catch (LibraryFolderUnavailableException) { return false; }
-        }
+        internal Task<bool> IsInUseAsync() => _owner.IsInUseAsync(_place);
 
         /// <summary>
         /// Both: the folder is still the noted one and still carries its identifier. Whatever changes or removes files asks
@@ -186,9 +183,8 @@ public sealed class LibraryFolder
         /// </summary>
         internal async Task<bool> IsValidAsync()
         {
-            try { await EnsureAvailableAsync(); }
-            catch (LibraryFolderUnavailableException) { return false; }
-            return await IsInUseAsync();
+            try { await EnsureAvailableAsync(); return await IsInUseAsync(); }
+            catch (Exception e) when (LibraryFile.IsIo(e)) { return false; }
         }
 
         /// <summary>Whether a path is a file SpanDraft manages itself, in this folder or any other it knows of.</summary>
@@ -212,26 +208,42 @@ public sealed class LibraryFolder
             await EnsureAvailableAsync(_place);
             // An edition that has libraries of its own brings them along once. Until that succeeded it goes on with its own.
             if (await MigrateAsync(_place)) _migrated = true;
-            else _place = new(_local, null);
+            else _place = new(_local, null, FallbackFor: _place);
             return _place;
         }
         finally { _gate.Release(); }
     }
 
-    private async Task<bool> MigrateAsync(Place target)
+    /// <summary>
+    /// Whether the libraries are still in a place, whatever this process knows: the noted folder is asked every time. The
+    /// data area as a fallback counts only until any process copied its libraries or noted another folder.
+    /// </summary>
+    private async Task<bool> IsInUseAsync(Place place)
     {
-        string moved = Path.Combine(_local, MovedName);
         try
         {
-            if (await _files.ReadAsync(moved) is not null) return true;
+            var noted = await ReadNoteAsync() ?? new(_shared, null);
+            return place.FallbackFor is { } target ? noted == target && await _files.ReadAsync(MovedPath) is null : SameFolder(noted.Folder, place.Folder);
+        }
+        catch (LibraryFolderUnavailableException) { return false; }
+    }
+
+    private string MovedPath => Path.Combine(_local, MovedName);
+
+    private async Task<bool> MigrateAsync(Place target)
+    {
+        try
+        {
+            if (await _files.ReadAsync(MovedPath) is not null) return true;
             var source = new Place(_local, null);
             var own = new bool[Names.Length];
             for (int i = 0; i < Names.Length; i++) own[i] = await HasLibraryAsync(_local, Names[i]);
             if (!own.Contains(true)) return true;
             if (target.Id is null) await _files.CreateDirectoryAsync(target.Folder);
-            var steps = await CopyAsync(source, target.Folder, expected: null, activate: null, migrationTarget: target);
+            // Noted before the locks are released, so that no instance that still uses the data area saves there in between.
+            var steps = await CopyAsync(source, target.Folder, expected: null,
+                activate: () => _files.WriteAtomicAsync(MovedPath, Json(MovedFormat, ("folder", target.Folder))), migrationTarget: target);
             if (steps.Zip(own).Any(s => s is (LibraryFolderStep.UseTarget, true))) LeftBehind = _local;
-            await _files.WriteAtomicAsync(moved, Json(MovedFormat, ("folder", target.Folder)));
             return true;
         }
         catch (Exception e) when (e is not LibraryFolderUnavailableException && LibraryFile.IsIo(e)) { return false; }
@@ -298,7 +310,9 @@ public sealed class LibraryFolder
         folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         var kind = _kind(folder);
         LibraryFolderPreview Refuse(LibraryFolderProblem problem) => new(folder, problem, kind, LibraryFolderStep.Nothing, LibraryFolderStep.Nothing);
-        var source = await SourceAsync();
+        Place? source;
+        try { source = await SourceAsync(); }
+        catch (Exception e) when (LibraryFile.IsIo(e)) { return Refuse(LibraryFolderProblem.Unsuitable); }
         if (source is not null && (SameFolder(folder, source.Folder) || IsInside(folder, Path.Combine(source.Folder, "Backups")))) return Refuse(LibraryFolderProblem.InUse);
         if (await FindProblemAsync(folder) is not LibraryFolderProblem.None and var problem) return Refuse(problem);
         try
@@ -420,14 +434,16 @@ public sealed class LibraryFolder
     {
         try
         {
-            var place = await ReadNoteAsync() ?? _place ?? new(_shared, null);
+            // A data area that another process has brought along since is not the source any more.
+            var known = _place is { FallbackFor: not null } fallback && !await IsInUseAsync(fallback) ? null : _place;
+            var place = await ReadNoteAsync() ?? known ?? new(_shared, null);
             await EnsureAvailableAsync(place);
             return place;
         }
         catch (LibraryFolderUnavailableException) { return null; }
     }
 
-    private async Task<LibraryFolderStep[]> CopyAsync(Place? source, string target, LibraryFolderStep[]? expected, Func<Task>? activate,
+    private async Task<LibraryFolderStep[]> CopyAsync(Place? source, string target, LibraryFolderStep[]? expected, Func<Task> activate,
         CancellationToken token = default, Place? migrationTarget = null)
     {
         var held = new List<IAsyncDisposable>();
@@ -453,7 +469,7 @@ public sealed class LibraryFolder
                 if (steps[i] is LibraryFolderStep.Copy or LibraryFolderStep.Update)
                     await CopyLibraryAsync(source!.Folder, target, Names[i], created, steps[i] == LibraryFolderStep.Update ? replaced : null, token);
             token.ThrowIfCancellationRequested();
-            if (activate is not null) await activate();
+            await activate();
             created.Clear(); replaced.Clear();
             return steps;
         }

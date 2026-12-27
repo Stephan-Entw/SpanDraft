@@ -500,7 +500,10 @@ systems and isolated data directories keep the libraries in the local data area.
   name and bytes. If the libraries or histories conflict, the destination is
   kept and the user is told once where the earlier files are. After a
   failed copy the edition goes on with its own files and tries again at the next
-  start.
+  start or reload. This fallback ends for every running instance as soon as one of
+  them copied the libraries, which is noted under the same writer locks, or the
+  folder was changed: a later write to the data area is refused like any write to a
+  previous folder.
 - **Another folder** is noted in `library-location.json` in the shared folder. The
   chosen folder carries the same identifier in `library-folder.json`. The change
   holds the writer locks of both folders, copies what the target lacks, compares
