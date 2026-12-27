@@ -13,12 +13,14 @@ public sealed record PreviewSegment(Point Start, Point End, Point? Center = null
 public sealed record PreviewDimension(string Key, double Value, bool IsConfirmed, Point Anchor, Point Start, Point End, Point? RadiusCenter = null)
 {
     public bool IsPending { get; init; }
+    /// <summary>Measured from the geometry instead of entered: shown as a result, without a rounding mark.</summary>
+    public bool IsMeasured { get; init; }
 }
 public sealed record SectionPreviewGeometry(SectionEditorType Type, double Width, double Height,
     IReadOnlyList<IReadOnlyList<PreviewSegment>> Contours, IReadOnlyDictionary<string, PreviewDimension> Dimensions,
     Point? Centroid = null, double? PrincipalAngle = null)
 {
-    /// <summary>A contour without a form: it has no dimensions, and like an angle section it can show both axis pairs.</summary>
+    /// <summary>A contour without a form: only its outer dimensions are drawn, and like an angle section it can show both axis pairs.</summary>
     public bool IsContour => Type == SectionEditorType.Contour;
 }
 
@@ -216,22 +218,55 @@ public static class SectionPreviewGeometryResolver
         }).ToArray();
         return new(SectionEditorType.Contour, max.X - min.X, max.Y - min.Y,
             new[] { section.Geometry.OuterContour }.Concat(section.Geometry.Holes).Select(Convert).ToArray(),
-            new Dictionary<string, PreviewDimension>(), Local(section.GeometryProperties.Centroid),
+            OuterDimensions(section.Geometry.OuterContour), Local(section.GeometryProperties.Centroid),
             // Principal axes belong to the drawing only where bending uses them.
             section.Axes[0].AxisDesignation == SectionAxisDesignation.U ? section.GeometryProperties.PrincipalAxisAngleRadians : null);
 
         static Vector Turn(Vector v, double angle) => new(v.X * Math.Cos(angle) - v.Y * Math.Sin(angle), v.X * Math.Sin(angle) + v.Y * Math.Cos(angle));
     }
 
-    /// <summary>The corners of the axis-parallel extent. An arc reaches its extremes at its ends or at the quadrant points its sweep passes.</summary>
+    /// <summary>
+    /// Width and height of a contour, measured between its outermost points. Of several such points the one nearest to the
+    /// dimension line counts, so the extension lines begin on the profile and never cross it.
+    /// </summary>
+    private static ReadOnlyDictionary<string, PreviewDimension> OuterDimensions(SectionContour contour)
+    {
+        var (min, max) = Extent(contour);
+        double width = max.X - min.X, height = max.Y - min.Y;
+        // Drawn edges are not exactly parallel to the axes. This is far below what the drawing can show.
+        double tolerance = 1e-4 * Math.Max(width, height);
+        var points = OutermostCandidates(contour).Select(p => p - (Vector)min).ToArray();
+        double left = points.Where(p => p.X <= tolerance).Min(p => p.Y), right = points.Where(p => p.X >= width - tolerance).Min(p => p.Y);
+        double bottom = points.Where(p => p.Y <= tolerance).Min(p => p.X), top = points.Where(p => p.Y >= height - tolerance).Min(p => p.X);
+        PreviewDimension Measured(string key, double value, Point start, Point end) =>
+            new(key, value, true, new(width / 2, height / 2), start, end) { IsMeasured = true };
+        return new(new Dictionary<string, PreviewDimension>
+        {
+            ["b"] = Measured("b", width, new(0, left), new(width, right)),
+            ["h"] = Measured("h", height, new(bottom, 0), new(top, height))
+        });
+    }
+
+    /// <summary>The corners of the axis-parallel extent.</summary>
     internal static (Point Min, Point Max) Extent(SectionContour contour)
     {
         double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
         double minZ = double.PositiveInfinity, maxZ = double.NegativeInfinity;
+        foreach (var p in OutermostCandidates(contour))
+        {
+            minY = Math.Min(minY, p.X); maxY = Math.Max(maxY, p.X);
+            minZ = Math.Min(minZ, p.Y); maxZ = Math.Max(maxZ, p.Y);
+        }
+        return (new(minY, minZ), new(maxY, maxZ));
+    }
+
+    /// <summary>The points that can bound a contour: an arc reaches its extremes at its ends or at the quadrant points its sweep passes.</summary>
+    private static IEnumerable<Point> OutermostCandidates(SectionContour contour)
+    {
         foreach (var segment in contour.Segments)
         {
-            Add(PointOf(segment.Start));
-            Add(PointOf(segment.End));
+            yield return PointOf(segment.Start);
+            yield return PointOf(segment.End);
             if (segment is not SectionArc arc)
                 continue;
             var center = PointOf(arc.Center);
@@ -240,15 +275,8 @@ public static class SectionPreviewGeometryResolver
             {
                 double turn = Math.Sign(arc.SweepRadians) * (Math.Atan2(axis.Y, axis.X) - start);
                 if (turn - Math.Tau * Math.Floor(turn / Math.Tau) <= Math.Abs(arc.SweepRadians))
-                    Add(center + axis * arc.Radius.Meters);
+                    yield return center + axis * arc.Radius.Meters;
             }
-        }
-        return (new(minY, minZ), new(maxY, maxZ));
-
-        void Add(Point p)
-        {
-            minY = Math.Min(minY, p.X); maxY = Math.Max(maxY, p.X);
-            minZ = Math.Min(minZ, p.Y); maxZ = Math.Max(maxZ, p.Y);
         }
     }
 

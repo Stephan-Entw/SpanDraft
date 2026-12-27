@@ -84,7 +84,7 @@ public sealed class ReportGraphicsTests : ProjectReportTestSupport
         Assert.Equal(2, orientation.Geometry!.Contours.Count);
         Assert.Equal(.6, orientation.Installation!.Value.Radians);
         Assert.Equal("8080", Assert.Single(report.Data.Segments).Section);
-        // The sketch has no dimensions, so the report states the size of a contour that has a name of its own.
+        // The size stays readable as text beside the dimensioned sketch when the contour has a name of its own.
         Assert.Equal("Außenmaße = 60 × 100 mm", report.Data.Segments[0].SectionProperties[0].PlainText);
         // The values and results are those of the equal shape given by dimensions.
         using var expected = ProjectReport.Capture(Edit(With(tube)), Now);

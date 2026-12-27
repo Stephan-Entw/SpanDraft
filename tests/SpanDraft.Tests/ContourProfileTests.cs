@@ -78,6 +78,50 @@ public sealed class ContourProfileTests
 
     // ---- drawing and values -----------------------------------------------------------------------------------------
 
+    public static TheoryData<string, double[]> OutermostPoints => new()
+    {
+        // left and right end of the width (z), lower and upper end of the height (y), in mm from the lower left corner
+        { "tube", [6, 6, 6, 6] },         // rounded corners: where the straight edge begins
+        { "round", [24.15, 24.15, 24.15, 24.15] },
+        { "T", [72, 72, 27, 0] },         // the width belongs to the flange, the height begins at the web
+        { "tilted", [0, 0, 0, 0] },       // edges a drawing leaves slightly off the axis
+    };
+
+    [Theory]
+    [MemberData(nameof(OutermostPoints))]
+    public void TheDimensionsBeginAtTheOutermostPointsNearestToTheirLines(string shape, double[] expected)
+    {
+        SectionPoint[] tilted = [P(500, 300), P(580, 300.000001), P(580.000001, 380), P(500.000001, 380.000001)];
+        var section = shape switch
+        {
+            "tube" => Contour(Tube),
+            "round" => Contour(new CircularHollowSectionGeometry(Mm(48.3), Mm(4))),
+            "T" => Contour(new TSectionGeometry(Mm(80), Mm(60), Mm(6), Mm(8), Mm(4))),
+            _ => new ContourSectionDefinition(new(new SectionContour(tilted.Select((p, i) => new SectionLine(p, tilted[(i + 1) % 4])))))
+        };
+        var drawing = SectionPreviewGeometryResolver.FromSection(section);
+        var (b, h) = (drawing.Dimensions["b"], drawing.Dimensions["h"]);
+        double[] actual = [b.Start.Y, b.End.Y, h.Start.X, h.End.X];
+        Assert.All(expected.Zip(actual), pair => Assert.Equal(pair.First, pair.Second * 1000, 4));
+        Assert.Equal((0, drawing.Width, 0, drawing.Height), (b.Start.X, b.End.X, h.Start.Y, h.End.Y));
+    }
+
+    [Theory]
+    [InlineData("de-DE", "b = 33,3 mm")]
+    [InlineData("en-US", "b = 33.3 mm")]
+    public void ADimensionIsMeasuredAndShowsTheNumberOfTheText(string culture, string expected)
+    {
+        using var scope = new UiCultureScope(culture);
+        // The input format would mark this value as rounded.
+        var section = Plate(width: 1e2 / 3, hole: 15);
+        var layout = SectionPreviewDrawingLayout.Create(SectionPreviewGeometryResolver.FromSection(section), new(420, 440), UnitCatalog.Millimeter,
+            text => new(text.PlainText.Length * 7, 16));
+        string text = layout.Dimensions.Single(d => d.Key == "b").Text;
+        Assert.DoesNotContain("≈", text);
+        Assert.Contains(text["b = ".Length..^" mm".Length] + " ×", SectionDisplay.Extent(section, ResultPresentationOptions.Default));
+        Assert.Equal(expected, text.Replace(SectionDisplay.NoBreakSpace, " "));
+    }
+
     [Fact]
     public void TheDrawingAndTheValuesAreThoseOfTheGeometry()
     {
@@ -87,6 +131,8 @@ public sealed class ContourProfileTests
         Assert.Equal(2, preview.Contours.Count);
         Assert.Equal(parametric.Width, preview.Width, 12);
         Assert.Equal(parametric.Height, preview.Height, 12);
+        Assert.Equal(new[] { "b", "h" }, preview.Dimensions.Keys.Order());
+        Assert.Equal((.06, .1), (Math.Round(preview.Dimensions["b"].Value, 12), Math.Round(preview.Dimensions["h"].Value, 12)));
         Assert.Null(SectionPreviewGeometryResolver.Of(Manual()));
         Assert.Null(SectionPreviewGeometryResolver.Of(null));
 

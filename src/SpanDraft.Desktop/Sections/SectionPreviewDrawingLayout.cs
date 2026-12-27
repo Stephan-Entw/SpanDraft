@@ -44,12 +44,14 @@ public sealed class SectionPreviewDrawingLayout
 {
     public const double AxisStartOverhang = 6, AxisEndOverhang = 20;
     public const double WebCaptionGap = 28;
+    /// <summary>The width dimension line below the profile, and its caption below that line. The gap clears the ends of the extension lines.</summary>
+    public const double WidthLineOffset = 28, WidthCaptionGap = 6;
     public const double WebHeightFraction = .70, TWebHeightFraction = .25;
     public const double RadiusLeaderAngleDegrees = 35, RadiusLeaderLength = 32;
     private static class CompactMetrics
     {
-        internal const double Left = 48, Right = 60, DetailGap = RadiusLeaderLength + 8, Top = 25, Bottom = 48;
-        internal const double Clearance = 2, WidthCaptionGap = 4, HeightCaptionGap = 6, ViewportInset = 4;
+        internal const double Left = 48, Right = 60, DetailGap = RadiusLeaderLength + 8, Top = 25;
+        internal const double Clearance = 2, HeightCaptionGap = 6, ViewportInset = 4;
         internal const double FlangeCaptionGap = 3, FlangeExtension = PreviewDrawingArrow.Length + Clearance;
         internal const double FlangeOffset = 22;
     }
@@ -99,19 +101,6 @@ public sealed class SectionPreviewDrawingLayout
         var content = best.ContentBounds();
         return (best, content.Height <= height ? (height - content.Height) / 2 - content.Top : 0);
     }
-    /// <summary>
-    /// The margins that keep the profile of a drawing without dimensions in the middle: opposite sides reserve the same room,
-    /// which is what the axes and their labels need on the larger of the two plus <paramref name="padding"/>.
-    /// </summary>
-    public static Thickness CenteredMargins(Func<Size, Thickness, SectionPreviewDrawingLayout> create, double padding)
-    {
-        // Axes and labels stand off the profile by fixed distances. Measure them where nothing pushes a label back inside.
-        var roomy = create(new Size(900, 900), new Thickness(200));
-        var (content, profile) = (roomy.ContentBounds(), roomy.ProfileBounds);
-        double horizontal = Math.Max(profile.Left - content.Left, content.Right - profile.Right) + padding;
-        double vertical = Math.Max(profile.Top - content.Top, content.Bottom - profile.Bottom) + padding;
-        return new(horizontal, vertical);
-    }
     public PreviewDrawingArc? AngleArc { get; private set; }
     public Point Project(Point point) => new(ProfileBounds.Left + point.X * Scale, ProfileBounds.Top + (_height - point.Y) * Scale);
 
@@ -138,11 +127,12 @@ public sealed class SectionPreviewDrawingLayout
 
     public static SectionPreviewDrawingLayout Create(SectionPreviewGeometry geometry, Size size, UnitDefinition unit, Func<TechnicalText, Size> measure, bool compact = false,
         ResultPresentationOptions? presentation = null, bool orientationPreview = false, bool alignOrientationTopLeft = false,
-        bool bothAxisPairs = false, Thickness? margins = null)
+        bool bothAxisPairs = false)
     {
         presentation ??= ResultPresentationOptions.Default;
         TechnicalText Label(PreviewDimension dimension) => (dimension.Key is "d" or "D" ? TechnicalSymbols.Diameter : TechnicalSymbols.SectionInput(dimension.Key))
-            + (dimension.IsConfirmed || dimension.IsPending ? QuantityFormatter.FormatInputEquation("", dimension.Value, unit, presentation) : "");
+            + (dimension.IsMeasured ? QuantityFormatter.FormatResultEquation("", dimension.Value, QuantityKind.SectionDimension, unit, presentation)
+                : dimension.IsConfirmed || dimension.IsPending ? QuantityFormatter.FormatInputEquation("", dimension.Value, unit, presentation) : "");
         var labels = geometry.Dimensions.Values.ToDictionary(d => d.Key, Label);
         var textSizes = labels.ToDictionary(p => p.Key, p => measure(p.Value));
         bool nestedFlange = compact && geometry.Dimensions.ContainsKey("tf");
@@ -161,7 +151,10 @@ public sealed class SectionPreviewDrawingLayout
                 + CompactMetrics.ViewportInset - left);
             left += transfer; right -= transfer;
         }
-        double top = compact ? CompactMetrics.Top : 52, bottom = compact ? CompactMetrics.Bottom : 90;
+        // The caption of the width must fit below its line; otherwise the viewport would push it back onto the line.
+        double widthCaptionHeight = geometry.Dimensions.Values.Where(d => d.Key is "b" or "d" or "D").Select(d => textSizes[d.Key].Height).DefaultIfEmpty().Max();
+        double top = compact ? CompactMetrics.Top : 52;
+        double bottom = compact ? WidthLineOffset + WidthCaptionGap + widthCaptionHeight + CompactMetrics.ViewportInset : 90;
         if (orientationPreview) { left = 38; right = 38; top = 40; bottom = 32; }
         bool topLeft = orientationPreview && alignOrientationTopLeft;
         if (topLeft)
@@ -170,7 +163,6 @@ public sealed class SectionPreviewDrawingLayout
             right += left - (AxisStartOverhang + 2);
             left = AxisStartOverhang + 2;
         }
-        if (margins is { } room) (left, top, right, bottom) = (room.Left, room.Top, room.Right, room.Bottom);
         double width = Math.Max(1, size.Width - left - right), height = Math.Max(1, size.Height - top - bottom);
         // Match the reference's generous drawing space without enlarging the physical profile indefinitely.
         double scale = Math.Min(Math.Min(width / geometry.Width, height / geometry.Height),
@@ -200,7 +192,7 @@ public sealed class SectionPreviewDrawingLayout
                 start = Project(new(0, flangeBottom));
                 end = Project(new(geometry.Width, flangeBottom));
             }
-            double measureY = bounds.Bottom + 28;
+            double measureY = bounds.Bottom + WidthLineOffset;
             Point a = vertical ? new(bounds.Left - heightOffset, start.Y) : new(start.X, measureY);
             Point b = vertical ? new(bounds.Left - heightOffset, end.Y) : new(end.X, measureY);
             var normal = vertical ? new Vector(-5, 0) : new Vector(0, 5);
@@ -209,7 +201,7 @@ public sealed class SectionPreviewDrawingLayout
             AddDimension(a, b, lines, arrows);
             var caption = Caption(dimension.Key, vertical
                 ? new(a.X - textSizes[dimension.Key].Width - 8, (a.Y + b.Y - textSizes[dimension.Key].Height) / 2)
-                : new((a.X + b.X) / 2, a.Y + (compact && dimension.Key == "b" ? CompactMetrics.WidthCaptionGap : 16)), !vertical);
+                : new((a.X + b.X) / 2, a.Y + WidthCaptionGap), !vertical);
             if (compact && vertical)
             {
                 var textSize = textSizes[dimension.Key];

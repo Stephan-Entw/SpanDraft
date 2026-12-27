@@ -88,7 +88,7 @@ public sealed class SectionPreviewRenderingTests : SectionDefinitionPrototypeTes
                     {
                         double measureY = dimension.Lines[2].Start.Y;
                         Assert.Equal(layout.ProfileBounds.Bottom + 28, measureY, 8);
-                        Assert.InRange(dimension.TextBounds.Top - measureY, 0, 4 + 1e-8);
+                        Assert.Equal(6, dimension.TextBounds.Top - measureY, 8);
                     }
                     if (dimension.Key == "tf")
                     {
@@ -195,7 +195,7 @@ public sealed class SectionPreviewRenderingTests : SectionDefinitionPrototypeTes
             var editor = SectionPreviewDrawingLayout.Create(vm.Preview!, new(520, 440),
                 units[QuantityKind.SectionDimension], Measure);
             var width = editor.Dimensions.Single(d => d.Key == "b");
-            Assert.Equal(16, width.TextBounds.Top - width.Lines[2].Start.Y, 8);
+            Assert.Equal(6, width.TextBounds.Top - width.Lines[2].Start.Y, 8);
             var flange = editor.Dimensions.Single(d => d.Key == "tf");
             Assert.False(flange.Rotated);
             Assert.All(flange.Arrows, arrow => Assert.True(arrow.Bounds.Left > editor.ProfileBounds.Right));

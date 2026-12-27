@@ -64,7 +64,7 @@ internal static class ProjectReport
             TechnicalText SectionValue(TechnicalText label, double si, QuantityKind kind) =>
                 manual ? Given(label, si, kind) : label + " = " + SectionProperty(si, kind);
             var sectionProperties = new List<TechnicalText>();
-            // The sketch of a contour has no dimensions, and a chosen name does not state its size.
+            // The outer dimensions stay readable as text beside the sketch when a chosen name does not state them.
             if (segment.Section is ContourSectionDefinition contour && segment.SectionDisplayName is not null)
                 sectionProperties.Add(Strings.CadImportExtent + " = " + SectionDisplay.Extent(contour, presentation.Options));
             if (global)

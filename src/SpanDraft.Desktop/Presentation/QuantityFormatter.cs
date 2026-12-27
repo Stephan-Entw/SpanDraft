@@ -93,6 +93,11 @@ public static class QuantityFormatter
 
     // ---- Result: calculated values -------------------------------------------------------------------------
 
+    /// <summary>"b = 80 mm" for a value measured or calculated by the program: rounding never makes the relation ≈.</summary>
+    public static string FormatResultEquation(string label, double siValue, QuantityKind kind, UnitDefinition unit,
+        ResultPresentationOptions options, CultureInfo? culture = null) => label + " = "
+        + WithUnit(Format(NumericRounding.Round(siValue, kind, unit, options.SignificantDigits, options.Notation), culture), unit);
+
     public static string FormatResult(double siValue, QuantityKind kind, ResultPresentationOptions options,
         CultureInfo? culture = null) => FormatResult(siValue, kind, options.Profile, options.SignificantDigits, options.Notation, culture);
 

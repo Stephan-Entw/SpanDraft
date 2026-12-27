@@ -102,32 +102,74 @@ public sealed class SectionPreviewLibraryLayoutTests
         Assert.Equal(At(900).Scale, At(1800).Scale, 9);
     }
 
+    // ---- outer dimensions of contours ---------------------------------------------------------------------------------
+
+    /// <summary>The library pane, its smallest drawing and the report sketch.</summary>
+    private static readonly (Size Size, bool Compact)[] Canvases = [(new(353, 208), false), (new(337, 170), false), (new(236.2, 198.4), true)];
+
     [Theory]
-    [InlineData(100, 60, 50, 30, null)]
-    [InlineData(100, 60, 54, 27, null)]    // the centroid moves the axes, never the profile
-    [InlineData(400, 20, 200, 10, null)]
-    [InlineData(20, 400, 10, 200, null)]
-    [InlineData(80, 80, 25, 25, -.7)]      // principal axes with their captions and the angle arc
-    [InlineData(60, 100, 18, 60, .35)]
-    public void ADrawingWithoutDimensionsPutsTheProfileInTheMiddleAndKeepsTheAxesInside(double width, double height, double y, double z, double? angle)
+    [InlineData(80, 80, .5, .5, null)]
+    [InlineData(10, 200, .5, .5, null)]     // the caption is wider than the profile: it lies below the extension lines
+    [InlineData(40, 100, .5, .5, null)]
+    [InlineData(200, 10, .5, .5, null)]
+    [InlineData(1234.567, 987.654, .5, .5, null)]
+    [InlineData(60, 80, .25, .3, .5)]       // principal axes with their captions and the angle arc
+    [InlineData(80, 60, .7, .6, -.785)]
+    [InlineData(80, 80, .2, .8, 1.2)]
+    public void TheOuterDimensionsOfAContourStayInsideAndClearOfEverythingElse(double width, double height, double y, double z, double? angle)
     {
-        PreviewSegment[] outline = [new(new(0, 0), new(width, 0)), new(new(width, 0), new(width, height)),
-            new(new(width, height), new(0, height)), new(new(0, height), new(0, 0))];
-        var geometry = new SectionPreviewGeometry(SectionEditorType.Contour, width, height, [outline],
-            new Dictionary<string, PreviewDimension>(), new Point(y, z), angle);
-        SectionPreviewDrawingLayout Create(Size size, Thickness margins) => SectionPreviewDrawingLayout.Create(geometry, size,
-            UnitCatalog.Millimeter, text => new Size(text.PlainText.Length * 7, 14), bothAxisPairs: true, margins: margins);
-        var margins = SectionPreviewDrawingLayout.CenteredMargins(Create, 8);
-        foreach (var size in new[] { new Size(318, 182), new Size(318, 220), new Size(354, 220) })
+        var plate = new ContourSectionDefinition(new RectangleSectionGeometry(Mm(width), Mm(height)).Geometry);
+        var geometry = SectionPreviewGeometryResolver.FromSection(plate) with
+        { Centroid = new Point(width * y / 1000, height * z / 1000), PrincipalAngle = angle };
+        foreach (var unit in new[] { UnitCatalog.Millimeter, UnitCatalog.Meter, UnitCatalog.Inch })
+        foreach (var (size, compact) in Canvases)
         {
-            var layout = Create(size, margins);
-            Assert.Equal(size.Width / 2, layout.ProfileBounds.Center.X, 6);
-            Assert.Equal(size.Height / 2, layout.ProfileBounds.Center.Y, 6);
-            var content = layout.ContentBounds();
-            Assert.True(new Rect(size).Contains(content), $"{size}: {content}");
-            // The room is used: the profile reaches the margins in one direction.
-            Assert.True(Math.Abs(layout.ProfileBounds.Width - (size.Width - margins.Left - margins.Right)) < .01
-                || Math.Abs(layout.ProfileBounds.Height - (size.Height - margins.Top - margins.Bottom)) < .01);
+            SectionPreviewDrawingLayout At(double available) => SectionPreviewDrawingLayout.Create(geometry, new Size(size.Width, available), unit,
+                text => new Size(text.PlainText.Length * 6, 15.6), compact, bothAxisPairs: !compact);
+            var (layout, offset) = compact ? (At(size.Height), 0) : SectionPreviewDrawingLayout.Fit(At, size.Height);
+            string context = $"{width}×{height} {unit.Symbol} {size}";
+            Assert.Equal(new[] { "b", "h" }, layout.Dimensions.Select(d => d.Key).Order());
+            var content = layout.ContentBounds().Translate(new Vector(0, offset));
+            Assert.True(new Rect(size).Inflate(.51).Contains(content), $"{context}: {content}");
+            // The report sketch hides the axes.
+            var axes = compact ? [] : layout.Axes.Concat(layout.PrincipalAxes).ToArray();
+            foreach (var dimension in layout.Dimensions)
+            {
+                var text = dimension.TextBounds;
+                Assert.False(text.Intersects(layout.ProfileBounds), $"{context}: {dimension.Key} on the profile");
+                Assert.All(layout.Dimensions.Where(d => d != dimension), d => Assert.False(d.TextBounds.Intersects(text), $"{context}: captions"));
+                // Its own lines count as well: a caption can be wider than the profile.
+                Assert.All(layout.Dimensions.SelectMany(d => d.Lines), line => Assert.False(Crosses(line.Start, line.End, text), $"{context}: line through {dimension.Key}"));
+                Assert.All(axes, axis => Assert.False(axis.LabelBounds.Intersects(text) || Crosses(axis.Start, axis.End, text), $"{context}: axis {axis.Axis} at {dimension.Key}"));
+            }
         }
     }
+
+    [Fact]
+    public void AContourIsDrawnWhereTheEqualRectangleIsDrawn()
+    {
+        var section = new RectangleSectionGeometry(Mm(80), Mm(80));
+        var expected = Layout(Preview(SectionEditorType.Rectangle, section), bothAxisPairs: true);
+        var actual = Layout(SectionPreviewGeometryResolver.FromSection(new ContourSectionDefinition(section.Geometry)), bothAxisPairs: true);
+        Assert.Equal(expected.ProfileBounds, actual.ProfileBounds);
+        Assert.Equal(Signature(expected), Signature(actual));
+    }
+
+    [Theory]
+    [MemberData(nameof(Forms))]
+    public void TheReportKeepsTheCaptionOfTheWidthBelowItsExtensionLines(SectionEditorType type)
+    {
+        // Tall and narrow: the height limits the drawing, so nothing is left below the caption by chance.
+        var values = Full(type);
+        if (values.ContainsKey("h")) { values["b"] = .04; values["h"] = .1; }
+        var layout = SectionPreviewDrawingLayout.Create(SectionPreviewGeometryResolver.Resolve(type, values), new Size(236.2, 198.4),
+            UnitCatalog.Millimeter, text => new Size(text.PlainText.Length * 6, 15.6), compact: true);
+        var width = layout.Dimensions.Single(d => d.Key is "b" or "d" or "D");
+        Assert.Equal(6, width.TextBounds.Top - width.Lines[2].Start.Y, 8);
+        Assert.All(width.Lines, line => Assert.True(Math.Max(line.Start.Y, line.End.Y) < width.TextBounds.Top));
+        Assert.True(width.TextBounds.Bottom <= 198.4 - 4 + 1e-8);
+    }
+
+    private static bool Crosses(Point start, Point end, Rect rect) =>
+        Enumerable.Range(0, 401).Any(i => rect.Deflate(.1).Contains(start + (end - start) * (i / 400d)));
 }
