@@ -1,5 +1,20 @@
 # Versionshinweise
 
+## 2.1.0
+
+SpanDraft 2.1.0 übernimmt Querschnitte aus DXF- und DWG-Zeichnungen. So lassen sich auch Balken mit komplexen Strangpress- und Sonderprofilen berechnen.
+
+### Neu
+
+- **Querschnitte aus CAD importieren.** Profile lassen sich direkt am Balkenabschnitt oder in der Querschnittsbibliothek übernehmen. SpanDraft korrigiert kleine Konturfehler automatisch und fragt bei uneindeutigen Stellen nach. In die Querschnittsbibliothek lassen sich auch mehrere Zeichnungen auf einmal importieren.
+
+### Verbessert
+
+- **Bibliotheken verwalten und Einträge austauschen.** Eigene Querschnitte und Werkstoffe lassen sich importieren und exportieren. Der Speicherort beider Bibliotheken ist frei wählbar.
+- **Spannungen und Durchbiegungen schneller berechnen.** SpanDraft ermittelt die Extremwerte insbesondere bei gedrehten Querschnitten effizienter.
+
+**Kompatibilität:** Ältere Projekte lassen sich weiterhin öffnen. Mit 2.1.0 gespeicherte Projekte (Format V11) lassen sich mit früheren Versionen nicht mehr öffnen. Das gilt auch für die Querschnittsbibliothek nach der ersten gespeicherten Änderung (Format V3).
+
 ## 2.0.0
 
 SpanDraft 2.0.0 berücksichtigt die Einbaulage der Querschnitte. So lässt sich berechnen, wie sich ein Balken unter vertikaler Last auch seitlich durchbiegen kann. Das Hauptfenster, die Querschnittsbibliothek und das Benutzerhandbuch wurden überarbeitet.

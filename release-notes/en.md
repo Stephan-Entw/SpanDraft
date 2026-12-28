@@ -1,5 +1,20 @@
 # Release notes
 
+## 2.1.0
+
+SpanDraft 2.1.0 imports cross-sections from DXF and DWG drawings. You can now analyze beams with complex extrusions and other custom profiles.
+
+### New
+
+- **Import cross-sections from CAD.** Import a profile directly into a beam segment or the section library. SpanDraft automatically corrects minor errors in the profile outline and asks for your input when the repair is ambiguous. You can also import several drawings into the section library at once.
+
+### Improved
+
+- **Manage libraries and share entries.** Import and export your own sections and materials and choose where to store both libraries.
+- **Calculate stresses and deflections faster.** SpanDraft finds the extreme values more efficiently, especially for rotated cross-sections.
+
+**Compatibility:** Earlier projects can still be opened. Projects saved in 2.1.0 (format V11) can no longer be opened in earlier versions. The same applies to the section library after its first saved change (format V3).
+
 ## 2.0.0
 
 SpanDraft 2.0.0 takes the orientation of cross-sections into account. This makes it possible to calculate how a beam can also deflect sideways under a vertical load. The main window, section library and user manual have been redesigned.
