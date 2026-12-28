@@ -36,3 +36,5 @@ The **star** adds a section to Favorites. Select it again to remove the star and
 - **Move a section.** Choose another group in the same menu. To return to automatic grouping, choose the matching group under **by shape**, such as *Rectangle*.
 - **Rename or reorder groups.** The **…** menu next to a group name also offers **Move up** and **Move down** for custom groups.
 - **Delete a group.** Its entries remain in the library under their respective shapes.
+
+[Export and import sections](../files/exchange.md)

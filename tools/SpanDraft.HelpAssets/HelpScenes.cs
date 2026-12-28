@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
+using SpanDraft.Desktop;
+using SpanDraft.Desktop.Resources;
 using SpanDraft.Core.Beams;
 using SpanDraft.Core.Materials;
 using SpanDraft.Core.Sections.Parametric;
@@ -159,7 +161,12 @@ internal static class HelpScenes
                 ("werkzeuge", s => s.At(s.Find<Control>("ImportToolRail"), 0.5, 1)),
                 ("zeichnung", s => s.At(s.Find<Control>("DrawingCanvas"), 0.5, 0)),
                 ("uebernehmen", s => s.At(s.Find<Control>("ApplyButton"), 0.5, 0)),
-                ("groesse", s => s.At(s.Find<Control>("DrawingPanel"), 0.5, 1)),
+                ("groesse", s =>
+                {
+                    var header = s.Find<ModelGroup>("SizeGroup").GetVisualDescendants()
+                        .OfType<Button>().Single(button => button.Name == "PART_Header");
+                    return s.At(header, 0.5, 0.5);
+                }),
                 ("werte", s => s.At(s.Find<Control>("ResultColumn"), 0.5, 1)),
             ]) { IncludeWindowFrame = true },
         new("cad-luecke", WindowWidth, 760, stage => OpenDrawing(stage, gap: 0.4), new AreaCrop(stage =>
@@ -296,6 +303,44 @@ internal static class HelpScenes
                 ("schliessen", s => s.At(s.Find<Control>("CloseButton"), 0.38, 0)),
                 ("seite", s => s.At(s.Find<Control>("Paper"), 0.5, 1)),
             ]) { IncludeWindowFrame = true },
+        new("bibliotheksmenue", WindowWidth, WindowHeight, stage =>
+        {
+            stage.Main.OpenLibrary(sections: true);
+            stage.Pump();
+            var button = stage.Find<Button>("LibraryFileMenuButton");
+            button.Flyout!.ShowAt(button);
+            return Task.CompletedTask;
+        }, new AreaCrop(stage =>
+        {
+            var button = stage.BoundsOf(stage.Find<Button>("LibraryFileMenuButton"));
+            var menu = stage.BoundsOf(stage.Find<MenuItem>("MenuImport").GetVisualAncestors()
+                .OfType<MenuFlyoutPresenter>().First());
+            return button.Union(menu);
+        })) { Sections = Profiles() },
+        new("versionsverlauf", WindowWidth, WindowHeight, stage =>
+        {
+            LibraryVersionHistoryModel.Item Row(int sequence, DateTime date, int count, bool current = false)
+            {
+                var version = new LibraryVersion("sections.json", sequence, date.ToUniversalTime(), LibraryVersionReason.Saved,
+                    false, LibraryVersionStatus.Intact, count);
+                return new(version, date.ToString("g", System.Globalization.CultureInfo.CurrentCulture), Strings.LibraryVersionSaved,
+                    LibraryFolderTexts.Entries(count, true), current ? Strings.LibraryVersionCurrent : null, !current);
+            }
+            var history = new LibraryVersionHistoryModel(string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                Strings.LibraryHistoryTitle, LibraryFolderTexts.Noun(true)), null,
+                [Row(4, new(2026, 3, 18, 14, 20, 0), 8, true), Row(3, new(2026, 3, 18, 9, 15, 0), 9),
+                 Row(2, new(2026, 3, 17, 16, 40, 0), 7), Row(1, new(2026, 3, 16, 8, 30, 0), 6)], true, null);
+            _ = new ProjectDialogs(stage.Window).ShowLibraryHistoryAsync(history);
+            return Task.CompletedTask;
+        }, new DialogWindowCrop()) { IncludeWindowFrame = true },
+        new("bibliotheksordner", WindowWidth, WindowHeight, stage =>
+        {
+            var settings = new SettingsViewModel(stage.Settings, _ => Task.FromResult<string?>(null), null,
+                new LibraryLocationViewModel(stage.Main, stage.ExampleFolder()));
+            new SettingsWindow(settings).Show(stage.Window);
+            return Task.CompletedTask;
+        }, new LiveControlCrop(stage => stage.Window.OwnedWindows.Last().GetVisualDescendants()
+            .OfType<Control>().Single(c => c.Name == "LibrarySettings"))),
         new("einstellungen", WindowWidth, WindowHeight, stage =>
         {
             // Opened through its menu item, as a click does.

@@ -1,37 +1,39 @@
-# Back up, share and restore libraries
+# Back up and restore libraries
 
-Use **…** in the relevant library for import, export and the version history. The location is part of the [settings](../settings/units.md#libraries). The section library and your own materials have separate files. A project file contains only the definitions used in that project.
+If you deleted one entry, check whether you can copy the [section](../sections/manage.md#project) or [material](../materials/manage.md#project) back from a project before restoring the entire library. Projects keep their own copies.
 
-## Keep a separate backup
+## Back up both libraries { #location }
 
-Save pending edits. Under **Edit → Settings… → Libraries**, open the library folder with the folder icon next to the path. Copy the entire folder to a separate location. It holds both libraries and all earlier versions.
+SpanDraft stores your sections and your own materials in separate files in the same folder. A project file contains only the definitions that project uses.
 
-In the **Backups** folder next to the library file, SpanDraft keeps the last ten backups plus one per day for the last 30 days. A local backup cannot protect against loss of the drive.
+1. Save pending changes to both libraries. Make sure no one saves further changes during the backup.
+2. Open **Edit → Settings… → Libraries**. Select the folder icon next to **Location**.
+3. Copy the entire folder, including **Backups**, to another drive. Give the copy a distinct name that includes the date.
 
-## Share entries { #share }
+For each library, SpanDraft keeps the last ten saved versions plus one per day for the last 30 days. These copies are on the same drive as the libraries. If the drive fails, you need the separate backup.
 
-**Export as library file…** writes the selected entries or whole groups to a file of their own. If you selected one of your entries in the library, only that one is ticked at first, otherwise all are. Favorites and earlier versions stay with you.
+## Recover individual entries { #share }
 
-**Import library file…** adds the entries of such a file to your library. A preview first shows what is new and what overlaps with your entries. If a name is already used for different content, you decide: skip, rename or replace the existing entry. Nothing is overwritten without your decision.
+In the affected library, choose **… → Import library file …** and open the matching file from your backup. In the preview, add only the entries you need and skip the rest. This preserves changes you made after the backup.
 
-## Change the location { #location }
+[Export entries and resolve import conflicts](exchange.md)
 
-**Edit → Settings… → Libraries** shows the folder of both libraries. Use **Change…** to choose another one. SpanDraft checks it at once and tells you why if it is not suitable. The change takes place with **OK**: SpanDraft copies the libraries there with all earlier versions. The previous folder stays as it is.
+## Restore one library { #history }
 
-If the chosen folder already contains other libraries, SpanDraft compares them with yours. **Use existing** continues with those in that folder. Nothing is merged or overwritten. This is also how you reconnect a folder you moved or one from an earlier installation. When you go back to a previous folder, SpanDraft brings the older state there up to date. The older state stays in the version history.
+**Restoring replaces the entire selected library in all windows.** The other library and the definitions stored in projects stay unchanged.
 
-Use a folder on a network drive or in cloud storage on one computer at a time only. It is not intended for shared use by several people.
+<figure class="spandraft-dialog"><img src="../assets/screenshots/versionsverlauf.png" alt="Section library version history with the second of four versions selected"></figure>
 
-## Restore an earlier version
-
-**Restoring replaces the entire selected library**, including entries edited since that version. This affects other windows too. Projects retain their assigned materials and sections.
+In this example, the selected version from 9:15 AM contains nine sections. The current version has eight. **Time** and **Event** show when and how each version was created. **Content** gives the entry count. **Status** identifies the current version and flags potential problems.
 
 <ol class="spandraft-steps">
-  <li><strong>Finish your edits</strong><br>Save or discard open drafts. Open <b>Version history…</b> in the affected library.</li>
-  <li><strong>Choose the source</strong><br>Select a version by date and time. For a separate backup, choose <b>Other file…</b>.</li>
-  <li><strong>Replace the library</strong><br>Check the source and destination before confirming. The previous intact version stays in the history.</li>
+  <li><strong>Open the version history</strong><br>Save or discard open drafts. In the affected library, choose <b>… → Version history…</b>.</li>
+  <li><strong>Select a version</strong><br>Compare the date and time, operation, entry count and status. For a separate backup, choose <b>Other file…</b> and open the file for the matching library.</li>
+  <li><strong>Confirm the restore</strong><br>Check which library you are replacing and which version you selected. Afterwards, check your most recent edits. The previous intact version remains in the history.</li>
 </ol>
 
-If you need just one section, check whether you still have it [in a project](../sections/manage.md#project). You can save it back to the library from there.
+## Transfer both libraries to another computer
 
-[Missing or unreadable library file](troubleshooting.md) · [Recover unsaved project work](recovery.md)
+Copy the backup folder to the new computer. [Select the copy as your library folder](../settings/units.md#libraries). Before confirming, check which files SpanDraft will use or update. Keep the original backup separate.
+
+[Missing or locked library](troubleshooting.md) · [Recover unsaved project work](recovery.md)

@@ -1,6 +1,6 @@
-# Units and language
+# Units, language and library folder
 
-**Edit → Settings…** controls units, display precision and language. **OK** applies the settings to all windows and the report.
+Use **Edit → Settings…** to choose how SpanDraft displays numbers and units, which language it uses and where it stores your libraries. Choose **OK** to apply the settings to all windows.
 
 ## Units { #units }
 
@@ -37,11 +37,27 @@ Rotation (rad) and density (kg/m³) have fixed units. Changing an individual uni
 
 Restart SpanDraft to apply changes to either language or regional format.
 
-## Libraries { #libraries }
+## Choose a custom library folder { #libraries }
 
-**Location** shows the folder with your section and material libraries. **Change…** chooses another folder, the folder icon opens it. This change also takes effect with **OK** only.
+Under **Libraries → Location**, the path points to the folder that holds your sections, your own materials and the version history of both libraries. The folder icon opens it. Changing the folder leaves project files where they are.
 
-[Change the location and back up libraries](../files/libraries.md#location)
+<figure class="spandraft-dialog"><img src="../assets/screenshots/bibliotheksordner.png" alt="Library settings showing the location, Change button and folder icon"></figure>
+
+On Windows the default folder is `%USERPROFILE%\SpanDraft\Libraries`. Paste this path into the File Explorer address bar. `%USERPROFILE%` refers to your Windows user folder. The example uses an account named “User”.
+
+<ol class="spandraft-steps">
+  <li><strong>Choose a destination</strong><br>Select <b>Change …</b>. Choose an empty folder to copy your libraries there. If you have already moved the folder, select the folder containing the library files.</li>
+  <li><strong>Read the preview</strong><br>SpanDraft checks the folder and shows which libraries it will copy, update or use from the destination. Check both libraries even if you only intended to change one.</li>
+  <li><strong>Confirm the change</strong><br>Choose <b>OK</b> to switch folders. The previous folder remains unchanged. Choose <b>Cancel</b> to discard the selection.</li>
+</ol>
+
+**The destination contains a different library.** Compare the two libraries. **Use existing** switches to the library at the destination. SpanDraft keeps the collections separate. To add just a few entries, stay in the current folder and [import the entries](../files/exchange.md#import).
+
+**You are returning to a previous folder.** If SpanDraft recognizes an earlier version of the same library there, it brings that copy up to date. To return to the earlier version instead, open the [version history](../files/libraries.md#history).
+
+**The current folder is unavailable.** Read the preview carefully. If it says SpanDraft will start with empty libraries, it cannot copy your existing entries. [Restore access first](../files/troubleshooting.md#folder).
+
+Use a network or cloud folder on only one computer at a time. Wait for synchronization to finish before switching computers.
 
 ## Messages
 

@@ -7,10 +7,10 @@ For extrusions and special profiles that none of the [basic shapes](dimensions.m
 <figure class="spandraft-window">
   <a href="../assets/screenshots/cad-import.png"><img src="../assets/screenshots/cad-import.png" alt="Import of a hollow profile of 60 × 40 mm. The material is filled in the drawing; the preview and section properties are on the right."></a>
   <ol class="spandraft-callouts">
+    <li class="top" data-anchor="cad-import#groesse"><a href="#size"><b>Size</b><span>Check unit and scale</span></a></li>
     <li class="top" data-anchor="cad-import#zeichnung"><a href="#selection"><b>Drawing</b><span>Click the material</span></a></li>
     <li class="top end" data-anchor="cad-import#uebernehmen"><a href="#import"><b>Apply</b><span>Hand over the section</span></a></li>
-    <li class="bottom" data-anchor="cad-import#groesse"><a href="#size"><b>Size</b><span>Check unit and scale</span></a></li>
-    <li class="bottom high" data-anchor="cad-import#werkzeuge"><a href="#selection"><b>Tools</b><span>Select, add, measure</span></a></li>
+    <li class="bottom" data-anchor="cad-import#werkzeuge"><a href="#selection"><b>Tools</b><span>Select, add, measure</span></a></li>
     <li class="bottom" data-anchor="cad-import#werte"><a href="properties.md"><b>Section properties</b><span>Check the result</span></a></li>
   </ol>
 </figure>
@@ -25,6 +25,8 @@ For extrusions and special profiles that none of the [basic shapes](dimensions.m
 </ol>
 
 The position in the drawing becomes the 0° orientation. **Rotate** and **Mirror** align the profile before you apply it. **Edge horizontal** and **Edge vertical** only need a click on a straight edge.
+
+To import several drawings at once, choose **… → Import several DXF/DWG files …** in the section library. Check the [preview](../files/exchange.md#import). Import any drawing without a single unambiguous profile separately.
 
 ## Outer size, unit and scale { #size }
 

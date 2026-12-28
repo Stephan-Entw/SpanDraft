@@ -25,3 +25,5 @@ Unter **Im Projekt** kopiert **In Bibliothek speichern…** den Werkstoff in Ihr
 Unter **Meine Werkstoffe** öffnet **Bearbeiten…** den gespeicherten Eintrag. **Löschen** entfernt ihn nach Bestätigung. Beide Aktionen lassen die Werkstoffe in bestehenden Projekten unverändert.
 
 [Früheren Bibliotheksstand wiederherstellen](../modell/bibliothekswiederherstellung.md)
+
+[Werkstoffe exportieren und importieren](austausch.md)

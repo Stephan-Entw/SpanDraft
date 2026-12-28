@@ -1,6 +1,6 @@
-# Einheiten und Sprache
+# Einheiten, Sprache und Bibliotheksordner
 
-**Bearbeiten → Einstellungen…** legt fest, in welchen Einheiten und mit welcher Genauigkeit SpanDraft Werte zeigt und in welcher Sprache es erscheint. Die Einstellungen gelten für alle Fenster und für den Bericht; **OK** übernimmt sie.
+Unter **Bearbeiten → Einstellungen…** legen Sie fest, wie SpanDraft Zahlen und Einheiten anzeigt, welche Sprache es verwendet und wo es Ihre Bibliotheken speichert. Mit **OK** übernehmen Sie die Einstellungen für alle Fenster.
 
 ## Einheiten
 
@@ -39,11 +39,27 @@ Rotation (rad) und Dichte (kg/m³) sind fest. Wird eine einzelne Einheit geände
 
 Die Oberflächensprache und das regionale Format können unabhängig voneinander eingestellt werden. Änderungen werden nach einem Neustart von SpanDraft wirksam.
 
-## Bibliotheken { #bibliotheken }
+## Einen eigenen Bibliotheksordner wählen { #bibliotheken }
 
-**Speicherort** zeigt den Ordner mit Ihrer Querschnitts- und Werkstoffbibliothek. **Ändern …** wählt einen anderen Ordner, das Ordnersymbol öffnet ihn. Auch dieser Wechsel gilt erst mit **OK**.
+Unter **Bibliotheken → Speicherort** sehen Sie den gemeinsamen Ordner für Ihre Querschnitte, Ihre eigenen Werkstoffe und die früheren Stände beider Bibliotheken. Das Ordnersymbol neben dem Pfad öffnet ihn. Ihre Projektdateien bleiben beim Ordnerwechsel an ihrem bisherigen Ort.
 
-[Speicherort ändern und Bibliotheken sichern](modell/bibliothekswiederherstellung.md#speicherort)
+<figure class="spandraft-dialog"><img src="assets/screenshots/bibliotheksordner.png" alt="Einstellungen für die Bibliotheken mit Speicherort, Ändern und Ordnersymbol"></figure>
+
+Unter Windows ist der Standardordner `%USERPROFILE%\SpanDraft\Libraries`. Sie können diesen Pfad direkt in die Adressleiste des Datei-Explorers kopieren. `%USERPROFILE%` steht für Ihren persönlichen Benutzerordner. Im Beispiel heißt das Windows-Konto „User“.
+
+<ol class="spandraft-steps">
+  <li><strong>Ziel wählen</strong><br>Klicken Sie auf <b>Ändern …</b>. Wählen Sie einen leeren Ordner, um Ihre Bibliotheken dorthin zu kopieren. Haben Sie den Ordner bereits verschoben, wählen Sie den Ordner mit den Bibliotheksdateien.</li>
+  <li><strong>Vorschau lesen</strong><br>SpanDraft prüft den Ordner und zeigt an, welche Bibliotheken es kopiert, aktualisiert oder aus dem Zielordner verwendet. Prüfen Sie beide Bibliotheken, auch wenn Sie nur eine davon wechseln möchten.</li>
+  <li><strong>Wechsel bestätigen</strong><br>Erst mit <b>OK</b> wechseln Sie den Speicherort. Der bisherige Ordner bleibt unverändert. Mit <b>Abbrechen</b> verwerfen Sie die Auswahl.</li>
+</ol>
+
+**Im Zielordner liegt bereits eine andere Bibliothek.** Vergleichen Sie die Angaben unter **Bisher** und **Dort**. Mit **Vorhandene verwenden** arbeiten Sie mit der Bibliothek im Zielordner weiter. SpanDraft führt die Einträge beider Bibliotheken nicht zusammen. Möchten Sie nur einige Einträge ergänzen, bleiben Sie im bisherigen Ordner und [importieren Sie die Einträge](bibliotheken/austausch.md#import).
+
+**Sie kehren zu einem früheren Ordner zurück.** Erkennt SpanDraft dort einen älteren Stand derselben Bibliothek, aktualisiert es ihn. Um stattdessen den älteren Stand zurückzuholen, öffnen Sie den [Versionsverlauf](modell/bibliothekswiederherstellung.md#verlauf).
+
+**Der bisherige Ordner ist nicht erreichbar.** Prüfen Sie die Vorschau besonders sorgfältig. Kündigt SpanDraft leere Bibliotheken an, kann es Ihre bisherigen Einträge nicht kopieren. [Stellen Sie zuerst den Zugriff wieder her](bibliotheken/probleme.md#ordner).
+
+Verwenden Sie einen Ordner auf einem Netzlaufwerk oder im Cloudspeicher immer nur an einem Rechner gleichzeitig. Warten Sie bei einem synchronisierten Ordner den Abschluss der Synchronisierung ab, bevor Sie den Rechner wechseln.
 
 ## Meldungen
 

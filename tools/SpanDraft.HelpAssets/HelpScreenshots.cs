@@ -276,6 +276,8 @@ internal sealed class Stage
     private readonly MemoryStore _files = new();
     public IProjectFileStore Files => _files;
     public UserSettings Settings { get; }
+    public LibraryFolder ExampleFolder() => new(_files,
+        OperatingSystem.IsWindows() ? @"C:\Users\User\SpanDraft\Libraries" : "/Users/User/SpanDraft/Libraries", Folder);
 
     public Stage(UserSettings settings, IReadOnlyList<(string File, DateTimeOffset LastUsed)>? recents = null,
         IRecoveryStorage? recovery = null, UserSectionLibrary? sections = null)

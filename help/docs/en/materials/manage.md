@@ -25,3 +25,5 @@ Under **In project**, **Save to library…** copies the material into your colle
 Under **My materials**, **Edit…** opens the saved entry. **Delete** removes it after confirmation. Neither action changes materials in existing projects.
 
 [Restore a previous library version](../files/libraries.md)
+
+[Export and import materials](../files/exchange.md)

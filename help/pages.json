@@ -231,6 +231,11 @@
               "partner": "files/recovery"
             },
             {
+              "title": "Bibliotheken exportieren und importieren",
+              "page": "bibliotheken/austausch",
+              "partner": "files/exchange"
+            },
+            {
               "title": "Bibliotheken sichern und wiederherstellen",
               "page": "modell/bibliothekswiederherstellung",
               "partner": "files/libraries"
@@ -246,7 +251,7 @@
           "title": "Einstellungen",
           "pages": [
             {
-              "title": "Einheiten und Sprache",
+              "title": "Einheiten, Sprache und Bibliotheksordner",
               "page": "einstellungen",
               "partner": "settings/units"
             },
@@ -510,6 +515,11 @@
               "partner": "projekt/wiederherstellung"
             },
             {
+              "title": "Export and import libraries",
+              "page": "files/exchange",
+              "partner": "bibliotheken/austausch"
+            },
+            {
               "title": "Back up and restore libraries",
               "page": "files/libraries",
               "partner": "modell/bibliothekswiederherstellung"
@@ -525,7 +535,7 @@
           "title": "Settings",
           "pages": [
             {
-              "title": "Units and language",
+              "title": "Units, language and library folder",
               "page": "settings/units",
               "partner": "einstellungen"
             },

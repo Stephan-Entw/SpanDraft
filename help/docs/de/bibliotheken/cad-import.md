@@ -5,12 +5,12 @@
 Für Strangpress- und Sonderprofile, die keine der [Grundformen](querschnitt-definieren.md#form) abbildet, übernimmt SpanDraft die Kontur aus einer DXF- oder DWG-Zeichnung. Querschnittswerte, Einbaulage, Berechnung und Bericht funktionieren danach wie bei jeder anderen geometrischen Form.
 
 <figure class="spandraft-window">
-  <a href="../assets/screenshots/cad-import.png"><img src="../assets/screenshots/cad-import.png" alt="Import eines Hohlprofils 60 × 40 mm. Die Materialfläche ist in der Zeichnung gefüllt, rechts stehen Vorschau und Querschnittswerte."></a>
+  <a href="../assets/screenshots/cad-import.png"><img src="../assets/screenshots/cad-import.png" alt="Import eines Hohlprofils 60 × 40 mm. Die ausgewählte Profilfläche ist farblich hervorgehoben. Rechts stehen Vorschau und Querschnittswerte."></a>
   <ol class="spandraft-callouts">
-    <li class="top" data-anchor="cad-import#zeichnung"><a href="#auswahl"><b>Zeichnung</b><span>Material anklicken</span></a></li>
+    <li class="top" data-anchor="cad-import#groesse"><a href="#groesse"><b>Größe</b><span>Einheit und Maßstab prüfen</span></a></li>
+    <li class="top" data-anchor="cad-import#zeichnung"><a href="#auswahl"><b>Zeichnung</b><span>Profilfläche auswählen</span></a></li>
     <li class="top end" data-anchor="cad-import#uebernehmen"><a href="#importieren"><b>Übernehmen</b><span>Querschnitt weitergeben</span></a></li>
-    <li class="bottom" data-anchor="cad-import#groesse"><a href="#groesse"><b>Größe</b><span>Einheit und Maßstab prüfen</span></a></li>
-    <li class="bottom high" data-anchor="cad-import#werkzeuge"><a href="#auswahl"><b>Werkzeuge</b><span>Auswählen, ergänzen, messen</span></a></li>
+    <li class="bottom" data-anchor="cad-import#werkzeuge"><a href="#auswahl"><b>Werkzeuge</b><span>Auswählen, ergänzen, messen</span></a></li>
     <li class="bottom" data-anchor="cad-import#werte"><a href="querschnittswerte.md"><b>Querschnittswerte</b><span>Ergebnis kontrollieren</span></a></li>
   </ol>
 </figure>
@@ -19,14 +19,14 @@ Für Strangpress- und Sonderprofile, die keine der [Grundformen](querschnitt-def
 
 <ol class="spandraft-steps">
   <li><strong>Datei öffnen</strong><br>In der Bibliothek <b>Neuer Querschnitt → DXF/DWG importieren …</b> wählen, am Balken dieselbe Aktion in der Schnellauswahl des Feldes <b>Querschnitt</b>.</li>
-  <li><strong>Profil anklicken</strong><br>Enthält die Zeichnung nur ein geschlossenes Profil, ist es bereits ausgewählt. Sonst in die Materialfläche klicken.</li>
+  <li><strong>Profil auswählen</strong><br>Enthält die Zeichnung nur ein geschlossenes Profil, ist es bereits ausgewählt. Andernfalls klicken Sie in die gewünschte Profilfläche.</li>
   <li><strong>Außenmaße prüfen</strong><br>Links unter <b>Größe</b> müssen die tatsächlichen Abmessungen des Profils stehen.</li>
   <li><strong>Übernehmen</strong><br>In der Bibliothek entsteht ein Entwurf mit dem Dateinamen als Namensvorschlag. Am Balken öffnet sich der Querschnittseditor, und <b>Für … verwenden</b> bringt das Profil auf die Abschnittskarte.</li>
 </ol>
 
 Die Lage in der Zeichnung wird zur Einbaulage 0°. **Drehen** und **Spiegeln** richten das Profil vor dem Übernehmen aus. Mit **Kante horizontal** oder **Kante vertikal** genügt dafür der Klick auf eine gerade Kante.
 
-Viele Zeichnungen auf einmal übernehmen Sie in der Querschnittsbibliothek über **… → Mehrere DXF/DWG importieren …**. Eine [Vorschau](../modell/bibliothekswiederherstellung.md#weitergeben) zeigt vorher alle Profile. Zeichnungen ohne eindeutiges Profil werden dort genannt und einzeln importiert.
+Viele Zeichnungen auf einmal übernehmen Sie in der Querschnittsbibliothek über **… → Mehrere DXF/DWG importieren …**. Eine [Vorschau](austausch.md#import) zeigt vorher alle Profile. Zeichnungen ohne eindeutiges Profil werden dort genannt und einzeln importiert.
 
 ## Außenmaße, Einheit und Maßstab { #groesse }
 
@@ -47,9 +47,11 @@ Mit **Messen** in der Werkzeugleiste prüfen Sie eine Wanddicke, eine Nutbreite 
 
 Das Maß bleibt bis zum nächsten Klick auf die Kontur oder bis Esc stehen und wird nicht gespeichert. Besteht eine Rundung aus vielen kurzen Linien, enthält die Zeichnung keinen Radius. SpanDraft weist darauf hin.
 
-## Material und Aussparungen auswählen { #auswahl }
+## Flächen und Aussparungen auswählen { #auswahl }
 
-Mit **Fläche** füllt ein Klick einen Bereich als Material, ein weiterer Klick leert ihn. Teilen Mittellinien das Profil, klicken Sie die angrenzenden Teile nacheinander an. Eine getrennt liegende Fläche ersetzt die bisherige Auswahl, denn ein Querschnitt besteht aus genau einem zusammenhängenden Stück.
+Mit dem Werkzeug **Fläche** wählen Sie die Bereiche aus, die zum Querschnitt gehören. Ein erneuter Klick auf einen Bereich hebt dessen Auswahl auf. Lassen Sie Aussparungen frei.
+
+Teilen Mittellinien das Profil, klicken Sie die angrenzenden Teilflächen nacheinander an. Eine getrennt liegende Fläche ersetzt die bisherige Auswahl, denn der Querschnitt muss zusammenhängend sein.
 
 Mit **Element** lassen sich einzelne Linien aus- und abwählen. Ein aufgezogener Rahmen erfasst alle Elemente, die er umschließt oder berührt.
 

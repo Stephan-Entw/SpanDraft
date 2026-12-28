@@ -36,3 +36,5 @@ Der **Stern** nimmt ein Profil in die Favoriten auf. Ein weiterer Klick entfernt
 - **Profil verschieben.** Im selben Menü eine andere Gruppe wählen. Unter **nach Form** steht die passende Formgruppe, beispielsweise *Rechteck*, für die Rückkehr zur automatischen Zuordnung.
 - **Gruppe umbenennen oder verschieben.** Das Menü **…** neben dem Gruppennamen bietet auch **Nach oben** und **Nach unten** für die Reihenfolge der eigenen Gruppen.
 - **Gruppe löschen.** Die Profile bleiben erhalten und erscheinen wieder unter ihrer jeweiligen Form.
+
+[Querschnitte exportieren und importieren](austausch.md)
