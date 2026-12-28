@@ -825,9 +825,15 @@ other area replaces them, because a section is one piece. Exactly on a line the 
 counts. Every choice is a step of the history and is prepared at once. The view stays as long
 as one of the areas stays.
 
-A drawing with exactly one closed profile is opened with that profile filled. Areas that are not
-connected, and parts whose edges go on beyond them, are no error: the status bar says what is
-missing, and nothing is prepared until the next click completes them.
+A drawing with exactly one closed profile is opened with that profile filled. The import of
+several drawings takes over the same profile without a further question, so a doubtful one is
+left to the user. A frame around a solid or an open profile looks like a profile with a void.
+Nothing is filled if the contours in its void have areas in them, as with the double border of a
+sheet, or if a text or a dimension lies on the material of a rectangle, as on a sheet. A click
+still finds the profile. A frame with neither around a solid profile cannot be told from a tube.
+
+Areas that are not connected, and parts whose edges go on beyond them, are no error: the status
+bar says what is missing, and nothing is prepared until the next click completes them.
 
 `CadProfileAreas` finds the areas together with the placement of the drawing. It only names
 elements: the preparation examines them like any other selection, and nothing of the areas

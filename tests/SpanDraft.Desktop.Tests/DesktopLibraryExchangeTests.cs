@@ -55,6 +55,9 @@ public sealed class DesktopLibraryExchangeTests
     private static byte[] InMillimeters(string lines) => Encoding.ASCII.GetBytes(Encoding.ASCII.GetString(CadProfileSelectionTests.Dxf(lines))
         .Replace("AC1015\n", "AC1015\n9\n$INSUNITS\n70\n4\n", StringComparison.Ordinal));
 
+    private static byte[] WithText(byte[] dxf, int x, int y) => Encoding.ASCII.GetBytes(Encoding.ASCII.GetString(dxf)
+        .Replace("ENTITIES\n", FormattableString.Invariant($"ENTITIES\n0\nTEXT\n8\n0\n10\n{x}\n20\n{y}\n30\n0\n40\n5\n1\nS235\n"), StringComparison.Ordinal));
+
     private static void Until(Task task)
     {
         var clock = Stopwatch.StartNew();
@@ -82,6 +85,8 @@ public sealed class DesktopLibraryExchangeTests
                     DrawingFile.Create("Leiste.dxf", InMillimeters(Rectangle(40, 10))),
                     DrawingFile.Create("Ohne Einheit.dxf", CadProfileSelectionTests.Dxf(Rectangle(50, 10))),
                     DrawingFile.Create("Zwei Profile.dxf", InMillimeters(Rectangle(40, 10) + "|" + Rectangle(40, 10, x: 100))),
+                    // The sheet around a solid profile must not become a section of its own.
+                    DrawingFile.Create("Blatt.dxf", WithText(InMillimeters(Rectangle(40, 10, x: 50) + "|-10 -20 200 -20|200 -20 200 130|200 130 -10 130|-10 130 -10 -20"), 150, -10)),
                     DrawingFile.Create("Kaputt.dxf", "no drawing"u8.ToArray()),
                     DrawingFile.Create("Platte.dxf", InMillimeters(Rectangle(80, 20)))
                 ]
@@ -89,9 +94,10 @@ public sealed class DesktopLibraryExchangeTests
             dialogs.ImportAnswer = model =>
             {
                 var rows = model.Rows.ToDictionary(r => r.Name);
-                Assert.Equal(5, rows.Count); Assert.False(model.HasGroups);
+                Assert.Equal(6, rows.Count); Assert.False(model.HasGroups);
                 Assert.Equal(Strings.LibraryImportNew, rows["Leiste"].State);
                 Assert.Equal(Strings.LibraryImportDrawingUnclear, rows["Zwei Profile"].State); Assert.False(rows["Zwei Profile"].HasChoices);
+                Assert.Equal(Strings.LibraryImportDrawingUnclear, rows["Blatt"].State);
                 Assert.Equal(Strings.LibraryImportDrawingUnclear, rows["Kaputt"].State);
                 // A drawing without a unit could have another size: it is never added without a decision.
                 Assert.Equal(Strings.CadImportUnitUnknown, rows["Ohne Einheit"].State); Assert.False(model.CanImport);

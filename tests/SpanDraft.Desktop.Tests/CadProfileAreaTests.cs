@@ -212,6 +212,72 @@ public sealed class CadProfileAreaTests
     }
 
     [Theory]
+    [InlineData("", "", "")]
+    [InlineData("", "", TitleBlock)]
+    [InlineData(Void, "", "")]
+    [InlineData(Void, "", TitleBlock)]
+    // The same distance on all sides, as around a tube.
+    [InlineData("", "|-60 -110 380 -110|380 -110 380 207|380 207 -60 207|-60 207 -60 -110", "")]
+    public void TheEdgeOfASheetIsNotTakenForAProfileThatIsOpen(string inner, string edge, string titleBlock)
+    {
+        if (edge.Length == 0) edge = "|-70 -110 380 -110|380 -110 380 207|380 207 -70 207|-70 207 -70 -110";
+        var areas = Find("0 0 45 0|47 0 100 0|100 0 100 60|100 60 0 60|0 60 0 0" + inner + edge + Sheet + titleBlock);
+        Assert.Null(areas.Only());
+        // A click finds the profile and its gap.
+        var (area, _) = areas.At(new(5, 5))!.Value;
+        Assert.True(area.IsOpen);
+        Assert.Equal(100, area.Outline.Max(point => point.X), 1e-9);
+    }
+
+    [Theory]
+    [InlineData("a text", "200 -90", "")]
+    [InlineData("a text on a sheet with an edge", "200 -90", "|-70 -110 380 -110|380 -110 380 207|380 207 -70 207|-70 207 -70 -110")]
+    [InlineData("a dimension", null, "")]
+    public void AFrameWithATextOnItIsNotTakenForAProfileWithoutAVoid(string name, string? text, string edge)
+    {
+        var areas = Find(Outline + Sheet + edge, raw: text is null ? Dimension : Text(text));
+        Assert.True(areas.Only() is null, name);
+        Assert.Equal(Lines(0..4), Selected(areas, new(5, 5)));
+        // Two contours in each other, and nothing else: this is a tube as well.
+        Assert.NotNull(Find(Outline + Sheet + edge).Only());
+    }
+
+    [Theory]
+    [InlineData("beside it", "20 -30", true)]
+    [InlineData("in its void", "22 30", true)]
+    [InlineData("on its material", "60 30", false)]
+    public void ATextOnlyMattersOnTheMaterialOfARectangleWithAVoid(string name, string at, bool isFound)
+    {
+        Assert.True(Find(Outline + Void, raw: Text(at)).Only() is not null == isFound, name);
+        Assert.NotNull(Find(Outline, raw: Text(at)).Only());
+        // An L is no sheet, and the profile on a sheet is found whatever is written there.
+        Assert.NotNull(Find("0 0 100 0|100 0 100 20|100 20 50 20|50 20 50 60|50 60 0 60|0 60 0 0|10 30 20 30|20 30 20 40|20 40 10 40|10 40 10 30", raw: Text("40 35")).Only());
+        Assert.NotNull(Find(Outline + Void + Sheet, raw: Text("200 -90")).Only());
+        Assert.NotNull(Find(Outline + Tube, raw: Dimension).Only());
+    }
+
+    [Fact]
+    public void ATextInABlockCountsWhereTheBlockIsPlaced()
+    {
+        // The text is at (1, 1) of the block.
+        const string text = "0|TEXT|5|A1|100|AcDbEntity|8|0|100|AcDbText|10|1|20|1|30|0|40|5|1|S235|100|AcDbText|";
+        Assert.Null(On("200|20|-90", text).Only());
+        // On the profile and outside of the frame it says nothing about the frame.
+        Assert.NotNull(On("50|20|30", text).Only());
+        Assert.NotNull(On("500|20|30", text).Only());
+        // An attribute has its own position. Without one, the block is no text.
+        const string line = "0|LINE|5|A1|100|AcDbEntity|8|0|100|AcDbLine|10|0|20|0|30|0|11|1|21|0|31|0|";
+        Assert.Null(On("200|20|-90", line, "0|ATTRIB|5|A3|330|A2|100|AcDbEntity|8|0|100|AcDbText|10|201|20|-89|30|0|40|5|1|S235|100|AcDbAttribute|2|MATERIAL|70|0|"
+            + "0|SEQEND|5|A4|330|A2|100|AcDbEntity|8|0|").Only());
+        Assert.NotNull(On("200|20|-90", line).Only());
+
+        static CadProfileAreas On(string at, string content, string attributes = "") => Find(Outline + Sheet,
+            raw: $"0|INSERT|5|A2|100|AcDbEntity|8|0|100|AcDbBlockReference|{(attributes.Length > 0 ? "66|1|" : "")}2|NOTE|10|{at}|30|0|" + attributes,
+            blocks: "0|SECTION|2|BLOCKS|0|BLOCK|5|B1|100|AcDbEntity|8|0|100|AcDbBlockBegin|2|NOTE|70|0|10|0|20|0|30|0|3|NOTE|1||"
+                + content + "0|ENDBLK|5|B2|100|AcDbEntity|8|0|100|AcDbBlockEnd|0|ENDSEC|");
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1e6)]
     [InlineData(3e7)]
@@ -316,12 +382,20 @@ public sealed class CadProfileAreaTests
         Assert.Throws<OperationCanceledException>(() => CadProfileAreas.Find(strokes, cancelled.Token));
     }
 
-    private static CadProfileAreas Find(string lines, string? circle = null, double origin = 0, string raw = "") =>
-        CadProfileAreas.Find(Strokes(lines, circle, origin, raw), TestContext.Current.CancellationToken)!;
-
-    private static IReadOnlyList<CadPreviewCanvas.Stroke> Strokes(string lines, string? circle = null, double origin = 0, string raw = "")
+    private static CadProfileAreas Find(string lines, string? circle = null, double origin = 0, string raw = "", string blocks = "")
     {
-        var text = new StringBuilder("0|SECTION|2|HEADER|9|$ACADVER|1|AC1015|0|ENDSEC|0|SECTION|2|ENTITIES|");
+        var (document, placement) = Place(lines, circle, origin, raw, blocks);
+        return CadProfileAreas.Find(Strokes(placement), TestContext.Current.CancellationToken, CadPreviewCanvas.Labels(document, placement, placement.Curves[0].Entity.Space))!;
+    }
+
+    private static IReadOnlyList<CadPreviewCanvas.Stroke> Strokes(string lines, string? circle = null) => Strokes(Place(lines, circle).Placement);
+
+    private static IReadOnlyList<CadPreviewCanvas.Stroke> Strokes(CadPlacementResult placement) => CadPreviewCanvas.PrepareGeometry(placement,
+        CadCurveDerivation.Derive(placement, .01, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken).Strokes;
+
+    private static (RawCadDocument Document, CadPlacementResult Placement) Place(string lines, string? circle = null, double origin = 0, string raw = "", string blocks = "")
+    {
+        var text = new StringBuilder("0|SECTION|2|HEADER|9|$ACADVER|1|AC1015|0|ENDSEC|" + blocks + "0|SECTION|2|ENTITIES|");
         string At(string value) => (double.Parse(value, CultureInfo.InvariantCulture) + origin).ToString("R", CultureInfo.InvariantCulture);
         foreach (string line in lines.Split('|'))
             if (line.Split(' ') is [var x1, var y1, var x2, var y2])
@@ -331,13 +405,22 @@ public sealed class CadProfileAreaTests
             text.Append(CultureInfo.InvariantCulture, $"0|CIRCLE|100|AcDbEntity|8|0|100|AcDbCircle|10|{At(x)}|20|{At(y)}|30|0|40|{radius}|");
         using var stream = new MemoryStream(Encoding.ASCII.GetBytes((text + "0|ENDSEC|0|EOF|").Replace('|', '\n')));
         var token = TestContext.Current.CancellationToken;
-        var placement = CadImportSession.Create(CadReaders.CreateDefault().Read(stream, CadFormat.Dxf, token).Document!, token).Placement;
+        var document = CadReaders.CreateDefault().Read(stream, CadFormat.Dxf, token).Document!;
+        var placement = CadImportSession.Create(document, token).Placement;
         first = placement.Curves.Min(curve => curve.Entity.Id.Entity.Value);
-        return CadPreviewCanvas.PrepareGeometry(placement, CadCurveDerivation.Derive(placement, .01, token), token).Strokes;
+        return (document, placement);
     }
+
+    private static string Text(string at) => $"0|TEXT|100|AcDbEntity|8|0|100|AcDbText|10|{at.Replace(" ", "|20|", StringComparison.Ordinal)}|30|0|40|5|1|S235|100|AcDbText|";
 
     private static string Arc(double x, double y, double radius, double from, double to, double origin) => string.Create(CultureInfo.InvariantCulture,
         $"0|ARC|100|AcDbEntity|8|0|100|AcDbCircle|10|{x + origin:R}|20|{y + origin:R}|30|0|40|{radius}|100|AcDbArc|50|{from}|51|{to}|");
+
+    // The width of the outline, written below it.
+    private const string Dimension = "0|DIMENSION|100|AcDbEntity|8|0|100|AcDbDimension|10|100|20|-20|30|0|11|50|21|-18|31|0|70|32|3|STANDARD|"
+        + "100|AcDbAlignedDimension|13|0|23|0|33|0|14|100|24|0|34|0|50|0|100|AcDbRotatedDimension|";
+    // The void of a tube with walls of 5 mm.
+    private const string Tube = "|5 5 95 5|95 5 95 55|95 55 5 55|5 55 5 5";
 
     [ThreadStatic] private static int first;
     private static int Index(ImportEntityId id) => id.Entity.Value - first;

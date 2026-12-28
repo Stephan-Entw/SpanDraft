@@ -256,6 +256,25 @@ public sealed class CadPreviewCanvas : Control
         Fit();
     }
 
+    /// <summary>Where the texts and dimensions of a drawing space are. The drawing does not show them.</summary>
+    internal static Point[] Labels(RawCadDocument document, CadPlacementResult placement, RawBlockId space)
+    {
+        // The attributes of a block reference are placed with it and not on their own.
+        var attributes = document.Entities.Where(entity => entity.Parent is not null).ToLookup(entity => entity.Parent!.Value);
+        return [.. placement.Entities.Where(entity => entity.Space == space).SelectMany(entity => attributes[entity.Source.Id].Prepend(entity.Source)
+            .Select(LabelOf).OfType<RawPoint>().Select(at => ToPoint(entity.Placement.TransformPoint(at))))];
+    }
+
+    // The plane of a text is left out: its position only tells a sheet from a profile.
+    private static RawPoint? LabelOf(RawEntity entity) => entity switch
+    {
+        { Role: RawEntityRole.AttributeDefinition } => null,
+        { Geometry: RawDimension dimension } => dimension.TextPoint,
+        { Geometry: RawAttribute attribute } => attribute.InsertionPoint,
+        { Geometry: RawUnsupported { SourceType: "TEXT" or "MTEXT" }, Location: { } location } => location.Point,
+        _ => null
+    };
+
     private static Point ToPoint(PlacedPoint p) => new(p.X, p.Y);
     private IEnumerable<Stroke> Visible => strokes.Where(s => Space is null || s.Space == Space);
     /// <summary>The height of the upper part of the drawing, in whose middle a located place is shown.</summary>

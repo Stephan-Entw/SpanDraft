@@ -600,12 +600,21 @@ public sealed class CadProfileSelectionTests
         Assert.Empty(model.SelectedEntities);
         Assert.False(model.IsReviewOpen);
 
-        void Open(string lines)
+        // The sheet around a profile without a void is not chosen in its place, and a click gives the profile.
+        Open("0 0 100 0|100 0 100 60|100 60 0 60|0 60 0 0|-50 -100 370 -100|370 -100 370 197|370 197 -50 197|-50 197 -50 -100",
+            "0|TEXT|8|0|10|200|20|-90|30|0|40|5|1|S235|");
+        Assert.Empty(model.SelectedEntities);
+        Assert.False(model.ApplyCommand.CanExecute(null));
+        Assert.True(model.PickArea(new(5, 5), null));
+        drawing.Settle();
+        Assert.Equal(6000, drawing.Area, 1e-6);
+
+        void Open(string lines, string raw = "")
         {
             var before = SynchronizationContext.Current;
             // As in the application: after the file was read, the work goes on in the thread of the window.
             SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
-            try { drawing.Complete(model.OpenAsync("Profil.dxf", token => CadReaders.CreateDefault().Read(new MemoryStream(Dxf(lines)), CadFormat.Dxf, token))); }
+            try { drawing.Complete(model.OpenAsync("Profil.dxf", token => CadReaders.CreateDefault().Read(new MemoryStream(Dxf(lines, raw)), CadFormat.Dxf, token))); }
             finally { SynchronizationContext.SetSynchronizationContext(before); }
             drawing.Settle();
         }
@@ -616,11 +625,11 @@ public sealed class CadProfileSelectionTests
 
     private static double Size(Point[] line) => line.Select((point, i) => (point, next: line[(i + 1) % line.Length])).Sum(side => side.point.X * side.next.Y - side.next.X * side.point.Y) / 2;
 
-    internal static byte[] Dxf(string lines)
+    internal static byte[] Dxf(string lines, string raw = "")
     {
         var text = new StringBuilder("0|SECTION|2|HEADER|9|$ACADVER|1|AC1015|0|ENDSEC|0|SECTION|2|ENTITIES|");
         foreach (var at in lines.Split('|').Select(line => line.Split(' ')))
             text.Append(CultureInfo.InvariantCulture, $"0|LINE|100|AcDbEntity|8|0|100|AcDbLine|10|{at[0]}|20|{at[1]}|30|0|11|{at[2]}|21|{at[3]}|31|0|");
-        return Encoding.ASCII.GetBytes((text + "0|ENDSEC|0|EOF|").Replace('|', '\n'));
+        return Encoding.ASCII.GetBytes((text + raw + "0|ENDSEC|0|EOF|").Replace('|', '\n'));
     }
 }

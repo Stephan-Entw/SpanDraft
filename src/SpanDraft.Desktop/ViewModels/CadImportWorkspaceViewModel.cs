@@ -723,7 +723,7 @@ public sealed partial class CadImportWorkspaceViewModel : ObservableObject
         {
             token.ThrowIfCancellationRequested();
             graphs.Add(block.Id, new(placed, CadSourceTopology.Analyze(placed, new(block.Id), token),
-                CadProfileAreas.Find(prepared.Strokes.Where(stroke => stroke.Space == block.Id), token)));
+                CadProfileAreas.Find(prepared.Strokes.Where(stroke => stroke.Space == block.Id), token, CadPreviewCanvas.Labels(document, placed.Placement, block.Id))));
         }
         return (placed, prepared, graphs);
     }

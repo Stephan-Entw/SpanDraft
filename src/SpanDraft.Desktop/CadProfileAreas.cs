@@ -28,6 +28,8 @@ internal sealed class CadProfileAreas
     private const double StripShare = 1d / 10;
     /// <summary>Compared with the element that ends there, a distance below this is a gap in its contour and no missing side.</summary>
     private const double GapShare = 1d / 100;
+    /// <summary>What fills at least this part of its extent is a rectangle, as a sheet is.</summary>
+    private const double SheetShare = .98;
 
     private sealed class Face
     {
@@ -72,16 +74,20 @@ internal sealed class CadProfileAreas
     // The pieces around the areas, and the curves of open chains.
     private readonly HashSet<int> borders;
     private readonly HashSet<int> chained = [];
+    private readonly IReadOnlyList<Point> labels;
 
-    internal static CadProfileAreas? Find(IEnumerable<CadPreviewCanvas.Stroke> drawn, CancellationToken token)
+    /// <param name="drawn">The elements of the drawing space.</param>
+    /// <param name="token">Cancels the search.</param>
+    /// <param name="labels">Where its texts and dimensions are, in drawing coordinates.</param>
+    internal static CadProfileAreas? Find(IEnumerable<CadPreviewCanvas.Stroke> drawn, CancellationToken token, IReadOnlyList<Point>? labels = null)
     {
         var strokes = drawn.Where(stroke => stroke.Points.Length > 1).ToArray();
-        return CadCurveGraph.Create(strokes, token) is { } graph ? new(graph, strokes, token) : null;
+        return CadCurveGraph.Create(strokes, token) is { } graph ? new(graph, strokes, labels ?? [], token) : null;
     }
 
-    private CadProfileAreas(CadCurveGraph graph, IReadOnlyList<CadPreviewCanvas.Stroke> strokes, CancellationToken token)
+    private CadProfileAreas(CadCurveGraph graph, IReadOnlyList<CadPreviewCanvas.Stroke> strokes, IReadOnlyList<Point> labels, CancellationToken token)
     {
-        (this.graph, this.strokes) = (graph, strokes);
+        (this.graph, this.strokes, this.labels) = (graph, strokes, labels);
         for (int i = 0; i < strokes.Count; i++) curveOf.TryAdd(strokes[i].Curve, i);
         (course, courseEnds, courseLength) = FindCourses();
         // What is left out on the way is remembered, so that nothing that can be a void disappears unnoticed.
@@ -533,13 +539,21 @@ internal sealed class CadProfileAreas
         // Marks for folding or centring can stand outside.
         double room = (paper.MaxX - paper.MinX) * (paper.MaxY - paper.MinY);
         double whole = group.Faces.Where(face => face.MinX >= paper.MinX && face.MaxX <= paper.MaxX && face.MinY >= paper.MinY && face.MaxY <= paper.MaxY).Sum(face => face.Size);
-        return whole >= .98 * room && paper.Size >= .5 * room && Neighbours(paper).Count() >= 3;
+        return whole >= SheetShare * room && paper.Size >= .5 * room && Neighbours(paper).Count() >= 3;
     }
 
     private IEnumerable<Face> Neighbours(Face face) => face.Steps.Select(step => left.GetValueOrDefault(step ^ 1)).OfType<Face>().Where(other => other != face).Distinct();
 
     // A void with material in it would make two sections. So the contours in it are profiles, and this one is the frame around them.
     private bool IsFrame(Face face) => face.Inside.Any(inner => groups[inner].Faces.Any(within => within.Inside.Any(i => !IsOpen(groups[i].Around, within))));
+
+    /// <summary>
+    /// Whether what looks like a profile with a void can as well be a frame around a profile. Then only the user can tell. The
+    /// contours in the void have areas in them, which is a frame around a frame, or a text or a dimension is written on the
+    /// material of a rectangle, which is a sheet.
+    /// </summary>
+    private bool CanBeFrame(Face face) => face.Inside.Any(inner => groups[inner].Faces.Any(within => within.Inside.Count > 0))
+        || face.Inside.Count > 0 && face.Size >= SheetShare * (face.MaxX - face.MinX) * (face.MaxY - face.MinY) && labels.Any(at => Innermost(at) == face);
 
     // Compared with the profile, what is not more than a rounding is no gap, in its voids as well as around it.
     private bool IsOpen(int[] around, Face face) =>
@@ -578,7 +592,7 @@ internal sealed class CadProfileAreas
     /// <summary>Whether the line is part of several connected ones that enclose nothing, such as a contour that lacks a large part.</summary>
     internal bool IsOpenChain(ImportEntityId curve) => curveOf.TryGetValue(curve, out int index) && chained.Contains(index);
 
-    /// <summary>The profile of a drawing with exactly one, if its contours are closed. Symbols and other views do not count.</summary>
+    /// <summary>The profile of a drawing with exactly one, if its contours are closed and it cannot be a frame. Symbols and other views do not count.</summary>
     internal CadProfileArea? Only()
     {
         // A divided area can as well be a side view.
@@ -587,7 +601,7 @@ internal sealed class CadProfileAreas
         double longest = profiles.Max(face => face.Extent), largest = profiles.Max(face => face.Size);
         // The remains of a view that was cut off enclose narrow open strips. A profile that is not closed is larger.
         return profiles.Where(face => face.Extent >= SymbolShare * longest && (face.Size >= StripShare * largest || !Describe(face).IsOpen)).ToArray() is [var only]
-            && Describe(only) is { IsOpen: false } area ? area : null;
+            && !CanBeFrame(only) && Describe(only) is { IsOpen: false } area ? area : null;
     }
 
     /// <summary>Whether the area is one part of something that lines divide.</summary>
